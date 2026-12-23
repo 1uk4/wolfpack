@@ -110,11 +110,7 @@ describe("grouping", () => {
     expect(auth.files.length).toBe(3);
   });
   it("orders batches oldest to newest; undated last", () => {
-    const files = [
-      df("late/a.md", "2026-09"),
-      df("early/b.md", "2026-01"),
-      df("unknown/c.md", undefined),
-    ];
+    const files = [df("late/a.md", "2026-09"), df("early/b.md", "2026-01"), df("unknown/c.md", undefined)];
     const plan = buildPlan(files, { strategy: "by-folder", domain: "d", source: "/x" });
     expect(plan.batches.map((b) => b.topic)).toEqual(["early", "late", "unknown"]);
   });
@@ -152,7 +148,13 @@ describe("run gate", () => {
     expect(fails.some((f) => f.includes("no files"))).toBe(true);
   });
   it("rejects a file claimed by two batches", () => {
-    const plan = { ...base, batches: [{ topic: "a", files: ["api/*.md"] }, { topic: "b", files: ["api/a.md"] }] };
+    const plan = {
+      ...base,
+      batches: [
+        { topic: "a", files: ["api/*.md"] },
+        { topic: "b", files: ["api/a.md"] },
+      ],
+    };
     const fails = gatePlan(plan, { files, declared: null, sourceExists: true });
     expect(fails.some((f) => f.includes("two batches"))).toBe(true);
   });
@@ -174,11 +176,7 @@ describe("temporal stamping", () => {
     expect(t.sourceCreated).toBeUndefined();
   });
   it("sorts events chronologically, undated last", () => {
-    const sorted = sortEvents([
-      { date: "2026-05", change: "b" },
-      { change: "no-date" },
-      { date: "2026-02", change: "a" },
-    ]);
+    const sorted = sortEvents([{ date: "2026-05", change: "b" }, { change: "no-date" }, { date: "2026-02", change: "a" }]);
     expect(sorted.map((e) => e.change)).toEqual(["a", "b", "no-date"]);
   });
   it("renders a Decisions section from events (undated label)", () => {
@@ -193,7 +191,7 @@ describe("temporal stamping", () => {
       { title: "API", summary: "the api", body: "- POST /x", events: [{ date: "2026-04", change: "shipped API" }] },
       { sourceCreated: "2026-02", sourceUpdated: "2026-05", dateBasis: "frontmatter", dateConfidence: "high" },
       "archived",
-      "/src"
+      "/src",
     );
     expect(doc).toContain("id: crawl-acme-api");
     expect(doc).toContain("source_updated: 2026-05");

@@ -141,7 +141,17 @@ const turnIdFor = (input: number | undefined) => `turn-${input ?? "unknown"}`;
 
 /** Seed from an attach snapshot so a mid-run joiner's deltas map to the right turn. */
 export function createEventMapper(seed?: EngineSnapshot): EventMapper {
-  const s: MapperState = { hint: "complete", text: "", thinking: "", blocks: new Map(), tools: new Map(), objectCalls: new Map(), objectRevs: new Map(), pinRevs: new Map(), turnTextLen: undefined };
+  const s: MapperState = {
+    hint: "complete",
+    text: "",
+    thinking: "",
+    blocks: new Map(),
+    tools: new Map(),
+    objectCalls: new Map(),
+    objectRevs: new Map(),
+    pinRevs: new Map(),
+    turnTextLen: undefined,
+  };
   const debugStream = process.env.WOLFPACK_DEBUG_STREAM === "1";
 
   /** Re-seed the block map from a (partial) message's content. */
@@ -179,7 +189,8 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
   const advance = (kind: "text" | "thinking", next: string, out: MappedEvent[]): { diverged: boolean; stale: string } => {
     const streamed = s[kind];
     if (next.startsWith(streamed)) {
-      if (next.length > streamed.length) out.push({ type: kind === "text" ? "text-delta" : "thinking-delta", turnId: s.turnId!, text: next.slice(streamed.length) });
+      if (next.length > streamed.length)
+        out.push({ type: kind === "text" ? "text-delta" : "thinking-delta", turnId: s.turnId!, text: next.slice(streamed.length) });
       s[kind] = next;
       return { diverged: false, stale: next };
     }
@@ -226,7 +237,10 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
         if (!o && !pin) continue;
         if (ok.has(b.id)) {
           if (o) s.objectRevs.set(o.objectId, (s.objectRevs.get(o.objectId) ?? 0) + 1);
-          if (pin || o?.pinned !== undefined) { const id = (pin ?? o)!.objectId; s.pinRevs.set(id, (s.pinRevs.get(id) ?? 0) + 1); }
+          if (pin || o?.pinned !== undefined) {
+            const id = (pin ?? o)!.objectId;
+            s.pinRevs.set(id, (s.pinRevs.get(id) ?? 0) + 1);
+          }
         } else if (!done.has(b.id)) s.objectCalls.set(b.id, { name: b.name!, args: b.arguments });
       }
     }
@@ -357,9 +371,10 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
           s.hint = "error";
           // pi-ai's own text when no key is set (either phrasing, maybe wrapped). The desktop app (WOLFPACK_SINGLE_MAC=1) lets setup finish without one, so it names the exact place.
           const noKey = /(Provider is not configured|No API key for provider): anthropic/.test(msg.errorMessage ?? "");
-          const noKeyText = process.env.WOLFPACK_SINGLE_MAC === "1"
-            ? "No API key yet. Add one in Pack → Keys, then send again."
-            : "No Anthropic API key is set for this wolf. Add one in Pack → Keys, then send again.";
+          const noKeyText =
+            process.env.WOLFPACK_SINGLE_MAC === "1"
+              ? "No API key yet. Add one in Pack → Keys, then send again."
+              : "No Anthropic API key is set for this wolf. Add one in Pack → Keys, then send again.";
           out.push({ type: "error", turnId: s.turnId, message: noKey ? noKeyText : (msg.errorMessage ?? "model error") });
         }
         return;
@@ -376,8 +391,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
       case "tool_execution_update": {
         if (e.parentToolCallId || !s.turnId || !e.output) return;
         const prev = s.tools.get(e.toolCallId) ?? "";
-        const next =
-          "set" in e.output ? e.output.set : prev.slice(e.output.trimStart ?? 0) + (e.output.append ?? "");
+        const next = "set" in e.output ? e.output.set : prev.slice(e.output.trimStart ?? 0) + (e.output.append ?? "");
         s.tools.set(e.toolCallId, next);
         out.push({ type: "tool-update", turnId: s.turnId, callId: e.toolCallId, output: next });
         return;
@@ -448,10 +462,7 @@ export function createEventMapper(seed?: EngineSnapshot): EventMapper {
  * Map a stream of engine event batches (what `watchEvents` delivers per commit) to protocol event drafts.
  * Pass the attach snapshot as `seed` when joining mid-run.
  */
-export async function* mapEngineEvents(
-  batches: AsyncIterable<readonly EngineEvent[]>,
-  seed?: EngineSnapshot,
-): AsyncGenerator<MappedEvent> {
+export async function* mapEngineEvents(batches: AsyncIterable<readonly EngineEvent[]>, seed?: EngineSnapshot): AsyncGenerator<MappedEvent> {
   const mapper = createEventMapper(seed);
   for await (const batch of batches) yield* mapper.push(batch);
   yield* mapper.flush();

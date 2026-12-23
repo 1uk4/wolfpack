@@ -62,7 +62,14 @@ describe("wolfd /settings", () => {
     dirs.push(wolfHome);
     const configFile = join(wolfHome, "wolf.yaml");
     writeFileSync(configFile, "workspaces: [personal]\n");
-    const s = new WolfServer({ name: "w", wolfHome, configFile, env: {}, conversation: new ScriptedEngine({ delayMs: 1, id: "901" }), tierProviders: { main: "openai", smart: "claude-stateless" } });
+    const s = new WolfServer({
+      name: "w",
+      wolfHome,
+      configFile,
+      env: {},
+      conversation: new ScriptedEngine({ delayMs: 1, id: "901" }),
+      tierProviders: { main: "openai", smart: "claude-stateless" },
+    });
     servers.push(s);
     await s.attach();
     const v = await (await send(`${await s.listen()}/v1/wolves/w/settings`, "GET")).json();
@@ -86,7 +93,12 @@ describe("wolfd /settings", () => {
   it("writes a validated edit atomically, says a restart is needed and keeps comments out of the way of other keys", async () => {
     const { url, wolfHome, configFile } = await boot();
     const before = await (await send(url, "GET")).json();
-    const put = await send(url, "PUT", { set: { "subagents.maxRunning": 5, "compaction.enabled": null, "memory.consolidation.timeoutMs": 600000 } }, { "If-Match": before.etag });
+    const put = await send(
+      url,
+      "PUT",
+      { set: { "subagents.maxRunning": 5, "compaction.enabled": null, "memory.consolidation.timeoutMs": 600000 } },
+      { "If-Match": before.etag },
+    );
     expect(put.status).toBe(200);
     const after = await put.json();
     expect(after.restartNeeded).toBe(true);
@@ -112,7 +124,8 @@ describe("wolfd /settings", () => {
 
   it("refuses a model matching models.deny with the reason, keeps unknown keys and comments on a model save", async () => {
     const { url, configFile } = await boot();
-    const original = "# keep me\nname: w\nworkspaces: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: claude-stateless\n    model: claude-opus-5-5\n  deny: [\"claude-fable-*\"]\n";
+    const original =
+      '# keep me\nname: w\nworkspaces: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: claude-stateless\n    model: claude-opus-5-5\n  deny: ["claude-fable-*"]\n';
     writeFileSync(configFile, original);
     const v = await (await send(url, "GET")).json();
     const denied = await send(url, "PUT", { set: { "models.main.model": "claude-fable-5-1" } }, { "If-Match": v.etag });
@@ -236,7 +249,9 @@ describe("wolfd /settings", () => {
     const { configFile, wolfHome, url } = await boot();
     const compose = () => {
       const cfg = loadWolfConfig(configFile).config;
-      return composeProjectContext({ name: "w", cwd: wolfHome, den: wolfHome, home: wolfHome, structuredOutput: cfg.prompts?.structuredOutput }).blocks.find((b) => b.id === "structured-output")?.text;
+      return composeProjectContext({ name: "w", cwd: wolfHome, den: wolfHome, home: wolfHome, structuredOutput: cfg.prompts?.structuredOutput }).blocks.find(
+        (b) => b.id === "structured-output",
+      )?.text;
     };
     const put = async (value: unknown) => {
       const etag = (await (await send(url, "GET")).json()).etag;

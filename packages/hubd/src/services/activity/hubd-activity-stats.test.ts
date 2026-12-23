@@ -28,7 +28,16 @@ async function start(extra: Partial<HubOptions> = {}) {
   await registerWolfOnHost(h, OP, "w2", "h2");
   return { h, w1 };
 }
-const ev = (wolf: string, over: Record<string, unknown> = {}) => ({ v: 1, id: `e${Math.random()}`, pack: "", ts: 1, ttlMs: 60_000, actor: { kind: "wolf", wolf }, verb: "wolf-online", ...over });
+const ev = (wolf: string, over: Record<string, unknown> = {}) => ({
+  v: 1,
+  id: `e${Math.random()}`,
+  pack: "",
+  ts: 1,
+  ttlMs: 60_000,
+  actor: { kind: "wolf", wolf },
+  verb: "wolf-online",
+  ...over,
+});
 const post = (h: HubServer, headers: Record<string, string>, events: unknown[]) =>
   fetch(h.url + "/v1/activity", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events }) });
 

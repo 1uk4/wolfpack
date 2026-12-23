@@ -21,7 +21,8 @@ const step: FauxResponseStep = async (ctx) => {
   const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
   if (child) return fauxAssistantMessage("CHILD_DONE");
   if (last.role === "toolResult") return fauxAssistantMessage("spawned");
-  if (text.startsWith("spawn")) return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "quick work", name: "quick" }), { stopReason: "toolUse" });
+  if (text.startsWith("spawn"))
+    return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "quick work", name: "quick" }), { stopReason: "toolUse" });
   return fauxAssistantMessage("ack");
 };
 const boot = (root: string) => startTestWolf({ script: Array.from({ length: 30 }, () => step), root });
@@ -51,11 +52,23 @@ describe("children of a closed parent that is not attached at recover", () => {
     const rows = JSON.parse(readFileSync(childFile, "utf8")) as { threads: Array<{ summary: { parentThreadId: string } }> };
     rows.threads[0]!.summary.parentThreadId = parent;
     writeFileSync(childFile, JSON.stringify(rows));
-    writeFileSync(join(den, "wolfd", "threads.json"), JSON.stringify({ threads: [{ id: parent, conversationId: "999", kind: "feature", workItemId: "work-x-1", title: "f", closedReason: "Its feature has graduated." }] }));
+    writeFileSync(
+      join(den, "wolfd", "threads.json"),
+      JSON.stringify({
+        threads: [{ id: parent, conversationId: "999", kind: "feature", workItemId: "work-x-1", title: "f", closedReason: "Its feature has graduated." }],
+      }),
+    );
 
     w = await boot(root);
     live = w;
     const kid = (await w.client.listThreads("testwolf", { all: true })).find((t) => t.kind === "subagent")!;
-    expect(kid).toMatchObject({ kind: "subagent", state: "done", title: "quick", parentThreadId: parent, closed: true, closedReason: "Its feature has graduated." });
+    expect(kid).toMatchObject({
+      kind: "subagent",
+      state: "done",
+      title: "quick",
+      parentThreadId: parent,
+      closed: true,
+      closedReason: "Its feature has graduated.",
+    });
   });
 });

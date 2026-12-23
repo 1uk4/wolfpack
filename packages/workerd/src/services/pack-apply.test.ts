@@ -51,7 +51,10 @@ function machine() {
 describe("applyPack", () => {
   it("replaces hand-written files with generated ones and keeps the worktree block through local.yaml", async () => {
     const m = machine();
-    const first = await m.apply(packWith(() => {}), undefined);
+    const first = await m.apply(
+      packWith(() => {}),
+      undefined,
+    );
     expect(first.written.sort()).toEqual(["alpha", "ranger"]);
     expect(m.restarts).toEqual([]); // first revision seen: written, nothing restarted
     // the worktree block was imported once into local.yaml (comments kept) ...
@@ -72,7 +75,14 @@ describe("applyPack", () => {
     const v1 = packWith(() => {});
     expect((await m.apply(v1, undefined)).written.sort()).toEqual(["alpha", "ranger"]);
     const out = parseYaml(readFileSync(m.files.ranger, "utf8")) as Record<string, unknown>;
-    expect(out).toMatchObject({ id: "r4nger", extensions: ["memory"], den: "/dens/ranger", serve: { socket: "/run/ranger.sock" }, workspaces: ["acme"], plugins: ["other"] });
+    expect(out).toMatchObject({
+      id: "r4nger",
+      extensions: ["memory"],
+      den: "/dens/ranger",
+      serve: { socket: "/run/ranger.sock" },
+      workspaces: ["acme"],
+      plugins: ["other"],
+    });
     const bytes = readFileSync(m.files.ranger, "utf8");
     const again = await m.apply(v1, v1);
     expect(again).toEqual({ written: [], restarted: [], live: [] });

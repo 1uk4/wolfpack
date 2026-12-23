@@ -81,7 +81,11 @@ describe("feature threads on a real wolf", () => {
     const leaks: string[] = [];
     const walk = (v: unknown, path: string): void => {
       if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
-      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (/conversation/i.test(k)) leaks.push(`${path}.${k}`); walk(x, `${path}.${k}`); }
+      else if (v && typeof v === "object")
+        for (const [k, x] of Object.entries(v)) {
+          if (/conversation/i.test(k)) leaks.push(`${path}.${k}`);
+          walk(x, `${path}.${k}`);
+        }
       else if (typeof v === "string" && /^(conv-)?\d+$/.test(v)) leaks.push(`${path}=${v}`);
     };
     bodies.forEach((b, i) => walk(b, `body${i}`));
@@ -93,7 +97,9 @@ describe("feature threads on a real wolf", () => {
   it("a feature thread's cards are listed with their own thread id; answering one leaves home alone", async () => {
     const { fauxToolCall } = await import("../testing/scripted-model.js");
     const { askCall } = await import("../testing/test-ask-call.js");
-    tw = await startTestWolf({ script: [fauxAssistantMessage([askCall({ question: "Which branch?" })], { stopReason: "toolUse" }), fauxAssistantMessage("done")] });
+    tw = await startTestWolf({
+      script: [fauxAssistantMessage([askCall({ question: "Which branch?" })], { stopReason: "toolUse" }), fauxAssistantMessage("done")],
+    });
     const feature = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" });
     await tw.client.submit(feature.id, "go", { whenBusy: "reject" });
     await drain(tw, feature.id);
@@ -106,7 +112,6 @@ describe("feature threads on a real wolf", () => {
     await drain(tw, feature.id);
     expect(await tw.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
   });
-
 });
 
 describe("a graduated feature's thread is read-only history", () => {
@@ -121,7 +126,10 @@ describe("a graduated feature's thread is read-only history", () => {
     expect(readFocus(den, feature.id)).toBeNull();
 
     const err = await tw.client.submit(feature.id, "more", { whenBusy: "reject" }).catch((e) => e);
-    expect(err).toMatchObject({ code: "thread_closed", message: "This feature has graduated; its thread is read-only history. Start a new feature or use home." });
+    expect(err).toMatchObject({
+      code: "thread_closed",
+      message: "This feature has graduated; its thread is read-only history. Start a new feature or use home.",
+    });
     const detail = await tw.client.getThread(feature.id);
     expect(detail).toMatchObject({ closed: true });
     expect((await tw.client.listThreads("testwolf")).find((t) => t.id === feature.id)?.closed).toBe(true);
@@ -139,14 +147,23 @@ describe("listThreads and settled subagents", () => {
       const last = ctx.messages[ctx.messages.length - 1];
       if (last.role === "toolResult") return fauxAssistantMessage("ok");
       if (system.includes("You are the sub-agent")) return fauxAssistantMessage("child done");
-      const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+      const text =
+        typeof last.content === "string"
+          ? last.content
+          : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
       if (!text.startsWith("spawn it")) return fauxAssistantMessage("noted");
       return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "do it", name: "kid" }), { stopReason: "toolUse" });
     };
     const slots = mkdtempSync(join(tmpdir(), "threads-slots-"));
-    const w = await startTestWolf({ script: Array.from({ length: 10 }, () => step), env: { WOLFPACK_SUBAGENT_SLOT_POLL_MS: "50", WOLFPACK_SUBAGENT_SLOTS: slots } });
+    const w = await startTestWolf({
+      script: Array.from({ length: 10 }, () => step),
+      env: { WOLFPACK_SUBAGENT_SLOT_POLL_MS: "50", WOLFPACK_SUBAGENT_SLOTS: slots },
+    });
     mkdirSync(join(w.root, "agent", "agents"), { recursive: true });
-    writeFileSync(join(w.root, "agent", "agents", "tester.md"), "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n");
+    writeFileSync(
+      join(w.root, "agent", "agents", "tester.md"),
+      "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n",
+    );
     await w.client.submit(w.home, "spawn it", { whenBusy: "reject" });
     await drain(w, w.home);
     await vi.waitFor(async () => expect((await w.client.listChildren!(w.home)).map((c) => c.state)).toEqual(["done"]), { timeout: 8000 });
@@ -156,7 +173,10 @@ describe("listThreads and settled subagents", () => {
   it("omits done subagent threads by default and lists them with all", async () => {
     tw = await wolfWithDoneChild();
     expect((await tw.client.listThreads("testwolf")).map((t) => t.kind)).toEqual(["home"]);
-    expect((await tw.client.listThreads("testwolf", { all: true })).map((t) => [t.kind, t.state])).toEqual([["home", undefined], ["subagent", "done"]]);
+    expect((await tw.client.listThreads("testwolf", { all: true })).map((t) => [t.kind, t.state])).toEqual([
+      ["home", undefined],
+      ["subagent", "done"],
+    ]);
   }, 20000);
 
   it("looks up the git workspace for the parent thread only, never for a settled subagent", async () => {
@@ -193,7 +213,8 @@ describe("feature threads survive a restart", () => {
     };
     try {
       const first = await boot();
-      const post = (url: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
+      const post = (url: string) =>
+        fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId: "work-wolfpack-feat0001" }) });
       const created = await post(first.url);
       expect(created.status).toBe(201);
       const summary = await created.json();
@@ -227,16 +248,21 @@ describe("feature thread robustness", () => {
     const conversations = {
       create: async () => {
         const e = new ScriptedEngine({ delayMs: 1, id: `${100 + ++n}` });
-        if (opts.failAttach) e.watch = async () => { throw new Error("watch failed"); };
+        if (opts.failAttach)
+          e.watch = async () => {
+            throw new Error("watch failed");
+          };
         engines.set(e.id, e);
         return e;
       },
       get: opts.get ?? (async (id: string) => engines.get(id)),
     };
-    const server = () => new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1 }), conversations, onError: (e) => errors.push(String(e)) });
+    const server = () =>
+      new WolfServer({ name: "w", den, conversation: new ScriptedEngine({ delayMs: 1 }), conversations, onError: (e) => errors.push(String(e)) });
     return { server, errors, engines };
   };
-  const post = (url: string, workItemId: string) => fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
+  const post = (url: string, workItemId: string) =>
+    fetch(`${url}/v1/threads?wolf=w`, { method: "POST", body: JSON.stringify({ kind: "feature", workItemId }) });
 
   it("a corrupt registry is moved aside and reported; earlier threads are not lost to the next save", async () => {
     await withDen(async (den) => {
@@ -307,7 +333,6 @@ describe("feature thread robustness", () => {
       }
     });
   });
-
 });
 
 describe("steer persistence", () => {
@@ -370,7 +395,11 @@ describe("autonomy level persistence", () => {
     const den = mkdtempSync(join(tmpdir(), "autonomy-file-"));
     try {
       expect(readThreadAutoShip(den, 1)).toBe(false); // missing file: ask
-      for (const [level, ships] of [["ask", false], ["auto-ship", true], ["hands-off", true]] as const) {
+      for (const [level, ships] of [
+        ["ask", false],
+        ["auto-ship", true],
+        ["hands-off", true],
+      ] as const) {
         writeThreadAutonomy(den, 1, level);
         expect(readThreadAutonomy(den, 1)).toBe(level);
         expect(readThreadAutoShip(den, 1)).toBe(ships);

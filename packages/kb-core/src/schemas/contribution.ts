@@ -46,9 +46,7 @@ export const ContributionSchema = z.object({
   /** Latest source date folded into this contribution (ISO). */
   sourceUpdated: z.string().optional(),
   /** How the source date was recovered (trust basis). */
-  dateBasis: z
-    .enum(["frontmatter", "git", "filename", "content", "mtime", "none"])
-    .optional(),
+  dateBasis: z.enum(["frontmatter", "git", "filename", "content", "mtime", "none"]).optional(),
   /** Confidence in the source date. */
   dateConfidence: z.enum(["high", "medium", "low", "none"]).optional(),
   /** Whether this is current, a point-in-time snapshot, or historical. */
@@ -80,7 +78,10 @@ export const ContributionSchema = z.object({
    */
   group: z.string().regex(ANCHOR_RE).optional(),
   /** Ordering date within the group (YYYY-MM-DD). */
-  groupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  groupDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /**
    * Hint from distill: the existing entry this contribution is about. A strong
    * prior for the sweep's subject check, never a bypass of it.

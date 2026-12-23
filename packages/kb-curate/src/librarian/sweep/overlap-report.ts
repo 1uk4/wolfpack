@@ -63,12 +63,7 @@ export function writeOverlapReport(roots: KbRoots, report: OverlapReport): void 
  * seen once still reaches PUBLISH_AFTER (and a vanished one REMOVE_AFTER).
  */
 export function needsScan(prev: DomainOverlapReport | undefined, signature: string): boolean {
-  return (
-    !prev ||
-    prev.signature !== signature ||
-    Object.keys(prev.pending ?? {}).length > 0 ||
-    Object.keys(prev.missing ?? {}).length > 0
-  );
+  return !prev || prev.signature !== signature || Object.keys(prev.pending ?? {}).length > 0 || Object.keys(prev.missing ?? {}).length > 0;
 }
 
 type Finding = { key: string };
@@ -85,9 +80,15 @@ function merge<T extends Finding>(
   const out = new Map<string, T>();
   for (const f of published) {
     const now = seenByKey.get(f.key);
-    if (now) { out.set(f.key, now); continue; }
+    if (now) {
+      out.set(f.key, now);
+      continue;
+    }
     const n = (missing[f.key] ?? 0) + 1;
-    if (n < REMOVE_AFTER) { out.set(f.key, f); nextMissing[f.key] = n; }
+    if (n < REMOVE_AFTER) {
+      out.set(f.key, f);
+      nextMissing[f.key] = n;
+    }
   }
   for (const [key, f] of seenByKey) {
     if (out.has(key)) continue;

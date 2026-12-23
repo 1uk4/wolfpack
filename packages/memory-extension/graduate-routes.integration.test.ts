@@ -31,8 +31,26 @@ beforeEach(() => {
     const m = /^\/v1\/work\/([^/]+)\/requests$/.exec(u.pathname);
     if (!m) return realFetch(url, init);
     filed.push({ id: m[1]!, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) });
-    if (hubMode === 201) return new Response(JSON.stringify({ request: { id: "req-new", workId: m[1], kind: "graduate", requestedBy: { wolf: "testwolf" }, requestedAt: "2026-01-01T00:00:00.000Z", preview: null, target: null, status: "pending" } }), { status: 201 });
-    if (hubMode === 409) return new Response(JSON.stringify({ error: { code: "conflict", message: "pending", details: { code: "request_pending", requestId: "req-old" } } }), { status: 409 });
+    if (hubMode === 201)
+      return new Response(
+        JSON.stringify({
+          request: {
+            id: "req-new",
+            workId: m[1],
+            kind: "graduate",
+            requestedBy: { wolf: "testwolf" },
+            requestedAt: "2026-01-01T00:00:00.000Z",
+            preview: null,
+            target: null,
+            status: "pending",
+          },
+        }),
+        { status: 201 },
+      );
+    if (hubMode === 409)
+      return new Response(JSON.stringify({ error: { code: "conflict", message: "pending", details: { code: "request_pending", requestId: "req-old" } } }), {
+        status: 409,
+      });
     return new Response(JSON.stringify({ error: { code: "internal", message: "boom" } }), { status: 500 });
   });
 });
@@ -55,7 +73,14 @@ async function devRoot(): Promise<string> {
 }
 
 /** What the scripted engine does for each model step; tests flip these. */
-const behave: { workRecordFails: boolean; distillCalls: number; recordCalls: number; featureId: string; hold: Promise<void> | null; onRecord: (() => void) | null } = { workRecordFails: false, distillCalls: 0, recordCalls: 0, featureId: "", hold: null, onRecord: null };
+const behave: {
+  workRecordFails: boolean;
+  distillCalls: number;
+  recordCalls: number;
+  featureId: string;
+  hold: Promise<void> | null;
+  onRecord: (() => void) | null;
+} = { workRecordFails: false, distillCalls: 0, recordCalls: 0, featureId: "", hold: null, onRecord: null };
 
 const engine = (): Engine =>
   ({
@@ -64,7 +89,14 @@ const engine = (): Engine =>
         behave.distillCalls++;
         await behave.hold;
         return schema.parse({
-          contributions: [{ slug: "main", title: "How caching works", summary: "Session lookups are cached.", body: `## How\n\nSession lookups are cached for five minutes.\n\n## History\n\n- 2026-10-28: added caching (${behave.featureId})` }],
+          contributions: [
+            {
+              slug: "main",
+              title: "How caching works",
+              summary: "Session lookups are cached.",
+              body: `## How\n\nSession lookups are cached for five minutes.\n\n## History\n\n- 2026-10-28: added caching (${behave.featureId})`,
+            },
+          ],
         });
       }
       if (step === "workRecord") {
@@ -103,18 +135,39 @@ function boot(dev: string) {
 const api = (t: TestWolf) => ({ endpoint: t.wolf.sandbox!.resolved.workEndpoint, token: t.wolf.sandbox!.env.WORK_TOKEN });
 async function work(t: TestWolf, method: string, path: string, body?: unknown): Promise<any> {
   const { endpoint, token } = api(t);
-  const res = await fetch(`${endpoint}${path}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(`${endpoint}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+  });
   return res.json();
 }
 const item = async (t: TestWolf, id: string) => (await work(t, "GET", `/v1/work/${id}`)).item;
 
 /** A feature with `tasks` tasks, each shipped unless `open` says otherwise. */
 async function makeFeature(t: TestWolf, opts: { open?: number; tasks?: number } = {}): Promise<{ feature: string; tasks: string[] }> {
-  const feature = (await work(t, "POST", "/v1/work", { kind: "feature", domain: "wolfpack", title: "Session caching", assignee: "testwolf", body: "# Session caching\n\n## Plan\n\nCache it.\n" })).id as string;
+  const feature = (
+    await work(t, "POST", "/v1/work", {
+      kind: "feature",
+      domain: "wolfpack",
+      title: "Session caching",
+      assignee: "testwolf",
+      body: "# Session caching\n\n## Plan\n\nCache it.\n",
+    })
+  ).id as string;
   const tasks: string[] = [];
   const n = opts.tasks ?? 2;
   for (let i = 0; i < n; i++) {
-    const id = (await work(t, "POST", "/v1/work", { kind: "task", domain: "wolfpack", title: `Task ${i}`, assignee: "testwolf", partOf: feature, successCriteria: "it works" })).id as string;
+    const id = (
+      await work(t, "POST", "/v1/work", {
+        kind: "task",
+        domain: "wolfpack",
+        title: `Task ${i}`,
+        assignee: "testwolf",
+        partOf: feature,
+        successCriteria: "it works",
+      })
+    ).id as string;
     tasks.push(id);
     if (i >= (opts.open ?? 0)) await work(t, "PATCH", `/v1/work/${id}`, { stage: "shipped" });
   }
@@ -274,7 +327,9 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     let busy = false;
     const check = (id: string) => (id === feature && busy ? "a turn is in progress" : undefined);
     registerThreadRunningCheck(den, check);
-    behave.onRecord = () => { busy = true; };
+    behave.onRecord = () => {
+      busy = true;
+    };
     try {
       await expect(graduationActionsFor(den)!.confirm(feature, p.token)).rejects.toMatchObject({ code: "thread_running" });
       expect(filed).toEqual([]);
@@ -301,7 +356,11 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     hubMode = 500;
     await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
     // the preview is still valid, so the status offers it again with the failure
-    expect(await pollUntil(feature)).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", message: expect.stringContaining("boom") } });
+    expect(await pollUntil(feature)).toMatchObject({
+      state: "preview_ready",
+      preview: { token: p.token },
+      lastError: { kind: "confirm", message: expect.stringContaining("boom") },
+    });
     expect(existsSync(join(tw.wolf.config.den, "tasks", "graduation", `${p.token}.json`))).toBe(true);
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();
@@ -330,7 +389,11 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     await tw.client.v1.wolves.graduationConfirm({ path: { name: "testwolf", id: feature }, body: { token: p.token } });
     // the job's own state is the error, but the preview is still valid: status offers it again
     const s = await pollUntil(feature);
-    expect(s).toMatchObject({ state: "preview_ready", preview: { token: p.token }, lastError: { kind: "confirm", code: "engine_error", message: expect.stringContaining("nothing archived") } });
+    expect(s).toMatchObject({
+      state: "preview_ready",
+      preview: { token: p.token },
+      lastError: { kind: "confirm", code: "engine_error", message: expect.stringContaining("nothing archived") },
+    });
     behave.workRecordFails = false;
     expect(await confirm(feature, p.token)).toMatchObject({ requestId: "req-new", status: "filed" });
     // a stale token: the token file is gone, so the error stays
@@ -345,7 +408,11 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     let release!: () => void;
     behave.hold = new Promise<void>((r) => (release = r));
     const a = await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } });
-    const res = await fetch(`${tw.url}/v1/wolves/testwolf/work/${feature}/graduate/confirm`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: "deadbeef0000" }) });
+    const res = await fetch(`${tw.url}/v1/wolves/testwolf/work/${feature}/graduate/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: "deadbeef0000" }),
+    });
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: { code: "busy", message: expect.stringContaining("preview"), details: { kind: "preview" } } });
     expect((await tw.client.v1.wolves.graduationPreview({ path: { name: "testwolf", id: feature } })).jobId).toBe(a.jobId);
@@ -364,7 +431,10 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     tag(den, "work-wolfpack-ZZZZZZZ", "someone else's");
     const c = await tw.client.v1.wolves.graduationObservations({ path: { name: "testwolf", id: feature } });
     expect(c.total).toBe(3);
-    expect(c.byWork).toEqual([{ id: tasks[0], title: "Task 0", count: 2 }, { id: tasks[1], title: "Task 1", count: 1 }]);
+    expect(c.byWork).toEqual([
+      { id: tasks[0], title: "Task 0", count: 2 },
+      { id: tasks[1], title: "Task 1", count: 1 },
+    ]);
     // counting changes nothing
     expect(poolCount(den)).toBe(4);
   });
@@ -389,16 +459,33 @@ describe("graduate routes", { timeout: 20_000 }, () => {
     const den = tw.wolf.config.den;
     const { feature, tasks } = await makeFeature(tw);
     const thread = await tw.client.createThread!("testwolf", { kind: "feature", workItemId: feature });
-    const cid = Number(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((x: { id: string }) => x.id === thread.id).conversationId);
+    const cid = Number(
+      JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((x: { id: string }) => x.id === thread.id).conversationId,
+    );
     // a second conversation bound to one of the tasks
     createFocusStore(den).setForConversation(77, { itemId: tasks[0]!, workspace: "wolfpack", since: "now", featureId: feature });
     expect(readFocusOfConversation(den, cid)).toMatchObject({ itemId: feature });
 
     const p = await preview(feature);
     const r = await confirm(feature, p.token);
-    expect(r).toMatchObject({ graduated: false, requestId: "req-new", status: "filed", entries: [p.contributions[0]!.id], lateFolded: 0, archived: [], closedThreads: [] });
+    expect(r).toMatchObject({
+      graduated: false,
+      requestId: "req-new",
+      status: "filed",
+      entries: [p.contributions[0]!.id],
+      lateFolded: 0,
+      archived: [],
+      closedThreads: [],
+    });
     expect(filed).toHaveLength(1);
-    expect(filed[0]).toMatchObject({ id: feature, auth: expect.stringMatching(/^Bearer /), body: { kind: "graduate", preview: { summary: "Session lookups are cached.", contributions: [{ id: p.contributions[0]!.id, title: "How caching works" }] } } });
+    expect(filed[0]).toMatchObject({
+      id: feature,
+      auth: expect.stringMatching(/^Bearer /),
+      body: {
+        kind: "graduate",
+        preview: { summary: "Session lookups are cached.", contributions: [{ id: p.contributions[0]!.id, title: "How caching works" }] },
+      },
+    });
     // nothing is sent, graduated, archived, unbound or closed here
     expect(inbox(tw)).toEqual([]);
     expect((await item(tw, feature)).graduated).toBeFalsy();
@@ -476,7 +563,12 @@ describe("graduate routes", { timeout: 20_000 }, () => {
 
   it("a malformed id or confirm body is invalid_request, an unknown wolf not_found", async () => {
     tw = await boot(await devRoot());
-    const post = (path: string, body?: unknown) => fetch(`${tw!.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const post = (path: string, body?: unknown) =>
+      fetch(`${tw!.url}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
     expect((await post("/v1/wolves/testwolf/work/..%2Fetc/graduate/preview")).status).toBe(400);
     expect((await post("/v1/wolves/testwolf/work/work-wolfpack-AAAAAAA/graduate/confirm", { nope: 1 })).status).toBe(400);
     expect((await post("/v1/wolves/nobody/work/work-wolfpack-AAAAAAA/graduate/preview")).status).toBe(404);

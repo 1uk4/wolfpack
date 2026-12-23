@@ -34,14 +34,25 @@ export function curatedTopics(dataDir: string, wolf: string, inboxRoot?: string,
 }
 
 /** One page of the wolf's typed receipts (reads `limit` files, not every receipt; an old receipt takes its workspace from the handled contribution in the lane). */
-export function receiptsPage(roots: KbRoots, dataDir: string, wolf: string, query: { limit?: number; cursor?: string }, inboxRoot?: string): Promise<ContributionReceiptPage> {
+export function receiptsPage(
+  roots: KbRoots,
+  dataDir: string,
+  wolf: string,
+  query: { limit?: number; cursor?: string },
+  inboxRoot?: string,
+): Promise<ContributionReceiptPage> {
   const lane = inboxRoot ? join(inboxRoot, wolf) : contributionsDir(dataDir, wolf);
   return readReceiptPage(receiptsDir(roots, wolf), { ...query, handledDir: join(lane, "_processed") });
 }
 
-
 /** denTopicIds whose exact (topic, contentHash) the hub already holds for `wolf` (pending or curated). Items without a hash are never unchanged. */
-export function unchangedItems(dataDir: string, wolf: string, items: { denTopicId: string; contentHash?: string }[], inboxRoot?: string, files: SyncFilePort = realFiles): string[] {
+export function unchangedItems(
+  dataDir: string,
+  wolf: string,
+  items: { denTopicId: string; contentHash?: string }[],
+  inboxRoot?: string,
+  files: SyncFilePort = realFiles,
+): string[] {
   const lane = inboxRoot ? join(inboxRoot, wolf) : contributionsDir(dataDir, wolf);
   const out = new Set<string>();
   for (const it of items) {

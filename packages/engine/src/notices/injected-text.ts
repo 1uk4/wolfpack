@@ -26,11 +26,23 @@ export type SubagentKind = keyof typeof SUBAGENT_KINDS;
 /** The head of a sub-agent delivery to the parent: `Sub-agent "scout" completed (`. */
 export const subAgentHead = (name: string, kind: SubagentKind): string => `Sub-agent "${name}" ${SUBAGENT_KINDS[kind]}`;
 
-const SUBAGENT_RE = new RegExp(`^Sub-agent "[^"\\n]*" (?:${Object.values(SUBAGENT_KINDS).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`);
+const SUBAGENT_RE = new RegExp(
+  `^Sub-agent "[^"\\n]*" (?:${Object.values(SUBAGENT_KINDS)
+    .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|")})`,
+);
 
 /** Whether the user-role text starts with something wolfd injected (and therefore must be answered). */
 export function isInjectedUserText(text: string): boolean {
   const t = text.trimStart();
-  return t.startsWith(ANSWER_SUBMITTED) || t.startsWith(ANSWER_SKIPPED) || t.startsWith(ANSWER_ANSWERED) || t.startsWith(REVISE_NOT_APPLIED)
-    || SUPERSEDED_NOTE_LINE.test(t) || TASK_NOTICE_HEAD.test(t) || CONTEXT_NOTICE_HEAD.test(t) || SUBAGENT_RE.test(t);
+  return (
+    t.startsWith(ANSWER_SUBMITTED) ||
+    t.startsWith(ANSWER_SKIPPED) ||
+    t.startsWith(ANSWER_ANSWERED) ||
+    t.startsWith(REVISE_NOT_APPLIED) ||
+    SUPERSEDED_NOTE_LINE.test(t) ||
+    TASK_NOTICE_HEAD.test(t) ||
+    CONTEXT_NOTICE_HEAD.test(t) ||
+    SUBAGENT_RE.test(t)
+  );
 }

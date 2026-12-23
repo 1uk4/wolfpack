@@ -56,5 +56,9 @@ export function buildClassifierModel(table: ModelTable, opts: { apiKey?: string;
     }
     return e;
   };
-  return (req) => classifierModelFrom((o) => engineFor(req.model).call("classify", FocusVerdictReply, { ...o, maxRetries: 0 }), opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {})(req);
+  return (req) =>
+    classifierModelFrom(
+      (o) => engineFor(req.model).call("classify", FocusVerdictReply, { ...o, maxRetries: 0 }),
+      opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {},
+    )(req);
 }

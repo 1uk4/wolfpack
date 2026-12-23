@@ -4,5 +4,5 @@ import { systems } from "../systems";
 
 // One page: every route is a hash address (#/work), resolved inside the shell. No server route is needed.
 export default function Page() {
-	return <App systems={systems} />;
+  return <App systems={systems} />;
 }

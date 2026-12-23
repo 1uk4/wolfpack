@@ -13,25 +13,40 @@ const tmp = () => mkdtempSync(join(tmpdir(), "wsinstr-"));
 function hub(docs: Record<string, { text: string; revision: number }>, source = "repo") {
   const puts: { name: string; based: number }[] = [];
   const updates: unknown[] = [];
-  const meta = (name: string, withText: boolean) => ({ name, revision: docs[name]!.revision, updatedAt: "", updatedBy: "o", deleted: false, bytes: 1, ...(withText ? { text: docs[name]!.text } : {}) });
+  const meta = (name: string, withText: boolean) => ({
+    name,
+    revision: docs[name]!.revision,
+    updatedAt: "",
+    updatedBy: "o",
+    deleted: false,
+    bytes: 1,
+    ...(withText ? { text: docs[name]!.text } : {}),
+  });
   const client = {
     workspaces: {
       get: async () => ({ instructionsSource: source }),
-      update: async (a: unknown) => { updates.push(a); return {}; },
+      update: async (a: unknown) => {
+        updates.push(a);
+        return {};
+      },
       instructionsList: async (a: { query?: { text?: string } }) => ({
         instructions: docs.instructions ? meta("instructions", !!a.query?.text) : null,
-        standards: Object.keys(docs).filter((n) => n !== "instructions").map((n) => meta(n, !!a.query?.text)),
+        standards: Object.keys(docs)
+          .filter((n) => n !== "instructions")
+          .map((n) => meta(n, !!a.query?.text)),
       }),
       instructionsGet: async (a: { path: { name: string } }) => meta(a.path.name, true),
       instructionsDelete: async (a: { path: { name: string }; query: { basedOnRevision: number } }) => {
-        const n = a.path.name, cur = docs[n]?.revision ?? 0;
+        const n = a.path.name,
+          cur = docs[n]?.revision ?? 0;
         puts.push({ name: n, based: a.query.basedOnRevision });
         if (a.query.basedOnRevision !== cur) throw new V1ClientError("conflict", "stale", { revision: cur }, undefined, 409);
         delete docs[n];
         return { revision: cur + 1 };
       },
       instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
-        const n = a.path.name, cur = docs[n]?.revision ?? 0;
+        const n = a.path.name,
+          cur = docs[n]?.revision ?? 0;
         puts.push({ name: n, based: a.body.basedOnRevision });
         if (a.body.basedOnRevision !== cur) throw new V1ClientError("conflict", "stale", { revision: cur }, undefined, 409);
         docs[n] = { text: a.body.text, revision: cur + 1 };
@@ -108,7 +123,10 @@ describe("workspace instructions", () => {
     writeFileSync(join(root, "packages", "agents", "standards", "testing.md"), "new");
     writeFileSync(join(root, "packages", "agents", "standards", "GIT.md"), "g");
     await instructionsSeed(d, io, "ws", root);
-    expect(puts).toEqual([{ name: "instructions", based: 0 }, { name: "git", based: 0 }]);
+    expect(puts).toEqual([
+      { name: "instructions", based: 0 },
+      { name: "git", based: 0 },
+    ]);
     expect(out.join("")).toContain("testing: already on the hub, skipped");
   });
 
@@ -144,12 +162,19 @@ describe("workspace instructions", () => {
   it("push mirrors a folder workspace.yaml to instructionsSource hub", async () => {
     const { d, updates } = hub({}, "repo");
     const root = tmp();
-    writeFileSync(join(root, "workspace.yaml"), "version: 1\nname: ws\nadapter: { kind: folder, config: { instructions: hub } }\nkinds:\n  - { name: epic, role: deliverable }\n  - { name: chore, role: unit, parents: [epic], needsCriteria: true }\nstages:\n  - { name: todo, phase: open }\n  - { name: doing, phase: active }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n");
+    writeFileSync(
+      join(root, "workspace.yaml"),
+      "version: 1\nname: ws\nadapter: { kind: folder, config: { instructions: hub } }\nkinds:\n  - { name: epic, role: deliverable }\n  - { name: chore, role: unit, parents: [epic], needsCriteria: true }\nstages:\n  - { name: todo, phase: open }\n  - { name: doing, phase: active }\n  - { name: finished, phase: done }\n  - { name: dropped, phase: closed }\n",
+    );
     const dir = join(root, "x");
     mkdirSync(dir);
     const cwd = process.cwd();
     process.chdir(root);
-    try { await instructionsPush(d, io, "ws", dir); } finally { process.chdir(cwd); }
+    try {
+      await instructionsPush(d, io, "ws", dir);
+    } finally {
+      process.chdir(cwd);
+    }
     expect(updates).toEqual([{ path: { id: "ws" }, body: { settings: { instructionsSource: "hub" } } }]);
   });
 });

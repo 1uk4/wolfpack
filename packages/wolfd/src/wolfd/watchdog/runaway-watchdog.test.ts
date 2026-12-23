@@ -3,7 +3,22 @@ import type { TaggedProc } from "@wolfpack/engine/tools/proc-tag.js";
 import { RunawayWatchdog, type KillRecord } from "./runaway-watchdog.js";
 
 const OWN = "aaaa1111:100:Mon_Dec_21_10:00:00_2026";
-const proc = (pid: number, o: Partial<TaggedProc> = {}): TaggedProc => ({ pid, ppid: 1, pgid: pid, owner: "t1/main", cmdId: `c${pid}`, keep: false, keepMark: "", treeMark: "", wolfd: OWN, cpu: 0, cpuTimeS: 0, elapsedS: 5, command: "node -e loop", ...o });
+const proc = (pid: number, o: Partial<TaggedProc> = {}): TaggedProc => ({
+  pid,
+  ppid: 1,
+  pgid: pid,
+  owner: "t1/main",
+  cmdId: `c${pid}`,
+  keep: false,
+  keepMark: "",
+  treeMark: "",
+  wolfd: OWN,
+  cpu: 0,
+  cpuTimeS: 0,
+  elapsedS: 5,
+  command: "node -e loop",
+  ...o,
+});
 
 function rig(procs: TaggedProc[], cfg: Partial<{ orphanGraceS: number; cpuMinutes: number }> = {}) {
   let now = 0;
@@ -13,10 +28,31 @@ function rig(procs: TaggedProc[], cfg: Partial<{ orphanGraceS: number; cpuMinute
   const live = new Set<string>();
   const wolfds = new Set<number>(); // pids of foreign wolfds that are still running
   const wd = new RunawayWatchdog(
-    { list: () => procs, kill: (p) => killed.push(...p.map((x) => x.pid)), now: () => now, threadAlive: (t) => alive.has(t), liveCmds: () => live, loadavg: () => [1, 2, 3], protectedPids: () => [], ownWolfd: "aaaa1111", wolfdAlive: (w) => wolfds.has(w.pid), onKills: (b) => batches.push(b) },
+    {
+      list: () => procs,
+      kill: (p) => killed.push(...p.map((x) => x.pid)),
+      now: () => now,
+      threadAlive: (t) => alive.has(t),
+      liveCmds: () => live,
+      loadavg: () => [1, 2, 3],
+      protectedPids: () => [],
+      ownWolfd: "aaaa1111",
+      wolfdAlive: (w) => wolfds.has(w.pid),
+      onKills: (b) => batches.push(b),
+    },
     { intervalS: 60, orphanGraceS: 60, cpuPct: 90, cpuMinutes: 2, ...cfg },
   );
-  return { wd, killed, batches, alive, live, wolfds, advance: (ms: number) => { now += ms; } };
+  return {
+    wd,
+    killed,
+    batches,
+    alive,
+    live,
+    wolfds,
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
 }
 
 describe("RunawayWatchdog", () => {
@@ -92,7 +128,11 @@ describe("RunawayWatchdog", () => {
     const foreign = proc(20, { wolfd: "bbbb2222:200:Mon_Dec_21_09:00:00_2026" });
     const r = rig([foreign], { orphanGraceS: 0 });
     r.wolfds.add(200);
-    for (let i = 0; i < 5; i++) { foreign.cpuTimeS += 60; r.advance(60_000); r.wd.tick(); }
+    for (let i = 0; i < 5; i++) {
+      foreign.cpuTimeS += 60;
+      r.advance(60_000);
+      r.wd.tick();
+    }
     expect(r.killed).toEqual([]);
   });
 
@@ -108,7 +148,11 @@ describe("RunawayWatchdog", () => {
     const hot = proc(20, { keep: true });
     const r = rig([hot], { orphanGraceS: 9999 });
     r.alive.add("t1");
-    const step = () => { hot.cpuTimeS += 57; r.advance(60_000); r.wd.tick(); }; // 95 %
+    const step = () => {
+      hot.cpuTimeS += 57;
+      r.advance(60_000);
+      r.wd.tick();
+    }; // 95 %
     step(); // first sight: baseline only
     step();
     expect(r.killed).toEqual([]);
@@ -121,8 +165,13 @@ describe("RunawayWatchdog", () => {
     const p = proc(20);
     const r = rig([p], { orphanGraceS: 9999 });
     r.alive.add("t1");
-    const step = (cpu: number) => { p.cpuTimeS += cpu; r.advance(60_000); r.wd.tick(); };
-    step(0); step(57); // one hot sample (the window needs 2)
+    const step = (cpu: number) => {
+      p.cpuTimeS += cpu;
+      r.advance(60_000);
+      r.wd.tick();
+    };
+    step(0);
+    step(57); // one hot sample (the window needs 2)
     step(6); // cool: the count restarts
     step(57);
     expect(r.killed).toEqual([]);

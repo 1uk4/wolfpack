@@ -5,10 +5,7 @@
  * is centroid math and the merge predicate.
  */
 import { describe, it, expect } from "vitest";
-import {
-  computeCentroid,
-  shouldMerge,
-} from "./hierarchy.js";
+import { computeCentroid, shouldMerge } from "./hierarchy.js";
 import type { Section, SectionId, DomainId } from "@wolfpack/kb-core/knowledge";
 import type { Vector } from "../state/embed.js";
 
@@ -24,11 +21,7 @@ describe("hierarchy — centroid utilities", () => {
 });
 
 describe("hierarchy — merge", () => {
-  const mkSection = (
-    id: string,
-    parent: string | null,
-    memberCount: number,
-  ): Section => ({
+  const mkSection = (id: string, parent: string | null, memberCount: number): Section => ({
     id: id as SectionId,
     domain: "wolfpack" as DomainId,
     parent: parent as SectionId | null,

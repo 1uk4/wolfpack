@@ -21,7 +21,12 @@ const LOOKUP_TTL_MS = 30_000;
 const ARCHIVE_FILES_MAX = 3;
 const NODE_ARCHIVED_DEFAULT_LIMIT = 100;
 
-interface LookedUp { title: string; stage?: string; archived?: boolean; partOf?: string }
+interface LookedUp {
+  title: string;
+  stage?: string;
+  archived?: boolean;
+  partOf?: string;
+}
 const FAILURE_TTL_MS = 15_000;
 /** The list calls are cached and shared, so they may be slower than a single-item read. */
 const LIST_TIMEOUT_MS = 10_000;
@@ -36,7 +41,10 @@ const itemCache = new Map<string, { at: number; ttl: number; value: LookedUp | n
 const itemInflight = new Map<string, Promise<void>>();
 /** Test hook: forget cached work lookups. */
 /** @internal Test-only: clears the read cache between tests. No production caller. */
-export const resetWorkLookupCache = (): void => { itemCache.clear(); itemInflight.clear(); };
+export const resetWorkLookupCache = (): void => {
+  itemCache.clear();
+  itemInflight.clear();
+};
 
 function boundItemCache(): void {
   if (itemCache.size <= ITEM_CACHE_MAX) return;
@@ -53,14 +61,24 @@ async function fetchChunk(base: string, token: string, domain: string, ids: stri
   let found: Map<string, LookedUp> | null = null;
   try {
     const hub = workHub({ endpoint: base, token }, LIST_TIMEOUT_MS);
-    const data = hub ? ((await hub.work.list({ query: { workspace: domain, fields: "summary", archived: "1", ids: ids.join(",") } })) as { items?: ApiWorkItem[] }) : undefined;
+    const data = hub
+      ? ((await hub.work.list({ query: { workspace: domain, fields: "summary", archived: "1", ids: ids.join(",") } })) as { items?: ApiWorkItem[] })
+      : undefined;
     if (data && Array.isArray(data.items)) {
       found = new Map();
       for (const w of data.items) {
-        if (typeof w.id === "string") found.set(w.id, { title: w.title ?? w.id, ...(w.stage ? { stage: w.stage } : {}), ...(w.archived ? { archived: true } : {}), ...(w.partOf ? { partOf: w.partOf } : {}) });
+        if (typeof w.id === "string")
+          found.set(w.id, {
+            title: w.title ?? w.id,
+            ...(w.stage ? { stage: w.stage } : {}),
+            ...(w.archived ? { archived: true } : {}),
+            ...(w.partOf ? { partOf: w.partOf } : {}),
+          });
       }
     }
-  } catch { /* cached as a failure below */ }
+  } catch {
+    /* cached as a failure below */
+  }
   const at = Date.now();
   const ttl = found ? LOOKUP_TTL_MS : FAILURE_TTL_MS;
   for (const [id, value] of found ?? []) itemCache.set(`${base}\n${id}`, { at, ttl, value });
@@ -79,18 +97,26 @@ async function lookupMany(ids: Iterable<string>, api: { endpoint?: string; token
   const todo = new Map<string, string[]>();
   for (const id of new Set(ids)) {
     const domain = HUB_WORK_ID.test(id) ? /^work-(.+)-[^-]+$/.exec(id)?.[1] : undefined;
-    if (!domain || !base || !api.token) { out.set(id, null); continue; }
+    if (!domain || !base || !api.token) {
+      out.set(id, null);
+      continue;
+    }
     const key = `${base}\n${id}`;
     const hit = itemCache.get(key);
     if (hit && now - hit.at < hit.ttl) continue;
     const flying = itemInflight.get(key);
-    if (flying) { wait.push(flying); continue; }
+    if (flying) {
+      wait.push(flying);
+      continue;
+    }
     todo.set(domain, [...(todo.get(domain) ?? []), id]);
   }
   for (const [domain, all] of todo) {
     for (let i = 0; i < all.length; i += IDS_CHUNK) {
       const chunk = all.slice(i, i + IDS_CHUNK);
-      const p = fetchChunk(base, api.token!, domain, chunk).finally(() => { for (const id of chunk) itemInflight.delete(`${base}\n${id}`); });
+      const p = fetchChunk(base, api.token!, domain, chunk).finally(() => {
+        for (const id of chunk) itemInflight.delete(`${base}\n${id}`);
+      });
       for (const id of chunk) itemInflight.set(`${base}\n${id}`, p);
       wait.push(p);
     }
@@ -114,7 +140,11 @@ async function readJsonlTail(file: string, maxBytes: number): Promise<Array<Reco
     const out: Array<Record<string, unknown>> = [];
     for (const l of lines) {
       if (!l.trim()) continue;
-      try { out.push(JSON.parse(l) as Record<string, unknown>); } catch { /* torn or foreign line */ }
+      try {
+        out.push(JSON.parse(l) as Record<string, unknown>);
+      } catch {
+        /* torn or foreign line */
+      }
     }
     return out;
   } catch {
@@ -124,22 +154,46 @@ async function readJsonlTail(file: string, maxBytes: number): Promise<Array<Reco
   }
 }
 
-interface TreeEntry { work?: string; feature?: string; content: string }
-interface PendingEntry extends TreeEntry { id: string; recordedAt?: string }
-interface ArchivedEntry extends TreeEntry { id: string; at: string; atMs: number; outcome: string; target: string }
+interface TreeEntry {
+  work?: string;
+  feature?: string;
+  content: string;
+}
+interface PendingEntry extends TreeEntry {
+  id: string;
+  recordedAt?: string;
+}
+interface ArchivedEntry extends TreeEntry {
+  id: string;
+  at: string;
+  atMs: number;
+  outcome: string;
+  target: string;
+}
 type Bucket = { t: "den" } | { t: "own"; f: string } | { t: "task"; f: string; w: string } | { t: "other"; w: string };
 
 async function readTreeSources(den: string, now: number): Promise<{ pending: PendingEntry[]; archived: ArchivedEntry[] }> {
   const pool = await readPool(den);
   const ids = observationIds(pool);
-  const pending = pool.map((o, i): PendingEntry => ({ id: ids[i]!, content: o.content ?? "", ...(o.recordedAt ? { recordedAt: o.recordedAt } : {}), ...(o.work ? { work: o.work } : {}), ...(o.feature ? { feature: o.feature } : {}) }));
+  const pending = pool.map((o, i): PendingEntry => ({
+    id: ids[i]!,
+    content: o.content ?? "",
+    ...(o.recordedAt ? { recordedAt: o.recordedAt } : {}),
+    ...(o.work ? { work: o.work } : {}),
+    ...(o.feature ? { feature: o.feature } : {}),
+  }));
   const dir = join(den, ".memory", "pool");
   let names: string[] = [];
   try {
     // `archive.jsonl` is the live file; `archive-<n>.jsonl` are rotations, a higher n being newer.
     const rank = (n: string): number => (n === "archive.jsonl" ? Number.MAX_SAFE_INTEGER : Number(/^archive-(\d+)\.jsonl$/.exec(n)![1]));
-    names = readdirSync(dir).filter((n) => /^archive(-\d+)?\.jsonl$/.test(n)).sort((a, b) => rank(b) - rank(a)).slice(0, ARCHIVE_FILES_MAX);
-  } catch { /* no archive yet */ }
+    names = readdirSync(dir)
+      .filter((n) => /^archive(-\d+)?\.jsonl$/.test(n))
+      .sort((a, b) => rank(b) - rank(a))
+      .slice(0, ARCHIVE_FILES_MAX);
+  } catch {
+    /* no archive yet */
+  }
   const cutoff = now - TREE_WINDOW_MS;
   const archived: ArchivedEntry[] = [];
   for (const lines of await Promise.all(names.map((n) => readJsonlTail(join(dir, n), ARCHIVE_TAIL_BYTES)))) {
@@ -148,9 +202,14 @@ async function readTreeSources(den: string, now: number): Promise<{ pending: Pen
       const atMs = Date.parse(at);
       if (Number.isNaN(atMs) || atMs < cutoff) continue;
       archived.push({
-        id: typeof l.id === "string" ? l.id : "", content: typeof l.content === "string" ? l.content : "", at, atMs,
-        outcome: typeof l.outcome === "string" ? l.outcome : "", target: typeof l.target === "string" ? l.target : "",
-        ...(typeof l.work === "string" && l.work ? { work: l.work } : {}), ...(typeof l.feature === "string" && l.feature ? { feature: l.feature } : {}),
+        id: typeof l.id === "string" ? l.id : "",
+        content: typeof l.content === "string" ? l.content : "",
+        at,
+        atMs,
+        outcome: typeof l.outcome === "string" ? l.outcome : "",
+        target: typeof l.target === "string" ? l.target : "",
+        ...(typeof l.work === "string" && l.work ? { work: l.work } : {}),
+        ...(typeof l.feature === "string" && l.feature ? { feature: l.feature } : {}),
       });
     }
   }
@@ -158,7 +217,11 @@ async function readTreeSources(den: string, now: number): Promise<{ pending: Pen
 }
 
 /** Where each entry funnels: its feature (own), a task under a feature, `other` (item unknown), or the den. */
-async function bucketize(entries: TreeEntry[], api: { endpoint?: string; token?: string }, now: number): Promise<{ buckets: Bucket[]; info: Map<string, LookedUp | null> }> {
+async function bucketize(
+  entries: TreeEntry[],
+  api: { endpoint?: string; token?: string },
+  now: number,
+): Promise<{ buckets: Bucket[]; info: Map<string, LookedUp | null> }> {
   const needed = new Set<string>();
   for (const e of entries) {
     if (e.work && e.work !== e.feature) needed.add(e.work);
@@ -181,7 +244,10 @@ async function bucketize(entries: TreeEntry[], api: { endpoint?: string; token?:
   return { buckets, info };
 }
 
-const treeApi = (work?: { endpoint?: string; token?: string }) => ({ endpoint: work?.endpoint || process.env.WORK_ENDPOINT, token: work?.token || process.env.WORK_TOKEN });
+const treeApi = (work?: { endpoint?: string; token?: string }) => ({
+  endpoint: work?.endpoint || process.env.WORK_ENDPOINT,
+  token: work?.token || process.env.WORK_TOKEN,
+});
 
 /** Observation counts per feature → task: pool entries are pending, archive entries of the last 7 days archived. */
 export async function readMemoryTree(den: string, work?: { endpoint?: string; token?: string }, now: number = Date.now()): Promise<MemoryTree> {
@@ -194,7 +260,14 @@ export async function readMemoryTree(den: string, work?: { endpoint?: string; to
     let f = features.get(id);
     if (!f) {
       const it = info.get(id);
-      f = { id, title: it?.title ?? id, ...(it?.stage ? { stage: it.stage } : {}), ...(it?.archived ? { itemArchived: true } : {}), own: { pending: 0, archived: 0 }, tasks: [] };
+      f = {
+        id,
+        title: it?.title ?? id,
+        ...(it?.stage ? { stage: it.stage } : {}),
+        ...(it?.archived ? { itemArchived: true } : {}),
+        own: { pending: 0, archived: 0 },
+        tasks: [],
+      };
       features.set(id, f);
     }
     return f;
@@ -212,7 +285,14 @@ export async function readMemoryTree(den: string, work?: { endpoint?: string; to
       let t = f.tasks.find((x) => x.id === b.w);
       if (!t) {
         const it = info.get(b.w);
-        t = { id: b.w, title: it?.title ?? b.w, ...(it?.stage ? { stage: it.stage } : {}), ...(it?.archived ? { itemArchived: true } : {}), pending: 0, archived: 0 };
+        t = {
+          id: b.w,
+          title: it?.title ?? b.w,
+          ...(it?.stage ? { stage: it.stage } : {}),
+          ...(it?.archived ? { itemArchived: true } : {}),
+          pending: 0,
+          archived: 0,
+        };
         f.tasks.push(t);
       }
       t[key]++;
@@ -225,7 +305,13 @@ export async function readMemoryTree(den: string, work?: { endpoint?: string; to
  * The observations funnelling into one node: `den` (untagged pool), a feature (its own, not its tasks'), a task,
  * or an unresolved item. Archived: last 7 days, newest first, at most `limit`.
  */
-export async function readMemoryNode(den: string, id: string, work?: { endpoint?: string; token?: string }, limit: number = NODE_ARCHIVED_DEFAULT_LIMIT, now: number = Date.now()): Promise<MemoryNodeObservations> {
+export async function readMemoryNode(
+  den: string,
+  id: string,
+  work?: { endpoint?: string; token?: string },
+  limit: number = NODE_ARCHIVED_DEFAULT_LIMIT,
+  now: number = Date.now(),
+): Promise<MemoryNodeObservations> {
   const { pending, archived } = await readTreeSources(den, now);
   const { buckets } = await bucketize([...pending, ...archived], treeApi(work), now);
   const mine = (b: Bucket) => (id === "den" ? b.t === "den" : b.t === "own" ? b.f === id : b.t === "task" ? b.w === id : b.t === "other" && b.w === id);

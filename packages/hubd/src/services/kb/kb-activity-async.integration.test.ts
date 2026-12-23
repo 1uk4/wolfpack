@@ -8,14 +8,22 @@ const ledgerReads = vi.hoisted(() => ({ n: 0 }));
 // pass-through spy (the real reader still runs): counts ledger reads
 vi.mock("@wolfpack/kb-curate/librarian", async (orig) => {
   const m = await orig<typeof import("@wolfpack/kb-curate/librarian")>();
-  return { ...m, readLedgerAsync: (...a: Parameters<typeof m.readLedgerAsync>) => { ledgerReads.n++; return m.readLedgerAsync(...a); } };
+  return {
+    ...m,
+    readLedgerAsync: (...a: Parameters<typeof m.readLedgerAsync>) => {
+      ledgerReads.n++;
+      return m.readLedgerAsync(...a);
+    },
+  };
 });
 import { ledgerFile } from "@wolfpack/kb-store/shared";
 import { hubRoots } from "../../ports/layout.js";
 import { createKbActivity } from "./kb-activity.js";
 
 const tmp: string[] = [];
-afterEach(() => { while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
 
 function ledger(n: number): string {
   const lines: string[] = [];
@@ -26,7 +34,8 @@ function ledger(n: number): string {
     const k = i % 4;
     if (k === 0) lines.push(JSON.stringify({ t: "contribution", id, at: t(i), from: `w${i % 3}`, denTopicId: `d${i}`, hash: `h${i}`, prevHash: null }));
     else if (k === 1) lines.push(JSON.stringify({ t: "entry_written", id, at: t(i), entryId, canonicalId: entryId, action: "create" }));
-    else if (k === 2) lines.push(JSON.stringify({ t: "decision", id, at: t(i), from: `w${i % 3}`, denTopicId: `d${i - 2}`, hash: `h${i - 2}`, outcome: "create", entryId }));
+    else if (k === 2)
+      lines.push(JSON.stringify({ t: "decision", id, at: t(i), from: `w${i % 3}`, denTopicId: `d${i - 2}`, hash: `h${i - 2}`, outcome: "create", entryId }));
     else lines.push(JSON.stringify({ t: "entry_placed", id, at: t(i), entryId, sectionId: "s1" }));
   }
   return lines.join("\n") + "\n";
@@ -46,7 +55,11 @@ async function run(n: number) {
   const { act } = setup(n);
   let maxGap = 0;
   let last = performance.now();
-  const timer = setInterval(() => { const now = performance.now(); maxGap = Math.max(maxGap, now - last); last = now; }, 5);
+  const timer = setInterval(() => {
+    const now = performance.now();
+    maxGap = Math.max(maxGap, now - last);
+    last = now;
+  }, 5);
   const s = performance.now();
   const [a, b] = await Promise.all([act.readAsync({ since: "all", limit: "200" }), act.readAsync({ since: "all", limit: "200" })]); // a re-issued request
   const total = performance.now() - s;
@@ -80,7 +93,19 @@ describe("kb activity readAsync", () => {
     expect(ledgerReads.n).toBe(1);
     await act.readAsync(q);
     expect(ledgerReads.n).toBe(1); // unchanged ledger: served from the cache
-    appendFileSync(ledgerFile(roots), JSON.stringify({ t: "decision", id: "zz1", at: "2026-11-02T00:00:00.000Z", from: "wX", denTopicId: "dNew", hash: "hNew", outcome: "create", entryId: "kb-1" }) + "\n");
+    appendFileSync(
+      ledgerFile(roots),
+      JSON.stringify({
+        t: "decision",
+        id: "zz1",
+        at: "2026-11-02T00:00:00.000Z",
+        from: "wX",
+        denTopicId: "dNew",
+        hash: "hNew",
+        outcome: "create",
+        entryId: "kb-1",
+      }) + "\n",
+    );
     const c = await act.readAsync(q);
     expect(ledgerReads.n).toBe(2);
     expect(c.decisions.total).toBe(a.decisions.total + 1);

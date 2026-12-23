@@ -180,7 +180,10 @@ export async function ingestUsage(opts: IngestOptions): Promise<IngestResult> {
     }
 
     const kept = fresh.some((e) => e.source === "durable")
-      ? withoutPiTwins(fresh, existing.filter((e) => e.source === "pi"))
+      ? withoutPiTwins(
+          fresh,
+          existing.filter((e) => e.source === "pi"),
+        )
       : fresh;
     for (const e of fresh) if (!kept.includes(e)) added[e.source]--;
     appendLedger(opts.ledgerDir, kept);

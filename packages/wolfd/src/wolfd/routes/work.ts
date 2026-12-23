@@ -49,10 +49,12 @@ export function workRoutes(): RouteDef[] {
         const fb = WolfFlushObservationsBodySchema.safeParse(await c.body());
         if (!fb.success) throw new HttpError("invalid_request", "body must be {workId}");
         if (!svc.opts.den || !svc.opts.hubEvents) throw new HttpError("memory_unavailable", "this wolf has no den or hub to push observations to");
-        const pushed = await flushWorkObservations({ den: svc.opts.den, workId: fb.data.workId, wolf: c.params.name, target: svc.opts.hubEvents }).catch((e: unknown) => {
-          console.error(`[wolfd] observation flush failed: ${firstLine(e)}`);
-          throw new HttpError("memory_unavailable", "the hub did not take the observations");
-        });
+        const pushed = await flushWorkObservations({ den: svc.opts.den, workId: fb.data.workId, wolf: c.params.name, target: svc.opts.hubEvents }).catch(
+          (e: unknown) => {
+            console.error(`[wolfd] observation flush failed: ${firstLine(e)}`);
+            throw new HttpError("memory_unavailable", "the hub did not take the observations");
+          },
+        );
         return c.json(200, pushed);
       },
     },

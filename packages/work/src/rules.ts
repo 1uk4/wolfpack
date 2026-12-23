@@ -24,13 +24,7 @@ export interface RuleItem {
   dependsOn?: readonly string[];
 }
 
-export type RuleCode =
-  | "unknown_stage"
-  | "stage_not_allowed"
-  | "container_complete"
-  | "needs_criteria"
-  | "waiting_exit"
-  | "waiting_exit_actor";
+export type RuleCode = "unknown_stage" | "stage_not_allowed" | "container_complete" | "needs_criteria" | "waiting_exit" | "waiting_exit_actor";
 
 export interface RuleRefusal {
   code: RuleCode;
@@ -109,7 +103,7 @@ type Lookup = (id: string) => RuleItem | undefined;
 function deliverableDepth(shape: WorkspaceShape, from: RuleItem | null, lookup: Lookup | undefined): number {
   let depth = 0;
   const seen = new Set<string>();
-  for (let cur = from; cur && !seen.has(cur.id); cur = cur.partOf && lookup ? lookup(cur.partOf) ?? null : null) {
+  for (let cur = from; cur && !seen.has(cur.id); cur = cur.partOf && lookup ? (lookup(cur.partOf) ?? null) : null) {
     seen.add(cur.id);
     if (roleOfKind(shape, cur.kind) === "deliverable") depth++;
   }
@@ -164,7 +158,8 @@ export function dependencyError(shape: WorkspaceShape, item: RuleItem, target: R
   const role = roleOfKind(shape, item.kind);
   const byId = new Map(all.map((n) => [n.id, n]));
   if (role === "unit") {
-    if (roleOfKind(shape, target.kind) !== "unit") return `${an(item.kind)} can only depend on ${an(orList(kindNamesOf(shape, "unit"))).replace(/^an? /, "a ")}`;
+    if (roleOfKind(shape, target.kind) !== "unit")
+      return `${an(item.kind)} can only depend on ${an(orList(kindNamesOf(shape, "unit"))).replace(/^an? /, "a ")}`;
     const scope = scopeOf(shape, item, byId);
     if (!scope || scope !== scopeOf(shape, target, byId)) {
       return `${item.kind}s can only depend on ${target.kind === item.kind ? item.kind : "work"}s in the same ${kindNamesOf(shape, "deliverable")[0] ?? "deliverable"}`;
@@ -266,8 +261,7 @@ export type StartCode = "not_startable" | "not_ready" | "placement" | "needs_cri
 
 export type StartPlan =
   /** `to`: the active-phase stage to move to (null: already active). `assign`: the gate is open and the item is another wolf's, so starting also assigns it. */
-  | { ok: true; to: string | null; assign: boolean }
-  | { ok: false; code: StartCode; message: string };
+  { ok: true; to: string | null; assign: boolean } | { ok: false; code: StartCode; message: string };
 
 /**
  * Starting an item (what claim does today; F7 replaces it with `PUT /v1/work/:id/hold`). It goes through the same rules as any
@@ -282,10 +276,12 @@ export function startPlan(shape: WorkspaceShape, item: RuleItem, parent: RuleIte
   const placement = placementError(shape, item, parent, lookup);
   if (placement) return refuse("placement", placement);
   const phase = phaseOfStage(shape, item.stage);
-  if (phase !== "ready" && phase !== "active") return refuse("not_ready", `${item.id} is in stage ${item.stage}; only items in the ready or active phase can be started`);
+  if (phase !== "ready" && phase !== "active")
+    return refuse("not_ready", `${item.id} is in stage ${item.stage}; only items in the ready or active phase can be started`);
   const mine = item.assignee === wolf;
   // An unassigned item is not a reassignment: starting it assigns it to the starter (the old claim behaviour).
-  if (!mine && item.assignee && shape.gates.reassign === "owner") return refuse("assign_gate", `${item.id} is assigned to ${item.assignee || "nobody"}; starting it as ${wolf} needs the owner (the reassign gate)`);
+  if (!mine && item.assignee && shape.gates.reassign === "owner")
+    return refuse("assign_gate", `${item.id} is assigned to ${item.assignee || "nobody"}; starting it as ${wolf} needs the owner (the reassign gate)`);
   let to: string | null = null;
   if (phase === "ready") {
     to = stageOfPhase(shape, "active") ?? null;

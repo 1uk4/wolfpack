@@ -1,6 +1,6 @@
 /**
  * Wolfpack Memory Extension — Unified Implementation
- * 
+ *
  * Supports both pi and pi-durable runtimes through the unified extension API.
  * Core logic lives in @wolfpack/memory package.
  */
@@ -40,7 +40,15 @@ import { crawlMode, noteToolCalls, sweepStaleMarkers } from "./crawl-mode.js";
 import { forgetCompletions, readBoundTask } from "./unified-tasks.js";
 import { resolveBindingRoot } from "./conversation-binding.js";
 import { sharedFeature, subagentReportTag } from "./observation-tag.js";
-import { durableSubagent, knownChildren, featureResolver, FINAL_ONLY_AGENTS, SUBAGENT_OBSERVE_EVERY_TURNS, SUBAGENT_OBSERVE_TOKENS, type SubagentTag } from "./subagent-tag.js";
+import {
+  durableSubagent,
+  knownChildren,
+  featureResolver,
+  FINAL_ONLY_AGENTS,
+  SUBAGENT_OBSERVE_EVERY_TURNS,
+  SUBAGENT_OBSERVE_TOKENS,
+  type SubagentTag,
+} from "./subagent-tag.js";
 import { defineTypedTool } from "./typed-tool.js";
 import { WorkClient } from "./work-client.js";
 import { drainInbox, kbLockFile, listParked, readEntryMarkdown, readLedger, resolveAliasedEntry, type ParkedItem } from "@wolfpack/kb-curate/librarian";
@@ -50,7 +58,22 @@ import { runSessionPromotePass, wolfWorkIdentity } from "@wolfpack/wolfd/memory"
 import { V1ClientError } from "@wolfpack/client";
 import { ledgerFile, vectorsDir, workLedgerFile } from "@wolfpack/kb-core";
 import { STAGE_PHASES, roleOfWorkKind } from "@wolfpack/kb-core";
-import { DEFAULT_CONSOLIDATION, resolveMemorySettings, DEFAULT_CONSOLIDATION_INTERVAL_MS, parseConsolidationInterval, effectiveConsolidationInterval, assertLibrarianSandboxed, assertSandboxed, resolveDefaultDomain, createEngine, engineSteps, loadModelTable, type Engine, type EngineConfig, type ModelTable } from "@wolfpack/engine";
+import {
+  DEFAULT_CONSOLIDATION,
+  resolveMemorySettings,
+  DEFAULT_CONSOLIDATION_INTERVAL_MS,
+  parseConsolidationInterval,
+  effectiveConsolidationInterval,
+  assertLibrarianSandboxed,
+  assertSandboxed,
+  resolveDefaultDomain,
+  createEngine,
+  engineSteps,
+  loadModelTable,
+  type Engine,
+  type EngineConfig,
+  type ModelTable,
+} from "@wolfpack/engine";
 
 // ─── Config ────────────────────────────────────────────────────────────────
 
@@ -173,7 +196,9 @@ async function readWatermark(den: string, conversationId: number): Promise<Water
   try {
     const w = JSON.parse(await readFile(watermarkFile(den, conversationId), "utf-8")) as Watermark;
     if (typeof w.lastEntryId === "number") return w;
-  } catch { /* none yet */ }
+  } catch {
+    /* none yet */
+  }
   return undefined;
 }
 
@@ -240,7 +265,8 @@ function withoutCrawlChatter(m: ConversationMessage["message"]): ConversationMes
       if (text !== blocks[first].text) return { ...m, content: blocks.map((b, i) => (i === first ? { ...b, text } : b)) } as ConversationMessage["message"];
     }
   }
-  if (msg.role === "user" && typeof msg.content === "string" && /^The user answered your (crawl_run|crawl_release) question/.test(msg.content)) return undefined;
+  if (msg.role === "user" && typeof msg.content === "string" && /^The user answered your (crawl_run|crawl_release) question/.test(msg.content))
+    return undefined;
   if (msg.role === "toolResult" && msg.toolName && CRAWL_CHATTER.has(msg.toolName)) return undefined;
   if (msg.role === "assistant" && Array.isArray(msg.content)) {
     const kept = (msg.content as { type?: string; name?: string }[]).filter((b) => !(b.type === "toolCall" && b.name && CRAWL_CHATTER.has(b.name)));
@@ -336,7 +362,11 @@ const NAMED_WORK_ID = /(?<![A-Za-z0-9-])work-[a-z0-9]+-[0-9A-Za-z]{7}(?![A-Za-z0
 
 /** Prose only: fenced code, inline code, URLs and path-like tokens (anything with a `/`) removed. */
 const proseOnly = (s: string): string =>
-  s.replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ").replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g, " ").replace(/\S*\/\S*/g, " ");
+  s
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/\S+/g, " ")
+    .replace(/\S*\/\S*/g, " ");
 
 /** Phases in which an item still takes new talk (read from the stage table, not stage names); a done, closed or waiting item counts as unknown. */
 const TALK_PHASES = new Set(["open", "ready", "active"]);
@@ -367,22 +397,26 @@ async function writeToPool(
   const poolFile = join(poolDir, "observations.jsonl");
   const timestamp = new Date().toISOString();
   const lines = observations.map((obs, i) => {
-    const bound = Array.isArray(boundArg) ? boundArg[i] ?? null : boundArg;
-    return JSON.stringify({
-      ...obs,
-      general: undefined, // routing flag only; the pool line carries origin instead
-      // Stamped at observe time (as pi's orchestrator does), so consolidation never has to guess a domain.
-      ...(defaultDomain ? { domain: obs.domain || defaultDomain } : {}),
-      recordedAt: timestamp,
-      // The focus stamped on the source messages at write (never the focus now); absent when they carried none.
-      ...(focus ? { focus } : {}),
-      // The conversation it was observed in: the promote pass groups a topic's sources by it. Not part of the observation id.
-      ...(thread !== undefined ? { thread: String(thread) } : {}),
-      ...(bound ? (() => {
-        const ids = { ...(bound.taskId ? { work: bound.taskId } : {}), ...(bound.featureId ? { feature: bound.featureId } : {}) };
-        return generalToDen && obs.general === true ? { origin: ids } : ids;
-      })() : {}),
-    }) + "\n";
+    const bound = Array.isArray(boundArg) ? (boundArg[i] ?? null) : boundArg;
+    return (
+      JSON.stringify({
+        ...obs,
+        general: undefined, // routing flag only; the pool line carries origin instead
+        // Stamped at observe time (as pi's orchestrator does), so consolidation never has to guess a domain.
+        ...(defaultDomain ? { domain: obs.domain || defaultDomain } : {}),
+        recordedAt: timestamp,
+        // The focus stamped on the source messages at write (never the focus now); absent when they carried none.
+        ...(focus ? { focus } : {}),
+        // The conversation it was observed in: the promote pass groups a topic's sources by it. Not part of the observation id.
+        ...(thread !== undefined ? { thread: String(thread) } : {}),
+        ...(bound
+          ? (() => {
+              const ids = { ...(bound.taskId ? { work: bound.taskId } : {}), ...(bound.featureId ? { feature: bound.featureId } : {}) };
+              return generalToDen && obs.general === true ? { origin: ids } : ids;
+            })()
+          : {}),
+      }) + "\n"
+    );
   });
   // The lock exists for subagents writing the parent's pool (memory.subagentMemory: on); off, a plain append as at the base.
   if (poolLock) await withPoolLock(wolfDen, () => appendFile(poolFile, lines.join("")));
@@ -459,7 +493,7 @@ async function getPoolStats(wolfDen: string): Promise<{ count: number; tokens: n
   if (!existsSync(poolFile)) return { count: 0, tokens: 0 };
   try {
     const content = await readFile(poolFile, "utf-8");
-    const lines = content.split("\n").filter(l => l.trim());
+    const lines = content.split("\n").filter((l) => l.trim());
     const tokens = Math.ceil(content.length / 4);
     return { count: lines.length, tokens };
   } catch {
@@ -469,15 +503,9 @@ async function getPoolStats(wolfDen: string): Promise<{ count: number; tokens: n
 
 // ─── Extension Factory ─────────────────────────────────────────────────────
 
-export default function createMemoryExtension(
-  config: MemoryConfig,
-  context: ExtensionContext
-): ReturnType<typeof defineExtension> {
+export default function createMemoryExtension(config: MemoryConfig, context: ExtensionContext): ReturnType<typeof defineExtension> {
   const { wolfDen, wolfName, domains } = context;
-  const {
-    minTextLength = 100,
-    consolidation,
-  } = config;
+  const { minTextLength = 100, consolidation } = config;
 
   // Fail closed before anything touches the den (reconcileDen below writes to it).
   const gate = memoryGate(config, context);
@@ -554,21 +582,26 @@ export default function createMemoryExtension(
   // KB roots from env
   const kbBase = (context.env ?? process.env).KB_BASE;
   const kbOps = (context.env ?? process.env).KB_OPS;
-  const kbRoots: KbRoots | null = kbBase && kbOps ? {
-    kbBase,
-    opsRoot: kbOps,
-    denLocal: join(wolfDen, "kb"),
-  } : null;
-  
+  const kbRoots: KbRoots | null =
+    kbBase && kbOps
+      ? {
+          kbBase,
+          opsRoot: kbOps,
+          denLocal: join(wolfDen, "kb"),
+        }
+      : null;
+
   // Librarian mode
   const isLibrarian = config.librarian === true;
-  
+
   // Archive den topics the librarian has absorbed (receipt-driven, silent). Daemon
   // wolves only do this at startup; between restarts renderDenContext still
   // hides absorbed topics, so wolf_memory stays lean either way.
   try {
     reconcileDen(wolfDen, kbRoots ?? undefined, wolfName);
-  } catch { /* never block startup */ }
+  } catch {
+    /* never block startup */
+  }
 
   // ─── Observer ──────────────────────────────────────────────────────────────
   const observing = new Map<number, Promise<void>>();
@@ -584,9 +617,11 @@ export default function createMemoryExtension(
     if (!(err instanceof Error) || !/Could not resolve authentication method/.test(err.message)) return false;
     if (!warnedNoKey) {
       warnedNoKey = true;
-      console.warn(process.env.WOLFPACK_SINGLE_MAC === "1"
-        ? "[memory] No Anthropic API key: not observing until one is added (Pack → Keys)"
-        : "[memory] No Anthropic API key: not observing until one is added.");
+      console.warn(
+        process.env.WOLFPACK_SINGLE_MAC === "1"
+          ? "[memory] No Anthropic API key: not observing until one is added (Pack → Keys)"
+          : "[memory] No Anthropic API key: not observing until one is added.",
+      );
     }
     return true;
   }
@@ -613,33 +648,51 @@ export default function createMemoryExtension(
     try {
       const item = await Promise.race([
         namedClient().get(id),
-        new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Error("lookup timed out")), NAMED_LOOKUP_TIMEOUT_MS); }),
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new Error("lookup timed out")), NAMED_LOOKUP_TIMEOUT_MS);
+        }),
       ]);
       const partOf = typeof item.partOf === "string" && item.partOf ? item.partOf : undefined;
       const role = roleOfWorkKind(String(item.kind));
       if ((item as { archived?: boolean }).archived || !TALK_PHASES.has(STAGE_PHASES[String(item.stage)] ?? "")) tag = null;
       else if (role === "deliverable") tag = { featureId: id };
       else if (role === "unit") tag = { taskId: id, ...(partOf ? { featureId: partOf } : {}) };
-    } catch { tag = null; } finally { if (timer) clearTimeout(timer); }
+    } catch {
+      tag = null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
     namedCache.set(id, { tag, until: Date.now() + (tag ? NAMED_HIT_TTL_MS : NAMED_MISS_TTL_MS) });
     return tag;
   }
   async function namedTags<T extends { content: string; general?: boolean; domain?: string }>(obs: T[]): Promise<Array<PoolTag | null>> {
     const out: Array<PoolTag | null> = [];
     for (const o of obs) {
-      if (config.generalToDen === true && o.general === true) { out.push(null); continue; }
+      if (config.generalToDen === true && o.general === true) {
+        out.push(null);
+        continue;
+      }
       const ids = [...new Set(proseOnly(o.content).match(NAMED_WORK_ID) ?? [])];
       if (ids.length === 0) {
         // A subagent's report narrated here inherits that subagent's task (registry names and tasks, feature looked up).
         const kids = knownChildren(wolfDen);
         const hit = subagentReportTag(o.content, kids, () => undefined);
-        if (hit) { const f = await featureOf(hit.taskId); out.push({ taskId: hit.taskId, ...(f ? { featureId: f } : {}) }); } else out.push(null);
+        if (hit) {
+          const f = await featureOf(hit.taskId);
+          out.push({ taskId: hit.taskId, ...(f ? { featureId: f } : {}) });
+        } else out.push(null);
         continue;
       }
       // Only items of the observation's own domain (the id carries it): no lookup for another domain's id.
       const dom = o.domain || defaultDomain;
-      if (ids.some((id) => id.split("-")[1] !== dom)) { out.push(null); continue; }
-      if (ids.length === 1) { out.push(await lookupNamed(ids[0])); continue; }
+      if (ids.some((id) => id.split("-")[1] !== dom)) {
+        out.push(null);
+        continue;
+      }
+      if (ids.length === 1) {
+        out.push(await lookupNamed(ids[0]));
+        continue;
+      }
       // Several items: their shared feature, else nothing (a failed lookup is null: never a guess).
       out.push(sharedFeature(await Promise.all(ids.map(lookupNamed))));
     }
@@ -655,7 +708,11 @@ export default function createMemoryExtension(
    * fork); task-owned conversations (subagents) capture nothing. Unbound talk lands in the pool and consolidates to
    * den topics. The binding is the conversation's lineage binding, re-read each chunk.
    */
-  async function observeConversation(message: AssistantMessage, ctx: HookContext, opts: { flush?: boolean; planning?: boolean; final?: boolean; anchor?: Promise<number | undefined> } = {}): Promise<void> {
+  async function observeConversation(
+    message: AssistantMessage,
+    ctx: HookContext,
+    opts: { flush?: boolean; planning?: boolean; final?: boolean; anchor?: Promise<number | undefined> } = {},
+  ): Promise<void> {
     if (!settings.observe.value) return; // memory.observe: false skips the observer (default true)
     const reads = ctx.conversation;
     if (!reads) {
@@ -678,12 +735,29 @@ export default function createMemoryExtension(
     if (sub && FINAL_ONLY_AGENTS.has(sub.agent)) {
       // Final-report-only: one observe call on the last assistant message, when the run ends.
       if (!opts.final) return;
-      const text = message.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+      const text = message.content
+        .flatMap((b) => (b.type === "text" ? [b.text] : []))
+        .join("\n")
+        .trim();
       if (!text) return;
-      const result = await observe({ engine: getEngine(), chunkText: `[assistant]\n${text}`, mode: "conversation", domainContext: domainContext || undefined, generalFlag: config.generalToDen === true });
+      const result = await observe({
+        engine: getEngine(),
+        chunkText: `[assistant]\n${text}`,
+        mode: "conversation",
+        domainContext: domainContext || undefined,
+        generalFlag: config.generalToDen === true,
+      });
       if (result.observations.length > 0) {
         const bound = await subTag(sub);
-        await writeToPool(ctx.wolfDen, result.observations, bound, defaultDomain, config.generalToDen === true, config.subagentMemory === "on", ctx.conversationId);
+        await writeToPool(
+          ctx.wolfDen,
+          result.observations,
+          bound,
+          defaultDomain,
+          config.generalToDen === true,
+          config.subagentMemory === "on",
+          ctx.conversationId,
+        );
         mem.observed(result.observations, bound, ctx.conversationId);
       }
       return;
@@ -707,7 +781,10 @@ export default function createMemoryExtension(
       let upTo: number | undefined;
       for (let attempt = 0; upTo === undefined; attempt++) {
         const committed = await reads.messagesSince(0);
-        const own = anchor === undefined ? undefined : committed.find((c) => c.entryId > anchor && c.message.role === "assistant" && fingerprint(c.message.content) === fp);
+        const own =
+          anchor === undefined
+            ? undefined
+            : committed.find((c) => c.entryId > anchor && c.message.role === "assistant" && fingerprint(c.message.content) === fp);
         if (own) upTo = own.entryId;
         else if (anchor === undefined) upTo = committed.reduce((m, c) => Math.max(m, c.entryId), 0);
         else if (attempt >= COMMIT_WAITS_MS.length) upTo = anchor;
@@ -729,7 +806,15 @@ export default function createMemoryExtension(
     for (let attempt = 0; !planned; attempt++) {
       if (attempt === 0) await new Promise((r) => setImmediate(r));
       const committed = await reads.messagesSince(watermark.lastEntryId);
-      planned = newObserverChunks(committed, message, watermark, attempt >= COMMIT_WAITS_MS.length, !sub && config.subagentMemory === "on", sub ? undefined : stampLookup, held ? (id) => stamps.has(stampKey(ctx.conversationId, id)) : undefined);
+      planned = newObserverChunks(
+        committed,
+        message,
+        watermark,
+        attempt >= COMMIT_WAITS_MS.length,
+        !sub && config.subagentMemory === "on",
+        sub ? undefined : stampLookup,
+        held ? (id) => stamps.has(stampKey(ctx.conversationId, id)) : undefined,
+      );
       if (!planned) await new Promise((r) => setTimeout(r, COMMIT_WAITS_MS[attempt]));
     }
     if (!sub && !held) {
@@ -737,7 +822,8 @@ export default function createMemoryExtension(
       // stamp it with the thread's current focus now, then plan again from the same committed log.
       await stampNewEntries(ctx);
       stamps = readStamps(ctx.wolfDen, await stampThread(ctx));
-      planned = newObserverChunks(await reads.messagesSince(watermark.lastEntryId), message, watermark, true, config.subagentMemory === "on", stampLookup) ?? planned;
+      planned =
+        newObserverChunks(await reads.messagesSince(watermark.lastEntryId), message, watermark, true, config.subagentMemory === "on", stampLookup) ?? planned;
     }
     // Planning may have begun (or begun and ended) while we waited for the response to commit. Whatever is pending
     // (planning, or its re-seed) means the chunks may hold planning turns; the re-seed happens on the next run.
@@ -759,7 +845,13 @@ export default function createMemoryExtension(
     let at = watermark.lastEntryId;
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
-      const result = await observe({ engine: eng, chunkText: chunk.text, mode: "conversation", domainContext: domainContext || undefined, generalFlag: config.generalToDen === true });
+      const result = await observe({
+        engine: eng,
+        chunkText: chunk.text,
+        mode: "conversation",
+        domainContext: domainContext || undefined,
+        generalFlag: config.generalToDen === true,
+      });
       if (result.observations.length > 0) {
         const bound = sub ? await subTag(sub) : await readBoundTask(ctx); // re-read every chunk, never cached
         // A feature thread with no task bound: the feature alone (a bound task still wins).
@@ -767,7 +859,16 @@ export default function createMemoryExtension(
         const tag: PoolTag | null = bound ?? (featureOnly ? { featureId: featureOnly } : null);
         // Nothing bound: an observation naming exactly one open work item is tagged with it, line by line.
         const perLine: Array<PoolTag | null> = tag || sub ? result.observations.map(() => tag) : await namedTags(result.observations);
-        await writeToPool(ctx.wolfDen, result.observations, perLine, defaultDomain, config.generalToDen === true, config.subagentMemory === "on", ctx.conversationId, sub ? null : chunk.focus);
+        await writeToPool(
+          ctx.wolfDen,
+          result.observations,
+          perLine,
+          defaultDomain,
+          config.generalToDen === true,
+          config.subagentMemory === "on",
+          ctx.conversationId,
+          sub ? null : chunk.focus,
+        );
         // One event per run of equally tagged lines; a feature-only tag reports workId = the feature.
         for (let k = 0; k < result.observations.length;) {
           const t = perLine[k];
@@ -802,7 +903,9 @@ export default function createMemoryExtension(
     let onAbort: (() => void) | undefined;
     const why = await Promise.race([
       run.then(() => "done" as const),
-      new Promise<"timeout">((r) => { timer = setTimeout(() => r("timeout"), ms); }),
+      new Promise<"timeout">((r) => {
+        timer = setTimeout(() => r("timeout"), ms);
+      }),
       new Promise<"aborted">((r) => {
         if (signal?.aborted) return r("aborted");
         onAbort = () => r("aborted");
@@ -811,16 +914,22 @@ export default function createMemoryExtension(
     ]);
     clearTimeout(timer);
     if (onAbort) signal?.removeEventListener("abort", onAbort);
-    if (why !== "done") console.warn(`[memory] pre-compaction capture ${why === "timeout" ? `still running after ${ms}ms` : "aborted"}: compacting anyway; it finishes in the background`);
+    if (why !== "done")
+      console.warn(
+        `[memory] pre-compaction capture ${why === "timeout" ? `still running after ${ms}ms` : "aborted"}: compacting anyway; it finishes in the background`,
+      );
   }
 
   function queueFlush(ctx: HookContext, opts: { ignoreHold?: boolean } = {}): Promise<void> {
     const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
     // The flush reads everything from the committed log; no response is being reported, hence the empty `message`.
     // An empty content fingerprints as "" which newObserverChunks treats as already committed (nothing synthesized).
-    const run = prev.then(() => stampNewEntries(ctx, opts).catch(() => undefined)).then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true })).catch((err) => {
-      console.error("[memory] pre-compaction capture error:", err instanceof Error ? err.message : err);
-    });
+    const run = prev
+      .then(() => stampNewEntries(ctx, opts).catch(() => undefined))
+      .then(() => observeConversation({ content: [] } as unknown as AssistantMessage, ctx, { flush: true }))
+      .catch((err) => {
+        console.error("[memory] pre-compaction capture error:", err instanceof Error ? err.message : err);
+      });
     observing.set(ctx.conversationId, run);
     void run.finally(() => {
       if (observing.get(ctx.conversationId) === run) observing.delete(ctx.conversationId);
@@ -853,7 +962,15 @@ export default function createMemoryExtension(
    * host (for onEngineClose); without one no timer starts. Cleared when the engine closes or the instance stops.
    */
   function startTimer(host: { hostConsolidationTimer?: boolean; onEngineClose?(fn: () => void): void } | undefined): void {
-    if (!host || stopped || timer || timerOwners.has(wolfDen) || host.hostConsolidationTimer || (consolidationTrigger !== "timer" && consolidationTrigger !== "hybrid")) return;
+    if (
+      !host ||
+      stopped ||
+      timer ||
+      timerOwners.has(wolfDen) ||
+      host.hostConsolidationTimer ||
+      (consolidationTrigger !== "timer" && consolidationTrigger !== "hybrid")
+    )
+      return;
     nextTimerAt = Date.now() + timerMs;
     timer = setInterval(() => {
       nextTimerAt = Date.now() + timerMs;
@@ -941,7 +1058,14 @@ export default function createMemoryExtension(
     if (!kbRoots) throw new Error("promote needs KB_BASE and KB_OPS (no KB roots configured); nothing was changed");
     const roots = kbRoots;
     return runSessionPromotePass({
-      wolfDen, wolfName, engine: getEngine(), kbRoots: roots, defaultDomain, domains, env: context.env ?? process.env, trigger,
+      wolfDen,
+      wolfName,
+      engine: getEngine(),
+      kbRoots: roots,
+      defaultDomain,
+      domains,
+      env: context.env ?? process.env,
+      trigger,
       resolveEntry: (id) => resolveAliasedEntry(roots, readLedger(roots), id, defaultDomain)?.id ?? null,
       onProgress: (msg) => console.log(`[memory] ${msg}`),
       onEmit: mem.contribution,
@@ -950,7 +1074,9 @@ export default function createMemoryExtension(
   };
   const consolidateToSessions = (opts: { poolTarget?: number; minObservations: number; ignoreBackoff?: boolean }) => {
     inFlight++;
-    return serialized(() => consolidateInner(opts)).finally(() => { inFlight--; });
+    return serialized(() => consolidateInner(opts)).finally(() => {
+      inFlight--;
+    });
   };
 
   /** Consolidate the pool down to poolTarget (drain: the whole pool, as the timer does). Never overlaps itself. */
@@ -971,9 +1097,16 @@ export default function createMemoryExtension(
           console.error(`[memory] Auto-consolidation failed (attempt 1 of 2): ${msg}; retrying in ${Math.round(delay / 1000)}s`);
           // The sleep ends early (and the retry is skipped) when lifecycle.stop runs; the timer never keeps the process alive.
           await new Promise<void>((r) => {
-            const t = setTimeout(() => { retrySleeps.delete(wake); r(); }, delay);
+            const t = setTimeout(() => {
+              retrySleeps.delete(wake);
+              r();
+            }, delay);
             t.unref?.();
-            const wake = () => { clearTimeout(t); retrySleeps.delete(wake); r(); };
+            const wake = () => {
+              clearTimeout(t);
+              retrySleeps.delete(wake);
+              r();
+            };
             retrySleeps.add(wake);
           });
           if (stopped) throw first;
@@ -1058,7 +1191,17 @@ export default function createMemoryExtension(
           const { consolidated, promoted } = await serialized(async () => {
             const c = (await consolidateInner({ minObservations: 1 })).observationsProcessed;
             const pass = await runPass({ kind: "owner", ...(popts?.ids?.length ? { ids: popts.ids } : {}) });
-            const p = pass.promoteResult ?? { sessionId: "durable", topicsProcessed: 0, topicsMerged: 0, topicsCreated: 0, topicsSkipped: 0, claimsSubmitted: 0, topicsHeld: 0, trivialSkipped: 0, details: [] };
+            const p = pass.promoteResult ?? {
+              sessionId: "durable",
+              topicsProcessed: 0,
+              topicsMerged: 0,
+              topicsCreated: 0,
+              topicsSkipped: 0,
+              claimsSubmitted: 0,
+              topicsHeld: 0,
+              trivialSkipped: 0,
+              details: [],
+            };
             return { consolidated: c, promoted: p };
           });
           const outcome = { consolidated, promoted };
@@ -1083,12 +1226,21 @@ export default function createMemoryExtension(
 
     onEngineReady: (info) => startTimer(info),
 
-    lifecycle: { stop: () => { stopped = true; stopTimer(); for (const wake of [...retrySleeps]) wake(); unregisterMemoryActions(wolfDen, actions); mem.dispose(); } },
+    lifecycle: {
+      stop: () => {
+        stopped = true;
+        stopTimer();
+        for (const wake of [...retrySleeps]) wake();
+        unregisterMemoryActions(wolfDen, actions);
+        mem.dispose();
+      },
+    },
 
     tools: [
       defineTypedTool({
         name: "memory_consolidate",
-        description: "Consolidate the observation pool into session topics (promote publishes them to the den and KB). Use when you have important context to preserve, or when the pool is getting large.",
+        description:
+          "Consolidate the observation pool into session topics (promote publishes them to the den and KB). Use when you have important context to preserve, or when the pool is getting large.",
         parameters: Type.Object({
           reason: Type.Optional(Type.String({ description: "Why you're consolidating (for logging)" })),
         }),
@@ -1104,10 +1256,12 @@ export default function createMemoryExtension(
             const result = await actions.consolidate();
 
             return {
-              content: [{
-                type: "text",
-                text: `Consolidated ${result.observationsProcessed} observations into session topics: ${result.topicsCreated} created, ${result.topicsMerged} updated.`,
-              }],
+              content: [
+                {
+                  type: "text",
+                  text: `Consolidated ${result.observationsProcessed} observations into session topics: ${result.topicsCreated} created, ${result.topicsMerged} updated.`,
+                },
+              ],
             };
           } catch (err) {
             if (err instanceof V1ClientError && err.code === "unavailable") {
@@ -1115,228 +1269,242 @@ export default function createMemoryExtension(
               return { content: [{ type: "text", text: `Consolidation is not available yet (${owner}): ${err.message}` }], isError: true };
             }
             return {
-              content: [{
-                type: "text",
-                text: `Consolidation failed: ${err instanceof Error ? err.message : String(err)}`,
-              }],
+              content: [
+                {
+                  type: "text",
+                  text: `Consolidation failed: ${err instanceof Error ? err.message : String(err)}`,
+                },
+              ],
               isError: true,
             };
           }
         },
       }),
-      
+
       // Librarian tools (read-only for now)
-      ...(isLibrarian && kbRoots ? [
-        defineTypedTool({
-          name: "kb_inbox",
-          description: "List pending contributions in the KB inbox. Shows what wolves have submitted for integration.",
-          parameters: Type.Object({
-            limit: Type.Optional(Type.Number({ description: "Max items to show (default: 20)" })),
-          }),
-          async execute(args: { limit?: number }, ctx: ToolContext): Promise<ToolResult> {
-            const contributions = drainInbox(kbRoots);
-            const limit = args.limit ?? 20;
-            
-            if (contributions.length === 0) {
-              return {
-                content: [{ type: "text", text: "KB inbox is empty." }],
-              };
-            }
-            
-            // Group by wolf
-            const byWolf = new Map<string, ParsedContribution[]>();
-            for (const c of contributions) {
-              const list = byWolf.get(c.from) ?? [];
-              list.push(c);
-              byWolf.set(c.from, list);
-            }
-            
-            const lines: string[] = [`## KB Inbox (${contributions.length} pending)`, ""];
-            let shown = 0;
-            
-            for (const [wolf, items] of byWolf.entries()) {
-              lines.push(`### ${wolf} (${items.length})`);
-              for (const c of items.slice(0, limit - shown)) {
-                const domain = c.domainHint || "?";
-                lines.push(`- ${c.denTopicId} → ${domain}`);
-                shown++;
-                if (shown >= limit) break;
-              }
-              if (shown >= limit && contributions.length > limit) {
-                lines.push(`... +${contributions.length - shown} more`);
-                break;
-              }
-              lines.push("");
-            }
-            
-            return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-        
-        defineTypedTool({
-          name: "kb_contribution",
-          description: "View a specific contribution's details by topic ID.",
-          parameters: Type.Object({
-            topicId: Type.String({ description: "The den_topic_id to look up" }),
-          }),
-          async execute(args: { topicId: string }, ctx: ToolContext): Promise<ToolResult> {
-            const contributions = drainInbox(kbRoots);
-            const match = contributions.find(c => c.denTopicId === args.topicId);
-            
-            if (!match) {
-              return {
-                content: [{ type: "text", text: `Not found: ${args.topicId}` }],
-                isError: true,
-              };
-            }
-            
-            const lines = [
-              `## ${match.denTopicId}`,
-              `From: ${match.from}`,
-              `Domain: ${match.domainHint || "(none)"}`,
-              `Change: ${match.change}`,
-              `Hash: ${match.contentHash.slice(0, 12)}`,
-            ];
-            
-            if (match.target) lines.push(`Entry: ${match.target}`);
-            if (match.group) lines.push(`Part of: ${match.group}`);
-            
-            return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-        
-        defineTypedTool({
-          name: "kb_parked",
-          description: "List parked (stuck) contributions that failed processing. These need manual intervention.",
-          parameters: Type.Object({}),
-          async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
-            const parked = listParked(kbRoots);
-            
-            if (parked.length === 0) {
-              return {
-                content: [{ type: "text", text: "No parked items." }],
-              };
-            }
-            
-            const lines: string[] = [`## Parked Items (${parked.length})`, ""];
-            for (const p of parked) {
-              lines.push(`### ${p.wolf}/${p.file}`);
-              lines.push("");
-            }
-            
-            return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-        
-        defineTypedTool({
-          name: "kb_status",
-          description: "Get KB status overview: inbox count, parked count, and domain health.",
-          parameters: Type.Object({}),
-          async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
-            const inbox = drainInbox(kbRoots);
-            const parked = listParked(kbRoots);
-            
-            // Group inbox by domain
-            const byDomain = new Map<string, number>();
-            for (const c of inbox) {
-              const d = c.domainHint || "unknown";
-              byDomain.set(d, (byDomain.get(d) ?? 0) + 1);
-            }
-            
-            const lines: string[] = [
-              `## KB Status`,
-              "",
-              `**Inbox:** ${inbox.length} pending`,
-              `**Parked:** ${parked.length} stuck`,
-              "",
-            ];
-            
-            if (byDomain.size > 0) {
-              lines.push("**By Domain:**");
-              for (const [d, count] of byDomain.entries()) {
-                lines.push(`  - ${d}: ${count}`);
-              }
-            }
-            
-            return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-        
-        defineTypedTool({
-          name: "kb_sweep_status",
-          description: "Check the status of the KB sweep. Shows progress if running, or last result if completed.",
-          parameters: Type.Object({}),
-          async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
-            if (!context.sweep) {
-              return {
-                content: [{ type: "text", text: "Sweep manager not initialized." }],
-                isError: true,
-              };
-            }
-            
-            const status = context.sweep.getStatus();
-            const lines: string[] = [`## Sweep Status: ${status.state}`];
-            
-            if (status.startedAt) {
-              lines.push(`Started: ${status.startedAt}`);
-            }
-            
-            if (status.state === "running" && status.progress) {
-              lines.push(`Progress: ${status.progress}`);
-            }
-            
-            if (status.completedAt) {
-              lines.push(`Completed: ${status.completedAt}`);
-            }
-            
-            if (status.result) {
-              const r = status.result;
-              lines.push("");
-              lines.push("**Results:**");
-              lines.push(`- Processed: ${r.processed}`);
-              lines.push(`- Created: ${r.created}`);
-              lines.push(`- Merged: ${r.merged}`);
-              lines.push(`- Rejected: ${r.rejected}`);
-              lines.push(`- Parked: ${r.parked}`);
-              lines.push(`- Remaining: ${r.remaining}`);
-              lines.push(`- Duration: ${Math.round(r.duration / 1000)}s`);
-            }
-            
-            if (status.error) {
-              lines.push(`\n**Error:** ${status.error}`);
-            }
-            
-            return { content: [{ type: "text", text: lines.join("\n") }] };
-          },
-        }),
-      ] : []),
+      ...(isLibrarian && kbRoots
+        ? [
+            defineTypedTool({
+              name: "kb_inbox",
+              description: "List pending contributions in the KB inbox. Shows what wolves have submitted for integration.",
+              parameters: Type.Object({
+                limit: Type.Optional(Type.Number({ description: "Max items to show (default: 20)" })),
+              }),
+              async execute(args: { limit?: number }, ctx: ToolContext): Promise<ToolResult> {
+                const contributions = drainInbox(kbRoots);
+                const limit = args.limit ?? 20;
+
+                if (contributions.length === 0) {
+                  return {
+                    content: [{ type: "text", text: "KB inbox is empty." }],
+                  };
+                }
+
+                // Group by wolf
+                const byWolf = new Map<string, ParsedContribution[]>();
+                for (const c of contributions) {
+                  const list = byWolf.get(c.from) ?? [];
+                  list.push(c);
+                  byWolf.set(c.from, list);
+                }
+
+                const lines: string[] = [`## KB Inbox (${contributions.length} pending)`, ""];
+                let shown = 0;
+
+                for (const [wolf, items] of byWolf.entries()) {
+                  lines.push(`### ${wolf} (${items.length})`);
+                  for (const c of items.slice(0, limit - shown)) {
+                    const domain = c.domainHint || "?";
+                    lines.push(`- ${c.denTopicId} → ${domain}`);
+                    shown++;
+                    if (shown >= limit) break;
+                  }
+                  if (shown >= limit && contributions.length > limit) {
+                    lines.push(`... +${contributions.length - shown} more`);
+                    break;
+                  }
+                  lines.push("");
+                }
+
+                return { content: [{ type: "text", text: lines.join("\n") }] };
+              },
+            }),
+
+            defineTypedTool({
+              name: "kb_contribution",
+              description: "View a specific contribution's details by topic ID.",
+              parameters: Type.Object({
+                topicId: Type.String({ description: "The den_topic_id to look up" }),
+              }),
+              async execute(args: { topicId: string }, ctx: ToolContext): Promise<ToolResult> {
+                const contributions = drainInbox(kbRoots);
+                const match = contributions.find((c) => c.denTopicId === args.topicId);
+
+                if (!match) {
+                  return {
+                    content: [{ type: "text", text: `Not found: ${args.topicId}` }],
+                    isError: true,
+                  };
+                }
+
+                const lines = [
+                  `## ${match.denTopicId}`,
+                  `From: ${match.from}`,
+                  `Domain: ${match.domainHint || "(none)"}`,
+                  `Change: ${match.change}`,
+                  `Hash: ${match.contentHash.slice(0, 12)}`,
+                ];
+
+                if (match.target) lines.push(`Entry: ${match.target}`);
+                if (match.group) lines.push(`Part of: ${match.group}`);
+
+                return { content: [{ type: "text", text: lines.join("\n") }] };
+              },
+            }),
+
+            defineTypedTool({
+              name: "kb_parked",
+              description: "List parked (stuck) contributions that failed processing. These need manual intervention.",
+              parameters: Type.Object({}),
+              async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
+                const parked = listParked(kbRoots);
+
+                if (parked.length === 0) {
+                  return {
+                    content: [{ type: "text", text: "No parked items." }],
+                  };
+                }
+
+                const lines: string[] = [`## Parked Items (${parked.length})`, ""];
+                for (const p of parked) {
+                  lines.push(`### ${p.wolf}/${p.file}`);
+                  lines.push("");
+                }
+
+                return { content: [{ type: "text", text: lines.join("\n") }] };
+              },
+            }),
+
+            defineTypedTool({
+              name: "kb_status",
+              description: "Get KB status overview: inbox count, parked count, and domain health.",
+              parameters: Type.Object({}),
+              async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
+                const inbox = drainInbox(kbRoots);
+                const parked = listParked(kbRoots);
+
+                // Group inbox by domain
+                const byDomain = new Map<string, number>();
+                for (const c of inbox) {
+                  const d = c.domainHint || "unknown";
+                  byDomain.set(d, (byDomain.get(d) ?? 0) + 1);
+                }
+
+                const lines: string[] = [`## KB Status`, "", `**Inbox:** ${inbox.length} pending`, `**Parked:** ${parked.length} stuck`, ""];
+
+                if (byDomain.size > 0) {
+                  lines.push("**By Domain:**");
+                  for (const [d, count] of byDomain.entries()) {
+                    lines.push(`  - ${d}: ${count}`);
+                  }
+                }
+
+                return { content: [{ type: "text", text: lines.join("\n") }] };
+              },
+            }),
+
+            defineTypedTool({
+              name: "kb_sweep_status",
+              description: "Check the status of the KB sweep. Shows progress if running, or last result if completed.",
+              parameters: Type.Object({}),
+              async execute(_args: unknown, ctx: ToolContext): Promise<ToolResult> {
+                if (!context.sweep) {
+                  return {
+                    content: [{ type: "text", text: "Sweep manager not initialized." }],
+                    isError: true,
+                  };
+                }
+
+                const status = context.sweep.getStatus();
+                const lines: string[] = [`## Sweep Status: ${status.state}`];
+
+                if (status.startedAt) {
+                  lines.push(`Started: ${status.startedAt}`);
+                }
+
+                if (status.state === "running" && status.progress) {
+                  lines.push(`Progress: ${status.progress}`);
+                }
+
+                if (status.completedAt) {
+                  lines.push(`Completed: ${status.completedAt}`);
+                }
+
+                if (status.result) {
+                  const r = status.result;
+                  lines.push("");
+                  lines.push("**Results:**");
+                  lines.push(`- Processed: ${r.processed}`);
+                  lines.push(`- Created: ${r.created}`);
+                  lines.push(`- Merged: ${r.merged}`);
+                  lines.push(`- Rejected: ${r.rejected}`);
+                  lines.push(`- Parked: ${r.parked}`);
+                  lines.push(`- Remaining: ${r.remaining}`);
+                  lines.push(`- Duration: ${Math.round(r.duration / 1000)}s`);
+                }
+
+                if (status.error) {
+                  lines.push(`\n**Error:** ${status.error}`);
+                }
+
+                return { content: [{ type: "text", text: lines.join("\n") }] };
+              },
+            }),
+          ]
+        : []),
     ],
 
     sections: [
-      section("wolf_memory", (ctx) => {
-        const content = renderDenContext(ctx.wolfDen, ctx.wolfName, kbRoots ?? undefined);
-        return content ?? undefined;
-      }, { frozen: true }),
-      section("wolf_memory_retired", (ctx) => {
-        const roots = kbRoots;
-        if (!roots) return undefined;
-        const log = readLedger(roots);
-        const content = renderRetiredContext(ctx.wolfDen, {
-          resolveEntry: (id) => resolveAliasedEntry(roots, log, id, defaultDomain)?.id ?? null,
-          readEntry: (id) => {
-            const hit = resolveAliasedEntry(roots, log, id, defaultDomain);
-            const md = hit ? readEntryMarkdown(roots, hit.domain, hit.id) : null;
-            if (!md) return null;
-            const field = (k: string) => md.match(new RegExp(`^${k}:\\s*(.+)$`, "m"))?.[1]?.trim().replace(/^["']|["']$/g, "") ?? "";
-            return { title: field("title") || id, summary: field("summary") };
-          },
-        });
-        return content ?? undefined;
-      }, { frozen: true }),
-      section("kb_access", (ctx) => {
-        const content = renderKbAccess(kbBase, domains);
-        return content ?? undefined;
-      }, { frozen: true }),
+      section(
+        "wolf_memory",
+        (ctx) => {
+          const content = renderDenContext(ctx.wolfDen, ctx.wolfName, kbRoots ?? undefined);
+          return content ?? undefined;
+        },
+        { frozen: true },
+      ),
+      section(
+        "wolf_memory_retired",
+        (ctx) => {
+          const roots = kbRoots;
+          if (!roots) return undefined;
+          const log = readLedger(roots);
+          const content = renderRetiredContext(ctx.wolfDen, {
+            resolveEntry: (id) => resolveAliasedEntry(roots, log, id, defaultDomain)?.id ?? null,
+            readEntry: (id) => {
+              const hit = resolveAliasedEntry(roots, log, id, defaultDomain);
+              const md = hit ? readEntryMarkdown(roots, hit.domain, hit.id) : null;
+              if (!md) return null;
+              const field = (k: string) =>
+                md
+                  .match(new RegExp(`^${k}:\\s*(.+)$`, "m"))?.[1]
+                  ?.trim()
+                  .replace(/^["']|["']$/g, "") ?? "";
+              return { title: field("title") || id, summary: field("summary") };
+            },
+          });
+          return content ?? undefined;
+        },
+        { frozen: true },
+      ),
+      section(
+        "kb_access",
+        (ctx) => {
+          const content = renderKbAccess(kbBase, domains);
+          return content ?? undefined;
+        },
+        { frozen: true },
+      ),
     ],
 
     hooks: {
@@ -1349,7 +1517,11 @@ export default function createMemoryExtension(
         // Note the response's crawl tool calls NOW, before they run and before anything can classify this response.
         let planning = false;
         try {
-          noteToolCalls(ctx.wolfDen, ctx.conversationId, message.content.flatMap((b) => (b.type === "toolCall" ? [b.name] : [])));
+          noteToolCalls(
+            ctx.wolfDen,
+            ctx.conversationId,
+            message.content.flatMap((b) => (b.type === "toolCall" ? [b.name] : [])),
+          );
           planning = crawlMode.active(ctx.wolfDen, ctx.conversationId);
         } catch (e) {
           console.error("[memory] crawl planning check failed:", e instanceof Error ? e.message : e);
@@ -1360,18 +1532,25 @@ export default function createMemoryExtension(
         try {
           if (ctx.conversation && crawlMode.pending(ctx.wolfDen, ctx.conversationId)) {
             const fp = fingerprint(message.content);
-            anchor = ctx.conversation.messagesSince(0).then((cs) => {
-              const max = cs.reduce((m, c) => Math.max(m, c.entryId), 0);
-              const last = [...cs].reverse().find((c) => c.message.role === "assistant");
-              return fp && last && fingerprint(last.message.content) === fp ? last.entryId - 1 : max;
-            }).catch(() => undefined);
+            anchor = ctx.conversation
+              .messagesSince(0)
+              .then((cs) => {
+                const max = cs.reduce((m, c) => Math.max(m, c.entryId), 0);
+                const last = [...cs].reverse().find((c) => c.message.role === "assistant");
+                return fp && last && fingerprint(last.message.content) === fp ? last.entryId - 1 : max;
+              })
+              .catch(() => undefined);
           }
-        } catch { /* no anchor: the re-seed falls back to the newest entry */ }
+        } catch {
+          /* no anchor: the re-seed falls back to the newest entry */
+        }
         const prev = observing.get(ctx.conversationId) ?? Promise.resolve();
-        const run = Promise.all([prev, stamped]).then(() => observeConversation(message, ctx, { planning, anchor, final: !message.content.some((b) => b.type === "toolCall") })).catch((err) => {
-          if (swallowNoKey(err)) return;
-          console.error("[memory] observation error:", err instanceof Error ? err.message : err);
-        });
+        const run = Promise.all([prev, stamped])
+          .then(() => observeConversation(message, ctx, { planning, anchor, final: !message.content.some((b) => b.type === "toolCall") }))
+          .catch((err) => {
+            if (swallowNoKey(err)) return;
+            console.error("[memory] observation error:", err instanceof Error ? err.message : err);
+          });
         observing.set(ctx.conversationId, run);
         void run.finally(() => {
           if (observing.get(ctx.conversationId) === run) observing.delete(ctx.conversationId);

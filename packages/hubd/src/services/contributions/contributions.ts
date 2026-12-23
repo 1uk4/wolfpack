@@ -27,7 +27,11 @@ const LANE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 const REASON_MAX = 300;
 
 export class ContributionError extends Error {
-  constructor(readonly code: "invalid_request" | "forbidden", message: string, readonly details?: Record<string, string>) {
+  constructor(
+    readonly code: "invalid_request" | "forbidden",
+    message: string,
+    readonly details?: Record<string, string>,
+  ) {
     super(message);
   }
 }
@@ -81,7 +85,8 @@ function quarantine(files: SyncFilePort, laneRoot: string, wolf: string, text: s
       return;
     }
     const buf = Buffer.from(text, "utf-8");
-    const kept = buf.length > MAX_QUARANTINE_BYTES ? `${buf.subarray(0, MAX_QUARANTINE_BYTES).toString("utf-8")}\n[truncated: ${buf.length} bytes in total]` : text;
+    const kept =
+      buf.length > MAX_QUARANTINE_BYTES ? `${buf.subarray(0, MAX_QUARANTINE_BYTES).toString("utf-8")}\n[truncated: ${buf.length} bytes in total]` : text;
     files.writeText(file, safeToKeep(kept)); // never keep a possible secret in _bad/ (the kept piece is <= 64 KiB, within the scan cap)
     files.writeText(`${file}.reason.txt`, `${reason}\nsha256: ${sha}\nbytes: ${buf.length}\n`);
   } catch (e) {
@@ -100,10 +105,17 @@ function lineBreakIn(c: Contribution): string | undefined {
   const walk = (v: unknown, path: string): string | undefined => {
     if (typeof v === "string") return /[\r\n]/.test(v) ? path : undefined;
     if (Array.isArray(v)) return v.map((x, i) => walk(x, `${path}[${i}]`)).find(Boolean);
-    if (v && typeof v === "object") return Object.entries(v).map(([k, x]) => walk(x, `${path}.${k}`)).find(Boolean);
+    if (v && typeof v === "object")
+      return Object.entries(v)
+        .map(([k, x]) => walk(x, `${path}.${k}`))
+        .find(Boolean);
     return undefined;
   };
-  for (const [k, v] of Object.entries(c)) if (k !== "body") { const hit = walk(v, k); if (hit) return hit; }
+  for (const [k, v] of Object.entries(c))
+    if (k !== "body") {
+      const hit = walk(v, k);
+      if (hit) return hit;
+    }
   return undefined;
 }
 
@@ -123,17 +135,29 @@ export function syncContributionDirs(dirs: Iterable<string>, files: SyncFilePort
 const shorten = (v: unknown) => JSON.stringify(String(v)).slice(0, 60);
 
 /** Validate + store one (`allowedDomains`: the sending wolf's subscriptions, if known; a domain_hint outside them is refused and quarantined) contribution submitted by `actor`. Throws ContributionError (invalid_request) when rejected. */
-export function storeContribution(dataDir: string, actor: Actor, submitted: SubmittedBody, inboxRoot?: string, allowedDomains?: readonly string[], roleRefusal?: (wolf: string, domainHint: string) => string | undefined, deps: { files?: SyncFilePort; /** A batch caller: the lane dir is added here instead of fsynced per file; it calls `syncContributionDirs` once after the batch. */ pendingDirSync?: Set<string> } = {}): StoredContribution {
+export function storeContribution(
+  dataDir: string,
+  actor: Actor,
+  submitted: SubmittedBody,
+  inboxRoot?: string,
+  allowedDomains?: readonly string[],
+  roleRefusal?: (wolf: string, domainHint: string) => string | undefined,
+  deps: {
+    files?: SyncFilePort;
+    /** A batch caller: the lane dir is added here instead of fsynced per file; it calls `syncContributionDirs` once after the batch. */ pendingDirSync?: Set<string>;
+  } = {},
+): StoredContribution {
   const files = deps.files ?? createSyncFilePort();
   const laneRoot = inboxRoot ?? contributionsRoot(dataDir);
   const raw = submitted.json;
-  if (actor.kind !== "wolf" && actor.kind !== "operator") throw new ContributionError("invalid_request", "contributions are submitted by a wolf or an operator");
+  if (actor.kind !== "wolf" && actor.kind !== "operator")
+    throw new ContributionError("invalid_request", "contributions are submitted by a wolf or an operator");
   // Lane: a wolf's own; an operator's is the `from` it names (it may submit for any wolf).
   const named = typeof raw.from === "string" ? raw.from : undefined;
   if (actor.kind === "wolf" && named !== undefined && named !== actor.id) {
     throw new ContributionError("invalid_request", `a wolf may only submit as itself (actor ${shorten(actor.id)}, from ${shorten(named)})`);
   }
-  const wolf = actor.kind === "wolf" ? actor.id : named ?? "";
+  const wolf = actor.kind === "wolf" ? actor.id : (named ?? "");
   if (!isSafeSegment(wolf) || !LANE_NAME.test(wolf)) {
     throw new ContributionError("invalid_request", `bad wolf name ${shorten(wolf)} (lowercase letters, digits, . _ -; must not start with _ or .)`);
   }
@@ -148,7 +172,13 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
   // `submitter` is accepted (the file feeders send it) and dropped: the hub derives it from the acting identity below.
   const { submitter: _ignored, ...typedFields } = typed.data;
   const parsed = ContributionSchema.safeParse(typedFields);
-  if (!parsed.success) return reject(parsed.error.issues.map((i) => `${i.path.join(".") || "(body)"}: ${i.message}`).join("; ").slice(0, REASON_MAX));
+  if (!parsed.success)
+    return reject(
+      parsed.error.issues
+        .map((i) => `${i.path.join(".") || "(body)"}: ${i.message}`)
+        .join("; ")
+        .slice(0, REASON_MAX),
+    );
   const c = parsed.data;
   if (c.from !== wolf) return reject(`from ${shorten(c.from)} does not match the lane ${shorten(wolf)}`);
   // NOT A SECURITY BOUNDARY: `origin` is set by the sender, so "crawl-only refusal" guards against ACCIDENTS (a crawl that swept up a credential),
@@ -163,9 +193,15 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     const list = flagged.map((f) => `${f.field} (${f.pattern})`).join(", ");
     if (c.origin === "crawl") {
       console.warn(`hubd: refused crawl contribution ${wolf}/${ref}: possible secret in ${list.slice(0, 300)}`);
-      throw new ContributionError("invalid_request", `contribution rejected: possible secret in ${list.slice(0, 300)} (entry ref ${ref}). Edit the entry or leave it out of the release.`, { reason: SECRET_REFUSAL_REASON, ref, field: flagged[0]!.field, pattern: flagged[0]!.pattern });
+      throw new ContributionError(
+        "invalid_request",
+        `contribution rejected: possible secret in ${list.slice(0, 300)} (entry ref ${ref}). Edit the entry or leave it out of the release.`,
+        { reason: SECRET_REFUSAL_REASON, ref, field: flagged[0]!.field, pattern: flagged[0]!.pattern },
+      );
     }
-    console.warn(`hubd: possible secret in ${wolf} contribution ${isSafeSegment(c.denTopicId) ? c.denTopicId.slice(0, 80) : ref}: ${list.slice(0, 300)} (stored; only crawl contributions are refused)`);
+    console.warn(
+      `hubd: possible secret in ${wolf} contribution ${isSafeSegment(c.denTopicId) ? c.denTopicId.slice(0, 80) : ref}: ${list.slice(0, 300)} (stored; only crawl contributions are refused)`,
+    );
   }
   const lb = lineBreakIn(c);
   if (lb) return reject(`${lb} contains a line break`);
@@ -207,12 +243,25 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
     }
     // What intake reads must be what was submitted (a value the frontmatter cannot carry faithfully is refused, not stored altered).
     const want: Record<string, unknown> = {
-      from: c.from, denTopicId: c.denTopicId, contentHash: c.contentHash, domainHint: c.domainHint, change: c.change, prevHash: c.prevHash, baseHash: c.baseHash,
-      target: c.target, anchor: c.anchor, verbatim: c.verbatim && c.anchor ? true : undefined, host: c.host, session: c.session, origin: c.origin, sourcePath: c.sourcePath,
+      from: c.from,
+      denTopicId: c.denTopicId,
+      contentHash: c.contentHash,
+      domainHint: c.domainHint,
+      change: c.change,
+      prevHash: c.prevHash,
+      baseHash: c.baseHash,
+      target: c.target,
+      anchor: c.anchor,
+      verbatim: c.verbatim && c.anchor ? true : undefined,
+      host: c.host,
+      session: c.session,
+      origin: c.origin,
+      sourcePath: c.sourcePath,
       submitter: actor.kind === "operator" ? "operator" : "wolf",
     };
     for (const [k, v] of Object.entries(want)) {
-      if ((back as unknown as Record<string, unknown>)[k] !== v) return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);
+      if ((back as unknown as Record<string, unknown>)[k] !== v)
+        return reject(`${k} does not survive the contribution file format (read back ${shorten((back as unknown as Record<string, unknown>)[k])})`);
     }
     files.rename(tmp, join(dir, name));
     if (deps.pendingDirSync) deps.pendingDirSync.add(dir);
@@ -222,7 +271,6 @@ export function storeContribution(dataDir: string, actor: Actor, submitted: Subm
   }
   return { id: name, wolf, duplicate: false };
 }
-
 
 /** Contribution files already written and fsynced off the event loop (`stageContributions`), waiting for the synchronous write to rename them into place. */
 export interface StagedContributions {
@@ -265,9 +313,18 @@ export async function stageContributions(dataDir: string, actor: Actor, set: Sub
   try {
     const capture: SyncFilePort = {
       ...real,
-      createFsynced(path, text, mode) { real.writeText(path, text); real.chmod(path, mode); written.push(path); byText.set(text, [...(byText.get(text) ?? []), path]); },
-      rename() { /* staged, not delivered */ },
-      remove() { /* the staged file is the point */ },
+      createFsynced(path, text, mode) {
+        real.writeText(path, text);
+        real.chmod(path, mode);
+        written.push(path);
+        byText.set(text, [...(byText.get(text) ?? []), path]);
+      },
+      rename() {
+        /* staged, not delivered */
+      },
+      remove() {
+        /* the staged file is the point */
+      },
     };
     const pendingDirSync = new Set<string>();
     for (const submitted of set) storeContribution(dataDir, actor, submitted, inboxRoot, undefined, undefined, { files: capture, pendingDirSync });
@@ -283,7 +340,13 @@ export async function stageContributions(dataDir: string, actor: Actor, set: Sub
     createFsynced(path, text, mode) {
       const list = byText.get(text);
       const staged = list?.find((f) => real.exists(f));
-      if (list && staged) { list.splice(list.indexOf(staged), 1); real.rename(staged, path); const i = written.indexOf(staged); if (i >= 0) written.splice(i, 1); return; }
+      if (list && staged) {
+        list.splice(list.indexOf(staged), 1);
+        real.rename(staged, path);
+        const i = written.indexOf(staged);
+        if (i >= 0) written.splice(i, 1);
+        return;
+      }
       real.createFsynced(path, text, mode);
     },
   };

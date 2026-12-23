@@ -18,7 +18,8 @@ export async function recover(ctx: ChildCtx): Promise<void> {
         continue;
       }
       // Writers that were active hold their working dir again (the guard is in memory).
-      if (rec.guardDir && (rec.state === "running" || rec.state === "queued" || rec.state === "waiting" || rec.resuming)) ctx.guard.acquire(rec.guardDir, rec.id);
+      if (rec.guardDir && (rec.state === "running" || rec.state === "queued" || rec.state === "waiting" || rec.resuming))
+        ctx.guard.acquire(rec.guardDir, rec.id);
       const thread = await attach(ctx, rec, conv);
       // Children that were running or waiting still hold their slot (even past a cap that has since been lowered).
       if (rec.state === "running" || rec.state === "waiting") await hold(ctx, rec);

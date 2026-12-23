@@ -94,7 +94,13 @@ export function memoryEmitter(wolfDen: string, wolfName: string, defaultDomain: 
       });
     },
     promoteFailed(jobId: string, err: unknown): void {
-      bus.emit({ type: "promote_failed", domain: defaultDomain, target: { kind: "den" }, jobId, message: oneLine(err instanceof Error ? err.message : String(err)) });
+      bus.emit({
+        type: "promote_failed",
+        domain: defaultDomain,
+        target: { kind: "den" },
+        jobId,
+        message: oneLine(err instanceof Error ? err.message : String(err)),
+      });
     },
   };
 }

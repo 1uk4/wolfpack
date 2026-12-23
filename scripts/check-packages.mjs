@@ -14,16 +14,32 @@ export function checkPackages(root) {
   const errs = [];
   for (const top of ["packages", "apps"]) {
     let names = [];
-    try { names = readdirSync(join(root, top), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { continue; }
+    try {
+      names = readdirSync(join(root, top), { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name);
+    } catch {
+      continue;
+    }
     // In a git checkout only directories with tracked files count: leftover build output or caches are not packages.
     try {
-      const tracked = new Set(execFileSync("git", ["ls-files", "--", top], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean).map((f) => f.split("/")[1]));
+      const tracked = new Set(
+        execFileSync("git", ["ls-files", "--", top], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+          .split("\n")
+          .filter(Boolean)
+          .map((f) => f.split("/")[1]),
+      );
       if (tracked.size) names = names.filter((n) => tracked.has(n));
-    } catch { /* not a git checkout: every directory counts */ }
+    } catch {
+      /* not a git checkout: every directory counts */
+    }
     for (const n of names) {
       const dir = `${top}/${n}`;
       const pj = join(root, dir, "package.json");
-      if (!existsSync(pj)) { errs.push(`${dir}: no package.json`); continue; }
+      if (!existsSync(pj)) {
+        errs.push(`${dir}: no package.json`);
+        continue;
+      }
       const p = JSON.parse(readFileSync(pj, "utf8"));
       if (typeof p.name !== "string" || !p.name.startsWith("@wolfpack/")) errs.push(`${dir}: name must start with @wolfpack/`);
       if (p.license === undefined && !NO_LICENSE[dir]) errs.push(`${dir}: license field missing`);

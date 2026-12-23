@@ -37,8 +37,7 @@ export function findSessionFiles(sessionsDir: string): SessionFiles {
         if (d.name === "artifacts") {
           readRegistries(p, subagent);
           readLaunchScripts(p, agents);
-        }
-        else walk(p);
+        } else walk(p);
       } else if (d.isFile() && d.name.endsWith(".jsonl")) {
         files.push(p);
       }
@@ -57,10 +56,7 @@ function readRegistries(artifactsDir: string, into: Set<string>): void {
   }
   for (const run of runs) {
     try {
-      const reg = JSON.parse(fs.readFileSync(path.join(artifactsDir, run, "subagent-registry.json"), "utf8")) as Record<
-        string,
-        { sessionFile?: unknown }
-      >;
+      const reg = JSON.parse(fs.readFileSync(path.join(artifactsDir, run, "subagent-registry.json"), "utf8")) as Record<string, { sessionFile?: unknown }>;
       for (const v of Object.values(reg)) {
         if (typeof v?.sessionFile === "string") into.add(path.resolve(v.sessionFile));
       }

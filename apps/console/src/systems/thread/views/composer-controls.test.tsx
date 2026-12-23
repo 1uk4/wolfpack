@@ -10,11 +10,14 @@ const { ComposerControls } = await import("./composer-controls.tsx");
 const { createThreadSettings } = await import("../model/thread-settings.ts");
 
 describe("ComposerControls tier picker", () => {
-	it("hints the catalog's default model on the main tier", () => {
-		const settings = createThreadSettings({ tier: "main", autonomy: "ask" }, async () => {});
-		const models = [{ provider: "anthropic", id: "m1", label: "Sonnet X", kind: "chat" as const, codingChat: true }, { provider: "anthropic", id: "m2", label: "Opus Y", kind: "chat" as const, codingChat: true, default: true }];
-		const html = renderToStaticMarkup(<ComposerControls settings={settings} models={models} />);
-		assert.match(html, /<option[^>]*value="main"[^>]*>main · Opus Y<\/option>/);
-		assert.match(html, /<option[^>]*value="smart"[^>]*>smart<\/option>/);
-	});
+  it("hints the catalog's default model on the main tier", () => {
+    const settings = createThreadSettings({ tier: "main", autonomy: "ask" }, async () => {});
+    const models = [
+      { provider: "anthropic", id: "m1", label: "Sonnet X", kind: "chat" as const, codingChat: true },
+      { provider: "anthropic", id: "m2", label: "Opus Y", kind: "chat" as const, codingChat: true, default: true },
+    ];
+    const html = renderToStaticMarkup(<ComposerControls settings={settings} models={models} />);
+    assert.match(html, /<option[^>]*value="main"[^>]*>main · Opus Y<\/option>/);
+    assert.match(html, /<option[^>]*value="smart"[^>]*>smart<\/option>/);
+  });
 });

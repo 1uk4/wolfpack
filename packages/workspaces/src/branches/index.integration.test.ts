@@ -7,13 +7,32 @@ import { createBranchIndex, type BranchNode, type Exec, type Owner } from "./ind
 import { defaultExec } from "./git.js";
 
 let repo: TempRepo;
-beforeEach(() => { repo = makeTempRepo("demo"); });
+beforeEach(() => {
+  repo = makeTempRepo("demo");
+});
 afterEach(() => repo.cleanup());
 
-const find = (n: BranchNode, branch: string): BranchNode | undefined => n.branch === branch ? n : n.children.map((c) => find(c, branch)).find(Boolean);
-const wt = (branch: string) => { const p = join(repo.root, branch.replace("/", "-")); repo.git(["worktree", "add", "-q", "-b", branch, p]); return p; };
-const counting = () => { const calls: { cwd: string; args: string[] }[] = []; const exec: Exec = (cwd, args, input) => { calls.push({ cwd, args }); return defaultExec(cwd, args, input); }; return { calls, exec }; };
-const updated = (idx: ReturnType<typeof createBranchIndex>) => new Promise<void>((r) => { const off = idx.on("update", () => { off(); r(); }); });
+const find = (n: BranchNode, branch: string): BranchNode | undefined => (n.branch === branch ? n : n.children.map((c) => find(c, branch)).find(Boolean));
+const wt = (branch: string) => {
+  const p = join(repo.root, branch.replace("/", "-"));
+  repo.git(["worktree", "add", "-q", "-b", branch, p]);
+  return p;
+};
+const counting = () => {
+  const calls: { cwd: string; args: string[] }[] = [];
+  const exec: Exec = (cwd, args, input) => {
+    calls.push({ cwd, args });
+    return defaultExec(cwd, args, input);
+  };
+  return { calls, exec };
+};
+const updated = (idx: ReturnType<typeof createBranchIndex>) =>
+  new Promise<void>((r) => {
+    const off = idx.on("update", () => {
+      off();
+      r();
+    });
+  });
 
 describe("branch index stats", () => {
   it("counts files, lines and test lines from git, skipping ignored node_modules, and reuses the blob cache", async () => {
@@ -49,9 +68,16 @@ describe("branch index stats", () => {
   });
 
   it("refreshes only the worktree a tracker event names", async () => {
-    const a = wt("feat/a"); wt("feat/b");
+    const a = wt("feat/a");
+    wt("feat/b");
     let fire: (e: { setId: string; paths: string[]; version: number }) => void = () => {};
-    const tracker = { on: (_: "change", fn: typeof fire) => { fire = fn; return () => {}; }, getSet: () => ({ root: a }) };
+    const tracker = {
+      on: (_: "change", fn: typeof fire) => {
+        fire = fn;
+        return () => {};
+      },
+      getSet: () => ({ root: a }),
+    };
     const { calls, exec } = counting();
     const idx = createBranchIndex({ owners: () => [], exec, tracker, debounceMs: 5 });
     await idx.tree(repo.dir, { fresh: true });
@@ -70,7 +96,13 @@ describe("branch index health", () => {
   /** Worktrees shared by the health tests: one per landing style plus dirty, live and a sub-agent. */
   async function landed() {
     repo.commitFile("c.txt", "one\n");
-    const merge = wt("feat/merge"), pick = wt("feat/pick"), sq = wt("feat/squash"), sq2 = wt("feat/squash2"), dirty = wt("feat/dirty"), live = wt("feat/live"), child = wt("feat/live--kid");
+    const merge = wt("feat/merge"),
+      pick = wt("feat/pick"),
+      sq = wt("feat/squash"),
+      sq2 = wt("feat/squash2"),
+      dirty = wt("feat/dirty"),
+      live = wt("feat/live"),
+      child = wt("feat/live--kid");
     repo.commitFile("m.txt", "m\n", "m", merge);
     repo.commitFile("p.txt", "p\n", "p", pick);
     repo.commitFile("s.txt", "s\n", "s", sq);
@@ -81,8 +113,10 @@ describe("branch index health", () => {
     writeFileSync(join(dirty, "wip.txt"), "wip\n");
     repo.git(["merge", "--no-ff", "-q", "-m", "merge m", "feat/merge"]);
     repo.git(["cherry-pick", repo.git(["rev-parse", "feat/pick"], pick)]);
-    repo.git(["merge", "--squash", "feat/squash"]); repo.git(["commit", "-q", "-m", "squash s"]);
-    repo.git(["merge", "--squash", "feat/squash2"]); repo.git(["commit", "-q", "-m", "squash c"]);
+    repo.git(["merge", "--squash", "feat/squash"]);
+    repo.git(["commit", "-q", "-m", "squash s"]);
+    repo.git(["merge", "--squash", "feat/squash2"]);
+    repo.git(["commit", "-q", "-m", "squash c"]);
     repo.commitFile("c.txt", "three\n", "base edits c");
     const owners: Owner[] = [
       { path: live, threadId: "t-live", kind: "thread", live: true },
@@ -193,11 +227,12 @@ describe("branch index merged detection", () => {
   });
 
   it("does not call a branch merged when its only unmerged content sits in a merge commit", async () => {
-    const mc = wt("feat/mc"), side = wt("feat/side");
+    const mc = wt("feat/mc"),
+      side = wt("feat/side");
     repo.commitFile("p.txt", "p\n", "p", mc);
     repo.commitFile("s.txt", "s\n", "s", side);
     repo.git(["merge", "--no-ff", "--no-commit", "-q", "feat/side"], mc);
-    writeFileSync(join(mc, "evil.txt", ), "only in the merge\n");
+    writeFileSync(join(mc, "evil.txt"), "only in the merge\n");
     repo.git(["add", "evil.txt"], mc);
     repo.git(["commit", "-q", "-m", "merge side with extra"], mc);
     repo.git(["cherry-pick", repo.git(["rev-parse", "feat/mc~1"], mc)]);
@@ -239,7 +274,8 @@ describe("branch index safe-to-delete guards", () => {
 
   it("blocks safeToDelete on ignored files outside the default build list, but not on node_modules", async () => {
     repo.commitFile(".gitignore", ".env\nnode_modules/\n");
-    const env = wt("feat/env"), nm = wt("feat/nm");
+    const env = wt("feat/env"),
+      nm = wt("feat/nm");
     writeFileSync(join(env, ".env"), "KEY=1\n");
     mkdirSync(join(nm, "node_modules/p"), { recursive: true });
     writeFileSync(join(nm, "node_modules/p/i.js"), "1\n");
@@ -254,10 +290,14 @@ describe("branch index safe-to-delete guards", () => {
 
 describe("branch index refresh races and links", () => {
   it("fresh:true started while a non-forced refresh runs reflects a change made after that refresh began", async () => {
-    let armed = false, hit = false;
+    let armed = false,
+      hit = false;
     const exec: Exec = async (cwd, args, input) => {
       const r = await defaultExec(cwd, args, input);
-      if (armed && !hit && args[0] === "status") { hit = true; writeFileSync(join(repo.dir, "late.txt"), "1\n"); }
+      if (armed && !hit && args[0] === "status") {
+        hit = true;
+        writeFileSync(join(repo.dir, "late.txt"), "1\n");
+      }
       return r;
     };
     const idx = createBranchIndex({ owners: () => [], exec });
@@ -281,6 +321,8 @@ describe("branch index refresh races and links", () => {
       expect(after.files).toBe(before.files);
       expect(after.lines).toBe(before.lines);
       idx.close();
-    } finally { rmSync(out, { recursive: true, force: true }); }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 });

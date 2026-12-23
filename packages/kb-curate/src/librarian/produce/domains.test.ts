@@ -48,7 +48,8 @@ describe("domains — renderDomainDigest", () => {
         childIds: ["sec-test-000002" as SectionId],
         summary: "This is the root section",
         summaryHash: "hash1",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-01" as any,
         updated: "2024-01-01" as any,
       },
@@ -64,7 +65,8 @@ describe("domains — renderDomainDigest", () => {
         childIds: [],
         summary: "This is a child section",
         summaryHash: "hash2",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-02" as any,
         updated: "2024-01-02" as any,
       },
@@ -132,7 +134,8 @@ Test entry 3`;
         childIds: ["sec-test-000002" as SectionId, "sec-test-000003" as SectionId],
         summary: "Root section",
         summaryHash: "hash1",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-01" as any,
         updated: "2024-01-01" as any,
       },
@@ -148,7 +151,8 @@ Test entry 3`;
         childIds: [],
         summary: "Child with live entry",
         summaryHash: "hash2",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-02" as any,
         updated: "2024-01-02" as any,
       },
@@ -164,7 +168,8 @@ Test entry 3`;
         childIds: [],
         summary: "Child with archived entry",
         summaryHash: "hash3",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-03" as any,
         updated: "2024-01-03" as any,
       },
@@ -172,14 +177,8 @@ Test entry 3`;
     writeSections(roots, sections);
 
     const entriesDir = join(roots.kbBase, "domains", "test-domain", "entries");
-    writeFileSync(
-      join(entriesDir, "kb-test-live.md"),
-      "---\nid: kb-test-live\nsection: sec-test-000002\ncurrency: live\n---\nLive entry"
-    );
-    writeFileSync(
-      join(entriesDir, "kb-test-archived.md"),
-      "---\nid: kb-test-archived\nsection: sec-test-000003\ncurrency: archived\n---\nArchived entry"
-    );
+    writeFileSync(join(entriesDir, "kb-test-live.md"), "---\nid: kb-test-live\nsection: sec-test-000002\ncurrency: live\n---\nLive entry");
+    writeFileSync(join(entriesDir, "kb-test-archived.md"), "---\nid: kb-test-archived\nsection: sec-test-000003\ncurrency: archived\n---\nArchived entry");
 
     renderDomainDigest(roots, "test-domain");
 
@@ -206,7 +205,8 @@ Test entry 3`;
         childIds: [],
         summary: "Root summary",
         summaryHash: "hash1",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-01" as any,
         updated: "2024-01-01" as any,
       },
@@ -214,19 +214,14 @@ Test entry 3`;
     writeSections(roots, sections);
 
     const entriesDir = join(roots.kbBase, "domains", "test-domain", "entries");
-    writeFileSync(
-      join(entriesDir, "kb-test-entry.md"),
-      "---\nid: kb-test-entry\nsection: sec-test-000001\ncurrency: live\n---\nTest"
-    );
+    writeFileSync(join(entriesDir, "kb-test-entry.md"), "---\nid: kb-test-entry\nsection: sec-test-000001\ncurrency: live\n---\nTest");
 
     // First write
     renderDomainDigest(roots, "test-domain");
     const digestPath = join(roots.kbBase, "domains", "test-domain", "_digest.json");
     const firstContent = readFileSync(digestPath, "utf-8");
     const firstDigest = JSON.parse(firstContent);
-    const firstMtime = existsSync(digestPath)
-      ? readFileSync(digestPath, "utf-8")
-      : "";
+    const firstMtime = existsSync(digestPath) ? readFileSync(digestPath, "utf-8") : "";
 
     // Wait a bit to ensure mtime would change if file is rewritten
     const beforeSecondRender = Date.now();
@@ -258,7 +253,8 @@ Test entry 3`;
         childIds: [],
         summary: "Root summary",
         summaryHash: "hash1",
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-01" as any,
         updated: "2024-01-01" as any,
       },
@@ -266,10 +262,7 @@ Test entry 3`;
     writeSections(roots, sections);
 
     const entriesDir = join(roots.kbBase, "domains", "test-domain", "entries");
-    writeFileSync(
-      join(entriesDir, "kb-test-entry.md"),
-      "---\nid: kb-test-entry\nsection: sec-test-000001\ncurrency: live\n---\nTest"
-    );
+    writeFileSync(join(entriesDir, "kb-test-entry.md"), "---\nid: kb-test-entry\nsection: sec-test-000001\ncurrency: live\n---\nTest");
 
     // First write
     renderDomainDigest(roots, "test-domain");
@@ -308,7 +301,8 @@ Test entry 3`;
         childIds: [],
         summary: `Summary ${i}`,
         summaryHash: `hash${i}`,
-        dirty: false, memberCountAtLastLabel: 0,
+        dirty: false,
+        memberCountAtLastLabel: 0,
         created: "2024-01-01" as any,
         updated: "2024-01-01" as any,
       });
@@ -342,7 +336,8 @@ Test entry 3`;
       childIds: childIds as SectionId[],
       summary: id,
       summaryHash: "",
-      dirty: false, memberCountAtLastLabel: 0,
+      dirty: false,
+      memberCountAtLastLabel: 0,
       created: "2024-01-01" as any,
       updated: "2024-01-01" as any,
     });
@@ -392,7 +387,8 @@ Test entry 3`;
       childIds: childIds as SectionId[],
       summary: id,
       summaryHash: "",
-      dirty: false, memberCountAtLastLabel: 0,
+      dirty: false,
+      memberCountAtLastLabel: 0,
       created: "2024-01-01" as any,
       updated: "2024-01-01" as any,
     });
@@ -432,7 +428,8 @@ Test entry 3`;
       childIds: childIds as SectionId[],
       summary: id,
       summaryHash: "",
-      dirty: false, memberCountAtLastLabel: 0,
+      dirty: false,
+      memberCountAtLastLabel: 0,
       created: "2024-01-01" as any,
       updated: "2024-01-01" as any,
     });
@@ -446,9 +443,7 @@ Test entry 3`;
     writeFileSync(join(entriesDir, "kb-test-aaa1111.md"), "---\nsection: sec-test-child1\n---\nx");
 
     renderDomainDigest(roots, "test-domain");
-    const digest = JSON.parse(
-      readFileSync(join(roots.kbBase, "domains", "test-domain", "_digest.json"), "utf-8")
-    );
+    const digest = JSON.parse(readFileSync(join(roots.kbBase, "domains", "test-domain", "_digest.json"), "utf-8"));
 
     expect(digest.sections.map((s: any) => s.sectionId)).toEqual(["sec-test-parent"]);
     expect(digest.sections[0].children.map((s: any) => s.sectionId)).toEqual(["sec-test-child1"]);
@@ -483,7 +478,23 @@ describe("domains — cached entry reads give the same bytes as fresh reads", ()
     mkdirSync(dir(), { recursive: true });
     writeFileSync(join(dir(), "a.md"), entry("a", "Alpha"));
     writeFileSync(join(dir(), "b.md"), entry("b", "Beta"));
-    const sec = { id: "sec-d-1", domain: "d", parent: null, depth: 0, label: "r", title: "R", centroid: [0], memberCount: 2, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 0, created: "2024-01-01", updated: "2024-01-01" };
+    const sec = {
+      id: "sec-d-1",
+      domain: "d",
+      parent: null,
+      depth: 0,
+      label: "r",
+      title: "R",
+      centroid: [0],
+      memberCount: 2,
+      childIds: [],
+      summary: "s",
+      summaryHash: "h",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "2024-01-01",
+      updated: "2024-01-01",
+    };
     writeSections(roots, [sec as unknown as Section]);
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));

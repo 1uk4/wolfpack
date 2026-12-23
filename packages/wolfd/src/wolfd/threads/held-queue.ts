@@ -20,7 +20,9 @@ export class HeldQueue {
 
   constructor(private readonly d: HeldQueueDeps) {}
 
-  get length(): number { return this.items.length; }
+  get length(): number {
+    return this.items.length;
+  }
 
   /** Load what a previous run left on disk. */
   load(): void {
@@ -30,13 +32,20 @@ export class HeldQueue {
   }
 
   /** The held message with exactly this text, if any (delivery-marker dedupe). */
-  findByText(text: string): HeldMessage | undefined { return this.items.find((h) => h.text === text); }
+  findByText(text: string): HeldMessage | undefined {
+    return this.items.find((h) => h.text === text);
+  }
 
   /** Hold a message (on disk too). Throws when the disk write fails: not held-safe, the caller retries. */
   add(m: Omit<HeldMessage, "id">): string {
     const id = `held-${++this.seq}`;
     this.items.push({ id, ...m });
-    try { this.save(); } catch (e) { this.items.pop(); throw e; }
+    try {
+      this.save();
+    } catch (e) {
+      this.items.pop();
+      throw e;
+    }
     return id;
   }
 
@@ -58,11 +67,21 @@ export class HeldQueue {
           await this.d.deliver(h);
         } catch (e) {
           this.d.onError(e);
-          if (!this.closed && !this.retry) { this.retry = setTimeout(() => { this.retry = undefined; this.drain(); }, 2000); this.retry.unref?.(); }
+          if (!this.closed && !this.retry) {
+            this.retry = setTimeout(() => {
+              this.retry = undefined;
+              this.drain();
+            }, 2000);
+            this.retry.unref?.();
+          }
           return;
         }
         this.items.shift();
-        try { this.save(); } catch (e) { this.d.onError(e); }
+        try {
+          this.save();
+        } catch (e) {
+          this.d.onError(e);
+        }
       }
     });
   }
@@ -71,6 +90,7 @@ export class HeldQueue {
   close(): void {
     this.closed = true;
     if (this.retry) clearTimeout(this.retry);
-    if (this.items.length > 0) this.d.onError(new Error(`thread ${this.d.threadId} closed with ${this.items.length} held message(s); they are delivered when it loads again`));
+    if (this.items.length > 0)
+      this.d.onError(new Error(`thread ${this.d.threadId} closed with ${this.items.length} held message(s); they are delivered when it loads again`));
   }
 }

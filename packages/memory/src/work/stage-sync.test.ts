@@ -48,7 +48,12 @@ describe("syncFeatureStage", () => {
   });
 
   it("a Work API failure is swallowed", async () => {
-    const client = { get: async () => { throw new Error("down"); }, stage: async () => item("x", "in_build") };
+    const client = {
+      get: async () => {
+        throw new Error("down");
+      },
+      stage: async () => item("x", "in_build"),
+    };
     expect(await syncFeatureStage(client, item("t", "in_build", "feat"))).toEqual([]);
   });
 });

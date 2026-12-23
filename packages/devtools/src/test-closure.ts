@@ -66,7 +66,7 @@ function tokenize(src: string): { code: string; skel: string; lits: string[]; am
   };
   const templateParts = (start: number, end: number) => {
     let seg = "";
-    for (let j = start + 1; j < end; ) {
+    for (let j = start + 1; j < end;) {
       if (src[j] === "\\") {
         seg += src[j + 1] ?? "";
         j += 2;
@@ -122,7 +122,7 @@ function tokenize(src: string): { code: string; skel: string; lits: string[]; am
   const at = (i: number) => `line ${src.slice(0, i).split("\n").length}`;
   let prev = ""; // last significant character
   const n = src.length;
-  for (let i = 0; i < n; ) {
+  for (let i = 0; i < n;) {
     const c = src[i]!;
     const d = src[i + 1];
     if (c === "/" && d === "/") {
@@ -189,7 +189,8 @@ function tokenize(src: string): { code: string; skel: string; lits: string[]; am
 
 /** A string that is a path glob: no spaces, a `*` or `{a,b}`, and a `/` or `.` in it (so prose like "**bold**" is not one). */
 // Only path-glob characters count: regex source held in a string (`\s`, `(?:`, `^`, `$`) is not a glob, and a piece that starts with `/` is the tail of a path built at run time.
-const isGlob = (p: string) => /^[\w@.\-/*{},+~]+$/.test(p) && !p.startsWith("/") && (/\*/.test(p) || /\{[^}]*,[^}]*\}/.test(p)) && (p.includes("/") || p.includes("*."));
+const isGlob = (p: string) =>
+  /^[\w@.\-/*{},+~]+$/.test(p) && !p.startsWith("/") && (/\*/.test(p) || /\{[^}]*,[^}]*\}/.test(p)) && (p.includes("/") || p.includes("*."));
 
 function scan(src: string, isConfig = false): Scan {
   const { code, skel, lits: rawLits, ambiguous } = tokenize(src);
@@ -223,7 +224,12 @@ function scan(src: string, isConfig = false): Scan {
       if (isConfig) continue;
       // elsewhere a glob reads files: hash the longest non-glob directory prefix (the walk below applies the cap)
       const segs = p.split("/");
-      const prefix = segs.slice(0, segs.findIndex((s) => /[*{]/.test(s))).join("/");
+      const prefix = segs
+        .slice(
+          0,
+          segs.findIndex((s) => /[*{]/.test(s)),
+        )
+        .join("/");
       if (!prefix) risks.push(`glob "${p}" has no directory prefix to hash`);
       else if (/(^|\/)(?:\.git|node_modules)(\/|$)/.test(prefix)) risks.push(`glob "${p}" names ${prefix}, which the key cannot cover`);
       else lits.add(prefix);
@@ -345,18 +351,22 @@ export function openResolver(rootIn: string): Resolver {
     workspace = new Map();
     let globs: string[] = [];
     try {
-      globs = [...readFileSync(join(root, "pnpm-workspace.yaml"), "utf8").matchAll(/^\s*-\s*["']?([^"'\s#]+)["']?\s*$/gm)].map((m) => m[1]!).filter((g) => !g.startsWith("!"));
+      globs = [...readFileSync(join(root, "pnpm-workspace.yaml"), "utf8").matchAll(/^\s*-\s*["']?([^"'\s#]+)["']?\s*$/gm)]
+        .map((m) => m[1]!)
+        .filter((g) => !g.startsWith("!"));
     } catch {
       /* no workspace file */
     }
     for (const g of globs) {
-      const dirs = g.endsWith("/*") ? (() => {
-        try {
-          return readdirSync(join(root, g.slice(0, -2))).map((n) => join(g.slice(0, -2), n));
-        } catch {
-          return [];
-        }
-      })() : [g];
+      const dirs = g.endsWith("/*")
+        ? (() => {
+            try {
+              return readdirSync(join(root, g.slice(0, -2))).map((n) => join(g.slice(0, -2), n));
+            } catch {
+              return [];
+            }
+          })()
+        : [g];
       for (const d of dirs) {
         const pj = readJsonc(join(root, d, "package.json"));
         if (typeof pj?.name === "string") workspace.set(pj.name, d);
@@ -373,7 +383,8 @@ export function openResolver(rootIn: string): Resolver {
     if (!targets.length) return { why: `${dir} names no entry point` };
     const dist = new Set<string>();
     for (const t of targets) {
-      if (t.startsWith("..") || t.startsWith("src") || /(^|\/)src\//.test(t)) return { why: `${dir} exports source (${t}); the source would have to be followed` };
+      if (t.startsWith("..") || t.startsWith("src") || /(^|\/)src\//.test(t))
+        return { why: `${dir} exports source (${t}); the source would have to be followed` };
       const first = t.split("/")[0]!;
       const p = t.includes("/") ? first : t;
       if (!existsSync(join(root, dir, p))) return { why: `${dir} has no built output (${p})` };
@@ -509,13 +520,15 @@ export function openResolver(rootIn: string): Resolver {
           } else if ("why" in r) unresolved.add(`${f}: ${r.why}`);
           else r.dist?.forEach((d) => dist.add(d));
         }
-        for (const lit of s.setup) for (const cand of [join(dirname(f), lit), lit]) if (!lit.startsWith("/")) {
-          const hit = tryFile(cand);
-          if (hit) {
-            stack.push(hit);
-            break;
-          }
-        }
+        for (const lit of s.setup)
+          for (const cand of [join(dirname(f), lit), lit])
+            if (!lit.startsWith("/")) {
+              const hit = tryFile(cand);
+              if (hit) {
+                stack.push(hit);
+                break;
+              }
+            }
         for (const lit of s.data) {
           for (const base of new Set([dirname(f), ...entries.map((e) => dirname(e)), ".", ...cwds])) {
             const cand = normalize(join(base, lit));
@@ -529,7 +542,8 @@ export function openResolver(rootIn: string): Resolver {
             }
             if (st.isFile()) {
               if (CODE.test(cand)) stack.push(cand); // a script named by a literal: follow its imports
-              else if (/\.(?:sh|bash|zsh|py|rb|pl|command)$/.test(cand)) unresolved.add(`${f}: "${lit}" names ${cand}, a script whose own reads cannot be followed`);
+              else if (/\.(?:sh|bash|zsh|py|rb|pl|command)$/.test(cand))
+                unresolved.add(`${f}: "${lit}" names ${cand}, a script whose own reads cannot be followed`);
               else data.add(cand);
             } else if (st.isDirectory()) {
               const list = walk(cand);

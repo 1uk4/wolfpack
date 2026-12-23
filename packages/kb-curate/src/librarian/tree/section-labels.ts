@@ -4,13 +4,30 @@
  */
 
 const GENERIC = new Set([
-  "delivered", "index", "misc", "miscellaneous", "other", "others", "general", "done", "shipped", "archive", "archived",
-  "completed", "todo", "notes", "uncategorized", "uncategorised",
+  "delivered",
+  "index",
+  "misc",
+  "miscellaneous",
+  "other",
+  "others",
+  "general",
+  "done",
+  "shipped",
+  "archive",
+  "archived",
+  "completed",
+  "todo",
+  "notes",
+  "uncategorized",
+  "uncategorised",
 ]);
 
 /** True for a label or title that is generic or index-like: one of the denylisted words, alone (case and punctuation ignored). */
 export function isGenericSectionLabel(label: string): boolean {
-  const words = label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const words = label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
   return words === "" || GENERIC.has(words);
 }
 

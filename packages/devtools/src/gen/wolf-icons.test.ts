@@ -11,7 +11,9 @@ describe("wolf icons", () => {
   it("keeps the maskable mark inside the 80% safe circle", () => {
     // Farthest path vertex from the box centre (32,32), read from the path itself (absolute M/L/H/V/Z commands).
     const d = dOf("brand/wolf-head.svg", /<path d="([^"]+)"/);
-    let x = 0, y = 0, far = 0;
+    let x = 0,
+      y = 0,
+      far = 0;
     for (const [, cmd, args] of d.matchAll(/([MLHVZ])([^MLHVZ]*)/g)) {
       const n = args.match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
       if (cmd === "H") x = n[0];

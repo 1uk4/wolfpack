@@ -7,5 +7,5 @@
 export type ThemePreference = "system" | "light" | "dark";
 
 export function applyThemePreference(_pref: ThemePreference, root: { dataset: Record<string, string | undefined> } = document.documentElement): void {
-	root.dataset.theme = "dark";
+  root.dataset.theme = "dark";
 }

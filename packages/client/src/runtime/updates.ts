@@ -36,7 +36,8 @@ export const MANIFEST_TTL_MS = 10 * 60_000;
 export const MANIFEST_RETRY_MS = 60_000;
 export const MANIFEST_TIMEOUT_MS = 5_000;
 
-const SEMVER = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z.-]+)?$/;
+const SEMVER =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z.-]+)?$/;
 
 function parse(v: string): { core: number[]; pre: string[] } | null {
   const m = SEMVER.exec(v.trim());
@@ -99,7 +100,9 @@ function isManifest(x: unknown): x is StableManifest {
   if (!x || typeof x !== "object") return false;
   const c = (x as { components?: unknown }).components;
   if (!c || typeof c !== "object" || Array.isArray(c)) return false;
-  return Object.values(c).every((e) => !!e && typeof e === "object" && typeof (e as ManifestEntry).version === "string" && typeof (e as ManifestEntry).notesUrl === "string");
+  return Object.values(c).every(
+    (e) => !!e && typeof e === "object" && typeof (e as ManifestEntry).version === "string" && typeof (e as ManifestEntry).notesUrl === "string",
+  );
 }
 
 export interface ManifestResult {
@@ -146,7 +149,11 @@ export function createManifestFetcher(opts: ManifestFetcherOptions = {}): (o?: {
       return { manifest: body, fetchedAt: new Date(good.at).toISOString() };
     } catch (e) {
       const cause = (e as { cause?: { code?: string } }).cause?.code; // fetch's "fetch failed" hides the reason (ECONNREFUSED, ENOTFOUND) in cause
-      const error = ctl.signal.aborted ? `no answer within ${timeoutMs}ms` : e instanceof SyntaxError ? "unparseable manifest" : (cause ?? (e instanceof Error ? e.message : String(e)));
+      const error = ctl.signal.aborted
+        ? `no answer within ${timeoutMs}ms`
+        : e instanceof SyntaxError
+          ? "unparseable manifest"
+          : (cause ?? (e instanceof Error ? e.message : String(e)));
       return good ? { manifest: good.manifest, error, fetchedAt: new Date(good.at).toISOString() } : { manifest: null, error };
     } finally {
       clearTimeout(timer);

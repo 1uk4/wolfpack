@@ -145,7 +145,10 @@ export function createMachinePresence(now: () => number = Date.now, onChange: (m
       // A wolfd that stops answering reports offline with no threads: keep each thread's last focus (04-thread.md), nothing else.
       r.wolves = wolves?.map((w) => {
         if (w.state !== "offline" || w.threads.length > 0) return w;
-        const last = (r.wolves ?? []).find((p) => p.name === w.name)?.threads.filter((t) => t.focus).map((t) => ({ id: t.id, focus: t.focus }));
+        const last = (r.wolves ?? [])
+          .find((p) => p.name === w.name)
+          ?.threads.filter((t) => t.focus)
+          .map((t) => ({ id: t.id, focus: t.focus }));
         return last?.length ? { ...w, threads: last } : w;
       });
       r.reported = true;
@@ -189,14 +192,29 @@ export function createMachinePresence(now: () => number = Date.now, onChange: (m
       const out: PresenceResponse = { machines: [], wolves: [], consoles: [], hub: { machine: self.machine, entry: { ...self } } };
       const own = new Set<string>(); // machines whose workerd reports their console
       for (const [id, r] of hosts) {
-        out.machines.push({ id, machine: r.machine, link: fresh(r, t) ? "online" : "offline", at: r.at, ageS: Math.round((t - r.at) / 1000), versions: versionsOf(r.entries), entries: r.entries });
+        out.machines.push({
+          id,
+          machine: r.machine,
+          link: fresh(r, t) ? "online" : "offline",
+          at: r.at,
+          ageS: Math.round((t - r.at) / 1000),
+          versions: versionsOf(r.entries),
+          entries: r.entries,
+        });
         for (const e of r.entries) if (e.kind === "console") own.add(e.machine);
-        for (const w of r.wolves ?? []) out.wolves.push({ machine: id, name: w.name, state: wolfOnline(r, w.name, t) ? "online" : "offline", threads: w.threads });
+        for (const w of r.wolves ?? [])
+          out.wolves.push({ machine: id, name: w.name, state: wolfOnline(r, w.name, t) ? "online" : "offline", threads: w.threads });
       }
       // Skew: an old console still heartbeats while its machine's workerd reports the console too; the workerd's entry wins.
       for (const v of consoles.values()) {
         if (own.has(v.entry.machine)) continue;
-        out.consoles.push({ machine: v.entry.machine, id: v.entry.id, ageS: Math.round((t - v.at) / 1000), versions: v.entry.version ? { console: v.entry.version } : {}, entry: v.entry });
+        out.consoles.push({
+          machine: v.entry.machine,
+          id: v.entry.id,
+          ageS: Math.round((t - v.at) / 1000),
+          versions: v.entry.version ? { console: v.entry.version } : {},
+          entry: v.entry,
+        });
       }
       return out;
     },

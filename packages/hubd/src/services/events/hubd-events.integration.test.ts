@@ -106,7 +106,11 @@ describe("hubd /v1/events", () => {
     const h = await start({}, mk(), false);
     const s = await open(h);
     const { id } = await create(h, "fresh");
-    const patch = await fetch(h.url + `/v1/work/${id}`, { method: "PATCH", headers: { ...OP, "Content-Type": "application/json" }, body: JSON.stringify({ ops: [{ title: "renamed" }, { successCriteria: "done when x" }] }) });
+    const patch = await fetch(h.url + `/v1/work/${id}`, {
+      method: "PATCH",
+      headers: { ...OP, "Content-Type": "application/json" },
+      body: JSON.stringify({ ops: [{ title: "renamed" }, { successCriteria: "done when x" }] }),
+    });
     expect(patch.status).toBe(200);
     // The create and the batch's two ledger events, each followed by its typed twin (F7-7: work.created, then ONE work.updated for the batch).
     // The first work write also announces graph.changed {work-item} (one frame: the burst after it is coalesced).
@@ -241,7 +245,7 @@ describe("hubd /v1/events", () => {
     const b = await open(h);
     const c = await open(h);
     expect(c.res.status).toBe(409);
-    expect(((await c.res.json()) as { code: string; retryable: boolean })).toMatchObject({ error: { code: "busy" } });
+    expect((await c.res.json()) as { code: string; retryable: boolean }).toMatchObject({ error: { code: "busy" } });
     a.close();
     let ok = false;
     for (let i = 0; i < 40 && !ok; i++) {
@@ -275,7 +279,13 @@ const framesOf = (res: { written: string[] }) =>
   });
 
 describe("event bus filters", () => {
-  const attach = (bus: ReturnType<typeof createEventBus>, query: { types?: string[]; workspace?: string }, cursor?: string, scope: EventView["scope"] = { kind: "device" }, over = {}) => {
+  const attach = (
+    bus: ReturnType<typeof createEventBus>,
+    query: { types?: string[]; workspace?: string },
+    cursor?: string,
+    scope: EventView["scope"] = { kind: "device" },
+    over = {},
+  ) => {
     const res = fakeRes(over);
     bus.attach(res, cursor, undefined, { filter: query, scope });
     return res;
@@ -312,7 +322,10 @@ describe("event bus filters", () => {
     bus.emitV1("machine.offline", { machineId: "w", lastSeenAt: null }, SYS); // 3
     bus.emitKbChanged(["b"], "d"); // 4
     const s = attach(bus, { types: ["kb.*"] }, `${bus.boot}:0`);
-    expect(framesOf(s).map(([id, d]) => [id, d.type])).toEqual([[`${bus.boot}:2`, "kb.changed"], [`${bus.boot}:4`, "kb.changed"]]);
+    expect(framesOf(s).map(([id, d]) => [id, d.type])).toEqual([
+      [`${bus.boot}:2`, "kb.changed"],
+      [`${bus.boot}:4`, "kb.changed"],
+    ]);
     const t = attach(bus, { types: ["kb.*"] }, `${bus.boot}:3`); // 3 was filtered out for this client
     bus.emitV1("machine.online", { machineId: "w" }, SYS); // 5, filtered
     bus.emitKbChanged(["c"], "d"); // 6
@@ -394,7 +407,12 @@ describe("event bus filters", () => {
     const bus = createEventBus();
     let push: (ev: unknown) => void = () => {};
     const res = fakeRes();
-    bus.attach(res, undefined, { pack: "p", bus: { subscribe: (_p: string, fn: (ev: unknown) => void) => ((push = fn), () => {}) } as never }, { filter: { types: ["usage.*"] }, scope: { kind: "device" } });
+    bus.attach(
+      res,
+      undefined,
+      { pack: "p", bus: { subscribe: (_p: string, fn: (ev: unknown) => void) => ((push = fn), () => {}) } as never },
+      { filter: { types: ["usage.*"] }, scope: { kind: "device" } },
+    );
     push({ kind: "thread" });
     expect(types(res)).toEqual(["pack.activity"]);
   });
@@ -431,12 +449,14 @@ describe("hubd /v1/events filters and scope", () => {
     w.close();
     expect((await fetch(h.url + "/v1/events?types=nope.*", { headers: OP })).status).toBe(400);
   });
-
 });
 
 /** A ServerResponse stand-in for bus-level tests. */
 describe("graph.changed coalescing", () => {
-  const kindsSent = (res: { written: string[] }) => framesOf(res).filter(([, d]) => d.type === "graph.changed").map(([, d]) => d.data.kinds);
+  const kindsSent = (res: { written: string[] }) =>
+    framesOf(res)
+      .filter(([, d]) => d.type === "graph.changed")
+      .map(([, d]) => d.data.kinds);
   const attachGraph = (bus: ReturnType<typeof createEventBus>) => {
     const res = fakeRes();
     bus.attach(res, undefined, undefined, { filter: { types: ["graph.changed"] }, scope: { kind: "device" } });

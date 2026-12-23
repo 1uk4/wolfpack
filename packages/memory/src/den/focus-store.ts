@@ -27,7 +27,16 @@ export interface FocusStore {
 
 export function createFocusStore(den?: string): FocusStore {
   if (!den) {
-    return { get: () => null, set: () => undefined, ofConversation: () => null, setForConversation: () => undefined, bindFeature: () => undefined, unbind: () => undefined, complete: () => [], graduated: () => [] };
+    return {
+      get: () => null,
+      set: () => undefined,
+      ofConversation: () => null,
+      setForConversation: () => undefined,
+      bindFeature: () => undefined,
+      unbind: () => undefined,
+      complete: () => [],
+      graduated: () => [],
+    };
   }
   return {
     get: (threadId) => readFocus(den, threadId),

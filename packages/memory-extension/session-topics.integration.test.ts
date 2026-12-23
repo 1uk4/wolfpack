@@ -47,11 +47,32 @@ function stubEngine() {
       if (step === "consolidate") {
         if (gate.hold) await new Promise<void>((r) => (release = r));
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes because the profile endpoint is the hot path." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: {
+                id: "caching",
+                title: "Caching",
+                summary: "Session lookups are cached",
+                body: "Cache session lookups for five minutes because the profile endpoint is the hot path.",
+              },
+            },
+          ],
         });
       }
       if (step === "distill") {
-        return schema.parse({ contributions: [{ slug: "main", title: /^TOPIC TITLE: (.*)$/m.exec(args.prompt)?.[1] ?? "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups for five minutes." }] });
+        return schema.parse({
+          contributions: [
+            {
+              slug: "main",
+              title: /^TOPIC TITLE: (.*)$/m.exec(args.prompt)?.[1] ?? "Caching",
+              summary: "Session lookups are cached",
+              body: "## Details\nCache session lookups for five minutes.",
+            },
+          ],
+        });
       }
       throw new Error(`unexpected step ${step}`);
     },
@@ -88,8 +109,10 @@ function hashTree(dir: string): Record<string, string> {
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.isDirectory()) { out[p + "/"] = "dir"; walk(p); }
-      else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
+      if (e.isDirectory()) {
+        out[p + "/"] = "dir";
+        walk(p);
+      } else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
     }
   };
   walk(dir);
@@ -110,7 +133,10 @@ async function startWolf(engine: Engine, prepare?: (dev: string) => void) {
     hooks: {
       extensions: ({ config, den, env }) => [
         adaptToDurable(
-          createMemoryExtension({ engine }, { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kbBase } }),
+          createMemoryExtension(
+            { engine },
+            { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: kbBase } },
+          ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
       ],
@@ -156,7 +182,15 @@ describe("session-topic layer (sandboxed durable wolf)", { timeout: 20_000 }, ()
     const stub = stubEngine();
     const { den } = await startWolf(stub.engine);
     seedPool(den);
-    writeTopic(join(den, ".memory", "sessions", "durable"), { id: "other", title: "Other", summary: "Another subject", updated: "2026-10-25 09:00", body: "Another subject body.", sources: ["thread:1"], lastNote: "2026-10-25T09:00:00.000Z" });
+    writeTopic(join(den, ".memory", "sessions", "durable"), {
+      id: "other",
+      title: "Other",
+      summary: "Another subject",
+      updated: "2026-10-25 09:00",
+      body: "Another subject body.",
+      sources: ["thread:1"],
+      lastNote: "2026-10-25T09:00:00.000Z",
+    });
     const start = memoryActionsFor(den)!.promote({ ids: ["caching"] });
     if (start.status !== "started") throw new Error("promote not started");
     await start.done;
@@ -191,7 +225,10 @@ describe("session-topic layer (sandboxed durable wolf)", { timeout: 20_000 }, ()
       writeDenTopic(join(dev, "den"), { id: "fresh", title: "Fresh", summary: "s", updated: "2026-10-20 10:00", body: "Fresh body" });
       const dir = join(dev, "ops/receipts/testwolf");
       mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, `absorbed-${contentHash(body).slice(7, 17)}.md`), `---\nfrom: testwolf\nden_topic_id: absorbed\noutcome: merge\nprocessed: 2026-10-19 20:20\n---\n\nkb-wolfpack-AAAAAAA\n`);
+      writeFileSync(
+        join(dir, `absorbed-${contentHash(body).slice(7, 17)}.md`),
+        `---\nfrom: testwolf\nden_topic_id: absorbed\noutcome: merge\nprocessed: 2026-10-19 20:20\n---\n\nkb-wolfpack-AAAAAAA\n`,
+      );
     });
     expect(existsSync(join(den, "memory/topics/absorbed.md"))).toBe(false);
     expect(existsSync(join(den, "memory/archive/absorbed.md"))).toBe(true);
@@ -206,8 +243,20 @@ describe("session-topic layer (the former standalone harness-style Harness.open)
     const stub = stubEngine();
     const sm = createScriptedModel([fauxAssistantMessage("HOSTREPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
     const registry = createRegistry();
-    registry.install(adaptToDurable(createMemoryExtension({ live: true, engine: stub.engine }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } }), { wolfDen: dir, wolfName: "w" }));
-    const harness = await Harness.open(await openNodeSqliteStorage(join(dir, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) }, ctx);
+    registry.install(
+      adaptToDurable(
+        createMemoryExtension(
+          { live: true, engine: stub.engine },
+          { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } },
+        ),
+        { wolfDen: dir, wolfName: "w" },
+      ),
+    );
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(join(dir, "session.sqlite")),
+      { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) },
+      ctx,
+    );
     const detach = attachConversationReader(harness, dir, { hostConsolidationTimer: true });
     const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
     harness.resume();
@@ -239,8 +288,20 @@ describe("host interval timer (the former standalone harness path)", { timeout: 
     const sm = createScriptedModel([fauxAssistantMessage("HOSTREPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
     const registry = createRegistry();
     // threshold 1: the first observation triggers threshold consolidation (session topics only)
-    registry.install(adaptToDurable(createMemoryExtension({ live: true, engine: stub.engine, consolidation: { trigger: "hybrid", threshold: 1, poolTarget: 0 }, intervalMs: 50 }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } }), { wolfDen: dir, wolfName: "w" }));
-    const harness = await Harness.open(await openNodeSqliteStorage(join(dir, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) }, ctx);
+    registry.install(
+      adaptToDurable(
+        createMemoryExtension(
+          { live: true, engine: stub.engine, consolidation: { trigger: "hybrid", threshold: 1, poolTarget: 0 }, intervalMs: 50 },
+          { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } },
+        ),
+        { wolfDen: dir, wolfName: "w" },
+      ),
+    );
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(join(dir, "session.sqlite")),
+      { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) },
+      ctx,
+    );
     const detach = attachConversationReader(harness, dir, { hostConsolidationTimer: true });
     const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
     harness.resume();
@@ -291,8 +352,20 @@ describe("host interval timer (the former standalone harness path)", { timeout: 
     seedPool(d);
     const sm = createScriptedModel([fauxAssistantMessage("HOSTREPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
     const registry = createRegistry();
-    registry.install(adaptToDurable(createMemoryExtension({ live: true, engine: stub.engine, intervalMs: 50 }, { wolfDen: d, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }), { wolfDen: d, wolfName: "w" }));
-    const harness = await Harness.open(await openNodeSqliteStorage(join(d, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? d }) }, ctx);
+    registry.install(
+      adaptToDurable(
+        createMemoryExtension(
+          { live: true, engine: stub.engine, intervalMs: 50 },
+          { wolfDen: d, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} },
+        ),
+        { wolfDen: d, wolfName: "w" },
+      ),
+    );
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(join(d, "session.sqlite")),
+      { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? d }) },
+      ctx,
+    );
     const detach = attachConversationReader(harness, d);
     const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
     harness.resume();
@@ -313,12 +386,23 @@ describe("graduation promote dedupe", () => {
     const dir = tmp("dedupe");
     const ops = tmp("ops-dedupe");
     const stub = stubEngine();
-    createMemoryExtension({ live: true, engine: stub.engine }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } });
+    createMemoryExtension(
+      { live: true, engine: stub.engine },
+      { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: { KB_BASE: join(ops, "kb"), KB_OPS: ops } },
+    );
     const actions = memoryActionsFor(dir)!;
     const distills = () => stub.steps.filter((s) => s === "distill").length;
     // A graduation topic is selected by its sources; rewrite it before each call so only the dedupe can stop a second pass.
     const seed = (id: string, feature: string) =>
-      writeTopic(join(dir, ".memory", "sessions", "durable"), { id, title: id, summary: "Session lookups are cached", updated: "2026-10-25 09:00", body: "Cache session lookups for five minutes.", sources: [feature], lastNote: "2026-10-25T09:00:00.000Z" });
+      writeTopic(join(dir, ".memory", "sessions", "durable"), {
+        id,
+        title: id,
+        summary: "Session lookups are cached",
+        updated: "2026-10-25 09:00",
+        body: "Cache session lookups for five minutes.",
+        sources: [feature],
+        lastNote: "2026-10-25T09:00:00.000Z",
+      });
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-20T10:00:00Z"));

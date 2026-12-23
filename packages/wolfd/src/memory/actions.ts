@@ -91,7 +91,10 @@ export type GraduationFailure =
 
 export class GraduationError extends Error {
   readonly name = "GraduationError";
-  constructor(readonly code: GraduationFailure, message: string) {
+  constructor(
+    readonly code: GraduationFailure,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -102,7 +105,16 @@ export interface GraduationPreviewResult {
   kind: string;
   title: string;
   domain: string;
-  contributions: Array<{ id: string; title: string; summary: string; body: string; initiative: boolean; history: string[]; target?: string; feature?: boolean }>;
+  contributions: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    body: string;
+    initiative: boolean;
+    history: string[];
+    target?: string;
+    feature?: boolean;
+  }>;
   foldedObservations: number;
   warnings: string[];
   blocked?: string;

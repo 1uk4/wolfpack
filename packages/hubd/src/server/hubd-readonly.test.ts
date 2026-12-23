@@ -33,7 +33,12 @@ const ledgerOf = (d: string) => (existsSync(ledgerFile(d)) ? readFileSync(ledger
 const roots = (d: string) => hubRoots(d);
 const errno = (code: string) => Object.assign(new Error(`${code}: injected`), { code });
 /** Inject EROFS (what ProtectSystem=strict gives on my-hub) through the probe seam. */
-const injectErofs = () => restores.push(setWorkStoreProbe(() => { throw errno("EROFS"); }));
+const injectErofs = () =>
+  restores.push(
+    setWorkStoreProbe(() => {
+      throw errno("EROFS");
+    }),
+  );
 const isRoot = () => process.getuid?.() === 0;
 
 async function rig() {
@@ -47,7 +52,11 @@ async function rig() {
   await seed.machine("hA");
   await seed.wolf("wa", { host: "hA", domains: ["personal"] });
   const call = (method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}/v1/work${path}`, { method, headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}/v1/work${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${workerTokenFor("hA")}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
   return { hub, dataDir, call };
 }
 const feature = { kind: "feature", domain: "personal", title: "RO feature", assignee: "wa" };
@@ -57,7 +66,9 @@ describe("probe: EROFS leaves the ledger untouched", () => {
     const { dataDir, call, hub } = await rig();
     const made = { id: ((await (await call("POST", "", feature)).json()) as { item: { id: string } }).item.id };
     const before = ledgerOf(dataDir);
-    const restore = setWorkStoreProbe(() => { throw errno("EROFS"); });
+    const restore = setWorkStoreProbe(() => {
+      throw errno("EROFS");
+    });
     const r = await call("POST", "", { ...feature, title: "will fail" });
     expect(r.status).toBe(502); // engine_error carries the typed code in details.code
     const rb = ((await r.json()) as { error: { message: string; details?: { code?: string } } }).error;
@@ -88,21 +99,24 @@ describe("probe: EROFS leaves the ledger untouched", () => {
     expect(ledgerOf(dataDir)).toBe(before);
     expect(loadWorkState(roots(dataDir)).size).toBeGreaterThanOrEqual(2);
   });
-  it.skipIf(isRoot())("probe (real fs): a work dir that is not writable fails the probe with EACCES -> work_store_permission_denied, ledger unchanged, and the wording does not say 'turned off'", async () => {
-    const { dataDir, call } = await rig();
-    await call("POST", "", feature);
-    const before = ledgerOf(dataDir);
-    const dir = workDir(roots(dataDir), "personal");
-    chmodSync(dir, 0o555);
-    roDirs.push(dir);
-    const r = await call("POST", "", { ...feature, title: "denied" });
-    expect(r.status).toBe(502);
-    const rb = ((await r.json()) as { error: { message: string; details?: { code?: string } } }).error;
-    expect(rb.details?.code).toBe("work_store_permission_denied");
-    expect(rb.message).toMatch(/permission fault/);
-    expect(rb.message).not.toMatch(/turned off|read-only/);
-    expect(ledgerOf(dataDir)).toBe(before);
-  });
+  it.skipIf(isRoot())(
+    "probe (real fs): a work dir that is not writable fails the probe with EACCES -> work_store_permission_denied, ledger unchanged, and the wording does not say 'turned off'",
+    async () => {
+      const { dataDir, call } = await rig();
+      await call("POST", "", feature);
+      const before = ledgerOf(dataDir);
+      const dir = workDir(roots(dataDir), "personal");
+      chmodSync(dir, 0o555);
+      roDirs.push(dir);
+      const r = await call("POST", "", { ...feature, title: "denied" });
+      expect(r.status).toBe(502);
+      const rb = ((await r.json()) as { error: { message: string; details?: { code?: string } } }).error;
+      expect(rb.details?.code).toBe("work_store_permission_denied");
+      expect(rb.message).toMatch(/permission fault/);
+      expect(rb.message).not.toMatch(/turned off|read-only/);
+      expect(ledgerOf(dataDir)).toBe(before);
+    },
+  );
 });
 
 describe("errno table (write paths only)", () => {
@@ -166,7 +180,9 @@ describe("probe confinement, file and sweep", () => {
     const dir = workDir(r, "personal");
     mkdirSync(dir, { recursive: true });
     const seen: string[] = [];
-    const restore = setWorkStoreProbe((d) => { seen.push(readdirSync(d).join(",")); });
+    const restore = setWorkStoreProbe((d) => {
+      seen.push(readdirSync(d).join(","));
+    });
     probeWorkStore(r, "personal");
     restore();
     writeFileSync(join(dir, ".probe-deadbeef00112233"), "");
@@ -189,7 +205,12 @@ describe("claim on a read-only store", () => {
   it.skipIf(isRoot())("hold only appends to the ledger (the .md render is best effort), so it works with an unwritable work dir and never probe", () => {
     const { dataDir, r, id } = held();
     let probes = 0;
-    restores.push(setWorkStoreProbe(() => { probes++; throw errno("EROFS"); }));
+    restores.push(
+      setWorkStoreProbe(() => {
+        probes++;
+        throw errno("EROFS");
+      }),
+    );
     const dir = workDir(r, "personal");
     chmodSync(dir, 0o555);
     roDirs.push(dir);
@@ -209,7 +230,12 @@ describe("probe domain names", () => {
     for (const ok of ["personal", "acme", "wolfpack", "my.domain", "a_b-c"]) expect(() => probeWorkStore(r, ok), ok).not.toThrow();
     for (const bad of [".hidden", "a..b", "..", "a/b", "a\\b", ""]) {
       expect(() => probeWorkStore(r, bad), bad).toThrow(/invalid domain name/);
-      try { probeWorkStore(r, bad, "ledger"); } catch (e) { expect((e as { code: string }).code).toBe("engine_error"); expect((e as Error).message).toBe("internal hub error"); }
+      try {
+        probeWorkStore(r, bad, "ledger");
+      } catch (e) {
+        expect((e as { code: string }).code).toBe("engine_error");
+        expect((e as Error).message).toBe("internal hub error");
+      }
     }
   });
 });
@@ -224,7 +250,12 @@ describe("work-orphans", () => {
     for (let i = 0; i < 12; i++) ids.push(((await (await call("POST", "", { ...feature, title: `real ${i}` })).json()) as { id: string }).id);
     await hub.close();
     servers.pop();
-    const created = JSON.parse(ledgerOf(dataDir).split("\n").filter(Boolean).find((l) => l.includes(ids[0]!) && l.includes("work.created"))!) as Ev;
+    const created = JSON.parse(
+      ledgerOf(dataDir)
+        .split("\n")
+        .filter(Boolean)
+        .find((l) => l.includes(ids[0]!) && l.includes("work.created"))!,
+    ) as Ev;
     const orphan = (id: string, over: Ev = {}) => append(dataDir, { ...created, id, title: "orphan", partOf: null, ...over });
     return { dataDir, ids, created, orphan };
   }

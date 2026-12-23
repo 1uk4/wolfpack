@@ -10,11 +10,31 @@ import type { Section } from "@wolfpack/kb-core/knowledge";
 const rules = { ...DEFAULT_RULES, splitAbove: 100 };
 const namer: Namer = async () => ({ title: "Named", summary: "s" });
 const sec = (id: string, parent: string | null, depth: number, title: string): Section =>
-  ({ id, domain: "wp", parent, depth, label: id, title, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-01-01", updated: "2026-01-01" }) as unknown as Section;
+  ({
+    id,
+    domain: "wp",
+    parent,
+    depth,
+    label: id,
+    title,
+    centroid: [],
+    memberCount: 0,
+    childIds: [],
+    summary: "s",
+    summaryHash: "",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "2026-01-01",
+    updated: "2026-01-01",
+  }) as unknown as Section;
 
 /** n entries with (roughly) the same direction `v` (tiny index-dependent wobble in the last dimension). */
 function group(prefix: string, n: number, v: number[]): RebuildEntry[] {
-  return Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i).padStart(2, "0")}`, title: `${prefix} ${i}`, vector: unit([...v.slice(0, 5), 0.001 * (i + 1)]) }));
+  return Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}${String(i).padStart(2, "0")}`,
+    title: `${prefix} ${i}`,
+    vector: unit([...v.slice(0, 5), 0.001 * (i + 1)]),
+  }));
 }
 const plan = (entries: RebuildEntry[], sections: Section[], assign: Record<string, string>, extra: Record<string, unknown> = {}) => {
   const start: RebuildState = { sections, assignment: new Map(entries.map((e) => [e.id, assign[e.id.replace(/\d+$/, "")] ?? assign[e.id]])) };
@@ -27,7 +47,10 @@ describe("rebuild shape rules", () => {
     const es = [...group("a", 12, E(0)), ...group("b", 12, E(1))];
     const secs = [sec("R", null, 0, "Root"), sec("A", "R", 1, "A"), sec("B", "R", 1, "B")];
     const p = await plan(es, secs, { a: "A", b: "B" });
-    expect(p.state.sections.map((s) => [String(s.id), s.parent, s.depth]).sort()).toEqual([["A", null, 0], ["B", null, 0]]);
+    expect(p.state.sections.map((s) => [String(s.id), s.parent, s.depth]).sort()).toEqual([
+      ["A", null, 0],
+      ["B", null, 0],
+    ]);
     expect(p.dissolved).toEqual(["R"]);
   });
 
@@ -35,7 +58,10 @@ describe("rebuild shape rules", () => {
     const es = [...group("a", 12, E(0)), ...group("b", 12, E(1)), ...group("r", 3, E(1))];
     const secs = [sec("R", null, 0, "Root"), sec("A", "R", 1, "A"), sec("B", "R", 1, "B")];
     const p = await plan(es, secs, { a: "A", b: "B", r: "R" });
-    expect(p.state.sections.map((s) => [String(s.id), s.parent, s.depth]).sort()).toEqual([["A", null, 0], ["B", null, 0]]);
+    expect(p.state.sections.map((s) => [String(s.id), s.parent, s.depth]).sort()).toEqual([
+      ["A", null, 0],
+      ["B", null, 0],
+    ]);
     expect(p.dissolved).toEqual(["R"]);
     expect(p.state.assignment.size).toBe(27);
     expect(["r00", "r01", "r02"].map((id) => p.state.assignment.get(id))).toEqual(["B", "B", "B"]);
@@ -47,7 +73,12 @@ describe("rebuild shape rules", () => {
     const p = await plan(es, secs, { a: "A", b: "B", r: "R", s: "S" });
     expect(p.folds.map((f) => f.id)).toEqual(["S"]);
     expect(p.dissolved).toEqual(["R"]);
-    expect(p.state.sections.filter((s) => s.parent === null).map((s) => String(s.id)).sort()).toEqual(["A", "B"]);
+    expect(
+      p.state.sections
+        .filter((s) => s.parent === null)
+        .map((s) => String(s.id))
+        .sort(),
+    ).toEqual(["A", "B"]);
     expect(p.state.assignment.size).toBe(28);
     const ids = new Set(p.state.sections.map((s) => String(s.id)));
     for (const sid of p.state.assignment.values()) expect(ids.has(sid)).toBe(true);
@@ -90,8 +121,22 @@ describe("rebuild shape rules", () => {
   });
 
   it("skips a nearer candidate that would push the folded subtree past maxDepth and takes the next nearest", async () => {
-    const es = [...group("a", 12, E(1)), ...group("b", 12, [0.9, 0, 0.1, 0, 0]), ...group("c", 12, E(0)), ...group("d", 12, E(0)), ...group("n", 3, E(0)), ...group("z", 12, E(4))];
-    const secs = [sec("A", null, 0, "A"), sec("B", "A", 1, "B"), sec("C", "B", 2, "C"), sec("D", "C", 3, "D"), sec("N", null, 0, "Near"), sec("Z", null, 0, "Other")];
+    const es = [
+      ...group("a", 12, E(1)),
+      ...group("b", 12, [0.9, 0, 0.1, 0, 0]),
+      ...group("c", 12, E(0)),
+      ...group("d", 12, E(0)),
+      ...group("n", 3, E(0)),
+      ...group("z", 12, E(4)),
+    ];
+    const secs = [
+      sec("A", null, 0, "A"),
+      sec("B", "A", 1, "B"),
+      sec("C", "B", 2, "C"),
+      sec("D", "C", 3, "D"),
+      sec("N", null, 0, "Near"),
+      sec("Z", null, 0, "Other"),
+    ];
     const p = await plan(es, secs, { a: "A", b: "B", c: "C", d: "D", n: "N", z: "Z" });
     const n = p.state.sections.find((s) => String(s.id) === "N")!;
     expect([n.parent, n.depth]).toEqual(["C", 3]); // D is nearest but at depth 3 a child would sit at 4 (the limit)

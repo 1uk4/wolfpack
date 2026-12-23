@@ -7,9 +7,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync,
-} from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { realPathLoose } from "./resolve.js";
@@ -104,10 +102,16 @@ export function crossCheckWork(ledgerFile: string, workBase: string): WorkCrossC
       try {
         const id = (JSON.parse(line) as { id?: unknown }).id;
         if (typeof id === "string" && id.startsWith("work-")) ids.add(id);
-      } catch { /* torn/garbage line */ }
+      } catch {
+        /* torn/garbage line */
+      }
     }
   }
-  const md = new Set(walkFiles(join(workBase, "domains")).filter((f) => f.endsWith(".md")).map((f) => f.slice(f.lastIndexOf(sep) + 1, -3)));
+  const md = new Set(
+    walkFiles(join(workBase, "domains"))
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => f.slice(f.lastIndexOf(sep) + 1, -3)),
+  );
   return {
     ledgerIds: ids.size,
     mdFiles: md.size,
@@ -211,17 +215,22 @@ export function sshCommand(identity?: string): string {
 export function rsyncArgv(spec: string, dest: string, rules: string[], identity?: string, opts: { local?: boolean; dryRun?: boolean } = {}): string[] {
   if (!opts.local && isRemoteSpec(spec)) assertSafeRemoteSpec(spec.replace(/\/+$/, ""));
   return [
-    "-a", "--no-links",
+    "-a",
+    "--no-links",
     ...(opts.dryRun ? ["-n", "--itemize-changes"] : []),
     ...(opts.local ? [] : ["-e", sshCommand(identity)]),
-    ...rules, "--", `${spec.replace(/\/+$/, "")}/`, `${dest.replace(/\/+$/, "")}/`,
+    ...rules,
+    "--",
+    `${spec.replace(/\/+$/, "")}/`,
+    `${dest.replace(/\/+$/, "")}/`,
   ];
 }
 
 /** Host and path of a remote spec are used verbatim in argv: only conservative characters, and never a leading `-`. */
 export function assertSafeRemoteSpec(spec: string): void {
   const { host, path } = splitRemote(spec);
-  if (!/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(host)) throw new Error(`snapshot: unsafe host in remote spec '${spec}' (letters, digits, . _ - and an optional user@; no leading '-')`);
+  if (!/^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*@)?[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(host))
+    throw new Error(`snapshot: unsafe host in remote spec '${spec}' (letters, digits, . _ - and an optional user@; no leading '-')`);
   if (!/^[\w./-]+$/.test(path) || path.includes("..")) throw new Error(`snapshot: unsafe remote path in '${spec}' (only [A-Za-z0-9_./-], no '..')`);
 }
 
@@ -264,7 +273,15 @@ export const RSYNC_RULES = {
   workMd: ["--include=/domains/", "--include=/domains/*/", "--include=/domains/*/work/", "--include=/domains/*/work/*.md", "--exclude=*"],
   /** Anchored to the den root, so a same-named path deeper in the tree is untouched. */
   denState: [...DEN_STATE_EXCLUDES, ...DEN_BUNDLE_EXCLUDES].map((e) => `--exclude=/${e}`),
-  ops: ["--include=/inbox/", "--include=/inbox/**", "--include=/receipts/", "--include=/receipts/**", "--include=/parked/", "--include=/parked/**", "--exclude=*"],
+  ops: [
+    "--include=/inbox/",
+    "--include=/inbox/**",
+    "--include=/receipts/",
+    "--include=/receipts/**",
+    "--include=/parked/",
+    "--include=/parked/**",
+    "--exclude=*",
+  ],
 } as const;
 
 /** @internal `local` runs rsync's local mode (no ssh) so tests can prove the filters on a plain directory. */
@@ -461,10 +478,13 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
   const runner = opts.runner ?? defaultRunner;
   assertDisjoint(devRoot, source, opts.forbiddenRoots);
   if (source.kbBaseDir && isRemoteSpec(source.kbBaseDir)) throw new Error("snapshot: the KB base is only copied from a local path (never pulled from a host)");
-  for (const spec of [source.workDir, source.workBaseDir, source.opsDir, source.denDir]) if (spec && isRemoteSpec(spec)) assertSafeRemoteSpec(spec.replace(/\/+$/, ""));
+  for (const spec of [source.workDir, source.workBaseDir, source.opsDir, source.denDir])
+    if (spec && isRemoteSpec(spec)) assertSafeRemoteSpec(spec.replace(/\/+$/, ""));
   const markerFile = join(devRoot, INSTALL_MARKER);
   if (existsSync(markerFile) && !opts.recover) {
-    throw new Error(`snapshot: an earlier install in ${devRoot} did not finish (${markerFile}). Restore the parts it names (nothing was deleted: they are under its .replaced-* dir), remove the marker, or re-run with --recover.\n${readFileSync(markerFile, "utf8")}`);
+    throw new Error(
+      `snapshot: an earlier install in ${devRoot} did not finish (${markerFile}). Restore the parts it names (nothing was deleted: they are under its .replaced-* dir), remove the marker, or re-run with --recover.\n${readFileSync(markerFile, "utf8")}`,
+    );
   }
   if (opts.workOnly && !existsSync(paths.manifest)) throw new Error(`snapshot: ${devRoot} is not a snapshot; nothing to refresh`);
 
@@ -522,8 +542,14 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
     // Verify BEFORE trusting the copy: the file we hold must be exactly the file the host had before we copied, and the
     // host's file must not have moved while we copied (a live append would make the copy a torn mix).
     const hashAfter = remoteSha256(remoteLedgerFile, opts.sshIdentity, runner);
-    if (copiedSha !== hashBefore) throw new Error(`snapshot: copied ledger sha256 ${copiedSha} != remote ${hashBefore} taken before the copy; nothing was installed (staging kept in ${stage})`);
-    if (hashAfter !== hashBefore) throw new Error(`snapshot: the remote ledger changed during the snapshot (sha256 ${hashBefore} -> ${hashAfter}); nothing was installed, re-run (staging kept in ${stage})`);
+    if (copiedSha !== hashBefore)
+      throw new Error(
+        `snapshot: copied ledger sha256 ${copiedSha} != remote ${hashBefore} taken before the copy; nothing was installed (staging kept in ${stage})`,
+      );
+    if (hashAfter !== hashBefore)
+      throw new Error(
+        `snapshot: the remote ledger changed during the snapshot (sha256 ${hashBefore} -> ${hashAfter}); nothing was installed, re-run (staging kept in ${stage})`,
+      );
   }
   // A torn line is never valid JSON; an empty ledger must still exist so the work server starts clean.
   if (remoteLedger && trimTornLine(sp.ledgerFile) === 0) {
@@ -531,7 +557,9 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
   }
 
   if (opts.requireWorkItems && trimTornLine(sp.ledgerFile) > 0 && walkFiles(join(sp.workBase, "domains")).filter((f) => f.endsWith(".md")).length === 0) {
-    throw new Error(`snapshot: the ledger has events but 0 work item .md files were found (work-md source ${source.workBaseDir ?? "none"}); nothing was installed (staging kept in ${stage})`);
+    throw new Error(
+      `snapshot: the ledger has events but 0 work item .md files were found (work-md source ${source.workBaseDir ?? "none"}); nothing was installed (staging kept in ${stage})`,
+    );
   }
 
   // ── the rest (local only) ─────────────────────────────────────────────────
@@ -541,7 +569,13 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
       else copyLocal(source.opsDir, sp.kbOps, opsLane);
     }
     if (isRemoteSpec(source.denDir)) {
-      copyRemote(source.denDir, stagedDen, [...stateExcludes.map((e) => `--exclude=/${e}`), ...sessionExcludes.map((e) => `--exclude=${e}`)], opts.sshIdentity, { runner });
+      copyRemote(
+        source.denDir,
+        stagedDen,
+        [...stateExcludes.map((e) => `--exclude=/${e}`), ...sessionExcludes.map((e) => `--exclude=${e}`)],
+        opts.sshIdentity,
+        { runner },
+      );
     } else {
       copyLocal(source.denDir, stagedDen, (rel) => !denExcluded(rel, sessionExcludes, stateExcludes));
     }
@@ -553,21 +587,34 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
   // ── install: move the previous parts aside (never delete), then the verified ones into place ──
   const aside = join(devRoot, `.replaced-${stamp}`);
   const parts: [string, string][] = opts.workOnly
-    ? [["ledger", join(devRoot, "ledger")], ["base", paths.workBase]]
-    : [["ledger", join(devRoot, "ledger")], ["base", paths.workBase], ["ops", paths.kbOps], [denRel, finalDen], ["kb-base", paths.kbBase]];
+    ? [
+        ["ledger", join(devRoot, "ledger")],
+        ["base", paths.workBase],
+      ]
+    : [
+        ["ledger", join(devRoot, "ledger")],
+        ["base", paths.workBase],
+        ["ops", paths.kbOps],
+        [denRel, finalDen],
+        ["kb-base", paths.kbBase],
+      ];
   const prev = opts.workOnly ? ({ den: "den", ...JSON.parse(readFileSync(paths.manifest, "utf8")) } as SnapshotManifest) : undefined;
 
   // The writer can have started since the first check (the copy above takes a while): re-check, by lock pid AND run file,
   // immediately before anything is moved.
   opts.hooks?.beforeInstall?.();
   const writer = liveWorkWriterPid(devRoot);
-  if (writer) throw new Error(`snapshot: the sandbox work server started during the snapshot (pid ${writer}); nothing was installed (staging kept in ${stage})`);
+  if (writer)
+    throw new Error(`snapshot: the sandbox work server started during the snapshot (pid ${writer}); nothing was installed (staging kept in ${stage})`);
 
   const plan = parts
     .filter(([rel]) => existsSync(join(stage, rel)))
     .map(([rel, finalPath]) => ({ rel, staged: join(stage, rel), final: finalPath, aside: join(aside, relative(devRoot, finalPath)) }));
   const manifestAside = join(aside, "snapshot.json");
-  writeFileSync(markerFile, JSON.stringify({ startedAt: new Date().toISOString(), stage, aside, plan, manifestAside, manifest: paths.manifest }, null, 2) + "\n");
+  writeFileSync(
+    markerFile,
+    JSON.stringify({ startedAt: new Date().toISOString(), stage, aside, plan, manifestAside, manifest: paths.manifest }, null, 2) + "\n",
+  );
   try {
     for (const step of plan) {
       if (existsSync(step.final)) moveAside(step.final, join(aside, relative(devRoot, resolve(step.final, ".."))));
@@ -578,13 +625,13 @@ export function takeSnapshot(opts: SnapshotOptions): SnapshotManifest & { paths:
     if (existsSync(paths.manifest)) moveAside(paths.manifest, aside);
   } catch (e) {
     const fix = [
-      ...plan.flatMap((st) => [
-        `  [ -e '${st.aside}' ] && { mv '${st.final}' '${st.staged}' 2>/dev/null; mv '${st.aside}' '${st.final}'; }`,
-      ]),
+      ...plan.flatMap((st) => [`  [ -e '${st.aside}' ] && { mv '${st.final}' '${st.staged}' 2>/dev/null; mv '${st.aside}' '${st.final}'; }`]),
       `  [ -e '${manifestAside}' ] && mv '${manifestAside}' '${paths.manifest}'`,
       `  rm '${markerFile}'   # only after the lines above`,
     ];
-    throw new Error(`snapshot: install failed midway (${e instanceof Error ? e.message : String(e)}). Nothing was deleted. Undo it: for each part, put the new copy back into staging and move the old one back from ${aside}:\n${fix.join("\n")}\n(or re-run with --recover once the old parts are back)`);
+    throw new Error(
+      `snapshot: install failed midway (${e instanceof Error ? e.message : String(e)}). Nothing was deleted. Undo it: for each part, put the new copy back into staging and move the old one back from ${aside}:\n${fix.join("\n")}\n(or re-run with --recover once the old parts are back)`,
+    );
   }
   rmSync(markerFile, { force: true });
   rmSync(stage, { recursive: true, force: true }); // our staging dir: its parts were all renamed out, only empty dirs remain

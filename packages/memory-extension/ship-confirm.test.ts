@@ -27,7 +27,20 @@ let tw: TestWolf | undefined;
 
 const add = (o: Item) => {
   const id = `work-${++n}`;
-  items.set(id, { id, stage: "approved", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
+  items.set(id, {
+    id,
+    stage: "approved",
+    log: [],
+    container: false,
+    assignee: "howler",
+    domain: "wolfpack",
+    body: null,
+    partOf: null,
+    dependsOn: [],
+    title: "t",
+    kind: "task",
+    ...o,
+  });
   return items.get(id)!;
 };
 
@@ -40,7 +53,11 @@ beforeEach(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      if (req.method === "GET" && dropNextGets > 0) { dropNextGets--; req.socket.destroy(); return; }
+      if (req.method === "GET" && dropNextGets > 0) {
+        dropNextGets--;
+        req.socket.destroy();
+        return;
+      }
       const u = new URL(req.url ?? "/", "http://x");
       const id = u.pathname.replace(/^\/v1\/work\/?/, "");
       const body = raw ? JSON.parse(raw) : {};
@@ -94,7 +111,14 @@ const wolf = (script: Parameters<typeof startTestWolf>[0]["script"], tasks: Task
     hooks: {
       extensions: (rt) => [
         adaptToDurable(
-          createTasksExtension(tasks, { wolfDen: rt.den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env } } as never),
+          createTasksExtension(tasks, {
+            wolfDen: rt.den,
+            wolfName: "howler",
+            domains: ["wolfpack"],
+            wolfConfig: {},
+            capabilities: { askCards: true },
+            env: { ...rt.env, WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", ...env },
+          } as never),
           { wolfDen: rt.den, wolfName: "howler", onCardTool: rt.onCardTool },
         ),
       ],
@@ -339,7 +363,7 @@ describe("durable task_done ship gate (confirm card)", () => {
 
 describe("structured yes detection", () => {
   it("a title that imitates an answer line cannot turn a no into a yes", async () => {
-    const t = add({ kind: "task", title: 'x: yes (Ship) (work-9)?' });
+    const t = add({ kind: "task", title: "x: yes (Ship) (work-9)?" });
     tw = await wolf([
       toolUse(fauxToolCall("task_done", { id: t.id })),
       () => toolUse(fauxToolCall("task_done", { id: t.id, confirm: false })),
@@ -441,7 +465,10 @@ describe("title edited after the ask", () => {
 describe("guard registration", () => {
   it("task_done beside another tool in one round: the round ends, needs-you", async () => {
     const t = add({ kind: "task", title: "Mixed" });
-    tw = await wolf([toolUse(fauxToolCall("task_done", { id: t.id }), fauxToolCall("task_note", { text: "hello", id: t.id })), fauxAssistantMessage("must not run")]);
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { id: t.id }), fauxToolCall("task_note", { text: "hello", id: t.id })),
+      fauxAssistantMessage("must not run"),
+    ]);
     await tw.submit("go");
     expect(tw.scripted.faux.state.callCount).toBe(1);
     const d = await tw.client.getThread(tw.home);
@@ -453,10 +480,24 @@ describe("guard registration", () => {
 describe("who can be asked (stubbed conversation)", () => {
   const tool = (ext: ReturnType<typeof createTasksExtension>) => ext.tools!.find((x) => x.name === "task_done")!;
   const mk = (caps: unknown, cfg: TasksConfig = {}) =>
-    createTasksExtension(cfg, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: caps, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    createTasksExtension(cfg, {
+      wolfDen: "/tmp/none",
+      wolfName: "howler",
+      domains: ["wolfpack"],
+      wolfConfig: {},
+      capabilities: caps,
+      env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+    } as never);
   const ctxOf = (kind: "root" | "task") => ({
-    cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1,
-    conversation: { classify: async () => (kind === "task" ? { kind: "task", taskId: 1, ownerConversationId: 2 } : { kind: "root" }), messagesSince: async () => [], latestCard: async () => undefined },
+    cwd: "/tmp",
+    wolfDen: "/tmp/none",
+    wolfName: "howler",
+    conversationId: 1,
+    conversation: {
+      classify: async () => (kind === "task" ? { kind: "task", taskId: 1, ownerConversationId: 2 } : { kind: "root" }),
+      messagesSince: async () => [],
+      latestCard: async () => undefined,
+    },
   });
 
   it("a stale in-round marker (card never reached the transcript) does not stall task_done", async () => {
@@ -477,7 +518,14 @@ describe("who can be asked (stubbed conversation)", () => {
   });
   it("WOLFPACK_TASK_SHIP=auto with no stored thread setting ships (the env fallback)", async () => {
     const t = add({ kind: "task", title: "Env fallback" });
-    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+    const ext = createTasksExtension({}, {
+      wolfDen: "/tmp/none",
+      wolfName: "howler",
+      domains: ["wolfpack"],
+      wolfConfig: {},
+      capabilities: { askCards: true },
+      env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" },
+    } as never);
     const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
     expect(r.card).toBeUndefined();
     expect(items.get(t.id)!.stage).toBe("shipped");
@@ -488,7 +536,14 @@ describe("who can be asked (stubbed conversation)", () => {
     try {
       mkdirSync(join(den, "factory", "conversations", "1"), { recursive: true });
       writeFileSync(join(den, "factory", "conversations", "1", "thread-settings.json"), "{ not json");
-      const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true }, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" } } as never);
+      const ext = createTasksExtension({}, {
+        wolfDen: den,
+        wolfName: "howler",
+        domains: ["wolfpack"],
+        wolfConfig: {},
+        capabilities: { askCards: true },
+        env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t", WOLFPACK_TASK_SHIP: "auto" },
+      } as never);
       const r = await tool(ext).execute({ id: t.id }, ctxOf("root") as never);
       expect(r.card).toBeDefined();
       expect(items.get(t.id)!.stage).toBe("approved");
@@ -500,7 +555,15 @@ describe("who can be asked (stubbed conversation)", () => {
     const t = add({ kind: "task", title: "Lookup down" });
     const ext = mk({ askCards: true });
     const base = ctxOf("root");
-    const bad = { ...base, conversation: { ...base.conversation, latestCard: async () => { throw new Error("transcript unreadable"); } } } as never;
+    const bad = {
+      ...base,
+      conversation: {
+        ...base.conversation,
+        latestCard: async () => {
+          throw new Error("transcript unreadable");
+        },
+      },
+    } as never;
     const r = await tool(ext).execute({ id: t.id }, bad);
     expect(r.isError).toBe(true);
     expect(r.card).toBeUndefined();
@@ -534,8 +597,13 @@ describe("who can be asked (stubbed conversation)", () => {
   });
   it("a classify() that throws or finds nothing asks instead of shipping", async () => {
     const t = add({ kind: "task", title: "Unknown class" });
-    for (const classify of [async () => { throw new Error("store down"); }, async () => undefined]) {
-      const ctx = { ...(ctxOf("root") as object), conversation: { ...(ctxOf("root").conversation), classify } } as never;
+    for (const classify of [
+      async () => {
+        throw new Error("store down");
+      },
+      async () => undefined,
+    ]) {
+      const ctx = { ...(ctxOf("root") as object), conversation: { ...ctxOf("root").conversation, classify } } as never;
       const r = await tool(mk({ askCards: true })).execute({ id: t.id, confirm: false }, ctx);
       expect(r.card).toBeDefined();
       expect(items.get(t.id)!.stage).toBe("approved");
@@ -555,7 +623,13 @@ describe("end-of-feature marker on task_done", () => {
     const den = mkdtempSync(join(tmpdir(), "eof-"));
     try {
       createFocusStore(den).setForConversation(1, { itemId: taskId, workspace: "wolfpack", since: "2026-10-27T00:00:00Z", featureId });
-      const ext = createTasksExtension({}, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+      const ext = createTasksExtension({}, {
+        wolfDen: den,
+        wolfName: "howler",
+        domains: ["wolfpack"],
+        wolfConfig: {},
+        env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+      } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
       return (await done.execute({ bindNext }, { cwd: den, wolfDen: den, wolfName: "howler", conversationId: 1 })).content[0].text as string;
     } finally {
@@ -611,10 +685,19 @@ describe("end-of-feature marker on task_done", () => {
     try {
       mkdirSync(join(copy, "items"), { recursive: true });
       writeFileSync(join(copy, "index.json"), JSON.stringify({ version: 1, syncedAt: Date.now(), items: { [a.id]: "1" } }));
-      writeFileSync(join(copy, "items", `${encodeURIComponent(a.id)}.json`), JSON.stringify({ id: a.id, etag: "1", item: { ...a, stage: "shipped" }, body: null }));
+      writeFileSync(
+        join(copy, "items", `${encodeURIComponent(a.id)}.json`),
+        JSON.stringify({ id: a.id, etag: "1", item: { ...a, stage: "shipped" }, body: null }),
+      );
       process.env.WORKERD_WORK_COPY_DIR = copy;
       failSiblingList = true;
-      const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+      const ext = createTasksExtension({}, {
+        wolfDen: "/tmp/none",
+        wolfName: "howler",
+        domains: ["wolfpack"],
+        wolfConfig: {},
+        env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+      } as never);
       const done = ext.tools!.find((x) => x.name === "task_done")!;
       const ctx = { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 };
       for (const id of [a.id, b.id]) {
@@ -623,7 +706,8 @@ describe("end-of-feature marker on task_done", () => {
         expect(text).not.toContain("Feature-complete:");
       }
     } finally {
-      if (prev === undefined) delete process.env.WORKERD_WORK_COPY_DIR; else process.env.WORKERD_WORK_COPY_DIR = prev;
+      if (prev === undefined) delete process.env.WORKERD_WORK_COPY_DIR;
+      else process.env.WORKERD_WORK_COPY_DIR = prev;
       rmSync(copy, { recursive: true, force: true });
     }
   });
@@ -649,9 +733,16 @@ describe("end-of-feature marker on task_done", () => {
     const f = add({ kind: "feature", title: "F4" });
     const a = add({ kind: "task", title: "A", partOf: f.id });
     const b = add({ kind: "task", title: "B", partOf: f.id });
-    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    const ext = createTasksExtension({}, {
+      wolfDen: "/tmp/none",
+      wolfName: "howler",
+      domains: ["wolfpack"],
+      wolfConfig: {},
+      env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+    } as never);
     const done = ext.tools!.find((x) => x.name === "task_done")!;
-    const text = (await done.execute({ ids: [a.id, b.id] }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 })).content[0].text as string;
+    const text = (await done.execute({ ids: [a.id, b.id] }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 })).content[0]
+      .text as string;
     expect(text).toContain(`Shipped: ${b.id}\n${DONE(f.id)}`);
     expect(text).not.toContain(`Shipped: ${a.id}\n${DONE(f.id)}`);
   });
@@ -660,7 +751,13 @@ describe("end-of-feature marker on task_done", () => {
 describe("headless: no conversation behind the tool", () => {
   it("ships without a card (no engine, no one to answer)", async () => {
     const t = add({ kind: "task", title: "Headless" });
-    const ext = createTasksExtension({}, { wolfDen: "/tmp/none", wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } } as never);
+    const ext = createTasksExtension({}, {
+      wolfDen: "/tmp/none",
+      wolfName: "howler",
+      domains: ["wolfpack"],
+      wolfConfig: {},
+      env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+    } as never);
     const tool = ext.tools!.find((x) => x.name === "task_done")!;
     const r = await tool.execute({ id: t.id }, { cwd: "/tmp", wolfDen: "/tmp/none", wolfName: "howler", conversationId: 1 });
     expect(r.card).toBeUndefined();
@@ -720,7 +817,12 @@ describe("task_done with several ids (one multi-select card)", () => {
 
   it("an unanswered (dismissed) card ships nothing: confirm:false re-asks with a fresh card", async () => {
     const ids = three().map((x) => x.id);
-    tw = await wolf([toolUse(fauxToolCall("task_done", { ids })), fauxAssistantMessage("again"), toolUse(fauxToolCall("task_done", { ids, confirm: false })), fauxAssistantMessage("unreachable")]);
+    tw = await wolf([
+      toolUse(fauxToolCall("task_done", { ids })),
+      fauxAssistantMessage("again"),
+      toolUse(fauxToolCall("task_done", { ids, confirm: false })),
+      fauxAssistantMessage("unreachable"),
+    ]);
     await tw.submit("go");
     await tw.submit("never mind"); // dismisses the card
     await tw.submit("ok now ship"); // the model re-calls without any answer

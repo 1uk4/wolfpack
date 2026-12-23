@@ -16,7 +16,12 @@ describe("compaction marker rows", () => {
       entry(4, "pi.assistant", [{ role: "assistant", content: [{ type: "text", text: "after" }], timestamp: 4000 }]),
     ]);
     expect(list.map((m) => m.text)).toEqual(["hi", "before", "", "after"]);
-    expect(list[2]).toMatchObject({ id: "entry-3", role: "assistant", at: new Date(3000).toISOString(), compaction: { summary: "## Goal\n\nthings", reason: "threshold" } });
+    expect(list[2]).toMatchObject({
+      id: "entry-3",
+      role: "assistant",
+      at: new Date(3000).toISOString(),
+      compaction: { summary: "## Goal\n\nthings", reason: "threshold" },
+    });
     for (const m of list) expect(ThreadMessageSchema.safeParse(m).success).toBe(true);
   });
   it("plain transcripts carry no compaction field (older payload shape)", () => {

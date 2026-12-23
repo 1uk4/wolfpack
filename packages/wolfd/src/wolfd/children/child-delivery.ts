@@ -72,7 +72,10 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
         const ack = await parent.submit(`${d.text}\n\n[delivery ${d.id}]`, "steer", [], { origin: "agent", internal: true });
         // Held behind a card that appeared meanwhile: it is on disk and goes in when the card settles. Stay pending (a
         // retried submit finds the held copy, so it is not sent twice) and let the later flush see its marker.
-        if (ack.disposition === "held") { retryLater(ctx, parentId); return; }
+        if (ack.disposition === "held") {
+          retryLater(ctx, parentId);
+          return;
+        }
       } catch (e) {
         ctx.port.onError(e);
         retryLater(ctx, parentId);

@@ -77,7 +77,8 @@ export function readTar(buf: Buffer): TarEntry[] {
     const h = buf.subarray(off, off + BLOCK);
     if (h.every((b) => b === 0)) {
       // End of archive: exactly two zero blocks are required, and only zero padding may follow.
-      if (off + 2 * BLOCK > buf.length || !buf.subarray(off + BLOCK, off + 2 * BLOCK).every((b) => b === 0)) throw new Error("tar is truncated (needs two zero end blocks)");
+      if (off + 2 * BLOCK > buf.length || !buf.subarray(off + BLOCK, off + 2 * BLOCK).every((b) => b === 0))
+        throw new Error("tar is truncated (needs two zero end blocks)");
       if (!buf.subarray(off + 2 * BLOCK).every((b) => b === 0)) throw new Error("tar has non-zero data after the end-of-archive marker");
       return out;
     }
@@ -98,7 +99,8 @@ export function readTar(buf: Buffer): TarEntry[] {
       out.push({ path, type: "dir", data: Buffer.alloc(0) });
       continue;
     }
-    if (flag !== "0" && flag !== "\0") throw new Error(`tar entry ${JSON.stringify(path)} has unsupported type ${JSON.stringify(flag)} (links and special files are refused)`);
+    if (flag !== "0" && flag !== "\0")
+      throw new Error(`tar entry ${JSON.stringify(path)} has unsupported type ${JSON.stringify(flag)} (links and special files are refused)`);
     if (off + size > buf.length) throw new Error("tar is truncated (entry data)");
     out.push({ path, type: "file", data: Buffer.from(buf.subarray(off, off + size)) });
     off += Math.ceil(size / BLOCK) * BLOCK;

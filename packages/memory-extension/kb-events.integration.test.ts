@@ -31,7 +31,16 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-const opinion = (title: string) => ({ title, kind: { type: "fact" }, summary: `${title} summary`, detail: `${title} detail`, confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+const opinion = (title: string) => ({
+  title,
+  kind: { type: "fact" },
+  summary: `${title} summary`,
+  detail: `${title} detail`,
+  confidence: "high",
+  facets: {},
+  properties: {},
+  proposedRelations: [],
+});
 const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });

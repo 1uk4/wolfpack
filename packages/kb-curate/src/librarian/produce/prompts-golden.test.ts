@@ -42,7 +42,8 @@ function recorder(reply: (step: string, n: number) => unknown): { engine: Engine
   } as unknown as Engine;
   return { engine, calls };
 }
-const render = (calls: Call[]) => calls.map((c, i) => `===== CALL ${i + 1}: ${c.step} / SYSTEM =====\n${c.system}\n\n===== CALL ${i + 1}: ${c.step} / PROMPT =====\n${c.prompt}`).join("\n\n");
+const render = (calls: Call[]) =>
+  calls.map((c, i) => `===== CALL ${i + 1}: ${c.step} / SYSTEM =====\n${c.system}\n\n===== CALL ${i + 1}: ${c.step} / PROMPT =====\n${c.prompt}`).join("\n\n");
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -66,7 +67,10 @@ describe("E hub KB sweep prompts", () => {
       { id: "kb-a-1111111", title: "Auth overview", summary: "Auth in general." },
       { id: "kb-a-2222222", title: "Cookie flags", summary: "Cookie settings." },
     ]);
-    await o.confirmSubject({ title: "Login sessions", summary: "How login works.", body: "Body of the contribution." }, { id: "kb-a-1111111", markdown: "# Auth overview\n\nText of the entry." });
+    await o.confirmSubject(
+      { title: "Login sessions", summary: "How login works.", body: "Body of the contribution." },
+      { id: "kb-a-1111111", markdown: "# Auth overview\n\nText of the entry." },
+    );
     expectGolden(dir, "oracle-calls.txt", render(calls));
   });
 
@@ -84,7 +88,15 @@ describe("E hub KB sweep prompts", () => {
     await sectionSummary(engine, members, { depth: 0, maxDepth: 3 });
     await sectionSummary(engine, members, { depth: 1, maxDepth: 3 });
     await labelSection(engine, "Login and session handling.");
-    await labelSection(engine, "Login and session handling.", { sampleTitles: ["Login sessions", "Cookie flags"], parentTitle: "Auth", siblingSummaries: ["Billing and invoices."], domain: "wolfpack", depth: 2, maxDepth: 3, forbiddenTitles: ["Misc"] });
+    await labelSection(engine, "Login and session handling.", {
+      sampleTitles: ["Login sessions", "Cookie flags"],
+      parentTitle: "Auth",
+      siblingSummaries: ["Billing and invoices."],
+      domain: "wolfpack",
+      depth: 2,
+      maxDepth: 3,
+      forbiddenTitles: ["Misc"],
+    });
     await labelSection(engine, "Login and session handling.", { depth: 0, maxDepth: 3 });
     await proposeSplit(engine, "Auth", [
       { id: "kb-a-2222222", title: "Cookie flags", summary: "Cookie settings." },
@@ -94,23 +106,67 @@ describe("E hub KB sweep prompts", () => {
   });
 
   it("produce: create, merge of an older contribution, and the retry after a failed check", async () => {
-    const opinion = (over: Record<string, unknown> = {}) => ({ title: "Login sessions", kind: { type: "architecture" }, summary: "Login uses server sessions.", detail: "Login uses server sessions with a cookie.", confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...over });
+    const opinion = (over: Record<string, unknown> = {}) => ({
+      title: "Login sessions",
+      kind: { type: "architecture" },
+      summary: "Login uses server sessions.",
+      detail: "Login uses server sessions with a cookie.",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+      ...over,
+    });
     const contribution = (over: Partial<ParsedContribution> = {}) =>
-      ({ from: "wolf-a", denTopicId: "topic-1", summary: "Login uses sessions.", body: "We use server sessions.", contentHash: "abc", filePath: "/tmp/t.md", currency: "live", sourceUpdated: "2026-11-01", ...over }) as ParsedContribution;
-    const base = { domain: "wolfpack", section: SectionId.parse("sec-wolfpack-abc123"), placement: { basis: "routed", fit: 0.8 } as never, resolve: () => null };
+      ({
+        from: "wolf-a",
+        denTopicId: "topic-1",
+        summary: "Login uses sessions.",
+        body: "We use server sessions.",
+        contentHash: "abc",
+        filePath: "/tmp/t.md",
+        currency: "live",
+        sourceUpdated: "2026-11-01",
+        ...over,
+      }) as ParsedContribution;
+    const base = {
+      domain: "wolfpack",
+      section: SectionId.parse("sec-wolfpack-abc123"),
+      placement: { basis: "routed", fit: 0.8 } as never,
+      resolve: () => null,
+    };
 
     const create = recorder(() => opinion());
     await produceEntry(create.engine, { ...base, contribution: contribution() });
 
-    const existing = "---\nid: kb-wolfpack-abc1234\ntitle: Login sessions\nfactsAsOf: 2026-11-10\ncreated: 2026-10-01\nupdated: 2026-11-10\n---\n\n# Login sessions\n\nLogin uses cookies.\n\n## History\n\n- 2026-10-01: Cookies chosen.\n";
+    const existing =
+      "---\nid: kb-wolfpack-abc1234\ntitle: Login sessions\nfactsAsOf: 2026-11-10\ncreated: 2026-10-01\nupdated: 2026-11-10\n---\n\n# Login sessions\n\nLogin uses cookies.\n\n## History\n\n- 2026-10-01: Cookies chosen.\n";
     const merge = recorder(() => opinion());
-    await produceEntry(merge.engine, { ...base, contribution: contribution({ change: "update", sourceUpdated: "2026-11-01" } as never), entryId: "kb-wolfpack-abc1234", existingMarkdown: existing, originDate: "2026-11-01", updateInPlace: true });
+    await produceEntry(merge.engine, {
+      ...base,
+      contribution: contribution({ change: "update", sourceUpdated: "2026-11-01" } as never),
+      entryId: "kb-wolfpack-abc1234",
+      existingMarkdown: existing,
+      originDate: "2026-11-01",
+      updateInPlace: true,
+    });
 
     // A hash in the detail is a hard lint finding: forces the one retry.
     const retry = recorder((_s, n) => opinion(n === 0 ? { detail: "Shipped in commit 3f2a9c1b4d5e and deployed." } : {}));
     await produceEntry(retry.engine, { ...base, contribution: contribution(), allowOverflow: false });
 
-    expectGolden(dir, "produce-calls.txt", ["## create", render(create.calls), "## merge (older contribution, update in place)", render(merge.calls), "## retry after failed checks, overflow not allowed", render(retry.calls)].join("\n\n"));
+    expectGolden(
+      dir,
+      "produce-calls.txt",
+      [
+        "## create",
+        render(create.calls),
+        "## merge (older contribution, update in place)",
+        render(merge.calls),
+        "## retry after failed checks, overflow not allowed",
+        render(retry.calls),
+      ].join("\n\n"),
+    );
   });
 
   it("split-fat shard proposal (dead: no caller)", async () => {
@@ -119,7 +175,31 @@ describe("E hub KB sweep prompts", () => {
       const roots = { kbBase: join(tmp, "kb"), opsRoot: join(tmp, "ops"), denLocal: join(tmp, "den") };
       mkdirSync(join(roots.kbBase, "domains", "testdom", "entries"), { recursive: true });
       mkdirSync(join(roots.denLocal, "ledger"), { recursive: true });
-      const fm = ["---", "id: kb-testdom-abc1234", 'title: "Fat entry"', "domain: testdom", "section: sec-testdom-abc123", "placement:", "  basis: routed", "  fit: 0.800", "kind: overview", "maturity: stub", "authority: curated", "confidence: high", "currency: live", "facets: {}", "properties: {}", "created: 2026-01-01", "updated: 2026-01-02", "contentHash: sha256:abc", "---", "", "## Section A\n\nText of A.", "", "## Section B\n\nText of B."].join("\n");
+      const fm = [
+        "---",
+        "id: kb-testdom-abc1234",
+        'title: "Fat entry"',
+        "domain: testdom",
+        "section: sec-testdom-abc123",
+        "placement:",
+        "  basis: routed",
+        "  fit: 0.800",
+        "kind: overview",
+        "maturity: stub",
+        "authority: curated",
+        "confidence: high",
+        "currency: live",
+        "facets: {}",
+        "properties: {}",
+        "created: 2026-01-01",
+        "updated: 2026-01-02",
+        "contentHash: sha256:abc",
+        "---",
+        "",
+        "## Section A\n\nText of A.",
+        "",
+        "## Section B\n\nText of B.",
+      ].join("\n");
       writeFileSync(join(roots.kbBase, "domains", "testdom", "entries", "kb-testdom-abc1234.md"), fm);
       const shard = (t: string) => ({ title: t, summary: `${t} summary`, body: `${t} body` });
       const { engine, calls } = recorder(() => ({ shards: [shard("One"), shard("Two")] }));

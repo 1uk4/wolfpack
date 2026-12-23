@@ -40,7 +40,17 @@ describe("file locks", () => {
     let b: ReturnType<typeof acquireLock>;
     const dead = (p: number) => p !== 99;
     // A judged the lock stale; before it takes over, B runs the whole takeover and wins.
-    const a = acquireLock(f, 60_000, env({ pid: 1, isAlive: dead, afterJudge: () => { b = acquireLock(f, 60_000, env({ pid: 2, isAlive: dead })); } }));
+    const a = acquireLock(
+      f,
+      60_000,
+      env({
+        pid: 1,
+        isAlive: dead,
+        afterJudge: () => {
+          b = acquireLock(f, 60_000, env({ pid: 2, isAlive: dead }));
+        },
+      }),
+    );
     expect(b!).toBeTruthy();
     expect(a).toBeUndefined();
     expect(JSON.parse(readFileSync(f, "utf-8")).token).toBe(b!.token);
@@ -80,7 +90,17 @@ describe("file locks", () => {
     let t = 1000;
     const owner = acquireLock(f, 10, env({ pid: 1, now: () => t }))!;
     t += 100; // stale by age
-    const taker = acquireLock(f, 10, env({ pid: 2, now: () => t, beforeTake: () => { expect(refreshLock(owner, env({ pid: 1, now: () => t }))).toBe(true); } }));
+    const taker = acquireLock(
+      f,
+      10,
+      env({
+        pid: 2,
+        now: () => t,
+        beforeTake: () => {
+          expect(refreshLock(owner, env({ pid: 1, now: () => t }))).toBe(true);
+        },
+      }),
+    );
     expect(taker).toBeUndefined();
     const body = JSON.parse(readFileSync(f, "utf-8"));
     expect(body.token).toBe(owner.token);
@@ -111,11 +131,19 @@ describe("file locks", () => {
     let b: ReturnType<typeof acquireLock>;
     let inner = false;
     // A has judged the guard old; before it removes it, B runs the whole recovery and takes the lock
-    const a = acquireLock(f, 60_000, env({ pid: 1, isAlive: dead, afterJudge: (file) => {
-      if (!file.endsWith(".takeover") || inner) return;
-      inner = true;
-      b = acquireLock(f, 60_000, env({ pid: 2, isAlive: dead }));
-    } }));
+    const a = acquireLock(
+      f,
+      60_000,
+      env({
+        pid: 1,
+        isAlive: dead,
+        afterJudge: (file) => {
+          if (!file.endsWith(".takeover") || inner) return;
+          inner = true;
+          b = acquireLock(f, 60_000, env({ pid: 2, isAlive: dead }));
+        },
+      }),
+    );
     expect(b!).toBeTruthy();
     expect(a).toBeUndefined();
     expect(JSON.parse(readFileSync(f, "utf-8")).token).toBe(b!.token);

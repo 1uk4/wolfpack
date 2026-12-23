@@ -3,11 +3,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkClient, WorkStorePermissionError, WorkStoreReadOnlyError } from "./work-client.js";
 
 afterEach(() => vi.unstubAllGlobals());
-const hub = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })));
+const hub = (status: number, body: unknown) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } })),
+  );
 
 describe("WorkClient on a read-only work store", () => {
   it("create and note throw a plain, typed read-only error (not a raw HTTP/EROFS message)", async () => {
-    hub(503, { error: { code: "internal", message: "work store is read-only: this hub cannot write work items (nothing was changed)", details: { code: "work_store_read_only" } } });
+    hub(503, {
+      error: {
+        code: "internal",
+        message: "work store is read-only: this hub cannot write work items (nothing was changed)",
+        details: { code: "work_store_read_only" },
+      },
+    });
     const c = new WorkClient("http://hub", "tok");
     const e = await c.create({ kind: "task", domain: "personal", title: "t", assignee: "my-host-2" } as never).catch((x) => x);
     expect(e).toBeInstanceOf(WorkStoreReadOnlyError);
@@ -17,8 +27,12 @@ describe("WorkClient on a read-only work store", () => {
     await expect(c.note("work-personal-abcd123", "x")).rejects.toBeInstanceOf(WorkStoreReadOnlyError);
   });
   it("a permission fault is its own typed error and never says writes are turned off", async () => {
-    hub(500, { error: { code: "internal", message: "work store write was refused with a permission error", details: { code: "work_store_permission_denied" } } });
-    const e = await new WorkClient("http://hub", "tok").create({ kind: "task", domain: "personal", title: "t", assignee: "my-host-2" } as never).catch((x) => x);
+    hub(500, {
+      error: { code: "internal", message: "work store write was refused with a permission error", details: { code: "work_store_permission_denied" } },
+    });
+    const e = await new WorkClient("http://hub", "tok")
+      .create({ kind: "task", domain: "personal", title: "t", assignee: "my-host-2" } as never)
+      .catch((x) => x);
     expect(e).toBeInstanceOf(WorkStorePermissionError);
     expect(e.message).toMatch(/permission fault/);
     expect(e.message).toMatch(/owner to check/);
@@ -33,14 +47,22 @@ describe("WorkClient on a read-only work store", () => {
   });
   it("a filed request is 'already open' only on the hub's 409; a request id in any other refusal is an error", async () => {
     hub(409, { error: { code: "conflict", message: "already pending", details: { code: "request_pending", requestId: "req-old" } } });
-    expect(await new WorkClient("http://hub", "tok").fileRequest("work-personal-abcd123", { kind: "archive" })).toEqual({ requestId: "req-old", existing: true });
+    expect(await new WorkClient("http://hub", "tok").fileRequest("work-personal-abcd123", { kind: "archive" })).toEqual({
+      requestId: "req-old",
+      existing: true,
+    });
     hub(403, { error: { code: "forbidden", message: "no", details: { code: "not_assignee", requestId: "req-other" } } });
     await expect(new WorkClient("http://hub", "tok").fileRequest("work-personal-abcd123", { kind: "archive" })).rejects.toThrow(/not the assignee/);
   });
   it("a note whose read-back fails still succeeds, answering no item rather than a stub", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { method: string }) => init.method === "POST"
-      ? new Response(JSON.stringify({ ok: true, etag: "1.2", added: 1 }), { status: 200, headers: { "Content-Type": "application/json" } })
-      : new Response(JSON.stringify({ error: { code: "internal", message: "down" } }), { status: 500, headers: { "Content-Type": "application/json" } })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: { method: string }) =>
+        init.method === "POST"
+          ? new Response(JSON.stringify({ ok: true, etag: "1.2", added: 1 }), { status: 200, headers: { "Content-Type": "application/json" } })
+          : new Response(JSON.stringify({ error: { code: "internal", message: "down" } }), { status: 500, headers: { "Content-Type": "application/json" } }),
+      ),
+    );
     expect(await new WorkClient("http://hub", "tok").note("work-personal-abcd123", "x")).toBeUndefined();
   });
   it("other errors keep their message", async () => {

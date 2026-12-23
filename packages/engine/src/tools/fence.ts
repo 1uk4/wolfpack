@@ -77,7 +77,13 @@ const inside = (root: string, p: string, fold = FOLD_DEFAULT): boolean => {
 /** Fence a worktree: calls running in it (or below it) may only write inside it. `offLimits` are the paths bash may not name. */
 /** The third argument is options: read roots and/or a write rule (the frames dir: .html only, at most 2 MB). */
 export function fenceRoot(root: string, offLimits: string[] = [], o: { readRoots?: string[]; rule?: WriteRule; caseFold?: boolean } = {}): void {
-  fenced.set(real(root), { lexical: resolve(root), offLimits, caseFold: o.caseFold ?? FOLD_DEFAULT, ...(o.readRoots ? { readRoots: o.readRoots.map(real) } : {}), ...(o.rule ? { rule: o.rule } : {}) });
+  fenced.set(real(root), {
+    lexical: resolve(root),
+    offLimits,
+    caseFold: o.caseFold ?? FOLD_DEFAULT,
+    ...(o.readRoots ? { readRoots: o.readRoots.map(real) } : {}),
+    ...(o.rule ? { rule: o.rule } : {}),
+  });
 }
 
 /**
@@ -156,7 +162,8 @@ export function bashViolation(cwd: string, command: string): string | undefined 
   const [root, f] = hit;
   // (a worktree nested under an off-limits path is not a violation; the own root is stripped only at a path boundary, so `/ws/feat-2` is not `/ws/feat`)
   let text = [command, ...pathTokens(command, home)].join("\n");
-  for (const own of [...new Set([root, f.lexical])]) text = text.replace(new RegExp(own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + `(?=[/"'\\s]|$)`, f.caseFold ? "gi" : "g"), "");
+  for (const own of [...new Set([root, f.lexical])])
+    text = text.replace(new RegExp(own.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + `(?=[/"'\\s]|$)`, f.caseFold ? "gi" : "g"), "");
   const re = offLimitsRegex(f.offLimits, [], f.caseFold);
   const m = re ? [...text.matchAll(re)][0] : undefined;
   if (!m) return undefined;
@@ -199,9 +206,11 @@ export function readViolation(cwd: string, path: string, o: { recursive?: boolea
   if (inside(root, target, f.caseFold)) return undefined;
   const offs = f.offLimits.map(real).filter((x) => x !== root);
   const barred = offs.find((x) => inside(x, target, f.caseFold));
-  if (barred) return `Refused: ${path} resolves to ${target}, inside ${barred}, which is off-limits (${OFF_LIMITS_WHAT}). Read only your own working copy ${root}.`;
+  if (barred)
+    return `Refused: ${path} resolves to ${target}, inside ${barred}, which is off-limits (${OFF_LIMITS_WHAT}). Read only your own working copy ${root}.`;
   const above = o.recursive ? offs.find((x) => inside(target, x, f.caseFold)) : undefined;
-  if (above) return `Refused: a recursive search from ${target} would walk into ${above}, which is off-limits (${OFF_LIMITS_WHAT}). Search inside your own working copy ${root}.`;
+  if (above)
+    return `Refused: a recursive search from ${target} would walk into ${above}, which is off-limits (${OFF_LIMITS_WHAT}). Search inside your own working copy ${root}.`;
   if (!f.readRoots) return undefined;
   const allowed = [root, ...f.readRoots];
   if (allowed.some((r) => inside(r, target, f.caseFold))) return undefined;

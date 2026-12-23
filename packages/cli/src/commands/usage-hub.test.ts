@@ -8,7 +8,9 @@ const M = { calls: 2, input: 1500, output: 50, cacheRead: 0, cacheWrite: 0, apiU
 
 function stub() {
   const queries: unknown[] = [];
-  const client = { usage: { stats: async (a: { query: unknown }) => (queries.push(a.query), { by: "machine", groups: [{ key: "alpha", ...M }], total: M }) } } as unknown as V1Api;
+  const client = {
+    usage: { stats: async (a: { query: unknown }) => (queries.push(a.query), { by: "machine", groups: [{ key: "alpha", ...M }], total: M }) },
+  } as unknown as V1Api;
   return { client, queries };
 }
 

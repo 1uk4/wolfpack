@@ -12,8 +12,17 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const actor = { id: "ranger", kind: "wolf" as const };
 const diff = "@@ -1 +1 @@\n-a\n+b\n";
 const update: Record<string, unknown> = {
-  from: "ranger", denTopicId: "alpha", change: "update", contentHash: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", prevHash: "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4", domainHint: "demo", summary: "Summary line.",
-  submitted: "2026-12-01 10:00", targets: ["kb-demo-a1"], baseHash: "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4", diff,
+  from: "ranger",
+  denTopicId: "alpha",
+  change: "update",
+  contentHash: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+  prevHash: "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
+  domainHint: "demo",
+  summary: "Summary line.",
+  submitted: "2026-12-01 10:00",
+  targets: ["kb-demo-a1"],
+  baseHash: "cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
+  diff,
 };
 const read = (id: string) => {
   const file = readdirSync(join(root, "ranger")).find((f) => f.startsWith(`${id}-`));
@@ -41,7 +50,17 @@ describe("storeContribution typed body", () => {
   });
 
   it("refuses a create that carries diff, baseHash or targets", () => {
-    const create = { from: "ranger", denTopicId: "made", change: "create", contentHash: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", prevHash: null, domainHint: "demo", summary: "S.", submitted: "2026-12-01 10:00", body: "b" };
+    const create = {
+      from: "ranger",
+      denTopicId: "made",
+      change: "create",
+      contentHash: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+      prevHash: null,
+      domainHint: "demo",
+      summary: "S.",
+      submitted: "2026-12-01 10:00",
+      body: "b",
+    };
     for (const extra of [{ diff }, { baseHash: "abc" }, { targets: ["kb-demo-a1"] }]) {
       expect(() => send({ ...create, ...extra })).toThrow(/is for an update only/);
     }

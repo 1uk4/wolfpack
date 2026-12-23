@@ -35,10 +35,24 @@ function solidPng(w: number, h: number): Buffer {
   ihdr[9] = 2;
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 200)]);
   const idat = deflateSync(Buffer.concat(Array.from({ length: h }, () => row)));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", idat),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
 }
 
-const MODEL = { id: "sonnet", api: "x", provider: "p", name: "s", cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 1e5, maxTokens: 1e4, reasoning: false } as any;
+const MODEL = {
+  id: "sonnet",
+  api: "x",
+  provider: "p",
+  name: "s",
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  contextWindow: 1e5,
+  maxTokens: 1e4,
+  reasoning: false,
+} as any;
 const END = [
   { type: "stream_event", event: { type: "message_start", message: { id: "m1", usage: { input_tokens: 1 } } } },
   { type: "stream_event", event: { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } } },
@@ -47,7 +61,9 @@ const END = [
 ];
 
 let root: string;
-beforeAll(() => { root = mkdtempSync(join(tmpdir(), "wolfd-images-")); });
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "wolfd-images-"));
+});
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 /** Upload `png`, inline it as the engine would, run one turn and return the image blocks the SDK query received. */
@@ -55,10 +71,26 @@ async function imageBlocksSentFor(png: Buffer, n: number) {
   const att = storeAttachment(join(root, "den"), "w/home", png, "image/png", "shot.png");
   const content = inlineAttachments(join(root, "den"), "w/home", "what colour?", [{ id: att.id } as any]);
   const queries: any[] = [];
-  const queryFn = (args: any) => { queries.push(args); return (async function* () { for (const m of END) yield m; })(); };
+  const queryFn = (args: any) => {
+    queries.push(args);
+    return (async function* () {
+      for (const m of END) yield m;
+    })();
+  };
   const streams = createStatelessStreams({ sessionDir: join(root, `cwd${n}`), claudeDir: join(root, `claude${n}`), queryFn } as any);
-  const s = (streams as any).streamSimple(MODEL, { messages: [{ role: "system", content: "x" }, { role: "user", content, timestamp: 1 }] }, { sessionId: `s${n}` });
-  for await (const _ of s) { /* drain */ }
+  const s = (streams as any).streamSimple(
+    MODEL,
+    {
+      messages: [
+        { role: "system", content: "x" },
+        { role: "user", content, timestamp: 1 },
+      ],
+    },
+    { sessionId: `s${n}` },
+  );
+  for await (const _ of s) {
+    /* drain */
+  }
   await s.result();
   const prompt = queries[0].prompt;
   const out: any[] = [];

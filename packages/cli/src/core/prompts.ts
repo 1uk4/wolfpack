@@ -4,7 +4,6 @@
 
 import readline from "node:readline";
 
-
 function createRl() {
   return readline.createInterface({
     input: process.stdin,

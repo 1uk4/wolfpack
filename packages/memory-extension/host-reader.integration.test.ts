@@ -45,8 +45,17 @@ it("a Harness opened the the former standalone harness way (reader attached) obs
   } as unknown as Engine;
   const sm = createScriptedModel([fauxAssistantMessage("HOSTREPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
   const registry = createRegistry();
-  registry.install(adaptToDurable(createMemoryExtension({ live: true, engine }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }), { wolfDen: dir, wolfName: "w" }));
-  const harness = await Harness.open(await openNodeSqliteStorage(join(dir, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) }, ctx);
+  registry.install(
+    adaptToDurable(createMemoryExtension({ live: true, engine }, { wolfDen: dir, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} }), {
+      wolfDen: dir,
+      wolfName: "w",
+    }),
+  );
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(join(dir, "session.sqlite")),
+    { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) },
+    ctx,
+  );
   const detach = attachConversationReader(harness, dir, { hostConsolidationTimer: true });
   expect(conversationReaderFor(dir)).toBeDefined();
   const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
@@ -66,7 +75,15 @@ it("(f) the the former standalone harness path tags per observation with domain 
   dir = mkdtempSync(join(tmpdir(), "host-domain-"));
   const kb = join(dir, "kb");
   mkdirSync(kb);
-  writeFileSync(join(kb, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "billing", description: "Invoices and payments" }, { name: "devtools", description: "Build tooling" }] }));
+  writeFileSync(
+    join(kb, "workspaces.json"),
+    JSON.stringify({
+      workspaces: [
+        { name: "billing", description: "Invoices and payments" },
+        { name: "devtools", description: "Build tooling" },
+      ],
+    }),
+  );
   const systems: string[] = [];
   const engine = {
     call: async (_s: string, schema: { parse: (v: unknown) => unknown }, a: { system: string; prompt: string }) => {
@@ -81,20 +98,35 @@ it("(f) the the former standalone harness path tags per observation with domain 
   } as unknown as Engine;
   const sm = createScriptedModel([fauxAssistantMessage("HOSTREPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
   const registry = createRegistry();
-  registry.install(adaptToDurable(
-    createMemoryExtension({ live: true, engine, defaultDomain: "devtools" }, { wolfDen: dir, wolfName: "w", domains: ["billing", "devtools"], wolfConfig: {}, env: { KB_BASE: kb } }),
-    { wolfDen: dir, wolfName: "w" },
-  ));
-  const harness = await Harness.open(await openNodeSqliteStorage(join(dir, "session.sqlite")), { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) }, ctx);
+  registry.install(
+    adaptToDurable(
+      createMemoryExtension(
+        { live: true, engine, defaultDomain: "devtools" },
+        { wolfDen: dir, wolfName: "w", domains: ["billing", "devtools"], wolfConfig: {}, env: { KB_BASE: kb } },
+      ),
+      { wolfDen: dir, wolfName: "w" },
+    ),
+  );
+  const harness = await Harness.open(
+    await openNodeSqliteStorage(join(dir, "session.sqlite")),
+    { models: sm.models, registry, env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? dir }) },
+    ctx,
+  );
   const detach = attachConversationReader(harness, dir, { hostConsolidationTimer: true });
   const root = await harness.root(ctx, { agent: { model: { provider: sm.provider, modelId: sm.modelId } } });
   harness.resume();
   await root.submit({ type: "input", content: "HOSTUSER please remember the caching decision we made today.", whenBusy: "reject" }, ctx);
   await root.waitForIdle(ctx);
-  const obs = (await waitForPoolLines(join(dir, ".memory/pool/observations.jsonl"), 2)).trim().split("\n").map((l) => JSON.parse(l));
+  const obs = (await waitForPoolLines(join(dir, ".memory/pool/observations.jsonl"), 2))
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l));
   expect(systems[0]).toContain("Domains this wolf subscribes to:");
   expect(systems[0]).toContain("billing: Invoices and payments");
-  expect(obs.map((o) => [o.content, o.domain])).toEqual([["Tagged one", "billing"], ["Untagged one", "devtools"]]);
+  expect(obs.map((o) => [o.content, o.domain])).toEqual([
+    ["Tagged one", "billing"],
+    ["Untagged one", "devtools"],
+  ]);
   detach();
   await harness.close(ctx);
 }, 20_000);

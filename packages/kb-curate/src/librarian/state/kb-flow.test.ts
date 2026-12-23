@@ -27,7 +27,15 @@ describe("declared-domain gate", () => {
   });
 
   it("reads declared names and gates undeclared", () => {
-    writeFileSync(join(roots.kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack", label: "Wolfpack" }, { name: "acme", label: "Acme" }] }));
+    writeFileSync(
+      join(roots.kbBase, "workspaces.json"),
+      JSON.stringify({
+        workspaces: [
+          { name: "wolfpack", label: "Wolfpack" },
+          { name: "acme", label: "Acme" },
+        ],
+      }),
+    );
     const declared = readDeclaredDomains(roots)!;
     expect([...declared].sort()).toEqual(["acme", "wolfpack"]);
     expect(isDeclared(declared, "wolfpack")).toBe(true);
@@ -39,14 +47,8 @@ describe("renderDomainIndex", () => {
   it("builds a catalog from entry frontmatter", () => {
     const dir = entriesDir(roots, "wolfpack");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      join(dir, "kb-wolfpack-aaa.md"),
-      "---\ntitle: Alpha\nsummary: first thing\nsubcategory: core\n---\nbody\n",
-    );
-    writeFileSync(
-      join(dir, "kb-wolfpack-bbb.md"),
-      "---\ntitle: Beta\nsummary: second thing\n---\nbody\n",
-    );
+    writeFileSync(join(dir, "kb-wolfpack-aaa.md"), "---\ntitle: Alpha\nsummary: first thing\nsubcategory: core\n---\nbody\n");
+    writeFileSync(join(dir, "kb-wolfpack-bbb.md"), "---\ntitle: Beta\nsummary: second thing\n---\nbody\n");
     renderDomainIndex(roots, "wolfpack");
     const idx = readFileSync(domainIndex(roots, "wolfpack"), "utf-8");
     expect(idx).toContain("2 entries");

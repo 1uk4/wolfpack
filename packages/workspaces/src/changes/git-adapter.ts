@@ -4,7 +4,11 @@ import { gitMergeBase, resolveBaseRef, run } from "./diff.js";
 import { isBinaryBuffer, MAX_TEXT_BYTES } from "./snapshots.js";
 import type { FileChange, FileStatus } from "./types.js";
 
-export interface BaseDiff { files: FileChange[]; workIds: string[]; /** The ref actually compared against (the freshest of the base and its remote-tracking ref). */ baseRef?: string }
+export interface BaseDiff {
+  files: FileChange[];
+  workIds: string[];
+  /** The ref actually compared against (the freshest of the base and its remote-tracking ref). */ baseRef?: string;
+}
 
 const WORK_ID = /\bwork-[a-z][a-z0-9]*-[A-Za-z0-9]+\b/g;
 const out = async (cwd: string, args: string[]) => (await run(cwd, args)).stdout.toString("utf8");
@@ -35,12 +39,18 @@ export async function gitBaseDiff(root: string, baseRef: string): Promise<BaseDi
   }
   for (const p of status.split("\0")) {
     if (!p) continue;
-    let added = 0, binary = false;
+    let added = 0,
+      binary = false;
     try {
       const buf = await readFile(join(root, p));
       binary = buf.length > MAX_TEXT_BYTES || isBinaryBuffer(buf.subarray(0, 8000));
-      if (!binary && buf.length) { const t = buf.toString("utf8"); added = t.split("\n").length - (t.endsWith("\n") ? 1 : 0); }
-    } catch { /* vanished */ }
+      if (!binary && buf.length) {
+        const t = buf.toString("utf8");
+        added = t.split("\n").length - (t.endsWith("\n") ? 1 : 0);
+      }
+    } catch {
+      /* vanished */
+    }
     files.set(p, { path: p, status: "A", added, removed: 0, binary, source: "git" });
   }
   return { files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)), workIds: [...new Set(log.match(WORK_ID) ?? [])], baseRef: ref };

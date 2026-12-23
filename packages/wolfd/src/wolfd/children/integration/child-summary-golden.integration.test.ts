@@ -32,7 +32,10 @@ function agents(gates: Record<string, Promise<void>> = {}) {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
     const last = ctx.messages[ctx.messages.length - 1];
-    const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+    const text =
+      typeof last.content === "string"
+        ? last.content
+        : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
     const tool = (name: string, args: Record<string, string>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage(`ok:${last.toolName}`);
@@ -63,7 +66,10 @@ const gate = () => {
   return { p, open };
 };
 
-async function boot(a: { step: FauxResponseStep }, o: { yaml?: string; env?: Record<string, string>; name?: string; root?: string; slots?: string } = {}): Promise<TestWolf> {
+async function boot(
+  a: { step: FauxResponseStep },
+  o: { yaml?: string; env?: Record<string, string>; name?: string; root?: string; slots?: string } = {},
+): Promise<TestWolf> {
   const w = await startTestWolf({
     script: Array.from({ length: 60 }, () => a.step),
     ...(o.name ? { name: o.name } : {}),
@@ -73,7 +79,10 @@ async function boot(a: { step: FauxResponseStep }, o: { yaml?: string; env?: Rec
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "tester.md"), "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n");
+  writeFileSync(
+    join(dir, "tester.md"),
+    "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n",
+  );
   wolves.push(w);
   return w;
 }
@@ -84,12 +93,14 @@ const say = async (w: TestWolf, text: string) => {
 };
 const kids = (w: TestWolf) => w.client.listChildren!(w.home);
 const byName = async (w: TestWolf) => Object.fromEntries((await kids(w)).map((c) => [c.title, c])) as Record<string, AnyThreadSummary>;
-const view = async (w: TestWolf) => Object.entries(await byName(w)).map(([n, c]) => `${n}:${c.state}${c.queuePosition ? `#${c.queuePosition}` : ""}`).sort();
+const view = async (w: TestWolf) =>
+  Object.entries(await byName(w))
+    .map(([n, c]) => `${n}:${c.state}${c.queuePosition ? `#${c.queuePosition}` : ""}`)
+    .sort();
 const settled = (w: TestWolf, expected: string[]) => vi.waitFor(async () => expect(await view(w)).toEqual([...expected].sort()), { timeout: 8000 });
 const parentIdle = (w: TestWolf) => vi.waitFor(async () => expect((await w.client.getThread(w.home)).busy).toBe(false), { timeout: 8000 });
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
 const slotFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".json")) : []);
-
 
 /** Timestamps vary per run: check each parses, then pin the key as a placeholder so the rest is compared as literal JSON. */
 function pinned(t: AnyThreadSummary): Record<string, unknown> {
@@ -121,10 +132,18 @@ describe("a child's summary on the wire", () => {
       expect(pick(all)).toEqual(pick(children));
       return pick(children);
     };
-    expect(await views()).toEqual(JSON.parse(`{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"queued","queuePosition":1,"startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`));
+    expect(await views()).toEqual(
+      JSON.parse(
+        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"queued","queuePosition":1,"startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
+      ),
+    );
     g.a.open();
     await settled(w, ["a:done", "b:running"]);
-    expect(await views()).toEqual(JSON.parse(`{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1379},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`));
+    expect(await views()).toEqual(
+      JSON.parse(
+        `{"a":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"a","status":"idle","parentThreadId":"<parent>","agent":"tester","state":"done","startedAt":"<time>","runStartedAt":"<time>","finishedAt":"<time>","tokens":1379},"b":{"id":"<id>","wolf":"testwolf","kind":"subagent","title":"b","status":"busy","turnStartedAt":"<time>","parentThreadId":"<parent>","agent":"tester","state":"running","startedAt":"<time>","runStartedAt":"<time>","tokens":0}}`,
+      ),
+    );
     g.b.open();
     await settled(w, ["a:done", "b:done"]);
   });

@@ -14,35 +14,35 @@ let reasons: readonly string[] = [];
 const subs = new Set<() => void>();
 
 export function setBarHidden(reason: string, hidden: boolean): void {
-	const has = reasons.includes(reason);
-	if (hidden === has) return;
-	reasons = hidden ? [...reasons, reason] : reasons.filter((r) => r !== reason);
-	for (const cb of subs) cb();
+  const has = reasons.includes(reason);
+  if (hidden === has) return;
+  reasons = hidden ? [...reasons, reason] : reasons.filter((r) => r !== reason);
+  for (const cb of subs) cb();
 }
 
 export function useBarHiddenReasons(): readonly string[] {
-	return useSyncExternalStore(
-		(cb) => {
-			subs.add(cb);
-			return () => void subs.delete(cb);
-		},
-		() => reasons,
-		() => reasons,
-	);
+  return useSyncExternalStore(
+    (cb) => {
+      subs.add(cb);
+      return () => void subs.delete(cb);
+    },
+    () => reasons,
+    () => reasons,
+  );
 }
 
 /** True when the bar must not draw: the focused pane shows the pair page, or any covering surface registered a reason. */
 export function useBarHidden(): boolean {
-	const layout = useLayoutOptional()?.layout ?? null;
-	const { systems } = useSystems();
-	const covering = useBarHiddenReasons();
-	const focused = layout?.panes[layout.focus]?.route;
-	const pairing = focused !== undefined && resolvePaneRoute(focused, systems).kind === "pair";
-	return pairing || covering.length > 0;
+  const layout = useLayoutOptional()?.layout ?? null;
+  const { systems } = useSystems();
+  const covering = useBarHiddenReasons();
+  const focused = layout?.panes[layout.focus]?.route;
+  const pairing = focused !== undefined && resolvePaneRoute(focused, systems).kind === "pair";
+  return pairing || covering.length > 0;
 }
 
 /** The id of the focused pane (null without a pane provider): what the bar's dock slot is keyed by. */
 export function useFocusedPaneId(): string | null {
-	const layout = useLayoutOptional()?.layout ?? null;
-	return layout?.panes[layout.focus]?.id ?? null;
+  const layout = useLayoutOptional()?.layout ?? null;
+  return layout?.panes[layout.focus]?.id ?? null;
 }

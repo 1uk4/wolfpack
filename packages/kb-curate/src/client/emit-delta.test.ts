@@ -16,7 +16,16 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const input = (body: string, extra = {}) => ({ roots, wolf: WOLF, denTopicId: "t", change: "create" as const, domainHint: "wolfpack", summary: "s", body, ...extra });
+const input = (body: string, extra = {}) => ({
+  roots,
+  wolf: WOLF,
+  denTopicId: "t",
+  change: "create" as const,
+  domainHint: "wolfpack",
+  summary: "s",
+  body,
+  ...extra,
+});
 const inbox = () => readdirSync(join(roots.opsRoot, "inbox", WOLF));
 const emittedMap = () => JSON.parse(readFileSync(join(roots.denLocal, "emitted.json"), "utf-8"));
 const emittedBody = () => join(roots.denLocal, "emitted-bodies", "t.md");
@@ -33,7 +42,10 @@ describe("emitDelta force", () => {
   it("an unchanged body is re-sent whole after the sweep rejected its update with update_target_gone", () => {
     emitDelta(input("body"));
     mkdirSync(join(roots.opsRoot, "receipts", WOLF), { recursive: true });
-    writeFileSync(join(roots.opsRoot, "receipts", WOLF, contributionFileName("t", contentHash("body"))), "---\nfrom: w1\nden_topic_id: t\noutcome: reject\n---\n\nupdate_target_gone: kb-x-1\n");
+    writeFileSync(
+      join(roots.opsRoot, "receipts", WOLF, contributionFileName("t", contentHash("body"))),
+      "---\nfrom: w1\nden_topic_id: t\noutcome: reject\n---\n\nupdate_target_gone: kb-x-1\n",
+    );
     expect(emitDelta(input("body"))).toMatchObject({ denTopicId: "t", change: "create", body: "body" });
   });
 

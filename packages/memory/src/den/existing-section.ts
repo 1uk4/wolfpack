@@ -28,7 +28,10 @@ const INDEX_HEADER =
 /** One index line: `- <id> — <title>: <summary>`; falls back to the first non-empty body line (160 chars), else `(no summary)`. */
 export function indexLine(t: SectionTopic): string {
   const summary = t.summary.trim();
-  const firstBody = t.body.split("\n").map((l) => l.trim()).find((l) => l.length > 0);
+  const firstBody = t.body
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
   const text = summary || (firstBody ? firstBody.slice(0, 160) : "(no summary)");
   return `- ${t.id} — ${t.title}: ${text}`;
 }
@@ -140,4 +143,3 @@ export function changedSince(state: ConsolidateState | null, topics: readonly (S
   if (!state) return null;
   return new Set(topics.filter((t) => state.hashes[t.id] !== topicHash(t)).map((t) => t.id));
 }
-

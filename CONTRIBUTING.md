@@ -77,6 +77,12 @@ Follow the [git standard](packages/agents/standards/git.md).
 4. Fill in the PR template. The **How was this checked** section is required: say what you ran and what you saw. "Tests pass" with no commands is not enough.
 5. A maintainer reviews and merges. PRs land as merge commits, not squashes, so your commits are kept.
 
+## How pull requests land
+
+Open your PR against the default branch. CI from an outside fork runs after a maintainer approves the run. A maintainer lands an accepted PR through the project's working branch, with you kept as the commit author, and it reaches the default branch with the next release.
+
+There is no DCO or CLA. Your contribution is licensed under the repo's [LICENSE](LICENSE), inbound = outbound.
+
 ## Report a bug
 
 Open a [bug report](https://github.com/1uk4/wolfpack/issues/new?template=bug.yml). Say what you did, what you expected and what happened. Include your version and macOS version. Remove API keys and personal data from logs.

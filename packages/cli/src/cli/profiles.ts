@@ -13,8 +13,14 @@ import { writeFileAtomic } from "./fs-safe.js";
 export const LOCAL_PROFILE = "local";
 const LOCAL_HUB = "http://127.0.0.1:3142";
 
-export interface Profile { hub: string; workspace?: string }
-interface CliFile { default?: string; profiles: Record<string, Profile> }
+export interface Profile {
+  hub: string;
+  workspace?: string;
+}
+interface CliFile {
+  default?: string;
+  profiles: Record<string, Profile>;
+}
 export interface ResolvedProfile {
   /** Undefined when `--hub` was given: the hub is then the token key. */
   name: string | undefined;

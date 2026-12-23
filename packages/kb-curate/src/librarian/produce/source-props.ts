@@ -23,7 +23,11 @@ const MAX_SOURCE_LINES = 64;
 
 const isSourceKey = (k: string): boolean => /^source-/i.test(k);
 
-const parse = (v: string | undefined): string[] => (v ?? "").split(",").map((t) => t.trim()).filter(Boolean);
+const parse = (v: string | undefined): string[] =>
+  (v ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
 const frontmatterRange = (md: string): { start: number; end: number } | null => {
   const m = /^---\n([\s\S]*?)\n---/.exec(md);
   return m ? { start: 4, end: 4 + m[1].length } : null;
@@ -34,7 +38,8 @@ function sourcePropertiesOf(markdown: string | undefined): Record<string, string
   const r = markdown ? frontmatterRange(markdown) : null;
   const out: Record<string, string> = {};
   if (!markdown || !r) return out;
-  for (const m of markdown.slice(r.start, r.end).matchAll(/^  (source-[a-z-]+):[ \t]*"?(.*?)"?[ \t]*$/gm)) out[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
+  for (const m of markdown.slice(r.start, r.end).matchAll(/^  (source-[a-z-]+):[ \t]*"?(.*?)"?[ \t]*$/gm))
+    out[m[1]] = m[2].replace(/\\"/g, '"').replace(/\\\\/g, "\\");
   return out;
 }
 
@@ -42,9 +47,14 @@ function sourcePropertiesOf(markdown: string | undefined): Record<string, string
 export function hideSourceProperties(markdown: string): string {
   const r = frontmatterRange(markdown);
   if (!r) return markdown;
-  const fm = markdown.slice(r.start, r.end).split("\n").filter((l) => !/^  source-[a-z-]+:/.test(l));
+  const fm = markdown
+    .slice(r.start, r.end)
+    .split("\n")
+    .filter((l) => !/^  source-[a-z-]+:/.test(l));
   const cleaned: string[] = [];
-  fm.forEach((l, i) => { if (!(l === "properties:" && !/^  /.test(fm[i + 1] ?? ""))) cleaned.push(l); });
+  fm.forEach((l, i) => {
+    if (!(l === "properties:" && !/^  /.test(fm[i + 1] ?? ""))) cleaned.push(l);
+  });
   return markdown.slice(0, r.start) + cleaned.join("\n") + markdown.slice(r.end);
 }
 
@@ -84,8 +94,13 @@ const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 export function patchSourceProperties(markdown: string, entry: Entry): string {
   const r = frontmatterRange(markdown);
   if (!r) return markdown;
-  const lines = markdown.slice(r.start, r.end).split("\n").filter((l) => !/^  source-[a-z-]+:/.test(l));
-  const add = Object.entries(entry.properties ?? {}).filter(([k]) => isSourceKey(k)).map(([k, v]) => `  ${k}: ${q(v)}`);
+  const lines = markdown
+    .slice(r.start, r.end)
+    .split("\n")
+    .filter((l) => !/^  source-[a-z-]+:/.test(l));
+  const add = Object.entries(entry.properties ?? {})
+    .filter(([k]) => isSourceKey(k))
+    .map(([k, v]) => `  ${k}: ${q(v)}`);
   if (add.length) {
     const at = lines.indexOf("properties:");
     if (at >= 0) {

@@ -26,12 +26,7 @@ export function renderDenIndex(denRoot: string): void {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const items = scanDir(itemsDir);
 
-  const lines: string[] = [
-    "# Wolf Memory",
-    "",
-    `**${topics.length}** topics, **${items.length}** items`,
-    "",
-  ];
+  const lines: string[] = ["# Wolf Memory", "", `**${topics.length}** topics, **${items.length}** items`, ""];
 
   if (topics.length > 0) {
     lines.push("## Topics", "");
@@ -66,9 +61,7 @@ function scanDir(dir: string): DenTopicMeta[] {
         title: String(fields.title ?? "Untitled"),
         summary: String(fields.summary ?? ""),
         updated: String(fields.updated ?? ""),
-        related: Array.isArray(fields.related)
-          ? (fields.related as string[])
-          : [],
+        related: Array.isArray(fields.related) ? (fields.related as string[]) : [],
       };
     })
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

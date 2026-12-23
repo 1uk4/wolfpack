@@ -66,9 +66,7 @@ export function effectiveConsolidationInterval(interval: string | undefined): st
 /** Pi's consolidation defaults (packages/memory-extension/index.ts), plus the existing trigger and interval. */
 export const DEFAULT_CONSOLIDATION = { threshold: 20000, poolTarget: 10000, trigger: "hybrid", interval: "4h", maxTopics: 40, timeoutMs: 360_000 } as const;
 
-const TierOverride = z
-  .object({ model: z.string().min(1).optional(), thinking: z.string().min(1).optional() })
-  .loose();
+const TierOverride = z.object({ model: z.string().min(1).optional(), thinking: z.string().min(1).optional() }).loose();
 
 /** One tier of the wolf.yaml `models:` block: pi provider id, model id, thinking level. */
 const ModelTierSetting = z
@@ -83,10 +81,7 @@ export const WolfFileSchema = z.object({
   /** The git worktree block (`root`, `autosquash`), read by wolfd's readWorkspacesConfig and ignored here. */
   worktree: z.record(z.string(), z.unknown()).optional(),
   tools: z.array(z.string().min(1)).default([...DEFAULT_TOOLS]),
-  tiers: z
-    .object({ main: TierOverride.optional(), smart: TierOverride.optional(), fast: TierOverride.optional() })
-    .loose()
-    .optional(),
+  tiers: z.object({ main: TierOverride.optional(), smart: TierOverride.optional(), fast: TierOverride.optional() }).loose().optional(),
   models: z
     .object({
       main: ModelTierSetting.optional(),
@@ -111,10 +106,16 @@ export const WolfFileSchema = z.object({
     })
     .loose()
     .prefault({}),
-  subagents: z.object({ maxRunning: z.number().int().min(1).optional() }).loose().optional(),
+  subagents: z
+    .object({ maxRunning: z.number().int().min(1).optional() })
+    .loose()
+    .optional(),
   sandbox: z.union([z.boolean(), z.object({ root: z.string().min(1) }).loose()]).optional(),
   identity: z.string().min(1).optional(),
-  prompts: z.object({ structuredOutput: z.union([z.string(), z.literal(false)]).optional() }).loose().optional(),
+  prompts: z
+    .object({ structuredOutput: z.union([z.string(), z.literal(false)]).optional() })
+    .loose()
+    .optional(),
   compaction: z
     .object({
       startAt: z.number().int().positive().optional(),
@@ -145,7 +146,10 @@ export const WolfFileSchema = z.object({
       /** F9a: the observer hook runs (default true). */
       observe: z.boolean().optional(),
       /** F9a: `record.mode` is the settings-surface name of `workLog`; when both are set, `record.mode` wins. */
-      record: z.object({ mode: z.enum(["append", "fold"]).optional() }).loose().optional(),
+      record: z
+        .object({ mode: z.enum(["append", "fold"]).optional() })
+        .loose()
+        .optional(),
       /** F9a: `auto` is stored and shown; the daily promote pass is not controlled by it (ADR 0020). */
       promote: z.object({ auto: z.boolean().optional() }).loose().optional(),
       /** F9a: stored only; nothing reads it until the extract pass exists. */
@@ -153,7 +157,10 @@ export const WolfFileSchema = z.object({
       defaultDomain: z.string().min(1).optional(),
       /** The model the wolf's memory engine steps (observe, consolidate, ...) use, in place of the smart and fast tiers' models. */
       model: z.string().min(1).optional(),
-      sweepInterval: z.string().regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30s", "1m", "1h"').optional(),
+      sweepInterval: z
+        .string()
+        .regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30s", "1m", "1h"')
+        .optional(),
       consolidation: z
         .object({
           threshold: z.number().int().positive().optional(),
@@ -161,7 +168,10 @@ export const WolfFileSchema = z.object({
           maxTopics: z.number().int().positive().optional(),
           timeoutMs: z.number().int().min(60_000).max(1_800_000).optional(),
           trigger: z.enum(["threshold", "timer", "hybrid", "manual"]).optional(),
-          interval: z.string().regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30m", "4h", "1d"').optional(),
+          interval: z
+            .string()
+            .regex(/^\d+(s|m|h|d)$/, 'expected a duration like "30m", "4h", "1d"')
+            .optional(),
         })
         .loose()
         .prefault({}),
@@ -293,7 +303,10 @@ export interface WolfConfig {
 /** The first `models.deny` glob (`*` any run, `?` one character) matching the whole model id (case-insensitive), or undefined. */
 export function deniedModelPattern(deny: readonly string[] | undefined, modelId: string): string | undefined {
   return (deny ?? []).find((g) => {
-    const re = g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+    const re = g
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*")
+      .replace(/\?/g, ".");
     return new RegExp(`^${re}$`, "i").test(modelId);
   });
 }

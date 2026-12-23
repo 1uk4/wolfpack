@@ -25,7 +25,10 @@ export interface SdkDeps {
   write: (s: string) => void;
   confirm: (question: string) => Promise<boolean>;
 }
-export interface Io { json: boolean; yes: boolean }
+export interface Io {
+  json: boolean;
+  yes: boolean;
+}
 
 /** The real SDK handles for a command: hub and token from the global flags. Machines are reached through the hub only. */
 export function realSdkDeps(ctx: Ctx): SdkDeps {
@@ -37,7 +40,11 @@ export function realSdkDeps(ctx: Ctx): SdkDeps {
     write: (s) => void process.stdout.write(s),
     confirm: async (q) => {
       const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-      try { return /^y(es)?$/i.test((await rl.question(`${q} [y/N] `)).trim()); } finally { rl.close(); }
+      try {
+        return /^y(es)?$/i.test((await rl.question(`${q} [y/N] `)).trim());
+      } finally {
+        rl.close();
+      }
     },
   };
 }
@@ -59,12 +66,18 @@ export function parseSets(sets: string[] | undefined): Record<string, unknown> {
     if (i <= 0) throw new UsageError(`--set wants key=value, got "${s}"`);
     const key = s.slice(0, i);
     const parts = key.split(".");
-    if (parts.some((p) => !p || UNSAFE_SEGMENTS.has(p))) throw new UsageError(`--set key "${key}" has an empty or reserved segment (__proto__, constructor, prototype)`);
+    if (parts.some((p) => !p || UNSAFE_SEGMENTS.has(p)))
+      throw new UsageError(`--set key "${key}" has an empty or reserved segment (__proto__, constructor, prototype)`);
     const raw = s.slice(i + 1);
     let v: unknown = raw;
-    try { v = JSON.parse(raw); } catch { /* plain string */ }
+    try {
+      v = JSON.parse(raw);
+    } catch {
+      /* plain string */
+    }
     for (const other of Object.keys(out)) {
-      if (other === key || other.startsWith(`${key}.`) || key.startsWith(`${other}.`)) throw new UsageError(`--set keys "${other}" and "${key}" collide: one sets a value, the other a key inside it`);
+      if (other === key || other.startsWith(`${key}.`) || key.startsWith(`${other}.`))
+        throw new UsageError(`--set keys "${other}" and "${key}" collide: one sets a value, the other a key inside it`);
     }
     out[key] = v;
   }
@@ -113,12 +126,26 @@ const entryName = (e: Record<string, unknown>) => String(e.name ?? e.id ?? "");
 
 export async function wolfLs(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.wolves.list();
-  show(d, io, { data, human: data.items.length ? `${table(["WOLF"], names(data.items).map((n) => [c.bold(n)]))}\n${c.dim(`${data.items.length} wolf(s)`)}` : "No wolves yet. Create one: wolfpack wolf add <name> <machine>" });
+  show(d, io, {
+    data,
+    human: data.items.length
+      ? `${table(
+          ["WOLF"],
+          names(data.items).map((n) => [c.bold(n)]),
+        )}\n${c.dim(`${data.items.length} wolf(s)`)}`
+      : "No wolves yet. Create one: wolfpack wolf add <name> <machine>",
+  });
 }
 
 export async function wolfStatus(d: SdkDeps, io: Io, wolf: string, machine?: string): Promise<void> {
   const data = await d.ops.status({ wolf, machine });
-  show(d, io, { data, human: table(["WOLF", "STATE"], data.wolves.map((w) => [w.name, w.state])) });
+  show(d, io, {
+    data,
+    human: table(
+      ["WOLF", "STATE"],
+      data.wolves.map((w) => [w.name, w.state]),
+    ),
+  });
 }
 
 /** Restarts the wolf's service on its machine (the hub relays the call to the wolf). A machine that is offline is exit 8. */
@@ -133,7 +160,8 @@ export async function wolfRestart(d: SdkDeps, io: Io, name: string): Promise<voi
  */
 export async function wolfPrompt(d: SdkDeps, io: Io, name: string, opts: { put?: string; file?: string }): Promise<void> {
   if (opts.put !== undefined || opts.file !== undefined) {
-    if (!opts.put || !opts.file) throw new UsageError("wolf prompt --put needs a prompt id and --file <path>: wolfpack wolf prompt <wolf> --put <id> --file <path>");
+    if (!opts.put || !opts.file)
+      throw new UsageError("wolf prompt --put needs a prompt id and --file <path>: wolfpack wolf prompt <wolf> --put <id> --file <path>");
     const text = fs.readFileSync(opts.file, "utf8");
     const data = await guarded(`prompt ${opts.put}`, async () => {
       const cur = (await d.client.wolves.listPrompts({ path: { name } })).prompts.find((p) => p.id === opts.put);
@@ -145,7 +173,15 @@ export async function wolfPrompt(d: SdkDeps, io: Io, name: string, opts: { put?:
     return;
   }
   const data = await d.client.wolves.listPrompts({ path: { name } });
-  show(d, io, { data, human: data.prompts.length ? table(["ID", "SOURCE", "EDITABLE"], data.prompts.map((p) => [p.id, p.source, p.editable ? "yes" : "no"])) : "No prompts." });
+  show(d, io, {
+    data,
+    human: data.prompts.length
+      ? table(
+          ["ID", "SOURCE", "EDITABLE"],
+          data.prompts.map((p) => [p.id, p.source, p.editable ? "yes" : "no"]),
+        )
+      : "No prompts.",
+  });
 }
 
 /** The wolf's open work goes to `owner` (or the wolf named by reassignTo); the reply lists what was reassigned and released. */
@@ -165,7 +201,8 @@ export async function wolfAdd(d: SdkDeps, io: Io, name: string, machine: string 
   if (!machine) throw new UsageError("wolf add needs a machine: wolfpack wolf add <name> <machine>");
   // Fail fast before any pack write: the paired machine starts the wolf when it picks up the new pack revision (no SSH, no agent).
   const known = (await d.client.machines.list()).machines.find((m) => entryName(m) === machine);
-  if (known?.link === "offline") throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
+  if (known?.link === "offline")
+    throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
   const data = await guarded("pack", async () => {
     const cur = await d.client.pack.get();
     return d.client.wolves.create({ body: { name, machine } }, { ifMatch: cur.etag });
@@ -195,23 +232,46 @@ export async function wolfSet(d: SdkDeps, io: Io, name: string, sets: string[] |
 
 export async function machineLs(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.machines.list();
-  show(d, io, { data, human: data.machines.length ? table(["MACHINE", "LINK"], data.machines.map((m) => [entryName(m), String(m.link ?? "unknown")])) : "No machines registered." });
+  show(d, io, {
+    data,
+    human: data.machines.length
+      ? table(
+          ["MACHINE", "LINK"],
+          data.machines.map((m) => [entryName(m), String(m.link ?? "unknown")]),
+        )
+      : "No machines registered.",
+  });
 }
 
 // ── presence ─────────────────────────────────────────────────────────────────
 
-const ago = (s: number) => (s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`);
+const ago = (s: number) =>
+  s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`;
 
 /** Who is up right now: machines (link, last report), wolves (state, thread focus) and consoles. --json is the hub value as is. */
 export async function presenceShow(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.presence.get();
-  const machines = table(["MACHINE", "LINK", "LAST SEEN"], data.machines.map((m) => [m.machine ?? m.id, m.link, ago(m.ageS)]));
-  const focus = (w: (typeof data.wolves)[number]) => w.threads.flatMap((t) => (t.focus ? [`${t.focus.workspace}/${t.focus.itemId ?? "-"}`] : [])).join(", ") || "-";
+  const machines = table(
+    ["MACHINE", "LINK", "LAST SEEN"],
+    data.machines.map((m) => [m.machine ?? m.id, m.link, ago(m.ageS)]),
+  );
+  const focus = (w: (typeof data.wolves)[number]) =>
+    w.threads.flatMap((t) => (t.focus ? [`${t.focus.workspace}/${t.focus.itemId ?? "-"}`] : [])).join(", ") || "-";
   // A wolf's state is only as fresh as its machine's last report: on an offline machine it is the last known one.
   const down = new Set(data.machines.filter((m) => m.link === "offline").map((m) => m.machine ?? m.id));
   const wolfState = (w: (typeof data.wolves)[number]) => (down.has(w.machine) ? `offline (last: ${w.state})` : w.state);
-  const wolves = data.wolves.length ? table(["WOLF", "STATE", "FOCUS", "MACHINE"], data.wolves.map((w) => [w.name, wolfState(w), focus(w), w.machine])) : c.dim("no wolves reported");
-  const consoles = data.consoles.length ? `\n\n${table(["CONSOLE", "MACHINE", "LAST SEEN"], data.consoles.map((x) => [x.id, x.machine, ago(x.ageS)]))}` : "";
+  const wolves = data.wolves.length
+    ? table(
+        ["WOLF", "STATE", "FOCUS", "MACHINE"],
+        data.wolves.map((w) => [w.name, wolfState(w), focus(w), w.machine]),
+      )
+    : c.dim("no wolves reported");
+  const consoles = data.consoles.length
+    ? `\n\n${table(
+        ["CONSOLE", "MACHINE", "LAST SEEN"],
+        data.consoles.map((x) => [x.id, x.machine, ago(x.ageS)]),
+      )}`
+    : "";
   show(d, io, { data, human: `${machines}\n\n${wolves}${consoles}` });
 }
 
@@ -221,7 +281,13 @@ export async function machineKeyAck(d: SdkDeps, io: Io, name: string, fingerprin
 }
 
 /** Streams lines to stdout as they arrive (one JSON string per line under --json). */
-export async function machineLogs(d: SdkDeps, io: Io, machine: string, target: string | undefined, opts: { follow?: boolean; lines?: number; signal?: AbortSignal } = {}): Promise<void> {
+export async function machineLogs(
+  d: SdkDeps,
+  io: Io,
+  machine: string,
+  target: string | undefined,
+  opts: { follow?: boolean; lines?: number; signal?: AbortSignal } = {},
+): Promise<void> {
   if (!target) throw new UsageError("machine logs needs a service or wolf: wolfpack machine logs <machine> <service|wolf>");
   for await (const line of d.ops.logs({ machine, service: target, lines: opts.lines, follow: opts.follow }, { signal: opts.signal })) {
     d.write(io.json ? `${JSON.stringify(line)}\n` : `${line}\n`);
@@ -246,7 +312,9 @@ export async function packApply(d: SdkDeps, io: Io, file: string | undefined): P
   if (!file) throw new UsageError("pack apply needs --file <pack.yaml|pack.json>");
   const doc = yamlParse(fs.readFileSync(file, "utf8")) as unknown;
   if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new UsageError(`${file} must hold a pack document (a mapping)`);
-  const data = await guarded("pack", async () => d.client.pack.put({ body: { pack: doc as Record<string, unknown> } }, { ifMatch: (await d.client.pack.get()).etag }));
+  const data = await guarded("pack", async () =>
+    d.client.pack.put({ body: { pack: doc as Record<string, unknown> } }, { ifMatch: (await d.client.pack.get()).etag }),
+  );
   show(d, io, { data, human: c.green(`✓ pack applied (revision ${data.revision})`) });
 }
 
@@ -254,8 +322,11 @@ export async function packApply(d: SdkDeps, io: Io, file: string | undefined): P
 export async function packInit(d: SdkDeps, io: Io): Promise<void> {
   const cur = await d.client.pack.get();
   const pack = (cur.pack ?? {}) as Record<string, unknown>;
-  if (pack.models) return show(d, io, { data: { created: false, revision: cur.revision }, human: `pack already has models (revision ${cur.revision}); nothing to do` });
-  const data = await guarded("pack", () => d.client.pack.put({ body: { pack: { ...pack, models: structuredClone(STARTER_PACK_MODELS) } } }, { ifMatch: cur.etag }));
+  if (pack.models)
+    return show(d, io, { data: { created: false, revision: cur.revision }, human: `pack already has models (revision ${cur.revision}); nothing to do` });
+  const data = await guarded("pack", () =>
+    d.client.pack.put({ body: { pack: { ...pack, models: structuredClone(STARTER_PACK_MODELS) } } }, { ifMatch: cur.etag }),
+  );
   show(d, io, { data: { created: true, revision: data.revision }, human: c.green(`✓ starter pack written (revision ${data.revision})`) });
 }
 
@@ -263,7 +334,15 @@ export async function packInit(d: SdkDeps, io: Io): Promise<void> {
 
 export async function workspaceLs(d: SdkDeps, io: Io): Promise<void> {
   const data = await d.client.workspaces.list();
-  show(d, io, { data, human: data.items.length ? table(["WORKSPACE"], names(data.items).map((n) => [n])) : "No workspaces." });
+  show(d, io, {
+    data,
+    human: data.items.length
+      ? table(
+          ["WORKSPACE"],
+          names(data.items).map((n) => [n]),
+        )
+      : "No workspaces.",
+  });
 }
 
 /** Create a workspace: the registry entry, its KB folder and the default shape (owner token). Replaces the old registry-domain POST. */
@@ -330,7 +409,10 @@ export async function workspacePush(d: SdkDeps, io: Io, id: string | undefined, 
     show(d, io, { data, human: c.green(`✓ workspace ${name} pushed (revision ${data.revision})`) });
   } catch (e) {
     if (e instanceof V1ClientError && e.code === "conflict") {
-      throw new CliError("conflict", `stale push: the hub shape of ${name} moved past revision ${based}. Review \`wolfpack workspace show ${name}\`, merge its changes into ${at}, delete .wolfpack/workspace-sync.json next to it and push again. Nothing was written.`);
+      throw new CliError(
+        "conflict",
+        `stale push: the hub shape of ${name} moved past revision ${based}. Review \`wolfpack workspace show ${name}\`, merge its changes into ${at}, delete .wolfpack/workspace-sync.json next to it and push again. Nothing was written.`,
+      );
     }
     throw e;
   }
@@ -341,7 +423,8 @@ export async function workspaceDoctor(d: SdkDeps, io: Io, id: string, file?: str
   const hub = await d.client.workspaces.get({ path: { id } });
   const findings: { code: string; text: string }[] = [];
   const at = file ? path.resolve(file) : findWorkspaceFile(process.cwd());
-  if (!at || !fs.existsSync(at)) findings.push({ code: "no_file", text: "no workspace.yaml found here or above: this wolf uses the wolf.yaml fallback until one exists" });
+  if (!at || !fs.existsSync(at))
+    findings.push({ code: "no_file", text: "no workspace.yaml found here or above: this wolf uses the wolf.yaml fallback until one exists" });
   else {
     let wf: WorkspaceFile | undefined;
     try {
@@ -356,7 +439,8 @@ export async function workspaceDoctor(d: SdkDeps, io: Io, id: string, file?: str
       if (hub.revision === null || !hub.shape) findings.push({ code: "not_pushed", text: "the hub holds no shape for this workspace yet: run workspace push" });
       else {
         if (marker === undefined) findings.push({ code: "never_pushed", text: "this file was never pushed from here: run workspace push" });
-        else if (marker !== hub.revision) findings.push({ code: "stale", text: `stale: the file was last synced at revision ${marker}, the hub is at ${hub.revision}` });
+        else if (marker !== hub.revision)
+          findings.push({ code: "stale", text: `stale: the file was last synced at revision ${marker}, the hub is at ${hub.revision}` });
         const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
         const f = wf.shape;
         const diffs = [

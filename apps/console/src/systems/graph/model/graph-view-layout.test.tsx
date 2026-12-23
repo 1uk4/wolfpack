@@ -14,22 +14,31 @@ import { DEFAULT_RENDER_SETTINGS } from "./render-settings.ts";
 import { EMPTY_GROUPS } from "./groups.ts";
 
 const graph = {
-	nodes: [{ id: "dom:a", kind: "domain" as const, label: "a", depth: 0 as const }],
-	edges: [],
-	layers: { archivedWork: false, denTopics: false },
-	domain: null,
-	domains: [],
-	generated: "2026-01-01T00:00:00Z",
+  nodes: [{ id: "dom:a", kind: "domain" as const, label: "a", depth: 0 as const }],
+  edges: [],
+  layers: { archivedWork: false, denTopics: false },
+  domain: null,
+  domains: [],
+  generated: "2026-01-01T00:00:00Z",
 };
 
 describe("graph view layout", () => {
-	it("places the canvas out of flow so its backing-store size never reaches the parent", () => {
-		const html = renderToStaticMarkup(
-			<GraphView graph={graph} settings={DEFAULT_RENDER_SETTINGS} changeSettings={() => {}} groups={EMPTY_GROUPS} stored={null} commitPositions={() => {}} commitCamera={() => {}} onOpen={() => {}} />,
-		);
-		const cls = /<canvas[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
-		const tokens = cls.split(/\s+/);
-		assert.ok(tokens.includes("absolute") && tokens.includes("inset-0"), `canvas class: ${cls}`);
-		assert.ok(!tokens.includes("h-full"), `canvas class: ${cls}`);
-	});
+  it("places the canvas out of flow so its backing-store size never reaches the parent", () => {
+    const html = renderToStaticMarkup(
+      <GraphView
+        graph={graph}
+        settings={DEFAULT_RENDER_SETTINGS}
+        changeSettings={() => {}}
+        groups={EMPTY_GROUPS}
+        stored={null}
+        commitPositions={() => {}}
+        commitCamera={() => {}}
+        onOpen={() => {}}
+      />,
+    );
+    const cls = /<canvas[^>]*class="([^"]*)"/.exec(html)?.[1] ?? "";
+    const tokens = cls.split(/\s+/);
+    assert.ok(tokens.includes("absolute") && tokens.includes("inset-0"), `canvas class: ${cls}`);
+    assert.ok(!tokens.includes("h-full"), `canvas class: ${cls}`);
+  });
 });

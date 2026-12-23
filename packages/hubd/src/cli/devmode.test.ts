@@ -6,8 +6,20 @@ import { isLoopback, main, parseArgs } from "./cli.js";
 
 import { createHubServer } from "../server.js";
 import {
-  assertNotLiveMirror, assertSafeDevDataDir, buildPullArgs, sshCommand, defaultDevDataDir, DEV_MARKER, snapshotState, REMOTE_KB_DOMAINS, REMOTE_LEDGER, resolveHost, SNAPSHOT_MANIFEST, takeSnapshot,
-  type PullRunner, type RemoteHost,
+  assertNotLiveMirror,
+  assertSafeDevDataDir,
+  buildPullArgs,
+  sshCommand,
+  defaultDevDataDir,
+  DEV_MARKER,
+  snapshotState,
+  REMOTE_KB_DOMAINS,
+  REMOTE_LEDGER,
+  resolveHost,
+  SNAPSHOT_MANIFEST,
+  takeSnapshot,
+  type PullRunner,
+  type RemoteHost,
 } from "./snapshot.js";
 import { FIXTURE_DOMAIN, seedFixture } from "../testing/fixture.js";
 import { OP, seedTokens } from "../testing/tokens.js";
@@ -62,13 +74,16 @@ describe("hubd cli args", () => {
   });
   it("isLoopback is strict", () => {
     for (const ok of ["127.0.0.1", "127.255.255.254", "localhost", "::1", "[::1]"]) expect(isLoopback(ok)).toBe(true);
-    for (const bad of ["127.evil.com", "0.0.0.0", "127.0.0.256", "127.0.0", "127.0.0.1.evil.com", "128.0.0.1", "10.0.0.1", ""]) expect(isLoopback(bad)).toBe(false);
+    for (const bad of ["127.evil.com", "0.0.0.0", "127.0.0.256", "127.0.0", "127.0.0.1.evil.com", "128.0.0.1", "10.0.0.1", ""])
+      expect(isLoopback(bad)).toBe(false);
     expect(() => parseArgs(["dev", "--snapshot", "h", "--host", "127.evil.com"])).toThrow(/allow-network/);
     expect(parseArgs(["dev", "--snapshot", "h", "--host", "127.0.0.1"]).host).toBe("127.0.0.1");
   });
   it("refuses to start when HUBD_API_KEY is set (serve and dev), whatever its length; an empty value counts as unset", async () => {
     for (const value of ["short", "0123456789abcdef0123456789"]) {
-      await expect(main(["serve", "--data-dir", "/d"], { HUBD_API_KEY: value })).rejects.toThrow(/HUBD_API_KEY is no longer supported; remove it and pair devices with `hubd pair`/);
+      await expect(main(["serve", "--data-dir", "/d"], { HUBD_API_KEY: value })).rejects.toThrow(
+        /HUBD_API_KEY is no longer supported; remove it and pair devices with `hubd pair`/,
+      );
       await expect(main(["dev", "--data-dir", "/d"], { HUBD_API_KEY: value })).rejects.toThrow(/HUBD_API_KEY is no longer supported/);
     }
     // empty = unset: the run gets past the key check and stops at the next guard instead
@@ -137,7 +152,9 @@ describe("data-dir guards", () => {
     expect(assertSafeDevDataDir(join(home, ".wolfpack/hubd-dev/t1"), home)).toContain("hubd-dev");
   });
   it("takeSnapshot refuses an unsafe or foreign non-empty dir", async () => {
-    await expect(takeSnapshot({ host: "x", dataDir: join(home, "wolves/knowledge/b"), home, hostInfo: HOST, run: async () => ({ code: 0, stderr: "" }) })).rejects.toThrow(/knowledge/);
+    await expect(
+      takeSnapshot({ host: "x", dataDir: join(home, "wolves/knowledge/b"), home, hostInfo: HOST, run: async () => ({ code: 0, stderr: "" }) }),
+    ).rejects.toThrow(/knowledge/);
     const d = mk("hubd-nonempty-");
     writeFileSync(join(d, "f"), "x");
     await expect(takeSnapshot({ host: "x", dataDir: d, hostInfo: HOST, run: async () => ({ code: 0, stderr: "" }) })).rejects.toThrow(/non-empty/);
@@ -183,7 +200,16 @@ describe("rsync args are pull-only", () => {
     expect(a.some((x) => x.startsWith("--delete") || x.startsWith("--remove"))).toBe(false);
     const e = a[a.indexOf("-e") + 1]!;
     expect(a).toContain("--timeout=60");
-    for (const o of ["IdentitiesOnly=yes", "IdentityAgent=none", "BatchMode=yes", "ConnectTimeout=5", "ServerAliveInterval=15", "ServerAliveCountMax=3", `-i "/k/wolfpack"`]) expect(e).toContain(o);
+    for (const o of [
+      "IdentitiesOnly=yes",
+      "IdentityAgent=none",
+      "BatchMode=yes",
+      "ConnectTimeout=5",
+      "ServerAliveInterval=15",
+      "ServerAliveCountMax=3",
+      `-i "/k/wolfpack"`,
+    ])
+      expect(e).toContain(o);
   });
   it("quotes an identity path with spaces in the -e string, and rejects quotes/backslashes", () => {
     const h = { ...HOST, identityFile: "/home/dev b/.ssh/wolfpack" };
@@ -232,7 +258,11 @@ describe("host resolution", () => {
     const bad = join(mk("hubd-badcfg-"), "config.yaml");
     writeFileSync(bad, "hosts: [\n  apiKey: SECRET-VALUE: : {{\n");
     let msg = "";
-    try { resolveHost("my-hub", bad); } catch (e) { msg = String((e as Error).message); }
+    try {
+      resolveHost("my-hub", bad);
+    } catch (e) {
+      msg = String((e as Error).message);
+    }
     expect(msg).toMatch(/cannot read or parse/);
     expect(msg).not.toContain("SECRET-VALUE");
   });
@@ -242,7 +272,12 @@ describe("snapshot, manifest, and serving over HTTP", () => {
   it("pulls a fixture, writes manifest + marker, serves GET /v1/work", async () => {
     const dataDir = join(mk("hubd-s-"), "snap");
     const m = await takeSnapshot({ host: "my-hub", dataDir, hostInfo: HOST, run: fakeRemote(makeRemote(), []), now: () => new Date("2026-10-29T12:00:00Z") });
-    expect(m).toMatchObject({ complete: true, sourceHost: "my-hub", takenAt: "2026-10-29T12:00:00.000Z", remotePaths: { ledger: REMOTE_LEDGER, kbDomains: REMOTE_KB_DOMAINS } });
+    expect(m).toMatchObject({
+      complete: true,
+      sourceHost: "my-hub",
+      takenAt: "2026-10-29T12:00:00.000Z",
+      remotePaths: { ledger: REMOTE_LEDGER, kbDomains: REMOTE_KB_DOMAINS },
+    });
     expect(m.fileCount).toBeGreaterThan(1);
     expect(m.ledgerSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.parse(readFileSync(join(dataDir, SNAPSHOT_MANIFEST), "utf8")).ledgerSha256).toBe(m.ledgerSha256);
@@ -284,7 +319,15 @@ describe("snapshot, manifest, and serving over HTTP", () => {
     const dataDir = join(mk("hubd-m-"), "snap");
     let seen: boolean | undefined;
     await expect(
-      takeSnapshot({ host: "x", dataDir, hostInfo: HOST, run: async () => { seen = existsSync(join(dataDir, DEV_MARKER)); return { code: 1, stderr: "x" }; } }),
+      takeSnapshot({
+        host: "x",
+        dataDir,
+        hostInfo: HOST,
+        run: async () => {
+          seen = existsSync(join(dataDir, DEV_MARKER));
+          return { code: 1, stderr: "x" };
+        },
+      }),
     ).rejects.toThrow();
     expect(seen).toBe(true);
   });

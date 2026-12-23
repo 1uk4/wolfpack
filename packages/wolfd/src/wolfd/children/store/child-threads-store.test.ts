@@ -50,8 +50,21 @@ const full: ChildRecord = {
   outbox: [{ n: 1, id: "1.1", text: "hello" }],
 };
 const minimal: ChildRecord = {
-  id: "w/sub-2", conversationId: "42", ownerTaskId: "", parentThreadId: "w/home", agent: "tester", name: "beta", brief: "", tier: "smart", cwd: "",
-  isolation: "none", state: "queued", startedAt: "2026-12-01T11:00:00.000Z", runStartedAt: "2026-12-01T11:00:00.000Z", tokens: 0, outbox: [],
+  id: "w/sub-2",
+  conversationId: "42",
+  ownerTaskId: "",
+  parentThreadId: "w/home",
+  agent: "tester",
+  name: "beta",
+  brief: "",
+  tier: "smart",
+  cwd: "",
+  isolation: "none",
+  state: "queued",
+  startedAt: "2026-12-01T11:00:00.000Z",
+  runStartedAt: "2026-12-01T11:00:00.000Z",
+  tokens: 0,
+  outbox: [],
 };
 
 describe("childThreadStore", () => {
@@ -71,8 +84,15 @@ describe("childThreadStore", () => {
     expect(row.id).toBe("w/sub-1");
     expect(row.conversationId).toBe("41");
     expect(row.summary).toEqual({
-      state: "waiting", startedAt: "2026-12-01T10:00:00.000Z", runStartedAt: "2026-12-01T10:05:00.000Z", finishedAt: "2026-12-01T10:09:00.000Z",
-      tokens: 1234, taskId: "work-x-1", name: "alpha", agent: "tester", parentThreadId: "w/feature-work-x-1",
+      state: "waiting",
+      startedAt: "2026-12-01T10:00:00.000Z",
+      runStartedAt: "2026-12-01T10:05:00.000Z",
+      finishedAt: "2026-12-01T10:09:00.000Z",
+      tokens: 1234,
+      taskId: "work-x-1",
+      name: "alpha",
+      agent: "tester",
+      parentThreadId: "w/feature-work-x-1",
     });
     expect(Object.keys(row.child as object)).toContain("outbox");
     expect((row.child as Record<string, unknown>).queuedSeq).toBe(3);
@@ -84,7 +104,10 @@ describe("childThreadStore", () => {
     const store = childThreadStore(den);
     store.save([minimal]);
     const good = JSON.parse(readFileSync(childThreadsFile(den), "utf8")).threads[0];
-    writeFileSync(childThreadsFile(den), JSON.stringify({ threads: [good, { id: "x" }, null, { ...good, id: "y", summary: { ...good.summary, state: "levitating" } }] }));
+    writeFileSync(
+      childThreadsFile(den),
+      JSON.stringify({ threads: [good, { id: "x" }, null, { ...good, id: "y", summary: { ...good.summary, state: "levitating" } }] }),
+    );
     const errors: unknown[] = [];
     expect(store.load((e) => errors.push(e))).toEqual([minimal]);
     expect(errors).toHaveLength(3);

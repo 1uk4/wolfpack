@@ -41,14 +41,26 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
   });
   /** A persisted activity record was newly appended: announce it (content-light) on /v1/events. */
   const activeThreads = new Set<string>();
-  const recorded = (r: { id: string; verb: string; domain?: string; actor?: { threadId?: string; subagent?: string }; target?: { kind: string; id: string } }): void => {
+  const recorded = (r: {
+    id: string;
+    verb: string;
+    domain?: string;
+    actor?: { threadId?: string; subagent?: string };
+    target?: { kind: string; id: string };
+  }): void => {
     bus.emitV1("activity.recorded", { recordId: r.id, verb: r.verb, ...(r.domain ? { workspace: r.domain } : {}) }, { kind: "system", id: "hub" }, r.domain);
     // A card was raised or settled (wolfd's activity tap posts these verbs): the needs-you list changed (decision 0072).
     if (r.verb === "needs-you" || r.verb === "answered") bus.emitV1("needs-you.changed", {}, { kind: "system", id: "hub" });
     // A subagent was spawned or finished: its parent thread's child list changed (the target is the parent, the actor the child).
     if ((r.verb === "subagent-spawned" || r.verb === "subagent-finished" || r.verb === "subagent-resumed") && r.target?.kind === "thread") {
       const childId = r.actor?.threadId ?? r.actor?.subagent;
-      if (childId) bus.emitV1("thread.child-updated", { threadId: r.target.id, childId, change: r.verb === "subagent-finished" ? "finished" : "spawned" }, { kind: "system", id: "hub" }, r.domain);
+      if (childId)
+        bus.emitV1(
+          "thread.child-updated",
+          { threadId: r.target.id, childId, change: r.verb === "subagent-finished" ? "finished" : "spawned" },
+          { kind: "system", id: "hub" },
+          r.domain,
+        );
     }
   };
   /** Thread activity (a turn started or ended, a card raised or settled, a bind change): consoles refetch what shows it. Heartbeats are not changes: only the first thread-active of a run counts. */
@@ -60,11 +72,21 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
     if (ev.verb === "thread-active") {
       if (activeThreads.has(key)) return;
       activeThreads.add(key);
-    } else if (["thread-idle", "needs-you", "answered", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed"].includes(ev.verb)) activeThreads.delete(key);
+    } else if (["thread-idle", "needs-you", "answered", "bound", "unbound", "subagent-spawned", "subagent-finished", "subagent-resumed"].includes(ev.verb))
+      activeThreads.delete(key);
     else return;
     bus.emitV1("thread.changed", { wolf, threadId: tid, kind: "status" }, { kind: "system", id: "hub" });
   };
-  const derive = createActivityDeriver({ bus: activityBus, presence: actorPresence, pack: packId, now: opts.now, domainOf: (id) => domainCache.get(id), stats: activityStats, store: activityStore, onRecorded: recorded });
+  const derive = createActivityDeriver({
+    bus: activityBus,
+    presence: actorPresence,
+    pack: packId,
+    now: opts.now,
+    domainOf: (id) => domainCache.get(id),
+    stats: activityStats,
+    store: activityStore,
+    onRecorded: recorded,
+  });
   const bus = createEventBus({
     bufferSize: opts.eventBufferSize,
     graphCoalesceMs: opts.graphEventCoalesceMs,
@@ -85,7 +107,11 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
       return out;
     },
     initialStages: (() => {
-      try { return new Map([...loadWorkState(roots)].map(([id, it]) => [id as string, String(it.stage)] as const)); } catch { return new Map<string, string>(); }
+      try {
+        return new Map([...loadWorkState(roots)].map(([id, it]) => [id as string, String(it.stage)] as const));
+      } catch {
+        return new Map<string, string>();
+      }
     })(),
     actorNow: () => writerActor.getStore()?.actor,
     domainOf: (ids) => {
@@ -107,7 +133,9 @@ export function wireActivity(opts: HubOptions, d: WireActivityDeps) {
     },
   });
   const workRev = { n: 0 }; // bumped on every landed work write; part of the KB graph cache key
-  writer.onAppended(() => { workRev.n++; });
+  writer.onAppended(() => {
+    workRev.n++;
+  });
   writer.onAppended(({ events }) => {
     // `work.created` is the only ledger event that carries a domain; seed the cache from it so the fold is rarely needed.
     for (const e of events) if (typeof e.domain === "string") domainCache.set(e.id, e.domain);

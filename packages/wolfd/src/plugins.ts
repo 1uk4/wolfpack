@@ -40,7 +40,8 @@ const ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
 
 function stringList(id: string, key: string, v: unknown): string[] {
   if (v === undefined) return [];
-  if (!Array.isArray(v) || v.some((x) => typeof x !== "string")) throw new Error(`Plug-in ${id}: "${key}" in its wolfpack manifest must be an array of strings.`);
+  if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
+    throw new Error(`Plug-in ${id}: "${key}" in its wolfpack manifest must be an array of strings.`);
   return v as string[];
 }
 
@@ -63,14 +64,20 @@ export async function loadPlugins(opts: LoadPluginsOptions): Promise<string[]> {
 }
 
 async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise<void> {
-  if (typeof id !== "string" || !ID_RE.test(id) || id === "." || id === "..") throw new Error(`Plug-in id ${JSON.stringify(id)} is not valid; use lowercase letters, digits, ".", "_" and "-" (no path separators).`);
+  if (typeof id !== "string" || !ID_RE.test(id) || id === "." || id === "..")
+    throw new Error(`Plug-in id ${JSON.stringify(id)} is not valid; use lowercase letters, digits, ".", "_" and "-" (no path separators).`);
   const root = join(dir, id);
   const pkgFile = join(root, "package.json");
   if (!existsSync(pkgFile)) throw new Error(`Plug-in ${id} is enabled in wolf.yaml but ${pkgFile} was not found; install it there or remove it from plugins:.`);
   let manifest: Manifest | undefined;
-  try { manifest = JSON.parse(readFileSync(pkgFile, "utf8")).wolfpack; } catch (e) { throw new Error(`Plug-in ${id}: cannot read ${pkgFile} (${(e as Error).message}).`); }
+  try {
+    manifest = JSON.parse(readFileSync(pkgFile, "utf8")).wolfpack;
+  } catch (e) {
+    throw new Error(`Plug-in ${id}: cannot read ${pkgFile} (${(e as Error).message}).`);
+  }
   if (!manifest || typeof manifest !== "object") throw new Error(`Plug-in ${id}: ${pkgFile} has no "wolfpack" field.`);
-  if (manifest.apiVersion !== PLUGIN_API_VERSION) throw new Error(`Plug-in ${id} was built for plug-in API ${String(manifest.apiVersion)}; this Wolfpack needs ${PLUGIN_API_VERSION}.`);
+  if (manifest.apiVersion !== PLUGIN_API_VERSION)
+    throw new Error(`Plug-in ${id} was built for plug-in API ${String(manifest.apiVersion)}; this Wolfpack needs ${PLUGIN_API_VERSION}.`);
   const required = stringList(id, "requiredEnv", manifest.requiredEnv);
   const optional = stringList(id, "optionalEnv", manifest.optionalEnv);
   const providers = stringList(id, "providers", manifest.providers);
@@ -84,7 +91,9 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   }
   // optionalEnv: copied only when set; never an error when missing.
   for (const name of optional) if (env[name]) pluginEnv[name] = env[name]!;
-  for (const p of providers) if (hasProviderFactory(p) || Object.hasOwn(LOOKUP_MODELS, p)) throw new Error(`Plug-in ${id} declares provider "${p}", which is already registered (a built-in or another plug-in); rename it.`);
+  for (const p of providers)
+    if (hasProviderFactory(p) || Object.hasOwn(LOOKUP_MODELS, p))
+      throw new Error(`Plug-in ${id} declares provider "${p}", which is already registered (a built-in or another plug-in); rename it.`);
 
   const entryPath = resolve(root, (manifest.entry as string | undefined) ?? "./dist/index.js");
   if (!existsSync(entryPath)) throw new Error(`Plug-in ${id}: entry ${entryPath} was not found; build or reinstall the plug-in.`);
@@ -101,7 +110,8 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   } catch (e) {
     throw new Error(`Plug-in ${id} failed to load (${(e as Error).message}).`);
   }
-  if (mod?.apiVersion !== PLUGIN_API_VERSION) throw new Error(`Plug-in ${id} was built for plug-in API ${String(mod?.apiVersion)}; this Wolfpack needs ${PLUGIN_API_VERSION}.`);
+  if (mod?.apiVersion !== PLUGIN_API_VERSION)
+    throw new Error(`Plug-in ${id} was built for plug-in API ${String(mod?.apiVersion)}; this Wolfpack needs ${PLUGIN_API_VERSION}.`);
 
   if (providers.length && !mod.createProvider) throw new Error(`Plug-in ${id} declares providers but its entry has no createProvider.`);
   if (engineProviders.length && !mod.createEngineAdapter) throw new Error(`Plug-in ${id} declares engineProviders but its entry has no createEngineAdapter.`);
@@ -116,7 +126,10 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
     return rest as typeof config;
   };
   for (const p of engineProviders) {
-    try { registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, config: adapterConfig(config) })); }
-    catch (e) { throw new Error(`Plug-in ${id}: ${(e as Error).message}; rename the engine provider.`); }
+    try {
+      registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, config: adapterConfig(config) }));
+    } catch (e) {
+      throw new Error(`Plug-in ${id}: ${(e as Error).message}; rename the engine provider.`);
+    }
   }
 }

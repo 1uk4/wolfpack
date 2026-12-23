@@ -80,10 +80,7 @@ describe("ingestUsage scoped to one den", () => {
     const b = mk("b", 2);
     await ingestUsage({ ...base, dens: [{ den: a, wolf: "a", host: "local" }] });
     await ingestUsage({ ...base, dens: [{ den: b, wolf: "b", host: "local" }] });
-    expect(Object.keys(readState(ledgerDir).files).sort()).toEqual([
-      path.join(a, "usage", "2026-11.jsonl"),
-      path.join(b, "usage", "2026-11.jsonl"),
-    ]);
+    expect(Object.keys(readState(ledgerDir).files).sort()).toEqual([path.join(a, "usage", "2026-11.jsonl"), path.join(b, "usage", "2026-11.jsonl")]);
   });
 });
 
@@ -147,9 +144,7 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
 
     expect((await ingestUsage(opts)).added.durable).toBe(2);
     const rows = readLedger(ledgerDir).sort((a, b) => a.ts.localeCompare(b.ts));
-    expect(
-      rows.map((r) => [r.source, r.use, r.model, r.billing, r.costSource, r.input, r.output, r.cacheRead, r.cacheWrite]),
-    ).toEqual([
+    expect(rows.map((r) => [r.source, r.use, r.model, r.billing, r.costSource, r.input, r.output, r.cacheRead, r.cacheWrite])).toEqual([
       ["durable", "main", "claude-opus-5-5", "subscription", "notional", 1000, 2000, 10000, 5000],
       ["durable", "subagent:scout", "claude-sonnet-5-5", "subscription", "notional", 1000, 2000, 10000, 5000],
     ]);
@@ -189,7 +184,11 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
     const den = makeDen(tmp, false);
     const ledgerDir = path.join(tmp, "ledger");
     await ingestUsage(optsFor(den, ledgerDir));
-    expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:unknown"]);
+    expect(
+      readLedger(ledgerDir)
+        .map((r) => r.use)
+        .sort(),
+    ).toEqual(["main", "subagent:unknown"]);
   });
 
   it("attributes a child named only in an old-shape subagents.json (a den not yet migrated, or an older wolfd after a rollback)", async () => {
@@ -198,7 +197,11 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
     fs.writeFileSync(path.join(den, "wolfd", "subagents.json"), JSON.stringify({ children: [{ id: "howler/sub-x", conversationId: "5", agent: "scout" }] }));
     const ledgerDir = path.join(tmp, "ledger");
     await ingestUsage(optsFor(den, ledgerDir));
-    expect(readLedger(ledgerDir).map((r) => r.use).sort()).toEqual(["main", "subagent:scout"]);
+    expect(
+      readLedger(ledgerDir)
+        .map((r) => r.use)
+        .sort(),
+    ).toEqual(["main", "subagent:scout"]);
   });
 
   it("skips a corrupt record and still ingests the entries around it", async () => {
@@ -232,10 +235,11 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
       },
     ]);
     expect((await ingestUsage(optsFor(den, ledgerDir))).added.durable).toBe(1);
-    expect(readLedger(ledgerDir).map((r) => r.source + ":" + r.model).sort()).toEqual([
-      "durable:claude-sonnet-5-5",
-      "pi:claude-opus-5-5",
-    ]);
+    expect(
+      readLedger(ledgerDir)
+        .map((r) => r.source + ":" + r.model)
+        .sort(),
+    ).toEqual(["durable:claude-sonnet-5-5", "pi:claude-opus-5-5"]);
   });
 });
 

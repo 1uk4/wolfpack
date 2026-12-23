@@ -10,7 +10,10 @@ import { findOverlapsAsync } from "./overlap.js";
 async function loopTurns<T>(work: () => Promise<T> | T): Promise<{ turns: number; ms: number; value: T }> {
   let turns = 0;
   let stop = false;
-  const probe = () => { turns++; if (!stop) setImmediate(probe); };
+  const probe = () => {
+    turns++;
+    if (!stop) setImmediate(probe);
+  };
   setImmediate(probe);
   const t0 = performance.now();
   const value = await work();
@@ -20,13 +23,32 @@ async function loopTurns<T>(work: () => Promise<T> | T): Promise<{ turns: number
 }
 
 const section = (id: string, entryIds: string[]) =>
-  ({ id, domain: "d", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: entryIds.length, childIds: [], entryIds, summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 0, created: "2026-10-01", updated: "2026-10-01" }) as unknown as Section;
+  ({
+    id,
+    domain: "d",
+    parent: null,
+    depth: 0,
+    label: id,
+    title: id,
+    centroid: [],
+    memberCount: entryIds.length,
+    childIds: [],
+    entryIds,
+    summary: "s",
+    summaryHash: "h",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "2026-10-01",
+    updated: "2026-10-01",
+  }) as unknown as Section;
 
 describe("findOverlapsAsync", () => {
   it("keeps the event loop responsive (short mean slice between yields) through a scan that takes far longer", async () => {
-    const S = 260, M = 24, D = 192;
+    const S = 260,
+      M = 24,
+      D = 192;
     let seed = 7;
-    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
+    const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5;
     const vectors = new Map<string, number[]>();
     const membership = new Map<string, string>();
     const sections: Section[] = [];

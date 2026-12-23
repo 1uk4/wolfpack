@@ -3,9 +3,13 @@
 import { useSyncExternalStore } from "react";
 
 const subHash = (fn: () => void) => {
-	window.addEventListener("hashchange", fn);
-	return () => window.removeEventListener("hashchange", fn);
+  window.addEventListener("hashchange", fn);
+  return () => window.removeEventListener("hashchange", fn);
 };
 export function useDemo(): boolean {
-	return useSyncExternalStore(subHash, () => /[?&]demo=1\b/.test(window.location.hash), () => false);
+  return useSyncExternalStore(
+    subHash,
+    () => /[?&]demo=1\b/.test(window.location.hash),
+    () => false,
+  );
 }

@@ -10,12 +10,27 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ThreadCosts } from "./thread-cost.js";
 
 let dir = "";
-afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); dir = ""; });
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = "";
+});
 const fresh = () => (dir = mkdtempSync(join(tmpdir(), "wolf-cost-")));
 const line = (id: string, input = 1, pad = 0) =>
   JSON.stringify({
-    id, ts: "2026-01-01T00:00:00.000Z", wolf: "w", source: "engine", use: "main", provider: "anthropic", billing: "api",
-    model: pad ? "m".repeat(pad) : "m", input, output: 0, cacheRead: 0, cacheWrite: 0, costSource: "unknown", thread: "t/a",
+    id,
+    ts: "2026-01-01T00:00:00.000Z",
+    wolf: "w",
+    source: "engine",
+    use: "main",
+    provider: "anthropic",
+    billing: "api",
+    model: pad ? "m".repeat(pad) : "m",
+    input,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    costSource: "unknown",
+    thread: "t/a",
   }) + "\n";
 
 describe("ThreadCosts ledger reading", () => {

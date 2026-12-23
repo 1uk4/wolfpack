@@ -60,12 +60,37 @@ describe("engine prompt snapshots", () => {
   it("C-work-memory user prompts render the same from fixed inputs", () => {
     const out = [
       "## buildWorkLogPrompt\n" +
-        engine.buildWorkLogPrompt({ title: "Fix  the login\nbug", observations: ["Decided to use sessions", "Found a race in refresh"], recentLines: ["Earlier line one", "Earlier line two"] }),
-      "## buildWorkCompactPrompt\n" + engine.buildWorkCompactPrompt({ targetChars: 1200, lines: [{ kind: "decision", text: "Use sessions" }, { kind: "problem", text: "Race in refresh" }] }),
+        engine.buildWorkLogPrompt({
+          title: "Fix  the login\nbug",
+          observations: ["Decided to use sessions", "Found a race in refresh"],
+          recentLines: ["Earlier line one", "Earlier line two"],
+        }),
+      "## buildWorkCompactPrompt\n" +
+        engine.buildWorkCompactPrompt({
+          targetChars: 1200,
+          lines: [
+            { kind: "decision", text: "Use sessions" },
+            { kind: "problem", text: "Race in refresh" },
+          ],
+        }),
       "## buildWorkDistillPrompt\n" +
-        engine.buildWorkDistillPrompt({ taskId: "work-d-T1", title: "Login fix", log: ["Used sessions"], outcomes: ["Login works"], recordHeadings: ["Decisions", "Changes"], recordBullets: ["b1", "b2"] }),
+        engine.buildWorkDistillPrompt({
+          taskId: "work-d-T1",
+          title: "Login fix",
+          log: ["Used sessions"],
+          outcomes: ["Login works"],
+          recordHeadings: ["Decisions", "Changes"],
+          recordBullets: ["b1", "b2"],
+        }),
       "## buildWorkTidyPrompt\n" +
-        engine.buildWorkTidyPrompt({ title: "Login feature", outcomes: ["Login works"], lines: [{ group: "Decisions", text: "Use sessions" }, { group: "Changes", text: "Added a cookie" }] }),
+        engine.buildWorkTidyPrompt({
+          title: "Login feature",
+          outcomes: ["Login works"],
+          lines: [
+            { group: "Decisions", text: "Use sessions" },
+            { group: "Changes", text: "Added a cookie" },
+          ],
+        }),
     ].join("\n\n");
     expectGolden(dir, "C-work-memory/user-prompt-builders.txt", out);
   });

@@ -60,9 +60,7 @@ export function syncFeatureStage(roots: KbRoots, featureId: string | null | unde
   if (!move) return [];
 
   const at = now();
-  const events: WorkEvent[] = [
-    { type: "work.staged", id: feature.id, at, to: move.to as WorkItem["stage"] },
-  ];
+  const events: WorkEvent[] = [{ type: "work.staged", id: feature.id, at, to: move.to as WorkItem["stage"] }];
   appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(feature.id)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, feature.domain as string, feature.id)?.body);
@@ -74,7 +72,10 @@ export function syncFeatureStage(roots: KbRoots, featureId: string | null | unde
 /** Typed refusal: the target parent already graduated or is archived. `code` is stable for mappers (hubd, agent tools). */
 export class ParentClosedError extends Error {
   readonly code = "parent_closed";
-  constructor(message: string) { super(message); this.name = "ParentClosedError"; }
+  constructor(message: string) {
+    super(message);
+    this.name = "ParentClosedError";
+  }
 }
 
 /** Refuse a parent that graduated or is archived (so its knowledge/closure is not orphaned). */
@@ -107,7 +108,10 @@ export interface CreateWorkResult {
 
 function slugifyArea(s: string | null | undefined): Slug | null {
   if (!s) return null;
-  const slug = s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const slug = s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
   return slug ? (slug as unknown as Slug) : null;
 }
 
@@ -118,15 +122,10 @@ function slugifyArea(s: string | null | undefined): Slug | null {
  */
 export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkResult {
   const partOf = input.partOf?.trim() || null; // blank means "no parent"
-  const parent = partOf ? loadWorkState(roots).get(partOf as WorkId) ?? null : null;
+  const parent = partOf ? (loadWorkState(roots).get(partOf as WorkId) ?? null) : null;
   if (partOf && !parent) throw new Error(`parent work item ${partOf} not found`);
   assertParentOpen(parent);
-  const err = placementError(
-    { kind: input.kind, domain: input.domain as DomainId },
-    parent,
-    KB_WORKSPACE,
-    (pid) => loadWorkState(roots).get(pid as WorkId)
-  );
+  const err = placementError({ kind: input.kind, domain: input.domain as DomainId }, parent, KB_WORKSPACE, (pid) => loadWorkState(roots).get(pid as WorkId));
   if (err) throw new Error(`Cannot create "${input.title}": ${err}`);
   // a kind with its own stage set (the note kind) can only start in one of them
   const allowed = KB_WORKSPACE.kinds.find((k) => k.name === input.kind)?.stages;
@@ -172,11 +171,7 @@ const standingKindPhrase = (): string => aKind(kindOfRole("container"));
 
 /** Mark or unmark an initiative as standing: it never completes, its
  *  features keep updating its entry as they graduate. */
-export function setStanding(
-  roots: KbRoots,
-  id: string,
-  standing: boolean,
-): { event: WorkEvent; item: WorkItem } {
+export function setStanding(roots: KbRoots, id: string, standing: boolean): { event: WorkEvent; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
   if (roleOfWorkKind(item.kind) !== "container") throw new Error(`${item.title} is ${aKind(item.kind)}; only ${standingKindPhrase()} can be standing`);
@@ -191,11 +186,7 @@ export function setStanding(
 // ── move ────────────────────────────────────────────────────────────────────
 
 /** Re-parent an item (null = no parent), validated against the hierarchy. */
-export function moveWork(
-  roots: KbRoots,
-  id: string,
-  partOf: string | null,
-): { event: WorkEvent | null; item: WorkItem } {
+export function moveWork(roots: KbRoots, id: string, partOf: string | null): { event: WorkEvent | null; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
@@ -203,7 +194,7 @@ export function moveWork(
   if (target === item.id) throw new Error("an item cannot be its own parent");
   if ((item.partOf ?? null) === target) return { event: null, item };
 
-  const parent = target ? items.get(target as WorkId) ?? null : null;
+  const parent = target ? (items.get(target as WorkId) ?? null) : null;
   if (target && !parent) throw new Error(`parent work item ${target} not found`);
   assertParentOpen(parent);
   const err = placementError(item, parent, KB_WORKSPACE, (pid) => items.get(pid as WorkId));
@@ -262,7 +253,11 @@ export function migrateArchivedStages(roots: KbRoots, opts: { dryRun?: boolean }
   for (const line of readFileSync(file, "utf-8").split("\n")) {
     if (!line.trim()) continue;
     let ev: Record<string, unknown> | undefined;
-    try { ev = JSON.parse(line) as Record<string, unknown>; } catch { ev = undefined; }
+    try {
+      ev = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      ev = undefined;
+    }
     if (ev && ev.type === "work.staged" && ev.to === "archived") {
       const { to: _to, ...rest } = ev;
       migrated.add(String(ev.id));
@@ -320,12 +315,7 @@ function priorStageOf(roots: KbRoots, id: string): string | undefined {
   return prior;
 }
 
-export function stageWork(
-  roots: KbRoots,
-  id: string,
-  to: string,
-  actor?: StageActor,
-): { event: WorkEvent | null; item: WorkItem } {
+export function stageWork(roots: KbRoots, id: string, to: string, actor?: StageActor): { event: WorkEvent | null; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
@@ -351,11 +341,7 @@ export function stageWork(
 
 // ── assign ──────────────────────────────────────────────────────────────────
 
-export function assignWork(
-  roots: KbRoots,
-  id: string,
-  assignee: string,
-): { event: WorkEvent; item: WorkItem } {
+export function assignWork(roots: KbRoots, id: string, assignee: string): { event: WorkEvent; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
@@ -380,12 +366,7 @@ export function assignWork(
  * no cycles); `A blocks B` is recorded as `B depends_on A`, so dependsOn is the
  * single source of truth for ordering and blocking.
  */
-export function linkWork(
-  roots: KbRoots,
-  id: string,
-  rel: string,
-  target: string,
-): { event: WorkEvent | null; item: WorkItem } {
+export function linkWork(roots: KbRoots, id: string, rel: string, target: string): { event: WorkEvent | null; item: WorkItem } {
   if (!(WORK_LINK_RELS as readonly string[]).includes(rel)) {
     throw new Error(`work items only link to each other (${WORK_LINK_RELS.join(", ")}); "${rel}" is not supported`);
   }
@@ -421,12 +402,7 @@ export function linkWork(
 }
 
 /** Remove a link (no-op if it is not there). */
-export function unlinkWork(
-  roots: KbRoots,
-  id: string,
-  rel: string,
-  target: string,
-): { event: WorkEvent | null; item: WorkItem } {
+export function unlinkWork(roots: KbRoots, id: string, rel: string, target: string): { event: WorkEvent | null; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
   const field = { depends_on: "dependsOn", blocks: "blocks" }[rel] as "dependsOn" | "blocks" | undefined;
@@ -442,11 +418,7 @@ export function unlinkWork(
 
 // ── update criteria ─────────────────────────────────────────────────────────
 
-export function setCriteria(
-  roots: KbRoots,
-  id: string,
-  successCriteria: string,
-): { event: WorkEvent; item: WorkItem } {
+export function setCriteria(roots: KbRoots, id: string, successCriteria: string): { event: WorkEvent; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
@@ -466,11 +438,7 @@ export function setCriteria(
 
 // ── retitle ─────────────────────────────────────────────────────────────────
 
-export function retitleWork(
-  roots: KbRoots,
-  id: string,
-  title: string,
-): { event: WorkEvent; item: WorkItem } {
+export function retitleWork(roots: KbRoots, id: string, title: string): { event: WorkEvent; item: WorkItem } {
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
@@ -502,17 +470,13 @@ export function scheduleWork(
   id: string,
   rawInput: { scheduledFor: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
 ): { event: WorkEvent; item: WorkItem } {
-  const input = "schedule" in rawInput
-    ? { scheduledFor: rawInput.schedule?.at ?? null, durationMinutes: rawInput.schedule?.minutes }
-    : rawInput;
+  const input = "schedule" in rawInput ? { scheduledFor: rawInput.schedule?.at ?? null, durationMinutes: rawInput.schedule?.minutes } : rawInput;
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
 
   const scheduledFor = input.scheduledFor;
-  const durationMinutes = scheduledFor === null
-    ? null
-    : (input.durationMinutes ?? 60);
+  const durationMinutes = scheduledFor === null ? null : (input.durationMinutes ?? 60);
 
   const event: WorkEvent = {
     type: "work.scheduled",

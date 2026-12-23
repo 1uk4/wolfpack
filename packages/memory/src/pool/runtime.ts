@@ -42,11 +42,11 @@ export interface LedgerEntry {
  * Lifecycle events the memory system can subscribe to.
  */
 export type MemoryEvent =
-  | "turn_end"         // A turn in the conversation ended
-  | "session_start"    // A new session started
-  | "session_end"      // The session is ending
-  | "compact"          // Context is being compacted
-  | "idle";            // Agent is idle (good time for background work)
+  | "turn_end" // A turn in the conversation ended
+  | "session_start" // A new session started
+  | "session_end" // The session is ending
+  | "compact" // Context is being compacted
+  | "idle"; // Agent is idle (good time for background work)
 
 export type MemoryEventHandler = () => void | Promise<void>;
 

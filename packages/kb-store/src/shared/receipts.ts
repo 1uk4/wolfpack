@@ -51,7 +51,13 @@ export function parseReceipt(stem: string, raw: string, handledDomain?: string):
   const fm = frontmatter(raw);
   if (!t) return null;
   // A receipt this reader cannot classify is shown, not dropped: it reads as parked (nothing is known to be written), so no topic is retired on it.
-  const unreadable = (why: string): ContributionReceipt => ({ id: stem, denTopicId: stem.replace(/-[0-9a-f]{10}$/, ""), hashTag: t[1]!, decision: "parked", reason: why });
+  const unreadable = (why: string): ContributionReceipt => ({
+    id: stem,
+    denTopicId: stem.replace(/-[0-9a-f]{10}$/, ""),
+    hashTag: t[1]!,
+    decision: "parked",
+    reason: why,
+  });
   if (!fm) return unreadable("unreadable receipt: no frontmatter");
   const { fields: f, detail } = fm;
   const outcome = f.outcome ?? "";
@@ -76,7 +82,9 @@ export function parseReceipt(stem: string, raw: string, handledDomain?: string):
   const targetId = one(f.target_id) ?? (written ? (/^kb-\S+$/.test(detail) ? detail : routed[0]) : routed[0]);
   const targets = routed.length ? routed : targetId && written ? [targetId] : [];
   const pendingDomain = outcome === "unclassified" ? /pending domain:\s*(\S+)/.exec(detail)?.[1] : undefined;
-  const reason = (decision === "reject" ? one(f.reason) ?? one(detail) : decision === "parked" ? one(f.reason) ?? one(detail.split("\n")[0]?.trim()) : undefined)?.slice(0, 300);
+  const reason = (
+    decision === "reject" ? (one(f.reason) ?? one(detail)) : decision === "parked" ? (one(f.reason) ?? one(detail.split("\n")[0]?.trim())) : undefined
+  )?.slice(0, 300);
 
   const workspace = one(f.workspace) ?? pendingDomain ?? handledDomain;
   return {

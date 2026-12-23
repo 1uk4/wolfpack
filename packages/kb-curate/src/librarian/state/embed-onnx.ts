@@ -36,7 +36,10 @@ interface OrtTensor {
 }
 interface OrtModule {
   InferenceSession: {
-    create(path: string, opts: Record<string, unknown>): Promise<{
+    create(
+      path: string,
+      opts: Record<string, unknown>,
+    ): Promise<{
       outputNames: readonly string[];
       run(feeds: Record<string, unknown>): Promise<Record<string, OrtTensor>>;
     }>;
@@ -81,7 +84,11 @@ export async function createOnnxEmbedFn(opts: OnnxEmbedOptions): Promise<(text: 
     const n = ids.length;
     const out = await session.run({
       input_ids: new ort.Tensor("int64", BigInt64Array.from(ids.map(BigInt)), [1, n]),
-      attention_mask: new ort.Tensor("int64", BigInt64Array.from(ids, () => 1n), [1, n]),
+      attention_mask: new ort.Tensor(
+        "int64",
+        BigInt64Array.from(ids, () => 1n),
+        [1, n],
+      ),
       token_type_ids: new ort.Tensor("int64", new BigInt64Array(n), [1, n]),
     });
     const hidden = out[output];

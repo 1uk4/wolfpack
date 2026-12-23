@@ -16,7 +16,8 @@ describe("browser entry", () => {
     const calls: { url: string; auth: string | null; body?: string }[] = [];
     const store = memoryTokenStore();
     const c = createBrowserClient({
-      baseUrl: "http://hub.test", store,
+      baseUrl: "http://hub.test",
+      store,
       fetch: async (url, init) => {
         calls.push({ url: String(url), auth: new Headers(init?.headers).get("Authorization"), body: init?.body as string | undefined });
         return String(url).endsWith("/v1/pair") ? json(200, { token: "tok-alpha", tokenId: "id1" }) : json(200, { items: [], next: null, wolves: [] });
@@ -34,7 +35,11 @@ describe("browser entry", () => {
 
   it("a rejected code throws unauthenticated and stores nothing", async () => {
     const store = memoryTokenStore();
-    const c = createBrowserClient({ baseUrl: "http://hub.test", store, fetch: async () => json(401, { error: { code: "unauthenticated", message: "bad code" } }) });
+    const c = createBrowserClient({
+      baseUrl: "http://hub.test",
+      store,
+      fetch: async () => json(401, { error: { code: "unauthenticated", message: "bad code" } }),
+    });
     await expect(c.pair("nope", "demo")).rejects.toMatchObject({ code: "unauthenticated", status: 401 });
     expect(store.get()).toBeUndefined();
   });
@@ -43,7 +48,9 @@ describe("browser entry", () => {
     const store = memoryTokenStore("tok-alpha");
     const c = createBrowserClient({ baseUrl: "http://hub.test", store, fetch: async () => json(401, { error: { code: "unauthenticated", message: "no" } }) });
     let fired = 0;
-    c.onRepair(() => { fired++; });
+    c.onRepair(() => {
+      fired++;
+    });
     await expect(c.api.wolves.list()).rejects.toMatchObject({ status: 401 });
     expect(store.get()).toBeUndefined();
     expect(c.isPaired()).toBe(false);
@@ -54,15 +61,34 @@ describe("browser entry", () => {
     const store = memoryTokenStore("tok-alpha");
     let n = 0;
     const c = createBrowserClient({
-      baseUrl: "http://hub.test", store, streamRetryBaseMs: 1,
+      baseUrl: "http://hub.test",
+      store,
+      streamRetryBaseMs: 1,
       fetch: async () => {
-        if (n++ === 0) return new Response(new ReadableStream({ start(ctl) { ctl.enqueue(new TextEncoder().encode("id: 1\ndata: {}\n\n")); ctl.close(); } }), { status: 200, headers: { "content-type": "text/event-stream" } });
+        if (n++ === 0)
+          return new Response(
+            new ReadableStream({
+              start(ctl) {
+                ctl.enqueue(new TextEncoder().encode("id: 1\ndata: {}\n\n"));
+                ctl.close();
+              },
+            }),
+            { status: 200, headers: { "content-type": "text/event-stream" } },
+          );
         return json(401, { error: { code: "unauthenticated", message: "token revoked" } });
       },
     });
     let fired = 0;
-    c.onRepair(() => { fired++; });
-    await expect((async () => { for await (const _ev of c.api.events.stream()) { /* drain */ } })()).rejects.toMatchObject({ status: 401 });
+    c.onRepair(() => {
+      fired++;
+    });
+    await expect(
+      (async () => {
+        for await (const _ev of c.api.events.stream()) {
+          /* drain */
+        }
+      })(),
+    ).rejects.toMatchObject({ status: 401 });
     expect(fired).toBe(1);
     expect(store.get()).toBeUndefined();
   });
@@ -73,7 +99,9 @@ describe("browser entry", () => {
     const store = memoryTokenStore();
     const fetchFn: typeof fetch = async (url, init) => {
       calls.push({ url: String(url), auth: new Headers(init?.headers).get("Authorization") });
-      return String(url).endsWith("/v1/pair") ? json(200, { token: "tok-alpha", tokenId: "id1", signedToken: "wpt1.sig.alpha" }) : json(status, { items: [], next: null, wolves: [] });
+      return String(url).endsWith("/v1/pair")
+        ? json(200, { token: "tok-alpha", tokenId: "id1", signedToken: "wpt1.sig.alpha" })
+        : json(status, { items: [], next: null, wolves: [] });
     };
     const c = createBrowserClient({ baseUrl: "http://hub.test", mode: { mode: "direct", baseUrl: "http://127.0.0.1:7141/direct" }, store, fetch: fetchFn });
     await c.pair("code-1", "ranger phone");
@@ -86,8 +114,12 @@ describe("browser entry", () => {
     ]);
     let repaired = 0;
     let offline = 0;
-    c.onRepair(() => { repaired++; });
-    c.onOfflineRepair(() => { offline++; });
+    c.onRepair(() => {
+      repaired++;
+    });
+    c.onOfflineRepair(() => {
+      offline++;
+    });
     status = 401;
     await c.api.wolves.list().catch(() => undefined);
     expect([repaired, offline, store.get(), store.getSigned?.()]).toEqual([0, 1, "tok-alpha", undefined]);
@@ -111,9 +143,14 @@ describe("browser entry", () => {
       const src = readFileSync(file, "utf8");
       for (const m of src.matchAll(/(?:from|import)\s*\(?\s*["']([^"']+)["']/g)) {
         const spec = m[1]!;
-        const target = spec === "@wolfpack/protocol" ? resolve(here, "../../protocol/src/index.ts")
-          : spec === "@wolfpack/work" ? resolve(here, "../../work/src/index.ts")
-          : spec.startsWith(".") ? resolve(dirname(file), spec.replace(/\.js$/, ".ts")) : undefined;
+        const target =
+          spec === "@wolfpack/protocol"
+            ? resolve(here, "../../protocol/src/index.ts")
+            : spec === "@wolfpack/work"
+              ? resolve(here, "../../work/src/index.ts")
+              : spec.startsWith(".")
+                ? resolve(dirname(file), spec.replace(/\.js$/, ".ts"))
+                : undefined;
         if (target && existsSync(target)) walk(target);
       }
     };
@@ -121,8 +158,11 @@ describe("browser entry", () => {
     expect(seen.size).toBeGreaterThan(10);
     const bad: string[] = [];
     for (const f of seen) {
-      const code = readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-      if (/["']node:|from\s+["'](fs|path|os|crypto|http|https|net|child_process|url|util|stream|buffer|zlib|events)["']|\bBuffer\b|\brequire\(/.test(code)) bad.push(f.slice(here.length - 3));
+      const code = readFileSync(f, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      if (/["']node:|from\s+["'](fs|path|os|crypto|http|https|net|child_process|url|util|stream|buffer|zlib|events)["']|\bBuffer\b|\brequire\(/.test(code))
+        bad.push(f.slice(here.length - 3));
     }
     expect(bad).toEqual([]);
   });

@@ -55,7 +55,8 @@ describe("classifyError", () => {
       new Error("fetch failed"),
       Object.assign(new Error("x"), { cause: Object.assign(new Error("y"), { code: "ECONNREFUSED" }) }),
       Object.assign(new Error("t"), { name: "TimeoutError" }),
-    ]) expect(classifyError(e)).toBe("infra");
+    ])
+      expect(classifyError(e)).toBe("infra");
   });
 
   it("treats item problems and unknown errors as item", () => {
@@ -64,7 +65,8 @@ describe("classifyError", () => {
       new Error("Failed to extract valid output after 3 attempts. Last error: title: Required"),
       new Error("unrouted contribution"),
       "weird",
-    ]) expect(classifyError(e)).toBe("item");
+    ])
+      expect(classifyError(e)).toBe("item");
   });
 
   it("backs off 1m, 2m, 4m, 8m, then caps at 15m", () => {
@@ -79,7 +81,7 @@ describe("sweep resilience", () => {
   const drop = (name: string, body: string, submitted = "2026-10-10T01:00:00Z") =>
     writeFileSync(
       join(inbox(), `${name}.md`),
-      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${Buffer.from(name).toString("hex")}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${body}\n`
+      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${Buffer.from(name).toString("hex")}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${body}\n`,
     );
   const queued = () => readdirSync(inbox()).filter((f) => f.endsWith(".md"));
 
@@ -108,7 +110,10 @@ describe("sweep resilience", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(inbox(), { recursive: true });
     mkdirSync(join(roots.kbBase, "domains", "wp", "entries"), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [1, 0, 0] }))),
+    );
     mode = "ok";
     alerts.length = 0;
     inject.renderIndex = false;
@@ -131,7 +136,11 @@ describe("sweep resilience", () => {
     const r = await run();
     expect(r.processed).toBe(1);
     expect(queued()).toEqual([]);
-    expect(readdirSync(join(inbox(), "_bad")).filter((f) => f.endsWith(".md")).sort()).toEqual(["a-torn.md", "b-evil.md"]);
+    expect(
+      readdirSync(join(inbox(), "_bad"))
+        .filter((f) => f.endsWith(".md"))
+        .sort(),
+    ).toEqual(["a-torn.md", "b-evil.md"]);
     expect(existsSync(join(base, "escape"))).toBe(false);
   });
 
@@ -174,10 +183,7 @@ describe("sweep resilience", () => {
 
     mode = "ok";
     await run();
-    expect(alerts).toEqual([
-      "sweep paused: Overloaded, retrying with backoff",
-      "sweep recovered: resuming normal operation",
-    ]);
+    expect(alerts).toEqual(["sweep paused: Overloaded, retrying with backoff", "sweep recovered: resuming normal operation"]);
   });
 
   it("parks truncated output on the first attempt as 'output too long'", async () => {
@@ -193,7 +199,7 @@ describe("sweep resilience", () => {
   it("parks a contribution with no domain as unclassified, without calling the model", async () => {
     writeFileSync(
       join(inbox(), "nodomain.md"),
-      `---\nfrom: w1\nden_topic_id: nodomain\nchange: create\ncontent_hash: ${Buffer.from("nodomain").toString("hex")}\nprev_hash: null\nsubmitted: 2026-10-10T01:00:00Z\n---\n\n# nodomain\n\nbody\n`
+      `---\nfrom: w1\nden_topic_id: nodomain\nchange: create\ncontent_hash: ${Buffer.from("nodomain").toString("hex")}\nprev_hash: null\nsubmitted: 2026-10-10T01:00:00Z\n---\n\n# nodomain\n\nbody\n`,
     );
     const r = await run();
     expect(r.parked).toEqual([{ from: "w1", denTopicId: "nodomain", reason: "unclassified: no domain" }]);
@@ -236,26 +242,47 @@ describe("sweep resilience", () => {
 
   it("an Ollama failure while loading entry vectors backs off instead of throwing", async () => {
     drop("a", "body");
-    const r = await run({ loadEntryVectors: async () => { throw new InfraError("Ollama unreachable"); } });
+    const r = await run({
+      loadEntryVectors: async () => {
+        throw new InfraError("Ollama unreachable");
+      },
+    });
     expect(r.paused).toBe("Ollama unreachable");
     expect(queued()).toEqual(["a.md"]);
     expect(alerts).toEqual(["sweep paused: Ollama unreachable, retrying with backoff"]);
   });
 
   it("an embed timeout surfaces as infra", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
-    }));
-    const err = await createEmbedder(roots).embed("x", "hx").catch((e) => e);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+      }),
+    );
+    const err = await createEmbedder(roots)
+      .embed("x", "hx")
+      .catch((e) => e);
     expect(err).toBeInstanceOf(InfraError);
     expect(classifyError(err)).toBe("infra");
     expect(err.message).toMatch(/timed out after 30s/);
-    const init = (await (async () => { vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: [1] })))); await createEmbedder(roots).embed("y", "hy"); return vi.mocked(fetch).mock.calls[0][1]; })()) as RequestInit;
+    const init = (await (async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ embedding: [1] }))),
+      );
+      await createEmbedder(roots).embed("y", "hy");
+      return vi.mocked(fetch).mock.calls[0][1];
+    })()) as RequestInit;
     expect(init.signal).toBeInstanceOf(AbortSignal);
 
     // End to end: the sweep pauses, doesn't count an attempt.
     drop("a", "body");
-    vi.stubGlobal("fetch", vi.fn(async () => { throw Object.assign(new Error("timeout"), { name: "TimeoutError" }); }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw Object.assign(new Error("timeout"), { name: "TimeoutError" });
+      }),
+    );
     const r = await run();
     expect(r.paused).toMatch(/Ollama timed out/);
     expect(existsSync(join(roots.denLocal, "sweep-attempts.json"))).toBe(false);

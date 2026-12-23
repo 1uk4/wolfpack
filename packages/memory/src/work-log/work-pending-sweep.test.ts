@@ -23,13 +23,23 @@ describe("pending work saves: stale keys", () => {
   });
 
   it("drops a key whose item is archived, with the reason", async () => {
-    const dropped = await sweepPending(den, { live: new Set(["work-globex-Tz00001", "work-globex-Live123"]), isArchived: async (k) => k === "work-globex-Tz00001", now: 5000 });
+    const dropped = await sweepPending(den, {
+      live: new Set(["work-globex-Tz00001", "work-globex-Live123"]),
+      isArchived: async (k) => k === "work-globex-Tz00001",
+      now: 5000,
+    });
     expect(dropped).toEqual([{ key: "work-globex-Tz00001", reason: "item archived" }]);
     expect(Object.keys(JSON.parse(readFileSync(stateFile(), "utf-8")))).toEqual(["work-globex-Live123"]);
   });
 
   it("keeps a key when the archived check cannot reach the hub", async () => {
-    const dropped = await sweepPending(den, { live: new Set(["work-globex-Tz00001", "work-globex-Live123"]), isArchived: async () => { throw new Error("ECONNREFUSED"); }, now: 5000 });
+    const dropped = await sweepPending(den, {
+      live: new Set(["work-globex-Tz00001", "work-globex-Live123"]),
+      isArchived: async () => {
+        throw new Error("ECONNREFUSED");
+      },
+      now: 5000,
+    });
     expect(dropped).toEqual([]);
   });
 

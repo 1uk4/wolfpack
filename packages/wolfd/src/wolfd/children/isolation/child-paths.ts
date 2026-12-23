@@ -48,5 +48,7 @@ function siblingWorktrees(own: string, mainDir: string): string[] {
 
 /** Everything a worktree child's fence refuses: the repo's main checkout, the feature worktree (`extra`), sibling worktrees, and the host paths. Used at spawn and again on re-attach after a restart. */
 export function childOffLimits(ws: { path: string; repo: { mainDir: string; toplevel: string } }, extra: string[] = []): string[] {
-  return [...new Set([ws.repo.mainDir, ws.repo.toplevel, ...extra, ...siblingWorktrees(ws.path, ws.repo.mainDir), ...hostOffLimits()].filter((p) => p !== ws.path))];
+  return [
+    ...new Set([ws.repo.mainDir, ws.repo.toplevel, ...extra, ...siblingWorktrees(ws.path, ws.repo.mainDir), ...hostOffLimits()].filter((p) => p !== ws.path)),
+  ];
 }

@@ -55,12 +55,44 @@ async function start(extra: { rebuildWaitMs?: number } = {}) {
   seedTokens(dir, ["box"]);
   const eDir = join(dir, "kb", "base", "domains", "wp", "entries");
   mkdirSync(eDir, { recursive: true });
-  ids.forEach((id, i) => writeFileSync(join(eDir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: axis${axisOf(i)} entry ${i}\nsection: sec-wp-root00\n---\n\n# ${id}\n\naxis${axisOf(i)} entry ${i}\n\nbody ${i}\n`));
+  ids.forEach((id, i) =>
+    writeFileSync(
+      join(eDir, `${id}.md`),
+      `---\nid: ${id}\ntitle: ${id}\ndomain: wp\nsummary: axis${axisOf(i)} entry ${i}\nsection: sec-wp-root00\n---\n\n# ${id}\n\naxis${axisOf(i)} entry ${i}\n\nbody ${i}\n`,
+    ),
+  );
   mkdirSync(join(dir, "sections"), { recursive: true });
-  writeFileSync(join(dir, "sections", "_sections.json"), JSON.stringify([{ id: "sec-wp-root00", domain: "wp", parent: null, depth: 0, label: "root", title: "Root", centroid: [], memberCount: 27, childIds: [], summary: "r", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "x", updated: "x" }]));
-  const hub = await createHubServer({ dataDir: dir, port: 0, ...extra, curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder } }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
+  writeFileSync(
+    join(dir, "sections", "_sections.json"),
+    JSON.stringify([
+      {
+        id: "sec-wp-root00",
+        domain: "wp",
+        parent: null,
+        depth: 0,
+        label: "root",
+        title: "Root",
+        centroid: [],
+        memberCount: 27,
+        childIds: [],
+        summary: "r",
+        summaryHash: "",
+        dirty: false,
+        memberCountAtLastLabel: 0,
+        created: "x",
+        updated: "x",
+      },
+    ]),
+  );
+  const hub = await createHubServer({
+    dataDir: dir,
+    port: 0,
+    ...extra,
+    curator: { enabled: true, pollMs: 20, splitAbove: 1000, createEngine: () => engine, getEmbedder: () => embedder },
+  }); // splitAbove: idle ticks would otherwise split the 27-entry root under the rebuild
   servers.push(hub);
-  const post = (path: string, body: unknown, headers: Record<string, string> = OP) => fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const post = (path: string, body: unknown, headers: Record<string, string> = OP) =>
+    fetch(hub.url + path, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const seed = packSeeder(hub.url, OP);
   await seed.workspace("wp");
   const get = (path: string, headers: Record<string, string> = OP) => fetch(hub.url + path, { headers });
@@ -76,7 +108,9 @@ async function previewed(s: Awaited<ReturnType<typeof start>>) {
   expect(r.status).toBe(202);
   const { jobId } = (await r.json()) as { jobId: string };
   for (let i = 0; i < 500; i++) {
-    const list = (await (await s.get("/v1/admin/kb/rebuild/plans")).json()) as { jobs: Array<{ jobId: string; state: string; planId?: string; error?: string }> };
+    const list = (await (await s.get("/v1/admin/kb/rebuild/plans")).json()) as {
+      jobs: Array<{ jobId: string; state: string; planId?: string; error?: string }>;
+    };
     const job = list.jobs.find((j) => j.jobId === jobId)!;
     if (job.state === "failed") throw new Error(`preview failed: ${job.error}`);
     if (job.state === "done") return job.planId!;
@@ -94,7 +128,12 @@ describe("hub KB rebuild", () => {
     const before = await s.revision();
     const statuses: number[] = [];
     let stop = false;
-    const poller = (async () => { while (!stop) { statuses.push((await s.get("/v1/kb/domains/wp/manifest")).status); await new Promise((r) => setTimeout(r, 2)); } })();
+    const poller = (async () => {
+      while (!stop) {
+        statuses.push((await s.get("/v1/kb/domains/wp/manifest")).status);
+        await new Promise((r) => setTimeout(r, 2));
+      }
+    })();
     const r = await s.post("/v1/admin/kb/rebuild/apply", { planId, expectFlags: FLAGS });
     stop = true;
     await poller;
@@ -106,7 +145,10 @@ describe("hub KB rebuild", () => {
     expect(await s.revision()).toBeGreaterThan(before);
     expect(readLedger(s.hub.roots).filter((e) => e.t === "sections_replaced")).toHaveLength(1);
     // the same plan again is refused only if the entries changed; a stale one after an edit is a 409
-    writeFileSync(join(s.dir, "kb", "base", "domains", "wp", "entries", `${ids[0]}.md`), "---\nid: x\ntitle: x\ndomain: wp\nsummary: s\nsection: sec-wp-root00\n---\n\n# x\n\nEDITED\n");
+    writeFileSync(
+      join(s.dir, "kb", "base", "domains", "wp", "entries", `${ids[0]}.md`),
+      "---\nid: x\ntitle: x\ndomain: wp\nsummary: s\nsection: sec-wp-root00\n---\n\n# x\n\nEDITED\n",
+    );
     expect((await s.post("/v1/admin/kb/rebuild/apply", { planId })).status).toBe(409);
   }, 60_000);
 

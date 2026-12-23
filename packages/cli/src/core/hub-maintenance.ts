@@ -9,7 +9,12 @@ import type { Ctx } from "../cli/table.js";
 
 export type MaintenanceOp = "kb-retire" | "rebuild";
 
-export async function callMaintenance(ctx: Pick<Ctx, "hub" | "profile" | "token">, op: MaintenanceOp, body: unknown, deps: ResolveDeps = realDeps()): Promise<unknown> {
+export async function callMaintenance(
+  ctx: Pick<Ctx, "hub" | "profile" | "token">,
+  op: MaintenanceOp,
+  body: unknown,
+  deps: ResolveDeps = realDeps(),
+): Promise<unknown> {
   const r = resolveAuth(ctx, deps);
   return hubRequest(
     deps.fetch ?? fetch,

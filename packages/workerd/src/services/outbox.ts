@@ -90,7 +90,9 @@ export class Outbox {
   ) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     for (const f of readdirSync(dir)) if (/^\..*\.tmp$/.test(f)) rmSync(join(dir, f), { force: true }); // leftovers of a crash mid-write
-    for (const f of readdirSync(dir).filter((x) => FILE_RE.test(x)).sort()) {
+    for (const f of readdirSync(dir)
+      .filter((x) => FILE_RE.test(x))
+      .sort()) {
       const loaded = this.loadFile(dir, f);
       if (!loaded || this.index.has(loaded.item.id)) continue;
       this.index.set(loaded.item.id, loaded);
@@ -120,14 +122,30 @@ export class Outbox {
     const bytes = Buffer.byteLength(JSON.stringify(e.body ?? null));
     if (bytes > max) throw new OutboxError("too_large", `item body is ${bytes} bytes; the limit is ${max}`);
     const now = Date.now();
-    const candidate = { id, type: e.type, enqueuedAt: new Date(now).toISOString(), seq: this.seqNext, method: e.method, path: e.path, ...(e.ifMatch !== undefined ? { ifMatch: e.ifMatch } : {}), body: e.body ?? null };
+    const candidate = {
+      id,
+      type: e.type,
+      enqueuedAt: new Date(now).toISOString(),
+      seq: this.seqNext,
+      method: e.method,
+      path: e.path,
+      ...(e.ifMatch !== undefined ? { ifMatch: e.ifMatch } : {}),
+      body: e.body ?? null,
+    };
     // The contract decides what may be queued: no settings, no secrets, only each type's own routes.
     const why = outboxRefusal(candidate);
     if (why) throw new OutboxError("refused", `not a queueable write: ${why}`);
     const have = this.index.get(id);
     if (have) {
       const h = have.item;
-      if (h.type !== e.type || h.method !== e.method || h.path !== e.path || h.ifMatch !== e.ifMatch || JSON.stringify(h.body) !== JSON.stringify(e.body ?? null)) throw new OutboxError("id_reused", `id ${JSON.stringify(id.slice(0, 40))} is already queued with different content`);
+      if (
+        h.type !== e.type ||
+        h.method !== e.method ||
+        h.path !== e.path ||
+        h.ifMatch !== e.ifMatch ||
+        JSON.stringify(h.body) !== JSON.stringify(e.body ?? null)
+      )
+        throw new OutboxError("id_reused", `id ${JSON.stringify(id.slice(0, 40))} is already queued with different content`);
       return h;
     }
     if (this.index.size >= (this.opts.maxItems ?? 10_000)) throw new OutboxError("full", `outbox is full (${this.index.size} items)`);
@@ -197,7 +215,10 @@ export class Outbox {
     // HELD only when the hub says it raised a needs-you card (code "conflict", details.status "pending"): flushOutbox re-sends it later
     // (nextAttemptAt, capped backoff) until the owner decides. Any other 409/412 is parked here for the operator and never re-sent.
     const d = errorOf(response.body) as { code?: unknown; details?: { status?: unknown; requestId?: unknown } };
-    const hold = (d.code === "conflict" || d.code === "precondition_failed") && d.details?.status === "pending" ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() } : {};
+    const hold =
+      (d.code === "conflict" || d.code === "precondition_failed") && d.details?.status === "pending"
+        ? { held: { requestId: String(d.details.requestId ?? "") }, attempts: 0, nextAttemptAt: new Date(nowMs + BACKOFF_BASE_MS).toISOString() }
+        : {};
     writeFileDurable(join(dest, e.file), JSON.stringify({ ...e.item, ...hold, conflictedAt: new Date(nowMs).toISOString(), response }));
     rmSync(join(this.dir, e.file), { force: true });
     fsyncDir(this.dir);
@@ -209,7 +230,9 @@ export class Outbox {
     const dir = join(this.dir, "conflicts");
     let names: string[] = [];
     try {
-      names = readdirSync(dir).filter((x) => FILE_RE.test(x)).sort();
+      names = readdirSync(dir)
+        .filter((x) => FILE_RE.test(x))
+        .sort();
     } catch {
       return [];
     }
@@ -240,7 +263,10 @@ export class Outbox {
     if (outcome === "rejected") {
       const dest = join(this.dir, "rejected");
       mkdirSync(dest, { recursive: true });
-      writeFileDurable(join(dest, file), JSON.stringify({ ...(JSON.parse(readFileSync(path, "utf8")) as object), rejectedAt: new Date(nowMs).toISOString(), reason }));
+      writeFileDurable(
+        join(dest, file),
+        JSON.stringify({ ...(JSON.parse(readFileSync(path, "utf8")) as object), rejectedAt: new Date(nowMs).toISOString(), reason }),
+      );
     }
     rmSync(path, { force: true });
     fsyncDir(join(this.dir, "conflicts"));
@@ -310,12 +336,25 @@ export async function flushOutbox(outbox: Outbox, send: (item: OutboxItem) => Pr
         /* disk refused the bookkeeping: report from memory */
       }
     }
-    return { done, blocked: { id: item.id, type: item.type, attempts: cur.attempts ?? 0, lastError: backoff ? (cur.lastError ?? error) : error, nextAttemptAt: cur.nextAttemptAt ?? new Date(now()).toISOString() } };
+    return {
+      done,
+      blocked: {
+        id: item.id,
+        type: item.type,
+        attempts: cur.attempts ?? 0,
+        lastError: backoff ? (cur.lastError ?? error) : error,
+        nextAttemptAt: cur.nextAttemptAt ?? new Date(now()).toISOString(),
+      },
+    };
   };
   for (const item of outbox.list()) {
     if (!types.includes(item.type)) continue;
     if (heldPaths.has(item.path)) continue;
-    if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > now()) return { done, blocked: { id: item.id, type: item.type, attempts: item.attempts ?? 0, lastError: item.lastError ?? "", nextAttemptAt: item.nextAttemptAt } };
+    if (item.nextAttemptAt && Date.parse(item.nextAttemptAt) > now())
+      return {
+        done,
+        blocked: { id: item.id, type: item.type, attempts: item.attempts ?? 0, lastError: item.lastError ?? "", nextAttemptAt: item.nextAttemptAt },
+      };
     let r: OutboxSendResult;
     try {
       r = await send(item);
@@ -390,7 +429,13 @@ export function httpOutboxSender(o: HttpSenderOptions): (item: OutboxItem) => Pr
     const wire = wireRequestOf(item); // the stored path is the contract's; the table says what the hub serves today
     const res = await f(o.hubUrl.replace(/\/+$/, "") + wire.path, {
       method: wire.method,
-      headers: { Authorization: `Bearer ${o.token}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKeyOf(item), [REPLAY_HEADER]: "1", ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}) },
+      headers: {
+        Authorization: `Bearer ${o.token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKeyOf(item),
+        [REPLAY_HEADER]: "1",
+        ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}),
+      },
       body: wire.body === undefined ? undefined : JSON.stringify(wire.body),
     });
     let body: unknown = null;

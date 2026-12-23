@@ -19,15 +19,18 @@ export const kbActivityKey = (domain: string): QueryKey => ["activity", "kb-acti
  * - the abort signal is NOT passed to the fetch (a consumer unmounting must not cancel it; the answer lands in the cache for the next consumer);
  * - never add `since`: the hub's indexed read stalls on it, and never invalidate this key on graph.changed (that overloaded the hub).
  */
-export const kbActivityQuery = (api: Api, domain: string): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: true; refetchOnWindowFocus: false; retryOnMount: false; gcTime: number } => ({
-	queryKey: kbActivityKey(domain),
-	queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
-	staleTime: 60_000,
-	gcTime: 10 * 60_000,
-	retry: false,
-	refetchOnMount: true,
-	refetchOnWindowFocus: false,
-	retryOnMount: false,
+export const kbActivityQuery = (
+  api: Api,
+  domain: string,
+): QueryDef<KbActivityAnswer> & { retry: false; refetchOnMount: true; refetchOnWindowFocus: false; retryOnMount: false; gcTime: number } => ({
+  queryKey: kbActivityKey(domain),
+  queryFn: () => api.kb.activity({ query: { domain, limit: 200 } }),
+  staleTime: 60_000,
+  gcTime: 10 * 60_000,
+  retry: false,
+  refetchOnMount: true,
+  refetchOnWindowFocus: false,
+  retryOnMount: false,
 });
 
 /** A decision answers a promote of topic `t` when it is for `t` or one of its split parts (`t~suffix`). */

@@ -25,7 +25,10 @@ describe("scripted model turns", () => {
 
     const detail = await tw.client.getThread(tw.home);
     expect(detail.busy).toBe(false);
-    expect(detail.messages.map((m) => [m.role, m.text])).toEqual([["user", "ping"], ["assistant", "pong"]]);
+    expect(detail.messages.map((m) => [m.role, m.text])).toEqual([
+      ["user", "ping"],
+      ["assistant", "pong"],
+    ]);
 
     expect(seen).toEqual(["pong"]);
     expect(tw.afterResponse).toHaveLength(1);
@@ -93,7 +96,12 @@ describe("scripted model turns", () => {
     const seen = async (yaml?: string) => {
       let ctx = "";
       tw = await startTestWolf({
-        script: [(context) => { ctx = JSON.stringify(context); return fauxAssistantMessage("pong"); }],
+        script: [
+          (context) => {
+            ctx = JSON.stringify(context);
+            return fauxAssistantMessage("pong");
+          },
+        ],
         ...(yaml ? { yaml } : {}),
       });
       await tw.submit("ping");
@@ -114,7 +122,10 @@ describe("scripted model turns", () => {
     const d1 = {
       objectId: "db",
       title: "Datastore",
-      options: [{ id: "pg", label: "Postgres" }, { id: "sq", label: "SQLite", detail: "embedded" }],
+      options: [
+        { id: "pg", label: "Postgres" },
+        { id: "sq", label: "SQLite", detail: "embedded" },
+      ],
       chosen: "pg",
       rationale: "Concurrent writers.",
     };
@@ -129,7 +140,10 @@ describe("scripted model turns", () => {
     const events = await tw.submit("pick a datastore");
     expect(events.at(-1)).toMatchObject({ type: "turn-end", reason: "complete" });
     const upserts = events.filter((e) => e.type === "object-upsert");
-    expect(upserts.map((e) => [e.objectId, e.objectType, e.rev])).toEqual([["db", "decision", 1], ["db", "decision", 2]]);
+    expect(upserts.map((e) => [e.objectId, e.objectType, e.rev])).toEqual([
+      ["db", "decision", 1],
+      ["db", "decision", 2],
+    ]);
     // The event anchors like the history object: merged text length when the call happened.
     expect(upserts.map((e) => e.textOffset)).toEqual(["Weighing it".length, "Weighing it".length]);
     expect(upserts[1]).toMatchObject({ data: { chosen: "sq", rationale: "Single writer after all." } });
@@ -146,7 +160,10 @@ describe("scripted model turns", () => {
     const long = "because ".repeat(1500); // well over the 1 KiB / 4 KiB caps on tool-call args
     const d = (chosen: string, rationale: string) => ({
       objectId: "db",
-      options: [{ id: "pg", label: "Postgres", detail: long }, { id: "sq", label: "SQLite" }],
+      options: [
+        { id: "pg", label: "Postgres", detail: long },
+        { id: "sq", label: "SQLite" },
+      ],
       chosen,
       rationale,
     });
@@ -172,13 +189,14 @@ describe("scripted model turns", () => {
     expect(withObjects).toHaveLength(1);
     expect(withObjects[0]!.id).toBe(detail.messages.find((m) => m.role === "assistant")!.id);
     expect(withObjects[0]!.objects![0]).toMatchObject({ rev: 2, data: { chosen: "sq", rationale: "short" } });
-
   });
 
   it("a show_decision whose chosen id is not an option yields no object (and the model gets an error)", async () => {
     tw = await startTestWolf({
       script: [
-        fauxAssistantMessage([fauxToolCall("show_decision", { objectId: "x", options: [{ id: "a", label: "A" }], chosen: "zzz", rationale: "r" } as never)], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("show_decision", { objectId: "x", options: [{ id: "a", label: "A" }], chosen: "zzz", rationale: "r" } as never)], {
+          stopReason: "toolUse",
+        }),
         fauxAssistantMessage("ok"),
       ],
     });
@@ -201,18 +219,39 @@ describe("scripted model turns", () => {
   });
 
   it("show_checklist twice with one objectId: items tick, two revs, getThread returns the latest; duplicate ids give a tool error and no object", async () => {
-    const items = (a: string, b: string) => [{ id: "a", label: "Write", state: a }, { id: "b", label: "Test", state: b }];
+    const items = (a: string, b: string) => [
+      { id: "a", label: "Write", state: a },
+      { id: "b", label: "Test", state: b },
+    ];
     tw = await startTestWolf({
       script: [
-        fauxAssistantMessage([fauxToolCall("show_checklist", { objectId: "cl", title: "Plan", items: items("doing", "todo") } as never)], { stopReason: "toolUse" }),
-        fauxAssistantMessage([fauxToolCall("show_checklist", { objectId: "cl", title: "Plan", items: items("done", "doing") } as never)], { stopReason: "toolUse" }),
-        fauxAssistantMessage([fauxToolCall("show_checklist", { objectId: "bad", items: [{ id: "a", label: "A", state: "todo" }, { id: "a", label: "B", state: "done" }] } as never)], { stopReason: "toolUse" }),
+        fauxAssistantMessage([fauxToolCall("show_checklist", { objectId: "cl", title: "Plan", items: items("doing", "todo") } as never)], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage([fauxToolCall("show_checklist", { objectId: "cl", title: "Plan", items: items("done", "doing") } as never)], {
+          stopReason: "toolUse",
+        }),
+        fauxAssistantMessage(
+          [
+            fauxToolCall("show_checklist", {
+              objectId: "bad",
+              items: [
+                { id: "a", label: "A", state: "todo" },
+                { id: "a", label: "B", state: "done" },
+              ],
+            } as never),
+          ],
+          { stopReason: "toolUse" },
+        ),
         fauxAssistantMessage("done"),
       ],
     });
     const events = await tw.submit("do it");
     const upserts = events.filter((e) => e.type === "object-upsert");
-    expect(upserts.map((e) => [e.objectId, e.objectType, e.rev])).toEqual([["cl", "checklist", 1], ["cl", "checklist", 2]]);
+    expect(upserts.map((e) => [e.objectId, e.objectType, e.rev])).toEqual([
+      ["cl", "checklist", 1],
+      ["cl", "checklist", 2],
+    ]);
     expect(events.filter((e) => e.type === "tool-end").map((e) => e.isError)).toEqual([false, false, true]);
     const objects = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.objects ?? []);
     expect(objects).toHaveLength(1);
@@ -231,11 +270,15 @@ describe("scripted model turns", () => {
     });
     await tw.submit("do it");
     const objects = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.objects ?? []);
-    expect(objects.map((o) => [o.objectId, o.rev, o.seq])).toEqual([["A", 2, 3], ["B", 1, 2]]);
+    expect(objects.map((o) => [o.objectId, o.rev, o.seq])).toEqual([
+      ["A", 2, 3],
+      ["B", 1, 2],
+    ]);
   });
 
   it("pin and `pinned`: events carry the pin state with a pinRev, an unknown objectId is a tool error, and the fold survives a reload", async () => {
-    const cl = (objectId: string, extra: object = {}) => fauxToolCall("show_checklist", { objectId, items: [{ id: "a", label: "A", state: "todo" }], ...extra } as never);
+    const cl = (objectId: string, extra: object = {}) =>
+      fauxToolCall("show_checklist", { objectId, items: [{ id: "a", label: "A", state: "todo" }], ...extra } as never);
     const pin = (objectId: string, pinned: boolean) => fauxToolCall("pin", { objectId, pinned } as never);
     tw = await startTestWolf({
       script: [
@@ -259,7 +302,10 @@ describe("scripted model turns", () => {
     expect(ends.map((e) => e.isError)).toEqual([false, false, false, true, false]);
     expect(ends[3]!.result).toContain('No object "nope"');
     const objects = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.objects ?? []);
-    expect(objects.map((o) => [o.objectId, o.rev, o.pinned, o.pinRev, o.seq])).toEqual([["A", 1, false, 1, 4], ["B", 1, true, 2, 3]]);
+    expect(objects.map((o) => [o.objectId, o.rev, o.pinned, o.pinRev, o.seq])).toEqual([
+      ["A", 1, false, 1, 4],
+      ["B", 1, true, 2, 3],
+    ]);
   });
 
   it("a revision that omits `pinned` after `pinned: false` keeps the object unpinned, live and in reloaded history", async () => {
@@ -273,14 +319,20 @@ describe("scripted model turns", () => {
     });
     const events = await tw.submit("track it");
     const ups = events.filter((e) => e.type === "object-upsert");
-    expect(ups.map((e) => [e.rev, e.pinned, e.pinRev])).toEqual([[1, false, 1], [2, undefined, undefined]]);
+    expect(ups.map((e) => [e.rev, e.pinned, e.pinRev])).toEqual([
+      [1, false, 1],
+      [2, undefined, undefined],
+    ]);
     const objects = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.objects ?? []);
     expect(objects.map((o) => [o.objectId, o.rev, o.pinned, o.pinRev])).toEqual([["A", 2, false, 1]]);
   });
 
   it("show_graph revised: statuses update, history holds one object at the latest rev", async () => {
     const nodes = (s: string[]) => ["design", "build", "ship"].map((id, i) => ({ id, label: id, kind: "step", status: s[i] }));
-    const edges = [{ from: "build", to: "design" }, { from: "ship", to: "build" }];
+    const edges = [
+      { from: "build", to: "design" },
+      { from: "ship", to: "build" },
+    ];
     const g1 = { objectId: "plan", title: "Plan", nodes: nodes(["doing", "todo", "todo"]), edges };
     const g2 = { ...g1, nodes: nodes(["done", "doing", "todo"]) };
     tw = await startTestWolf({
@@ -291,7 +343,10 @@ describe("scripted model turns", () => {
       ],
     });
     const events = await tw.submit("plan it");
-    expect(events.filter((e) => e.type === "object-upsert").map((e) => [e.objectId, e.objectType, e.rev])).toEqual([["plan", "graph", 1], ["plan", "graph", 2]]);
+    expect(events.filter((e) => e.type === "object-upsert").map((e) => [e.objectId, e.objectType, e.rev])).toEqual([
+      ["plan", "graph", 1],
+      ["plan", "graph", 2],
+    ]);
     expect(events.filter((e) => e.type === "tool-end").map((e) => e.result)).toEqual(['Shown graph "plan".', 'Shown graph "plan".']);
     const objects = (await tw.client.getThread(tw.home)).messages.flatMap((m) => m.objects ?? []);
     expect(objects).toHaveLength(1);
@@ -301,7 +356,13 @@ describe("scripted model turns", () => {
 
   it.each([
     ["a dangling edge", [{ from: "b", to: "zzz" }]],
-    ["a cycle", [{ from: "a", to: "b" }, { from: "b", to: "a" }]],
+    [
+      "a cycle",
+      [
+        { from: "a", to: "b" },
+        { from: "b", to: "a" },
+      ],
+    ],
     ["a self-loop", [{ from: "a", to: "a" }]],
   ])("show_graph with %s is a tool error and yields no object", async (_n, edges) => {
     const n = (id: string) => ({ id, label: id, kind: "task", status: "todo" });

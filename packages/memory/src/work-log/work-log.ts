@@ -18,7 +18,14 @@ import { LlmInfraError, WORK_LOG_SYSTEM, buildWorkLogPrompt, parseWorkLogOutput,
 import { clip } from "@wolfpack/work";
 import type { PendingCause, WorkPendingState } from "./work-pending.js";
 import { appendCompacting } from "../work/compact.js";
-import { extractRecord, type RecordAppendLine, type WorkObservation, type WorkRecordItem, type WorkRecordOutcome, type WorkRecordStore } from "./work-record.js";
+import {
+  extractRecord,
+  type RecordAppendLine,
+  type WorkObservation,
+  type WorkRecordItem,
+  type WorkRecordOutcome,
+  type WorkRecordStore,
+} from "./work-record.js";
 
 /** An observation as the log sees it: `work` may be empty when only `feature` is set. */
 export type WorkLogObservation = Omit<WorkObservation, "work"> & { work?: string };
@@ -54,7 +61,12 @@ function recentLines(body: string): string[] {
   return rec
     .split("\n")
     .filter((l) => l.startsWith("- "))
-    .map((l) => l.slice(2).replace(/\s*<!--.*?-->\s*$/, "").trim())
+    .map((l) =>
+      l
+        .slice(2)
+        .replace(/\s*<!--.*?-->\s*$/, "")
+        .trim(),
+    )
     .slice(-RECENT);
 }
 
@@ -73,7 +85,16 @@ export async function appendWorkLog(opts: AppendWorkLogOptions): Promise<WorkLog
     const ids = obs.map((o) => o.id);
     if (pending && !pending.due(target)) {
       const e = pending.entry(target);
-      outcomes.push({ work: target, target, ids, status: "pending", reason: "backoff", cause: e?.cause ?? "work-api-unavailable", ...(e?.nextAttemptAt ? { retryAt: e.nextAttemptAt } : {}), ...(e?.assignee ? { assignee: e.assignee } : {}) });
+      outcomes.push({
+        work: target,
+        target,
+        ids,
+        status: "pending",
+        reason: "backoff",
+        cause: e?.cause ?? "work-api-unavailable",
+        ...(e?.nextAttemptAt ? { retryAt: e.nextAttemptAt } : {}),
+        ...(e?.assignee ? { assignee: e.assignee } : {}),
+      });
       continue;
     }
     let phase: PendingCause = "work-api-unavailable";
@@ -135,8 +156,12 @@ export async function appendWorkLog(opts: AppendWorkLogOptions): Promise<WorkLog
           // Said on the first failure, when the message or cause changes, and again as the tries mount (5, 20, then every 50).
           const prev = pending?.entry(target);
           const tries = (prev?.tries ?? 0) + 1;
-          const loud = !prev || prev.message !== reason || prev.cause !== "work-api-unavailable" || tries === 5 || tries === 20 || (tries > 20 && (tries - 20) % 50 === 0);
-          if (loud) opts.onProgress?.(`work ${target}: append failed (${res.code}), ${ids.length} observation(s) stay pending — ${reason}${tries > 1 ? ` (try ${tries})` : ""}`);
+          const loud =
+            !prev || prev.message !== reason || prev.cause !== "work-api-unavailable" || tries === 5 || tries === 20 || (tries > 20 && (tries - 20) % 50 === 0);
+          if (loud)
+            opts.onProgress?.(
+              `work ${target}: append failed (${res.code}), ${ids.length} observation(s) stay pending — ${reason}${tries > 1 ? ` (try ${tries})` : ""}`,
+            );
           pending?.pending(target, "work-api-unavailable", { message: reason });
           const retryAt = pending?.entry(target)?.nextAttemptAt;
           outcomes.push({ work: target, target, ids, status: "pending", reason, cause: "work-api-unavailable", ...(retryAt ? { retryAt } : {}) });
@@ -149,7 +174,15 @@ export async function appendWorkLog(opts: AppendWorkLogOptions): Promise<WorkLog
       const reason = err instanceof Error ? err.message.split("\n")[0]! : String(err);
       pending?.pending(target, phase, { message: reason });
       const retryAt = pending?.entry(target)?.nextAttemptAt;
-      outcomes.push({ work: target, target, ids, status: "pending", reason: isInfra(err) ? `model unavailable: ${reason}` : reason, cause: phase, ...(retryAt ? { retryAt } : {}) });
+      outcomes.push({
+        work: target,
+        target,
+        ids,
+        status: "pending",
+        reason: isInfra(err) ? `model unavailable: ${reason}` : reason,
+        cause: phase,
+        ...(retryAt ? { retryAt } : {}),
+      });
     }
   }
   pending?.save();

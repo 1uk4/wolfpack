@@ -77,10 +77,7 @@ export const AVAILABLE_EXTENSIONS: WolfExtension[] = [
 ];
 
 /** Extension keys bundled into each profile. */
-export const PROFILES: Record<
-  WolfProfile,
-  { label: string; description: string; extensions: string[] }
-> = {
+export const PROFILES: Record<WolfProfile, { label: string; description: string; extensions: string[] }> = {
   worker: {
     label: "Worker",
     description: "Local, keyboard-driven working agent",
@@ -134,10 +131,7 @@ export function isLibrarian(keys: string[]): boolean {
  * in the wolf host) so sync ships the KB CLI to every wolf that runs the
  * embedded librarian at runtime.
  */
-export function isLibrarianConfig(cfg: {
-  extensions?: string[];
-  memory?: { librarian?: boolean };
-}): boolean {
+export function isLibrarianConfig(cfg: { extensions?: string[]; memory?: { librarian?: boolean } }): boolean {
   if (isLibrarian(cfg.extensions ?? [])) return true;
   if (cfg.memory?.librarian === true) return true;
   return false;

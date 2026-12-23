@@ -12,12 +12,18 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
   const queued: number[] = [];
   const submitted: Array<{ input: unknown; whenBusy: string; cardAnswers?: unknown }> = [];
   const state = { runId: null as number | null, failSubmits: 0, attempts: 0, gate: undefined as Promise<void> | undefined, stopped: false };
-  const push = (b: unknown[]) => { queue.push(b); wake?.(); };
+  const push = (b: unknown[]) => {
+    queue.push(b);
+    wake?.();
+  };
   const conv = {
     id: "1",
     async submit({ input, whenBusy, cardAnswers }: { input: unknown; whenBusy: string; cardAnswers?: unknown }) {
       state.attempts++;
-      if (state.failSubmits > 0) { state.failSubmits--; throw new Error("engine down"); }
+      if (state.failSubmits > 0) {
+        state.failSubmits--;
+        throw new Error("engine down");
+      }
       submitted.push({ input, whenBusy, cardAnswers });
       const id = nextId++;
       if (state.runId === null) {
@@ -33,14 +39,28 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
     async abort() {
       const id = state.runId;
       state.runId = null;
-      const out: unknown[] = [{ type: "turn_end" }, { type: "run_end", inputs: [id] }, { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } }];
+      const out: unknown[] = [
+        { type: "turn_end" },
+        { type: "run_end", inputs: [id] },
+        { type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id } },
+      ];
       for (const q of queued.splice(0)) out.push({ type: "submission", record: { type: "input", status: "unanswered", reason: "aborted", id: q } });
       push(out);
     },
     async watch() {
       if (snapshotExtra.run) state.runId = 1;
       return {
-        snapshot: { type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} }, ...snapshotExtra },
+        snapshot: {
+          type: "snapshot",
+          entries: [],
+          tools: [],
+          nestedTools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+          ...snapshotExtra,
+        },
         batches: (async function* () {
           while (true) {
             const n = queue.shift();
@@ -49,7 +69,10 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
             else await new Promise<void>((r) => (wake = r));
           }
         })(),
-        stop: async () => { state.stopped = true; wake?.(); },
+        stop: async () => {
+          state.stopped = true;
+          wake?.();
+        },
       };
     },
   };
@@ -58,7 +81,11 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
 
 const card: Card = { tool: "ask", fields: [{ id: "answer", kind: "free-text", label: "Q" }] };
 const toolEntry = (id: number, callId: string) =>
-  ({ id, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }] }) as never;
+  ({
+    id,
+    kind: "pi.tool_result",
+    model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }],
+  }) as never;
 
 async function rig(callIds: string[]) {
   const eng = fakeEngine({ run: { inputs: [1] }, entries: callIds.map((c, i) => toolEntry(10 + i, c)) });
@@ -70,8 +97,12 @@ async function rig(callIds: string[]) {
   return { eng, rt, events };
 }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-beforeEach(() => { vi.useFakeTimers(); });
-afterEach(() => { vi.useRealTimers(); });
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("card answers while a turn runs", () => {
   it("is steered into the running turn, settles the card, no busy error", async () => {
@@ -177,7 +208,10 @@ describe("a chat message mid-turn", () => {
     const { rt, events } = await rig(["a", "b"]);
     await rt.answerCard("a", { answer: { value: "one" } }); // held: b still waits
     await rt.submit("never mind", "steer", [], { origin: "owner" });
-    const msg = events.filter((e) => e.type === "error").map((e) => (e as { message: string }).message).join("\n");
+    const msg = events
+      .filter((e) => e.type === "error")
+      .map((e) => (e as { message: string }).message)
+      .join("\n");
     expect(msg).toContain("saved answer");
     expect(msg).toContain("a");
     expect(events.filter((e) => e.type === "card-settled" && e.closed === "superseded")).toHaveLength(2);

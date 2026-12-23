@@ -21,7 +21,8 @@ afterEach(async () => {
 
 type Args = Record<string, string | boolean | number>;
 const toolMsg = (name: string, args: Args) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
-const textOf = (m: { content: unknown }) => (typeof m.content === "string" ? m.content : (m.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join(""));
+const textOf = (m: { content: unknown }) =>
+  typeof m.content === "string" ? m.content : (m.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
 const tmp = (prefix: string) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
   dirs.push(d);
@@ -50,7 +51,8 @@ async function run(calls: Array<[string, Args]>, opts: { cwd?: string; yaml?: st
     const mine = opts.home ? !isChild : isChild;
     if (!mine) {
       if (last.role === "toolResult") return fauxAssistantMessage("spawned");
-      if (textOf(last).startsWith("spawn")) return toolMsg("subagent", { agent: opts.agent ?? "scout", task: "look around", ...(opts.cwd ? { cwd: opts.cwd } : {}) });
+      if (textOf(last).startsWith("spawn"))
+        return toolMsg("subagent", { agent: opts.agent ?? "scout", task: "look around", ...(opts.cwd ? { cwd: opts.cwd } : {}) });
       return fauxAssistantMessage("idle");
     }
     if (last.role === "toolResult") results.push({ tool: last.toolName, text: textOf(last), isError: last.isError });
@@ -59,7 +61,10 @@ async function run(calls: Array<[string, Args]>, opts: { cwd?: string; yaml?: st
   };
   tw = await startTestWolf({ script: Array.from({ length: 60 }, () => step), ...(opts.yaml ? { yaml: opts.yaml } : {}) });
   mkdirSync(join(tw.root, "agent", "agents"), { recursive: true });
-  writeFileSync(join(tw.root, "agent", "agents", "scout.md"), "---\nname: scout\ndescription: reads\nmodel: fast\ntools: read, grep, find, ls, guarded_bash\n---\n\nYou are a scout.\n");
+  writeFileSync(
+    join(tw.root, "agent", "agents", "scout.md"),
+    "---\nname: scout\ndescription: reads\nmodel: fast\ntools: read, grep, find, ls, guarded_bash\n---\n\nYou are a scout.\n",
+  );
   await tw.client.submit(tw.home, opts.home ? "go" : "spawn", { whenBusy: "reject" });
   await vi.waitFor(() => expect(results).toHaveLength(calls.length), { timeout: 15000 });
   return { results, homeRequests };
@@ -196,7 +201,8 @@ describe("read-only tools on wolfd", () => {
 
   it("guarded_bash refuses writes with the guard's exact message and runs nothing", async () => {
     const work = tmp("ro-gb-");
-    const tail = " This agent is read-only: write scratch files under /tmp, or report what you need to the orchestrator; do not retry a variant of this command.";
+    const tail =
+      " This agent is read-only: write scratch files under /tmp, or report what you need to the orchestrator; do not retry a variant of this command.";
     const attempts: Array<[string, string]> = [
       ["echo hi > f.txt", "Blocked by guarded_bash: output redirect `> f.txt` writes a file (redirects may only go to /dev/null or /tmp/). Command: echo hi."],
       ["echo hi | tee out.txt", "Blocked by guarded_bash: `tee` writes files (only /dev/null is allowed). Command: tee out.txt."],
@@ -204,7 +210,10 @@ describe("read-only tools on wolfd", () => {
       ["(echo a > g.txt)", "Blocked by guarded_bash: output redirect `> g.txt` writes a file (redirects may only go to /dev/null or /tmp/). Command: echo a."],
       ["touch $(echo h.txt)", "Blocked by guarded_bash: `touch` creates or touches files. Command: touch $SUBST."],
     ];
-    const { results } = await run([...attempts.map(([command]): [string, Args] => ["guarded_bash", { command }]), ["guarded_bash", { command: "cat > i.txt <<EOF\nhi\nEOF" }]], { cwd: work });
+    const { results } = await run(
+      [...attempts.map(([command]): [string, Args] => ["guarded_bash", { command }]), ["guarded_bash", { command: "cat > i.txt <<EOF\nhi\nEOF" }]],
+      { cwd: work },
+    );
     attempts.forEach(([, msg], i) => {
       expect(results[i].isError).toBe(true);
       expect(results[i].text).toContain(msg + tail);
@@ -263,7 +272,7 @@ describe("name collisions", () => {
 /** A `wolfpack` on PATH that supports `run` (a temp dir; the real PATH is never consulted). */
 beforeAll(() => {
   const dir = mkdtempSync(join(tmpdir(), "wolfpack-shim-"));
-  writeFileSync(join(dir, "wolfpack"), "#!/bin/sh\n[ \"$1 $2\" = \"run --help\" ] && exit 0\nexit 1\n", { mode: 0o755 });
+  writeFileSync(join(dir, "wolfpack"), '#!/bin/sh\n[ "$1 $2" = "run --help" ] && exit 0\nexit 1\n', { mode: 0o755 });
   process.env.PATH = `${dir}:${process.env.PATH}`;
 });
 

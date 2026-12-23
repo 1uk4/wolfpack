@@ -7,7 +7,11 @@ import { loginCmd, profileLs, profileRm, profileUse, whoamiCmd, type AuthDeps } 
 let dir: string;
 let out: string[];
 let seen: { url: string; body: string; auth: string | null }[];
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "wp-auth-")); out = []; seen = []; });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "wp-auth-"));
+  out = [];
+  seen = [];
+});
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const deps = (): AuthDeps => ({

@@ -40,7 +40,12 @@ let cachedVersion: string | undefined;
  * `pnpm runtime:update`), else `<package.json version>-dev`. See @wolfpack/client/node stampedVersion.
  */
 export function hubVersion(): string {
-  cachedVersion ??= stampedVersion([new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url), new URL("../../../VERSION", import.meta.url)], new URL("../../../package.json", import.meta.url), { component: "hubd" }) ?? "unknown";
+  cachedVersion ??=
+    stampedVersion(
+      [new URL("./VERSION", import.meta.url), new URL("../../VERSION", import.meta.url), new URL("../../../VERSION", import.meta.url)],
+      new URL("../../../package.json", import.meta.url),
+      { component: "hubd" },
+    ) ?? "unknown";
   return cachedVersion;
 }
 

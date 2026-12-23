@@ -11,9 +11,17 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "chg-root-"));
   den = mkdtempSync(join(tmpdir(), "chg-den-"));
 });
-afterEach(() => { rmSync(root, { recursive: true, force: true }); rmSync(den, { recursive: true, force: true }); });
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+  rmSync(den, { recursive: true, force: true });
+});
 
-const write = (rel: string, c: string) => { const p = join(root, rel); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, c); return p; };
+const write = (rel: string, c: string) => {
+  const p = join(root, rel);
+  mkdirSync(join(p, ".."), { recursive: true });
+  writeFileSync(p, c);
+  return p;
+};
 
 describe("change tracker", () => {
   it("classifies A/M/D with literal +/- counts from first-touch snapshots", async () => {
@@ -219,6 +227,8 @@ describe("change tracker edge cases", () => {
       await t.refresh(set.id, [join(root, "link", "x.txt")]);
       expect(t.getSet(set.id)!.files).toEqual([]);
       expect(existsSync(join(den, "changes", "t1", set.id, "pre", "link"))).toBe(false);
-    } finally { rmSync(outside, { recursive: true, force: true }); }
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

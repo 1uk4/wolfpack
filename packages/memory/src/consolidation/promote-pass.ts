@@ -46,7 +46,9 @@ function promoteSources(den: string, root: string): TopicFile[] {
       updated: d.updated || s?.updated || "",
       body: d.body,
       filename: s?.filename ?? basename(d.filePath),
-      ...(s ? {} : { ...(d.domain ? { domain: d.domain } : {}), ...(d.keepLocal ? { keepLocal: true } : {}), ...(d.routingHint ? { routingHint: d.routingHint } : {}) }),
+      ...(s
+        ? {}
+        : { ...(d.domain ? { domain: d.domain } : {}), ...(d.keepLocal ? { keepLocal: true } : {}), ...(d.routingHint ? { routingHint: d.routingHint } : {}) }),
       ...(d.work ? { work: d.work } : {}),
       ...(d.feature ? { feature: d.feature } : {}),
     });
@@ -58,11 +60,7 @@ function promoteSources(den: string, root: string): TopicFile[] {
 export const QUIET_ACTIVE_HOURS = 8;
 export const RETIRED_DIR = "retired";
 
-export type PassTrigger =
-  | { kind: "owner"; ids?: string[] }
-  | { kind: "graduation"; featureId: string }
-  | { kind: "daily" }
-  | { kind: "migration" };
+export type PassTrigger = { kind: "owner"; ids?: string[] } | { kind: "graduation"; featureId: string } | { kind: "daily" } | { kind: "migration" };
 
 export type { TopicOutcome };
 
@@ -121,11 +119,15 @@ function rejectedAsIs(state: PromoteTopics, t: TopicFile): boolean {
 
 function selects(den: string, t: TopicFile, trigger: PassTrigger): boolean {
   switch (trigger.kind) {
-    case "owner": return trigger.ids ? trigger.ids.includes(t.id) : !t.keepLocal;
-    case "graduation": return !t.keepLocal && (t.sources ?? []).includes(trigger.featureId);
-    case "daily": return !t.keepLocal && isQuiet(den, t);
+    case "owner":
+      return trigger.ids ? trigger.ids.includes(t.id) : !t.keepLocal;
+    case "graduation":
+      return !t.keepLocal && (t.sources ?? []).includes(trigger.featureId);
+    case "daily":
+      return !t.keepLocal && isQuiet(den, t);
     // Only an explicit "legacy" source (stamped by topics-migrate) marks a legacy topic; a missing field never does.
-    case "migration": return !t.keepLocal && (isQuiet(den, t) || (t.sources ?? []).includes("legacy"));
+    case "migration":
+      return !t.keepLocal && (isQuiet(den, t) || (t.sources ?? []).includes("legacy"));
   }
 }
 
@@ -193,7 +195,8 @@ export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
         continue;
       } else if (out.kind === "parked") {
         // A den-only topic has no session file: its parked mark lives in promote state only (below), never a new session file.
-        if (t.state !== "parked" && existsSync(join(root, t.filename))) writeTopic(root, { ...t, updated: t.updated, lastNote: t.lastNote, keepLocal: t.keepLocal, state: "parked" });
+        if (t.state !== "parked" && existsSync(join(root, t.filename)))
+          writeTopic(root, { ...t, updated: t.updated, lastNote: t.lastNote, keepLocal: t.keepLocal, state: "parked" });
         patch(t.id, { state: "parked" });
         result.parked.push(t.id);
         continue;
@@ -241,7 +244,19 @@ export async function runPromotePass(opts: PassOptions): Promise<PassResult> {
 export function setKeepLocal(root: string, topicId: string, keepLocal: boolean): boolean {
   const t = readTopics(root).find((x) => x.id === topicId);
   if (!t) return false;
-  writeTopic(root, { id: t.id, title: t.title, summary: t.summary, updated: t.updated, body: t.body, domain: t.domain, sources: t.sources, lastNote: t.lastNote, state: t.state, keepLocal: keepLocal || undefined, routingHint: t.routingHint });
+  writeTopic(root, {
+    id: t.id,
+    title: t.title,
+    summary: t.summary,
+    updated: t.updated,
+    body: t.body,
+    domain: t.domain,
+    sources: t.sources,
+    lastNote: t.lastNote,
+    state: t.state,
+    keepLocal: keepLocal || undefined,
+    routingHint: t.routingHint,
+  });
   return true;
 }
 
@@ -258,7 +273,16 @@ export function enforceByteCap(o: { den: string; root: string; maxBytes?: number
   const max = o.maxBytes ?? TOPICS_BYTE_CAP;
   const now = o.now ?? new Date();
   const out = { retired: [] as string[], evicted: [] as string[] };
-  const topics = readTopics(o.root).map((t) => ({ t, bytes: (() => { try { return statSync(join(o.root, t.filename)).size; } catch { return 0; } })() }));
+  const topics = readTopics(o.root).map((t) => ({
+    t,
+    bytes: (() => {
+      try {
+        return statSync(join(o.root, t.filename)).size;
+      } catch {
+        return 0;
+      }
+    })(),
+  }));
   const states = readPromoteState(o.den).topics; // read once; only this loop writes it below, one topic each
   let total = topics.reduce((n, x) => n + x.bytes, 0);
   if (total <= max) return out;

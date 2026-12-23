@@ -47,7 +47,8 @@ export function resolveHost(name: string, configPath = join(packStateDir(), "con
   if (!/^[a-z_][a-z0-9_-]*$/i.test(user)) throw new Error(`host "${name}": suspicious ssh user`);
   const rawPort = h.ssh?.port;
   const port = rawPort === undefined ? 22 : rawPort;
-  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`cannot read or parse the wolfpack host config at ${configPath}`);
+  if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error(`cannot read or parse the wolfpack host config at ${configPath}`);
   return { name, address: h.address, user, port, identityFile: join(homedir(), ".ssh", "wolfpack") };
 }
 
@@ -64,7 +65,8 @@ export function sshCommand(h: RemoteHost): string {
 export function buildPullArgs(h: RemoteHost, remotePath: string, localDest: string): string[] {
   if (!remotePath.startsWith("/")) throw new Error("remote source must be an absolute path");
   if (/[\s;|&$`'"\\]/.test(remotePath)) throw new Error("remote source has unsafe characters");
-  if (!localDest.startsWith("/") || /^[^/]*:/.test(localDest) || localDest.includes("@")) throw new Error("destination must be a plain absolute LOCAL path (never remote)");
+  if (!localDest.startsWith("/") || /^[^/]*:/.test(localDest) || localDest.includes("@"))
+    throw new Error("destination must be a plain absolute LOCAL path (never remote)");
   const source = `${h.user}@${h.address}:${remotePath}`;
   return ["-rt", "--timeout=60", "--no-owner", "--no-group", "--chmod=u+rwX", "-e", sshCommand(h), source, localDest];
 }
@@ -182,7 +184,10 @@ export async function takeSnapshot(opts: SnapshotOptions): Promise<SnapshotManif
   if (existsSync(dataDir) && readdirSync(dataDir).length > 0) {
     const state = snapshotState(dataDir);
     if (state === "none") throw new Error(`data dir ${dataDir} is non-empty and not a hubd dev snapshot`);
-    if (state === "complete") throw new Error(`data dir ${dataDir} already holds a complete snapshot (possibly with local writes); use a fresh --data-dir, or omit --snapshot to re-serve it`);
+    if (state === "complete")
+      throw new Error(
+        `data dir ${dataDir} already holds a complete snapshot (possibly with local writes); use a fresh --data-dir, or omit --snapshot to re-serve it`,
+      );
   }
   const h = opts.hostInfo ?? resolveHost(opts.host);
   const run = opts.run ?? defaultRunner;
@@ -204,7 +209,10 @@ export async function takeSnapshot(opts: SnapshotOptions): Promise<SnapshotManif
   };
   const writeManifest = () => writeFileSync(join(dataDir, SNAPSHOT_MANIFEST), JSON.stringify(manifest, null, 2) + "\n");
   writeManifest();
-  writeFileSync(join(dataDir, DEV_MARKER), `Local-only copy of ${h.name} taken ${manifest.takenAt}. Writes stay here and are never pushed back.\nContains production data: delete when done.\n`);
+  writeFileSync(
+    join(dataDir, DEV_MARKER),
+    `Local-only copy of ${h.name} taken ${manifest.takenAt}. Writes stay here and are never pushed back.\nContains production data: delete when done.\n`,
+  );
   for (const [src, dest] of [
     [REMOTE_LEDGER, ledgerDest],
     [REMOTE_KB_DOMAINS, kbDest],

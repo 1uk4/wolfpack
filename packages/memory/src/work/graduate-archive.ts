@@ -38,7 +38,10 @@ export function withArchivedRecord(body: string, archive: string | undefined): s
   const kept: string[] = [];
   for (let i = back.length - 1; i >= 0; i--) {
     size += back[i]!.length + 1;
-    if (size > ARCHIVE_REINSTATE_MAX && kept.length) { omitted = i + 1; break; }
+    if (size > ARCHIVE_REINSTATE_MAX && kept.length) {
+      omitted = i + 1;
+      break;
+    }
     kept.unshift(back[i]!);
   }
   back = omitted ? [`_(${omitted} earlier lines omitted)_`, ...kept] : kept;

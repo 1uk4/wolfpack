@@ -78,7 +78,9 @@ export class Lifecycle {
     // One registry load, errors reported once: the sweep reuses it and never reads (or moves aside) the file itself.
     const rows = loadThreads(den, (e) => this.d.opts.onError?.(e));
     // Snapshots of threads that are no longer live are leftovers of a crash or an old run.
-    void workspace().sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)]).catch((e) => this.d.opts.onError?.(e));
+    void workspace()
+      .sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)])
+      .catch((e) => this.d.opts.onError?.(e));
     if (!conversations) return;
     for (const saved of rows) {
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
@@ -88,7 +90,16 @@ export class Lifecycle {
           this.d.opts.onError?.(new Error(`thread ${saved.id}: conversation ${saved.conversationId} is gone`));
           continue;
         }
-        const summary: AnyThreadSummary = { id: saved.id, wolf: this.d.name, kind: "feature", title: saved.title, boundWorkItem: saved.workItemId, ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}), settings: settingsOfSaved(saved), ...(saved.archived ? { archived: true } : {}) };
+        const summary: AnyThreadSummary = {
+          id: saved.id,
+          wolf: this.d.name,
+          kind: "feature",
+          title: saved.title,
+          boundWorkItem: saved.workItemId,
+          ...(saved.openerThreadId ? { openerThreadId: saved.openerThreadId } : {}),
+          settings: settingsOfSaved(saved),
+          ...(saved.archived ? { archived: true } : {}),
+        };
         const t = this.d.registry.makeThread(summary, conv);
         this.d.settings.mirrorAutoShip(t);
         const reason = saved.closedReason ?? (await this.d.grad.closedReasonOf(saved.workItemId, saved.id));

@@ -26,7 +26,11 @@ describe("tryRecoverAndRender quarantine", () => {
     const t = new Date(Date.now() - ageMs);
     utimesSync(journal(), t, t);
   };
-  const run = (hooks = {}) => { const notes: string[] = []; const r = tryRecoverAndRender(roots, (m) => notes.push(m), hooks); return { r, notes }; };
+  const run = (hooks = {}) => {
+    const notes: string[] = [];
+    const r = tryRecoverAndRender(roots, (m) => notes.push(m), hooks);
+    return { r, notes };
+  };
 
   it("quarantines after 3 failed runs on an old journal, verified gone", () => {
     failingJournal();
@@ -41,8 +45,11 @@ describe("tryRecoverAndRender quarantine", () => {
 
   it("a quarantine whose rename throws keeps the counter, reports 'quarantine failed', and status shows the paused state", () => {
     failingJournal();
-    const rename = () => { throw new Error("EPERM"); };
-    run({ rename }); run({ rename });
+    const rename = () => {
+      throw new Error("EPERM");
+    };
+    run({ rename });
+    run({ rename });
     const { r, notes } = run({ rename });
     expect(r.quarantined).toBeUndefined();
     expect(r.failed).toMatch(/quarantine failed: EPERM/);
@@ -58,7 +65,11 @@ describe("tryRecoverAndRender quarantine", () => {
 
   it("if the failure counter cannot be written the count is treated as max and the journal is quarantined at once, even when young", () => {
     failingJournal(1000);
-    const r = run({ writeCounter: () => { throw new Error("EROFS"); } }).r;
+    const r = run({
+      writeCounter: () => {
+        throw new Error("EROFS");
+      },
+    }).r;
     expect(r.quarantined).toBe(true);
     expect(existsSync(journal())).toBe(false);
     expect(existsSync(rebuildBadJournalFile(roots))).toBe(true);
@@ -66,7 +77,8 @@ describe("tryRecoverAndRender quarantine", () => {
 
   it("a young journal is not quarantined even after 3 failures", () => {
     failingJournal(1000);
-    run(); run();
+    run();
+    run();
     const r = run();
     expect(r.r.failed).toMatch(/\(3\/3\)/);
     expect(r.notes.at(-1)).toMatch(/10 minutes old/);
@@ -96,15 +108,23 @@ describe("tryRecoverAndRender quarantine", () => {
 
   it("a future mtime (clock skew, negative age) counts as old, so the quarantine still happens", () => {
     failingJournal(-2 * 60 * 60_000); // two hours in the future
-    run(); run();
+    run();
+    run();
     expect(run().r.quarantined).toBe(true);
     expect(existsSync(journal())).toBe(false);
   });
 
   it("status shows PAUSED even when the failure counter could not be written (marker), and when nothing at all could be (stale journal)", () => {
     failingJournal(1000);
-    const rename = () => { throw new Error("EPERM"); };
-    run({ writeCounter: () => { throw new Error("EROFS"); }, rename });
+    const rename = () => {
+      throw new Error("EPERM");
+    };
+    run({
+      writeCounter: () => {
+        throw new Error("EROFS");
+      },
+      rename,
+    });
     expect(existsSync(counter())).toBe(false);
     expect(existsSync(journal())).toBe(true);
     expect(recoveryPausedNote(roots)).toMatch(/PAUSED.*failure count unavailable/);

@@ -1,8 +1,21 @@
 import { describe, it, expect } from "vitest";
-import { lintKnowledge, brokenLinks, wikilinkTargets, stripBrokenLinks, stripProperties, stripLedeRepeat, stripDetailHeading, splitHistory, hardFindings, describeFindings, scrubDeployStatus, deployStatusLines, dropDeployStatusLines } from "./knowledge-lint.js";
+import {
+  lintKnowledge,
+  brokenLinks,
+  wikilinkTargets,
+  stripBrokenLinks,
+  stripProperties,
+  stripLedeRepeat,
+  stripDetailHeading,
+  splitHistory,
+  hardFindings,
+  describeFindings,
+  scrubDeployStatus,
+  deployStatusLines,
+  dropDeployStatusLines,
+} from "./knowledge-lint.js";
 
-const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]> = {}) =>
-  lintKnowledge({ body, ...extra }).map((f) => f.code);
+const codes = (body: string, extra: Partial<Parameters<typeof lintKnowledge>[0]> = {}) => lintKnowledge({ body, ...extra }).map((f) => f.code);
 
 describe("lintKnowledge: title length", () => {
   it("flags a sentence-long title and accepts a short noun phrase", () => {
@@ -70,7 +83,12 @@ describe("lintKnowledge: positives (text from real den topics)", () => {
   });
   it("forbidden property keys", () => {
     const f = lintKnowledge({ body: "x", properties: { commit: "abc", "test-count": "42", "eval-score": "9", task: "t", "work-id": "w", host: "my-hub" } });
-    expect(f.filter((x) => x.code === "forbidden-property").map((x) => x.sample).sort()).toEqual(["commit", "eval-score", "task", "test-count", "work-id"]);
+    expect(
+      f
+        .filter((x) => x.code === "forbidden-property")
+        .map((x) => x.sample)
+        .sort(),
+    ).toEqual(["commit", "eval-score", "task", "test-count", "work-id"]);
   });
 });
 
@@ -198,7 +216,11 @@ describe("scrubDeployStatus", () => {
     ["strips a bold label with the colon inside", "- **Verified:** the panel opens on tap", "- The panel opens on tap"],
     ["strips a bold label with the colon outside", "- **Verified**: the panel opens on tap", "- The panel opens on tap"],
     ["keeps the case of a lowercase brand name", "Shipped: iOS opens the panel", "iOS opens the panel"],
-    ["drops the whole sentence for a mid-text status phrase", "The panel opens. It was verified live on the VPS today. Config applies at next boot.", "The panel opens. Config applies at next boot."],
+    [
+      "drops the whole sentence for a mid-text status phrase",
+      "The panel opens. It was verified live on the VPS today. Config applies at next boot.",
+      "The panel opens. Config applies at next boot.",
+    ],
     ["drops a final status sentence", "The panel opens on tap. Status: done", "The panel opens on tap."],
     ["drops a bullet that is only a status sentence", "- Deployed to the VPS.", ""],
     ["rewords a need-a-restart fact instead of dropping it", "Config changes need a restart.", "Config changes take effect after a restart."],
@@ -218,4 +240,3 @@ describe("scrubDeployStatus", () => {
     expect(scrubDeployStatus(body)).toBe("# T\n\nKeeps state.\n```\nShipped: x\n```\n\n## History\n- Shipped: the thing (deployed to the VPS)\n");
   });
 });
-

@@ -13,7 +13,7 @@ const tmp = () => {
   return d;
 };
 afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
-const cfg = { file: "/home/wolf-my-host-2/wolf.yaml", identity: { name: "my-host-2", domains: ["x"] } } ;
+const cfg = { file: "/home/wolf-my-host-2/wolf.yaml", identity: { name: "my-host-2", domains: ["x"] } };
 
 describe("hubKbFromEnv", () => {
   it("is off unless WOLFPACK_HUB_KB=1 (Syncthing wolves unchanged)", () => {
@@ -22,7 +22,12 @@ describe("hubKbFromEnv", () => {
   });
   it("needs url + token, defaults mirror and ops into the wolf home", () => {
     expect(() => hubKbFromEnv(cfg, { WOLFPACK_HUB_KB: "1" })).toThrow(/WOLFPACK_HUB_URL/);
-    expect(hubKbFromEnv(cfg, { WOLFPACK_HUB_KB: "1", WOLFPACK_HUB_URL: "http://h", WOLFPACK_HUB_TOKEN: "t" })).toEqual({ hubUrl: "http://h", token: "t", mirrorDir: "/home/wolf-my-host-2/kb-mirror", kbOps: "/home/wolf-my-host-2/ops" });
+    expect(hubKbFromEnv(cfg, { WOLFPACK_HUB_KB: "1", WOLFPACK_HUB_URL: "http://h", WOLFPACK_HUB_TOKEN: "t" })).toEqual({
+      hubUrl: "http://h",
+      token: "t",
+      mirrorDir: "/home/wolf-my-host-2/kb-mirror",
+      kbOps: "/home/wolf-my-host-2/ops",
+    });
   });
 });
 
@@ -31,7 +36,19 @@ describe("feedInboxToHub", () => {
   const file = (ops: string) => {
     const lane = join(ops, "inbox", "my-host-2");
     mkdirSync(lane, { recursive: true });
-    const c = { from: "my-host-2", denTopicId: "caching", change: "create" as const, contentHash: contentHash(body), prevHash: null, domainHint: "x", session: "durable", submitted: "2026-11-02 02:24", title: "Caching", summary: "Cached.", body };
+    const c = {
+      from: "my-host-2",
+      denTopicId: "caching",
+      change: "create" as const,
+      contentHash: contentHash(body),
+      prevHash: null,
+      domainHint: "x",
+      session: "durable",
+      submitted: "2026-11-02 02:24",
+      title: "Caching",
+      summary: "Cached.",
+      body,
+    };
     writeFileSync(join(lane, "caching-aaaaaaaaaa.md"), renderContribution(c as never));
     return lane;
   };
@@ -39,8 +56,16 @@ describe("feedInboxToHub", () => {
     const ops = tmp();
     const lane = file(ops);
     const posts: { url: string; auth: string | null; body: any }[] = [];
-    const ok = (async (u: string, init: RequestInit) => (posts.push({ url: u, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) }), new Response(JSON.stringify({ id: "c1" }), { status: 201 }))) as unknown as typeof fetch;
-    expect(await feedInboxToHub(ops, "my-host-2", { baseUrl: "http://hub", token: "tok", fetch: ok }, () => {})).toEqual({ sent: 1, failed: 0, rejected: 0, deferred: 0 });
+    const ok = (async (u: string, init: RequestInit) => (
+      posts.push({ url: u, auth: new Headers(init.headers).get("authorization"), body: JSON.parse(String(init.body)) }),
+      new Response(JSON.stringify({ id: "c1" }), { status: 201 })
+    )) as unknown as typeof fetch;
+    expect(await feedInboxToHub(ops, "my-host-2", { baseUrl: "http://hub", token: "tok", fetch: ok }, () => {})).toEqual({
+      sent: 1,
+      failed: 0,
+      rejected: 0,
+      deferred: 0,
+    });
     expect(posts[0]).toMatchObject({ url: "http://hub/v1/contributions", auth: "Bearer tok" });
     expect(posts[0]!.body.from).toBe("my-host-2");
     expect(readdirSync(join(lane, "sent"))).toEqual(["caching-aaaaaaaaaa.md"]);
@@ -66,8 +91,16 @@ describe("feedInboxToHub", () => {
     const logs: string[] = [];
     const state = newFeedState();
     let calls = 0;
-    const f = (async () => (calls++, new Response(JSON.stringify({ message: "malformed contribution: domain_hint", details: { reason: "bad_domain" } }), { status }))) as unknown as typeof fetch;
-    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 0 })).toEqual({ sent: 0, failed: 0, rejected: 1, deferred: 0 });
+    const f = (async () => (
+      calls++,
+      new Response(JSON.stringify({ message: "malformed contribution: domain_hint", details: { reason: "bad_domain" } }), { status })
+    )) as unknown as typeof fetch;
+    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 0 })).toEqual({
+      sent: 0,
+      failed: 0,
+      rejected: 1,
+      deferred: 0,
+    });
     expect(readdirSync(lane)).not.toContain(NAME);
     expect(readdirSync(join(lane, "rejected")).sort()).toEqual([NAME, `${NAME}.reason.json`]);
     const r = JSON.parse(readFileSync(join(lane, "rejected", `${NAME}.reason.json`), "utf-8"));
@@ -81,8 +114,14 @@ describe("feedInboxToHub", () => {
   it("a secret_detected 400 is terminal: moved to rejected/ with details.reason in the reason file", async () => {
     const ops = tmp();
     const lane = file(ops);
-    const f = (async () => new Response(JSON.stringify({ message: "possible secret", details: { reason: "secret_detected" } }), { status: 400 })) as unknown as typeof fetch;
-    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), () => {}, { state: newFeedState(), now: () => 0 })).toEqual({ sent: 0, failed: 0, rejected: 1, deferred: 0 });
+    const f = (async () =>
+      new Response(JSON.stringify({ message: "possible secret", details: { reason: "secret_detected" } }), { status: 400 })) as unknown as typeof fetch;
+    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), () => {}, { state: newFeedState(), now: () => 0 })).toEqual({
+      sent: 0,
+      failed: 0,
+      rejected: 1,
+      deferred: 0,
+    });
     expect(readdirSync(join(lane, "rejected")).sort()).toEqual([NAME, `${NAME}.reason.json`]);
     expect(JSON.parse(readFileSync(join(lane, "rejected", `${NAME}.reason.json`), "utf-8"))).toMatchObject({ status: 400, reason: "secret_detected" });
   });
@@ -154,7 +193,12 @@ describe("feedInboxToHub", () => {
     expect(existsSync(join(lane, "rejected"))).toBe(false);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatch(/ERROR.*WOLFPACK_HUB_TOKEN.*not granted this domain/);
-    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 1000 })).toEqual({ sent: 0, failed: 0, rejected: 0, deferred: 5 });
+    expect(await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 1000 })).toEqual({
+      sent: 0,
+      failed: 0,
+      rejected: 0,
+      deferred: 5,
+    });
     expect(calls).toBe(1);
     expect(logs).toHaveLength(1);
     await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 5000 });
@@ -189,7 +233,10 @@ describe("feedInboxToHub", () => {
     const state = newFeedState();
     const logs: string[] = [];
     let calls = 0;
-    const f = (async () => (calls++, new Response(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }), { status: 404 }))) as unknown as typeof fetch;
+    const f = (async () => (
+      calls++,
+      new Response(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }), { status: 404 })
+    )) as unknown as typeof fetch;
     const p = await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 0 });
     expect(calls).toBe(2);
     expect(p).toEqual({ sent: 0, failed: 2, rejected: 0, deferred: 3 });
@@ -208,12 +255,25 @@ describe("feedInboxToHub", () => {
     mkdirSync(lane, { recursive: true });
     const names = ["a-bad1", "a-bad2", "b-good1", "b-good2", "b-good3"];
     for (const n of names) {
-      const c = { from: "my-host-2", denTopicId: n, change: "create" as const, contentHash: contentHash(body), prevHash: null, domainHint: "x", session: "durable", submitted: "2026-11-02 02:24", title: n, summary: "S.", body };
+      const c = {
+        from: "my-host-2",
+        denTopicId: n,
+        change: "create" as const,
+        contentHash: contentHash(body),
+        prevHash: null,
+        domainHint: "x",
+        session: "durable",
+        submitted: "2026-11-02 02:24",
+        title: n,
+        summary: "S.",
+        body,
+      };
       writeFileSync(join(lane, `${n}.md`), renderContribution(c as never));
     }
     const state = newFeedState();
     const logs: string[] = [];
-    const f = (async (_u: string, init: RequestInit) => new Response(JSON.stringify({ id: "c" }), { status: String(init.body).includes("a-bad") ? 404 : 201 })) as unknown as typeof fetch;
+    const f = (async (_u: string, init: RequestInit) =>
+      new Response(JSON.stringify({ id: "c" }), { status: String(init.body).includes("a-bad") ? 404 : 201 })) as unknown as typeof fetch;
     const p1 = await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 0 });
     expect(p1).toEqual({ sent: 0, failed: 2, rejected: 0, deferred: 3 });
     expect(state.auth.nextAt).toBe(5000);
@@ -221,7 +281,11 @@ describe("feedInboxToHub", () => {
     const p2 = await feedInboxToHub(ops, "my-host-2", hubOf(f), (l) => logs.push(l), { state, now: () => 5000 });
     expect(p2.sent).toBe(3);
     expect(readdirSync(join(lane, "sent")).sort()).toEqual(["b-good1.md", "b-good2.md", "b-good3.md"]);
-    expect(readdirSync(lane).filter((n) => n.endsWith(".md")).sort()).toEqual(["a-bad1.md", "a-bad2.md"]);
+    expect(
+      readdirSync(lane)
+        .filter((n) => n.endsWith(".md"))
+        .sort(),
+    ).toEqual(["a-bad1.md", "a-bad2.md"]);
   });
 
   it("any non-config answer from the hub resets the shared config backoff", async () => {
@@ -244,11 +308,26 @@ describe("feedInboxToHub", () => {
     const lane = join(ops, "inbox", "my-host-2");
     mkdirSync(lane, { recursive: true });
     for (const n of ["a", "b", "c"]) {
-      const c = { from: "my-host-2", denTopicId: n, change: "create" as const, contentHash: contentHash(body), prevHash: null, domainHint: "x", session: "durable", submitted: "2026-11-02 02:24", title: n, summary: "S.", body };
+      const c = {
+        from: "my-host-2",
+        denTopicId: n,
+        change: "create" as const,
+        contentHash: contentHash(body),
+        prevHash: null,
+        domainHint: "x",
+        session: "durable",
+        submitted: "2026-11-02 02:24",
+        title: n,
+        summary: "S.",
+        body,
+      };
       writeFileSync(join(lane, `${n}.md`), renderContribution(c as never));
     }
     const state = newFeedState();
-    const f = (async (_u: string, init: RequestInit) => new Response(JSON.stringify({ id: "c" }), { status: /"den_topic_id":"b"|"denTopicId":"b"/.test(String(init.body)) ? 201 : 404 })) as unknown as typeof fetch;
+    const f = (async (_u: string, init: RequestInit) =>
+      new Response(JSON.stringify({ id: "c" }), {
+        status: /"den_topic_id":"b"|"denTopicId":"b"/.test(String(init.body)) ? 201 : 404,
+      })) as unknown as typeof fetch;
     const p = await feedInboxToHub(ops, "my-host-2", hubOf(f), () => {}, { state, now: () => 0 });
     expect(p).toEqual({ sent: 1, failed: 2, rejected: 0, deferred: 0 });
     expect(state.auth).toEqual({ fails: 0, nextAt: 0 });

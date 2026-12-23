@@ -16,7 +16,21 @@
  *
  * Restore: see restoreRebuild / `wolfpack-kb rebuild --restore <timestamp> --yes`.
  */
-import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
 import type { KbRoots, KbEvent } from "../shared/index.js";
@@ -38,7 +52,11 @@ export function withSectionLine(raw: string, sectionId: string): string {
 export const rebuildJournalFile = (r: KbRoots) => join(r.denLocal, ".rebuild-journal.json");
 export const rebuildBadJournalFile = (r: KbRoots) => join(r.denLocal, ".rebuild-journal.bad");
 /** Timestamp for backup names: 2026-10-29T10-02-23Z (no colons). */
-export const backupStamp = (d = new Date()) => d.toISOString().replace(/\.\d+Z$/, "Z").replace(/:/g, "-");
+export const backupStamp = (d = new Date()) =>
+  d
+    .toISOString()
+    .replace(/\.\d+Z$/, "Z")
+    .replace(/:/g, "-");
 export const sectionsBackupFile = (r: KbRoots, stamp: string) => join(r.denLocal, `sections.json.pre-rebuild-${stamp}`);
 export const rebuildOldValuesFile = (r: KbRoots, stamp: string) => join(r.denLocal, `.rebuild-old-sections-${stamp}.json`);
 /** Temp files are hidden and do not end in .md, so no entry scan picks them up. the hub-link mirror skips `.rebuild-tmp-*`. */
@@ -54,7 +72,9 @@ export function collapseGuardFires(oldCount: number, newCount: number): boolean 
 }
 
 interface Journal {
-  version: 3; domain: string; at: string;
+  version: 3;
+  domain: string;
+  at: string;
   entries: Array<{ path: string; section: string }>;
   renames: Array<{ tmp: string; final: string }>;
   ledger?: KbEvent;
@@ -77,9 +97,17 @@ export interface CommitHooks {
 function writeSynced(path: string, data: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const fd = openSync(path, "w");
-  try { writeSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
+  try {
+    writeSync(fd, data);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
-const defaultWrite = (path: string, text: string) => { writeSynced(tmpPath(path), text); renameSync(tmpPath(path), path); };
+const defaultWrite = (path: string, text: string) => {
+  writeSynced(tmpPath(path), text);
+  renameSync(tmpPath(path), path);
+};
 
 function finish(roots: KbRoots, j: Journal, hooks: CommitHooks): number {
   let n = 0;
@@ -88,13 +116,21 @@ function finish(roots: KbRoots, j: Journal, hooks: CommitHooks): number {
     if (!existsSync(e.path)) continue;
     const raw = readFileSync(e.path, "utf-8");
     let next: string;
-    try { next = withSectionLine(raw, e.section); } catch { continue; }
+    try {
+      next = withSectionLine(raw, e.section);
+    } catch {
+      continue;
+    }
     if (next === raw) continue;
     write(e.path, next);
     n++;
   }
   const rename = hooks.rename ?? renameSync;
-  for (const r of j.renames) if (existsSync(r.tmp)) { rename(r.tmp, r.final); n++; }
+  for (const r of j.renames)
+    if (existsSync(r.tmp)) {
+      rename(r.tmp, r.final);
+      n++;
+    }
   if (j.ledger) {
     const dup = readLedger(roots).some((e) => e.t === "sections_replaced" && e.at === j.ledger!.at && (e as { domain: string }).domain === j.domain);
     if (!dup) appendLedger(roots, [j.ledger]);
@@ -137,7 +173,9 @@ export function recoverRebuild(roots: KbRoots, hooks: CommitHooks = {}): Recover
     // A rename that did not take effect (or a hook that pretends) must not be reported as quarantined: check the journal is gone.
     if (existsSync(jf)) throw new Error("quarantine failed: the journal is still present after the rename");
     removeStaleTemps(roots);
-    hooks.notify?.(`rebuild journal unreadable (${err instanceof Error ? err.message : err}); moved to ${rebuildBadJournalFile(roots)} and stale temp files removed. Check the KB with \`status\`; restore with \`rebuild --restore\` if needed`);
+    hooks.notify?.(
+      `rebuild journal unreadable (${err instanceof Error ? err.message : err}); moved to ${rebuildBadJournalFile(roots)} and stale temp files removed. Check the KB with \`status\`; restore with \`rebuild --restore\` if needed`,
+    );
     return { n: 0, quarantined: true };
   }
   return { n: finish(roots, j, hooks), quarantined: false };
@@ -145,28 +183,46 @@ export function recoverRebuild(roots: KbRoots, hooks: CommitHooks = {}): Recover
 
 /** The domain of a pending journal, if any (for re-rendering after recovery). */
 export function pendingJournalDomain(roots: KbRoots): string | null {
-  try { return (JSON.parse(readFileSync(rebuildJournalFile(roots), "utf-8")) as Journal).domain ?? null; } catch { return null; }
+  try {
+    return (JSON.parse(readFileSync(rebuildJournalFile(roots), "utf-8")) as Journal).domain ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export const entryFiles = (eDir: string) =>
-  existsSync(eDir) ? readdirSync(eDir).filter((f) => f.endsWith(".md") && !f.startsWith(".")).sort() : [];
+  existsSync(eDir)
+    ? readdirSync(eDir)
+        .filter((f) => f.endsWith(".md") && !f.startsWith("."))
+        .sort()
+    : [];
 
 /** The sections of the OTHER domains, never silently dropped: from the snapshot, else folded from the ledger, else abort. */
 function otherDomainSections(roots: KbRoots, domain: string, notify?: (msg: string) => void): Section[] {
   const sf = sectionsFile(roots);
   let all: Section[] | null = null;
   if (existsSync(sf)) {
-    try { const j = JSON.parse(readFileSync(sf, "utf-8")); if (Array.isArray(j)) all = j as Section[]; } catch { /* fall through */ }
+    try {
+      const j = JSON.parse(readFileSync(sf, "utf-8"));
+      if (Array.isArray(j)) all = j as Section[];
+    } catch {
+      /* fall through */
+    }
   }
   if (all) return all.filter((s) => String(s.domain) !== domain);
   const folded = foldSections(readLedger(roots)).filter((s) => String(s.domain) !== domain);
-  if (folded.length) notify?.(`rebuild: ${sf} is ${existsSync(sf) ? "unparsable" : "missing"}; the other domains' ${folded.length} section(s) were folded from the ledger and have NO centroids until a bootstrap recomputes them (the next reorg/rebuild does)`);
+  if (folded.length)
+    notify?.(
+      `rebuild: ${sf} is ${existsSync(sf) ? "unparsable" : "missing"}; the other domains' ${folded.length} section(s) were folded from the ledger and have NO centroids until a bootstrap recomputes them (the next reorg/rebuild does)`,
+    );
   const dRoot = join(roots.kbBase, "domains");
   const missing = existsSync(dRoot)
     ? readdirSync(dRoot).filter((d) => d !== domain && entryFiles(join(dRoot, d, "entries")).length > 0 && !folded.some((s) => String(s.domain) === d))
     : [];
   if (missing.length) {
-    throw new Error(`rebuild: ${sf} is ${existsSync(sf) ? "unparsable" : "missing"} and the ledger has no sections for ${missing.join(", ")}; writing a new snapshot would drop those trees. Aborting (nothing was written)`);
+    throw new Error(
+      `rebuild: ${sf} is ${existsSync(sf) ? "unparsable" : "missing"} and the ledger has no sections for ${missing.join(", ")}; writing a new snapshot would drop those trees. Aborting (nothing was written)`,
+    );
   }
   return folded;
 }
@@ -176,7 +232,10 @@ function otherDomainSections(roots: KbRoots, domain: string, notify?: (msg: stri
  * check fails. `plan.fileIds` (the entry files the plan was made from) must match the directory now.
  */
 export function commitRebuild(roots: KbRoots, plan: RebuildCommitPlan, hooks: CommitHooks = {}): { entriesWritten: number; orphansPlaced: string[] } {
-  if (recoverRebuild(roots, hooks).quarantined) throw new Error("rebuild: an unreadable journal from an earlier rebuild was just quarantined (.rebuild-journal.bad); aborting. Check the KB with `status` and re-run");
+  if (recoverRebuild(roots, hooks).quarantined)
+    throw new Error(
+      "rebuild: an unreadable journal from an earlier rebuild was just quarantined (.rebuild-journal.bad); aborting. Check the KB with `status` and re-run",
+    );
   const eDir = join(roots.kbBase, "domains", plan.domain, "entries");
   const newIds = new Set(plan.state.sections.map((s) => String(s.id)));
   if (newIds.size !== plan.state.sections.length) throw new Error("rebuild: duplicate section ids in the plan; aborting");
@@ -186,15 +245,20 @@ export function commitRebuild(roots: KbRoots, plan: RebuildCommitPlan, hooks: Co
   if (plan.fileIds) {
     const now = new Set(files.map((f) => f.slice(0, -3)));
     const was = new Set(plan.fileIds);
-    const added = [...now].filter((i) => !was.has(i)), gone = [...was].filter((i) => !now.has(i));
+    const added = [...now].filter((i) => !was.has(i)),
+      gone = [...was].filter((i) => !now.has(i));
     if (added.length || gone.length) {
-      throw new Error(`rebuild: the entries changed while the plan was made (${added.length} added, ${gone.length} removed); aborting, nothing was written. Run the rebuild again`);
+      throw new Error(
+        `rebuild: the entries changed while the plan was made (${added.length} added, ${gone.length} removed); aborting, nothing was written. Run the rebuild again`,
+      );
     }
   }
 
   // ── collapse guard ──
   if (!hooks.allowCollapse && plan.oldSectionCount !== undefined && collapseGuardFires(plan.oldSectionCount, plan.state.sections.length)) {
-    throw new Error(`rebuild: the new tree has ${plan.state.sections.length} sections, fewer than half of the current ${plan.oldSectionCount}; aborting. Re-run with --allow-collapse if that is intended`);
+    throw new Error(
+      `rebuild: the new tree has ${plan.state.sections.length} sections, fewer than half of the current ${plan.oldSectionCount}; aborting. Re-run with --allow-collapse if that is intended`,
+    );
   }
 
   // ── targets: planned entries, grouped entries (pinned to their holder), orphans ──
@@ -224,7 +288,9 @@ export function commitRebuild(roots: KbRoots, plan: RebuildCommitPlan, hooks: Co
     } else if (newIds.has(oldValues[id])) {
       target.set(id, oldValues[id]); // already points into the new tree
     } else {
-      throw new Error(`rebuild: entry ${id} is not in the plan, has no vector, and its section "${oldValues[id]}" is not in the new tree; aborting (nothing was written)`);
+      throw new Error(
+        `rebuild: entry ${id} is not in the plan, has no vector, and its section "${oldValues[id]}" is not in the new tree; aborting (nothing was written)`,
+      );
     }
   }
   for (const [id, sec] of target) if (!newIds.has(sec)) throw new Error(`rebuild: ${id} would point at ${sec}, which is not in the new tree; aborting`);
@@ -250,8 +316,11 @@ export function commitRebuild(roots: KbRoots, plan: RebuildCommitPlan, hooks: Co
     // The ledger snapshot carries no centroids (they are derived; foldSections leaves them empty and a bootstrap recomputes them).
     const snapshot = newSections.map(({ centroid: _c, ...rest }) => rest) as unknown as Array<Record<string, unknown>>;
     const journal: Journal = {
-      version: 3, domain: plan.domain, at: new Date().toISOString(),
-      entries: journalEntries, renames: [{ tmp: sectionsTmp, final: sf }],
+      version: 3,
+      domain: plan.domain,
+      at: new Date().toISOString(),
+      entries: journalEntries,
+      renames: [{ tmp: sectionsTmp, final: sf }],
       ledger: ev.sectionsReplaced(plan.domain, snapshot),
     };
     writeSynced(rebuildJournalFile(roots), JSON.stringify(journal));
@@ -320,19 +389,32 @@ export interface RestoreResult {
  * KB lock; rendering the registry/digest/INDEX is done by restoreAndRender (rebuild-recover.ts).
  */
 export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<CommitHooks, "vectorOf" | "notify" | "rename"> = {}): RestoreResult {
-  const backup = sectionsBackupFile(roots, stamp), map = rebuildOldValuesFile(roots, stamp);
+  const backup = sectionsBackupFile(roots, stamp),
+    map = rebuildOldValuesFile(roots, stamp);
   if (!existsSync(map)) throw new Error(`restore: no old-sections map for ${stamp}; known: ${listRebuildBackups(roots).join(", ") || "none"}`);
   if (!existsSync(backup)) throw new Error(`restore: no sections backup for ${stamp}; refusing to restore entries without the tree they point into`);
-  if (recoverRebuild(roots).quarantined) throw new Error("restore: an unreadable rebuild journal was just quarantined (.rebuild-journal.bad); check the KB with `status`, then re-run the restore");
+  if (recoverRebuild(roots).quarantined)
+    throw new Error("restore: an unreadable rebuild journal was just quarantined (.rebuild-journal.bad); check the KB with `status`, then re-run the restore");
   const { domain, entries, format } = JSON.parse(readFileSync(map, "utf-8")) as { domain: string; entries: Record<string, string>; format?: number };
   let backed: Section[];
-  try { backed = JSON.parse(readFileSync(backup, "utf-8")) as Section[]; } catch { throw new Error(`restore: ${backup} is unparsable; nothing was changed`); }
+  try {
+    backed = JSON.parse(readFileSync(backup, "utf-8")) as Section[];
+  } catch {
+    throw new Error(`restore: ${backup} is unparsable; nothing was changed`);
+  }
   const restored = backed.filter((s) => String(s.domain) === domain);
   if (!restored.length) throw new Error(`restore: the backup holds no sections for domain "${domain}"; nothing was changed`);
   const ids = new Set(restored.map((s) => String(s.id)));
   const sf = sectionsFile(roots);
   let current: Section[] = [];
-  if (existsSync(sf)) { try { const j = JSON.parse(readFileSync(sf, "utf-8")); if (Array.isArray(j)) current = j as Section[]; } catch { /* treated as empty: the other domains are folded below */ } }
+  if (existsSync(sf)) {
+    try {
+      const j = JSON.parse(readFileSync(sf, "utf-8"));
+      if (Array.isArray(j)) current = j as Section[];
+    } catch {
+      /* treated as empty: the other domains are folded below */
+    }
+  }
   const others = current.length ? current.filter((s) => String(s.domain) !== domain) : otherDomainSections(roots, domain, hooks.notify);
 
   const leaves = restored.filter((s) => !restored.some((c) => String(c.parent) === String(s.id)));
@@ -354,12 +436,18 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
       const line = String(parseFrontmatter(readFileSync(join(eDir, `${id}.md`), "utf-8")).fields.section ?? "");
       const vec = hooks.vectorOf?.(id);
       let to = ids.has(line) ? line : "";
-      if (!to && vec && usable.length) { to = String(usable.reduce((b, l) => (cosine(vec, l.centroid) > cosine(vec, b.centroid) ? l : b)).id); result.rehomed.push(id); }
+      if (!to && vec && usable.length) {
+        to = String(usable.reduce((b, l) => (cosine(vec, l.centroid) > cosine(vec, b.centroid) ? l : b)).id);
+        result.rehomed.push(id);
+      }
       const sec = restored.find((s) => String(s.id) === to);
       if (sec) (sec as unknown as { entryIds: string[] }).entryIds = [...(sec as unknown as { entryIds: string[] }).entryIds, id].sort();
       else result.unresolved.push(id);
     }
-    for (const s of restored) { s.memberCount = (s as unknown as { entryIds: string[] }).entryIds.length; s.dirty = true; }
+    for (const s of restored) {
+      s.memberCount = (s as unknown as { entryIds: string[] }).entryIds.length;
+      s.dirty = true;
+    }
     writeRestored(roots, stamp, domain, restored, others, hooks);
     return result;
   }
@@ -369,7 +457,10 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
     const raw = readFileSync(join(eDir, f), "utf-8");
     const cur = String(parseFrontmatter(raw).fields.section ?? "");
     const old = entries[id];
-    if (old && ids.has(old)) { wanted.set(id, old); continue; }
+    if (old && ids.has(old)) {
+      wanted.set(id, old);
+      continue;
+    }
     // not in the map, or its old section is gone: a section that exists in the restored tree stays; else nearest leaf
     if (ids.has(cur)) continue;
     const vec = hooks.vectorOf?.(id);
@@ -386,7 +477,10 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
     const file = join(eDir, `${id}.md`);
     const raw = readFileSync(file, "utf-8");
     const next = withSectionLine(raw, sec);
-    if (next !== raw) { defaultWrite(file, next); result.entriesRestored++; }
+    if (next !== raw) {
+      defaultWrite(file, next);
+      result.entriesRestored++;
+    }
   }
   // The restored sections' counts come from the entries as they are NOW (some were created or re-homed since the backup),
   // and they are marked dirty so the next label pass re-checks their names.
@@ -397,7 +491,10 @@ export function restoreRebuild(roots: KbRoots, stamp: string, hooks: Pick<Commit
     const sec = String(parseFrontmatter(raw).fields.section ?? "");
     if (sec) counts.set(sec, (counts.get(sec) ?? 0) + 1);
   }
-  for (const s of restored) { s.memberCount = counts.get(String(s.id)) ?? 0; s.dirty = true; }
+  for (const s of restored) {
+    s.memberCount = counts.get(String(s.id)) ?? 0;
+    s.dirty = true;
+  }
   syncEntryIds(roots, restored, [domain]); // membership as the entry lines are now, in the snapshot and the ledger event
   writeRestored(roots, stamp, domain, restored, others, hooks);
   return result;
@@ -416,6 +513,8 @@ function writeRestored(roots: KbRoots, stamp: string, domain: string, restored: 
     (hooks.rename ?? renameSync)(tmpPath(sf), sf);
   } catch (err) {
     rmSync(tmpPath(sf), { force: true });
-    throw new Error(`restore: the ledger was updated but writing ${sf} failed (${err instanceof Error ? err.message : err}); re-run \`rebuild --restore ${stamp} --yes\` to finish`);
+    throw new Error(
+      `restore: the ledger was updated but writing ${sf} failed (${err instanceof Error ? err.message : err}); re-run \`rebuild --restore ${stamp} --yes\` to finish`,
+    );
   }
 }

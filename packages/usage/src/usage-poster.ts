@@ -24,7 +24,11 @@ export function hubSummariesEnabled(pack: unknown, machine: string): boolean {
  * poster runs only for the production entry: no `hub` and no `configDir` override, so a test that injects either never reads
  * the real ledger.
  */
-export function usagePosterConfig(o: { usage?: { ledgerDir?: string; intervalMs?: number } | false; hub?: unknown; configDir?: string }): { ledgerDir?: string; intervalMs?: number } | undefined {
+export function usagePosterConfig(o: {
+  usage?: { ledgerDir?: string; intervalMs?: number } | false;
+  hub?: unknown;
+  configDir?: string;
+}): { ledgerDir?: string; intervalMs?: number } | undefined {
   if (o.usage === false) return undefined;
   if (o.usage) return o.usage;
   return o.hub === undefined && o.configDir === undefined ? {} : undefined;
@@ -84,7 +88,12 @@ function writeState(file: string, state: State): void {
 
 function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   let t: ReturnType<typeof setTimeout>;
-  return Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(message)), ms); })]).finally(() => clearTimeout(t));
+  return Promise.race([
+    p,
+    new Promise<never>((_, rej) => {
+      t = setTimeout(() => rej(new Error(message)), ms);
+    }),
+  ]).finally(() => clearTimeout(t));
 }
 
 const digest = (rows: unknown): string => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
@@ -131,7 +140,10 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     return posted;
   }
 
-  const tick = (): Promise<string[]> => (running ??= pass().finally(() => { running = undefined; }));
+  const tick = (): Promise<string[]> =>
+    (running ??= pass().finally(() => {
+      running = undefined;
+    }));
 
   return {
     tick,

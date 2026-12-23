@@ -41,7 +41,9 @@ export function createCtx(port: SubagentPort, opts: SubagentOptions, through: Th
     send: (...a) => through.send(...a),
     discard: (rec) => through.discard(rec),
     announce: (rec) => announce(ctx, rec),
-    pool: new SlotPool(opts.slotDir ?? join(runDir(), "subagent-slots"), Math.max(1, Math.floor(opts.hostMax ?? DEFAULT_HOST_MAX)), port.name, (e) => slotError(ctx, e)),
+    pool: new SlotPool(opts.slotDir ?? join(runDir(), "subagent-slots"), Math.max(1, Math.floor(opts.hostMax ?? DEFAULT_HOST_MAX)), port.name, (e) =>
+      slotError(ctx, e),
+    ),
     maxRunning: Math.max(1, Math.floor(opts.maxRunning ?? 3)),
     held: new Set(),
     queueSeq,

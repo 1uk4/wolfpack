@@ -3,7 +3,16 @@
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { AnyThreadSummary, CardAnswers, SubmitAck, ThreadSettings, ThreadSettingsResponse, ThreadTier, ThreadWorkspace, WolfSummary } from "@wolfpack/protocol";
+import type {
+  AnyThreadSummary,
+  CardAnswers,
+  SubmitAck,
+  ThreadSettings,
+  ThreadSettingsResponse,
+  ThreadTier,
+  ThreadWorkspace,
+  WolfSummary,
+} from "@wolfpack/protocol";
 import type { ErrorCode } from "@wolfpack/protocol";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { graduationActionsFor } from "../memory/actions.js";
@@ -63,7 +72,10 @@ interface ThreadOps {
   withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
   workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
   openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
-  handoff(open: { summary: AnyThreadSummary; created: boolean }, h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined }): Promise<AnyThreadSummary>;
+  handoff(
+    open: { summary: AnyThreadSummary; created: boolean },
+    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },
+  ): Promise<AnyThreadSummary>;
   /** Marks the home thread created; true when this call created it (201). */
   claimHomeCreated(): boolean;
   settingsResponse(t: ThreadRuntime): ThreadSettingsResponse;

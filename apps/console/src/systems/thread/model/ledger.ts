@@ -14,26 +14,37 @@ const norm = (s: string): string => s.replace(/\s+/g, " ").trim();
  * no match (e.g. a brief rewritten for the worktree) defaults to the parent.
  */
 export const userMessageSenders = (texts: readonly string[], entries: readonly LedgerEntry[] | null): Speaker[] => {
-	const pool = [...(entries ?? [])].filter((e) => e.to === "child" && (e.from === "parent" || e.from === "owner")).sort((a, b) => a.id - b.id);
-	return texts.map((t) => {
-		const i = pool.findIndex((e) => norm(e.text) === norm(t));
-		return i < 0 ? "parent" : pool.splice(i, 1)[0]!.from;
-	});
+  const pool = [...(entries ?? [])].filter((e) => e.to === "child" && (e.from === "parent" || e.from === "owner")).sort((a, b) => a.id - b.id);
+  return texts.map((t) => {
+    const i = pool.findIndex((e) => norm(e.text) === norm(t));
+    return i < 0 ? "parent" : pool.splice(i, 1)[0]!.from;
+  });
 };
 
 /** The sender of each user message of a transcript, by message id (assistant messages are the child's and are left out). */
-export const messageSenders = (messages: readonly { id: string; role: string; parts: readonly { type: string; text?: string }[] }[], entries: readonly LedgerEntry[] | null): Map<string, Speaker> => {
-	const users = messages.filter((m) => m.role === "user");
-	const who = userMessageSenders(users.map((m) => m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "").join("\n")), entries);
-	return new Map(users.map((m, i) => [m.id, who[i]!]));
+export const messageSenders = (
+  messages: readonly { id: string; role: string; parts: readonly { type: string; text?: string }[] }[],
+  entries: readonly LedgerEntry[] | null,
+): Map<string, Speaker> => {
+  const users = messages.filter((m) => m.role === "user");
+  const who = userMessageSenders(
+    users.map((m) =>
+      m.parts
+        .filter((p) => p.type === "text")
+        .map((p) => p.text ?? "")
+        .join("\n"),
+    ),
+    entries,
+  );
+  return new Map(users.map((m, i) => [m.id, who[i]!]));
 };
 
 /** One colour per speaker (literal class strings so Tailwind sees them; dark theme only). */
 export const SPEAKER: Record<Speaker, { label: string; bar: string; tint: string; text: string }> = {
-	parent: { label: "Parent", bar: "border-l-thread-accent", tint: "bg-thread-accent/10", text: "text-thread-accent" },
-	child: { label: "Child", bar: "border-l-foreground/60", tint: "bg-foreground/10", text: "text-foreground" },
-	owner: { label: "You", bar: "border-l-status-online", tint: "bg-status-online/10", text: "text-status-online" },
-	system: { label: "System", bar: "border-l-muted-foreground/50", tint: "bg-muted/40", text: "text-muted-foreground" },
+  parent: { label: "Parent", bar: "border-l-thread-accent", tint: "bg-thread-accent/10", text: "text-thread-accent" },
+  child: { label: "Child", bar: "border-l-foreground/60", tint: "bg-foreground/10", text: "text-foreground" },
+  owner: { label: "You", bar: "border-l-status-online", tint: "bg-status-online/10", text: "text-status-online" },
+  system: { label: "System", bar: "border-l-muted-foreground/50", tint: "bg-muted/40", text: "text-muted-foreground" },
 };
 
 /** The classes of a highlighted block for `who`: accent bar plus faint tint. */

@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildCommands, consoleTestCommand, detectPm, toolCommand } from "./pm.js";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 const checkout = (files: string[]) => {
   const d = mkdtempSync(join(tmpdir(), "pm-"));
   dirs.push(d);

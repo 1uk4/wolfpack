@@ -11,19 +11,63 @@ import { writeSections, readSectionIndex } from "@wolfpack/kb-store/store";
 import type { EntryVector } from "../tree/route.js";
 
 const sec = (id: string, centroid: number[], domain = "d"): Section =>
-  ({ id, domain, parent: null, depth: 0, label: id, title: id, centroid, memberCount: 1, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 1, created: "2026-10-01", updated: "2026-10-01" }) as unknown as Section;
+  ({
+    id,
+    domain,
+    parent: null,
+    depth: 0,
+    label: id,
+    title: id,
+    centroid,
+    memberCount: 1,
+    childIds: [],
+    summary: "s",
+    summaryHash: "h",
+    dirty: false,
+    memberCountAtLastLabel: 1,
+    created: "2026-10-01",
+    updated: "2026-10-01",
+  }) as unknown as Section;
 
 describe("notifySplitDue", () => {
   it("calls the hook once per domain with that domain's oversize sections", async () => {
     const calls: unknown[] = [];
-    const big = [{ id: "sec-a", domain: "d", count: 12 }, { id: "sec-b", domain: "d", count: 15 }, { id: "sec-x", domain: "e", count: 11 }];
-    await Promise.all(notifySplitDue(() => {}, big, (d, s) => void calls.push([d, s])));
-    expect(calls).toEqual([["d", [{ id: "sec-a", count: 12 }, { id: "sec-b", count: 15 }]], ["e", [{ id: "sec-x", count: 11 }]]]);
+    const big = [
+      { id: "sec-a", domain: "d", count: 12 },
+      { id: "sec-b", domain: "d", count: 15 },
+      { id: "sec-x", domain: "e", count: 11 },
+    ];
+    await Promise.all(
+      notifySplitDue(
+        () => {},
+        big,
+        (d, s) => void calls.push([d, s]),
+      ),
+    );
+    expect(calls).toEqual([
+      [
+        "d",
+        [
+          { id: "sec-a", count: 12 },
+          { id: "sec-b", count: 15 },
+        ],
+      ],
+      ["e", [{ id: "sec-x", count: 11 }]],
+    ]);
   });
 
   it("logs the 'rebuild is due' line with the threshold given, and a throwing hook is logged, not thrown", async () => {
     const msgs: string[] = [];
-    await Promise.all(notifySplitDue((m) => msgs.push(m), [{ id: "sec-a", domain: "d", count: 31 }], () => { throw new Error("boom"); }, 20));
+    await Promise.all(
+      notifySplitDue(
+        (m) => msgs.push(m),
+        [{ id: "sec-a", domain: "d", count: 31 }],
+        () => {
+          throw new Error("boom");
+        },
+        20,
+      ),
+    );
     expect(msgs[0]).toBe("sweep: 1 parent section(s) hold more than 20 direct entries (sec-a (31)); a rebuild is due");
     expect(msgs[1]).toContain("onSplitDue hook failed for d: boom");
   });
@@ -45,9 +89,16 @@ describe("replaceMisfits", () => {
     writeFileSync(join(entriesDir(roots, "d"), `${id}.md`), `---\nid: ${id}\ndomain: d\nsection: ${section}\n${extra}---\nbody\n`);
     vecs.push({ entryId: id, canonicalId: id, domain: "d", vector });
   };
-  const SECTIONS = () => [{ ...sec("sec-a", A), entryIds: [...addedIds] }, { ...sec("sec-b", [0, 1]), entryIds: [] }] as unknown as Section[];
+  const SECTIONS = () =>
+    [
+      { ...sec("sec-a", A), entryIds: [...addedIds] },
+      { ...sec("sec-b", [0, 1]), entryIds: [] },
+    ] as unknown as Section[];
   let last: Section[] = [];
-  const run = (o: { sections?: Section[] } = {}) => { last = o.sections ?? SECTIONS(); return replaceMisfits({ roots, domains: ["d"], loadEntryVectors: async () => vecs, writer, ...o, sections: last }); };
+  const run = (o: { sections?: Section[] } = {}) => {
+    last = o.sections ?? SECTIONS();
+    return replaceMisfits({ roots, domains: ["d"], loadEntryVectors: async () => vecs, writer, ...o, sections: last });
+  };
   /** where the tree lists the entry after the last run: a re-placement moves it there, never in the entry file */
   const sectionOf = (id: string) => last.find((s) => (s as unknown as { entryIds?: string[] }).entryIds?.includes(id))?.id as string | undefined;
 
@@ -73,7 +124,10 @@ describe("replaceMisfits", () => {
   it("re-places a section-less entry listed in _sections.json, moving it in the tree and leaving its file untouched", async () => {
     writeFileSync(join(entriesDir(roots, "d"), "flat1.md"), "---\nid: flat1\ndomain: d\n---\nbody\n");
     vecs.push({ entryId: "flat1", canonicalId: "flat1", domain: "d", vector: [0.1, 1] });
-    const sections = [{ ...sec("sec-a", A), entryIds: ["flat1"] }, { ...sec("sec-b", [0, 1]), entryIds: [] }] as unknown as Section[];
+    const sections = [
+      { ...sec("sec-a", A), entryIds: ["flat1"] },
+      { ...sec("sec-b", [0, 1]), entryIds: [] },
+    ] as unknown as Section[];
     const moves = await run({ sections });
     expect(moves.map((m) => [m.entryId, m.from, m.to])).toEqual([["flat1", "sec-a", "sec-b"]]);
     expect((sections[1] as unknown as { entryIds: string[] }).entryIds).toEqual(["flat1"]);
@@ -166,7 +220,16 @@ describe("sweep wiring: re-placement is a dry run unless switched on", () => {
   const engine = {
     call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
       if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
-      return schema.parse({ title: "New thing", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+      return schema.parse({
+        title: "New thing",
+        kind: { type: "fact" },
+        summary: "s",
+        detail: "d",
+        confidence: "high",
+        facets: {},
+        properties: {},
+        proposedRelations: [],
+      });
     }),
     usage: { summarize: () => ({}) },
   } as unknown as Engine;
@@ -177,12 +240,31 @@ describe("sweep wiring: re-placement is a dry run unless switched on", () => {
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
     mkdirSync(entriesDir(roots, "personal"), { recursive: true });
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
-    writeSections(roots, [{ ...sec("sec-personal-aaaaaa", [1, 0, 0], "personal"), entryIds: ["old"] }, { ...sec("sec-personal-bbbbbb", [0, 1, 0], "personal"), entryIds: [] }] as unknown as Section[]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))),
+    );
+    writeSections(roots, [
+      { ...sec("sec-personal-aaaaaa", [1, 0, 0], "personal"), entryIds: ["old"] },
+      { ...sec("sec-personal-bbbbbb", [0, 1, 0], "personal"), entryIds: [] },
+    ] as unknown as Section[]);
     writeFileSync(join(entriesDir(roots, "personal"), "old.md"), "---\nid: old\ndomain: personal\nsection: sec-personal-aaaaaa\n---\nbody\n");
     writeFileSync(
       join(roots.opsRoot, "inbox", "w1", "c-abc.md"),
-      ["---", "from: w1", "den_topic_id: c", "change: create", "content_hash: sha256:abc", "prev_hash: null", "domain_hint: personal", "submitted: 2026-10-20T01:00:00Z", "---", "", "Something new", ""].join("\n"),
+      [
+        "---",
+        "from: w1",
+        "den_topic_id: c",
+        "change: create",
+        "content_hash: sha256:abc",
+        "prev_hash: null",
+        "domain_hint: personal",
+        "submitted: 2026-10-20T01:00:00Z",
+        "---",
+        "",
+        "Something new",
+        "",
+      ].join("\n"),
     );
   });
   afterEach(() => {
@@ -191,7 +273,8 @@ describe("sweep wiring: re-placement is a dry run unless switched on", () => {
   });
 
   const ctx = (o: object = {}) => ({
-    engine, roots,
+    engine,
+    roots,
     loadEntryVectors: async () => [{ entryId: "old", canonicalId: "old", domain: "personal", vector: [0.1, 1, 0] }],
     ...o,
   });

@@ -19,9 +19,7 @@ import { extractRecord, RECORD_HEADING, type WorkRecordStore, type RecordAppendL
 import { appendCompacting } from "./compact.js";
 import { outcomesText } from "./rollup.js";
 
-export type ShipDistillResult =
-  | { ok: true; status: "distilled" | "marker-only" | "already" | "skipped"; lines: number }
-  | { ok: false; reason: string };
+export type ShipDistillResult = { ok: true; status: "distilled" | "marker-only" | "already" | "skipped"; lines: number } | { ok: false; reason: string };
 
 const distilledId = (taskId: string): string => `distilled:${taskId}`;
 
@@ -50,7 +48,9 @@ export async function distillTaskToFeature(opts: {
   try {
     const task = await store.get(taskId);
     if (!task || !task.partOf) return { ok: true, status: "skipped", lines: 0 };
-    const log = recordLines(task.body).filter((l) => l.startsWith("- ")).map((l) => l.slice(2));
+    const log = recordLines(task.body)
+      .filter((l) => l.startsWith("- "))
+      .map((l) => l.slice(2));
     if (!log.length) return { ok: true, status: "skipped", lines: 0 };
     const feature = await store.get(task.partOf);
     if (!feature || roleOfWorkKind(String(feature.kind)) !== "deliverable" || feature.container) return { ok: true, status: "skipped", lines: 0 };
@@ -67,16 +67,30 @@ export async function distillTaskToFeature(opts: {
       taskId,
       title: task.title,
       log,
-      outcomes: outcomesText(feature.body).split("\n").map((l) => l.trim()).filter(Boolean),
+      outcomes: outcomesText(feature.body)
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
       recordHeadings: recLines.filter((l) => l.startsWith("### ")).map((l) => l.slice(4)),
-      recordBullets: recLines.filter((l) => l.startsWith("- ")).map((l) => l.slice(2)).slice(-6),
+      recordBullets: recLines
+        .filter((l) => l.startsWith("- "))
+        .map((l) => l.slice(2))
+        .slice(-6),
     });
     const raw = await engine.call("workDistill", z.object({ lines: z.array(z.unknown()) }), { system: WORK_DISTILL_SYSTEM, prompt });
     const lines = parseWorkDistillOutput(JSON.stringify(raw));
 
     const at = (opts.now?.() ?? new Date()).toISOString();
     if (!lines.length) {
-      const r = await appendCompacting({ store, engine, id: feature.id, kind: feature.kind, src: opts.src, group: "Changes", lines: [{ at, src: opts.src, kind: "change", text: `${taskId}: nothing durable to add`, ids: [marker] }] });
+      const r = await appendCompacting({
+        store,
+        engine,
+        id: feature.id,
+        kind: feature.kind,
+        src: opts.src,
+        group: "Changes",
+        lines: [{ at, src: opts.src, kind: "change", text: `${taskId}: nothing durable to add`, ids: [marker] }],
+      });
       return r.ok ? { ok: true, status: "marker-only", lines: 0 } : { ok: false, reason: `append failed: ${r.code}` };
     }
     // One append per group (the hub places a call's lines under one heading). Each line has a stable per-group id
@@ -129,7 +143,9 @@ export async function sweepPendingDistills(opts: {
     const featureIds = opts.featureId ? [opts.featureId] : (await opts.client.query({ kind: kindOfRole("deliverable") })).map((f) => f.id);
     const candidates: Array<{ id: string; updated: string }> = [];
     for (const fid of featureIds) {
-      const kids = (await opts.client.query({ partOf: fid })).filter((k) => roleOfWorkKind(k.kind ?? kindOfRole("unit")) === "unit" && isCompleteStage(k.stage ?? ""));
+      const kids = (await opts.client.query({ partOf: fid })).filter(
+        (k) => roleOfWorkKind(k.kind ?? kindOfRole("unit")) === "unit" && isCompleteStage(k.stage ?? ""),
+      );
       if (!kids.length) continue;
       const rec = extractRecord((await opts.store.get(fid))?.body ?? "") ?? "";
       for (const k of kids) {

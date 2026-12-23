@@ -91,10 +91,7 @@ async function acquireWorkServer(
   return { url: server.url, token: server.token, close: () => server.close() };
 }
 
-export async function startSandbox(
-  root: string,
-  opts: { startWorkServer?: StartWorkServer; librarian?: boolean; wolf?: string },
-): Promise<RunningSandbox> {
+export async function startSandbox(root: string, opts: { startWorkServer?: StartWorkServer; librarian?: boolean; wolf?: string }): Promise<RunningSandbox> {
   if (active) throw new SandboxError(`a sandbox (${active}) is already running in this process; one sandboxed wolf per process`);
   requireSnapshotRoot(root);
   const pre = resolveSandbox(root, { wolf: opts.wolf });
@@ -118,7 +115,13 @@ export async function startSandbox(
   };
   try {
     const resolved = resolveSandbox(root, { workEndpoint: server.url, wolf: opts.wolf });
-    assertSandboxed(root, { den: resolved.den, kbOps: resolved.kbOps, kbDenLocal: resolved.kbDenLocal, kbBase: resolved.kbBase, workEndpoint: resolved.workEndpoint });
+    assertSandboxed(root, {
+      den: resolved.den,
+      kbOps: resolved.kbOps,
+      kbDenLocal: resolved.kbDenLocal,
+      kbBase: resolved.kbBase,
+      workEndpoint: resolved.workEndpoint,
+    });
     return { resolved, env: sandboxEnv(resolved, server.token), close };
   } catch (e) {
     await close().catch(() => {});

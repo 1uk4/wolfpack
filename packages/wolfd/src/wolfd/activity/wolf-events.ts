@@ -63,8 +63,17 @@ export class WolfEvents {
       const id = this.seq;
       const at = new Date().toISOString();
       return [
-        ...[...this.d.threads.values()].map((t): WolfEvent => ({ type: "thread-status", id, wolf: this.d.name, at, threadId: t.summary.id, status: t.status() })),
-        ...[...this.d.threads.values()].flatMap((t) => t.cards.pendingAll()).map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.d.name, at, card })),
+        ...[...this.d.threads.values()].map((t): WolfEvent => ({
+          type: "thread-status",
+          id,
+          wolf: this.d.name,
+          at,
+          threadId: t.summary.id,
+          status: t.status(),
+        })),
+        ...[...this.d.threads.values()]
+          .flatMap((t) => t.cards.pendingAll())
+          .map((card): WolfEvent => ({ type: "card-pending", id, wolf: this.d.name, at, card })),
       ];
     };
     const firstId = this.buffer[0]?.id;

@@ -35,7 +35,10 @@ function agents(gates: Record<string, Promise<void>> = {}) {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
     const last = ctx.messages[ctx.messages.length - 1];
-    const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+    const text =
+      typeof last.content === "string"
+        ? last.content
+        : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
     const tool = (name: string, args: Record<string, string>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage(`ok:${last.toolName}`);
@@ -66,7 +69,10 @@ const gate = () => {
   return { p, open };
 };
 
-async function boot(a: { step: FauxResponseStep }, o: { yaml?: string; env?: Record<string, string>; name?: string; root?: string; slots?: string } = {}): Promise<TestWolf> {
+async function boot(
+  a: { step: FauxResponseStep },
+  o: { yaml?: string; env?: Record<string, string>; name?: string; root?: string; slots?: string } = {},
+): Promise<TestWolf> {
   const w = await startTestWolf({
     script: Array.from({ length: 60 }, () => a.step),
     ...(o.name ? { name: o.name } : {}),
@@ -76,7 +82,10 @@ async function boot(a: { step: FauxResponseStep }, o: { yaml?: string; env?: Rec
   });
   const dir = join(w.root, "agent", "agents");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "tester.md"), "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n");
+  writeFileSync(
+    join(dir, "tester.md"),
+    "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n",
+  );
   wolves.push(w);
   return w;
 }
@@ -87,7 +96,10 @@ const say = async (w: TestWolf, text: string) => {
 };
 const kids = (w: TestWolf) => w.client.listChildren!(w.home);
 const byName = async (w: TestWolf) => Object.fromEntries((await kids(w)).map((c) => [c.title, c])) as Record<string, AnyThreadSummary>;
-const view = async (w: TestWolf) => Object.entries(await byName(w)).map(([n, c]) => `${n}:${c.state}${c.queuePosition ? `#${c.queuePosition}` : ""}`).sort();
+const view = async (w: TestWolf) =>
+  Object.entries(await byName(w))
+    .map(([n, c]) => `${n}:${c.state}${c.queuePosition ? `#${c.queuePosition}` : ""}`)
+    .sort();
 const settled = (w: TestWolf, expected: string[]) => vi.waitFor(async () => expect(await view(w)).toEqual([...expected].sort()), { timeout: 8000 });
 const parentIdle = (w: TestWolf) => vi.waitFor(async () => expect((await w.client.getThread(w.home)).busy).toBe(false), { timeout: 8000 });
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
@@ -136,11 +148,17 @@ describe("per-wolf cap", () => {
 
     stop.abort();
     const updates = seen.filter((e): e is Extract<WolfEvent, { type: "thread-updated" }> => e.type === "thread-updated").map((e) => e.thread);
-    const positions = (title: string) => updates.filter((t) => t.title === title && t.state === "queued").map((t) => t.queuePosition).filter((p, i, all) => p !== all[i - 1]);
+    const positions = (title: string) =>
+      updates
+        .filter((t) => t.title === title && t.state === "queued")
+        .map((t) => t.queuePosition)
+        .filter((p, i, all) => p !== all[i - 1]);
     expect(positions("c")).toEqual([1]);
     expect(positions("d")).toEqual([2, 1]); // updated as the queue moved
     // each delivered its result to the parent
-    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).messages.filter((m) => m.text.includes("completed")).length).toBe(4), { timeout: 8000 });
+    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).messages.filter((m) => m.text.includes("completed")).length).toBe(4), {
+      timeout: 8000,
+    });
   });
 
   it("the default is 3 per wolf", async () => {
@@ -225,7 +243,12 @@ describe("per-host cap", () => {
       await parentIdle(wa);
     }
     await settled(wa, ["a1:running", "a2:running"]);
-    expect(slotFiles(slots).sort()).toEqual(["wolfa~" + (await byName(wa)).a1.id.replace(/[^A-Za-z0-9_-]/g, "_") + ".json", "wolfa~" + (await byName(wa)).a2.id.replace(/[^A-Za-z0-9_-]/g, "_") + ".json"].sort());
+    expect(slotFiles(slots).sort()).toEqual(
+      [
+        "wolfa~" + (await byName(wa)).a1.id.replace(/[^A-Za-z0-9_-]/g, "_") + ".json",
+        "wolfa~" + (await byName(wa)).a2.id.replace(/[^A-Za-z0-9_-]/g, "_") + ".json",
+      ].sort(),
+    );
 
     await say(wb, "spawn[b1]: SLOW-b1"); // wolf b is far under its own cap (3) but the host is full
     await parentIdle(wb);
@@ -265,7 +288,9 @@ describe("restart", () => {
     const w2 = await boot(ag2, { root, yaml, slots });
     await settled(w2, ["a:done", "b:done", "c:done"]);
     expect(ag2.started).toEqual(["SLOW-a", "SLOW-b", "SLOW-c"]); // the queue kept its order
-    await vi.waitFor(async () => expect((await w2.client.getThread(w2.home)).messages.filter((m) => m.text.includes("completed")).length).toBe(3), { timeout: 8000 });
+    await vi.waitFor(async () => expect((await w2.client.getThread(w2.home)).messages.filter((m) => m.text.includes("completed")).length).toBe(3), {
+      timeout: 8000,
+    });
   });
 
   it("a restart holding the queue stays queued while the host is full, with its position", async () => {
@@ -473,8 +498,19 @@ describe("slot pool hardening", () => {
     const dir = tmp();
     const p = new SlotPool(dir, 3, "w");
     expect(await p.tryAcquire("a")).toBe(true);
-    const slot = JSON.parse(readFileSync(join(dir, readdirSync(dir).find((f) => f.endsWith(".json"))!), "utf8")) as { start?: string };
-    const ref = spawnSync("ps", ["-o", "lstart=", "-p", String(process.pid)], { env: { ...process.env, LC_ALL: "C", TZ: "UTC" }, encoding: "utf8" }).stdout.trim();
+    const slot = JSON.parse(
+      readFileSync(
+        join(
+          dir,
+          readdirSync(dir).find((f) => f.endsWith(".json"))!,
+        ),
+        "utf8",
+      ),
+    ) as { start?: string };
+    const ref = spawnSync("ps", ["-o", "lstart=", "-p", String(process.pid)], {
+      env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
+      encoding: "utf8",
+    }).stdout.trim();
     expect(slot.start).toBe(ref);
     const t0 = Date.now();
     for (let i = 0; i < 50; i++) p.count();
@@ -510,7 +546,10 @@ describe("stop during start", () => {
     await parentIdle(w);
     await settled(w, ["a:running", "b:queued#1"]);
     const b = (await byName(w)).b;
-    const mgr = (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; stopping?: string }> } }; subagents: { ctx: ChildCtx } });
+    const mgr = w.wolf.server as unknown as {
+      registry: { childSet: { records: Array<{ id: string; state: string; stopping?: string }> } };
+      subagents: { ctx: ChildCtx };
+    };
     const ctx = mgr.subagents.ctx;
     const rec = mgr.registry.childSet.records.find((r) => r.id === b.id)!;
     // stopped in the window right after the submit, while the turn is running

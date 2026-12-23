@@ -61,8 +61,5 @@ export interface KnowledgeAdapter {
    * On validation failure, retries with the error message for self-correction.
    * Records usage (tokens) for every call.
    */
-  extract<T>(
-    schema: z.ZodType<T>,
-    options: ExtractOptions
-  ): Promise<{ data: T; usage: UsageRecord }>;
+  extract<T>(schema: z.ZodType<T>, options: ExtractOptions): Promise<{ data: T; usage: UsageRecord }>;
 }

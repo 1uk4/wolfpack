@@ -55,7 +55,10 @@ export class SigningKeyHolder {
   private loaded = false;
   private inflight: Promise<boolean> | undefined;
 
-  constructor(readonly dir = workerdConfigDir(), private readonly log: (m: string) => void = () => {}) {}
+  constructor(
+    readonly dir = workerdConfigDir(),
+    private readonly log: (m: string) => void = () => {},
+  ) {}
 
   /** The cached key (read from disk once, then from memory). */
   get(): CachedSigningKey | undefined {
@@ -91,7 +94,10 @@ export class SigningKeyHolder {
       return this.get() !== undefined;
     }
     try {
-      const res = await (o.fetch ?? fetch)(`${o.hubUrl.replace(/\/+$/, "")}/v1/pack`, { headers: { authorization: `Bearer ${o.token}` }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      const res = await (o.fetch ?? fetch)(`${o.hubUrl.replace(/\/+$/, "")}/v1/pack`, {
+        headers: { authorization: `Bearer ${o.token}` },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (Number(res.headers.get("content-length") ?? 0) > MAX_PACK_BYTES) throw new Error("pack body too large");
       const text = await res.text();

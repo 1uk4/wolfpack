@@ -3,14 +3,24 @@ import { V1ClientError } from "./index.js";
 import { createMachineOps } from "./machine-ops.js";
 
 // Plain stand-ins for Response (browser-safety runs without Node globals).
-interface Sent { url: string; method: string; headers: Record<string, string>; body?: unknown }
+interface Sent {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: unknown;
+}
 type Answer = [status: number, body: unknown];
 /** Routes by URL prefix; an answer that is a function is called per request (successive polls). */
 function routes(table: Record<string, Answer | (() => Answer)>): { fetch: typeof fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const f = (async (input: unknown, init?: RequestInit) => {
     const url = String(input);
-    sent.push({ url, method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+    sent.push({
+      url,
+      method: init?.method ?? "GET",
+      headers: init?.headers as Record<string, string>,
+      ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}),
+    });
     const key = Object.keys(table).find((k) => url.startsWith(k));
     if (!key) throw new Error(`unexpected request ${url}`);
     const a = table[key]!;
@@ -21,7 +31,11 @@ function routes(table: Record<string, Answer | (() => Answer)>): { fetch: typeof
 }
 const cmd = (lines: string[]): Answer => [200, { id: "c-1", ok: true, data: { lines, truncated: false } }];
 const make = (fetch: typeof globalThis.fetch) => createMachineOps({ hub: { baseUrl: "http://hub.test", token: "tok" }, fetch, pollMs: 1 });
-const collect = async <T>(it: AsyncIterable<T>): Promise<T[]> => { const out: T[] = []; for await (const x of it) out.push(x); return out; };
+const collect = async <T>(it: AsyncIterable<T>): Promise<T[]> => {
+  const out: T[] = [];
+  for await (const x of it) out.push(x);
+  return out;
+};
 
 describe("logs over the machine channel (work-wolfpack-hsWKiSN)", () => {
   it("returns the machine's lines from the hub's logs.fetch command, and makes no request to any other host", async () => {
@@ -29,7 +43,12 @@ describe("logs over the machine channel (work-wolfpack-hsWKiSN)", () => {
     const got = await collect(make(s.fetch).logs({ machine: "far", service: "ranger", lines: 3 }));
     expect(got).toEqual(["a", "b", "c"]);
     expect(s.sent).toHaveLength(1);
-    expect(s.sent[0]).toMatchObject({ url: "http://hub.test/v1/machines/far/commands", method: "POST", body: { kind: "logs.fetch", args: { service: "ranger", lines: 3 } }, headers: { Authorization: "Bearer tok" } });
+    expect(s.sent[0]).toMatchObject({
+      url: "http://hub.test/v1/machines/far/commands",
+      method: "POST",
+      body: { kind: "logs.fetch", args: { service: "ranger", lines: 3 } },
+      headers: { Authorization: "Bearer tok" },
+    });
   });
 
   it("throws a typed not_found when the machine says the log is unknown", async () => {
@@ -61,10 +80,21 @@ describe("logs over the machine channel (work-wolfpack-hsWKiSN)", () => {
     const sig = ctl.signal;
     const add = sig.addEventListener.bind(sig);
     const rem = sig.removeEventListener.bind(sig);
-    sig.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") added++; add(t, l, o as AddEventListenerOptions); }) as typeof sig.addEventListener;
-    sig.removeEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => { if (t === "abort") removed++; rem(t, l, o as EventListenerOptions); }) as typeof sig.removeEventListener;
+    sig.addEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => {
+      if (t === "abort") added++;
+      add(t, l, o as AddEventListenerOptions);
+    }) as typeof sig.addEventListener;
+    sig.removeEventListener = ((t: string, l: EventListenerOrEventListenerObject, o?: unknown) => {
+      if (t === "abort") removed++;
+      rem(t, l, o as EventListenerOptions);
+    }) as typeof sig.removeEventListener;
     let polls = 0;
-    const s = routes({ "http://hub.test/v1/machines/far/commands": () => { polls++; return cmd([`l${polls}`]); } });
+    const s = routes({
+      "http://hub.test/v1/machines/far/commands": () => {
+        polls++;
+        return cmd([`l${polls}`]);
+      },
+    });
     for await (const _ of make(s.fetch).logs({ machine: "far", service: "ranger", follow: true }, { signal: sig })) if (polls >= 6) ctl.abort();
     expect(added - removed).toBeLessThanOrEqual(1);
     const done = new AbortController();
@@ -91,10 +121,24 @@ describe("logs over the machine channel (work-wolfpack-hsWKiSN)", () => {
 describe("status", () => {
   it("answers one machine's wolf states from the hub's wolf list; an unknown wolf is not_found", async () => {
     const s = routes({
-      "http://hub.test/v1/wolves": [200, { wolves: [{ id: "w1", name: "ranger", host: "far", status: "online" }, { id: "w2", name: "howler", host: "far", status: "offline" }, { id: "w3", name: "elsewhere", host: "other", status: "online" }] }],
+      "http://hub.test/v1/wolves": [
+        200,
+        {
+          wolves: [
+            { id: "w1", name: "ranger", host: "far", status: "online" },
+            { id: "w2", name: "howler", host: "far", status: "offline" },
+            { id: "w3", name: "elsewhere", host: "other", status: "online" },
+          ],
+        },
+      ],
     });
     const ops = make(s.fetch);
-    expect(await ops.status({ machine: "far" })).toEqual({ wolves: [{ name: "ranger", state: "online" }, { name: "howler", state: "offline" }] });
+    expect(await ops.status({ machine: "far" })).toEqual({
+      wolves: [
+        { name: "ranger", state: "online" },
+        { name: "howler", state: "offline" },
+      ],
+    });
     expect(await ops.status({ machine: "far", wolf: "howler" })).toEqual({ wolves: [{ name: "howler", state: "offline" }] });
     const e = await ops.status({ machine: "far", wolf: "nope" }).catch((err: unknown) => err);
     expect(e).toMatchObject({ code: "not_found" });
@@ -102,11 +146,17 @@ describe("status", () => {
 
   it("reads the v1 wolf page (machine, state) and ignores the legacy roster when both are present", async () => {
     const s = routes({
-      "http://hub.test/v1/wolves": [200, {
-        items: [{ id: "ranger", name: "ranger", machine: "far", state: "busy", status: "busy" }, { id: "alpha", name: "alpha", machine: "other", state: "online", status: "online" }],
-        next: null,
-        wolves: [{ id: "stale", name: "stale", host: "far", status: "offline" }],
-      }],
+      "http://hub.test/v1/wolves": [
+        200,
+        {
+          items: [
+            { id: "ranger", name: "ranger", machine: "far", state: "busy", status: "busy" },
+            { id: "alpha", name: "alpha", machine: "other", state: "online", status: "online" },
+          ],
+          next: null,
+          wolves: [{ id: "stale", name: "stale", host: "far", status: "offline" }],
+        },
+      ],
     });
     expect(await make(s.fetch).status({ machine: "far" })).toEqual({ wolves: [{ name: "ranger", state: "busy" }] });
   });

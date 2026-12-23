@@ -21,7 +21,12 @@ afterEach(async () => {
 });
 
 const model = { provider: "anthropic", modelId: "claude-haiku-5-5" };
-const show = (id: string, objectId: string) => ({ type: "toolCall", id, name: "show_checklist", arguments: { objectId, items: [{ id: "a", label: "A", state: "todo" }] } });
+const show = (id: string, objectId: string) => ({
+  type: "toolCall",
+  id,
+  name: "show_checklist",
+  arguments: { objectId, items: [{ id: "a", label: "A", state: "todo" }] },
+});
 const pinCall = (id: string, objectId: string) => ({ type: "toolCall", id, name: "pin", arguments: { objectId, pinned: true } });
 
 async function append(conversationId: number, message: object): Promise<number> {
@@ -39,7 +44,7 @@ async function runPin(conversationId: number, objectId: string, callId = "pin-ca
 
 const bindTask = (conversationId: number) => bound.add(conversationId);
 
-describe("pin tool: the reserved objectId \"task\" (the bound-task chip)", () => {
+describe('pin tool: the reserved objectId "task" (the bound-task chip)', () => {
   it("accepts it while a task is bound, hide and show alike, without touching the binding", async () => {
     const root = await engine.conversations.root({ model });
     bindTask(Number(root.id));
@@ -86,7 +91,13 @@ describe("pin tool object lookup", () => {
   it("errors when the show call failed", async () => {
     const root = await engine.conversations.root({ model });
     await append(Number(root.id), { role: "assistant", content: [show("s1", "A")] });
-    await append(Number(root.id), { role: "toolResult", toolCallId: "s1", toolName: "show_checklist", isError: true, content: [{ type: "text", text: "bad" }] });
+    await append(Number(root.id), {
+      role: "toolResult",
+      toolCallId: "s1",
+      toolName: "show_checklist",
+      isError: true,
+      content: [{ type: "text", text: "bad" }],
+    });
     const r = await runPin(Number(root.id), "A");
     expect(r.isError).toBe(true);
     expect(r.output[0]!.text).toContain('No object "A"');

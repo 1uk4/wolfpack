@@ -15,12 +15,34 @@ import { observationIds } from "../pool/observation-id.js";
 import { kbFor } from "../testing/kb.js";
 
 const w = (id: string, kind: string, partOf: string | null, extra: Record<string, unknown> = {}) =>
-  ({ id, kind, title: id, partOf, domain: "wp", stage: "shipped", successCriteria: null, created: "2026-10-14", log: [], dependsOn: [], graduated: null, container: false, ...extra }) as unknown as WorkItem;
+  ({
+    id,
+    kind,
+    title: id,
+    partOf,
+    domain: "wp",
+    stage: "shipped",
+    successCriteria: null,
+    created: "2026-10-14",
+    log: [],
+    dependsOn: [],
+    graduated: null,
+    container: false,
+    ...extra,
+  }) as unknown as WorkItem;
 
 const PLAN = "## Plan\n\nDo the thing.\n\n";
-const subject = (workId: string, recordLines?: string[]) => ({ slug: "rule", title: "A lasting rule", summary: "How X works.", body: `## Rule\n\nAlways [r2].\n\n## History\n\n- 2026-10-22: chose X (${workId})`, ...(recordLines ? { recordLines } : {}) });
+const subject = (workId: string, recordLines?: string[]) => ({
+  slug: "rule",
+  title: "A lasting rule",
+  summary: "How X works.",
+  body: `## Rule\n\nAlways [r2].\n\n## History\n\n- 2026-10-22: chose X (${workId})`,
+  ...(recordLines ? { recordLines } : {}),
+});
 const engineOf = (recordLines?: string[]) => {
-  const call = vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }, o: { prompt: string }) => schema.parse({ contributions: [subject(/WORK ID: (\S+)/.exec(o.prompt)?.[1] ?? "work-wp-FEAT001", recordLines)] }));
+  const call = vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }, o: { prompt: string }) =>
+    schema.parse({ contributions: [subject(/WORK ID: (\S+)/.exec(o.prompt)?.[1] ?? "work-wp-FEAT001", recordLines)] }),
+  );
   return { engine: { call, usage: { summarize: () => ({}) } } as unknown as Engine, call };
 };
 
@@ -52,22 +74,40 @@ describe("graduated entries point back to the Record lines and the archived obse
 
   /** Fold three observations into the feature's Record the way consolidation does, and archive them. */
   async function writeRecord(): Promise<string[]> {
-    const pool = [0, 1, 2].map((n) => ({ timestamp: `2026-10-20T10:0${n}:00Z`, recordedAt: `2026-10-20T11:0${n}:00Z`, content: `observation ${n}`, work: n === 2 ? t2.id as string : t1.id as string, feature: feat.id as string }));
+    const pool = [0, 1, 2].map((n) => ({
+      timestamp: `2026-10-20T10:0${n}:00Z`,
+      recordedAt: `2026-10-20T11:0${n}:00Z`,
+      content: `observation ${n}`,
+      work: n === 2 ? (t2.id as string) : (t1.id as string),
+      feature: feat.id as string,
+    }));
     const ids = observationIds(pool);
     const store: WorkRecordStore = {
       appendRecord: async () => ({ ok: true }),
       get: async (id) => ({ id, title: id, kind: "feature", stage: "in_build", body: bodies[id] ?? PLAN }),
-      setRecord: async (id, record) => { bodies[id] = replaceRecordSection(bodies[id] ?? PLAN, record); },
+      setRecord: async (id, record) => {
+        bodies[id] = replaceRecordSection(bodies[id] ?? PLAN, record);
+      },
     };
-    const engine = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({
-      decisions: [{ decision: "Chose X", why: "simple", from: ["o1", "o2"] }],
-      changes: [],
-      findings: [{ text: "Y is slow", from: ["o3"] }],
-      problems: [],
-    }) } as unknown as Engine;
-    const out = await consolidateWorkRecords({ engine, store, observations: pool.map((o, i) => ({ id: ids[i], timestamp: o.timestamp, content: o.content, work: o.work, feature: o.feature })) });
+    const engine = {
+      call: async (_s: string, schema: { parse: (v: unknown) => unknown }) =>
+        schema.parse({
+          decisions: [{ decision: "Chose X", why: "simple", from: ["o1", "o2"] }],
+          changes: [],
+          findings: [{ text: "Y is slow", from: ["o3"] }],
+          problems: [],
+        }),
+    } as unknown as Engine;
+    const out = await consolidateWorkRecords({
+      engine,
+      store,
+      observations: pool.map((o, i) => ({ id: ids[i], timestamp: o.timestamp, content: o.content, work: o.work, feature: o.feature })),
+    });
     expect(out[0]).toMatchObject({ status: "written", work: feat.id });
-    appendArchive(roots.denLocal, pool.map((o, i) => ({ obs: o, id: ids[i], outcome: "written" as const, target: feat.id as string })));
+    appendArchive(
+      roots.denLocal,
+      pool.map((o, i) => ({ obs: o, id: ids[i], outcome: "written" as const, target: feat.id as string })),
+    );
     return ids;
   }
 
@@ -89,7 +129,10 @@ describe("graduated entries point back to the Record lines and the archived obse
 
     const lines = refs.map((r) => findRecordLine(bodies[feat.id as string], r)!);
     expect(lines.map((l) => l.text)).toEqual(["Chose X — why: simple", "Y is slow"]);
-    expect(lines[0].sources).toEqual([{ id: ids[0], timestamp: "2026-10-20T10:00:00Z" }, { id: ids[1], timestamp: "2026-10-20T10:01:00Z" }]);
+    expect(lines[0].sources).toEqual([
+      { id: ids[0], timestamp: "2026-10-20T10:00:00Z" },
+      { id: ids[1], timestamp: "2026-10-20T10:01:00Z" },
+    ]);
     const walked = lines.flatMap((l) => l.sources).map((s) => findArchived(roots.denLocal, s.id)!);
     expect(walked.map((e) => e.content)).toEqual(["observation 0", "observation 1", "observation 2"]);
     expect(walked.every((e) => e.outcome === "written" && e.target === feat.id)).toBe(true);
@@ -121,12 +164,28 @@ describe("graduated entries point back to the Record lines and the archived obse
     await writeRecord();
     const { engine } = engineOf();
     const p = await previewGraduation({ kb: kbFor(), client: client([feat, t1, t2]), engine, id: feat.id as string, today: "2026-10-22" });
-    const drain = vi.fn(async () => { bodies[feat.id as string] += "\n- Late finding <!-- src: late1@2026-10-21T09:00:00Z -->\n"; return { folded: 1 }; });
-    await confirmGraduation({ kb: kbFor(roots), client: client([feat, t1, t2]), roots, wolf: "owner", preview: p, ship: async () => {}, drain, engine: engineOf().engine, today: "2026-10-22" });
+    const drain = vi.fn(async () => {
+      bodies[feat.id as string] += "\n- Late finding <!-- src: late1@2026-10-21T09:00:00Z -->\n";
+      return { folded: 1 };
+    });
+    await confirmGraduation({
+      kb: kbFor(roots),
+      client: client([feat, t1, t2]),
+      roots,
+      wolf: "owner",
+      preview: p,
+      ship: async () => {},
+      drain,
+      engine: engineOf().engine,
+      today: "2026-10-22",
+    });
     const md = sent()[0];
     expect(field(md, "source_feature")).toBe(feat.id);
     const refs = field(md, "source_record_lines")!.split(", ");
     expect(refs).toHaveLength(3);
-    expect(findRecordLine(bodies[feat.id as string], refs[2])).toMatchObject({ text: "Late finding", sources: [{ id: "late1", timestamp: "2026-10-21T09:00:00Z" }] });
+    expect(findRecordLine(bodies[feat.id as string], refs[2])).toMatchObject({
+      text: "Late finding",
+      sources: [{ id: "late1", timestamp: "2026-10-21T09:00:00Z" }],
+    });
   });
 });

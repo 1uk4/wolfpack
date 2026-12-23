@@ -8,9 +8,15 @@ import { afterEach, describe, expect, it } from "vitest";
 // rollback to release.prev runs the OLD one) installs them into the wolf's den before wolfd starts. Driven with temp dirs and a stub wolfd.
 const repo = join(__dirname, "..");
 const tmps: string[] = [];
-afterEach(() => { while (tmps.length) rmSync(tmps.pop()!, { recursive: true, force: true }); });
+afterEach(() => {
+  while (tmps.length) rmSync(tmps.pop()!, { recursive: true, force: true });
+});
 
-const put = (path: string, body: string, mode = 0o644) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body); chmodSync(path, mode); };
+const put = (path: string, body: string, mode = 0o644) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, body);
+  chmodSync(path, mode);
+};
 
 /** A release dir. stamp = "<version> <content hash>" or null for a release that predates bundled extensions. */
 function release(root: string, name: string, memory: string, stamp: string | null) {
@@ -45,7 +51,11 @@ function tickingDate(root: string, first: string): string {
 }
 const read = (p: string) => readFileSync(p, "utf8");
 const backups = (home: string) => readdirSync(join(home, "den")).filter((n) => n.startsWith("extensions.bak-") && n !== "extensions.bak-old");
-const tmp = () => { const root = mkdtempSync(join(tmpdir(), "launch-ext-")); tmps.push(root); return root; };
+const tmp = () => {
+  const root = mkdtempSync(join(tmpdir(), "launch-ext-"));
+  tmps.push(root);
+  return root;
+};
 
 describe("launch.sh installs the release's extension bundles into the den", () => {
   it("replaces the extensions the den already has, keeps the old dir as a backup and leaves owner extensions alone", () => {
@@ -120,7 +130,9 @@ describe("launch.sh installs the release's extension bundles into the den", () =
     const r2 = launch(release(root, "relB", "memory B", "1.2 hashB"), home, undefined, tickingDate(root, "20260101000001")); // date: T+1
     expect(r2.status, r2.stderr).toBe(0);
     const names = backups(home).sort();
-    expect(names[names.length - 1]).toBe(names.find((n) => existsSync(join(home, "den", n, "wolfpack-memory/index.js")) && read(join(home, "den", n, "wolfpack-memory/index.js")) === "memory A")); // memory A is the newest backup and sorts last
+    expect(names[names.length - 1]).toBe(
+      names.find((n) => existsSync(join(home, "den", n, "wolfpack-memory/index.js")) && read(join(home, "den", n, "wolfpack-memory/index.js")) === "memory A"),
+    ); // memory A is the newest backup and sorts last
     rmSync(join(home, "den/extensions"), { recursive: true });
     const r3 = launch(release(root, "relC", "memory C", "1.3 hashA"), home);
     expect(r3.status, r3.stderr).toBe(0);
@@ -147,7 +159,9 @@ describe("launch.sh installs the release's extension bundles into the den", () =
       expect(r.status, r.stderr).toBe(0);
       expect(r.stderr).toContain("launch.sh: extensions NOT refreshed");
       expect(read(join(home, "den/extensions/wolfpack-memory/index.js"))).toBe("old memory");
-    } finally { chmodSync(join(home, "den"), 0o755); }
+    } finally {
+      chmodSync(join(home, "den"), 0o755);
+    }
   });
 
   it("a release without bundled extensions leaves the den untouched", () => {

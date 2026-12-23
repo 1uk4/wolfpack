@@ -19,8 +19,14 @@ describe("membershipOf", () => {
   it("a listed entry wins over a conflicting section: line, an unlisted one resolves via its line, one with neither is unplaced and kept", () => {
     buildFlatKb(roots, {
       domain: "fit",
-      sections: [{ id: "s1", entries: ["a"] }, { id: "s2", entries: ["b"] }],
-      withLine: [{ id: "a", line: "s2" }, { id: "legacy", line: "s2" }],
+      sections: [
+        { id: "s1", entries: ["a"] },
+        { id: "s2", entries: ["b"] },
+      ],
+      withLine: [
+        { id: "a", line: "s2" },
+        { id: "legacy", line: "s2" },
+      ],
       unplaced: ["lost"],
     });
     // `a` is listed in s1 but carries section: s2; `legacy` is listed nowhere; `lost` has neither
@@ -56,7 +62,12 @@ describe("membershipOf", () => {
 
 describe("digestMembership", () => {
   it("maps entries of nested sections and the Other-topics fold to their section", () => {
-    const m = digestMembership({ sections: [{ sectionId: "p", entryIds: ["a"], children: [{ sectionId: "c", entryIds: ["b"] }] }, { sectionId: "sec-fit-other", entryIds: ["z"] }] });
+    const m = digestMembership({
+      sections: [
+        { sectionId: "p", entryIds: ["a"], children: [{ sectionId: "c", entryIds: ["b"] }] },
+        { sectionId: "sec-fit-other", entryIds: ["z"] },
+      ],
+    });
     expect(Object.fromEntries(m)).toEqual({ a: "p", b: "c", z: "sec-fit-other" });
   });
 });

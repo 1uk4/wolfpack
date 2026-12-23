@@ -21,23 +21,40 @@ const { sessionEntry } = await import("../../systems/thread/model/session-regist
 let root: Root | null = null;
 const qc = createQueryClient();
 afterEach(async () => {
-	qc.clear();
-	if (root) await act(async () => root!.unmount());
-	root = null;
-	document.body.innerHTML = "";
+  qc.clear();
+  if (root) await act(async () => root!.unmount());
+  root = null;
+  document.body.innerHTML = "";
 });
 
 it("the page and the floating bar share one thread session, so a sent message shows in the page", async () => {
-	const rt = { client: { api: {}, prefs: { read: async () => ({ value: "sdk" }) } } } as never;
-	let page: unknown = null;
-	let bar: unknown = null;
-	const Page = () => { page = useThreadApi(); return null; };
-	const Bar = () => { bar = useFrameThreadApi(); return null; };
-	const host = document.createElement("div");
-	document.body.appendChild(host);
-	root = createRoot(host);
-	await act(async () => root!.render(<RuntimeContext.Provider value={rt}><QueryClientProvider client={qc}><Page /><Bar /></QueryClientProvider></RuntimeContext.Provider>));
-	await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-	assert.equal(page !== null && bar !== null, true, "both apis resolved");
-	assert.equal(sessionEntry(page as never, "howler/t1") === sessionEntry(bar as never, "howler/t1"), true);
+  const rt = { client: { api: {}, prefs: { read: async () => ({ value: "sdk" }) } } } as never;
+  let page: unknown = null;
+  let bar: unknown = null;
+  const Page = () => {
+    page = useThreadApi();
+    return null;
+  };
+  const Bar = () => {
+    bar = useFrameThreadApi();
+    return null;
+  };
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () =>
+    root!.render(
+      <RuntimeContext.Provider value={rt}>
+        <QueryClientProvider client={qc}>
+          <Page />
+          <Bar />
+        </QueryClientProvider>
+      </RuntimeContext.Provider>,
+    ),
+  );
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  assert.equal(page !== null && bar !== null, true, "both apis resolved");
+  assert.equal(sessionEntry(page as never, "howler/t1") === sessionEntry(bar as never, "howler/t1"), true);
 });

@@ -156,7 +156,12 @@ export function runSearch(spec: SearchSpec, opts: { deadlineMs?: number; maxVisi
       else resolve(r);
     };
     const timer = setTimeout(
-      () => finish({ lines, visited, note: `[search stopped after ${deadlineMs / 1000}s deadline with ${lines.length} results so far; narrow the pattern, path or glob]` }),
+      () =>
+        finish({
+          lines,
+          visited,
+          note: `[search stopped after ${deadlineMs / 1000}s deadline with ${lines.length} results so far; narrow the pattern, path or glob]`,
+        }),
       deadlineMs,
     );
     worker.on("message", (m: { hit?: string; done?: boolean; visited?: number; stopped?: string | null }) => {

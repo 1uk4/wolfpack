@@ -10,7 +10,19 @@ export { defaultSweepWriter, type SweepWriter } from "./sweep/sweep-writer.js";
 export { renderEntry } from "./produce/commit.js";
 export { renderDomainDigest } from "./produce/domains.js";
 export { syncDelivered } from "./produce/groups.js";
-export { writeSections, readSections, readSectionsShared, readSectionIndex, membershipOf, membershipReport, foldSections, sectionsFile, recordEntryMoves, writeSectionsMerged, writeDomainMerged } from "@wolfpack/kb-store/store";
+export {
+  writeSections,
+  readSections,
+  readSectionsShared,
+  readSectionIndex,
+  membershipOf,
+  membershipReport,
+  foldSections,
+  sectionsFile,
+  recordEntryMoves,
+  writeSectionsMerged,
+  writeDomainMerged,
+} from "@wolfpack/kb-store/store";
 
 export { anchorOf } from "@wolfpack/kb-store/store";
 export { entryDomain, resolveAliasedEntry } from "@wolfpack/kb-store/store";
@@ -30,11 +42,36 @@ export { readDeclaredDomains, renderDomainIndex } from "./produce/domains.js";
 export { reorg } from "./reorg/reorg.js";
 export { retireEntries, pruneEmptySections, removeEmptySection } from "./reorg/retire.js";
 export { snapshotIfChanged, listVersions } from "@wolfpack/kb-store/store";
-export { readRetired, listRetired, planRetiredFiles, migrateRetiredFromVersions, liveText, renderRetiredIndexText, type RetiredMigration } from "@wolfpack/kb-store/store";
+export {
+  readRetired,
+  listRetired,
+  planRetiredFiles,
+  migrateRetiredFromVersions,
+  liveText,
+  renderRetiredIndexText,
+  type RetiredMigration,
+} from "@wolfpack/kb-store/store";
 export { withKbLock, kbLockFile } from "@wolfpack/kb-store/store";
 export { SPLIT_FAT } from "./tree/split-fat.js";
 
-export { buildActivityIndex, buildActivityIndexAsync, pageActivity, readIncoming, readSweepCurrent, type SweepCurrent, scanEntryDomains, entryTitleFromMarkdown, fsEntryResolver, listDomains, UNPLACED, type ActivityIndex, type EntryResolver, type ActivityPage, type ActivityQuery, type Incoming } from "./state/activity.js";
+export {
+  buildActivityIndex,
+  buildActivityIndexAsync,
+  pageActivity,
+  readIncoming,
+  readSweepCurrent,
+  type SweepCurrent,
+  scanEntryDomains,
+  entryTitleFromMarkdown,
+  fsEntryResolver,
+  listDomains,
+  UNPLACED,
+  type ActivityIndex,
+  type EntryResolver,
+  type ActivityPage,
+  type ActivityQuery,
+  type Incoming,
+} from "./state/activity.js";
 export { oneLine } from "./produce/redact.js";
 export { previewToFile, applyPlanFile, loadPlanFile, PlanRefusedError, type PlanFile, type PlanFlags } from "./rebuild/rebuild-plan-file.js";
 export { loadRebuildEntries, listRebuildBackups, engineNamer } from "./rebuild/rebuild.js";

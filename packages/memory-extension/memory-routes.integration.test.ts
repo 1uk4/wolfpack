@@ -42,12 +42,21 @@ function stubEngine(gate?: Promise<void>): Engine {
       if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: OBS }] });
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
       if (step === "distill") {
         await gate;
-        return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       }
       throw new Error(`unexpected step ${step}`);
     },
@@ -95,7 +104,13 @@ async function startWolf(opts: Opts = {}): Promise<TestWolf> {
         adaptToDurable(
           createMemoryExtension(
             { ...config.memory, engine: stubEngine(opts.gate) },
-            { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: opts.kb === false ? "" : kbBase } },
+            {
+              wolfDen: den,
+              wolfName: "testwolf",
+              domains: ["wolfpack"],
+              wolfConfig: { sandbox: config.sandbox },
+              env: { ...env, KB_BASE: opts.kb === false ? "" : kbBase },
+            },
           ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
@@ -172,7 +187,15 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     release();
     await waitFor(() => types(events).includes("promote_finished"));
     // exactly one lifecycle, same job id, no duplicate emission from the route
-    expect(types(events)).toEqual(["observation_captured", "consolidate_started", "topic_consolidated", "consolidate_finished", "promote_started", "contribution_emitted", "promote_finished"]);
+    expect(types(events)).toEqual([
+      "observation_captured",
+      "consolidate_started",
+      "topic_consolidated",
+      "consolidate_finished",
+      "promote_started",
+      "contribution_emitted",
+      "promote_finished",
+    ]);
     expect(events[4]).toMatchObject({ type: "promote_started", jobId: job.jobId });
     expect(events[6]).toMatchObject({ type: "promote_finished", jobId: job.jobId, contributions: 1 });
 
@@ -213,7 +236,12 @@ describe("memory action routes", { timeout: 30_000 }, () => {
     const copySpecifier: string = "../../packages/wolfd/src/memory/actions.ts?copy";
     const copy = (await import(copySpecifier)) as typeof import("../../packages/wolfd/src/memory/actions.js");
     expect(copy.memoryActionsFor).not.toBe(memoryActionsFor);
-    const fake = { promoteEnabled: false, isBusy: () => false, consolidate: async () => ({}) as never, promote: () => ({ status: "already_running" as const, jobId: "x" }) };
+    const fake = {
+      promoteEnabled: false,
+      isBusy: () => false,
+      consolidate: async () => ({}) as never,
+      promote: () => ({ status: "already_running" as const, jobId: "x" }),
+    };
     copy.registerMemoryActions("/den/x", fake);
     expect(memoryActionsFor("/den/x")).toBe(fake);
     copy.unregisterMemoryActions("/den/x", fake);

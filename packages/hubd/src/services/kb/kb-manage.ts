@@ -12,11 +12,34 @@
  * reason and the revision that restores the prior content. The section membership follows the commit's own post-step (same writer turn).
  */
 import { join } from "node:path";
-import { anchorOf, listRetired, listVersions, liveText, planRetiredFiles, readLedger, readRetired, readSectionIndex, readSections, renderRetiredIndexText } from "@wolfpack/kb-curate/librarian";
+import {
+  anchorOf,
+  listRetired,
+  listVersions,
+  liveText,
+  planRetiredFiles,
+  readLedger,
+  readRetired,
+  readSectionIndex,
+  readSections,
+  renderRetiredIndexText,
+} from "@wolfpack/kb-curate/librarian";
 import { contentHash, ev, type KbRoots } from "@wolfpack/kb-store/shared";
 import { declaredWorkspaces } from "../../ports/pack-file.js";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
-import type { Actor, KbChange, KbCommitRequest, KbCommitResponse, KbDeleteRequest, KbHistoryResponse, KbManageRefusal, KbManageResponse, KbMoveRequest, KbRestoreRequest, KbRetireRequest } from "@wolfpack/protocol";
+import type {
+  Actor,
+  KbChange,
+  KbCommitRequest,
+  KbCommitResponse,
+  KbDeleteRequest,
+  KbHistoryResponse,
+  KbManageRefusal,
+  KbManageResponse,
+  KbMoveRequest,
+  KbRestoreRequest,
+  KbRetireRequest,
+} from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 
 const ID = /^kb-(.+)-([0-9A-Za-z]{7})$/;
@@ -51,7 +74,7 @@ export function createKbManage(o: KbManageOptions) {
   const now = o.now ?? (() => new Date());
   const declared = () => declaredWorkspaces(o.dataDir);
   const abs = (domain: string, path: string) => join(roots.kbBase, "domains", domain, ...path.split("/"));
-  const read = (domain: string, path: string): string | null => (files.exists(abs(domain, path)) ? files.read(abs(domain, path)) ?? null : null);
+  const read = (domain: string, path: string): string | null => (files.exists(abs(domain, path)) ? (files.read(abs(domain, path)) ?? null) : null);
 
   function domainOf(id: string): string {
     const m = ID.exec(id);
@@ -68,14 +91,24 @@ export function createKbManage(o: KbManageOptions) {
       ms++;
     }
   }
-  const create = (domain: string, path: string, content: string): KbChange => ({ op: "create", domain, path, content, contentHash: contentHash(content), prevHash: null });
+  const create = (domain: string, path: string, content: string): KbChange => ({
+    op: "create",
+    domain,
+    path,
+    content,
+    contentHash: contentHash(content),
+    prevHash: null,
+  });
   const upsert = (domain: string, path: string, content: string): KbChange => {
     const prev = read(domain, path);
-    return prev === null ? create(domain, path, content) : { op: "update", domain, path, content, contentHash: contentHash(content), prevHash: contentHash(prev) };
+    return prev === null
+      ? create(domain, path, content)
+      : { op: "update", domain, path, content, contentHash: contentHash(content), prevHash: contentHash(prev) };
   };
   const drop = (domain: string, path: string): KbChange => ({ op: "delete", domain, path, contentHash: null, prevHash: contentHash(read(domain, path) ?? "") });
   /** RETIRED.md of the domain: written with `text`, or removed when nothing is left (null). */
-  const retiredIndex = (domain: string, text: string | null): KbChange[] => (text === null ? (files.exists(abs(domain, "RETIRED.md")) ? [drop(domain, "RETIRED.md")] : []) : [upsert(domain, "RETIRED.md", text)]);
+  const retiredIndex = (domain: string, text: string | null): KbChange[] =>
+    text === null ? (files.exists(abs(domain, "RETIRED.md")) ? [drop(domain, "RETIRED.md")] : []) : [upsert(domain, "RETIRED.md", text)];
   const retiredIndexWithout = (domain: string, ids: Set<string>): KbChange[] => {
     const rows = listRetired(roots, domain).filter((r) => !ids.has(r.id));
     return retiredIndex(domain, rows.length ? renderRetiredIndexText(domain, rows) : null);
@@ -96,14 +129,30 @@ export function createKbManage(o: KbManageOptions) {
     if (b.confirm === true && b.expect?.[id] !== hash) refuse("changed_since_preview", `${id} changed since the preview; preview again`);
   }
 
-  const audit = (actor: Actor, action: Action, entryId: string, domain: string, reason: string, x: { revision?: string; to?: string; from?: string } = {}): KbChange => ({
+  const audit = (
+    actor: Actor,
+    action: Action,
+    entryId: string,
+    domain: string,
+    reason: string,
+    x: { revision?: string; to?: string; from?: string } = {},
+  ): KbChange => ({
     op: "append",
     domain: "_den",
     path: "ledger/events.jsonl",
     lines: [JSON.stringify(ev.entryManaged({ action, entryId, domain, actor: `${actor.kind}:${actor.id}`, reason, ...x }))],
   });
 
-  async function finish(actor: Actor, action: Action, b: { reason: string; confirm?: boolean }, changes: KbChange[], entries: KbManageResponse["entries"], sections: string[], notes: string[] = [], brokenLinks?: string[]): Promise<KbManageResponse> {
+  async function finish(
+    actor: Actor,
+    action: Action,
+    b: { reason: string; confirm?: boolean },
+    changes: KbChange[],
+    entries: KbManageResponse["entries"],
+    sections: string[],
+    notes: string[] = [],
+    brokenLinks?: string[],
+  ): Promise<KbManageResponse> {
     const merged = mergeAppends(changes);
     const files = merged.map((c) => ({ domain: c.domain, path: c.path, op: c.op }));
     const base = { action, reason: b.reason, entries, files, sections: [...new Set(sections.filter(Boolean))], notes, ...(brokenLinks ? { brokenLinks } : {}) };
@@ -148,7 +197,8 @@ export function createKbManage(o: KbManageOptions) {
       const hash = contentHash(text);
       checkExpect(b, b.id, hash);
       const toDomain = b.toDomain ?? from;
-      if (!Object.hasOwn(declared(), toDomain)) throw new HubError("invalid_request", `domain ${toDomain} is not declared (no pack.yaml workspace of that name)`);
+      if (!Object.hasOwn(declared(), toDomain))
+        throw new HubError("invalid_request", `domain ${toDomain} is not declared (no pack.yaml workspace of that name)`);
       const cross = toDomain !== from;
       const current = sectionOf(b.id, text);
       if (!cross && b.toSection === current) refuse("no_change", `${b.id} is already in ${current}`);
@@ -188,7 +238,14 @@ export function createKbManage(o: KbManageOptions) {
           }
         }
       }
-      const notes = cross ? [`the id changes: ${b.id} becomes ${newId} (the suffix is kept, the prefix names the workspace)`, ...(broken?.length ? [`${broken.length} entr${broken.length === 1 ? "y links" : "ies link"} to the old id; links are not rewritten and will break`] : [])] : [];
+      const notes = cross
+        ? [
+            `the id changes: ${b.id} becomes ${newId} (the suffix is kept, the prefix names the workspace)`,
+            ...(broken?.length
+              ? [`${broken.length} entr${broken.length === 1 ? "y links" : "ies link"} to the old id; links are not rewritten and will break`]
+              : []),
+          ]
+        : [];
       return finish(actor, "move", b, changes, [{ id: b.id, domain: from, newId, restoreFrom: rev, hash }], [current, b.toSection ?? ""], notes, broken);
     },
 
@@ -226,7 +283,9 @@ export function createKbManage(o: KbManageOptions) {
       let content = source;
       let rev = fromRetired ? `retired/${b.id}.md` : `versions/${b.id}/${b.from}.md`;
       if (fromRetired || b.from.endsWith("-purged")) {
-        const snap = listVersions(roots, domain, b.id).filter((v) => v.timestamp.endsWith("-retired")).pop();
+        const snap = listVersions(roots, domain, b.id)
+          .filter((v) => v.timestamp.endsWith("-retired"))
+          .pop();
         const snapText = snap ? read(domain, `versions/${b.id}/${snap.timestamp}.md`) : null;
         if (snap && snapText !== null) {
           content = snapText;
@@ -251,17 +310,39 @@ export function createKbManage(o: KbManageOptions) {
       type Ev = { t: string; at: string; entryId?: string; actor?: string; reason?: string; action?: string; revision?: string; to?: string; from?: string };
       const all = readLedger(roots) as unknown as Ev[];
       const ids = new Set([id]);
-      for (let grew = true; grew; ) {
+      for (let grew = true; grew;) {
         grew = false;
         for (const e of all) {
           if (e.t !== "entry_managed" || e.action !== "move") continue;
-          const link = e.entryId && ids.has(e.entryId) ? (e.to && ID.test(e.to) ? e.to : e.from) : e.to && ids.has(e.to) ? e.entryId : e.from && ids.has(e.from) ? e.entryId : undefined;
-          if (link && ID.test(link) && !ids.has(link)) { ids.add(link); grew = true; }
+          const link =
+            e.entryId && ids.has(e.entryId)
+              ? e.to && ID.test(e.to)
+                ? e.to
+                : e.from
+              : e.to && ids.has(e.to)
+                ? e.entryId
+                : e.from && ids.has(e.from)
+                  ? e.entryId
+                  : undefined;
+          if (link && ID.test(link) && !ids.has(link)) {
+            ids.add(link);
+            grew = true;
+          }
         }
       }
       const events = all.flatMap((e) => {
         if (!e.entryId || !ids.has(e.entryId) || !["entry_managed", "entry_retired", "entry_written"].includes(e.t)) return [];
-        return [{ at: e.at, t: e.t, entryId: e.entryId, ...(e.actor ? { actor: e.actor } : {}), ...(e.reason ? { reason: e.reason } : {}), ...(e.action ? { action: e.action } : {}), ...(e.revision ? { revision: e.revision } : {}) }];
+        return [
+          {
+            at: e.at,
+            t: e.t,
+            entryId: e.entryId,
+            ...(e.actor ? { actor: e.actor } : {}),
+            ...(e.reason ? { reason: e.reason } : {}),
+            ...(e.action ? { action: e.action } : {}),
+            ...(e.revision ? { revision: e.revision } : {}),
+          },
+        ];
       });
       return { id, ids: [...ids], domain, state, versions: listVersions(roots, domain, id).map((v) => ({ name: v.timestamp, size: v.size })), events };
     },

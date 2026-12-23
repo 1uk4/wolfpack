@@ -35,9 +35,7 @@ export function extractJSON(text: string): unknown {
 
   // 3) Unmatched fence: strip any leading ```json/``` and trailing ``` and retry.
   //    Handles both truncated-response and model-ignored-instruction cases.
-  let stripped = trimmed
-    .replace(/^```(?:json|JSON)?\s*\n?/, "")
-    .replace(/\n?```\s*$/, "");
+  let stripped = trimmed.replace(/^```(?:json|JSON)?\s*\n?/, "").replace(/\n?```\s*$/, "");
   if (stripped !== trimmed) {
     const peeled = tryParse(stripped.trim());
     if (peeled !== undefined) return peeled;
@@ -70,10 +68,7 @@ function tryParse(s: string): unknown | undefined {
 function scanBalancedJson(s: string): unknown | undefined {
   const braceStart = s.indexOf("{");
   const bracketStart = s.indexOf("[");
-  const start =
-    braceStart >= 0 && (bracketStart < 0 || braceStart < bracketStart)
-      ? braceStart
-      : bracketStart;
+  const start = braceStart >= 0 && (bracketStart < 0 || braceStart < bracketStart) ? braceStart : bracketStart;
   if (start < 0) return undefined;
 
   const open = s[start];
@@ -154,10 +149,7 @@ function describeZodType(zodType: z.ZodType): string {
  * Build the system prompt that instructs the model to emit only schema-valid
  * JSON. Shared so every adapter frames the extraction identically.
  */
-export function buildSystemWithSchema(
-  system: string,
-  schema: z.ZodType<unknown>
-): string {
+export function buildSystemWithSchema(system: string, schema: z.ZodType<unknown>): string {
   return [
     system,
     "",

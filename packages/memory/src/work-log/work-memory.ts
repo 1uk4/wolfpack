@@ -1,6 +1,6 @@
 /**
  * work-memory.ts — Work item lifecycle integration with memory system
- * 
+ *
  * Listens for work events and integrates with the memory pipeline:
  * - Track active work sessions (wolf bound to task)
  * - Collect context during work (observations, notes, stage changes)
@@ -11,12 +11,7 @@
 import { z } from "zod";
 import type { Engine } from "@wolfpack/engine";
 import { isComplete, type WorkItem, type WorkId, type WorkEvent, type WolfId, roleOfWorkKind, phaseOfWorkStage } from "@wolfpack/kb-core";
-import {
-  ACTIVE_WORK_CONTEXT_HEADER,
-  SUCCESS_CRITERIA_LINE,
-  STAGE_CONTEXT,
-  TASK_SUMMARY_SYSTEM,
-} from "../config/prompts/tasks.js";
+import { ACTIVE_WORK_CONTEXT_HEADER, SUCCESS_CRITERIA_LINE, STAGE_CONTEXT, TASK_SUMMARY_SYSTEM } from "../config/prompts/tasks.js";
 import { fillPromptTemplate } from "../config/prompts/template.js";
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -55,9 +50,7 @@ export function getStageContext(item: WorkItem): string {
     kind: item.kind,
     stage: item.stage,
   });
-  const criteria = item.successCriteria
-    ? fillPromptTemplate(SUCCESS_CRITERIA_LINE, { successCriteria: item.successCriteria })
-    : "";
+  const criteria = item.successCriteria ? fillPromptTemplate(SUCCESS_CRITERIA_LINE, { successCriteria: item.successCriteria }) : "";
 
   return header + criteria + context;
 }
@@ -142,24 +135,15 @@ export interface SummarizeTaskResult {
 /**
  * Summarize a completed task using the memory consolidation engine
  */
-export async function summarizeTask(
-  engine: Engine,
-  input: SummarizeTaskInput
-): Promise<SummarizeTaskResult> {
+export async function summarizeTask(engine: Engine, input: SummarizeTaskInput): Promise<SummarizeTaskResult> {
   const { task, taskBody, session } = input;
 
   // Build context from session
-  const observationText = session?.observations.length
-    ? `\n\nOBSERVATIONS DURING WORK:\n${session.observations.map(o => `- ${o.content}`).join("\n")}`
-    : "";
+  const observationText = session?.observations.length ? `\n\nOBSERVATIONS DURING WORK:\n${session.observations.map((o) => `- ${o.content}`).join("\n")}` : "";
 
-  const notesText = session?.notes.length
-    ? `\n\nNOTES ADDED:\n${session.notes.map(n => `- ${n.text}`).join("\n")}`
-    : "";
+  const notesText = session?.notes.length ? `\n\nNOTES ADDED:\n${session.notes.map((n) => `- ${n.text}`).join("\n")}` : "";
 
-  const durationText = session
-    ? `\n\nDURATION: ${calculateDuration(session.boundAt, new Date().toISOString())}`
-    : "";
+  const durationText = session ? `\n\nDURATION: ${calculateDuration(session.boundAt, new Date().toISOString())}` : "";
 
   const prompt = [
     `TASK: ${task.title}`,
@@ -171,7 +155,9 @@ export async function summarizeTask(
     observationText,
     notesText,
     durationText,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const result = await engine.call("consolidate", TaskSummaryResult, {
     system: TASK_SUMMARY_SYSTEM,
@@ -189,7 +175,7 @@ function calculateDuration(start: string, end: string): string {
   const endDate = new Date(end);
   const diffMs = endDate.getTime() - startDate.getTime();
   const diffMins = Math.round(diffMs / 60000);
-  
+
   if (diffMins < 60) return `${diffMins} minutes`;
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
@@ -204,12 +190,7 @@ function calculateDuration(start: string, end: string): string {
  * Embed a task summary into its parent feature's body
  * Appends under ## Implementation Log section
  */
-export function embedTaskInParent(
-  parentBody: string,
-  taskTitle: string,
-  summary: SummarizeTaskResult,
-  completedAt: string
-): string {
+export function embedTaskInParent(parentBody: string, taskTitle: string, summary: SummarizeTaskResult, completedAt: string): string {
   const logSection = "## Implementation Log";
   const entry = `
 ### ${taskTitle}
@@ -256,10 +237,7 @@ export interface WorkEventContext {
 /**
  * Process a work event and trigger appropriate actions
  */
-export async function processWorkEvent(
-  event: WorkEvent,
-  ctx: WorkEventContext
-): Promise<{ action: string; details?: string } | null> {
+export async function processWorkEvent(event: WorkEvent, ctx: WorkEventContext): Promise<{ action: string; details?: string } | null> {
   switch (event.type) {
     case "work.bound":
       onWorkBound(event.id, event.wolf, event.at);
@@ -275,7 +253,7 @@ export async function processWorkEvent(
 
     case "work.staged":
       addStageChange(event.id, event.at, event.to);
-      
+
       // Check for completion (shipped stage)
       if (phaseOfWorkStage(String(event.to)) === "done") {
         const task = ctx.getItem(event.id);
@@ -285,7 +263,7 @@ export async function processWorkEvent(
         if (roleOfWorkKind(String(task.kind)) === "unit") {
           const session = getWorkSession(event.id);
           const taskBody = ctx.getBody(event.id);
-          
+
           // Summarize the task
           const summary = await summarizeTask(ctx.engine, {
             task,
@@ -307,12 +285,7 @@ export async function processWorkEvent(
             const parent = ctx.getItem(task.partOf as WorkId);
             if (parent) {
               const parentBody = ctx.getBody(task.partOf as WorkId);
-              const updatedBody = embedTaskInParent(
-                parentBody,
-                task.title,
-                summary,
-                new Date().toISOString().split("T")[0]
-              );
+              const updatedBody = embedTaskInParent(parentBody, task.title, summary, new Date().toISOString().split("T")[0]);
               ctx.setBody(task.partOf as WorkId, updatedBody);
 
               // Check if parent is now complete

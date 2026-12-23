@@ -23,7 +23,10 @@ function tsFiles(dir: string): string[] {
 /** A re-export shim: only `export * from` or `export { names } from` lines pointing into kb-store (comments aside). */
 const SHIM_LINE = /^export (?:\*|\{[^}]*\}|type \{[^}]*\}) from "@wolfpack\/kb-store\/[\w/-]+";$/;
 const isShim = (text: string): boolean => {
-  const lines = text.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//"));
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("//"));
   return lines.length > 0 && lines.every((l) => SHIM_LINE.test(l));
 };
 
@@ -39,7 +42,12 @@ const code = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\
 function specifiers(text: string): string[] {
   const c = code(text);
   const out: string[] = [];
-  for (const re of [/\bfrom\s*(["'`])([^"'`]+)\1/g, /\bimport\s*(["'`])([^"'`]+)\1/g, /\bimport\s*\(\s*(["'`])([^"'`]+)\1/g, /\brequire\s*\(\s*(["'`])([^"'`]+)\1/g]) {
+  for (const re of [
+    /\bfrom\s*(["'`])([^"'`]+)\1/g,
+    /\bimport\s*(["'`])([^"'`]+)\1/g,
+    /\bimport\s*\(\s*(["'`])([^"'`]+)\1/g,
+    /\brequire\s*\(\s*(["'`])([^"'`]+)\1/g,
+  ]) {
     for (const m of c.matchAll(re)) out.push(m[2]!);
   }
   return out;
@@ -51,7 +59,9 @@ const NON_LITERAL = /\b(?:import|require)\s*\(\s*(?!["'`])/;
 const FS = /^(node:)?(fs|fs\/promises)$/;
 const GIT = /^(node:)?child_process$/;
 /** Every write helper the engine exports (atomicWrite, writeModelTable, the usage and ingest appenders, the writer lock) is a filesystem write like any other. */
-const ENGINE_WRITE = new RegExp(String.raw`\b(?:atomicWrite|writeModelTable|appendUsageEvent|appendIngestLog|acquireWorkWriterLock)\s*\(|import\s*\{[^}]*\bappendLedger\b[^}]*\}\s*from\s*["']@wolfpack/engine`);
+const ENGINE_WRITE = new RegExp(
+  String.raw`\b(?:atomicWrite|writeModelTable|appendUsageEvent|appendIngestLog|acquireWorkWriterLock)\s*\(|import\s*\{[^}]*\bappendLedger\b[^}]*\}\s*from\s*["']@wolfpack/engine`,
+);
 // (appendLedger is also the name of store's own ledger append, so only the engine import of it counts.)
 /** Ways to reach fs without a visible specifier. */
 const EVASION = /\b(?:createRequire|mainModule)\b|\bprocess\s*\.\s*binding\b/;
@@ -76,7 +86,7 @@ describe("store boundary", () => {
         if (!s.startsWith(".")) return /^@wolfpack\/kb-store\/store\//.test(s) ? [`${f.rel}: ${s}`] : [];
         const target = resolve(dirname(f.abs), s).replace(/\.js$/, "");
         return /(^|\/)store\//.test(s) || shims.has(target) ? [`${f.rel}: ${s}`] : [];
-      })
+      }),
     );
     expect(bad).toEqual([]);
   });
@@ -90,7 +100,10 @@ describe("store boundary", () => {
   });
 
   it("only files that say why touch the filesystem or run git", () => {
-    const bad = files.filter(touchesDisk).filter((f) => !marker(f.text, "allow") && !marker(f.text, "debt")).map((f) => f.rel);
+    const bad = files
+      .filter(touchesDisk)
+      .filter((f) => !marker(f.text, "allow") && !marker(f.text, "debt"))
+      .map((f) => f.rel);
     expect(bad).toEqual([]);
   });
 
@@ -100,11 +113,21 @@ describe("store boundary", () => {
   });
 
   it("storage access still outside store is exactly the known debt (it may only shrink)", () => {
-    expect(files.filter((f) => marker(f.text, "debt")).map((f) => f.rel).sort()).toEqual(["librarian/produce/domains.ts"]);
+    expect(
+      files
+        .filter((f) => marker(f.text, "debt"))
+        .map((f) => f.rel)
+        .sort(),
+    ).toEqual(["librarian/produce/domains.ts"]);
   });
 
   it("files allowed to touch the disk are exactly the known list (adding one needs an edit here)", () => {
-    expect(files.filter((f) => marker(f.text, "allow")).map((f) => f.rel).sort()).toEqual([
+    expect(
+      files
+        .filter((f) => marker(f.text, "allow"))
+        .map((f) => f.rel)
+        .sort(),
+    ).toEqual([
       "librarian/intake.ts",
       "librarian/produce/commit.ts",
       "librarian/state/curator-state.ts",

@@ -66,10 +66,7 @@ export interface SubscribedDomain {
  * Labels/descriptions are enriched from `<kbBase>/workspaces.json` when present.
  * Returns [] when nothing is configured — callers must stay generic then.
  */
-export function listSubscribedDomains(
-  kbBaseArg?: string,
-  env: NodeJS.ProcessEnv = process.env,
-): SubscribedDomain[] {
+export function listSubscribedDomains(kbBaseArg?: string, env: NodeJS.ProcessEnv = process.env): SubscribedDomain[] {
   const kbBase = kbBaseArg ?? env.KB_BASE;
   const registry = kbBase ? readDomainRegistry(kbBase) : {};
   let names = (env.WOLF_DOMAINS ?? "")

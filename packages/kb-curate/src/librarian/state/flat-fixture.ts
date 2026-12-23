@@ -8,8 +8,20 @@ import { join, dirname } from "node:path";
 import { entriesDir, type KbRoots } from "@wolfpack/kb-store/shared";
 import { sectionsFile } from "@wolfpack/kb-store/store";
 
-export interface FlatEntry { id: string; title?: string; body?: string; summary?: string; extra?: string[] }
-interface FlatSection { id: string; parent?: string | null; title?: string; entries: Array<string | FlatEntry>; summary?: string }
+export interface FlatEntry {
+  id: string;
+  title?: string;
+  body?: string;
+  summary?: string;
+  extra?: string[];
+}
+interface FlatSection {
+  id: string;
+  parent?: string | null;
+  title?: string;
+  entries: Array<string | FlatEntry>;
+  summary?: string;
+}
 export interface FlatKbSpec {
   domain: string;
   sections: FlatSection[];
@@ -26,17 +38,39 @@ export function writeFlatEntry(roots: KbRoots, domain: string, e: string | FlatE
   const { id, title = id, body = "body", summary = "s", extra = [] } = norm(e);
   const dir = entriesDir(roots, domain);
   mkdirSync(dir, { recursive: true });
-  const lines = ["---", `id: ${id}`, `title: ${title}`, `domain: ${domain}`, `summary: ${summary}`, ...(sectionLine ? [`section: ${sectionLine}`] : []), ...extra, "---", body];
+  const lines = [
+    "---",
+    `id: ${id}`,
+    `title: ${title}`,
+    `domain: ${domain}`,
+    `summary: ${summary}`,
+    ...(sectionLine ? [`section: ${sectionLine}`] : []),
+    ...extra,
+    "---",
+    body,
+  ];
   writeFileSync(join(dir, `${id}.md`), lines.join("\n"));
 }
 
 /** Build the KB under `roots`: entry files without section lines, and `_sections.json` (a bare array) listing them. Returns the section objects written. */
 export function buildFlatKb(roots: KbRoots, spec: FlatKbSpec): Array<Record<string, unknown>> {
   const secs = spec.sections.map((s) => ({
-    id: s.id, domain: spec.domain, parent: s.parent ?? null, depth: s.parent ? 1 : 0, label: s.title ?? s.id, title: s.title ?? s.id,
-    centroid: [], memberCount: s.entries.length, childIds: spec.sections.filter((c) => c.parent === s.id).map((c) => c.id),
-    entryIds: s.entries.map((e) => norm(e).id).sort(), summary: s.summary ?? "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0,
-    created: "2026-11-01", updated: "2026-11-01",
+    id: s.id,
+    domain: spec.domain,
+    parent: s.parent ?? null,
+    depth: s.parent ? 1 : 0,
+    label: s.title ?? s.id,
+    title: s.title ?? s.id,
+    centroid: [],
+    memberCount: s.entries.length,
+    childIds: spec.sections.filter((c) => c.parent === s.id).map((c) => c.id),
+    entryIds: s.entries.map((e) => norm(e).id).sort(),
+    summary: s.summary ?? "s",
+    summaryHash: "",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "2026-11-01",
+    updated: "2026-11-01",
   }));
   for (const s of spec.sections) for (const e of s.entries) writeFlatEntry(roots, spec.domain, e);
   for (const e of spec.unplaced ?? []) writeFlatEntry(roots, spec.domain, e);

@@ -22,7 +22,12 @@ const Question = Type.Object({
     description: "single = pick one, multi = pick several, confirm = yes/no, free = typed reply, slider = one number on a scale.",
   }),
   context: Type.Optional(Type.String({ description: "Markdown the owner needs to answer THIS question (each question carries its own context)." })),
-  diagram: Type.Optional(Type.String({ description: "Id of a diagram you rendered: the filename of a PNG a diagram tool persisted in the viz dir (viz-<slug>-<ms>.png). An id only, never a path or URL." })),
+  diagram: Type.Optional(
+    Type.String({
+      description:
+        "Id of a diagram you rendered: the filename of a PNG a diagram tool persisted in the viz dir (viz-<slug>-<ms>.png). An id only, never a path or URL.",
+    }),
+  ),
   choices: Type.Optional(Type.Array(Choice, { description: "single/multi only." })),
   min: Type.Optional(Type.Number({ description: "slider: lowest value (< max)." })),
   max: Type.Optional(Type.Number({ description: "slider: highest value." })),
@@ -37,7 +42,10 @@ const Question = Type.Object({
 const Page = Type.Object({ title: Type.String({ description: "Page title." }), questions: Type.Array(Question, { description: "At least one." }) });
 
 const AskParams = Type.Object({
-  pages: Type.Array(Page, { description: "The pages. The owner sees one question at a time, so put one question on each page (a page with several is split into one step per question). At least one." }),
+  pages: Type.Array(Page, {
+    description:
+      "The pages. The owner sees one question at a time, so put one question on each page (a page with several is split into one step per question). At least one.",
+  }),
 });
 const ReviseParams = Type.Object({
   callId: Type.String({ description: "The call id of the ask whose remaining pages you replace (given in the page result)." }),
@@ -70,7 +78,8 @@ export function askProblem(args: AskArgs, usedIds: readonly string[] = [], diagr
         const bad = q.choices.findIndex((c) => !c.label?.trim() || !c.value?.trim());
         if (bad >= 0) return `ask: ${at}.choices[${bad}] needs a label and a value.`;
         const noTrade = q.choices.findIndex((c) => !c.tradeoff?.trim());
-        if (noTrade >= 0) return `ask: ${at}.choices[${noTrade}] ("${q.choices[noTrade].label}") needs a non-empty \`tradeoff\`: say what picking it costs or implies.`;
+        if (noTrade >= 0)
+          return `ask: ${at}.choices[${noTrade}] ("${q.choices[noTrade].label}") needs a non-empty \`tradeoff\`: say what picking it costs or implies.`;
       } else if (q.choices?.length) return `ask: ${at} is kind "${q.kind}", which takes no choices.`;
       if (q.kind === "slider") {
         if (q.min === undefined || q.max === undefined || q.step === undefined) return `ask: ${at} is a slider and needs min, max and step.`;
@@ -98,7 +107,16 @@ function fieldOf(q: AskQuestion): CardField {
     case "free":
       return { ...base, kind: "free-text" };
     case "slider":
-      return { ...base, kind: "slider", min: q.min!, max: q.max!, step: q.step!, ...(q.default !== undefined ? { default: q.default } : {}), ...(q.minLabel ? { minLabel: q.minLabel } : {}), ...(q.maxLabel ? { maxLabel: q.maxLabel } : {}) };
+      return {
+        ...base,
+        kind: "slider",
+        min: q.min!,
+        max: q.max!,
+        step: q.step!,
+        ...(q.default !== undefined ? { default: q.default } : {}),
+        ...(q.minLabel ? { minLabel: q.minLabel } : {}),
+        ...(q.maxLabel ? { maxLabel: q.maxLabel } : {}),
+      };
     case "multi":
       return { ...base, kind: "multi", options, allowOther: !q.noOther };
     default:
@@ -130,7 +148,9 @@ export function askResult(args: AskArgs, diagramCheck?: (id: string) => string |
   if (problem) return fail(problem);
   const n = args.pages.reduce((a, p) => a + p.questions.length, 0);
   return {
-    content: [{ type: "text" as const, text: `Questionnaire delivered (${n} page${n > 1 ? "s" : ""}, one question each). This turn is over. ${ASK_TURN_RULE}` }],
+    content: [
+      { type: "text" as const, text: `Questionnaire delivered (${n} page${n > 1 ? "s" : ""}, one question each). This turn is over. ${ASK_TURN_RULE}` },
+    ],
     card: askCard({ pages: splitPages(args.pages) }),
   };
 }
@@ -174,7 +194,8 @@ export function createAskExtension(bridge: AskBridge = new AskBridge(), opts: As
       defineTool({
         name: "ask",
         description:
-          "Ask the owner structured questions after you have given the big picture in your normal chat message. pages[] each with a title and questions[]; every question has its own markdown `context`. kinds: single, multi, confirm, free, slider. Every choice needs a non-empty `tradeoff`. Questions are skippable unless `required`; single/multi offer an Other box unless `noOther`. A question may show a `diagram` you rendered with a diagram tool and persisted (pass the returned filename). The answers come back together in one message when the owner submits. " + ASK_TURN_RULE,
+          "Ask the owner structured questions after you have given the big picture in your normal chat message. pages[] each with a title and questions[]; every question has its own markdown `context`. kinds: single, multi, confirm, free, slider. Every choice needs a non-empty `tradeoff`. Questions are skippable unless `required`; single/multi offer an Other box unless `noOther`. A question may show a `diagram` you rendered with a diagram tool and persisted (pass the returned filename). The answers come back together in one message when the owner submits. " +
+          ASK_TURN_RULE,
         parameters: AskParams,
         raisesCard: true,
         async execute(args) {
@@ -183,7 +204,8 @@ export function createAskExtension(bridge: AskBridge = new AskBridge(), opts: As
       }),
       defineTool({
         name: "ask_revise",
-        description: "Replace the pages of an open `ask` questionnaire that the owner has not moved past yet (use the call id from the ask result). Keeps the pages they moved past. Errors if the call id is not an open questionnaire or a question id repeats an answered one.",
+        description:
+          "Replace the pages of an open `ask` questionnaire that the owner has not moved past yet (use the call id from the ask result). Keeps the pages they moved past. Errors if the call id is not an open questionnaire or a question id repeats an answered one.",
         parameters: ReviseParams,
         raisesCard: true,
         async execute(args, ctx) {

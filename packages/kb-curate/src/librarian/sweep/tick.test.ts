@@ -40,9 +40,12 @@ describe("runSweepTick", () => {
   const drop = (name: string, submitted = "2026-10-10T01:00:00Z") =>
     writeFileSync(
       join(inbox(), `${name}.md`),
-      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${hashOf(name)}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${name} body\n`
+      `---\nfrom: w1\nden_topic_id: ${name}\nchange: create\ncontent_hash: ${hashOf(name)}\nprev_hash: null\ndomain_hint: wp\nsubmitted: ${submitted}\n---\n\n# ${name}\n\n${name} body\n`,
     );
-  const queued = () => readdirSync(inbox()).filter((f) => f.endsWith(".md")).sort();
+  const queued = () =>
+    readdirSync(inbox())
+      .filter((f) => f.endsWith(".md"))
+      .sort();
 
   let mode: "ok" | "junk";
   const engine = {
@@ -93,17 +96,41 @@ describe("runSweepTick", () => {
   const oversizedKb = () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
     const ids: string[] = [];
-    for (const p of ["a", "b", "c"]) for (let i = 0; i < 12; i++) {
-      const id = `${p}-${String(i).padStart(2, "0")}`;
-      ids.push(id);
-      writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\nsection: sec-wp-aaaaaa\n---\nbody ${id}\n`);
-    }
-    writeSections(roots, [{ id: "sec-wp-aaaaaa", domain: "wp", parent: null, depth: 0, label: "wp", title: "Wp", centroid: [0.5, 0.5, 0.5], memberCount: 36, childIds: [], summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 36, created: "2026-10-01", updated: "2026-10-01" } as unknown as Section]);
-    const axis = (text: string) => { const v = [0, 0, 0]; v["abc".indexOf(/([abc])-\d\d/.exec(text)?.[1] ?? "a")] = 1; return v; };
+    for (const p of ["a", "b", "c"])
+      for (let i = 0; i < 12; i++) {
+        const id = `${p}-${String(i).padStart(2, "0")}`;
+        ids.push(id);
+        writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ndomain: wp\ntitle: ${id}\nsection: sec-wp-aaaaaa\n---\nbody ${id}\n`);
+      }
+    writeSections(roots, [
+      {
+        id: "sec-wp-aaaaaa",
+        domain: "wp",
+        parent: null,
+        depth: 0,
+        label: "wp",
+        title: "Wp",
+        centroid: [0.5, 0.5, 0.5],
+        memberCount: 36,
+        childIds: [],
+        summary: "s",
+        summaryHash: "h",
+        dirty: false,
+        memberCountAtLastLabel: 36,
+        created: "2026-10-01",
+        updated: "2026-10-01",
+      } as unknown as Section,
+    ]);
+    const axis = (text: string) => {
+      const v = [0, 0, 0];
+      v["abc".indexOf(/([abc])-\d\d/.exec(text)?.[1] ?? "a")] = 1;
+      return v;
+    };
     const getEmbedder = vi.fn(() => ({ embed: async (text: string) => axis(text), shouldCompact: () => false, compact: () => 0 }) as never);
     const splitEngine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }) => {
-        if (step === "proposeSplit") return schema.parse({ categories: ["a", "b", "c"].map((p) => ({ name: `Topic ${p}`, ids: ids.filter((i) => i.startsWith(p)) })), doesntFit: [] });
+        if (step === "proposeSplit")
+          return schema.parse({ categories: ["a", "b", "c"].map((p) => ({ name: `Topic ${p}`, ids: ids.filter((i) => i.startsWith(p)) })), doesntFit: [] });
         if (step === "sectionSummary") return schema.parse({ summary: "about things" });
         return schema.parse({ title: "Named" });
       }),
@@ -154,9 +181,28 @@ describe("runSweepTick", () => {
   it("a host-opted idle tick reports overlap for one domain only; a wolf-side idle tick writes no report", async () => {
     for (const d of ["wp", "wq"]) {
       mkdirSync(join(roots.kbBase, "domains", d, "entries"), { recursive: true });
-      for (let i = 0; i < 3; i++) writeFileSync(join(roots.kbBase, "domains", d, "entries", `${d}${i}.md`), `---\nid: ${d}${i}\ndomain: ${d}\ntitle: ${d}${i}\n---\nbody\n`);
+      for (let i = 0; i < 3; i++)
+        writeFileSync(join(roots.kbBase, "domains", d, "entries", `${d}${i}.md`), `---\nid: ${d}${i}\ndomain: ${d}\ntitle: ${d}${i}\n---\nbody\n`);
     }
-    const sec = (id: string, domain: string) => ({ id, domain, parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 3, childIds: [], entryIds: [0, 1, 2].map((i) => `${domain}${i}`), summary: "s", summaryHash: "h", dirty: false, memberCountAtLastLabel: 3, created: "2026-10-01", updated: "2026-10-01" }) as unknown as Section;
+    const sec = (id: string, domain: string) =>
+      ({
+        id,
+        domain,
+        parent: null,
+        depth: 0,
+        label: id,
+        title: id,
+        centroid: [],
+        memberCount: 3,
+        childIds: [],
+        entryIds: [0, 1, 2].map((i) => `${domain}${i}`),
+        summary: "s",
+        summaryHash: "h",
+        dirty: false,
+        memberCountAtLastLabel: 3,
+        created: "2026-10-01",
+        updated: "2026-10-01",
+      }) as unknown as Section;
     writeSections(roots, [sec("sec-wp-aaaaaa", "wp"), sec("sec-wq-bbbbbb", "wq")]);
     const getEmbedder = () => ({ embed: async () => [1, 0, 0], shouldCompact: () => false, compact: () => 0 }) as never;
     const report = join(roots.denLocal, "sections", "_overlap-report.json");
@@ -169,14 +215,32 @@ describe("runSweepTick", () => {
   /** Four idle backlog ticks on the oversized KB whose writer throws `err` when the new tree is written; the backoff is cleared between ticks so each one really runs. */
   const failingIdleTicks = async (err: Error) => {
     const { splitEngine, getEmbedder } = oversizedKb();
-    const writer = { ...defaultSweepWriter, writeDomainSections: async () => { throw err; } };
+    const writer = {
+      ...defaultSweepWriter,
+      writeDomainSections: async () => {
+        throw err;
+      },
+    };
     const due: string[] = [];
     const outcomes: string[] = [];
     let backoffs = 0;
     for (let i = 0; i < 4; i++) {
-      const t = await runSweepTick({ roots, idleBacklog: true, writer, createEngine: () => splitEngine, getEmbedder, onSplitDue: (d) => void due.push(d), notify: () => {}, alert: () => {}, budgetMs: 1000 });
+      const t = await runSweepTick({
+        roots,
+        idleBacklog: true,
+        writer,
+        createEngine: () => splitEngine,
+        getEmbedder,
+        onSplitDue: (d) => void due.push(d),
+        notify: () => {},
+        alert: () => {},
+        budgetMs: 1000,
+      });
       outcomes.push(t.outcome);
-      if (readBackoff(roots)) { backoffs++; await noteSweepSuccess(roots); }
+      if (readBackoff(roots)) {
+        backoffs++;
+        await noteSweepSuccess(roots);
+      }
     }
     return { due, outcomes, backoffs };
   };
@@ -190,7 +254,14 @@ describe("runSweepTick", () => {
 
   it("an embedder outage while the idle backlog loads its inputs backs off instead of idling", async () => {
     const { splitEngine } = oversizedKb();
-    const getEmbedder = () => ({ embed: async () => { throw Object.assign(new Error("embedder down"), { errorClass: "infra" }); }, shouldCompact: () => false, compact: () => 0 }) as never;
+    const getEmbedder = () =>
+      ({
+        embed: async () => {
+          throw Object.assign(new Error("embedder down"), { errorClass: "infra" });
+        },
+        shouldCompact: () => false,
+        compact: () => 0,
+      }) as never;
     const t = await runSweepTick({ roots, idleBacklog: true, createEngine: () => splitEngine, getEmbedder, notify: () => {}, alert: () => {}, budgetMs: 1000 });
     expect(t.outcome).toBe("backoff");
     expect(readBackoff(roots)?.consecutive).toBe(1);
@@ -292,7 +363,8 @@ describe("runSweepTick", () => {
   });
 
   it("skips the overlap report while contributions are still queued", async () => {
-    drop("a"); drop("b");
+    drop("a");
+    drop("b");
     mkdirSync(join(roots.denLocal, "sections", "_overlap-report.json"), { recursive: true }); // would make the overlap step fail loudly if it ran
     const lines: string[] = [];
     const t = await runSweepTick({ roots, createEngine, notify: (m) => void lines.push(m), alert: () => {}, budgetMs: 1000, maxItems: 1 } as never);
@@ -311,7 +383,8 @@ describe("runSweepTick", () => {
   it("keeps the event loop responsive while a large KB is scanned: no long gap between loop turns", async () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
     const body = "Lorem ipsum dolor sit amet. ".repeat(2000);
-    for (let i = 0; i < 400; i++) writeFileSync(join(dir, `kb-wp-${i}.md`), `---\nid: kb-wp-${i}\ntitle: Entry ${i}\ndomain: wp\n---\n# Entry ${i}\n\nLede ${i}.\n\n${body}\n`);
+    for (let i = 0; i < 400; i++)
+      writeFileSync(join(dir, `kb-wp-${i}.md`), `---\nid: kb-wp-${i}\ntitle: Entry ${i}\ndomain: wp\n---\n# Entry ${i}\n\nLede ${i}.\n\n${body}\n`);
     drop("a");
     let last = performance.now();
     let maxGap = 0;
@@ -357,7 +430,10 @@ describe("runSweepTick", () => {
     const final = join(roots.kbBase, "domains", "wp", "entries", "a.md");
     writeFileSync(final, "---\ndomain: wp\nsection: old\n---\n");
     mkdirSync(roots.denLocal, { recursive: true });
-    writeFileSync(join(roots.denLocal, ".rebuild-journal.json"), JSON.stringify({ version: 3, domain: "wp", at: "x", entries: [{ path: final, section: "sec-wp-new" }], renames: [] }));
+    writeFileSync(
+      join(roots.denLocal, ".rebuild-journal.json"),
+      JSON.stringify({ version: 3, domain: "wp", at: "x", entries: [{ path: final, section: "sec-wp-new" }], renames: [] }),
+    );
     const t = await tick();
     expect(t.outcome).toBe("idle");
     expect(readFileSync(final, "utf-8")).toContain("section: sec-wp-new");
@@ -369,7 +445,10 @@ describe("runSweepTick", () => {
     mkdirSync(roots.denLocal, { recursive: true });
     writeFileSync(tmp, "x");
     // renaming into a directory that does not exist throws ENOENT on every attempt
-    writeFileSync(join(roots.denLocal, ".rebuild-journal.json"), JSON.stringify({ version: 3, domain: "wp", at: "x", entries: [], renames: [{ tmp, final: join(base, "no", "such", "dir", "f") }] }));
+    writeFileSync(
+      join(roots.denLocal, ".rebuild-journal.json"),
+      JSON.stringify({ version: 3, domain: "wp", at: "x", entries: [], renames: [{ tmp, final: join(base, "no", "such", "dir", "f") }] }),
+    );
   };
 
   it("while a journal is present and recovery fails the run is SKIPPED (paused), counted once per run, and quarantined after 3 runs", async () => {
@@ -419,7 +498,12 @@ describe("runSweepTick", () => {
     drop("a");
     const { sweep } = await import("./sweep.js");
     const notes: string[] = [];
-    const r = await sweep({ engine: { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine, roots, loadEntryVectors: async () => [], notify: (m) => notes.push(m) });
+    const r = await sweep({
+      engine: { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine,
+      roots,
+      loadEntryVectors: async () => [],
+      notify: (m) => notes.push(m),
+    });
     expect(r.paused).toMatch(/\(1\/3\)/);
     expect(r.processed).toBe(0);
     expect(queued()).toEqual(["a.md"]);
@@ -468,10 +552,23 @@ describe("runSweepTick", () => {
     drop("a");
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const slow = { ...engine, call: async (...a: [string, { parse: (v: unknown) => unknown }]) => { await gate; return (engine as any).call(...a); } } as unknown as Engine;
+    const slow = {
+      ...engine,
+      call: async (...a: [string, { parse: (v: unknown) => unknown }]) => {
+        await gate;
+        return (engine as any).call(...a);
+      },
+    } as unknown as Engine;
     let settled = false;
     const p = runSweepTick({ roots, createEngine: () => slow, notify: () => {}, alert: () => {}, budgetMs: 1000, outerBudgetMs: 40 });
-    const outcome = p.then(() => "ok", (e: Error) => e.name).finally(() => { settled = true; });
+    const outcome = p
+      .then(
+        () => "ok",
+        (e: Error) => e.name,
+      )
+      .finally(() => {
+        settled = true;
+      });
     await new Promise((r) => setTimeout(r, 150));
     expect(settled).toBe(false); // budget passed, sweep still alive: the tick has not returned
     release();
@@ -485,10 +582,16 @@ describe("runSweepTick", () => {
     writeFileSync(join(roots.kbBase, "domains", "wp", "entries", "kb-wp-0.md"), "---\nid: kb-wp-0\ntitle: Old\ndomain: wp\n---\n# Old\n\nLede.\n"); // forces an embed call while the vectors load
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    fetchMock.mockImplementation(async () => { await gate; return new Response(JSON.stringify({ embedding: [1, 0, 0] })); });
+    fetchMock.mockImplementation(async () => {
+      await gate;
+      return new Response(JSON.stringify({ embedding: [1, 0, 0] }));
+    });
     const engineCalls = (engine.call as ReturnType<typeof vi.fn>).mock.calls.length;
     const p = runSweepTick({ roots, createEngine, notify: () => {}, alert: () => {}, budgetMs: 1000, outerBudgetMs: 40 });
-    const outcome = p.then(() => "ok", (e: Error) => e.name);
+    const outcome = p.then(
+      () => "ok",
+      (e: Error) => e.name,
+    );
     await new Promise((r) => setTimeout(r, 150)); // the budget ended while the vectors were still loading
     release();
     expect(await outcome).toBe("BudgetExceeded");
@@ -504,7 +607,18 @@ describe("runSweepTick", () => {
       let markReached!: () => void;
       const gate = new Promise<void>((r) => (release = r));
       const reached = new Promise<void>((r) => (markReached = r)); // the sweep is inside the stuck engine call
-      return { release, reached, engine: { ...engine, call: async (...a: [string, { parse: (v: unknown) => unknown }]) => { markReached(); await gate; return (engine as any).call(...a); } } as unknown as Engine };
+      return {
+        release,
+        reached,
+        engine: {
+          ...engine,
+          call: async (...a: [string, { parse: (v: unknown) => unknown }]) => {
+            markReached();
+            await gate;
+            return (engine as any).call(...a);
+          },
+        } as unknown as Engine,
+      };
     };
 
     it("stops waiting after the grace plus the cap: SweepStuck, marker set until the sweep ends, alert repeats then stops", async () => {
@@ -512,8 +626,22 @@ describe("runSweepTick", () => {
       vi.useFakeTimers();
       const s = stuckEngine();
       const marks: boolean[] = [];
-      const p = runSweepTick({ roots, createEngine: () => s.engine, notify: () => {}, alert: (m) => void alerts.push(m), budgetMs: 100_000, outerBudgetMs: 1000, abortGraceMs: 1000, abortRepeatMs: 2000, abortCapMs: 5000, onSweepStuck: (v) => void marks.push(v) });
-      const outcome = p.then(() => "ok", (e: Error) => e.name);
+      const p = runSweepTick({
+        roots,
+        createEngine: () => s.engine,
+        notify: () => {},
+        alert: (m) => void alerts.push(m),
+        budgetMs: 100_000,
+        outerBudgetMs: 1000,
+        abortGraceMs: 1000,
+        abortRepeatMs: 2000,
+        abortCapMs: 5000,
+        onSweepStuck: (v) => void marks.push(v),
+      });
+      const outcome = p.then(
+        () => "ok",
+        (e: Error) => e.name,
+      );
       await s.reached; // real file I/O (async ledger read) must finish before the clock moves
       await vi.advanceTimersByTimeAsync(1000); // budget spent: aborted
       expect(marks).toEqual([true]);

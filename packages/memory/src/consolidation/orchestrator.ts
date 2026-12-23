@@ -22,13 +22,7 @@ import { ConsolidationResultSchema } from "../pool/schemas.js";
 import { renderExistingSection } from "../den/existing-section.js";
 import type { Observation, LedgerEvent } from "../ledger/types.js";
 import { foldLedger, poolTokens, selectPromotionOverflow } from "../ledger/fold.js";
-import {
-  sessionMemoryRoot,
-  readTopics,
-  readJourney,
-  writeTopic,
-  renderIndex,
-} from "../session/memory.js";
+import { sessionMemoryRoot, readTopics, readJourney, writeTopic, renderIndex } from "../session/memory.js";
 import { consolidateSession, type ConsolidateResult } from "./consolidate.js";
 import type { DenConfig } from "../den/den.js";
 import type { KbRoots } from "@wolfpack/kb-core";
@@ -158,11 +152,7 @@ export interface MemoryOrchestrator {
 /**
  * Create an orchestrator for a session.
  */
-export function createOrchestrator(
-  engine: Engine,
-  runtime: AgentRuntime,
-  config: Partial<OrchestratorConfig> = {}
-): MemoryOrchestrator {
+export function createOrchestrator(engine: Engine, runtime: AgentRuntime, config: Partial<OrchestratorConfig> = {}): MemoryOrchestrator {
   const cfg = { ...DEFAULT_CONFIG, ...config };
   const memRoot = sessionMemoryRoot(runtime.cwd, runtime.sessionId);
   const appendMode = cfg.workLog !== "fold";
@@ -171,9 +161,7 @@ export function createOrchestrator(
   const firstSeen = new Map<string, number>();
 
   // Build domain context once at startup for per-observation classification
-  const domainContext = cfg.domains && cfg.domains.length > 1
-    ? buildDomainContext(cfg.domains, cfg.kbBasePath ?? cfg.kbRoots?.kbBase)
-    : "";
+  const domainContext = cfg.domains && cfg.domains.length > 1 ? buildDomainContext(cfg.domains, cfg.kbBasePath ?? cfg.kbRoots?.kbBase) : "";
 
   // In-memory ledger events (also persisted via runtime)
   // The runtime stores generic LedgerEntry; we extract the typed data.
@@ -202,9 +190,7 @@ export function createOrchestrator(
    * model timestamps ("YYYY-MM-DD HH:MM") to second-resolution ids
    * ("YYYY-MM-DDTHH:MM:00") and appends ".01", ".02" for collisions.
    */
-  function assignUniqueTimestamps<T extends { timestamp: string; content: string }>(
-    observations: T[]
-  ): T[] {
+  function assignUniqueTimestamps<T extends { timestamp: string; content: string }>(observations: T[]): T[] {
     const used = new Set<string>();
     // Seed with already-known timestamps from the ledger
     const folded = foldLedger(ledgerEvents);
@@ -245,7 +231,11 @@ export function createOrchestrator(
         // Stamp untagged observations with the domain current at observe
         // time, so a later domain switch can't reroute them at promote.
         let bound: BoundWork | null | undefined;
-        try { bound = cfg.getBoundWork?.(); } catch { bound = undefined; }
+        try {
+          bound = cfg.getBoundWork?.();
+        } catch {
+          bound = undefined;
+        }
         const observations: Observation[] = uniqueObs.map((o) => {
           const ids = bound?.taskId ? { work: bound.taskId, ...(bound.featureId ? { feature: bound.featureId } : {}) } : null;
           // General observations (preferences, rules, tooling facts) go to the den: keep the bound ids as origin only.
@@ -266,10 +256,7 @@ export function createOrchestrator(
         });
         if (appendMode) for (const o of observations) if (o.work || o.feature) firstSeen.set(o.timestamp, nowMs());
 
-        runtime.notify?.(
-          `memory: +${observations.length} observations`,
-          "info"
-        );
+        runtime.notify?.(`memory: +${observations.length} observations`, "info");
       }
     }
 
@@ -356,11 +343,13 @@ export function createOrchestrator(
       groups.set(key, [...(groups.get(key) ?? []), o]);
     }
     const t = nowMs();
-    const due = [...groups.values()].filter((g) => {
-      if (force) return true;
-      const oldest = Math.min(...g.map((o) => firstSeen.get(o.timestamp) ?? Date.parse(o.timestamp.replace(" ", "T")) ?? NaN));
-      return shouldFlushWorkLog(g.length, Number.isFinite(oldest) ? oldest : undefined, t);
-    }).flat();
+    const due = [...groups.values()]
+      .filter((g) => {
+        if (force) return true;
+        const oldest = Math.min(...g.map((o) => firstSeen.get(o.timestamp) ?? Date.parse(o.timestamp.replace(" ", "T")) ?? NaN));
+        return shouldFlushWorkLog(g.length, Number.isFinite(oldest) ? oldest : undefined, t);
+      })
+      .flat();
     if (due.length === 0 || !cfg.workRecordStore) return { written: 0, pending: 0 };
     const poolRoot = cfg.denRoot || process.env.WOLF_DEN || undefined;
     const state = new WorkPendingState(poolRoot, undefined);
@@ -422,7 +411,13 @@ export function createOrchestrator(
       const outcomes = await consolidateWorkRecords({
         engine,
         store: cfg.workRecordStore,
-        observations: tagged.map((o) => ({ id: idOf.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) })),
+        observations: tagged.map((o) => ({
+          id: idOf.get(o)!,
+          timestamp: o.timestamp,
+          content: o.content,
+          work: (o.work ?? o.feature)!,
+          ...(o.feature ? { feature: o.feature } : {}),
+        })),
         state,
         onProgress: (m) => runtime.notify?.(`memory: ${m}`, "info"),
       });
@@ -434,10 +429,7 @@ export function createOrchestrator(
     promote = promote.filter((o) => !isTagged(o) && !consumedWork.has(o.timestamp) && !heldWork.has(o.timestamp));
     if (promote.length === 0) return;
 
-    runtime.notify?.(
-      `memory: consolidating ${promote.length} observations`,
-      "info"
-    );
+    runtime.notify?.(`memory: consolidating ${promote.length} observations`, "info");
 
     // Build prompt from observations
     const obsLines = promote
@@ -457,9 +449,7 @@ export function createOrchestrator(
     const prompt = fillPromptTemplate(SESSION_CONSOLIDATION_USER_PROMPT, {
       obsLines,
       existingSection,
-      journeyBlock: journey
-        ? `===== CURRENT JOURNEY =====\n${journey}\n===== END JOURNEY =====\n`
-        : "",
+      journeyBlock: journey ? `===== CURRENT JOURNEY =====\n${journey}\n===== END JOURNEY =====\n` : "",
     });
 
     let system = CONSOLIDATE_SYSTEM;
@@ -507,7 +497,11 @@ export function createOrchestrator(
     const poolRoot = cfg.denRoot || process.env.WOLF_DEN || undefined;
     if (poolRoot) {
       const idOfObs = new Map(folded.activeObservations.map((o, i) => [o, ids[i]!] as const));
-      appendArchive(poolRoot, promote.map((o) => ({ obs: o, id: idOfObs.get(o), outcome: "den" as const, target: topicIds.join(",") || "skipped" })), (m) => runtime.notify?.(`memory: ${m}`, "warning"));
+      appendArchive(
+        poolRoot,
+        promote.map((o) => ({ obs: o, id: idOfObs.get(o), outcome: "den" as const, target: topicIds.join(",") || "skipped" })),
+        (m) => runtime.notify?.(`memory: ${m}`, "warning"),
+      );
     }
     const timestamps = promote.map((o) => o.timestamp);
     if (timestamps.length > 0) {
@@ -521,10 +515,7 @@ export function createOrchestrator(
     // Regenerate index
     renderIndex(memRoot);
 
-    runtime.notify?.(
-      `memory: consolidated ${promote.length} observations into session topics`,
-      "info"
-    );
+    runtime.notify?.(`memory: consolidated ${promote.length} observations into session topics`, "info");
   }
 
   async function consolidateNow(): Promise<void> {
@@ -561,7 +552,12 @@ export function createOrchestrator(
     return serialized(() => {
       let timedOut = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { timedOut = true; reject(new Error(`timed out after ${Math.round(ms / 1000)}s`)); }, ms); });
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error(`timed out after ${Math.round(ms / 1000)}s`));
+        }, ms);
+      });
       return Promise.race([drainBody(workIds, () => timedOut), timeout]).finally(() => clearTimeout(timer));
     });
   }
@@ -579,7 +575,13 @@ export function createOrchestrator(
       const outcomes = await consolidateWorkRecords({
         engine,
         store: cfg.workRecordStore,
-        observations: mine.map((o) => ({ id: idOf.get(o)!, timestamp: o.timestamp, content: o.content, work: (o.work ?? o.feature)!, ...(o.feature ? { feature: o.feature } : {}) })),
+        observations: mine.map((o) => ({
+          id: idOf.get(o)!,
+          timestamp: o.timestamp,
+          content: o.content,
+          work: (o.work ?? o.feature)!,
+          ...(o.feature ? { feature: o.feature } : {}),
+        })),
         onProgress: (m) => runtime.notify?.(`memory: ${m}`, "info"),
       });
       const status = new Map(outcomes.flatMap((o) => o.ids.map((id) => [id, o] as const)));

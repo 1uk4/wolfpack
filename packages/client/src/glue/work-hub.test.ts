@@ -20,7 +20,10 @@ function credDir(token: string): string {
 
 describe("wolfToken", () => {
   it("the explicit WORK_ENDPOINT + WORK_TOKEN pair wins over a credential and is the shared token", () => {
-    expect(wolfToken({ CREDENTIALS_DIRECTORY: credDir("from-credential"), WORK_ENDPOINT: "http://local", WORK_TOKEN: "from-env" })).toEqual({ token: "from-env", perWolf: false });
+    expect(wolfToken({ CREDENTIALS_DIRECTORY: credDir("from-credential"), WORK_ENDPOINT: "http://local", WORK_TOKEN: "from-env" })).toEqual({
+      token: "from-env",
+      perWolf: false,
+    });
   });
 
   it("without the pair, the per-wolf credential wins over WORK_TOKEN alone and is per-wolf", () => {
@@ -43,10 +46,13 @@ describe("wolfToken", () => {
 describe("workHub", () => {
   async function headersOf(work: { perWolf?: boolean }): Promise<Record<string, string>> {
     let seen: Record<string, string> = {};
-    vi.stubGlobal("fetch", vi.fn(async (_u: string, init: { headers: Record<string, string> }) => {
-      seen = init.headers;
-      return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_u: string, init: { headers: Record<string, string> }) => {
+        seen = init.headers;
+        return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }),
+    );
     await workHub({ endpoint: "http://hub", token: "tok", ...work }, 1000, "alpha")!.work.list({ query: { workspace: "demo" } as never });
     return seen;
   }

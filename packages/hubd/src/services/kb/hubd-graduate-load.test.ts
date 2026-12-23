@@ -32,7 +32,16 @@ const engine = {
   usage: { getRecords: () => [], summarize: () => ({}) },
   async call(_step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) {
     const id = /WORK ID: (\S+)/.exec(opts.prompt)![1]!;
-    return schema.parse({ contributions: [{ slug: "howto", title: "How alpha does it", summary: "Alpha ships it with one command.", body: `## How\n\nOne command.\n\n## History\n\n- 2026-12-03: shipped the one-command path, because it is simpler (${id})` }] });
+    return schema.parse({
+      contributions: [
+        {
+          slug: "howto",
+          title: "How alpha does it",
+          summary: "Alpha ships it with one command.",
+          body: `## How\n\nOne command.\n\n## History\n\n- 2026-12-03: shipped the one-command path, because it is simpler (${id})`,
+        },
+      ],
+    });
   },
 } as unknown as Engine;
 
@@ -44,12 +53,17 @@ async function setup() {
   const hub = await createHubServer({ dataDir: dir, authPollMs: 30, curator: { enabled: false, createEngine: () => engine } });
   servers.push(hub);
   const cast = await wolfCast(hub, ["alpha"], FIXTURE_DOMAIN);
-  const mk = (b: object) => createWork(roots, { domain: FIXTURE_DOMAIN, assignee: "alpha", stage: "shipped", successCriteria: "it ships", ...b } as never).id as string;
+  const mk = (b: object) =>
+    createWork(roots, { domain: FIXTURE_DOMAIN, assignee: "alpha", stage: "shipped", successCriteria: "it ships", ...b } as never).id as string;
   const feature = mk({ kind: "feature", title: "F" });
   const tasks: string[] = [];
   for (let i = 0; i < 12; i++) tasks.push(mk({ kind: "task", title: `T${i}`, partOf: feature }));
   const ledger = join(dir, "ledger", "work-events.jsonl");
-  appendFileSync(ledger, Array.from({ length: 10000 }, (_, i) => JSON.stringify({ type: "work.noted", id: tasks[0], at: "2026-11-01T00:00:00.000Z", text: `n${i}` })).join("\n") + "\n");
+  appendFileSync(
+    ledger,
+    Array.from({ length: 10000 }, (_, i) => JSON.stringify({ type: "work.noted", id: tasks[0], at: "2026-11-01T00:00:00.000Z", text: `n${i}` })).join("\n") +
+      "\n",
+  );
   const api = (who: Record<string, string>, method: string, path: string, body?: unknown) =>
     fetch(hub.url + path, { method, headers: { "Content-Type": "application/json", ...who }, body: body === undefined ? undefined : JSON.stringify(body) });
   const preview = async (who: Record<string, string>) => {
@@ -74,7 +88,11 @@ async function measured(s: Awaited<ReturnType<typeof setup>>, run: () => Promise
   await run();
   const used = reads.ledger;
   const foldsUsed = workFoldCount() - folds0;
-  const appended = readFileSync(s.ledger, "utf-8").split("\n").slice(before - 1).filter(Boolean).map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
+  const appended = readFileSync(s.ledger, "utf-8")
+    .split("\n")
+    .slice(before - 1)
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as { type: string; id: string; to?: string });
   const archived = appended.filter((e) => e.type === "work.archived").map((e) => e.id);
   expect(archived.sort()).toEqual([s.feature, ...s.tasks].sort());
   return { used, foldsUsed };
@@ -95,7 +113,9 @@ describe("graduating a 12-task feature on a 10k-event ledger", () => {
   it("approve (the owner approves the wolf's filed request) reads the ledger file at most once and folds about once per append", async () => {
     const s = await setup();
     const token = await s.preview(s.cast.wolves.alpha!);
-    const filed = (await (await s.api(s.cast.wolves.alpha!, "POST", `/v1/work/${s.feature}/graduation/confirm`, { token })).json()) as { result: { requestId: string; status: string } };
+    const filed = (await (await s.api(s.cast.wolves.alpha!, "POST", `/v1/work/${s.feature}/graduation/confirm`, { token })).json()) as {
+      result: { requestId: string; status: string };
+    };
     expect(filed.result.status).toBe("filed");
     const { used, foldsUsed } = await measured(s, async () => {
       expect((await s.api(s.cast.operator, "POST", `/v1/work/requests/${filed.result.requestId}/approve`)).status).toBe(200);

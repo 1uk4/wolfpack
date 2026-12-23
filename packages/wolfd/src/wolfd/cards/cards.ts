@@ -16,7 +16,19 @@
  * one card-answer entry. A restart loses the draft (the card is pending again, unanswered): persisting it would need a
  * new transcript entry kind for little gain.
  */
-import { ATTACHMENT_MAX_PER_SUBMIT, BIND_TEXT_MAX, pageCard, reviseCard, visibleFields, type AnyField, type Card, type CardAnswers, type CardClosed, type CardFieldAnswer, type PendingCard } from "@wolfpack/protocol";
+import {
+  ATTACHMENT_MAX_PER_SUBMIT,
+  BIND_TEXT_MAX,
+  pageCard,
+  reviseCard,
+  visibleFields,
+  type AnyField,
+  type Card,
+  type CardAnswers,
+  type CardClosed,
+  type CardFieldAnswer,
+  type PendingCard,
+} from "@wolfpack/protocol";
 import { ANSWER_ANSWERED, ANSWER_SKIPPED, ANSWER_SUBMITTED, REVISE_NOT_APPLIED } from "@wolfpack/engine/notices/injected-text.js";
 import { fieldKind, type AnyAnswer } from "./kinds/index.js";
 import { attachmentIds } from "./kinds/types.js";
@@ -66,7 +78,8 @@ const imageCount = (answers: CardAnswers, except?: string): number =>
   Object.entries(answers).reduce((n, [id, a]) => (id === except ? n : n + attachmentIds(a as AnyAnswer).length), 0);
 
 /** Images held on the card besides those of question `except`: saved answers, drafts and the note share one cap. */
-const imagesHeld = (st: PagedState, except?: string): number => imageCount(st.answers, except) + imageCount(st.draft, except) + (st.note?.attachments?.length ?? 0);
+const imagesHeld = (st: PagedState, except?: string): number =>
+  imageCount(st.answers, except) + imageCount(st.draft, except) + (st.note?.attachments?.length ?? 0);
 
 /** Who asked: a card from a tool other than ask is a tool confirmation; a card on a subagent thread is the child's; else the thread's own. */
 export function sourceOf(card: Card, thread: { kind: string; agent?: string; title: string }): NonNullable<PendingCard["source"]> {
@@ -154,7 +167,12 @@ export class CardTracker {
           // Saved answers and drafts of questions that are gone are dropped; the rest stays.
           const here = new Set(next.fields.map((f) => f.id));
           const keep = (a: CardAnswers) => Object.fromEntries(Object.entries(a).filter(([id]) => here.has(id)));
-          this.paged.set(card.revises, { ...st, pageIndex: Math.min(st.pageIndex, (next.steps?.length ?? 1) - 1), answers: keep(st.answers), draft: keep(st.draft) });
+          this.paged.set(card.revises, {
+            ...st,
+            pageIndex: Math.min(st.pageIndex, (next.steps?.length ?? 1) - 1),
+            answers: keep(st.answers),
+            draft: keep(st.draft),
+          });
         }
         this.reviseRejected.delete(card.revises);
         this.changed.add(card.revises);
@@ -255,7 +273,13 @@ export class CardTracker {
   }
 
   private externalCards(): PendingCard[] {
-    return [...this.external].map(([callId, r]) => ({ callId, threadId: this.threadId, card: r.card, raisedAt: r.raisedAt, ...(this.sourceFor ? { source: this.sourceFor(r.card) } : {}) }));
+    return [...this.external].map(([callId, r]) => ({
+      callId,
+      threadId: this.threadId,
+      card: r.card,
+      raisedAt: r.raisedAt,
+      ...(this.sourceFor ? { source: this.sourceFor(r.card) } : {}),
+    }));
   }
 
   /** Every raised, not yet settled card, claimed ones included (an answer being submitted is still not settled). */
@@ -282,7 +306,13 @@ export class CardTracker {
   private pagedView(callId: string): Pick<PendingCard, "pageIndex" | "reached" | "pageAnswers" | "draft" | "note"> {
     const st = this.paged.get(callId) ?? freshState();
     const note = st.note && ((st.note.text ?? "") !== "" || (st.note.attachments?.length ?? 0) > 0) ? { note: st.note } : {};
-    return { pageIndex: st.pageIndex, reached: st.reached, ...(Object.keys(st.answers).length ? { pageAnswers: st.answers } : {}), ...(Object.keys(st.draft).length ? { draft: st.draft } : {}), ...note };
+    return {
+      pageIndex: st.pageIndex,
+      reached: st.reached,
+      ...(Object.keys(st.answers).length ? { pageAnswers: st.answers } : {}),
+      ...(Object.keys(st.draft).length ? { draft: st.draft } : {}),
+      ...note,
+    };
   }
 
   /**
@@ -291,7 +321,14 @@ export class CardTracker {
    * `allowOther: false` (`noOther`); slider and confirm take no text. Blank text and text over BIND_TEXT_MAX are
    * refused. The draft replaces the question's saved answer; its images stay unless new ones are given.
    */
-  bindText(callId: string, qid: string, text: string, attachments: readonly string[] = [], owned?: (id: string) => boolean, multi?: { picked: string[]; others: string[] }): string | undefined {
+  bindText(
+    callId: string,
+    qid: string,
+    text: string,
+    attachments: readonly string[] = [],
+    owned?: (id: string) => boolean,
+    multi?: { picked: string[]; others: string[] },
+  ): string | undefined {
     const p = this.get(callId);
     if (!p) return "not_found";
     if (!p.card.paged) return "this card is not a questionnaire";
@@ -324,7 +361,11 @@ export class CardTracker {
       if (elsewhere + keep.length > ATTACHMENT_MAX_PER_SUBMIT) return capMsg(elsewhere);
       const badImg = owned ? attachments.find((id) => !owned(id)) : undefined;
       if (badImg !== undefined) return `unknown attachment ${badImg}`;
-      settle({ value: [...multi.picked, ...others], ...(others.length ? { other: others } : {}), ...(keep.length ? { attachments: keep } : {}) } as CardFieldAnswer);
+      settle({
+        value: [...multi.picked, ...others],
+        ...(others.length ? { other: others } : {}),
+        ...(keep.length ? { attachments: keep } : {}),
+      } as CardFieldAnswer);
       return undefined;
     }
     // Images only: no text, so no fake Other entry: `{value: ""}` (multi `{value: []}`) plus the attachments.
@@ -392,11 +433,17 @@ export class CardTracker {
     const atts = [...new Set(note.attachments ?? [])];
     const { note: _n, ...withoutNote } = st;
     const held = imagesHeld(withoutNote);
-    if (held + atts.length > ATTACHMENT_MAX_PER_SUBMIT) return `at most ${ATTACHMENT_MAX_PER_SUBMIT} images per questionnaire answer (${held} already attached to questions)`;
+    if (held + atts.length > ATTACHMENT_MAX_PER_SUBMIT)
+      return `at most ${ATTACHMENT_MAX_PER_SUBMIT} images per questionnaire answer (${held} already attached to questions)`;
     const bad = owned ? atts.find((id) => !owned(id)) : undefined;
     if (bad !== undefined) return `unknown attachment ${bad}`;
     const { note: _old, ...rest } = st;
-    this.paged.set(callId, text.trim() === "" && atts.length === 0 ? rest : { ...rest, note: { ...(text.trim() !== "" ? { text } : {}), ...(atts.length ? { attachments: atts } : {}) } });
+    this.paged.set(
+      callId,
+      text.trim() === "" && atts.length === 0
+        ? rest
+        : { ...rest, note: { ...(text.trim() !== "" ? { text } : {}), ...(atts.length ? { attachments: atts } : {}) } },
+    );
     return undefined;
   }
 
@@ -537,10 +584,12 @@ export function answerText(cards: readonly ReadyAnswer[]): string {
         lines.push(`Page ${i + 1} of ${steps.length}${title ? ` ("${title}")` : ""}:`);
         const ids = new Set(step.fields);
         const shown = new Set(visibleFields(card, answers).map((x) => x.id)); // a question hidden by its showIf was never asked
-        for (const f of card.fields.filter((x) => ids.has(x.id) && shown.has(x.id))) lines.push(`- Q${nums.get(f.id)} ${f.label}: ${answerValue(f, answers[f.id])}`);
+        for (const f of card.fields.filter((x) => ids.has(x.id) && shown.has(x.id)))
+          lines.push(`- Q${nums.get(f.id)} ${f.label}: ${answerValue(f, answers[f.id])}`);
       });
       const n = note?.attachments?.length ?? 0;
-      if ((note?.text ?? "").trim() !== "" || n > 0) lines.push(`Note from the user: ${(note?.text ?? "").trim() || "(no text)"}${n ? ` [${n} image${n === 1 ? "" : "s"} attached below]` : ""}`);
+      if ((note?.text ?? "").trim() !== "" || n > 0)
+        lines.push(`Note from the user: ${(note?.text ?? "").trim() || "(no text)"}${n ? ` [${n} image${n === 1 ? "" : "s"} attached below]` : ""}`);
       lines.push("The questionnaire is complete: you may proceed.");
       continue;
     }

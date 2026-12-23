@@ -21,8 +21,17 @@ async function rig(o: Parameters<typeof startLinkRig>[0] = {}): Promise<LinkRig>
   return r;
 }
 const contribution = (from: string, topic: string, body = "The body.") => ({
-  from, denTopicId: topic, change: "create", contentHash: contentHash(body), prevHash: null,
-  domainHint: "wolfpack", summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src",
+  from,
+  denTopicId: topic,
+  change: "create",
+  contentHash: contentHash(body),
+  prevHash: null,
+  domainHint: "wolfpack",
+  summary: "Summary line.",
+  submitted: "2026-10-01 12:00",
+  body,
+  origin: "crawl",
+  sourcePath: "/src",
 });
 const inbox = (r: LinkRig, wolf: string) => {
   try {
@@ -70,7 +79,9 @@ describe("contributions over the link", () => {
     r.workerd.link!.contribute("alpha", contribution("alpha", "t4", "body t4"), "ord-t4");
     await r.eventually(() => inbox(r, "alpha").length === 4 && outboxIds(r).length === 0, "sentinel delivered");
     expect(inbox(r, "alpha")).toHaveLength(4);
-    const ids = readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8").trim().split("\n");
+    const ids = readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8")
+      .trim()
+      .split("\n");
     expect(ids).toHaveLength(4);
     // the hub recorded them in the order they were queued (the production path: the worker link, replayed on reconnect)
     expect(ids.map((l) => l.match(/ord-t\d/)?.[0])).toEqual(["ord-t1", "ord-t2", "ord-t3", "ord-t4"]);
@@ -124,7 +135,11 @@ describe("contributions over the link", () => {
     // box via the real link: unowned and unknown wolves
     r.workerd.link!.contribute("gamma", contribution("gamma", "g"));
     r.workerd.link!.contribute("nobody", contribution("nobody", "n"));
-    await r.eventually(() => outboxIds(r).length === 0 && existsSync(join(r.outboxDir, "rejected")) && readdirSync(join(r.outboxDir, "rejected")).length === 2, "rejections leave the outbox after the retries", 8000);
+    await r.eventually(
+      () => outboxIds(r).length === 0 && existsSync(join(r.outboxDir, "rejected")) && readdirSync(join(r.outboxDir, "rejected")).length === 2,
+      "rejections leave the outbox after the retries",
+      8000,
+    );
     expect(readdirSync(join(r.outboxDir, "rejected"))).toHaveLength(2); // kept for the operator, not retried
     expect(inbox(r, "alpha")).toHaveLength(0);
     expect(inbox(r, "gamma")).toHaveLength(0);
@@ -240,7 +255,10 @@ describe("receipts over the link", () => {
     writeReceipt(r, "alpha", "h1.md");
     await w.until(() => receipts(w).length === 1, "h1");
     w.send({ t: "receipt.ack", id: receipts(w)[0]!.id });
-    await r.eventually(() => Number(fileLines(join(r.dataDir, "link", "receipts-since"))[0]) >= statSync(join(r.receiptsRoot, "alpha", "h1.md")).mtimeMs, "mark moved past h1");
+    await r.eventually(
+      () => Number(fileLines(join(r.dataDir, "link", "receipts-since"))[0]) >= statSync(join(r.receiptsRoot, "alpha", "h1.md")).mtimeMs,
+      "mark moved past h1",
+    );
     await r.stopHub();
     rmSync(join(r.dataDir, "link", "receipts-delivered.jsonl")); // expiry: the id set forgot everything
     await r.startHub();
@@ -337,7 +355,12 @@ describe("knowledge off on the hub", () => {
   it("the hub answers knowledge_off; the worker keeps the items (no dead letter), logs once, and delivers after knowledge is back on", async () => {
     const r = await rig({ linkOptions: { knowledgeOffRetryMs: 400 } });
     await r.waitPresence("online");
-    const patch = (on: boolean) => fetch(`${r.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json" }, body: JSON.stringify({ knowledge: { enabled: on } }) });
+    const patch = (on: boolean) =>
+      fetch(`${r.hub.url}/v1/kb/settings`, {
+        method: "PATCH",
+        headers: { ...r.operator, "Content-Type": "application/json" },
+        body: JSON.stringify({ knowledge: { enabled: on } }),
+      });
     expect((await patch(false)).status).toBe(200);
     r.workerd.link!.contribute("alpha", contribution("alpha", "k1", "body k1"));
     r.workerd.link!.contribute("alpha", contribution("alpha", "k2", "body k2"));
@@ -358,7 +381,11 @@ describe("knowledge off on the hub", () => {
     const frame = { t: "contribute", id: "dup-1", wolf: "alpha", contribution: contribution("alpha", "d1", "body d1") };
     l.send(frame);
     await l.until(() => acks(l).some((a) => a.id === "dup-1" && a.status === "accepted"), "first accepted");
-    await fetch(`${r.hub.url}/v1/kb/settings`, { method: "PATCH", headers: { ...r.operator, "Content-Type": "application/json" }, body: JSON.stringify({ knowledge: { enabled: false } }) });
+    await fetch(`${r.hub.url}/v1/kb/settings`, {
+      method: "PATCH",
+      headers: { ...r.operator, "Content-Type": "application/json" },
+      body: JSON.stringify({ knowledge: { enabled: false } }),
+    });
     l.send(frame);
     l.send({ ...frame, id: "new-1" });
     await l.until(() => acks(l).filter((a) => a.id === "dup-1").length === 2 && acks(l).some((a) => a.id === "new-1"), "both answered");
@@ -415,7 +442,7 @@ describe("non-terminal rejections and crash safety", () => {
     await r.eventually(() => outboxIds(r).length === 0, "delivered once the floor passed", 8000);
   });
 
-  it("an item with no wolf is never sent (no contribute frame with wolf \"\"): it stays queued and the skip is logged once", async () => {
+  it('an item with no wolf is never sent (no contribute frame with wolf ""): it stays queued and the skip is logged once', async () => {
     const r = await rig();
     await r.waitPresence("online");
     r.workerd.link!.contribute("", contribution("alpha", "orphan"));
@@ -430,13 +457,25 @@ describe("non-terminal rejections and crash safety", () => {
 
   it("a crash between storing and recording the id delivers exactly one inbox file", async () => {
     let n = 0;
-    const r = await rig({ hubOptions: { linkFaults: { beforeSeenAdd: () => { if (n++ === 0) throw new Error("boom"); } } } });
+    const r = await rig({
+      hubOptions: {
+        linkFaults: {
+          beforeSeenAdd: () => {
+            if (n++ === 0) throw new Error("boom");
+          },
+        },
+      },
+    });
     await r.waitPresence("online");
     r.workerd.link!.contribute("alpha", contribution("alpha", "crash"));
     await r.eventually(() => outboxIds(r).length === 0, "delivered after one internal answer", 8000);
     expect(n).toBeGreaterThanOrEqual(2);
     expect(inbox(r, "alpha")).toHaveLength(1);
-    expect(readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8").trim().split("\n")).toHaveLength(1);
+    expect(
+      readFileSync(join(r.dataDir, "link", "contribution-ids.jsonl"), "utf8")
+        .trim()
+        .split("\n"),
+    ).toHaveLength(1);
   });
 
   it("foreign_wolf is retried before it is dead-lettered (ownership can lag)", async () => {
@@ -506,7 +545,17 @@ describe("outbox", () => {
   });
   it("receipt names cannot escape the receipts dir", () => {
     const ko = tmp();
-    for (const [wolf, name] of [["..", "a.md"], ["a/b", "a.md"], ["alpha", "../../x.md"], ["alpha", "a/b.md"], ["alpha", ".hidden.md"], ["alpha", "a.txt"], ["alpha", "../x.md"], ["alpha", ".x.md"], ["alpha", "~x.md"]] as const) {
+    for (const [wolf, name] of [
+      ["..", "a.md"],
+      ["a/b", "a.md"],
+      ["alpha", "../../x.md"],
+      ["alpha", "a/b.md"],
+      ["alpha", ".hidden.md"],
+      ["alpha", "a.txt"],
+      ["alpha", "../x.md"],
+      ["alpha", ".x.md"],
+      ["alpha", "~x.md"],
+    ] as const) {
       expect(() => writeReceiptFile(ko, wolf, name, "x")).toThrow();
     }
     expect(readdirSync(ko)).toEqual([]);
@@ -522,13 +571,24 @@ describe("outbox", () => {
       sock = ws;
       ws.on("message", (d) => {
         const f = JSON.parse(d.toString());
-        if (f.t === "hello") ws.send(JSON.stringify({ t: "welcome", v: 1, heartbeatMs: 10_000, deadAfterMs: 30_000, retired: [], rejected: [], domainMismatch: [], hubRevisions: {} }));
+        if (f.t === "hello")
+          ws.send(
+            JSON.stringify({ t: "welcome", v: 1, heartbeatMs: 10_000, deadAfterMs: 30_000, retired: [], rejected: [], domainMismatch: [], hubRevisions: {} }),
+          );
         if (f.t === "contribute") got.push(f.id);
       });
     });
     const ob = new Outbox(tmp());
     for (let i = 0; i < 5; i++) ob.enqueueContribution("alpha", { denTopicId: `n${i}` }, `i${i}`);
-    const link = new HubLink({ hubUrl: `http://127.0.0.1:${(wss.address() as any).port}`, token: "t", hostId: "box", wolves: () => [], outbox: ob, sendWindow: 2, ackTimeoutMs: 60_000 });
+    const link = new HubLink({
+      hubUrl: `http://127.0.0.1:${(wss.address() as any).port}`,
+      token: "t",
+      hostId: "box",
+      wolves: () => [],
+      outbox: ob,
+      sendWindow: 2,
+      ackTimeoutMs: 60_000,
+    });
     cleanup.push(() => link.stop());
     link.start();
     await until(() => got.length === 2, 5000, "window of 2");

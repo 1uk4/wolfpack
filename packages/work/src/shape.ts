@@ -80,7 +80,8 @@ export function recordLimits(shape: WorkspaceShape | undefined, kind: string): R
   const role = shape?.kinds.find((k) => k.name === kind)?.role ?? (kind === "feature" ? "deliverable" : "unit");
   const base: RecordLimits = { ...RECORD_DEFAULTS, totalMax: role === "deliverable" ? RECORD_DEFAULT_TOTAL_DELIVERABLE : RECORD_DEFAULTS.totalMax };
   const set = shape?.record;
-  const pick = (o: Partial<RecordLimits> | undefined): Partial<RecordLimits> => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => k !== "kinds" && typeof v === "number")) as Partial<RecordLimits>;
+  const pick = (o: Partial<RecordLimits> | undefined): Partial<RecordLimits> =>
+    Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => k !== "kinds" && typeof v === "number")) as Partial<RecordLimits>;
   return { ...base, ...pick(set), ...pick(set?.kinds?.[kind]) };
 }
 
@@ -179,7 +180,10 @@ export function assertValidShape(shape: WorkspaceShape): void {
 export type PushedShape = Omit<WorkspaceShape, "revision" | "roles" | "instructionsSource">;
 
 export class StaleRevisionError extends Error {
-  constructor(readonly current: number, readonly based: number) {
+  constructor(
+    readonly current: number,
+    readonly based: number,
+  ) {
     super(`stale push: workspace shape is at revision ${current}, the push was based on ${based}`);
     this.name = "StaleRevisionError";
   }
@@ -198,7 +202,7 @@ export function mergeShapePush(hub: WorkspaceShape, file: PushedShape, basedOnRe
     gates: hub.gates,
     ...(hub.instructionsSource ? { instructionsSource: hub.instructionsSource } : {}),
     // Record caps are settable from the file and from the hub settings: the file wins when it has them, else the hub's stay.
-    ...(file.record ?? hub.record ? { record: file.record ?? hub.record } : {}),
+    ...((file.record ?? hub.record) ? { record: file.record ?? hub.record } : {}),
     roles: hub.roles,
   };
   assertValidShape(merged);

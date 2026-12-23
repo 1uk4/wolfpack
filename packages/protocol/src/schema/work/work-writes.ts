@@ -41,7 +41,6 @@ export function recordOverCap(rec: string, kind: string): boolean {
   return recordOverLimit(rec, kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK);
 }
 
-
 /** The item as the write routes return it: the folded ledger state (extra fields pass through). */
 export const WorkWriteItemSchema = z
   .object({
@@ -73,7 +72,13 @@ export type CreateWorkResponse = z.infer<typeof CreateWorkResponseSchema>;
 
 export const RECORD_LINE_KINDS = ["decision", "change", "finding", "problem"] as const;
 /** `recordAppend`: new Record lines (one per entry, text <= 240 chars, <= 20 per call) stored as `- HH:MM [src·kind] text <!-- src:ids -->`. */
-export const RecordLinesSchema = z.array(z.object({ at: z.string(), src: z.string().min(1), kind: z.enum(RECORD_LINE_KINDS), text: z.string().trim().min(1), ids: z.array(z.string()).min(1) }).strict()).min(1);
+export const RecordLinesSchema = z
+  .array(
+    z
+      .object({ at: z.string(), src: z.string().min(1), kind: z.enum(RECORD_LINE_KINDS), text: z.string().trim().min(1), ids: z.array(z.string()).min(1) })
+      .strict(),
+  )
+  .min(1);
 const RelTarget = z.object({ rel: z.string(), target: z.string() });
 /**
  * `PATCH /v1/work/:id`. Either one op (exactly one field) or a batch `{ops:[...]}` of single-field ops. Deliberate behaviours: STRICT
@@ -118,7 +123,14 @@ export function patchFieldCount(op: Record<string, unknown>): number {
 export const SinglePatchWorkOpSchema = PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" });
 export const PATCH_BATCH_MAX = 50;
 /** Batch form: `{ ops: [PatchWorkOp, ...] }`; all-or-nothing, applied in order under one lock, nothing appended if any op fails. */
-export const PatchWorkBatchSchema = z.object({ ops: z.array(PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" })).min(1).max(PATCH_BATCH_MAX) }).strict();
+export const PatchWorkBatchSchema = z
+  .object({
+    ops: z
+      .array(PatchWorkOpSchema.refine((op) => patchFieldCount(op) === 1, { message: "an op must carry exactly one field to change" }))
+      .min(1)
+      .max(PATCH_BATCH_MAX),
+  })
+  .strict();
 export const PatchWorkRequestSchema = z.union([PatchWorkBatchSchema, SinglePatchWorkOpSchema]);
 
 /** `POST /v1/work/:id/record`: append lines to the item's Record (the lines are `recordAppend`'s). */
@@ -129,10 +141,18 @@ export const RecordAppendResponseSchema = z.object({ ok: z.literal(true), etag: 
 export type RecordAppendResponse = z.infer<typeof RecordAppendResponseSchema>;
 export type PatchWorkRequest = z.infer<typeof PatchWorkRequestSchema>;
 /** `reassigned`: set by a move that handed a task to another wolf (the task's new holder). Without it zod would strip the field from the client's parse. */
-export const WorkItemResponseSchema = z.object({ item: WorkWriteItemSchema, /** `POST /v1/work` answers the new id next to the item. */ id: z.string().optional(), /** `GET /v1/work/:id` only: the working document (plan and Record section); null when none. */ body: z.string().nullable().optional(), /** The item's ETag `<epoch>.<revision>` after the write (also the `ETag` header). */ etag: z.string().optional(), reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional() });
+export const WorkItemResponseSchema = z.object({
+  item: WorkWriteItemSchema,
+  /** `POST /v1/work` answers the new id next to the item. */ id: z.string().optional(),
+  /** `GET /v1/work/:id` only: the working document (plan and Record section); null when none. */ body: z.string().nullable().optional(),
+  /** The item's ETag `<epoch>.<revision>` after the write (also the `ETag` header). */ etag: z.string().optional(),
+  reassigned: z.array(z.object({ id: z.string(), from: z.string().nullable(), to: z.string() })).optional(),
+});
 export type WorkItemResponse = z.infer<typeof WorkItemResponseSchema>;
 /** `POST /v1/work` with an array body answers the created items, in order. */
-export const PostWorkResponseSchema = WorkItemResponseSchema.partial({ item: true }).extend({ items: z.array(WorkItemResponseSchema).min(1).optional() }).strict();
+export const PostWorkResponseSchema = WorkItemResponseSchema.partial({ item: true })
+  .extend({ items: z.array(WorkItemResponseSchema).min(1).optional() })
+  .strict();
 
 export const DeleteWorkResponseSchema = z.object({ deleted: z.array(z.string()) });
 export type DeleteWorkResponse = z.infer<typeof DeleteWorkResponseSchema>;

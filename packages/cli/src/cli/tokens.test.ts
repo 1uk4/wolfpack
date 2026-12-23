@@ -7,7 +7,10 @@ import { lookupToken, removeToken, storeToken, type Exec, type TokenDeps } from 
 
 let dir: string;
 let calls: Array<{ cmd: string; args: string[]; input?: string }>;
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "wp-tok-")); calls = []; });
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "wp-tok-"));
+  calls = [];
+});
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const stateFile = () => join(dir, "state", "wolfpack", "tokens.json");
@@ -16,10 +19,12 @@ const writeState = (mode: number) => {
   writeFileSync(stateFile(), JSON.stringify({ remote: "tok-file" }));
   chmodSync(stateFile(), mode);
 };
-const keychain = (secret: string | undefined): Exec => (cmd, args, input) => {
-  calls.push({ cmd, args, input });
-  return secret === undefined ? { status: 44, stdout: "" } : { status: 0, stdout: `${secret}\n` };
-};
+const keychain =
+  (secret: string | undefined): Exec =>
+  (cmd, args, input) => {
+    calls.push({ cmd, args, input });
+    return secret === undefined ? { status: 44, stdout: "" } : { status: 0, stdout: `${secret}\n` };
+  };
 /** A keychain that remembers what `security -i` / `secret-tool store` wrote, so the read-back check passes. */
 const storing = (): Exec => {
   let saved = "";
@@ -31,7 +36,11 @@ const storing = (): Exec => {
   };
 };
 const deps = (over: Partial<TokenDeps> = {}): TokenDeps => ({
-  env: { XDG_STATE_HOME: join(dir, "state") }, home: dir, platform: "darwin", exec: keychain(undefined), ...over,
+  env: { XDG_STATE_HOME: join(dir, "state") },
+  home: dir,
+  platform: "darwin",
+  exec: keychain(undefined),
+  ...over,
 });
 
 describe("lookupToken order", () => {
@@ -46,8 +55,10 @@ describe("lookupToken order", () => {
     // a credential beats WOLFPACK_TOKEN (0004)
     expect(lookupToken(d, { key: "remote" })).toEqual({ token: "tok-cred", source: "credential" });
     const noCred = { ...env, CREDENTIALS_DIRECTORY: undefined };
-    expect(lookupToken(deps({ env: { ...noCred, WOLFPACK_TOKEN_FILE: join(dir, "tokfile") }, exec: keychain("tok-keychain") }), { key: "remote" }))
-      .toEqual({ token: "tok-tokfile", source: "token-file" });
+    expect(lookupToken(deps({ env: { ...noCred, WOLFPACK_TOKEN_FILE: join(dir, "tokfile") }, exec: keychain("tok-keychain") }), { key: "remote" })).toEqual({
+      token: "tok-tokfile",
+      source: "token-file",
+    });
     expect(lookupToken(deps({ env: noCred, exec: keychain("tok-keychain") }), { key: "remote" })).toEqual({ token: "tok-env", source: "env" });
     const noEnv = { ...noCred, WOLFPACK_TOKEN: undefined };
     expect(lookupToken(deps({ env: noEnv, exec: keychain("tok-keychain") }), { key: "remote" })).toEqual({ token: "tok-keychain", source: "keychain" });
@@ -131,7 +142,10 @@ describe("storeToken safety", () => {
   });
 
   it("falls back to the file when the keychain write cannot be read back", () => {
-    const exec: Exec = (cmd, args, input) => { calls.push({ cmd, args, input }); return args[0] === "-i" ? { status: 0, stdout: "" } : { status: 44, stdout: "" }; };
+    const exec: Exec = (cmd, args, input) => {
+      calls.push({ cmd, args, input });
+      return args[0] === "-i" ? { status: 0, stdout: "" } : { status: 44, stdout: "" };
+    };
     expect(storeToken(deps({ exec }), "remote", "tok-y")).toBe("file");
     expect(JSON.parse(readFileSync(stateFile(), "utf8"))).toEqual({ remote: "tok-y" });
   });

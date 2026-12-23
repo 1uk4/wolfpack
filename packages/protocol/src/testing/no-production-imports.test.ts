@@ -34,7 +34,11 @@ describe("@wolfpack/protocol/testing", () => {
   it("is imported only by tests, never by production code", () => {
     const files: string[] = [];
     for (const r of sourceRoots()) {
-      try { walk(r, files); } catch { /* package without src */ }
+      try {
+        walk(r, files);
+      } catch {
+        /* package without src */
+      }
     }
     const offenders = files
       .map((f) => relative(root, f))

@@ -14,22 +14,22 @@ export interface WolfConfig {
   /** Provider plug-ins to load from the plugins folder (folder names). */
   plugins?: string[];
   telegram?: {
-    tokenEnv?: string;  // env var name for bot token (default: TELEGRAM_BOT_TOKEN)
-    ownerId: number;    // allowed user id
+    tokenEnv?: string; // env var name for bot token (default: TELEGRAM_BOT_TOKEN)
+    ownerId: number; // allowed user id
   };
   /** `sandbox: true` (dev root <wolf home>/sandbox) or `{root}` in wolf.yaml; loadWolfConfig normalizes it to `{root}`. */
   sandbox?: { root: string };
   memory?: {
-    enabled?: boolean;           // default: true if extensions includes 'memory'
+    enabled?: boolean; // default: true if extensions includes 'memory'
     /** Durable memory may write the live roots. Off unless set (fail closed); sandbox is the other way on. */
     live?: boolean;
     consolidation?: {
-      trigger?: "timer" | "threshold" | "hybrid" | "manual";  // default: hybrid
-      interval?: string;         // e.g. "24h" - pi-durable only
-      threshold?: number;        // pool tokens that trigger consolidation (default: DEFAULT_CONSOLIDATION.threshold in @wolfpack/engine)
-      poolTarget?: number;       // pool tokens left after a consolidation (default: 10000)
-      timeoutMs?: number;        // longest one consolidation drain may run (default: DEFAULT_CONSOLIDATION.timeoutMs, 360000)
-      maxTopics?: number;        // session topics sent to the model; older move to evicted/ (default: 40)
+      trigger?: "timer" | "threshold" | "hybrid" | "manual"; // default: hybrid
+      interval?: string; // e.g. "24h" - pi-durable only
+      threshold?: number; // pool tokens that trigger consolidation (default: DEFAULT_CONSOLIDATION.threshold in @wolfpack/engine)
+      poolTarget?: number; // pool tokens left after a consolidation (default: 10000)
+      timeoutMs?: number; // longest one consolidation drain may run (default: DEFAULT_CONSOLIDATION.timeoutMs, 360000)
+      maxTopics?: number; // session topics sent to the model; older move to evicted/ (default: 40)
     };
     /** Librarian mode - enables KB inbox tools and sweep */
     librarian?: boolean;

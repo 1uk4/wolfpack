@@ -27,7 +27,10 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     const r = await rig({ wolves: ["alpha", "beta"] });
     await r.waitPresence("online");
     expect((await r.registry("hosts")).map((h) => h.name)).toEqual(["box"]);
-    expect(await names(r)).toEqual([["alpha", "box"], ["beta", "box"]]);
+    expect(await names(r)).toEqual([
+      ["alpha", "box"],
+      ["beta", "box"],
+    ]);
     expect(r.workerd.link!.status().state).toBe("online");
     await r.workerd.supervisor.whenSettled();
     expect((await r.client.wolves.list()).items.map((w) => w.name).sort()).toEqual(["alpha", "beta"]);
@@ -37,9 +40,15 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     const r = await rig({ wolves: ["alpha"] });
     await r.waitPresence("online");
     await r.workerd.supervisor.whenSettled();
-    const hubColor = async () => ((await (await fetch(`${r.hub.url}/v1/wolves`, { headers: r.operator })).json()) as any).wolves.find((w: any) => w.name === "alpha")?.color ?? null;
+    const hubColor = async () =>
+      ((await (await fetch(`${r.hub.url}/v1/wolves`, { headers: r.operator })).json()) as any).wolves.find((w: any) => w.name === "alpha")?.color ?? null;
     expect(await hubColor()).toBe(null);
-    const put = (color: string | null) => fetch(`${r.workerd.url}/v1/wolves/alpha/settings`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ set: { color } }) });
+    const put = (color: string | null) =>
+      fetch(`${r.workerd.url}/v1/wolves/alpha/settings`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ set: { color } }),
+      });
     expect((await put("blue")).status).toBe(200);
     await r.eventually(async () => (await hubColor()) === "blue", "hub shows blue");
     expect((await put(null)).status).toBe(200);
@@ -57,7 +66,12 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
   it("an unregistered wolf is not created (name squatting) and a wolf of another host is refused (hijack)", async () => {
     const r = await rig({ wolves: ["alpha"], noHub: true });
     const a = await r.rawLink(r.token);
-    a.hello({ wolves: [{ name: "alpha", domains: [] }, { name: "squat", domains: [] }] });
+    a.hello({
+      wolves: [
+        { name: "alpha", domains: [] },
+        { name: "squat", domains: [] },
+      ],
+    });
     await a.until(() => a.frames.some((f) => f.t === "welcome"), "welcome a");
     expect((a.frames.find((f) => f.t === "welcome") as any).rejected).toEqual(["squat"]);
     expect(await names(r)).toEqual([["alpha", "box"]]); // squat not created
@@ -80,7 +94,17 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
       }
     };
     const logs: string[] = [];
-    const link = new HubLink({ hubUrl: r.hub.url, token: r.token, hostId: r.hostId, wolves: () => [], WebSocketImpl: Skewed as typeof WebSocket, baseMs: 10, capMs: 40, incompatibleRetryMs: 20, log: (m) => logs.push(m) });
+    const link = new HubLink({
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
+      wolves: () => [],
+      WebSocketImpl: Skewed as typeof WebSocket,
+      baseMs: 10,
+      capMs: 40,
+      incompatibleRetryMs: 20,
+      log: (m) => logs.push(m),
+    });
     cleanup.push(() => link.stop());
     link.start();
     await until(() => link.status().attempts >= 3, 5000, "backing off");
@@ -98,7 +122,14 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
       }
     };
     const logs: string[] = [];
-    const link = new HubLink({ hubUrl: r.hub.url, token: r.token, hostId: r.hostId, wolves: () => [], WebSocketImpl: Skewed as typeof WebSocket, log: (m) => logs.push(m) });
+    const link = new HubLink({
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
+      wolves: () => [],
+      WebSocketImpl: Skewed as typeof WebSocket,
+      log: (m) => logs.push(m),
+    });
     cleanup.push(() => link.stop());
     link.start();
     await until(() => link.status().state === "incompatible" && link.status().nextRetryInMs !== null, 5000, "incompatible scheduled");
@@ -132,33 +163,68 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     const extra = makeWolves("gamma");
     cleanup.push(() => rmSync(extra.root, { recursive: true, force: true }));
     r.workerd.supervisor.addWolf(extra.wolves[0]!);
-    await r.eventually(async () => JSON.stringify(await names(r)) === JSON.stringify([["alpha", "box"], ["gamma", "box"]]), "gamma registered");
+    await r.eventually(
+      async () =>
+        JSON.stringify(await names(r)) ===
+        JSON.stringify([
+          ["alpha", "box"],
+          ["gamma", "box"],
+        ]),
+      "gamma registered",
+    );
     await r.workerd.supervisor.removeWolf("gamma");
-    await r.eventually(async () => JSON.stringify(await names(r)) === JSON.stringify([["alpha", "box"], ["gamma", null]]), "gamma cleared");
+    await r.eventually(
+      async () =>
+        JSON.stringify(await names(r)) ===
+        JSON.stringify([
+          ["alpha", "box"],
+          ["gamma", null],
+        ]),
+      "gamma cleared",
+    );
   });
 
   it("wolves added between the hello snapshot and the welcome are sent after the welcome", async () => {
     const r = await rig({ noHub: true, wolves: ["alpha"], preRegister: ["gamma"] });
     let calls = 0;
     const link = new HubLink({
-      hubUrl: r.hub.url, token: r.token, hostId: r.hostId,
-      wolves: () => (++calls === 1 ? [{ name: "alpha", domains: [] }] : [{ name: "alpha", domains: [] }, { name: "gamma", domains: [] }]),
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
+      wolves: () =>
+        ++calls === 1
+          ? [{ name: "alpha", domains: [] }]
+          : [
+              { name: "alpha", domains: [] },
+              { name: "gamma", domains: [] },
+            ],
     });
     cleanup.push(() => link.stop());
     link.start();
-    await r.eventually(async () => JSON.stringify(await names(r)) === JSON.stringify([["alpha", "box"], ["gamma", "box"]]), "gamma synced after welcome");
+    await r.eventually(
+      async () =>
+        JSON.stringify(await names(r)) ===
+        JSON.stringify([
+          ["alpha", "box"],
+          ["gamma", "box"],
+        ]),
+      "gamma synced after welcome",
+    );
   });
 
   it("a color that changes between the hello snapshot and the welcome is sent after the welcome", async () => {
     const r = await rig({ noHub: true, wolves: ["alpha"] });
     let calls = 0;
     const link = new HubLink({
-      hubUrl: r.hub.url, token: r.token, hostId: r.hostId,
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
       wolves: () => [{ name: "alpha", domains: [], ...(++calls === 1 ? {} : { color: "blue" }) }],
     });
     cleanup.push(() => link.stop());
     link.start();
-    const hubColor = async () => ((await (await fetch(`${r.hub.url}/v1/wolves`, { headers: r.operator })).json()) as any).wolves.find((w: any) => w.name === "alpha")?.color ?? null;
+    const hubColor = async () =>
+      ((await (await fetch(`${r.hub.url}/v1/wolves`, { headers: r.operator })).json()) as any).wolves.find((w: any) => w.name === "alpha")?.color ?? null;
     await r.eventually(async () => (await hubColor()) === "blue", "blue synced after welcome");
   });
 
@@ -216,7 +282,17 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
   it("a replaced worker waits in the 'replaced' state and retries slowly (replacedRetryMs), not on kick() and not at the backoff cap", async () => {
     const r = await rig({ noHub: true });
     const logs: string[] = [];
-    const link = new HubLink({ hubUrl: r.hub.url, token: r.token, hostId: r.hostId, wolves: () => [], baseMs: 20, capMs: 30, replacedRetryMs: 1500, rand: () => 0.5, log: (m) => logs.push(m) });
+    const link = new HubLink({
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
+      wolves: () => [],
+      baseMs: 20,
+      capMs: 30,
+      replacedRetryMs: 1500,
+      rand: () => 0.5,
+      log: (m) => logs.push(m),
+    });
     cleanup.push(() => link.stop());
     link.start();
     await r.waitPresence("online");
@@ -254,7 +330,16 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
         first ??= this;
       }
     };
-    const link = new HubLink({ hubUrl: r.hub.url, token: r.token, hostId: r.hostId, wolves: () => [], WebSocketImpl: Capture as typeof WebSocket, baseMs: 30_000, capMs: 60_000, rand: () => 0.5 });
+    const link = new HubLink({
+      hubUrl: r.hub.url,
+      token: r.token,
+      hostId: r.hostId,
+      wolves: () => [],
+      WebSocketImpl: Capture as typeof WebSocket,
+      baseMs: 30_000,
+      capMs: 60_000,
+      rand: () => 0.5,
+    });
     cleanup.push(() => link.stop());
     link.start();
     await r.waitPresence("online");
@@ -272,7 +357,15 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     const socks = new Set<import("node:net").Socket>();
     blackhole.on("connection", (sk) => socks.add(sk));
     cleanup.push(() => new Promise<void>((res) => (blackhole.close(() => res()), socks.forEach((sk) => sk.destroy()))));
-    const l1 = new HubLink({ hubUrl: `http://127.0.0.1:${(blackhole.address() as any).port}`, token: "x", hostId: "box", wolves: () => [], connectTimeoutMs: 100, baseMs: 10, capMs: 20 });
+    const l1 = new HubLink({
+      hubUrl: `http://127.0.0.1:${(blackhole.address() as any).port}`,
+      token: "x",
+      hostId: "box",
+      wolves: () => [],
+      connectTimeoutMs: 100,
+      baseMs: 10,
+      capMs: 20,
+    });
     cleanup.push(() => l1.stop());
     l1.start();
     await until(() => l1.status().attempts >= 2, 5000, "connect timeouts");
@@ -280,7 +373,15 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     const mute = new WebSocketServer({ port: 0, host: "127.0.0.1" });
     await new Promise((res) => mute.once("listening", res));
     cleanup.push(() => new Promise<void>((res) => (mute.clients.forEach((c) => c.terminate()), mute.close(() => res()))));
-    const l2 = new HubLink({ hubUrl: `http://127.0.0.1:${(mute.address() as any).port}`, token: "x", hostId: "box", wolves: () => [], welcomeTimeoutMs: 100, baseMs: 10, capMs: 20 });
+    const l2 = new HubLink({
+      hubUrl: `http://127.0.0.1:${(mute.address() as any).port}`,
+      token: "x",
+      hostId: "box",
+      wolves: () => [],
+      welcomeTimeoutMs: 100,
+      baseMs: 10,
+      capMs: 20,
+    });
     cleanup.push(() => l2.stop());
     l2.start();
     await until(() => l2.status().attempts >= 2, 5000, "welcome timeouts");
@@ -301,7 +402,15 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
         else sock.send(JSON.stringify({ t: "welcome", v: 1, heartbeatMs: 5000, deadAfterMs: 20000 }));
       }),
     );
-    const link = new HubLink({ hubUrl: `http://127.0.0.1:${(old.address() as any).port}`, token: "x", hostId: "box", wolves: () => [], commands: () => ["logs.fetch", "update.run"], baseMs: 10, capMs: 20 });
+    const link = new HubLink({
+      hubUrl: `http://127.0.0.1:${(old.address() as any).port}`,
+      token: "x",
+      hostId: "box",
+      wolves: () => [],
+      commands: () => ["logs.fetch", "update.run"],
+      baseMs: 10,
+      capMs: 20,
+    });
     cleanup.push(() => link.stop());
     link.start();
     await until(() => link.status().state === "online", 5000, "online against the older hub");

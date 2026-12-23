@@ -21,7 +21,12 @@ const MAX_CANDIDATES_EXAMINED = 50;
 const REPLACE_AFTER_REBUILD_MS = 24 * 60 * 60 * 1000;
 
 /** One parent section over the split threshold (`threshold` is the domain-scaled value it was measured against, when known). */
-export interface OversizeSection { id: string; domain: string; count: number; threshold?: number }
+export interface OversizeSection {
+  id: string;
+  domain: string;
+  count: number;
+  threshold?: number;
+}
 
 /** Host hook: a domain has sections whose direct entries outgrew the split threshold. Fire and forget (never fails the sweep). */
 export type SplitDueHook = (domain: string, sections: { id: string; count: number }[]) => void | Promise<void>;
@@ -38,7 +43,9 @@ export function notifySplitDue(
 ): Promise<void>[] {
   if (!big.length) return [];
   const thresholds = [...new Set(big.map((b) => b.threshold ?? threshold))].sort((a, b) => a - b);
-  notify?.(`sweep: ${big.length} parent section(s) hold more than ${thresholds.join("/")} direct entries (${big.map((b) => `${b.id} (${b.count})`).join(", ")}); a rebuild is due`);
+  notify?.(
+    `sweep: ${big.length} parent section(s) hold more than ${thresholds.join("/")} direct entries (${big.map((b) => `${b.id} (${b.count})`).join(", ")}); a rebuild is due`,
+  );
   if (!hook) return [];
   const byDomain = new Map<string, { id: string; count: number }[]>();
   for (const b of big) {
@@ -79,7 +86,14 @@ export interface ReplaceContext {
   maxExamined?: number;
 }
 
-export interface Replacement { entryId: string; domain: string; from: string; to: string; fromFit: number; toFit: number }
+export interface Replacement {
+  entryId: string;
+  domain: string;
+  from: string;
+  to: string;
+  fromFit: number;
+  toFit: number;
+}
 
 /**
  * Re-home misfit entries. Candidates: fit to their own section's centroid below the placement threshold, worst first (at most
@@ -114,7 +128,9 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
         if (!e || !from || !c || e.anchor() || e.group()) continue;
         const fit = cosine(v.vector, c);
         if (fit < threshold) cands.push({ id: v.entryId, from, fit, vec: v, raw: e.raw });
-      } catch { continue; }
+      } catch {
+        continue;
+      }
     }
     cands.sort((a, b) => a.fit - b.fit || (a.id < b.id ? -1 : 1));
     for (const c of cands.slice(0, examine)) {
@@ -129,7 +145,10 @@ export async function replaceMisfits(ctx: ReplaceContext): Promise<Replacement[]
         if (loggedWouldReplace.size >= LOGGED_WOULD_REPLACE_MAX) loggedWouldReplace.clear(); // bounded: a long-lived hub forgets, and may log a finding once more
         loggedWouldReplace.add(memo);
       }
-      if (!quiet) ctx.notify?.(`sweep: ${ctx.dryRun ? "would re-place" : "re-placing"} ${c.id}: ${c.from} (${c.fit.toFixed(2)}) -> ${m.to} (${d.fit.toFixed(2)}) [replace-misfit]`);
+      if (!quiet)
+        ctx.notify?.(
+          `sweep: ${ctx.dryRun ? "would re-place" : "re-placing"} ${c.id}: ${c.from} (${c.fit.toFixed(2)}) -> ${m.to} (${d.fit.toFixed(2)}) [replace-misfit]`,
+        );
       if (!ctx.dryRun) {
         // entry_placed has no reason field and a closed basis enum: "routed" is the closest; the reason is only in the notify log.
         await ctx.writer.appendLedger(ctx.roots, [ev.entryPlaced({ entryId: c.id, sectionId: m.to, basis: "routed", fit: d.fit })]);

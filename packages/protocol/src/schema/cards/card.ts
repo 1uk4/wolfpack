@@ -1,5 +1,20 @@
 import { z } from "zod";
-import { ConfirmFieldSchema, FreeTextFieldSchema, MultiFieldSchema, SingleFieldSchema, SliderFieldSchema, answerSchemaOf, cardKind, fieldSchemaOf, type AnyField, type ConfirmFieldAnswer, type FieldShowIf, type MultiFieldAnswer, type SliderFieldAnswer, type TextFieldAnswer } from "./kinds/index.js";
+import {
+  ConfirmFieldSchema,
+  FreeTextFieldSchema,
+  MultiFieldSchema,
+  SingleFieldSchema,
+  SliderFieldSchema,
+  answerSchemaOf,
+  cardKind,
+  fieldSchemaOf,
+  type AnyField,
+  type ConfirmFieldAnswer,
+  type FieldShowIf,
+  type MultiFieldAnswer,
+  type SliderFieldAnswer,
+  type TextFieldAnswer,
+} from "./kinds/index.js";
 export * from "./kinds/index.js";
 
 // ---------------------------------------------------------------- cards
@@ -16,7 +31,12 @@ export * from "./kinds/index.js";
  * The static types below cover the four built-in kinds only: a registered kind parses and validates at runtime but is
  * not part of these unions.
  */
-export type CardField = z.infer<typeof FreeTextFieldSchema> | z.infer<typeof SingleFieldSchema> | z.infer<typeof MultiFieldSchema> | z.infer<typeof ConfirmFieldSchema> | z.infer<typeof SliderFieldSchema>;
+export type CardField =
+  | z.infer<typeof FreeTextFieldSchema>
+  | z.infer<typeof SingleFieldSchema>
+  | z.infer<typeof MultiFieldSchema>
+  | z.infer<typeof ConfirmFieldSchema>
+  | z.infer<typeof SliderFieldSchema>;
 export const CardFieldSchema = fieldSchemaOf() as unknown as z.ZodType<CardField>;
 /** Kind names of the built-in fields only (see CardField). */
 export type CardFieldKind = CardField["kind"];
@@ -108,12 +128,15 @@ export const CardSchema = z
       const page = new Map(c.steps.flatMap((s, i) => s.fields.map((id) => [id, i] as const)));
       return c.fields.every((f) => f.showIf === undefined || page.get(f.showIf.field) === page.get(f.id));
     },
-    { message: "a field's showIf controller must be on the same page as the field: put the question and the one it depends on on the same page", path: ["steps"] },
+    {
+      message: "a field's showIf controller must be on the same page as the field: put the question and the one it depends on on the same page",
+      path: ["steps"],
+    },
   )
-  .refine(
-    (c) => c.fields.every((f) => showIfProblem(f, c.fields) === undefined),
-    { message: "a showIf does not fit its controlling field (confirm: boolean equals; single: option values; other kinds cannot control)", path: ["fields"] },
-  )
+  .refine((c) => c.fields.every((f) => showIfProblem(f, c.fields) === undefined), {
+    message: "a showIf does not fit its controlling field (confirm: boolean equals; single: option values; other kinds cannot control)",
+    path: ["fields"],
+  })
   .superRefine((c, ctx) => {
     // Kind-specific rules (defaults within options, min/max, ...) live in each kind's `checkField`.
     for (const f of c.fields) {

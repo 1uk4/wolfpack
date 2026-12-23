@@ -10,6 +10,6 @@ export const KB_DOT_MIN_PX = 1.5;
 
 /** Dot radius in world units: `KB_DOT_RATIO` of the wolf icon's world radius (so it scales with the camera like the icon), never under `KB_DOT_MIN_PX` on screen at zoom `k`. */
 export function memoryDotRadius(wolfWorldR: number, k: number): number {
-	const zoom = k > 0 && Number.isFinite(k) ? k : 1;
-	return Math.max(wolfWorldR * KB_DOT_RATIO, KB_DOT_MIN_PX / zoom);
+  const zoom = k > 0 && Number.isFinite(k) ? k : 1;
+  return Math.max(wolfWorldR * KB_DOT_RATIO, KB_DOT_MIN_PX / zoom);
 }

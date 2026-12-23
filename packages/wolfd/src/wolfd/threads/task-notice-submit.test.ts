@@ -12,7 +12,11 @@ import { ThreadRuntime } from "./thread.js";
 
 const NOTICE = "Task update: stage in_build → shipped; Record updated";
 const card: Card = { tool: "ask", fields: [{ id: "answer", kind: "free-text", label: "Q" }] };
-const toolEntry = { id: 1, kind: "pi.tool_result", model: [{ role: "toolResult", toolCallId: "c1", toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }] } as never;
+const toolEntry = {
+  id: 1,
+  kind: "pi.tool_result",
+  model: [{ role: "toolResult", toolCallId: "c1", toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }],
+} as never;
 
 function rig(opts: { kind?: string; notice?: () => Promise<{ text: string; commit(): void }>; submit?: () => Promise<unknown>; deadline?: number } = {}) {
   const inputs: string[] = [];
@@ -26,7 +30,17 @@ function rig(opts: { kind?: string; notice?: () => Promise<{ text: string; commi
   };
   const commit = vi.fn();
   const taskNotice = vi.fn(opts.notice ?? (async () => ({ text: NOTICE, commit })));
-  const host = { name: "w", den: undefined, focus: createFocusStore(undefined), settleMs: 1, closing: () => false, emitWolf() {}, onError() {}, taskNotice, taskNoticeDeadlineMs: opts.deadline } as never;
+  const host = {
+    name: "w",
+    den: undefined,
+    focus: createFocusStore(undefined),
+    settleMs: 1,
+    closing: () => false,
+    emitWolf() {},
+    onError() {},
+    taskNotice,
+    taskNoticeDeadlineMs: opts.deadline,
+  } as never;
   const rt = new ThreadRuntime({ id: "w/home", ...(opts.kind ? { kind: opts.kind } : {}) } as never, conv as never, host);
   return { rt, inputs, commit, taskNotice, conv };
 }
@@ -35,11 +49,22 @@ describe("ThreadRuntime wiring of the frozen prompt sections", () => {
   const ctx = { abortSignal: undefined } as never;
   const tagged = (t: string) => ({ kb_access: `<kb_access>\n${t}\n</kb_access>` });
   const thread = (id: string, kind?: string) => {
-    const host = { name: "w", den: "/den-wiring", focus: createFocusStore("/den-wiring"), settleMs: 1, closing: () => false, emitWolf() {}, onError() {} } as never;
+    const host = {
+      name: "w",
+      den: "/den-wiring",
+      focus: createFocusStore("/den-wiring"),
+      settleMs: 1,
+      closing: () => false,
+      emitWolf() {},
+      onError() {},
+    } as never;
     return new ThreadRuntime({ id: `w/${id}`, ...(kind ? { kind } : {}) } as never, { id } as never, host);
   };
   const kb = (text: { v: string }) => {
-    const ext = adaptToDurable({ name: "t", sections: [section("kb_access", () => text.v, { frozen: true })] } as never, { wolfDen: "/den-wiring", wolfName: "w" });
+    const ext = adaptToDurable({ name: "t", sections: [section("kb_access", () => text.v, { frozen: true })] } as never, {
+      wolfDen: "/den-wiring",
+      wolfName: "w",
+    });
     return (ext.sections as unknown as Array<{ render(i: unknown, c: unknown): Promise<string | undefined> }>)[0]!;
   };
 
@@ -75,14 +100,22 @@ describe("ThreadRuntime.submit task notice", () => {
 
   it("leaves it uncommitted when the engine is busy or fails", async () => {
     for (const err of [new EngineBusyError(), new Error("boom")]) {
-      const { rt, commit } = rig({ submit: async () => { throw err; } });
+      const { rt, commit } = rig({
+        submit: async () => {
+          throw err;
+        },
+      });
       await expect(rt.submit("hello", "reject", [], { origin: "owner" })).rejects.toBeDefined();
       expect(commit).not.toHaveBeenCalled();
     }
   });
 
   it("a throwing or slow taskNotice still submits the plain text", async () => {
-    const a = rig({ notice: async () => { throw new Error("api down"); } });
+    const a = rig({
+      notice: async () => {
+        throw new Error("api down");
+      },
+    });
     await a.rt.submit("hello", "steer", [], { origin: "owner" });
     expect(a.inputs).toEqual(["hello"]);
     const b = rig({ notice: () => new Promise(() => {}), deadline: 20 });
@@ -123,7 +156,11 @@ describe("ThreadRuntime.submit task notice", () => {
     await rt.submit("hello", "steer", [], { origin: "owner" });
     const sent = inputs[0];
     expect(sent).toBe(`(Your pending ask question (call c1) was superseded by this message.)\n\n${NOTICE}\n\nhello`);
-    const call = { id: 0, kind: "pi.assistant", model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "c1", name: "ask", arguments: { question: "Q" } }] }] } as never;
+    const call = {
+      id: 0,
+      kind: "pi.assistant",
+      model: [{ role: "assistant", timestamp: 1, content: [{ type: "toolCall", id: "c1", name: "ask", arguments: { question: "Q" } }] }],
+    } as never;
     const history = messagesFromEntries([call, toolEntry, { id: 2, kind: "pi.user", model: [{ role: "user", content: sent }] } as never]);
     expect(history.find((m) => m.role === "user")!.text).toBe("hello");
     expect(stripSupersededNotes(sent)).toBe("hello");

@@ -6,7 +6,12 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { pruneCmd } from "./workspace-prune.js";
 
-const git = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" } }).trim();
+const git = (cwd: string, ...a: string[]) =>
+  execFileSync("git", a, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
+  }).trim();
 /** A sub-agent child branch as wolfd names it: feat/<feature>--<name>-<8 hex>. */
 const child = (n: string) => `feat/x--${n}-0badc0de`;
 
@@ -15,23 +20,40 @@ function fixture() {
   const main = path.join(root, "proj");
   execFileSync("git", ["init", "-q", "-b", "base", main]);
   git(main, "commit", "-q", "--allow-empty", "-m", "init");
-  const wt = (branch: string) => { const p = path.join(root, "proj-wt", branch.replace("/", "-")); git(main, "worktree", "add", "-q", "-b", branch, p); return p; };
+  const wt = (branch: string) => {
+    const p = path.join(root, "proj-wt", branch.replace("/", "-"));
+    git(main, "worktree", "add", "-q", "-b", branch, p);
+    return p;
+  };
   return { root, main, wt };
 }
 const run = (root: string, o: { apply?: boolean; running?: string[] | null; yes?: boolean; confirm?: boolean } = {}) =>
-  pruneCmd({ root, apply: o.apply ?? false, yes: o.yes ?? true, running: o.running === undefined ? [] : o.running, confirm: async () => o.confirm ?? true, out: () => {} });
-const byBranch = (rows: Array<{ branch: string; action: string; reason: string }>) => Object.fromEntries(rows.map((r) => [r.branch, `${r.action}: ${r.reason}`]));
+  pruneCmd({
+    root,
+    apply: o.apply ?? false,
+    yes: o.yes ?? true,
+    running: o.running === undefined ? [] : o.running,
+    confirm: async () => o.confirm ?? true,
+    out: () => {},
+  });
+const byBranch = (rows: Array<{ branch: string; action: string; reason: string }>) =>
+  Object.fromEntries(rows.map((r) => [r.branch, `${r.action}: ${r.reason}`]));
 
 describe("workspace prune", () => {
   it("dry run lists merged clean child worktrees as removable and keeps dirty, unmerged, live and ignored-file ones with reasons", async () => {
     const f = fixture();
     fs.writeFileSync(path.join(f.main, ".git", "info", "exclude"), ".env\nnode_modules\n");
     const merged = f.wt(child("merged"));
-    const dirty = f.wt(child("dirty")); fs.writeFileSync(path.join(dirty, "x"), "1");
-    const ahead = f.wt(child("ahead")); git(ahead, "commit", "-q", "--allow-empty", "-m", "w");
+    const dirty = f.wt(child("dirty"));
+    fs.writeFileSync(path.join(dirty, "x"), "1");
+    const ahead = f.wt(child("ahead"));
+    git(ahead, "commit", "-q", "--allow-empty", "-m", "w");
     const live = f.wt(child("live"));
-    const env = f.wt(child("env")); fs.writeFileSync(path.join(env, ".env"), "SECRET=1");
-    const built = f.wt(child("built")); fs.mkdirSync(path.join(built, "node_modules")); fs.writeFileSync(path.join(built, "node_modules", "a"), "1");
+    const env = f.wt(child("env"));
+    fs.writeFileSync(path.join(env, ".env"), "SECRET=1");
+    const built = f.wt(child("built"));
+    fs.mkdirSync(path.join(built, "node_modules"));
+    fs.writeFileSync(path.join(built, "node_modules", "a"), "1");
     const rows = await run(f.root, { running: [live] });
     expect(byBranch(rows)).toEqual({
       [child("merged")]: "remove: merged into base",
@@ -48,13 +70,17 @@ describe("workspace prune", () => {
     const f = fixture();
     f.wt("feat/abc1234-some-feature");
     f.wt("feat/home-thing");
-    expect(byBranch(await run(f.root))).toEqual({ "feat/abc1234-some-feature": "keep: not a sub-agent child worktree", "feat/home-thing": "keep: not a sub-agent child worktree" });
+    expect(byBranch(await run(f.root))).toEqual({
+      "feat/abc1234-some-feature": "keep: not a sub-agent child worktree",
+      "feat/home-thing": "keep: not a sub-agent child worktree",
+    });
   });
 
   it("--apply removes only the removable child worktree and its branch, never the home checkout, and refuses without confirmation", async () => {
     const f = fixture();
     const merged = f.wt(child("merged"));
-    const ahead = f.wt(child("ahead")); git(ahead, "commit", "-q", "--allow-empty", "-m", "w");
+    const ahead = f.wt(child("ahead"));
+    git(ahead, "commit", "-q", "--allow-empty", "-m", "w");
     await expect(run(f.root, { apply: true, yes: false, confirm: false })).rejects.toThrow(/not confirmed/);
     expect(fs.existsSync(merged)).toBe(true);
     await run(f.root, { apply: true, yes: false, confirm: true });
@@ -65,7 +91,8 @@ describe("workspace prune", () => {
   });
 
   it("keeps every worktree when running threads are unknown, and a detached HEAD", async () => {
-    const f = fixture(); const w = f.wt(child("merged"));
+    const f = fixture();
+    const w = f.wt(child("merged"));
     expect((await run(f.root, { running: null })).map((r) => r.action)).toEqual(["keep"]);
     git(w, "checkout", "-q", "--detach");
     expect(byBranch(await run(f.root))).toEqual({ "": "keep: detached HEAD" });
@@ -77,8 +104,10 @@ describe("workspace prune", () => {
     execFileSync("git", ["init", "-q", "--bare", remote]);
     git(f.main, "remote", "add", "origin", remote);
     git(f.main, "push", "-q", "origin", "base");
-    const kept = f.wt(child("lost")); git(kept, "commit", "-q", "--allow-empty", "-m", "unique");
-    const safe = f.wt(child("safe")); git(safe, "commit", "-q", "--allow-empty", "-m", "pushed");
+    const kept = f.wt(child("lost"));
+    git(kept, "commit", "-q", "--allow-empty", "-m", "unique");
+    const safe = f.wt(child("safe"));
+    git(safe, "commit", "-q", "--allow-empty", "-m", "pushed");
     git(kept, "push", "-q", "-u", "origin", child("lost"));
     git(safe, "push", "-q", "-u", "origin", child("safe"));
     git(safe, "push", "-q", "origin", `${child("safe")}:other`); // the same commits stay on origin/other

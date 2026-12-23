@@ -4,11 +4,21 @@ import { V1ClientError, createV1Client } from "../index.js";
 import { ops as V1_OPS } from "./ops.js";
 
 // Plain stand-ins for Response (a real Node Response needs Buffer; browser-safety runs without Node globals).
-interface Sent { url: string; method: string; headers: Record<string, string>; body?: string }
+interface Sent {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body?: string;
+}
 function stub(status: number, body: unknown, headers: Record<string, string> = {}): { fetch: typeof fetch; sent: Sent[] } {
   const sent: Sent[] = [];
   const f = (async (input: unknown, init?: RequestInit) => {
-    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: String(init.body) } : {}) });
+    sent.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: init?.headers as Record<string, string>,
+      ...(init?.body ? { body: String(init.body) } : {}),
+    });
     return { ok: status < 300, status, headers: { get: (k: string) => headers[k.toLowerCase()] ?? null }, json: async () => body } as unknown as Response;
   }) as unknown as typeof fetch;
   return { fetch: f, sent };
@@ -18,7 +28,12 @@ function seq(...answers: [number, unknown][]): { fetch: typeof fetch; sent: Sent
   const sent: Sent[] = [];
   const f = (async (input: unknown, init?: RequestInit) => {
     const [status, body] = answers[Math.min(sent.length, answers.length - 1)]!;
-    sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string>, ...(init?.body ? { body: String(init.body) } : {}) });
+    sent.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      headers: init?.headers as Record<string, string>,
+      ...(init?.body ? { body: String(init.body) } : {}),
+    });
     return { ok: status < 300, status, headers: { get: () => null }, json: async () => body } as unknown as Response;
   }) as unknown as typeof fetch;
   return { fetch: f, sent };
@@ -29,7 +44,12 @@ const KEY = (r: { method: string; path: string }) => `${r.method} ${r.path}`;
 
 describe("SSE methods are typed as async generators", () => {
   it("events.stream and threads.stream return an AsyncGenerator; JSON routes return a Promise", () => {
-    const c = createV1Client({ baseUrl: "http://hub", fetch: (async () => { throw new Error("unused"); }) as unknown as typeof fetch });
+    const c = createV1Client({
+      baseUrl: "http://hub",
+      fetch: (async () => {
+        throw new Error("unused");
+      }) as unknown as typeof fetch,
+    });
     expectTypeOf(c.events.stream).returns.toExtend<AsyncGenerator<unknown>>();
     expectTypeOf(c.threads.stream).returns.toExtend<AsyncGenerator<unknown>>();
     expectTypeOf(c.wolves.list).returns.toExtend<Promise<unknown>>();
@@ -51,7 +71,9 @@ describe("route -> method registry", () => {
 describe("v1 request core", () => {
   it("fills and encodes path params, serialises the query and sends Bearer, version and client headers", async () => {
     const s = stub(200, { items: [], next: null });
-    await make(s).threads.get({ path: { id: "a/b" }, query: { limit: 5 } }).catch(() => undefined);
+    await make(s)
+      .threads.get({ path: { id: "a/b" }, query: { limit: 5 } })
+      .catch(() => undefined);
     expect(s.sent[0]!.url).toBe("http://hub/v1/threads/a%2Fb?limit=5");
     expect(s.sent[0]!.headers.Authorization).toBe("Bearer tok");
     expect(s.sent[0]!.headers["X-Protocol-Version"]).toBeDefined();
@@ -63,15 +85,25 @@ describe("v1 request core", () => {
     const ignore = () => undefined;
     await c.wolves.list().catch(ignore);
     await c.threads.submit({ path: { id: "w/home" }, body: { input: "hi" } } as never).catch(ignore);
-    await c.attachments.uploadToThread({ path: { id: "w/home" } } as never, new Uint8Array([1]) as never, { mimeType: "image/png", name: "a.png" } as never).catch(ignore);
+    await c.attachments
+      .uploadToThread({ path: { id: "w/home" } } as never, new Uint8Array([1]) as never, { mimeType: "image/png", name: "a.png" } as never)
+      .catch(ignore);
     await c.attachments.bytes({ path: { id: "w/home", attachmentId: "a1" } } as never).catch(ignore);
-    await c.threads.stream({ path: { id: "w/home" } }).next().catch(ignore);
+    await c.threads
+      .stream({ path: { id: "w/home" } })
+      .next()
+      .catch(ignore);
   };
   const seenHeaders = (): { fetch: typeof fetch; seen: Array<Record<string, string | null>> } => {
     const seen: Array<Record<string, string | null>> = [];
     const f = (async (_i: unknown, init?: RequestInit) => {
       const h = new Headers(init?.headers);
-      seen.push({ authorization: h.get("authorization"), version: h.get("x-protocol-version"), client: h.get("x-wolfpack-client"), apiKey: h.get("x-api-key") });
+      seen.push({
+        authorization: h.get("authorization"),
+        version: h.get("x-protocol-version"),
+        client: h.get("x-wolfpack-client"),
+        apiKey: h.get("x-api-key"),
+      });
       return new Response("", { status: 500 });
     }) as typeof fetch;
     return { fetch: f, seen };
@@ -103,7 +135,18 @@ describe("v1 request core", () => {
   });
 
   it("wolves.list reads the hub's rich pack-backed items directly; the legacy wolves array rides along", async () => {
-    const row = { id: "ranger", name: "ranger", machine: "acme", host: "acme", state: "online", status: "online", budget: { mode: "none" }, roles: { demo: "reader" }, librarian: false, kbReadable: true };
+    const row = {
+      id: "ranger",
+      name: "ranger",
+      machine: "acme",
+      host: "acme",
+      state: "online",
+      status: "online",
+      budget: { mode: "none" },
+      roles: { demo: "reader" },
+      librarian: false,
+      kbReadable: true,
+    };
     const wolves = stub(200, { items: [row], next: null, wolves: [{ id: "ranger", name: "ranger", host: "acme", status: "online" }] });
     expect((await make(wolves).wolves.list()).items).toEqual([row]);
   });
@@ -112,20 +155,26 @@ describe("v1 request core", () => {
     const legacy = stub(401, { code: "unauthorized", message: "no token", retryable: false });
     await expect(make(legacy).work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "server_error", status: 401 });
     const v1 = stub(404, { error: { code: "not_found", message: "gone", requestId: "r-1" } });
-    const err = await make(v1).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
+    const err = await make(v1)
+      .work.list({ query: { workspace: "d" } })
+      .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(V1ClientError);
     expect(err).toMatchObject({ code: "not_found", requestId: "r-1" });
   });
 
   it("a v1 route is sent to its own path with its body and query", async () => {
     const get = stub(500, {});
-    await make(get).wolves.restart({ path: { name: "ranger" } }).catch(() => undefined);
+    await make(get)
+      .wolves.restart({ path: { name: "ranger" } })
+      .catch(() => undefined);
     expect(get.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/wolves/ranger/settings/restart" });
     const list = stub(200, { items: [], next: null });
     expect(await make(list).threads.list({ query: { wolf: "ranger" } })).toEqual({ items: [], next: null });
     expect(list.sent[0]!.url).toBe("http://hub/v1/threads?wolf=ranger");
     const create = stub(500, {});
-    await make(create).threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } }).catch(() => undefined);
+    await make(create)
+      .threads.create({ body: { kind: "feature", wolf: "ranger", workItemId: "w1" } })
+      .catch(() => undefined);
     expect(create.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/threads" });
     expect(JSON.parse(create.sent[0]!.body!)).toMatchObject({ wolf: "ranger" });
   });
@@ -149,18 +198,23 @@ describe("v1 request core", () => {
 
   it("a Retry-After header reaches the typed error", async () => {
     const s = stub(429, { error: { code: "rate_limited", message: "slow", requestId: "r" } }, { "retry-after": "7" });
-    const err = await make(s).work.list({ query: { workspace: "d" } }).catch((e: unknown) => e);
+    const err = await make(s)
+      .work.list({ query: { workspace: "d" } })
+      .catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "rate_limited", status: 429, headers: { "retry-after": "7" } });
   });
 
   it("a request that fails the route schema locally is invalid_local with no status", async () => {
-    const err = await make(stub(200, {})).identity.pair({ body: { nope: 1 } as never }).catch((e: unknown) => e);
+    const err = await make(stub(200, {}))
+      .identity.pair({ body: { nope: 1 } as never })
+      .catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "invalid_local" });
     expect((err as V1ClientError).status).toBeUndefined();
   });
 
   it("a request slower than requestTimeoutMs is a typed timeout error", async () => {
-    const f = ((_: unknown, init?: RequestInit) => new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+    const f = ((_: unknown, init?: RequestInit) =>
+      new Promise((_res, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
     const c = createV1Client({ baseUrl: "http://hub", fetch: f, requestTimeoutMs: 10 });
     await expect(c.work.list({ query: { workspace: "d" } })).rejects.toMatchObject({ code: "timeout" });
   });
@@ -183,7 +237,10 @@ describe("route payloads (literal hub answers)", () => {
   it("work.list sends its v1 query to the hub unchanged, which filters and pages", async () => {
     const a = { ...item, id: "a", dependsOn: [] };
     const s = stub(200, { items: [a], next: "a" });
-    const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 1, cursor: "0" } })) as { items: { id: string }[]; next: string | null };
+    const out = (await make(s).work.list({ query: { workspace: "wolfpack", stage: "todo", limit: 1, cursor: "0" } })) as {
+      items: { id: string }[];
+      next: string | null;
+    };
     const url = new URL(s.sent[0]!.url);
     expect(url.pathname).toBe("/v1/work");
     expect(Object.fromEntries(url.searchParams)).toEqual({ workspace: "wolfpack", stage: "todo", limit: "1", cursor: "0" });
@@ -191,19 +248,27 @@ describe("route payloads (literal hub answers)", () => {
   });
 
   it("pack writes send If-Match; a stale pack etag surfaces as a PreconditionFailedError carrying the current etag", async () => {
-    const s = stub(412, { error: { code: "precondition_failed", message: "stale", details: { etag: "\"e.4\"" }, requestId: "r" } });
-    const err = await make(s).wolves.update({ path: { name: "alpha" }, body: { roles: {} } }, { ifMatch: "\"e.3\"" }).catch((e: unknown) => e);
-    expect(err).toMatchObject({ code: "precondition_failed", details: { etag: "\"e.4\"" } });
-    expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": "\"e.3\"" } });
+    const s = stub(412, { error: { code: "precondition_failed", message: "stale", details: { etag: '"e.4"' }, requestId: "r" } });
+    const err = await make(s)
+      .wolves.update({ path: { name: "alpha" }, body: { roles: {} } }, { ifMatch: '"e.3"' })
+      .catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: "precondition_failed", details: { etag: '"e.4"' } });
+    expect(s.sent[0]).toMatchObject({ method: "PATCH", url: "http://hub/v1/wolves/alpha", headers: { "If-Match": '"e.3"' } });
   });
 
   it("prompt reset sends DELETE with If-Match and a refused placeholder edit keeps its details", async () => {
     const view = { id: "memory.consolidate-system", group: "Memory", label: "L", editable: true, text: "t", source: "default", etag: "h1" };
     const s = stub(200, view);
-    expect(await make(s).wolves.resetPrompt({ path: { name: "ranger", id: "memory.consolidate-system" } }, { ifMatch: "h0" })).toMatchObject({ source: "default" });
+    expect(await make(s).wolves.resetPrompt({ path: { name: "ranger", id: "memory.consolidate-system" } }, { ifMatch: "h0" })).toMatchObject({
+      source: "default",
+    });
     expect(s.sent[0]).toMatchObject({ method: "DELETE", url: "http://hub/v1/wolves/ranger/prompts/memory.consolidate-system", headers: { "If-Match": "h0" } });
-    const bad = stub(400, { error: { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] }, requestId: "r" } });
-    const err = await make(bad).wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" }).catch((e: unknown) => e);
+    const bad = stub(400, {
+      error: { code: "invalid_request", message: "placeholders", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] }, requestId: "r" },
+    });
+    const err = await make(bad)
+      .wolves.putPrompts({ path: { name: "ranger", id: "memory.consolidate-system" }, body: { text: "x" } }, { ifMatch: "h0" })
+      .catch((e: unknown) => e);
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
 
@@ -240,7 +305,10 @@ describe("route payloads (literal hub answers)", () => {
 
   it("threads.setFocus: PUT /focus is served natively (no unavailable answer)", async () => {
     const s = stub(200, { workspace: "acme", itemId: "work-acme-T1" });
-    expect(await make(s).threads.setFocus({ path: { id: "t1" }, body: { workspace: "acme", itemId: "work-acme-T1" } })).toEqual({ workspace: "acme", itemId: "work-acme-T1" });
+    expect(await make(s).threads.setFocus({ path: { id: "t1" }, body: { workspace: "acme", itemId: "work-acme-T1" } })).toEqual({
+      workspace: "acme",
+      itemId: "work-acme-T1",
+    });
     expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["PUT http://hub/v1/threads/t1/focus"]);
   });
 
@@ -254,7 +322,15 @@ describe("route payloads (literal hub answers)", () => {
   });
 
   it("the paged-ask ops call the five card routes and return the shapes wolfd answers", async () => {
-    const card = { callId: "c", threadId: "t1", card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] }, raisedAt: "2026-12-03T10:00:00.000Z", pageIndex: 1, reached: 1, pageAnswers: { q1: { value: "a" } } };
+    const card = {
+      callId: "c",
+      threadId: "t1",
+      card: { tool: "ask", fields: [{ id: "q1", kind: "free", label: "Name?" }] },
+      raisedAt: "2026-12-03T10:00:00.000Z",
+      pageIndex: 1,
+      reached: 1,
+      pageAnswers: { q1: { value: "a" } },
+    };
     const p = { id: "t1", callId: "c" };
     const s = stub(200, card);
     expect((await make(s).threads.getCard({ path: p })).pageIndex).toBe(1);
@@ -263,9 +339,15 @@ describe("route payloads (literal hub answers)", () => {
     expect(await c.threads.saveCardPage({ path: { ...p, page: "0" }, body: { answers: { q1: { value: "a" } }, goto: 1 } })).toEqual({ accepted: true });
     expect(await c.threads.putCardNote({ path: p, body: { text: "n" } })).toEqual({ accepted: true });
     expect(await c.threads.bindCardText({ path: { ...p, qid: "q1" }, body: { text: "t" } })).toEqual({ accepted: true });
-    expect(await make(stub(200, { disposition: "started", messageId: "m" })).threads.submitCard({ path: p, body: { stepsKey: "k" } })).toMatchObject({ disposition: "started" });
+    expect(await make(stub(200, { disposition: "started", messageId: "m" })).threads.submitCard({ path: p, body: { stepsKey: "k" } })).toMatchObject({
+      disposition: "started",
+    });
     expect(s.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["GET http://hub/v1/threads/t1/cards/c"]);
-    expect(saved.sent.map((x) => `${x.method} ${x.url}`)).toEqual(["PUT http://hub/v1/threads/t1/cards/c/pages/0/draft", "PUT http://hub/v1/threads/t1/cards/c/note", "POST http://hub/v1/threads/t1/cards/c/questions/q1/text"]);
+    expect(saved.sent.map((x) => `${x.method} ${x.url}`)).toEqual([
+      "PUT http://hub/v1/threads/t1/cards/c/pages/0/draft",
+      "PUT http://hub/v1/threads/t1/cards/c/note",
+      "POST http://hub/v1/threads/t1/cards/c/questions/q1/text",
+    ]);
   });
 });
 
@@ -287,7 +369,10 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
     expect(await make(s).activity.presence()).toEqual(snap);
     expect(s.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/activity/presence" });
     const h = stub(200, { items: [], next: "c2" });
-    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({ items: [], next: "c2" });
+    expect(await make(h).activity.history({ query: { verb: "shipped", workspace: "wolfpack", since: 5, cursor: "c1", limit: 20 } })).toEqual({
+      items: [],
+      next: "c2",
+    });
     const url = new URL(h.sent[0]!.url);
     expect(url.pathname).toBe("/v1/activity/history");
     expect(Object.fromEntries(url.searchParams)).toEqual({ verb: "shipped", workspace: "wolfpack", since: "5", cursor: "c1", limit: "20" });
@@ -295,12 +380,19 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
 
   it("kb.activity forwards domain, since and limit (the route's query schema accepts since)", async () => {
     const s = stub(200, { changes: { domains: [] } });
-    await make(s).kb.activity({ query: { domain: "wolfpack", since: "2026-12-19T10:00:00.000Z", limit: 200 } }).catch((e) => { if (!String(e).includes("response")) throw e; });
+    await make(s)
+      .kb.activity({ query: { domain: "wolfpack", since: "2026-12-19T10:00:00.000Z", limit: 200 } })
+      .catch((e) => {
+        if (!String(e).includes("response")) throw e;
+      });
     expect(Object.fromEntries(new URL(s.sent[0]!.url).searchParams)).toEqual({ domain: "wolfpack", since: "2026-12-19T10:00:00.000Z", limit: "200" });
   });
 
   it("memory reads are sent unchanged to the v1 wolf path; topics and observations forward limit and cursor in the query", async () => {
-    const sentTo = (s: { sent: Sent[] }) => { const u = new URL(s.sent[0]!.url); return { path: u.pathname, query: Object.fromEntries(u.searchParams) }; };
+    const sentTo = (s: { sent: Sent[] }) => {
+      const u = new URL(s.sent[0]!.url);
+      return { path: u.pathname, query: Object.fromEntries(u.searchParams) };
+    };
     const s = stub(200, { state: "off", reason: "x", pool: null, sessionTopics: [], denTopics: [], lastPromote: null });
     await make(s).memory.status({ path: { name: "ranger" } });
     expect(sentTo(s)).toEqual({ path: "/v1/wolves/ranger/memory/status", query: {} });
@@ -333,14 +425,20 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
       etag: "abc",
       observe: st(true),
       consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
-      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+      record: { mode: st("append") },
+      promote: { auto: st(false), dailyPass: true },
+      extract: { onThreadEnd: st(false) },
+      budget: { value: null, source: "pack" },
     };
     const plan = {
-      generatedAt: "2026-12-02T10:00:00.000Z", wolf: "ranger",
+      generatedAt: "2026-12-02T10:00:00.000Z",
+      wolf: "ranger",
       consolidate: {
         trigger: { mode: "hybrid", state: "idle", poolTokens: 0, threshold: 20000, nextTimerAt: null },
         input: { tokens: 0, templateTokens: 0, observationTokens: 0, fullTokens: 0, indexTokens: 0, marker: "none" },
-        cost: { state: "pending", usd: null, model: null }, topics: { items: [], next: null }, attemptsMax: 3,
+        cost: { state: "pending", usd: null, model: null },
+        topics: { items: [], next: null },
+        attemptsMax: 3,
       },
       extract: null,
     };
@@ -363,7 +461,10 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
       etag,
       observe: st(true),
       consolidate: { trigger: st("hybrid"), threshold: st(20000), interval: st("4h"), poolTarget: st(10000), maxTopics: st(40), send: st("changed+index") },
-      record: { mode: st("append") }, promote: { auto: st(false), dailyPass: true }, extract: { onThreadEnd: st(false) }, budget: { value: null, source: "pack" },
+      record: { mode: st("append") },
+      promote: { auto: st(false), dailyPass: true },
+      extract: { onThreadEnd: st(false) },
+      budget: { value: null, source: "pack" },
     });
     // A stand-in for wolfd's rule: PATCH needs If-Match, and it must equal the etag of the last view wolfd answered.
     let current = "abc";
@@ -372,7 +473,8 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
       const method = init?.method ?? "GET";
       const headers = (init?.headers ?? {}) as Record<string, string>;
       sent.push({ url: String(input), method, headers });
-      const reply = (status: number, body: unknown) => ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body }) as unknown as Response;
+      const reply = (status: number, body: unknown) =>
+        ({ ok: status < 300, status, headers: { get: () => null }, json: async () => body }) as unknown as Response;
       if (String(input).endsWith("/memory/settings") && method === "PATCH") {
         const m = headers["If-Match"];
         if (m === undefined) return reply(400, { error: { code: "invalid_request", message: "If-Match is required", requestId: "r" } });
@@ -396,7 +498,14 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
   });
 
   it("kb.listCommits asks the hub's own commit list with its query and answers the page as is", async () => {
-    const commit = { commit: "alpha:1", domain: "alpha", at: "2026-12-01T10:00:00.000Z", message: "1 file changed", revisions: { from: 1, to: 1 }, files: [{ path: "entries/kb-alpha-aaaaaaa.md", op: "create" }] };
+    const commit = {
+      commit: "alpha:1",
+      domain: "alpha",
+      at: "2026-12-01T10:00:00.000Z",
+      message: "1 file changed",
+      revisions: { from: 1, to: 1 },
+      files: [{ path: "entries/kb-alpha-aaaaaaa.md", op: "create" }],
+    };
     const s = stub(200, { items: [commit], next: "c1" });
     expect(await make(s).kb.listCommits({ query: { domain: "alpha", limit: 5 } })).toEqual({ items: [commit], next: "c1" });
     expect(s.sent[0]!.method).toBe("GET");
@@ -406,7 +515,9 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
   it("kb.search posts to the hub; kb.nearest answers its hits with source hub and never touches the mirror", async () => {
     const hit = { id: "e1", workspace: "w", title: "T", summary: "S", score: 0.8 };
     const s = stub(200, { hits: [hit], source: "hub" });
-    const mirror = () => { throw new Error("mirror must not run"); };
+    const mirror = () => {
+      throw new Error("mirror must not run");
+    };
     const c = createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: s.fetch, mirror });
     expect(await c.kb.nearest({ body: { query: "q", workspace: "w" } })).toEqual({ hits: [hit], source: "hub" });
     expect(s.sent[0]!.url).toBe("http://hub/v1/kb/search");
@@ -417,27 +528,51 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
     const mirrorHit = { id: "m1", workspace: "w", title: "M", summary: "", score: 0.4 };
     const mirror = () => [mirrorHit];
     const body = { body: { query: "q" } };
-    const refused = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    const refused = (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
     const down = createV1Client({ baseUrl: "http://hub/", fetch: refused, mirror });
     expect(await down.kb.nearest(body)).toEqual({ hits: [mirrorHit], source: "mirror" });
     const five = createV1Client({ baseUrl: "http://hub/", fetch: stub(503, { error: { code: "engine_error", message: "x", requestId: "r" } }).fetch, mirror });
     expect((await five.kb.nearest(body)).source).toBe("mirror");
-    const slow = ((_u: unknown, init?: RequestInit) => new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
+    const slow = ((_u: unknown, init?: RequestInit) =>
+      new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch;
     const timeout = createV1Client({ baseUrl: "http://hub/", fetch: slow, mirror, requestTimeoutMs: 20 });
     expect((await timeout.kb.nearest(body)).source).toBe("mirror");
-    const forbidden = createV1Client({ baseUrl: "http://hub/", fetch: stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } }).fetch, mirror });
+    const forbidden = createV1Client({
+      baseUrl: "http://hub/",
+      fetch: stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } }).fetch,
+      mirror,
+    });
     await expect(forbidden.kb.nearest(body)).rejects.toMatchObject({ status: 403 });
-    const bad = createV1Client({ baseUrl: "http://hub/", fetch: stub(400, { error: { code: "invalid_request", message: "no", requestId: "r" } }).fetch, mirror });
+    const bad = createV1Client({
+      baseUrl: "http://hub/",
+      fetch: stub(400, { error: { code: "invalid_request", message: "no", requestId: "r" } }).fetch,
+      mirror,
+    });
     await expect(bad.kb.nearest(body)).rejects.toMatchObject({ status: 400 });
   });
 
   it("contributions: create posts the typed body to the hub, and list reads the hub's page with the query unchanged", async () => {
     const created = stub(201, { id: "alpha.md", wolf: "ranger", duplicate: false });
-    const body = { from: "ranger", denTopicId: "alpha", change: "create", contentHash: "h", prevHash: null, domainHint: "demo", summary: "s", submitted: "2026-12-01 10:00", body: "b" } as never;
+    const body = {
+      from: "ranger",
+      denTopicId: "alpha",
+      change: "create",
+      contentHash: "h",
+      prevHash: null,
+      domainHint: "demo",
+      summary: "s",
+      submitted: "2026-12-01 10:00",
+      body: "b",
+    } as never;
     expect(await make(created).contributions.create({ body })).toMatchObject({ id: "alpha.md" });
     expect(created.sent[0]).toMatchObject({ url: "http://hub/v1/contributions", method: "POST" });
     const list = stub(200, { items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "alpha-aaaaaaaaaa" });
-    expect(await make(list).contributions.list({ query: { workspace: "demo", limit: 1 } })).toEqual({ items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }], next: "alpha-aaaaaaaaaa" });
+    expect(await make(list).contributions.list({ query: { workspace: "demo", limit: 1 } })).toEqual({
+      items: [{ id: "alpha-aaaaaaaaaa", workspace: "demo" }],
+      next: "alpha-aaaaaaaaaa",
+    });
     expect(list.sent[0]!.url).toBe("http://hub/v1/contributions?workspace=demo&limit=1");
   });
 
@@ -455,8 +590,14 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
 
   it("workspace instructions methods call the doc routes with the revision body", async () => {
     const put = stub(200, { revision: 2 });
-    expect(await make(put).workspaces.instructionsPut({ path: { id: "ranger", name: "testing" }, body: { text: "t", basedOnRevision: 1 } })).toEqual({ revision: 2 });
-    expect(put.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/workspaces/ranger/instructions/testing", body: JSON.stringify({ text: "t", basedOnRevision: 1 }) });
+    expect(await make(put).workspaces.instructionsPut({ path: { id: "ranger", name: "testing" }, body: { text: "t", basedOnRevision: 1 } })).toEqual({
+      revision: 2,
+    });
+    expect(put.sent[0]).toMatchObject({
+      method: "PUT",
+      url: "http://hub/v1/workspaces/ranger/instructions/testing",
+      body: JSON.stringify({ text: "t", basedOnRevision: 1 }),
+    });
     const list = stub(200, { instructions: null, standards: [] });
     await make(list).workspaces.instructionsList({ path: { id: "ranger" }, query: { text: "1" } });
     expect(list.sent[0]).toMatchObject({ method: "GET", url: "http://hub/v1/workspaces/ranger/instructions?text=1" });
@@ -477,9 +618,21 @@ describe("route payloads: the remaining systems (literal hub answers)", () => {
     const ran = stub(200, { id: "c-1", ok: true });
     expect(await make(ran).machines.command({ path: { id: "box" }, body })).toEqual({ id: "c-1", ok: true });
     expect(ran.sent[0]).toMatchObject({ method: "POST", url: "http://hub/v1/machines/box/commands", body: JSON.stringify(body) });
-    expect(await make(stub(409, { id: "c-2", ok: false, code: "not_sent_offline", message: "offline" })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).toMatchObject({ ok: false, code: "not_sent_offline" });
-    expect(await make(stub(504, { id: "c-3", ok: false, code: "timeout" })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).toMatchObject({ code: "timeout" });
-    await expect(make(stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } })).rejects.toMatchObject({ code: "forbidden" });
+    expect(
+      await make(stub(409, { id: "c-2", ok: false, code: "not_sent_offline", message: "offline" })).machines.command({
+        path: { id: "box" },
+        body: { kind: "wolves.restart" },
+      }),
+    ).toMatchObject({ ok: false, code: "not_sent_offline" });
+    expect(
+      await make(stub(504, { id: "c-3", ok: false, code: "timeout" })).machines.command({ path: { id: "box" }, body: { kind: "wolves.restart" } }),
+    ).toMatchObject({ code: "timeout" });
+    await expect(
+      make(stub(403, { error: { code: "forbidden", message: "no", requestId: "r" } })).machines.command({
+        path: { id: "box" },
+        body: { kind: "wolves.restart" },
+      }),
+    ).rejects.toMatchObject({ code: "forbidden" });
   });
 
   it("models.list reads GET /v1/models and answers the catalog; a row outside the schema is refused", async () => {
@@ -501,7 +654,13 @@ function sseFetch(...conns: ({ chunks: string[]; drop?: boolean } | { status: nu
   const f = (async (input: unknown, init?: RequestInit) => {
     const c = conns[Math.min(sent.length, conns.length - 1)]!;
     sent.push({ url: String(input), method: init?.method ?? "GET", headers: init?.headers as Record<string, string> });
-    if ("status" in c) return { ok: false, status: c.status, headers: { get: () => null }, json: async () => ({ error: { code: c.status === 401 ? "unauthenticated" : "engine_error", message: "no", requestId: "r" } }) } as unknown as Response;
+    if ("status" in c)
+      return {
+        ok: false,
+        status: c.status,
+        headers: { get: () => null },
+        json: async () => ({ error: { code: c.status === 401 ? "unauthenticated" : "engine_error", message: "no", requestId: "r" } }),
+      } as unknown as Response;
     const queue = [...c.chunks];
     const body = {
       getReader: () => ({
@@ -521,7 +680,8 @@ function sseFetch(...conns: ({ chunks: string[]; drop?: boolean } | { status: nu
 const mkStream = (s: { fetch: typeof fetch }) => createV1Client({ baseUrl: "http://hub", fetch: s.fetch, streamRetryBaseMs: 1 });
 
 describe("events stream", () => {
-  const wc = (id: number, domain?: string) => `id: b:${id}\ndata: ${JSON.stringify({ type: "work.changed", id, at: "t", itemId: "i", event: "e", ...(domain ? { domain } : {}) })}\n\n`;
+  const wc = (id: number, domain?: string) =>
+    `id: b:${id}\ndata: ${JSON.stringify({ type: "work.changed", id, at: "t", itemId: "i", event: "e", ...(domain ? { domain } : {}) })}\n\n`;
 
   it("advances Last-Event-ID on id-only keepalive frames without yielding them, and ignores comment keepalives", async () => {
     const s = sseFetch({ chunks: [wc(1), ": ping\n\n", "id: b:7\n\n"], drop: true }, { chunks: [wc(8)] });
@@ -540,7 +700,8 @@ describe("events stream", () => {
     const ids: string[] = [];
     const ctl = new AbortController();
     let n = 0;
-    for await (const _ of mkStream(s).events.stream(undefined, { signal: ctl.signal, lastEventId: "b:0", onEventId: (id) => ids.push(id) })) if (++n === 2) ctl.abort();
+    for await (const _ of mkStream(s).events.stream(undefined, { signal: ctl.signal, lastEventId: "b:0", onEventId: (id) => ids.push(id) }))
+      if (++n === 2) ctl.abort();
     expect(ids).toEqual(["b:1", "b:7", "b:8"]);
     expect(s.sent[0]!.headers["Last-Event-ID"]).toBe("b:0");
   });
@@ -569,7 +730,13 @@ describe("events stream", () => {
 
   it("a stream error that is not transient (401) is thrown, not retried", async () => {
     const s = sseFetch({ status: 401 });
-    await expect((async () => { for await (const _ of mkStream(s).events.stream()) { /* none */ } })()).rejects.toMatchObject({ code: "unauthenticated" });
+    await expect(
+      (async () => {
+        for await (const _ of mkStream(s).events.stream()) {
+          /* none */
+        }
+      })(),
+    ).rejects.toMatchObject({ code: "unauthenticated" });
     expect(s.sent).toHaveLength(1);
   });
 
@@ -599,7 +766,14 @@ describe("stream cleanup", () => {
     const f = (async (_u: unknown, init?: RequestInit) => {
       signal = init?.signal ?? undefined;
       const frame = `id: b:1\ndata: ${JSON.stringify({ type: "work.changed", id: 1, at: "t", itemId: "i", event: "e" })}\n\n`;
-      const body = { getReader: () => ({ read: async () => ({ done: false, value: new TextEncoder().encode(frame) }), cancel: async () => { cancelled++; } }) };
+      const body = {
+        getReader: () => ({
+          read: async () => ({ done: false, value: new TextEncoder().encode(frame) }),
+          cancel: async () => {
+            cancelled++;
+          },
+        }),
+      };
       return { ok: true, status: 200, headers: { get: () => null }, body } as unknown as Response;
     }) as unknown as typeof fetch;
     for await (const _ of mkStream({ fetch: f }).events.stream()) break;
@@ -634,9 +808,19 @@ describe("attachments.uploadToThread", () => {
     const sent: { url: string; method?: string; headers: Record<string, string>; body: unknown }[] = [];
     const f = (async (u: unknown, init?: RequestInit) => {
       sent.push({ url: String(u), method: init?.method, headers: init?.headers as Record<string, string>, body: init?.body });
-      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 }) } as unknown as Response;
+      return {
+        ok: true,
+        status: 201,
+        headers: { get: () => null },
+        json: async () => ({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 }),
+      } as unknown as Response;
     }) as unknown as typeof fetch;
-    const out = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "my pic.png", mime: "image/png" });
+    const out = await createV1Client({ baseUrl: "http://hub/", token: "tok", fetch: f }).attachments.uploadToThread({
+      path: { id: "t1" },
+      body: png,
+      name: "my pic.png",
+      mime: "image/png",
+    });
     expect(out).toEqual({ id: "a1", name: "my pic.png", mimeType: "image/png", size: 4 });
     expect(sent[0]!.url).toBe("http://hub/v1/threads/t1/attachments");
     expect(sent[0]!.method).toBe("POST");
@@ -647,13 +831,18 @@ describe("attachments.uploadToThread", () => {
   });
   it("maps a 400 to a V1ClientError", async () => {
     const s = stub(400, { error: { code: "invalid_request", message: "too big" } });
-    await expect(make(s).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "x.png", mime: "image/png" })).rejects.toMatchObject({ status: 400 });
+    await expect(make(s).attachments.uploadToThread({ path: { id: "t1" }, body: png, name: "x.png", mime: "image/png" })).rejects.toMatchObject({
+      status: 400,
+    });
   });
 });
 
 describe("cross-wolf thread list (decision 0106)", () => {
   it("returns the wolves the hub could not ask as `unavailable`, decoded from the percent-encoded header", async () => {
-    const list = [{ wolf: "ranger", presence: "offline" }, { wolf: "x", presence: "online", error: "line1\nnaïve" }];
+    const list = [
+      { wolf: "ranger", presence: "offline" },
+      { wolf: "x", presence: "online", error: "line1\nnaïve" },
+    ];
     const s = stub(200, { items: [], next: null }, { "x-wolfpack-unavailable": encodeURIComponent(JSON.stringify(list)) });
     expect(await make(s).threads.list({})).toEqual({ items: [], next: null, unavailable: list });
     expect(await make(stub(200, { items: [], next: null })).threads.list({})).toEqual({ items: [], next: null });
@@ -670,18 +859,29 @@ describe("workspaces.branches", () => {
 
 describe("machine command timeout (ported from machine-command.test.ts)", () => {
   afterEach(() => vi.useRealTimers());
-  const hangs = (answerAfter?: number): typeof fetch => (_url, init) =>
-    new Promise<Response>((resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-      if (answerAfter !== undefined) setTimeout(() => resolve(new Response(JSON.stringify({ id: "c-9", ok: false, code: "timeout" }), { status: 504, headers: { "Content-Type": "application/json" } })), answerAfter);
-    });
+  const hangs =
+    (answerAfter?: number): typeof fetch =>
+    (_url, init) =>
+      new Promise<Response>((resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        if (answerAfter !== undefined)
+          setTimeout(
+            () =>
+              resolve(
+                new Response(JSON.stringify({ id: "c-9", ok: false, code: "timeout" }), { status: 504, headers: { "Content-Type": "application/json" } }),
+              ),
+            answerAfter,
+          );
+      });
   it("waits 30 s for the hub, past the usual 20 s request timeout, so the hub's own 504 can arrive; a hub that never answers is a timeout error", async () => {
     vi.useFakeTimers();
     const body = { kind: "wolves.restart" as const };
     const pending = createV1Client({ baseUrl: "http://hub.test", fetch: hangs(25_000) }).machines.command({ path: { id: "box" }, body });
     await vi.advanceTimersByTimeAsync(25_000);
     expect(await pending).toMatchObject({ ok: false, code: "timeout" });
-    const stuck = createV1Client({ baseUrl: "http://hub.test", fetch: hangs() }).machines.command({ path: { id: "box" }, body }).catch((e: unknown) => e);
+    const stuck = createV1Client({ baseUrl: "http://hub.test", fetch: hangs() })
+      .machines.command({ path: { id: "box" }, body })
+      .catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(await stuck).toMatchObject({ code: "timeout" });
   });

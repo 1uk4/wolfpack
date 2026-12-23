@@ -37,7 +37,7 @@ export function plainAnswer(field: CardField, a: CardFieldAnswer): string {
   // An image-only draft has an empty value: the images are the answer.
   const text = (s: string) => (s === "" && tail ? "(image only)" : s) + tail;
   if (Array.isArray(v)) {
-    const custom = Array.isArray((a as { other?: unknown }).other) ? ((a as { other: string[] }).other) : [];
+    const custom = Array.isArray((a as { other?: unknown }).other) ? (a as { other: string[] }).other : [];
     return text(v.map((x) => (custom.includes(x as string) ? `other: ${JSON.stringify(x)}` : String(x))).join(", "));
   }
   if (typeof v === "boolean") return (v ? "yes" : "no") + tail;
@@ -61,7 +61,16 @@ export function askRecord(card: Card, pageAnswers: CardAnswers | undefined, subm
       const typed = draft?.[id]; // bound text of any page counts as an answer
       const a = pageAnswers?.[id] ?? typed;
       const state: AskQuestionState = a !== undefined ? "answered" : submitted ? "skipped" : "unanswered";
-      items.push({ id, page, ask: f.label, ...(f.description ? { context: f.description } : {}), ...(f.diagram ? { diagram: f.diagram } : {}), state, ...(a !== undefined ? { answer: a } : {}), ...(a !== undefined && pageAnswers?.[id] === undefined ? { draft: true as const } : {}) });
+      items.push({
+        id,
+        page,
+        ask: f.label,
+        ...(f.description ? { context: f.description } : {}),
+        ...(f.diagram ? { diagram: f.diagram } : {}),
+        state,
+        ...(a !== undefined ? { answer: a } : {}),
+        ...(a !== undefined && pageAnswers?.[id] === undefined ? { draft: true as const } : {}),
+      });
     }
   });
   const state = closed === "superseded" ? "superseded" : submittedPages >= pagesOf(card).length || closed === "answered" ? "answered" : "open";
@@ -85,7 +94,10 @@ export function askSupersedeDetail(card: Card, pageAnswers: CardAnswers | undefi
   if (pages <= 1) return rec.items.map(part).join("; ");
   return Array.from({ length: pages }, (_, page) => {
     const title = card.steps?.[page]?.title;
-    return `Page ${page + 1} of ${pages}${title ? ` (${title})` : ""}: ${rec.items.filter((i) => i.page === page).map(part).join("; ")}`;
+    return `Page ${page + 1} of ${pages}${title ? ` (${title})` : ""}: ${rec.items
+      .filter((i) => i.page === page)
+      .map(part)
+      .join("; ")}`;
   }).join(" | ");
 }
 
@@ -94,7 +106,9 @@ export function askSupersedeDetail(card: Card, pageAnswers: CardAnswers | undefi
  * refuse (409) when an ask_revise changed the pages since the client rendered them.
  */
 export function stepsKey(card: Card): string {
-  return pagesOf(card).map((ids) => ids.join(",")).join("|");
+  return pagesOf(card)
+    .map((ids) => ids.join(","))
+    .join("|");
 }
 
 /** The sub-card holding only page `page` of a paged card (what one page submission is validated against). */

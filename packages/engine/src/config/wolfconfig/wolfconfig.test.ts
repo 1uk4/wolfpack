@@ -51,14 +51,17 @@ describe("loadWolfConfig", () => {
     expect(loadWolfConfig(wolf("nk", "name: nk\nextensions: [memory]\nmemory:\n  live: true\n"), { home: "/h" }).config.memory.hubKb).toBeUndefined();
   });
   it("memory.workLog / subagentMemory / generalToDen reach config.memory (what wolfd hands the memory extension) and absent ones stay unset", () => {
-    const r = loadWolfConfig(wolf("fl", "name: fl\nextensions: [memory]\nmemory:\n  workLog: append\n  subagentMemory: on\n  generalToDen: true\n"), { home: "/h" });
+    const r = loadWolfConfig(wolf("fl", "name: fl\nextensions: [memory]\nmemory:\n  workLog: append\n  subagentMemory: on\n  generalToDen: true\n"), {
+      home: "/h",
+    });
     expect(r.config.memory).toMatchObject({ workLog: "append", subagentMemory: "on", generalToDen: true });
     expect(r.warnings.filter((w) => /workLog|subagentMemory|generalToDen/.test(w))).toEqual([]);
     const none = loadWolfConfig(wolf("nf", "name: nf\nextensions: [memory]\nmemory:\n  live: true\n"), { home: "/h" }).config.memory;
     expect([none.workLog, none.subagentMemory, none.generalToDen]).toEqual([undefined, undefined, undefined]);
   });
   it("warns when memory settings exist but the memory extension is not listed", () => {
-    const warn = (yaml: string) => loadWolfConfig(wolf("w", yaml), { home: "/h" }).warnings.filter((w) => w.includes("memory configured but not in extensions: memory is off"));
+    const warn = (yaml: string) =>
+      loadWolfConfig(wolf("w", yaml), { home: "/h" }).warnings.filter((w) => w.includes("memory configured but not in extensions: memory is off"));
     expect(warn("name: w\nmemory:\n  defaultDomain: x\nworkspaces: [x]\n")).toHaveLength(1);
     expect(warn("name: w\nsandbox: { root: /tmp/dev }\n")).toHaveLength(1);
     expect(warn("name: w\nmemory:\n  live: true\n")).toHaveLength(1);
@@ -82,9 +85,12 @@ describe("loadWolfConfig", () => {
   it("memory.consolidation: pi's thresholds by default, overridable per key", () => {
     const d = loadWolfConfig(wolf("c1", "name: c1\n"), { home: "/h" }).config.memory.consolidation;
     expect(d).toEqual({ threshold: 20000, poolTarget: 10000, trigger: "hybrid", interval: "4h", maxTopics: 40, timeoutMs: 360000 });
-    const o = loadWolfConfig(wolf("c2", "name: c2\nmemory:\n  consolidation:\n    threshold: 500\n    trigger: manual\n    maxTopics: 12\n"), { home: "/h" }).config.memory.consolidation;
+    const o = loadWolfConfig(wolf("c2", "name: c2\nmemory:\n  consolidation:\n    threshold: 500\n    trigger: manual\n    maxTopics: 12\n"), { home: "/h" })
+      .config.memory.consolidation;
     expect(o).toEqual({ threshold: 500, poolTarget: 10000, trigger: "manual", interval: "4h", maxTopics: 12, timeoutMs: 360000 });
-    expect(loadWolfConfig(wolf("c4", "name: c4\nmemory:\n  consolidation:\n    timeoutMs: 600000\n"), { home: "/h" }).config.memory.consolidation.timeoutMs).toBe(600000);
+    expect(
+      loadWolfConfig(wolf("c4", "name: c4\nmemory:\n  consolidation:\n    timeoutMs: 600000\n"), { home: "/h" }).config.memory.consolidation.timeoutMs,
+    ).toBe(600000);
     expect(() => loadWolfConfig(wolf("c5", "name: c5\nmemory:\n  consolidation:\n    timeoutMs: 1000\n"), { home: "/h" })).toThrow(WolfConfigError);
     expect(() => loadWolfConfig(wolf("c3", "name: c3\nmemory:\n  consolidation:\n    interval: soon\n"), { home: "/h" })).toThrow(WolfConfigError);
   });
@@ -137,7 +143,9 @@ extensions: [memory, ask]
   it("a legacy key fails loudly, naming the key to rename it to", () => {
     expect(() => loadWolfConfig(wolf("old", "name: old\ndomains: [personal]\n"))).toThrow("wolf.yaml uses `domains:`; rename it to `workspaces:`");
     expect(() => loadWolfConfig(wolf("oldcwd", "name: oldcwd\nworkspace: ~/Code/proj\n"))).toThrow("wolf.yaml uses `workspace:`; rename it to `cwd:`");
-    expect(() => loadWolfConfig(wolf("wt", "name: wt\nworkspaces:\n  root: /r\n"))).toThrow("wolf.yaml uses a `workspaces:` mapping (root, autosquash); rename it to `worktree:`");
+    expect(() => loadWolfConfig(wolf("wt", "name: wt\nworkspaces:\n  root: /r\n"))).toThrow(
+      "wolf.yaml uses a `workspaces:` mapping (root, autosquash); rename it to `worktree:`",
+    );
   });
 
   it("`workspaces:` as an array is the domain list, without a warning", () => {
@@ -305,7 +313,10 @@ describe("wolf.yaml models:", () => {
   const YAML = "name: m\nmodels:\n  smart:\n    provider: claude-stateless\n    model: claude-sonnet-5-5\n";
   const packFile = () => {
     const f = path.join(tmp, "pack.yaml");
-    fs.writeFileSync(f, "models:\n  main: { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast: { model: claude-haiku-5-5 }\n  transport: { local: subscription, vps: api }\n");
+    fs.writeFileSync(
+      f,
+      "models:\n  main: { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast: { model: claude-haiku-5-5 }\n  transport: { local: subscription, vps: api }\n",
+    );
     return f;
   };
 
@@ -344,7 +355,11 @@ describe("wolf.yaml models:", () => {
 
   it("never rewrites models.json for a non-local or undetectable wolf", () => {
     const pack = packFile();
-    const cases: [string, "vps" | undefined][] = [["vps/x", undefined], ["home/wolf-abc", undefined], ["local/forced", "vps"]];
+    const cases: [string, "vps" | undefined][] = [
+      ["vps/x", undefined],
+      ["home/wolf-abc", undefined],
+      ["local/forced", "vps"],
+    ];
     for (const [name, loc] of cases) {
       const file = wolf(name, YAML);
       const mj = path.join(path.dirname(file), "models.json");
@@ -388,9 +403,14 @@ describe("wolf.yaml models:", () => {
   it("owner-shaped wolf.yaml resolves to the current models.json: unchanged", () => {
     // Shape of ~/wolves/local/howler/models.json + ~/.wolfpack/config.yaml models: (no secrets there).
     const tier = (model: string, modelSource: string, piProvider: string) => ({
-      model, modelSource, provider: "claude-agent-sdk", piModel: `${piProvider}/${model}`, piProvider,
+      model,
+      modelSource,
+      provider: "claude-agent-sdk",
+      piModel: `${piProvider}/${model}`,
+      piProvider,
     });
-    const fast = { tier: "fast" }, smart = { tier: "smart" };
+    const fast = { tier: "fast" },
+      smart = { tier: "smart" };
     const current = {
       location: "local",
       transport: "subscription",
@@ -401,8 +421,20 @@ describe("wolf.yaml models:", () => {
         fast: tier("claude-haiku-5-5", "pack", "claude-stateless"),
       },
       steps: {
-        classify: fast, consolidate: smart, distill: smart, workRecord: smart, workLog: fast, workDistill: smart, workCompact: fast, produce: smart, contradict: fast,
-        classifyToSection: fast, matchSubject: fast, confirmSubject: fast, sectionSummary: fast, labelSection: fast,
+        classify: fast,
+        consolidate: smart,
+        distill: smart,
+        workRecord: smart,
+        workLog: fast,
+        workDistill: smart,
+        workCompact: fast,
+        produce: smart,
+        contradict: fast,
+        classifyToSection: fast,
+        matchSubject: fast,
+        confirmSubject: fast,
+        sectionSummary: fast,
+        labelSection: fast,
       },
       warnings: [],
     };

@@ -12,10 +12,7 @@ const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
  */
 export function unwrapScalar(value: string): string {
   let v = value.trim();
-  if (
-    (v.startsWith('"') && v.endsWith('"')) ||
-    (v.startsWith("'") && v.endsWith("'"))
-  ) {
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
     v = v.slice(1, -1).trim();
   }
   if (v.startsWith("[[") && v.endsWith("]]")) {
@@ -28,9 +25,7 @@ export function unwrapScalar(value: string): string {
  * Parse YAML-ish frontmatter. Intentionally minimal — supports flat key: value
  * and array fields (both inline [a, b] and multi-line - item). No YAML dep.
  */
-export function parseFrontmatter(
-  raw: string
-): { fields: Record<string, unknown>; body: string } {
+export function parseFrontmatter(raw: string): { fields: Record<string, unknown>; body: string } {
   const match = FRONTMATTER_RE.exec(raw);
   if (!match) return { fields: {}, body: raw };
 
@@ -60,19 +55,12 @@ export function parseFrontmatter(
     let value = line.slice(colonIdx + 1).trim();
 
     // Strip quotes
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
       value = value.slice(1, -1);
     }
 
     // Inline array: [a, b, c]  (but NOT a wikilink like [[id]])
-    if (
-      value.startsWith("[") &&
-      value.endsWith("]") &&
-      !value.startsWith("[[")
-    ) {
+    if (value.startsWith("[") && value.endsWith("]") && !value.startsWith("[[")) {
       fields[key] = value
         .slice(1, -1)
         .split(",")
@@ -98,4 +86,3 @@ export function parseFrontmatter(
 
   return { fields, body: match[2] };
 }
-

@@ -22,19 +22,25 @@ import { SECTION_TREE } from "@wolfpack/engine";
 import type { Section, SectionId } from "@wolfpack/kb-core/knowledge";
 import { judgeSplit, memorySplitCache, type Partitioner, type SplitCache, type SplitVerdict } from "../tree/llm-split.js";
 import { type SectionMember } from "../sweep/summarize.js";
-import {
-  DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, restatesParent, splitThresholdFor,
-  type TreeRules } from "../tree/tree-rules.js";
+import { DEFAULT_RULES, cosine, findMisplaced as findMisplacedAll, restatesParent, splitThresholdFor, type TreeRules } from "../tree/tree-rules.js";
 
 import { RebuildEntry, RebuildState, RebuildMove, Namer, RebuildPlan } from "./rebuild-types.js";
-export { commitRebuild, recoverRebuild, withSectionLine, rebuildJournalFile,   listRebuildTemps, listRebuildBackups, restoreRebuild,  type CommitHooks } from "@wolfpack/kb-store/store";
-export { RebuildEntry, RebuildState, RebuildMove,    Namer, RebuildFold, RebuildPlan, engineNamer } from "./rebuild-types.js";
+export {
+  commitRebuild,
+  recoverRebuild,
+  withSectionLine,
+  rebuildJournalFile,
+  listRebuildTemps,
+  listRebuildBackups,
+  restoreRebuild,
+  type CommitHooks,
+} from "@wolfpack/kb-store/store";
+export { RebuildEntry, RebuildState, RebuildMove, Namer, RebuildFold, RebuildPlan, engineNamer } from "./rebuild-types.js";
 import { Tree } from "./rebuild-tree.js";
 import { foldBack, labelTree, type LabelPlan } from "./rebuild-label.js";
-;
 
 export { renderProposal, loadRebuildEntries, loadGrouped, currentTreeStart, listEntryIds, fillMissingCentroids } from "./rebuild-io.js";
-export { repairPath, repairAncestors,  labelNewSections, insertEntry } from "./rebuild-insert.js";
+export { repairPath, repairAncestors, labelNewSections, insertEntry } from "./rebuild-insert.js";
 // ── the plan ─────────────────────────────────────────────────────────────────
 
 export interface PlanOptions {
@@ -70,7 +76,15 @@ export interface PlanOptions {
  * move is listed). A move may not leave a leaf below minGroup; leftovers are never moved. A split parent
  * left with a single split child by moves folds that child back into it.
  */
-function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, exempt: Set<string>, rules: TreeRules, applyCross: boolean, approved: Set<string>): void {
+function refine(
+  plan: RebuildPlan,
+  t: Tree,
+  byEntry: Map<string, RebuildEntry>,
+  exempt: Set<string>,
+  rules: TreeRules,
+  applyCross: boolean,
+  approved: Set<string>,
+): void {
   const st = plan.state;
   if (st.sections.length < 2) return;
   const items = [...byEntry.values()].map((e) => ({ id: e.id, vec: e.vector, section: st.assignment.get(e.id)! }));
@@ -81,15 +95,17 @@ function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, 
   const sameRoot = (from: string, to: string) => applyCross || t.rootOf(from) === t.rootOf(to);
   // A rebuild moves an entry only on a clear gap (moveMargin, wider than the sweep's misplacedMargin) and .
   const marginRules = { ...rules, misplacedMargin: rules.moveMargin };
-  const findMisplacedWithMargin = (its: typeof items, canMove?: (from: string, to: string) => boolean) =>
-    findMisplacedAll(its, marginRules, canMove);
+  const findMisplacedWithMargin = (its: typeof items, canMove?: (from: string, to: string) => boolean) => findMisplacedAll(its, marginRules, canMove);
   // Individually approved ids (approvedCrossMoves) are applied; every other cross-section move stays listed.
   const approvedMoves: Array<ReturnType<typeof findMisplacedAll>[number] & { crossApproved?: boolean }> = [];
   if (!applyCross) {
     const inside = new Set(findMisplacedWithMargin(items, sameRoot).map((m) => m.id));
     for (const m of findMisplacedWithMargin(items)) {
       if (exempt.has(m.id) || inside.has(m.id) || t.rootOf(m.from) === t.rootOf(m.to)) continue;
-      if (approved.has(m.id)) { approvedMoves.push({ ...m, crossApproved: true }); continue; }
+      if (approved.has(m.id)) {
+        approvedMoves.push({ ...m, crossApproved: true });
+        continue;
+      }
       if (!plan.crossMoves.some((c) => c.id === m.id)) plan.crossMoves.push({ ...m, title: byEntry.get(m.id)!.title });
     }
   }
@@ -97,7 +113,8 @@ function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, 
     if (exempt.has(m.id)) continue;
     const isLeaf = !t.kids(m.from).length;
     if (isLeaf && (size.get(m.from) ?? 0) - 1 < rules.minGroup) {
-      if ((m as { crossApproved?: boolean }).crossApproved && !plan.blockedApprovals.some((b) => b.id === m.id)) plan.blockedApprovals.push({ id: m.id, from: m.from });
+      if ((m as { crossApproved?: boolean }).crossApproved && !plan.blockedApprovals.some((b) => b.id === m.id))
+        plan.blockedApprovals.push({ id: m.id, from: m.from });
       continue;
     }
     st.assignment.set(m.id, m.to);
@@ -108,7 +125,10 @@ function refine(plan: RebuildPlan, t: Tree, byEntry: Map<string, RebuildEntry>, 
   t.normalize();
   // fold a lone split child back into its parent
   for (const parent of st.sections.map((x) => String(x.id))) {
-    const kids = [...plan.splitChildren].filter(([, p]) => p === parent).map(([c]) => c).filter((c) => st.sections.some((x) => String(x.id) === c));
+    const kids = [...plan.splitChildren]
+      .filter(([, p]) => p === parent)
+      .map(([c]) => c)
+      .filter((c) => st.sections.some((x) => String(x.id) === c));
     if (kids.length === 1) {
       for (const id of t.descendantIds(kids[0])) {
         for (const [e, sid] of st.assignment) if (sid === id) st.assignment.set(e, parent);
@@ -126,7 +146,9 @@ function verdictNotes(v: SplitVerdict, byEntry: Map<string, RebuildEntry>): stri
   if (v.source === "llm") {
     out.push(`grouping proposed by the LLM${v.cached ? " (cached)" : ""}; vectors validated it`);
     for (const c of v.categories ?? []) {
-      out.push(`  - "${c.name}": ${c.size} proposed, ${c.coherent} coherent (${Math.round(c.share * 100)}%) → ${c.kept ? (c.why === "partial" ? "kept (partial)" : "kept") : `dropped (${c.why})`}`);
+      out.push(
+        `  - "${c.name}": ${c.size} proposed, ${c.coherent} coherent (${Math.round(c.share * 100)}%) → ${c.kept ? (c.why === "partial" ? "kept (partial)" : "kept") : `dropped (${c.why})`}`,
+      );
     }
     if (v.joined) out.push(`  - joined ${v.joined} leftover${v.joined === 1 ? "" : "s"} to their closest group`);
     if (v.doesntFit?.length) out.push(`  - doesn't fit${v.joined ? " (before joins)" : ""}: ${v.doesntFit.map((i) => byEntry.get(i)?.title ?? i).join("; ")}`);
@@ -135,7 +157,12 @@ function verdictNotes(v: SplitVerdict, byEntry: Map<string, RebuildEntry>): stri
     out.push(`grouping from k-means${v.fallbackReason ? ` (the LLM proposal failed: ${v.fallbackReason})` : ""}`);
   }
   if (v.kmeans && v.source === "llm") {
-    out.push("k-means diagnostic: " + ("split" in v.kmeans ? `no split (${v.kmeans.reason})` : `k=${v.kmeans.k}, p=${v.kmeans.p.toFixed(3)}, stability=${v.kmeans.stability.toFixed(2)}, ${v.kmeans.leftovers.length} leftover`));
+    out.push(
+      "k-means diagnostic: " +
+        ("split" in v.kmeans
+          ? `no split (${v.kmeans.reason})`
+          : `k=${v.kmeans.k}, p=${v.kmeans.p.toFixed(3)}, stability=${v.kmeans.stability.toFixed(2)}, ${v.kmeans.leftovers.length} leftover`),
+    );
   }
   if (v.kmeansSkipped && v.source === "llm") out.push(v.kmeansSkipped);
   return out;
@@ -151,11 +178,28 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   const rules = opts.rules ?? { ...DEFAULT_RULES, splitAbove: splitThresholdFor(entries.length) };
   const oldDomain = (opts.oldSections ?? []).filter((s) => String(s.domain) === domain);
   const plan: RebuildPlan = {
-    domain, entries, state: { sections: [], assignment: new Map() }, dissolved: [], folds: [],
-    moves: [], crossMoves: [], unmatchedApprovals: [], blockedApprovals: [], rejected: [], leftovers: new Map(), splitChildren: new Map(), unnamed: [],
-    grouped, reused: new Set(), labelKept: new Set(), noSubject: new Set(), judged: [], initialTitles: new Map(),
+    domain,
+    entries,
+    state: { sections: [], assignment: new Map() },
+    dissolved: [],
+    folds: [],
+    moves: [],
+    crossMoves: [],
+    unmatchedApprovals: [],
+    blockedApprovals: [],
+    rejected: [],
+    leftovers: new Map(),
+    splitChildren: new Map(),
+    unnamed: [],
+    grouped,
+    reused: new Set(),
+    labelKept: new Set(),
+    noSubject: new Set(),
+    judged: [],
+    initialTitles: new Map(),
     from: opts.start ? "current" : "scratch",
-    oldSectionCount: opts.oldSections ? oldDomain.length : undefined };
+    oldSectionCount: opts.oldSections ? oldDomain.length : undefined,
+  };
   if (entries.length === 0) return plan;
   const byEntry = new Map(entries.map((e) => [e.id, e]));
   const vec = new Map(entries.map((e) => [e.id, e.vector]));
@@ -173,14 +217,18 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   const t = new Tree(state, vec, domain, new Set(grouped.keys()));
   if (state.sections.length === 0) {
     plan.from = "scratch";
-    const root = t.newSection(null, entries.map((e) => e.id));
+    const root = t.newSection(
+      null,
+      entries.map((e) => e.id),
+    );
     for (const e of entries) state.assignment.set(e.id, String(root.id));
   }
   t.normalize(); // centroids from the members that are assigned (drops sections left empty)
-  for (const e of entries) if (!state.assignment.has(e.id)) {
-    const rs = state.sections.filter((s) => !s.childIds.length);
-    state.assignment.set(e.id, String(rs.reduce((b, l) => (cosine(e.vector, l.centroid) > cosine(e.vector, b.centroid) ? l : b)).id));
-  }
+  for (const e of entries)
+    if (!state.assignment.has(e.id)) {
+      const rs = state.sections.filter((s) => !s.childIds.length);
+      state.assignment.set(e.id, String(rs.reduce((b, l) => (cosine(e.vector, l.centroid) > cosine(e.vector, b.centroid) ? l : b)).id));
+    }
   t.normalize();
 
   // 2. Level by level: refine placement among the sections that exist, then judge each
@@ -198,20 +246,49 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
       judged.add(id);
       await new Promise<void>((r) => setImmediate(r)); // a fast-failing engine must not starve the host's event loop
       const members = t.direct(id);
-      if (members.length <= rules.splitAbove) { plan.judged.push({ id, n: members.length, outcome: "below-threshold" }); continue; }
+      if (members.length <= rules.splitAbove) {
+        plan.judged.push({ id, n: members.length, outcome: "below-threshold" });
+        continue;
+      }
       // Roots are depth 0 and route.ts descends only while depth < maxDepth: a child at depth >= maxDepth is never created.
-      if (sec.depth + 1 >= SECTION_TREE.maxDepth) { plan.judged.push({ id, n: members.length, outcome: "max-depth" }); continue; }
+      if (sec.depth + 1 >= SECTION_TREE.maxDepth) {
+        plan.judged.push({ id, n: members.length, outcome: "max-depth" });
+        continue;
+      }
       const verdict = await judgeSplit(judgeDeps, {
-        domain, parentTitle: sec.title,
-        members: members.map((m) => ({ id: m, title: byEntry.get(m)!.title, summary: byEntry.get(m)!.summary, vector: vec.get(m)! })) });
+        domain,
+        parentTitle: sec.title,
+        members: members.map((m) => ({ id: m, title: byEntry.get(m)!.title, summary: byEntry.get(m)!.summary, vector: vec.get(m)! })),
+      });
       const notes = verdictNotes(verdict, byEntry);
       if (!verdict.decision) {
-        plan.rejected.push({ sectionId: id, n: members.length, reason: verdict.reason ?? "no-split", detail: verdict.kmeans && "detail" in verdict.kmeans ? verdict.kmeans.detail : undefined });
-        plan.judged.push({ id, n: members.length, outcome: "kept", source: verdict.source, fallbackReason: verdict.fallbackReason, cached: verdict.cached, notes });
+        plan.rejected.push({
+          sectionId: id,
+          n: members.length,
+          reason: verdict.reason ?? "no-split",
+          detail: verdict.kmeans && "detail" in verdict.kmeans ? verdict.kmeans.detail : undefined,
+        });
+        plan.judged.push({
+          id,
+          n: members.length,
+          outcome: "kept",
+          source: verdict.source,
+          fallbackReason: verdict.fallbackReason,
+          cached: verdict.cached,
+          notes,
+        });
         continue;
       }
       const d = verdict.decision;
-      plan.judged.push({ id, n: members.length, outcome: "split", source: verdict.source, fallbackReason: verdict.fallbackReason, cached: verdict.cached, notes });
+      plan.judged.push({
+        id,
+        n: members.length,
+        outcome: "split",
+        source: verdict.source,
+        fallbackReason: verdict.fallbackReason,
+        cached: verdict.cached,
+        notes,
+      });
       for (let g = 0; g < d.k; g++) {
         const ids = members.filter((_, i) => d.labels[i] === g);
         const child = t.newSection(sec, ids);
@@ -220,7 +297,10 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
         if (d.names?.[g]) plan.initialTitles.set(String(child.id), d.names[g]);
       }
       const left = members.filter((_, i) => d.labels[i] < 0);
-      if (left.length) { plan.leftovers.set(id, [...(plan.leftovers.get(id) ?? []), ...left]); for (const e of left) exempt.add(e); }
+      if (left.length) {
+        plan.leftovers.set(id, [...(plan.leftovers.get(id) ?? []), ...left]);
+        for (const e of left) exempt.add(e);
+      }
       t.normalize();
       notify?.(`split ${id} (${members.length}) into ${d.k} groups, ${left.length} leftover`);
     }
@@ -229,7 +309,14 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   // moved entry can then be judged a leftover of its new section: it is listed once, under moves (staysInParent), and is
   // removed from that section's leftover list. An entry is never in both lists.
   const firstFrom = new Map<string, RebuildMove>();
-  for (const m of plan.moves) { const f = firstFrom.get(m.id); if (!f) firstFrom.set(m.id, { ...m }); else { f.to = m.to; f.better = m.better; } }
+  for (const m of plan.moves) {
+    const f = firstFrom.get(m.id);
+    if (!f) firstFrom.set(m.id, { ...m });
+    else {
+      f.to = m.to;
+      f.better = m.better;
+    }
+  }
   plan.moves = [...firstFrom.values()].filter((m) => m.from !== m.to);
   for (const m of plan.moves) {
     const dest = state.assignment.get(m.id);
@@ -238,10 +325,12 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   }
   for (const [sid, ids] of [...plan.leftovers]) {
     const rest = ids.filter((id) => !firstFrom.has(id));
-    if (rest.length) plan.leftovers.set(sid, rest); else plan.leftovers.delete(sid);
+    if (rest.length) plan.leftovers.set(sid, rest);
+    else plan.leftovers.delete(sid);
   }
   plan.moves.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  for (const id of approvedSet) if (!plan.moves.some((m) => m.id === id && m.crossApproved) && !plan.blockedApprovals.some((b) => b.id === id)) plan.unmatchedApprovals.push(id);
+  for (const id of approvedSet)
+    if (!plan.moves.some((m) => m.id === id && m.crossApproved) && !plan.blockedApprovals.some((b) => b.id === id)) plan.unmatchedApprovals.push(id);
   plan.unmatchedApprovals.sort();
   plan.crossMoves.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   notify?.(`top-down build: ${state.sections.length} sections, refinement moved ${plan.moves.length} entries`);
@@ -249,12 +338,21 @@ export async function planRebuild(opts: PlanOptions): Promise<RebuildPlan> {
   // 3. width: no wrapper sections. A parent with more than hardMaxChildren child sections undoes its smallest
   //    split child (members return to the parent as direct entries) until it fits; wider than maxChildrenPerSection is only noted.
   for (let guard = 0; guard < 1000; guard++) {
-    const wide = state.sections.find((s) => t.kids(String(s.id)).length > SECTION_TREE.hardMaxChildren && t.kids(String(s.id)).some((k) => plan.splitChildren.has(String(k.id))));
+    const wide = state.sections.find(
+      (s) => t.kids(String(s.id)).length > SECTION_TREE.hardMaxChildren && t.kids(String(s.id)).some((k) => plan.splitChildren.has(String(k.id))),
+    );
     if (!wide) break;
-    const pick = t.kids(String(wide.id)).filter((k) => plan.splitChildren.has(String(k.id)))
+    const pick = t
+      .kids(String(wide.id))
+      .filter((k) => plan.splitChildren.has(String(k.id)))
       .sort((a, b) => t.subtree(String(a.id)).length - t.subtree(String(b.id)).length || (String(a.id) < String(b.id) ? -1 : 1))[0];
     foldBack(plan, t, wide, pick);
-    plan.rejected.push({ sectionId: String(wide.id), n: t.subtree(String(wide.id)).length, reason: "too-wide", detail: { children: t.kids(String(wide.id)).length + 1 } });
+    plan.rejected.push({
+      sectionId: String(wide.id),
+      n: t.subtree(String(wide.id)).length,
+      reason: "too-wide",
+      detail: { children: t.kids(String(wide.id)).length + 1 },
+    });
     t.normalize();
   }
   for (const s of state.sections) {
@@ -297,13 +395,23 @@ function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
   // snapshotted before the pass (not recomputed after a fold); depth and path are read live from the parent pointers.
   const bigAll = st.sections.filter((s) => size(String(s.id)) >= rules.minTopLevel);
   const byId = new Map(st.sections.map((s) => [String(s.id), s] as const));
-  const depthOf = (s: Section): number => { let d = 0; for (let c = s; c.parent && d < 64; d++) c = byId.get(String(c.parent))!; return d; };
-  const pathOf = (s: Section): string[] => { const out: string[] = []; for (let c: Section | undefined = s; c && out.length < 64; c = c.parent ? byId.get(String(c.parent)) : undefined) out.unshift(c.title); return out; };
-  const small = roots().filter((r) => size(String(r.id)) < rules.minTopLevel)
+  const depthOf = (s: Section): number => {
+    let d = 0;
+    for (let c = s; c.parent && d < 64; d++) c = byId.get(String(c.parent))!;
+    return d;
+  };
+  const pathOf = (s: Section): string[] => {
+    const out: string[] = [];
+    for (let c: Section | undefined = s; c && out.length < 64; c = c.parent ? byId.get(String(c.parent)) : undefined) out.unshift(c.title);
+    return out;
+  };
+  const small = roots()
+    .filter((r) => size(String(r.id)) < rules.minTopLevel)
     .sort((a, b) => size(String(b.id)) - size(String(a.id)) || (String(a.id) < String(b.id) ? -1 : 1));
   for (const sm of small) {
     const own = new Set(t.descendantIds(String(sm.id)));
-    const ranked = bigAll.filter((b) => !own.has(String(b.id)))
+    const ranked = bigAll
+      .filter((b) => !own.has(String(b.id)))
       .map((b) => ({ b, c: cosine(sm.centroid, b.centroid) }))
       .sort((x, y) => y.c - x.c || (String(x.b.id) < String(y.b.id) ? -1 : 1));
     const h = height(String(sm.id));
@@ -314,7 +422,10 @@ function shapeTopLevel(plan: RebuildPlan, t: Tree, rules: TreeRules): void {
     sm.parent = pick.b.id;
     plan.folds.push({ id: String(sm.id), title: sm.title, into: String(pick.b.id), intoTitle: pick.b.title, intoPath: pathOf(pick.b), cos: pick.c });
   }
-  if (plan.folds.length) { t.normalize(); dissolveLoneRoot(plan, t, rules); } // a fold can leave one top section
+  if (plan.folds.length) {
+    t.normalize();
+    dissolveLoneRoot(plan, t, rules);
+  } // a fold can leave one top section
 }
 
 /** A lone root with section children is dissolved (also after a fold or in a from-scratch plan); its direct entries and leftovers go to the nearest promoted leaf. */
@@ -369,10 +480,14 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
     }
   }
   pairs.sort((a, b) => b.j - a.j || (a.n < b.n ? -1 : 1) || (a.o < b.o ? -1 : 1));
-  const usedN = new Set<string>(), usedO = new Set<string>(), map = new Map<string, string>();
+  const usedN = new Set<string>(),
+    usedO = new Set<string>(),
+    map = new Map<string, string>();
   for (const p of pairs) {
     if (usedN.has(p.n) || usedO.has(p.o)) continue;
-    usedN.add(p.n); usedO.add(p.o); map.set(p.n, p.o);
+    usedN.add(p.n);
+    usedO.add(p.o);
+    map.set(p.n, p.o);
   }
   const R = (id: string) => map.get(id) ?? id;
   for (const s of plan.state.sections) {
@@ -387,7 +502,10 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
   for (const j of plan.judged) j.id = R(j.id);
   plan.initialTitles = new Map([...plan.initialTitles].map(([k, v]) => [R(k), v]));
   plan.noSubject = new Set([...plan.noSubject].map(R));
-  for (const m of [...plan.moves, ...plan.crossMoves]) { m.from = R(m.from); m.to = R(m.to); }
+  for (const m of [...plan.moves, ...plan.crossMoves]) {
+    m.from = R(m.from);
+    m.to = R(m.to);
+  }
   for (const b of plan.blockedApprovals) b.from = R(b.from);
   for (const oid of map.values()) {
     const sec = plan.state.sections.find((s) => String(s.id) === oid)!;
@@ -402,7 +520,9 @@ function reuseOldSections(plan: RebuildPlan, t: Tree, oldSections: Section[], en
     plan.reused.add(oid);
     if (jac >= rules.reuseKeepLabelJaccard && !(o.title.length > 60 || /[.!?]$/.test(o.title.trim()))) {
       // same section, same name
-      sec.title = o.title; sec.summary = o.summary; sec.summaryHash = o.summaryHash;
+      sec.title = o.title;
+      sec.summary = o.summary;
+      sec.summaryHash = o.summaryHash;
       sec.memberCountAtLastLabel = o.memberCountAtLastLabel;
       sec.dirty = false;
       plan.labelKept.add(oid);

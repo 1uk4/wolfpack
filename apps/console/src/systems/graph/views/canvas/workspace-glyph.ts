@@ -6,7 +6,7 @@ export const glyphNodeIds = (glyphs: readonly WorkspaceGlyph[] | undefined): Set
 
 /** Where to draw the 24 x 24 glyph box: centred on the node, about the disc's diameter, never under 18 screen px. */
 export const glyphPlacement = (n: { x: number; y: number }, radius: number, k: number): { size: number; scale: number; tx: number; ty: number } => {
-	const size = Math.max(radius * 2, 18 / k);
-	const scale = size / 24;
-	return { size, scale, tx: n.x - 12 * scale, ty: n.y - 12 * scale };
+  const size = Math.max(radius * 2, 18 / k);
+  const scale = size / 24;
+  return { size, scale, tx: n.x - 12 * scale, ty: n.y - 12 * scale };
 };

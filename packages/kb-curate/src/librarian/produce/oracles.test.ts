@@ -26,7 +26,7 @@ describe("oracles — classifyToSection", () => {
       vi.fn(async (_step, _schema, _options) => ({
         section: "sec-123",
         confidence: "high" as const,
-      }))
+      })),
     );
 
     const oracles = createOracles(mockEngine);
@@ -46,13 +46,11 @@ describe("oracles — classifyToSection", () => {
       vi.fn(async (_step, _schema, _options) => ({
         section: "NEW",
         confidence: "medium" as const,
-      }))
+      })),
     );
 
     const oracles = createOracles(mockEngine);
-    const sections = [
-      { sectionId: "sec-123", title: "Test Section", summary: "A test section" },
-    ];
+    const sections = [{ sectionId: "sec-123", title: "Test Section", summary: "A test section" }];
 
     const result = await oracles.classifyToSection("Some contribution text", sections);
 
@@ -66,7 +64,7 @@ describe("oracles — classifyToSection", () => {
       vi.fn(async (_step, _schema, _options) => ({
         section: "sec-999-INVALID",
         confidence: "low" as const,
-      }))
+      })),
     );
 
     const oracles = createOracles(mockEngine);
@@ -104,7 +102,7 @@ describe("oracles — classifyToSection", () => {
       expect.anything(),
       expect.objectContaining({
         prompt: expect.stringContaining("CONTRIBUTION:"),
-      })
+      }),
     );
 
     const callArgs = mockCall.mock.calls[0];
@@ -122,7 +120,7 @@ describe("oracles — classifyToSection", () => {
       vi.fn(async (_step, _schema, _options) => ({
         section: "NEW",
         confidence: "high" as const,
-      }))
+      })),
     );
 
     const oracles = createOracles(mockEngine);
@@ -140,13 +138,11 @@ describe("oracles — classifyToSection", () => {
         vi.fn(async (_step, _schema, _options) => ({
           section: "INVALID-ID",
           confidence,
-        }))
+        })),
       );
 
       const oracles = createOracles(mockEngine);
-      const sections = [
-        { sectionId: "sec-123", title: "Test", summary: "Test" },
-      ];
+      const sections = [{ sectionId: "sec-123", title: "Test", summary: "Test" }];
 
       const result = await oracles.classifyToSection("text", sections);
 
@@ -171,7 +167,15 @@ describe("oracles — confirmSubject", () => {
     const o = (f: any) => createOracles(createMockEngine(vi.fn(f)));
     expect(await o(async () => ({ verdict: "different" })).confirmSubject(c, cand)).toMatchObject({ merge: false, valid: true });
     expect(await o(async () => ({ verdict: "maybe" })).confirmSubject(c, cand)).toMatchObject({ merge: false, valid: false });
-    expect(await o(async () => { throw new Error("Failed to extract valid output from model"); }).confirmSubject(c, cand)).toMatchObject({ merge: false, valid: false });
-    await expect(o(async () => { throw Object.assign(new Error("rate limited"), { status: 429 }); }).confirmSubject(c, cand)).rejects.toThrow("rate limited");
+    expect(
+      await o(async () => {
+        throw new Error("Failed to extract valid output from model");
+      }).confirmSubject(c, cand),
+    ).toMatchObject({ merge: false, valid: false });
+    await expect(
+      o(async () => {
+        throw Object.assign(new Error("rate limited"), { status: 429 });
+      }).confirmSubject(c, cand),
+    ).rejects.toThrow("rate limited");
   });
 });

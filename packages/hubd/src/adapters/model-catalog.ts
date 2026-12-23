@@ -80,7 +80,11 @@ export function modelCatalog(q: ModelCatalogQuery = {}, machines: CatalogMachine
  * A wolf or machine caller (`hostId` = its host) may ask only about its own host: every host the query resolves to (same matching as the answer) must be its own,
  * and a query that resolves to none must literally name its own host (or, for `wolf`, a wolf it owns). `ownWolf` is the caller's wolf name for a wolf token.
  */
-export function modelQueryAllowed(q: ModelCatalogQuery, machines: CatalogMachine[], caller: { hostId: string | undefined; wolf?: string; placed: (wolf: string) => boolean }): boolean {
+export function modelQueryAllowed(
+  q: ModelCatalogQuery,
+  machines: CatalogMachine[],
+  caller: { hostId: string | undefined; wolf?: string; placed: (wolf: string) => boolean },
+): boolean {
   if (!q.wolf && !q.machine) return true;
   if (caller.hostId === undefined) return false;
   if (q.wolf && (caller.wolf !== undefined ? q.wolf !== caller.wolf : !caller.placed(q.wolf))) return false;

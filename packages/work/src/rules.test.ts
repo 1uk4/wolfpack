@@ -40,7 +40,11 @@ const NESTED: WorkspaceShape = {
 };
 
 const item = (id: string, kind: string, stage: string, over: Partial<RuleItem> = {}): RuleItem => ({
-  id, kind, stage, partOf: null, ...over,
+  id,
+  kind,
+  stage,
+  partOf: null,
+  ...over,
 });
 
 describe("isInbox (F7-10)", () => {
@@ -202,7 +206,9 @@ describe("startPlan", () => {
   it("starts a ready unit its assignee holds by moving it to the active phase, and is a no-op once active", () => {
     expect(startPlan(DEFAULT_WORKSPACE_SHAPE, t("approved"), feat, "ranger")).toEqual({ ok: true, to: "in_build", assign: false });
     expect(startPlan(DEFAULT_WORKSPACE_SHAPE, t("in_build"), feat, "ranger")).toEqual({ ok: true, to: null, assign: false });
-    expect(startPlan(RENAMED, item("j", "job", "vetted", { partOf: "p", assignee: "ranger", successCriteria: "x" }), item("p", "project", "sketch"), "ranger")).toEqual({ ok: true, to: "doing", assign: false });
+    expect(
+      startPlan(RENAMED, item("j", "job", "vetted", { partOf: "p", assignee: "ranger", successCriteria: "x" }), item("p", "project", "sketch"), "ranger"),
+    ).toEqual({ ok: true, to: "doing", assign: false });
   });
 
   it("refuses a non-unit, a unit outside the ready or active phase and a unit without criteria; a parentless unit may start (the Inbox is parentless items, F7-4)", () => {

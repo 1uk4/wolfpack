@@ -73,7 +73,14 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
   writeFileSync(
     join(root, "models.json"),
-    JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }),
+    JSON.stringify({
+      location: "local",
+      transport: "api",
+      transportSource: "default",
+      tiers: { main: tier, smart: tier, fast: tier },
+      steps: {},
+      warnings: [],
+    }),
   );
   mkdirSync(join(root, "work"), { recursive: true });
   writeFileSync(join(root, "wolf.yaml"), `name: ${name}\ncwd: ${opts.workspace ?? join(root, "work")}\n${opts.yaml ?? ""}`);
@@ -150,4 +157,3 @@ export const Park = defineTask<Record<string, never>, { phase: "park" }, null>({
   abort: async (_task, runtime, c) => runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), c),
 });
 export const parkExtension = defineExtension({ name: "test-park", tasks: [Park] });
-

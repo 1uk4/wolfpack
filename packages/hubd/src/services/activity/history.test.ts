@@ -19,7 +19,12 @@ const mk = () => {
 const JAN = Date.UTC(2027, 0, 15, 12);
 const FEB = Date.UTC(2027, 1, 2, 12);
 const rec = (id: string, ts: number, over: Partial<ActivityRecord> = {}): ActivityRecord => ({
-  v: 1, id, ts, verb: "curate-done", actor: { kind: "hub", title: "curator" }, ...over,
+  v: 1,
+  id,
+  ts,
+  verb: "curate-done",
+  actor: { kind: "hub", title: "curator" },
+  ...over,
 });
 
 describe("activity store", () => {
@@ -33,7 +38,12 @@ describe("activity store", () => {
     const b = createActivityStore({ dataDir: dir, now: () => now });
     expect(b.append(rec("e1", 1))).toBe("duplicate");
     expect(b.append(rec("e2", 2))).toBe("stored");
-    expect(b.readAll().map((r) => r.id).sort()).toEqual(["e1", "e2"]);
+    expect(
+      b
+        .readAll()
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual(["e1", "e2"]);
   });
 
   it("keeps a row on disk the moment append returns (no later step is needed)", () => {
@@ -70,11 +80,22 @@ describe("activity history reader", () => {
     const { dir, store, roots } = setup();
     store.append(rec("b", 2000, { target: { kind: "domain", id: "acme" }, domain: "acme" }));
     store.append(rec("a", 2000));
-    appendFileSync(join(dir, "ledger", "work-events.jsonl"), JSON.stringify({ type: "work.staged", id: "work-acme-Xk3Lm9Q", at: new Date(3000).toISOString(), to: "shipped", by: "alpha" }) + "\n");
-    appendFileSync(join(dir, "ledger", "events.jsonl"), JSON.stringify({ t: "entry_retired", id: "k1", at: new Date(1000).toISOString(), entryId: "kb-acme-E1" }) + "\n");
+    appendFileSync(
+      join(dir, "ledger", "work-events.jsonl"),
+      JSON.stringify({ type: "work.staged", id: "work-acme-Xk3Lm9Q", at: new Date(3000).toISOString(), to: "shipped", by: "alpha" }) + "\n",
+    );
+    appendFileSync(
+      join(dir, "ledger", "events.jsonl"),
+      JSON.stringify({ t: "entry_retired", id: "k1", at: new Date(1000).toISOString(), entryId: "kb-acme-E1" }) + "\n",
+    );
     const h = createActivityHistory({ roots, store, workspaceOf: (d) => d, workDomainOf: () => "acme", entryDomainOf: () => "acme" });
     const all = h.read({});
-    expect(all.rows.map((r) => `${r.source}:${r.ts}:${r.id}`)).toEqual(["work:3000:work:work-acme-Xk3Lm9Q:work.staged:" + new Date(3000).toISOString(), "activity:2000:b", "activity:2000:a", "kb:1000:k1"]);
+    expect(all.rows.map((r) => `${r.source}:${r.ts}:${r.id}`)).toEqual([
+      "work:3000:work:work-acme-Xk3Lm9Q:work.staged:" + new Date(3000).toISOString(),
+      "activity:2000:b",
+      "activity:2000:a",
+      "kb:1000:k1",
+    ]);
     const p1 = h.read({ limit: 2 });
     expect(p1.rows.map((r) => r.id)).toEqual(["work:work-acme-Xk3Lm9Q:work.staged:" + new Date(3000).toISOString(), "b"]);
     const p2 = h.read({ limit: 2, cursor: p1.nextCursor });
@@ -94,7 +115,10 @@ describe("activity history reader", () => {
     store.append(rec("b", 20));
     expect(h.read({}).rows.map((r) => r.id)).toEqual(["b", "a"]);
     expect(reads).toBe(2);
-    appendFileSync(join(dir, "ledger", "events.jsonl"), JSON.stringify({ t: "entry_retired", id: "k1", at: new Date(30).toISOString(), entryId: "kb-acme-E1" }) + "\n");
+    appendFileSync(
+      join(dir, "ledger", "events.jsonl"),
+      JSON.stringify({ t: "entry_retired", id: "k1", at: new Date(30).toISOString(), entryId: "kb-acme-E1" }) + "\n",
+    );
     expect(h.read({}).rows.map((r) => r.id)).toEqual(["k1", "b", "a"]);
     expect(reads).toBe(3);
   });
@@ -105,7 +129,11 @@ describe("activity history reader", () => {
     store.append(rec("b", 20, { domain: "demo" }));
     store.append(rec("c", 30)); // no domain: no workspace
     const h = createActivityHistory({ roots, store, workspaceOf: (d) => (d === "acme" ? "ws-one" : undefined) });
-    expect(h.read({}).rows.map((r) => [r.id, r.workspace])).toEqual([["c", undefined], ["b", undefined], ["a", "ws-one"]]);
+    expect(h.read({}).rows.map((r) => [r.id, r.workspace])).toEqual([
+      ["c", undefined],
+      ["b", undefined],
+      ["a", "ws-one"],
+    ]);
     expect(h.read({ workspaces: new Set(["ws-one"]) }).rows.map((r) => r.id)).toEqual(["a"]);
     expect(h.read({ workspaces: new Set() }).rows).toEqual([]);
   });
@@ -128,6 +156,10 @@ describe("activity history reader", () => {
     const { store, roots } = setup();
     store.append(rec("a", 10));
     writeFileSync(join(roots.denLocal, "ledger", "events.jsonl"), "not json\n");
-    expect(createActivityHistory({ roots, store, workspaceOf: () => undefined }).read({}).rows.map((r) => r.id)).toEqual(["a"]);
+    expect(
+      createActivityHistory({ roots, store, workspaceOf: () => undefined })
+        .read({})
+        .rows.map((r) => r.id),
+    ).toEqual(["a"]);
   });
 });

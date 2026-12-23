@@ -22,7 +22,14 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 /** Write an archived stint. id/absorbedAt undefined = field left out of the frontmatter. */
-function archived(file: string, id: string | undefined, body: string, absorbedAt: string | undefined, into: string | null = "kb-wolfpack-AAAAAAA", mtimeSec?: number): void {
+function archived(
+  file: string,
+  id: string | undefined,
+  body: string,
+  absorbedAt: string | undefined,
+  into: string | null = "kb-wolfpack-AAAAAAA",
+  mtimeSec?: number,
+): void {
   const dir = join(den, "memory", "archive");
   mkdirSync(dir, { recursive: true });
   const fm = [
@@ -32,7 +39,9 @@ function archived(file: string, id: string | undefined, body: string, absorbedAt
     "updated: 2026-10-01 10:00",
     `absorbed_into: ${into ?? "null"}`,
     absorbedAt !== undefined ? `absorbed_at: ${absorbedAt}` : null,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
   writeFileSync(join(dir, file), `---\n${fm}\n---\n\n${body}\n`);
   if (mtimeSec !== undefined) utimesSync(join(dir, file), mtimeSec, mtimeSec);
 }
@@ -62,7 +71,11 @@ describe("readArchivedDenTopics", () => {
   it("without an id in the frontmatter, the filename fallback drops a trailing -<hash10>", () => {
     archived("t-0123456789.md", undefined, "suffixed", "2026-10-10 10:00");
     archived("plain.md", undefined, "plain", "2026-10-10 10:00");
-    expect(readArchivedDenTopics(den).map((t) => t.id).sort()).toEqual(["plain", "t"]);
+    expect(
+      readArchivedDenTopics(den)
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual(["plain", "t"]);
   });
 
   it("a missing absorbed_at reads as empty", () => {
@@ -77,7 +90,10 @@ describe("readResendTopics", () => {
     archived("t-0123456789.md", "t", "second stint", "2026-10-15 10:00");
     archived("r.md", "r", "rejected", "2026-10-05 10:00", null);
     const { archived: a, pending } = readResendTopics(den);
-    expect(a.map((t) => [t.id, t.body])).toEqual([["r", "rejected"], ["t", "second stint"]]);
+    expect(a.map((t) => [t.id, t.body])).toEqual([
+      ["r", "rejected"],
+      ["t", "second stint"],
+    ]);
     expect(pending).toEqual([]);
   });
 
@@ -95,7 +111,10 @@ describe("readResendTopics", () => {
     archived("t-0123456789.md", "t", "dated", "2026-10-01 10:00");
     archived("u.md", "u", "u undated", undefined);
     const { archived: a } = readResendTopics(den);
-    expect(a.map((t) => [t.id, t.body])).toEqual([["u", "u undated"], ["t", "dated"]]);
+    expect(a.map((t) => [t.id, t.body])).toEqual([
+      ["u", "u undated"],
+      ["t", "dated"],
+    ]);
   });
 
   it("equal absorbed_at: the newer file mtime wins, whichever file is hash-suffixed", () => {

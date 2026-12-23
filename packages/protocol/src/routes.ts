@@ -2,7 +2,21 @@
 import { z } from "zod";
 import { ContributionBodySchema } from "./schema/graduation/contribution.js";
 import { ContributionCheckBodySchema, ContributionCheckResponseSchema, ContributionReceiptsResponseSchema } from "./schema/graduation/contribution-receipt.js";
-import { PutThreadFocusBodySchema, ThreadPatchSchema, AnswerCardRequestSchema, SaveCardPageBodySchema, SubmitCardBodySchema, CardNoteBodySchema, BindCardTextBodySchema, CreateThreadBodyVariantsSchema, PendingCardSchema, SubmitRequestSchema, SubagentSummarySchema, AnyThreadSummarySchema, WolfSummarySchema } from "./schema/index.js";
+import {
+  PutThreadFocusBodySchema,
+  ThreadPatchSchema,
+  AnswerCardRequestSchema,
+  SaveCardPageBodySchema,
+  SubmitCardBodySchema,
+  CardNoteBodySchema,
+  BindCardTextBodySchema,
+  CreateThreadBodyVariantsSchema,
+  PendingCardSchema,
+  SubmitRequestSchema,
+  SubagentSummarySchema,
+  AnyThreadSummarySchema,
+  WolfSummarySchema,
+} from "./schema/index.js";
 
 export { ATTACHMENT_NAME_HEADER } from "./schema/thread/attachments.js";
 /** Request header carrying the client's protocol version (single integer). */
@@ -46,7 +60,10 @@ export const SubmitContributionResponseSchema = z.object({
 // The receipts and check schemas live in contribution-receipt.ts (F9b-4); the names stay exported from here.
 export { ContributionReceiptsResponseSchema, ContributionCheckBodySchema, ContributionCheckResponseSchema };
 export const KbMatchBodySchema = z.object({
-  candidates: z.array(z.object({ title: z.string(), body: z.string(), domain: z.string().optional() })).min(1).max(50),
+  candidates: z
+    .array(z.object({ title: z.string(), body: z.string(), domain: z.string().optional() }))
+    .min(1)
+    .max(50),
 });
 const KbMatchSchema = z.object({ domain: z.string(), id: z.string(), title: z.string(), score: z.number(), bodySimilarity: z.number() });
 export const KbMatchResponseSchema = z.object({
@@ -55,7 +72,11 @@ export const KbMatchResponseSchema = z.object({
   results: z.array(z.object({ title: z.string(), label: z.enum(["new", "update", "duplicate"]), matches: z.array(KbMatchSchema) })),
 });
 
-export const ListWolvesResponseSchema = z.object({ wolves: z.array(WolfSummarySchema), items: z.array(z.unknown()).optional(), next: z.string().nullable().optional() });
+export const ListWolvesResponseSchema = z.object({
+  wolves: z.array(WolfSummarySchema),
+  items: z.array(z.unknown()).optional(),
+  next: z.string().nullable().optional(),
+});
 export const ListThreadsResponseSchema = z.object({
   /** wolfd and the stub answer the v1 page `{items, next}` (work-wolfpack-dbGLqeS); `threads` is the older answer. */
   threads: z.array(AnyThreadSummarySchema).optional(),
@@ -64,7 +85,11 @@ export const ListThreadsResponseSchema = z.object({
   /** Additive (hub cross-wolf list only): wolves whose threads are missing: host offline/asleep (from presence), or online but did not answer (`error`). */
   unavailable: z.array(z.object({ wolf: z.string(), presence: z.enum(["online", "asleep", "offline"]), error: z.string().optional() })).optional(),
 });
-export const ListChildrenResponseSchema = z.object({ threads: z.array(SubagentSummarySchema).optional(), items: z.array(SubagentSummarySchema).optional(), next: z.string().nullable().optional() });
+export const ListChildrenResponseSchema = z.object({
+  threads: z.array(SubagentSummarySchema).optional(),
+  items: z.array(SubagentSummarySchema).optional(),
+  next: z.string().nullable().optional(),
+});
 export const AbortResponseSchema = z.object({ ok: z.literal(true) });
 
 /** Which wolf a wolf-scoped /v1 request belongs to (hub and workerd both use this on params the route matcher already decoded): the name in `wolves/:name/*`, or the prefix of the thread id `<wolf>/<rest>`. */

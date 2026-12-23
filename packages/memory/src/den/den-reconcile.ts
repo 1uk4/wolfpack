@@ -129,14 +129,7 @@ function heldIfNotPromotable(topic: DenTopic, status: DenTopicStatus): DenTopicS
  * without a (current) record was emitted raw. It is absorbed once every
  * contribution it produced is.
  */
-function statusOf(
-  topic: DenTopic,
-  roots: KbRoots,
-  wolf: string,
-  receipts: string,
-  inbox: string,
-  emitted: Record<string, string>
-): DenTopicStatus {
+function statusOf(topic: DenTopic, roots: KbRoots, wolf: string, receipts: string, inbox: string, emitted: Record<string, string>): DenTopicStatus {
   const rec = readDistillRecord(roots, topic.id);
   const current = rec && contentHash(rec.rawBody.trim()) === contentHash(topic.body.trim()) ? rec : null;
   if (current?.held) return { kind: "held", reason: `distill: ${current.held}${current.heldDetail ? `\n${current.heldDetail}` : ""}` };
@@ -152,7 +145,10 @@ function statusOf(
       return { kind: "awaiting-domain", domain };
     }
     if (r?.outcome === "parked") return { kind: "parked" };
-    const wasEmitted = emitted[p.id] === contentHash(p.body.trim()) || emitted[p.id] === contentHash(p.body) || receiptStems(p.id, p.body).some((s) => existsSync(join(inbox, `${s}.md`)));
+    const wasEmitted =
+      emitted[p.id] === contentHash(p.body.trim()) ||
+      emitted[p.id] === contentHash(p.body) ||
+      receiptStems(p.id, p.body).some((s) => existsSync(join(inbox, `${s}.md`)));
     return { kind: wasEmitted ? "awaiting-sweep" : "pending-promote" };
   });
   // The first part that is not absorbed decides; all absorbed → absorbed (first part's entry).
@@ -204,11 +200,16 @@ export function kbOutcome(denRoot: string, roots: KbRoots, wolf: string, topic: 
   const s = denTopicStates(denRoot, roots, wolf).find((x) => x.topic.id === topic.id)?.status;
   if (!s) return { kind: "pending" };
   switch (s.kind) {
-    case "absorbed": return s.entryIds.length ? { kind: "create", entryIds: s.entryIds } : { kind: "reject" };
-    case "parked": return { kind: "parked" };
-    case "rejected": return { kind: "reject", reason: s.reason };
-    case "awaiting-domain": return { kind: "parked" };
-    case "held": return { kind: "held", reason: s.reason };
+    case "absorbed":
+      return s.entryIds.length ? { kind: "create", entryIds: s.entryIds } : { kind: "reject" };
+    case "parked":
+      return { kind: "parked" };
+    case "rejected":
+      return { kind: "reject", reason: s.reason };
+    case "awaiting-domain":
+      return { kind: "parked" };
+    case "held":
+      return { kind: "held", reason: s.reason };
     default: {
       for (const b of bodies) {
         const ids = absorbedEntryIds(roots, wolf, topic.id, b);
@@ -255,11 +256,17 @@ export function reconcileDen(denRoot: string, roots: KbRoots | undefined, wolf: 
 /** Short human label for a pending status, as shown to the wolf. */
 export function describeStatus(status: Exclude<DenTopicStatus, { kind: "absorbed" }>): string {
   switch (status.kind) {
-    case "awaiting-domain": return `awaiting domain: ${status.domain}`;
-    case "parked": return "parked by sweep";
-    case "rejected": return `rejected by the KB (${status.reason})`;
-    case "held": return `held back (${status.reason})`;
-    case "awaiting-sweep": return "awaiting sweep";
-    case "pending-promote": return "pending promote";
+    case "awaiting-domain":
+      return `awaiting domain: ${status.domain}`;
+    case "parked":
+      return "parked by sweep";
+    case "rejected":
+      return `rejected by the KB (${status.reason})`;
+    case "held":
+      return `held back (${status.reason})`;
+    case "awaiting-sweep":
+      return "awaiting sweep";
+    case "pending-promote":
+      return "pending promote";
   }
 }

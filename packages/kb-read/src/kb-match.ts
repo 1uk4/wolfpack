@@ -37,28 +37,28 @@ export function loadKbDocs(roots: Pick<KbRoots, "kbBase">, domains?: Iterable<st
   for (const d of list) {
     if (!isSafeSegment(d)) continue; // caller-supplied names: no "..", no separators
     for (const folder of folders) {
-    const dir = join(base, d, folder);
-    let names: string[];
-    try {
-      names = readdirSync(dir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
-    } catch {
-      continue;
-    }
-    for (const n of names) {
+      const dir = join(base, d, folder);
+      let names: string[];
       try {
-        if (folder === "retired" && existsSync(join(base, d, "entries", n))) continue; // the live entry wins over a retired copy with the same id
-        const p = join(dir, n);
-        if (!statSync(p).isFile()) continue;
-        const raw = readFileSync(p, "utf8");
-        const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
-        const body = fm ? raw.slice(fm[0].length) : raw;
-        const t = fm && /^title:\s*(.+)$/m.exec(fm[1]!);
-        const title = (t ? t[1]!.trim().replace(/^["']|["']$/g, "") : /^#\s+(.+)$/m.exec(body)?.[1]) || n.replace(/\.md$/, "");
-        docs.push({ domain: d, id: n.replace(/\.md$/, ""), title, body });
+        names = readdirSync(dir).filter((n) => n.endsWith(".md") && !n.startsWith("."));
       } catch {
-        /* unreadable entry: skipped */
+        continue;
       }
-    }
+      for (const n of names) {
+        try {
+          if (folder === "retired" && existsSync(join(base, d, "entries", n))) continue; // the live entry wins over a retired copy with the same id
+          const p = join(dir, n);
+          if (!statSync(p).isFile()) continue;
+          const raw = readFileSync(p, "utf8");
+          const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
+          const body = fm ? raw.slice(fm[0].length) : raw;
+          const t = fm && /^title:\s*(.+)$/m.exec(fm[1]!);
+          const title = (t ? t[1]!.trim().replace(/^["']|["']$/g, "") : /^#\s+(.+)$/m.exec(body)?.[1]) || n.replace(/\.md$/, "");
+          docs.push({ domain: d, id: n.replace(/\.md$/, ""), title, body });
+        } catch {
+          /* unreadable entry: skipped */
+        }
+      }
     }
   }
   return docs;
@@ -132,7 +132,10 @@ export function createEmbeddingCache(max = 5000): EmbeddingCache {
 
 /** A failed embedding step. `reason` is safe to show (no URL, no payload); `detail` goes to the hub log. */
 class EmbedFailure extends Error {
-  constructor(readonly reason: string, readonly detail: string) {
+  constructor(
+    readonly reason: string,
+    readonly detail: string,
+  ) {
     super(detail);
   }
 }
@@ -167,7 +170,11 @@ async function embed(o: OllamaConfig, texts: string[], deadlineAt: number, label
       throw new EmbedFailure(`${where} failed (unreadable answer)`, "bad json");
     }
     const n = Math.min(EMBED_BATCH, texts.length - i);
-    if (!Array.isArray(e) || e.length !== n || !e.every((v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number" && Number.isFinite(x)))) {
+    if (
+      !Array.isArray(e) ||
+      e.length !== n ||
+      !e.every((v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "number" && Number.isFinite(x)))
+    ) {
       throw new EmbedFailure(`${where} failed (malformed embeddings)`, "malformed embeddings");
     }
     out.push(...(e as number[][]));
@@ -176,8 +183,14 @@ async function embed(o: OllamaConfig, texts: string[], deadlineAt: number, label
 }
 
 function cosine(a: number[], b: number[]): number {
-  let d = 0, x = 0, y = 0;
-  for (let i = 0; i < a.length; i++) { d += a[i]! * b[i]!; x += a[i]! * a[i]!; y += b[i]! * b[i]!; }
+  let d = 0,
+    x = 0,
+    y = 0;
+  for (let i = 0; i < a.length; i++) {
+    d += a[i]! * b[i]!;
+    x += a[i]! * a[i]!;
+    y += b[i]! * b[i]!;
+  }
   return x && y ? Math.max(0, d / Math.sqrt(x * y)) : 0;
 }
 
@@ -201,7 +214,15 @@ interface PreparedDoc extends KbDoc {
  * (undefined = every domain on disk). Embeddings when Ollama is configured and answers in time; otherwise text, with the reason in `fallback`.
  * An empty scope answers method "text" (nothing was embedded).
  */
-export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchCandidate[], ollama: OllamaConfig = {}, readable?: Set<string>, cache: EmbeddingCache = createEmbeddingCache(), maxMatches = MAX_MATCHES, includeRetired = false): Promise<MatchResponse> {
+export async function matchKb(
+  roots: Pick<KbRoots, "kbBase">,
+  candidates: MatchCandidate[],
+  ollama: OllamaConfig = {},
+  readable?: Set<string>,
+  cache: EmbeddingCache = createEmbeddingCache(),
+  maxMatches = MAX_MATCHES,
+  includeRetired = false,
+): Promise<MatchResponse> {
   const wanted = new Set<string>();
   let allOfScope = false;
   for (const c of candidates) {
@@ -216,7 +237,7 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
   });
   const byDomain = new Map<string, PreparedDoc[]>();
   for (const d of docs) (byDomain.get(d.domain) ?? byDomain.set(d.domain, []).get(d.domain)!).push(d);
-  const scopeOf = (c: MatchCandidate): PreparedDoc[] => (c.domain ? byDomain.get(c.domain) ?? [] : docs);
+  const scopeOf = (c: MatchCandidate): PreparedDoc[] => (c.domain ? (byDomain.get(c.domain) ?? []) : docs);
 
   let fallback: string | undefined;
   let vec: { cands: number[][]; docs: Map<string, number[]> } | undefined;
@@ -226,7 +247,12 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
     const model = ollama.model ?? DEFAULT_OLLAMA_MODEL;
     const deadlineAt = Date.now() + (ollama.deadlineMs ?? OLLAMA_DEADLINE_MS);
     try {
-      const cands = await embed(ollama, candidates.map((c) => `${c.title}\n\n${c.body}`), deadlineAt, "candidate");
+      const cands = await embed(
+        ollama,
+        candidates.map((c) => `${c.title}\n\n${c.body}`),
+        deadlineAt,
+        "candidate",
+      );
       const have = new Map<string, number[]>();
       const missing: PreparedDoc[] = [];
       for (const d of docs) {
@@ -239,10 +265,16 @@ export async function matchKb(roots: Pick<KbRoots, "kbBase">, candidates: MatchC
       // Embed batch by batch and cache as we go, so a failure or the deadline keeps the work done and the next request converges.
       for (let i = 0; i < now.length; i += EMBED_BATCH) {
         const part = now.slice(i, i + EMBED_BATCH);
-        const vs = await embed(ollama, part.map((d) => clip(d.text)), deadlineAt, "KB entry");
+        const vs = await embed(
+          ollama,
+          part.map((d) => clip(d.text)),
+          deadlineAt,
+          "KB entry",
+        );
         part.forEach((d, j) => (cache.set(`${model}|${d.key}`, d.sig, vs[j]!), have.set(d.key, vs[j]!)));
       }
-      if (missing.length > now.length) throw new EmbedFailure(`warming the embedding cache (${have.size} of ${docs.length} KB entries embedded; the rest follow on later requests)`, "cap");
+      if (missing.length > now.length)
+        throw new EmbedFailure(`warming the embedding cache (${have.size} of ${docs.length} KB entries embedded; the rest follow on later requests)`, "cap");
       const dim = cands[0]!.length;
       if (cands.some((v) => v.length !== dim) || [...have.values()].some((v) => v.length !== dim)) {
         cache.clear(); // a different model/dimension: nothing cached is comparable

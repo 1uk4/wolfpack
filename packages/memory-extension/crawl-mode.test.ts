@@ -109,12 +109,25 @@ describe("pre-tool-call race", () => {
     mkdirSync(join(den, "kb"), { recursive: true });
     let classified = 0;
     const ext = createMemoryExtension(
-      { live: true, engine: { call: async () => { classified++; return { observations: [] }; } } as never },
+      {
+        live: true,
+        engine: {
+          call: async () => {
+            classified++;
+            return { observations: [] };
+          },
+        } as never,
+      },
       { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} },
     );
     const reads = { classify: async () => ({ kind: "home" }), messagesSince: async () => [] };
     const hook = ext.hooks!.afterResponse!;
-    const msg = { content: [{ type: "text" as const, text: "x".repeat(300) }, { type: "toolCall" as const, name: "crawl_start", arguments: {} }] };
+    const msg = {
+      content: [
+        { type: "text" as const, text: "x".repeat(300) },
+        { type: "toolCall" as const, name: "crawl_start", arguments: {} },
+      ],
+    };
     hook(msg, { wolfDen: den, wolfName: "w", conversationId: 7, conversation: reads } as never);
     expect(crawlMode.active(den, 7)).toBe(true); // set by the time the hook returned
     await new Promise((r) => setTimeout(r, 50));
@@ -146,12 +159,23 @@ describe("unwritable den / hygiene", () => {
     try {
       let classified = 0;
       const ext = createMemoryExtension(
-        { live: true, engine: { call: async () => { classified++; return { observations: [] }; } } as never },
+        {
+          live: true,
+          engine: {
+            call: async () => {
+              classified++;
+              return { observations: [] };
+            },
+          } as never,
+        },
         { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env: {} },
       );
       const reads = { classify: async () => ({ kind: "home" }), messagesSince: async () => [] };
       const msg = (extra: object[]) => ({ content: [{ type: "text" as const, text: "x".repeat(300) }, ...extra] });
-      ext.hooks!.afterResponse!(msg([{ type: "toolCall", name: "crawl_start", arguments: {} }]) as never, { wolfDen: den, wolfName: "w", conversationId: 9, conversation: reads } as never);
+      ext.hooks!.afterResponse!(
+        msg([{ type: "toolCall", name: "crawl_start", arguments: {} }]) as never,
+        { wolfDen: den, wolfName: "w", conversationId: 9, conversation: reads } as never,
+      );
       ext.hooks!.afterResponse!(msg([]) as never, { wolfDen: den, wolfName: "w", conversationId: 9, conversation: reads } as never);
       await new Promise((r) => setTimeout(r, 80));
       expect(classified).toBe(0);

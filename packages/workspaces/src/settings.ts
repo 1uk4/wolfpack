@@ -74,7 +74,16 @@ export function loadWorkspaceSettings(opts: LoadSettingsOptions): WorkspaceSetti
       if (!(e instanceof WorkspaceFileError)) throw e;
       // An invalid file is not "absent": the wolf.yaml fallback stays off and the defaults apply.
       warnings.push(`${filePath} is invalid, built-in defaults apply: ${e.issues.join("; ")}`);
-      return { source: "default", root: resolveWorkspacesRoot(opts.wolfHome), autosquash: false, merge: "rebase-ff", adapter: inferred, capabilities: capabilitiesOf(inferred), filePath, warnings };
+      return {
+        source: "default",
+        root: resolveWorkspacesRoot(opts.wolfHome),
+        autosquash: false,
+        merge: "rebase-ff",
+        adapter: inferred,
+        capabilities: capabilitiesOf(inferred),
+        filePath,
+        warnings,
+      };
     }
   }
   const fromWolfYaml = opts.wolfConfig?.workspaces;

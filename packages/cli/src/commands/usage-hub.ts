@@ -16,22 +16,36 @@ export interface UsageHubOptions {
   json?: boolean;
 }
 
-
 /** UTC day (the hub's `since` is a UTC day, inclusive). */
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
 
-export async function usageHubCmd(client: Pick<V1Api, "usage">, wolf: string | undefined, opts: UsageHubOptions, write: (s: string) => void = (s) => process.stdout.write(s)): Promise<void> {
+export async function usageHubCmd(
+  client: Pick<V1Api, "usage">,
+  wolf: string | undefined,
+  opts: UsageHubOptions,
+  write: (s: string) => void = (s) => process.stdout.write(s),
+): Promise<void> {
   const by = opts.by ?? "wolf";
   if (!(USAGE_GROUP_BYS as readonly string[]).includes(by)) throw new Error(`--by: with --hub expected one of ${USAGE_GROUP_BYS.join(", ")}, got "${by}"`);
   const sinceArg = opts.since ?? "7d";
   const since = parseSince(sinceArg);
-  const stats = await client.usage.stats({ query: { by: by as (typeof USAGE_GROUP_BYS)[number], ...(since ? { since: utcDay(since) } : {}), ...(wolf ? { wolf } : {}) } });
+  const stats = await client.usage.stats({
+    query: { by: by as (typeof USAGE_GROUP_BYS)[number], ...(since ? { since: utcDay(since) } : {}), ...(wolf ? { wolf } : {}) },
+  });
   if (opts.json) {
     write(JSON.stringify(stats, null, 2) + "\n");
     return;
   }
   const head = [by.toUpperCase(), "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "COST API", "COST SUBSCRIPTION · EST.", "COST OTHER"];
-  const cells = (key: string, m: typeof stats.total) => [key, String(m.calls), shortNumber(m.input), shortNumber(m.output), shortNumber(m.cacheRead), shortNumber(m.cacheWrite), ...costCells(m)];
+  const cells = (key: string, m: typeof stats.total) => [
+    key,
+    String(m.calls),
+    shortNumber(m.input),
+    shortNumber(m.output),
+    shortNumber(m.cacheRead),
+    shortNumber(m.cacheWrite),
+    ...costCells(m),
+  ];
   const rows = [...stats.groups.map((g) => cells(g.key, g)), cells("total", stats.total)];
   const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i]!.length)));
   const line = (r: string[]) => r.map((x, i) => (i === 0 ? x.padEnd(widths[i]!) : x.padStart(widths[i]!))).join("  ");

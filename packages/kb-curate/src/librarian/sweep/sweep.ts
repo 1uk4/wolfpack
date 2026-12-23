@@ -45,19 +45,39 @@ import { withBudget, BudgetExceeded, recordFailure, recordOverrun, clearAttempts
 import { classifyError, shouldParkNow, backoffRemainingMs, noteInfraFailure, noteSweepSuccess } from "../state/backoff.js";
 import { writeCurrent, clearCurrent } from "../state/progress.js";
 import { queueWorkLink, workIdOfTopic } from "../produce/work-links.js";
-import {
-  DomainId,
-  SectionId,
-  Slug,
-  IsoDate,
-  type Section,
-  type Placement,
-  type RelationResolver } from "@wolfpack/kb-core/knowledge";
+import { DomainId, SectionId, Slug, IsoDate, type Section, type Placement, type RelationResolver } from "@wolfpack/kb-core/knowledge";
 import type { Engine } from "@wolfpack/engine";
 import { performance } from "node:perf_hooks";
 
-import { domainSectionsByFit, SweepEvent, SweepTuning, SweepContext, SweepResult, cleanError, mkSectionId, contributionTitle, mergeBand, RoutingRecord, routingSummary, liveEntryIds, liveSurvivor, overflowContribution, clampFit, emptyResult } from "./sweep-types.js";
-export { SweepEvent, SweepTuning, SweepContext,  SweepResult,  contributionTitle,  mergeBand,   liveEntryIds,  overflowContribution, emptyResult } from "./sweep-types.js";
+import {
+  domainSectionsByFit,
+  SweepEvent,
+  SweepTuning,
+  SweepContext,
+  SweepResult,
+  cleanError,
+  mkSectionId,
+  contributionTitle,
+  mergeBand,
+  RoutingRecord,
+  routingSummary,
+  liveEntryIds,
+  liveSurvivor,
+  overflowContribution,
+  clampFit,
+  emptyResult,
+} from "./sweep-types.js";
+export {
+  SweepEvent,
+  SweepTuning,
+  SweepContext,
+  SweepResult,
+  contributionTitle,
+  mergeBand,
+  liveEntryIds,
+  overflowContribution,
+  emptyResult,
+} from "./sweep-types.js";
 
 /**
  * The KB sweep: hierarchical section-tree placement.
@@ -117,20 +137,21 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         if (tree.length) {
           // the entry's section: line landed before this append, so the same self-heal as the tick start applies: re-derive from the lines for the domains placed into
           ensureEntryIds(roots, tree);
-          const into = new Set(placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean));
+          const into = new Set(
+            placed.flatMap((e) => (e.t === "entry_placed" ? [String(tree.find((s) => String(s.id) === e.sectionId)?.domain ?? "")] : [])).filter(Boolean),
+          );
           // merged locked write: reconciles the placed-into domains and takes every other domain's entryIds from the file as it is now,
           // so a commit landing since the read above survives
           await w.writeSectionsMerged(roots, tree, into, moves);
         }
       },
-      notify: ctx.notify });
+      notify: ctx.notify,
+    });
   } catch (err) {
     ctx.notify?.(`sweep: BLOCKED: could not replay the pending commit intent (pending-commit.json is kept; the next tick retries): ${cleanError(err)}`);
     throw err;
   }
-  const pending = drainInbox(roots, { lane }).sort((a, b) =>
-    (a.submitted || "").localeCompare(b.submitted || "")
-  );
+  const pending = drainInbox(roots, { lane }).sort((a, b) => (a.submitted || "").localeCompare(b.submitted || ""));
   if (pending.length === 0) return idleBacklog();
 
   // An outage backoff is in force: skip the tick (the CLI path is a new process
@@ -171,15 +192,25 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   let sections: Section[] = timed("sections", () => readSections(roots));
   // Self-heal at tick start: a previous tick that died after placing (before its tree write), a rollback to a writer that ignored entryIds
   // and a file from before flat entries all leave entryIds off the section lines. One stat-cached scan of every domain in the tree.
-  const healed = timed("membership", () => reconcileEntryIds(roots, sections, sections.map((s) => String(s.domain))));
+  const healed = timed("membership", () =>
+    reconcileEntryIds(
+      roots,
+      sections,
+      sections.map((s) => String(s.domain)),
+    ),
+  );
   if (healed > 0) ctx.notify?.(`sweep: entryIds disagreed with the section lines in ${healed} section(s); re-derived from the entries`);
-  const flushPlaced = () => { applyPlacedEvents(sections, placedPending.splice(0)); };
+  const flushPlaced = () => {
+    applyPlacedEvents(sections, placedPending.splice(0));
+  };
 
   const batch: KbEvent[] = [];
   const result = emptyResult();
 
   const declared = ctx.declared !== undefined ? ctx.declared : readDeclaredDomains(roots);
-  ctx.notify?.(`sweep: domain gate source: ${ctx.declared !== undefined ? `the host's declared set (${ctx.declared ? `${ctx.declared.size} domains` : "unconstrained"})` : describeGateSource(roots)}`);
+  ctx.notify?.(
+    `sweep: domain gate source: ${ctx.declared !== undefined ? `the host's declared set (${ctx.declared ? `${ctx.declared.size} domains` : "unconstrained"})` : describeGateSource(roots)}`,
+  );
   const touchedDomains = new Set<string>();
   const landings: Array<{ domain: string; sectionId: string; vector: EntryVector }> = []; // where this tick's entries landed
   const placedLeaves = new Map<string, Set<string>>(); // domain → sections entries were committed into this run (ancestor repair)
@@ -258,560 +289,633 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       const refusal = c.submitter === "operator" ? undefined : ctx.contributeGate?.(c); // an operator is the owner: never gated
       if (refusal) throw Object.assign(new Error(refusal), { parkNow: true, parkReason: refusal });
       await withBudget(itemBudgetMs, async (signal) => {
-      // Every LLM call for this contribution is cancelled when its budget ends.
-      const itemEngine: Engine = {
-        ...engine,
-        call: async (step, schema, opts) => {
-          const t = Date.now();
-          try {
-            const out = await engine.call(step, schema, { ...opts, signal: ctx.signal ? AbortSignal.any([signal, ctx.signal]) : signal });
-            // An engine that ignored the abort must not let the item commit after the outer budget ended.
-            ctx.signal?.throwIfAborted();
-            return out;
-          } finally {
-            llmMs += Date.now() - t;
-          }
-        } };
-      const oracles = createOracles(itemEngine);
-      // No domain: park as unclassified rather than guess one.
-      if (!c.domainHint) {
-        throw Object.assign(new Error("unclassified: contribution has no domain"), {
-          parkNow: true,
-          parkReason: "unclassified: no domain" });
-      }
-      // May change to the aliased entry's own domain (see below).
-      let domain = c.domainHint;
-      // How this contribution was routed; written to its receipt.
-      const routing: RoutingRecord = { route: "new", candidates: [] };
-      itemRouting = routing;
-
-      // Declared-domain gate — never commit into an unmirrored, unreviewed domain.
-      if (!isDeclared(declared, domain)) {
-        await w.quarantine(roots, c, domain);
-        await w.writeReceipt(roots, c.from, c, "unclassified", `pending domain: ${domain}`);
-        await w.markProcessed(c);
-        await recordDecision({ outcome: "unclassified", reason: `pending domain: ${domain}` });
-        result.unclassified++;
-        outcome = `unclassified (domain ${domain})`;
-        return;
-      }
-
-      // Route, produce and commit ONE contribution (the item itself, or the
-      // second subject split out of it). Null: rejected by archive-safety.
-      const place = async (c: ParsedContribution, domain0: string, routing: RoutingRecord, overflowOk: boolean, exclude?: string) => {
-      let domain = domain0;
-      // ── EMBED ───────────────────────────────────────────────────────────
-      const title = contributionTitle(c);
-      const embedText = embedInput({ title, summary: c.summary, role: "query" });
-      const vec = await embedder.embed(embedText, contentHash(embedText));
-
-      // ── IDENTITY (deterministic registry) ───────────────────────────────
-      // A re-promote of a known den topic UPDATES its entry (never duplicates).
-      // 0) an anchored contribution: by its key; 1) exact alias match (wolf, den topic) from the registry; 2) otherwise
-      // the nearest entries by title+summary similarity, with an LLM subject
-      // check when the score is uncertain (seeds the alias on commit).
-      let targetId: string | undefined;
-      // An alias is an explicit routing decision: the entry is looked up in ITS
-      // OWN domain, even when the contribution's domain hint differs.
-      const aliasLookup = lookupAlias(roots, log, reg, c, domain, routing, ctx.notify);
-      const { aliasedFrom, aliasMissing } = aliasLookup;
-      const claim = aliasClaim(reg, c); // once per item: the skip and the updateInPlace flag both read it
-      domain = aliasLookup.domain;
-      // A decision another entry supersedes is history: contributions go to the
-      // newest decision in the chain, never to the old one.
-      const superseded = supersededIds(roots, domain);
-      const head = (id: string): string => {
-        for (let i = 0; i < 10 && superseded.has(id); i++) id = superseded.get(id)!;
-        return id;
-      };
-      // Anchored entries are found by their key and kept out of every other
-      // contribution's candidates (they share vocabulary with their subjects by
-      // construction, so similarity cannot tell them apart).
-      const anchors = anchorIndex(roots, domain);
-      if (c.anchor) {
-        // ANCHORED: by key only, never by alias, similarity or the subject check.
-        const held = anchors.byKey.get(c.anchor);
-        routing.route = "anchor";
-        if (held) {
-          targetId = held;
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${held} (anchor ${c.anchor})`);
-        } else {
-          // Old initiative hub: the entry kb-<domain>-<id> the old graduation made
-          // for work-<domain>-<id> is adopted, anchored and merged into.
-          const hub = oldHubFor(c.anchor, domain);
-          const md = hub ? readEntryMarkdown(roots, domain, hub) : null;
-          if (hub && md && !anchorOf(md)) {
-            targetId = hub;
-            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${hub} (old hub adopted, anchor ${c.anchor})`);
-          } else {
-            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → new entry (anchor ${c.anchor})`);
-          }
+        // Every LLM call for this contribution is cancelled when its budget ends.
+        const itemEngine: Engine = {
+          ...engine,
+          call: async (step, schema, opts) => {
+            const t = Date.now();
+            try {
+              const out = await engine.call(step, schema, { ...opts, signal: ctx.signal ? AbortSignal.any([signal, ctx.signal]) : signal });
+              // An engine that ignored the abort must not let the item commit after the outer budget ended.
+              ctx.signal?.throwIfAborted();
+              return out;
+            } finally {
+              llmMs += Date.now() - t;
+            }
+          },
+        };
+        const oracles = createOracles(itemEngine);
+        // No domain: park as unclassified rather than guess one.
+        if (!c.domainHint) {
+          throw Object.assign(new Error("unclassified: contribution has no domain"), {
+            parkNow: true,
+            parkReason: "unclassified: no domain",
+          });
         }
-      } else {
-        // An update names its entries (from the receipt): the first one that is live takes the diff.
-        const named = c.change === "update" ? c.targets?.map(head).find((id) => readEntryMarkdown(roots, domain, id)) : undefined;
-        if (c.change === "update" && !named) {
-          // Every target is deleted or renamed with no live successor. The body is a diff: never route it to alias/create/merge,
-          // or the model builds an entry from diff fragments. The receipt is a reject (not an absorb), so the client sends the whole body next time.
-          const reason = `update_target_gone: ${(c.targets ?? []).join(",") || "no targets"}`;
-          await w.writeReceipt(roots, c.from, c, "reject", reason);
+        // May change to the aliased entry's own domain (see below).
+        let domain = c.domainHint;
+        // How this contribution was routed; written to its receipt.
+        const routing: RoutingRecord = { route: "new", candidates: [] };
+        itemRouting = routing;
+
+        // Declared-domain gate — never commit into an unmirrored, unreviewed domain.
+        if (!isDeclared(declared, domain)) {
+          await w.quarantine(roots, c, domain);
+          await w.writeReceipt(roots, c.from, c, "unclassified", `pending domain: ${domain}`);
           await w.markProcessed(c);
-          result.rejected++;
-          const decision: DecisionSummary = { outcome: "reject", reason, routing: routingSummary(routing) };
-          await recordDecision(decision);
-          itemEvent = { outcome: "reject", decision };
-          outcome = "rejected (update target gone)";
-          return null;
+          await recordDecision({ outcome: "unclassified", reason: `pending domain: ${domain}` });
+          result.unclassified++;
+          outcome = `unclassified (domain ${domain})`;
+          return;
         }
-        if (named) {
-          targetId = named;
-          routing.route = "alias";
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${named} (update diff)`);
-        } else if (aliasedFrom || aliasMissing) {
-          targetId = applyAliasRoute(aliasLookup, c, routing, head, ctx.notify) ?? targetId;
-          if (targetId && routing.route === "alias" && claim === "skip") {
-            const reason = "no-new-claim";
-            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${targetId} already holds this claim, skipped (${reason})`);
-            await w.writeReceipt(roots, c.from, c, "reject", reason);
-            await w.markProcessed(c);
-            result.rejected++;
-            const decision: DecisionSummary = { outcome: "reject", reason, routing: routingSummary(routing) };
-            await recordDecision(decision);
-            itemEvent = { outcome: "reject", decision };
-            outcome = "skipped (no new claim)";
-            return null;
-          }
-        }
-      }
-      // The size limit also keeps an oversized entry out of the candidates:
-      // the merge rewrites the whole entry.
-      const sizeLimit = tune.mergeSizeLimit ?? mergeSizeLimit(maxMergeTargetChars);
-      if (!targetId && !c.anchor) {
-        const ranked: Array<{ id: string; score: number; title: string; summary: string }> = [];
-        for (const e of entryVectors) {
-          if (e.domain !== domain) continue;
-          if (superseded.has(e.entryId)) continue;
-          if (anchors.ids.has(e.entryId)) continue;
-          if (e.entryId === exclude) continue; // a split never routes back into the entry it came from
-          const md = readEntryMarkdown(roots, domain, e.entryId);
-          if (!md || md.length > sizeLimit) continue;
-          const f = parseFrontmatter(md).fields;
-          ranked.push({
-            id: e.entryId,
-            score: cosine(vec, e.vector),
-            title: String(f.title ?? e.entryId),
-            summary: entrySummary(md) });
-        }
-        ranked.sort((x, y) => y.score - x.score);
-        let top = ranked.slice(0, tune.mergeCandidates);
-        routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
-        // Distill's target hint is a strong prior: it leads the candidate list.
-        // The subject check still decides (a hint is never a bypass).
-        let hinted = false;
-        if (c.target && !superseded.has(c.target) && !anchors.ids.has(c.target)) {
-          const tmd = readEntryMarkdown(roots, domain, c.target);
-          if (tmd) {
-            const f = parseFrontmatter(tmd).fields;
-            const tv = entryVectors.find((e) => e.domain === domain && e.entryId === c.target);
-            const lead = { id: c.target, score: tv ? cosine(vec, tv.vector) : 0, title: String(f.title ?? c.target), summary: entrySummary(tmd) };
-            top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, tune.mergeCandidates);
-            routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
-            routing.targetHint = c.target;
-            hinted = true;
-          } else {
-            routing.targetHint = `${c.target} (not found)`;
-          }
-        }
-        const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top, tune);
-        routing.band = hinted ? "ask (target hint)" : band.kind;
-        const scores = top.map((r) => r.score.toFixed(3)).join("/");
-        if (band.kind === "merge") {
-          targetId = band.id;
-          routing.route = "similarity";
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${band.id} by similarity (${scores})`);
-        } else if (band.kind === "ask") {
-          const pick = await oracles.matchSubject({ title, summary: c.summary }, top);
-          routing.subject = { match: pick.match, valid: pick.valid, reason: pick.reason };
-          if (!pick.valid) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} subject check unparseable, creating a new entry`);
-          if (pick.match !== "new") {
-            targetId = pick.match;
-            routing.route = "similarity";
-          }
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} subject check (${scores}) → ${pick.match}${pick.reason ? ` (${pick.reason})` : ""}`);
-          // Near miss: the title+summary check said "new" but the nearest entry
-          // scored high (or distill named it). One more look with both FULL
-          // texts; only "different" creates.
-          const near = top[0];
-          if (!targetId && near && (hinted || near.score >= tune.nearMissScore)) {
-            const nmd = readEntryMarkdown(roots, domain, near.id);
-            if (nmd) {
-              const second = await oracles.confirmSubject({ title, summary: c.summary, body: c.body }, { id: near.id, markdown: nmd });
-              routing.confirm = { candidate: near.id, score: Number(near.score.toFixed(3)), merge: second.merge, valid: second.valid, reason: second.reason };
-              if (second.merge) {
-                targetId = near.id;
-                routing.route = "similarity";
+
+        // Route, produce and commit ONE contribution (the item itself, or the
+        // second subject split out of it). Null: rejected by archive-safety.
+        const place = async (c: ParsedContribution, domain0: string, routing: RoutingRecord, overflowOk: boolean, exclude?: string) => {
+          let domain = domain0;
+          // ── EMBED ───────────────────────────────────────────────────────────
+          const title = contributionTitle(c);
+          const embedText = embedInput({ title, summary: c.summary, role: "query" });
+          const vec = await embedder.embed(embedText, contentHash(embedText));
+
+          // ── IDENTITY (deterministic registry) ───────────────────────────────
+          // A re-promote of a known den topic UPDATES its entry (never duplicates).
+          // 0) an anchored contribution: by its key; 1) exact alias match (wolf, den topic) from the registry; 2) otherwise
+          // the nearest entries by title+summary similarity, with an LLM subject
+          // check when the score is uncertain (seeds the alias on commit).
+          let targetId: string | undefined;
+          // An alias is an explicit routing decision: the entry is looked up in ITS
+          // OWN domain, even when the contribution's domain hint differs.
+          const aliasLookup = lookupAlias(roots, log, reg, c, domain, routing, ctx.notify);
+          const { aliasedFrom, aliasMissing } = aliasLookup;
+          const claim = aliasClaim(reg, c); // once per item: the skip and the updateInPlace flag both read it
+          domain = aliasLookup.domain;
+          // A decision another entry supersedes is history: contributions go to the
+          // newest decision in the chain, never to the old one.
+          const superseded = supersededIds(roots, domain);
+          const head = (id: string): string => {
+            for (let i = 0; i < 10 && superseded.has(id); i++) id = superseded.get(id)!;
+            return id;
+          };
+          // Anchored entries are found by their key and kept out of every other
+          // contribution's candidates (they share vocabulary with their subjects by
+          // construction, so similarity cannot tell them apart).
+          const anchors = anchorIndex(roots, domain);
+          if (c.anchor) {
+            // ANCHORED: by key only, never by alias, similarity or the subject check.
+            const held = anchors.byKey.get(c.anchor);
+            routing.route = "anchor";
+            if (held) {
+              targetId = held;
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${held} (anchor ${c.anchor})`);
+            } else {
+              // Old initiative hub: the entry kb-<domain>-<id> the old graduation made
+              // for work-<domain>-<id> is adopted, anchored and merged into.
+              const hub = oldHubFor(c.anchor, domain);
+              const md = hub ? readEntryMarkdown(roots, domain, hub) : null;
+              if (hub && md && !anchorOf(md)) {
+                targetId = hub;
+                ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${hub} (old hub adopted, anchor ${c.anchor})`);
+              } else {
+                ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → new entry (anchor ${c.anchor})`);
               }
-              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} near-miss check on ${near.id} (${near.score.toFixed(3)}) → ${second.merge ? "merge" : "different"}${second.reason ? ` (${second.reason})` : ""}`);
+            }
+          } else {
+            // An update names its entries (from the receipt): the first one that is live takes the diff.
+            const named = c.change === "update" ? c.targets?.map(head).find((id) => readEntryMarkdown(roots, domain, id)) : undefined;
+            if (c.change === "update" && !named) {
+              // Every target is deleted or renamed with no live successor. The body is a diff: never route it to alias/create/merge,
+              // or the model builds an entry from diff fragments. The receipt is a reject (not an absorb), so the client sends the whole body next time.
+              const reason = `update_target_gone: ${(c.targets ?? []).join(",") || "no targets"}`;
+              await w.writeReceipt(roots, c.from, c, "reject", reason);
+              await w.markProcessed(c);
+              result.rejected++;
+              const decision: DecisionSummary = { outcome: "reject", reason, routing: routingSummary(routing) };
+              await recordDecision(decision);
+              itemEvent = { outcome: "reject", decision };
+              outcome = "rejected (update target gone)";
+              return null;
+            }
+            if (named) {
+              targetId = named;
+              routing.route = "alias";
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${named} (update diff)`);
+            } else if (aliasedFrom || aliasMissing) {
+              targetId = applyAliasRoute(aliasLookup, c, routing, head, ctx.notify) ?? targetId;
+              if (targetId && routing.route === "alias" && claim === "skip") {
+                const reason = "no-new-claim";
+                ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${targetId} already holds this claim, skipped (${reason})`);
+                await w.writeReceipt(roots, c.from, c, "reject", reason);
+                await w.markProcessed(c);
+                result.rejected++;
+                const decision: DecisionSummary = { outcome: "reject", reason, routing: routingSummary(routing) };
+                await recordDecision(decision);
+                itemEvent = { outcome: "reject", decision };
+                outcome = "skipped (no new claim)";
+                return null;
+              }
             }
           }
-        }
-      }
-
-      // ── SIZE GUARD ──────────────────────────────────────────────────────
-      // Never merge into an oversized entry: the merge rewrites the whole
-      // entry. Create a new one instead; its alias is re-pointed on commit.
-      // (Similarity candidates were already filtered by size above; this
-      // catches an alias match.)
-      // (A verbatim anchored entry is replaced whole, not merged: no guard.)
-      if (targetId && !exemptFromSizeGuard(c)) {
-        const size = readEntryMarkdown(roots, domain, targetId)?.length ?? 0;
-        if (size > sizeLimit) {
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → new entry (target ${targetId} is ${size} chars, budget allows ${sizeLimit})`);
-          routing.warning = `target ${targetId} is ${size} chars, over the ${sizeLimit} merge limit`;
-          routing.route = "new";
-          targetId = undefined;
-        }
-      }
-
-      // ── ARCHIVE-SAFETY ──────────────────────────────────────────────────
-      // An ARCHIVED contribution (e.g. a historical crawl) must never supersede
-      // a NEWER LIVE entry: back-filled history cannot overwrite current truth.
-      // Skip it (receipt + processed), leaving the live entry intact.
-      if (targetId && c.currency === "archived" && c.sourceUpdated) {
-        const md = readEntryMarkdown(roots, domain, targetId);
-        const ef = md ? parseFrontmatter(md).fields : null;
-        const existingLive = ef ? String(ef.currency ?? "live") !== "archived" : false;
-        const existingUpdated = ef ? String(ef.updated ?? "") : "";
-        if (existingLive && existingUpdated && c.sourceUpdated < existingUpdated) {
-          await w.writeReceipt(
-            roots, c.from, c, "reject",
-            `archived-older-than-live: ${c.sourceUpdated} < ${existingUpdated}`
-          );
-          await w.markProcessed(c);
-          result.rejected++;
-          const decision: DecisionSummary = { outcome: "reject", reason: `archived-older-than-live: ${c.sourceUpdated} < ${existingUpdated}`, routing: routingSummary(routing) };
-          await recordDecision(decision);
-          itemEvent = { outcome: "reject", decision };
-          outcome = "rejected (archived, older than live entry)";
-          return null;
-        }
-      }
-
-      let sectionId: SectionId | undefined;
-      let placement: Placement | undefined;
-
-      // Updating a known entry → keep its existing section (identity stable).
-      if (targetId) {
-        const md = readEntryMarkdown(roots, domain, targetId);
-        const sec = md ? (sectionIndexOf(sections).get(targetId) ?? membershipOf(roots, domain).map.get(targetId) ?? "") : "";
-        try {
-          sectionId = SectionId.parse(sec);
-          placement = { basis: "routed", fit: 1 };
-        } catch {
-          // Unplaced (listed nowhere, no line): still the merge target, identity stays; the descent below gives it a section.
-        }
-      }
-
-      // A grouped entry (a standing feature's) sits in its holder's section.
-      if (!sectionId && c.group) {
-        const holder = anchors.byKey.get(c.group);
-        const hmd = holder ? readEntryMarkdown(roots, domain, holder) : null;
-        try {
-          if (hmd) {
-            sectionId = SectionId.parse(sectionIndexOf(sections).get(holder!) ?? membershipOf(roots, domain).map.get(holder!) ?? "");
-            placement = { basis: "routed", fit: 1 };
+          // The size limit also keeps an oversized entry out of the candidates:
+          // the merge rewrites the whole entry.
+          const sizeLimit = tune.mergeSizeLimit ?? mergeSizeLimit(maxMergeTargetChars);
+          if (!targetId && !c.anchor) {
+            const ranked: Array<{ id: string; score: number; title: string; summary: string }> = [];
+            for (const e of entryVectors) {
+              if (e.domain !== domain) continue;
+              if (superseded.has(e.entryId)) continue;
+              if (anchors.ids.has(e.entryId)) continue;
+              if (e.entryId === exclude) continue; // a split never routes back into the entry it came from
+              const md = readEntryMarkdown(roots, domain, e.entryId);
+              if (!md || md.length > sizeLimit) continue;
+              const f = parseFrontmatter(md).fields;
+              ranked.push({
+                id: e.entryId,
+                score: cosine(vec, e.vector),
+                title: String(f.title ?? e.entryId),
+                summary: entrySummary(md),
+              });
+            }
+            ranked.sort((x, y) => y.score - x.score);
+            let top = ranked.slice(0, tune.mergeCandidates);
+            routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
+            // Distill's target hint is a strong prior: it leads the candidate list.
+            // The subject check still decides (a hint is never a bypass).
+            let hinted = false;
+            if (c.target && !superseded.has(c.target) && !anchors.ids.has(c.target)) {
+              const tmd = readEntryMarkdown(roots, domain, c.target);
+              if (tmd) {
+                const f = parseFrontmatter(tmd).fields;
+                const tv = entryVectors.find((e) => e.domain === domain && e.entryId === c.target);
+                const lead = { id: c.target, score: tv ? cosine(vec, tv.vector) : 0, title: String(f.title ?? c.target), summary: entrySummary(tmd) };
+                top = [lead, ...top.filter((r) => r.id !== c.target)].slice(0, tune.mergeCandidates);
+                routing.candidates = top.slice(0, 3).map((r) => ({ id: r.id, score: Number(r.score.toFixed(3)) }));
+                routing.targetHint = c.target;
+                hinted = true;
+              } else {
+                routing.targetHint = `${c.target} (not found)`;
+              }
+            }
+            const band = hinted ? ({ kind: "ask" } as const) : mergeBand(top, tune);
+            routing.band = hinted ? "ask (target hint)" : band.kind;
+            const scores = top.map((r) => r.score.toFixed(3)).join("/");
+            if (band.kind === "merge") {
+              targetId = band.id;
+              routing.route = "similarity";
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${band.id} by similarity (${scores})`);
+            } else if (band.kind === "ask") {
+              const pick = await oracles.matchSubject({ title, summary: c.summary }, top);
+              routing.subject = { match: pick.match, valid: pick.valid, reason: pick.reason };
+              if (!pick.valid) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} subject check unparseable, creating a new entry`);
+              if (pick.match !== "new") {
+                targetId = pick.match;
+                routing.route = "similarity";
+              }
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} subject check (${scores}) → ${pick.match}${pick.reason ? ` (${pick.reason})` : ""}`);
+              // Near miss: the title+summary check said "new" but the nearest entry
+              // scored high (or distill named it). One more look with both FULL
+              // texts; only "different" creates.
+              const near = top[0];
+              if (!targetId && near && (hinted || near.score >= tune.nearMissScore)) {
+                const nmd = readEntryMarkdown(roots, domain, near.id);
+                if (nmd) {
+                  const second = await oracles.confirmSubject({ title, summary: c.summary, body: c.body }, { id: near.id, markdown: nmd });
+                  routing.confirm = {
+                    candidate: near.id,
+                    score: Number(near.score.toFixed(3)),
+                    merge: second.merge,
+                    valid: second.valid,
+                    reason: second.reason,
+                  };
+                  if (second.merge) {
+                    targetId = near.id;
+                    routing.route = "similarity";
+                  }
+                  ctx.notify?.(
+                    `sweep: ${c.from}/${c.denTopicId} near-miss check on ${near.id} (${near.score.toFixed(3)}) → ${second.merge ? "merge" : "different"}${second.reason ? ` (${second.reason})` : ""}`,
+                  );
+                }
+              }
+            }
           }
-        } catch {
-          sectionId = undefined; // the holder has no usable section: normal descent
-        }
-      }
 
-      // The section of the entry a `~split-` contribution was cut from (alias of the base topic), if it has one.
-      const splitParentSection = (sc: ParsedContribution): SectionId | undefined => {
-        const at = sc.denTopicId.search(/~split-\d+-/); // numbered: an oversize cut, not a second-subject overflow
-        if (at < 0) return undefined;
-        const base = sc.denTopicId.slice(0, at);
-        for (const topic of reg.values()) {
-          if (!topic.aliases.some((a) => a.wolf === sc.from && a.denTopicId === base)) continue;
-          for (const id of topic.entries) {
-            const md = readEntryMarkdown(roots, domain, id);
-            const sec = md ? (sectionIndexOf(sections).get(id) ?? membershipOf(roots, domain).map.get(id) ?? "") : "";
-            if (sec && sections.some((s) => String(s.id) === sec)) return SectionId.parse(sec);
+          // ── SIZE GUARD ──────────────────────────────────────────────────────
+          // Never merge into an oversized entry: the merge rewrites the whole
+          // entry. Create a new one instead; its alias is re-pointed on commit.
+          // (Similarity candidates were already filtered by size above; this
+          // catches an alias match.)
+          // (A verbatim anchored entry is replaced whole, not merged: no guard.)
+          if (targetId && !exemptFromSizeGuard(c)) {
+            const size = readEntryMarkdown(roots, domain, targetId)?.length ?? 0;
+            if (size > sizeLimit) {
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → new entry (target ${targetId} is ${size} chars, budget allows ${sizeLimit})`);
+              routing.warning = `target ${targetId} is ${size} chars, over the ${sizeLimit} merge limit`;
+              routing.route = "new";
+              targetId = undefined;
+            }
           }
-        }
-        return undefined;
-      };
 
-      // A new entry is placed by deterministic tree descent.
-      if (!sectionId) {
-        // Build section members map for placeEntry (grouped entries follow their
-        // holder and take no part in similarity placement)
-        const sectionMembers = new Map<string, EWV[]>();
-        const listedIn = sectionIndexOf(sections);
-        const onDisk = membershipOf(roots, domain).map; // listed, else a legacy section: line; one pass
-        for (const ev of entryVectors) {
-          if (ev.domain !== domain) continue;
-          if (anchors.grouped.has(ev.entryId)) continue;
-          // Find which section this entry is in by checking frontmatter
-          const entrySec = listedIn.get(ev.entryId) ?? onDisk.get(ev.entryId) ?? "";
-          if (entrySec) {
-            if (!sectionMembers.has(entrySec)) sectionMembers.set(entrySec, []);
-            sectionMembers.get(entrySec)!.push({ entryId: ev.entryId, sectionId: entrySec as SectionId, vector: ev.vector });
+          // ── ARCHIVE-SAFETY ──────────────────────────────────────────────────
+          // An ARCHIVED contribution (e.g. a historical crawl) must never supersede
+          // a NEWER LIVE entry: back-filled history cannot overwrite current truth.
+          // Skip it (receipt + processed), leaving the live entry intact.
+          if (targetId && c.currency === "archived" && c.sourceUpdated) {
+            const md = readEntryMarkdown(roots, domain, targetId);
+            const ef = md ? parseFrontmatter(md).fields : null;
+            const existingLive = ef ? String(ef.currency ?? "live") !== "archived" : false;
+            const existingUpdated = ef ? String(ef.updated ?? "") : "";
+            if (existingLive && existingUpdated && c.sourceUpdated < existingUpdated) {
+              await w.writeReceipt(roots, c.from, c, "reject", `archived-older-than-live: ${c.sourceUpdated} < ${existingUpdated}`);
+              await w.markProcessed(c);
+              result.rejected++;
+              const decision: DecisionSummary = {
+                outcome: "reject",
+                reason: `archived-older-than-live: ${c.sourceUpdated} < ${existingUpdated}`,
+                routing: routingSummary(routing),
+              };
+              await recordDecision(decision);
+              itemEvent = { outcome: "reject", decision };
+              outcome = "rejected (archived, older than live entry)";
+              return null;
+            }
           }
-        }
-        const domainCentroid = computeCentroid(entryVectors.filter((e) => e.domain === domain && !anchors.grouped.has(e.entryId)).map((e) => e.vector));
-        // placeEntry descends from the roots of its first section's domain, so it
-        // must only see this domain's tree (it once routed entries from one domain into
-        // another domain's sections).
-        const domainSections = sections.filter((s) => s.domain === domain);
-        const decision = placeEntry(vec, {}, domainSections, domainCentroid, sectionMembers);
-        if (decision.sectionId !== "_unplaced") {
-          sectionId = decision.sectionId as SectionId;
-          placement = { basis: "routed", fit: clampFit(decision.fit) };
-        } else if ((sectionId = splitParentSection(c))) {
-          // A `~split-` piece of an entry stays in the entry's own section: a split never opens a new (top-level) section.
-          placement = { basis: "routed", fit: clampFit(decision.fit) };
-        } else {
-          // ── CLASSIFY FALLBACK (LLM section-pick, confined) ──────────────
-          const candidates = sections
-            .filter((s) => s.domain === domain)
-            .map((s) => ({ sectionId: s.id, title: s.title, summary: s.summary }));
-          const pick = await oracles.classifyToSection(c.body, candidates);
-          // A cluster summary that is only a status word ("Delivered") must not open a top-level section: fall back to the closest
-          // existing section of the domain (it only opens one when the domain has none).
-          const generic = isGenericSectionLabel(c.summary || "") || hasGenericSplitSuffix(c.denTopicId);
-          const nearest = generic && pick.section === "NEW"
-            ? domainSectionsByFit(sections, domain, vec)[0]
-            : undefined;
-          if (pick.section !== "NEW" && sections.some((s) => s.id === pick.section)) {
-            sectionId = SectionId.parse(pick.section);
-            placement = { basis: "routed", fit: clampFit(decision.fit) };
-          } else if (nearest) {
-            sectionId = nearest.id;
-            placement = { basis: "routed", fit: clampFit(decision.fit) };
+
+          let sectionId: SectionId | undefined;
+          let placement: Placement | undefined;
+
+          // Updating a known entry → keep its existing section (identity stable).
+          if (targetId) {
+            const md = readEntryMarkdown(roots, domain, targetId);
+            const sec = md ? (sectionIndexOf(sections).get(targetId) ?? membershipOf(roots, domain).map.get(targetId) ?? "") : "";
+            try {
+              sectionId = SectionId.parse(sec);
+              placement = { basis: "routed", fit: 1 };
+            } catch {
+              // Unplaced (listed nowhere, no line): still the merge target, identity stays; the descent below gives it a section.
+            }
+          }
+
+          // A grouped entry (a standing feature's) sits in its holder's section.
+          if (!sectionId && c.group) {
+            const holder = anchors.byKey.get(c.group);
+            const hmd = holder ? readEntryMarkdown(roots, domain, holder) : null;
+            try {
+              if (hmd) {
+                sectionId = SectionId.parse(sectionIndexOf(sections).get(holder!) ?? membershipOf(roots, domain).map.get(holder!) ?? "");
+                placement = { basis: "routed", fit: 1 };
+              }
+            } catch {
+              sectionId = undefined; // the holder has no usable section: normal descent
+            }
+          }
+
+          // The section of the entry a `~split-` contribution was cut from (alias of the base topic), if it has one.
+          const splitParentSection = (sc: ParsedContribution): SectionId | undefined => {
+            const at = sc.denTopicId.search(/~split-\d+-/); // numbered: an oversize cut, not a second-subject overflow
+            if (at < 0) return undefined;
+            const base = sc.denTopicId.slice(0, at);
+            for (const topic of reg.values()) {
+              if (!topic.aliases.some((a) => a.wolf === sc.from && a.denTopicId === base)) continue;
+              for (const id of topic.entries) {
+                const md = readEntryMarkdown(roots, domain, id);
+                const sec = md ? (sectionIndexOf(sections).get(id) ?? membershipOf(roots, domain).map.get(id) ?? "") : "";
+                if (sec && sections.some((s) => String(s.id) === sec)) return SectionId.parse(sec);
+              }
+            }
+            return undefined;
+          };
+
+          // A new entry is placed by deterministic tree descent.
+          if (!sectionId) {
+            // Build section members map for placeEntry (grouped entries follow their
+            // holder and take no part in similarity placement)
+            const sectionMembers = new Map<string, EWV[]>();
+            const listedIn = sectionIndexOf(sections);
+            const onDisk = membershipOf(roots, domain).map; // listed, else a legacy section: line; one pass
+            for (const ev of entryVectors) {
+              if (ev.domain !== domain) continue;
+              if (anchors.grouped.has(ev.entryId)) continue;
+              // Find which section this entry is in by checking frontmatter
+              const entrySec = listedIn.get(ev.entryId) ?? onDisk.get(ev.entryId) ?? "";
+              if (entrySec) {
+                if (!sectionMembers.has(entrySec)) sectionMembers.set(entrySec, []);
+                sectionMembers.get(entrySec)!.push({ entryId: ev.entryId, sectionId: entrySec as SectionId, vector: ev.vector });
+              }
+            }
+            const domainCentroid = computeCentroid(entryVectors.filter((e) => e.domain === domain && !anchors.grouped.has(e.entryId)).map((e) => e.vector));
+            // placeEntry descends from the roots of its first section's domain, so it
+            // must only see this domain's tree (it once routed entries from one domain into
+            // another domain's sections).
+            const domainSections = sections.filter((s) => s.domain === domain);
+            const decision = placeEntry(vec, {}, domainSections, domainCentroid, sectionMembers);
+            if (decision.sectionId !== "_unplaced") {
+              sectionId = decision.sectionId as SectionId;
+              placement = { basis: "routed", fit: clampFit(decision.fit) };
+            } else if ((sectionId = splitParentSection(c))) {
+              // A `~split-` piece of an entry stays in the entry's own section: a split never opens a new (top-level) section.
+              placement = { basis: "routed", fit: clampFit(decision.fit) };
+            } else {
+              // ── CLASSIFY FALLBACK (LLM section-pick, confined) ──────────────
+              const candidates = sections.filter((s) => s.domain === domain).map((s) => ({ sectionId: s.id, title: s.title, summary: s.summary }));
+              const pick = await oracles.classifyToSection(c.body, candidates);
+              // A cluster summary that is only a status word ("Delivered") must not open a top-level section: fall back to the closest
+              // existing section of the domain (it only opens one when the domain has none).
+              const generic = isGenericSectionLabel(c.summary || "") || hasGenericSplitSuffix(c.denTopicId);
+              const nearest = generic && pick.section === "NEW" ? domainSectionsByFit(sections, domain, vec)[0] : undefined;
+              if (pick.section !== "NEW" && sections.some((s) => s.id === pick.section)) {
+                sectionId = SectionId.parse(pick.section);
+                placement = { basis: "routed", fit: clampFit(decision.fit) };
+              } else if (nearest) {
+                sectionId = nearest.id;
+                placement = { basis: "routed", fit: clampFit(decision.fit) };
+              } else {
+                // NEW → singleton section under the domain (reorganized later).
+                sectionId = mkSectionId(domain);
+                const nowIso = IsoDate.parse(now().slice(0, 10));
+                const slug =
+                  (generic ? "" : c.summary || "")
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, "-")
+                    .replace(/^-+|-+$/g, "")
+                    .slice(0, 40) || "section";
+                const newSection: Section = {
+                  id: sectionId,
+                  domain: DomainId.parse(domain),
+                  parent: null,
+                  depth: 0,
+                  label: Slug.parse(slug),
+                  title: (generic ? "" : c.summary.slice(0, 80)) || "New section",
+                  centroid: vec,
+                  memberCount: 0,
+                  childIds: [],
+                  entryIds: [], // a section with no list is skipped by placeEntryIds
+                  summary: (generic ? "" : c.summary) || "(pending summary)",
+                  summaryHash: "",
+                  dirty: true,
+                  memberCountAtLastLabel: 0,
+                  created: nowIso,
+                  updated: nowIso,
+                };
+                sections = [...sections, newSection];
+                batch.push(ev.sectionCreated({ sectionId, domain, parent: null, label: String(newSection.label) }));
+                placement = { basis: "crystallized", fit: clampFit(decision.fit) };
+              }
+            }
+          }
+
+          if (!sectionId || !placement) throw new Error("unrouted contribution");
+          if (targetId) {
+            const size = readEntryMarkdown(roots, domain, targetId)?.length ?? 0;
+            setRoute(`merge into ${targetId} (${size} chars)`);
           } else {
-            // NEW → singleton section under the domain (reorganized later).
-            sectionId = mkSectionId(domain);
-            const nowIso = IsoDate.parse(now().slice(0, 10));
-            const slug =
-              (generic ? "" : c.summary || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) ||
-              "section";
-            const newSection: Section = {
-              id: sectionId,
-              domain: DomainId.parse(domain),
-              parent: null,
-              depth: 0,
-              label: Slug.parse(slug),
-              title: (generic ? "" : c.summary.slice(0, 80)) || "New section",
-              centroid: vec,
-              memberCount: 0,
-              childIds: [],
-              entryIds: [], // a section with no list is skipped by placeEntryIds
-              summary: (generic ? "" : c.summary) || "(pending summary)",
-              summaryHash: "",
-              dirty: true, memberCountAtLastLabel: 0,
-              created: nowIso,
-              updated: nowIso };
-            sections = [...sections, newSection];
-            batch.push(
-              ev.sectionCreated({ sectionId, domain, parent: null, label: String(newSection.label) })
+            setRoute(`create entry in ${sectionId}`);
+          }
+
+          // ── PRODUCE (LLM → opinion only; code assembles) ────────────────────
+          const existingMarkdown = targetId ? (readEntryMarkdown(roots, domain, targetId) ?? undefined) : undefined;
+          // An update keeps the entry's original creation date.
+          const existingCreated = existingMarkdown ? String(parseFrontmatter(existingMarkdown).fields.created ?? "") || undefined : undefined;
+
+          const liveIds = liveEntryIds(roots);
+          const produceInput: ProduceEntryInput = {
+            contribution: c,
+            domain,
+            section: sectionId,
+            placement,
+            entryId: targetId,
+            existingMarkdown,
+            existingCreated,
+            resolve,
+            liveIds,
+            resolveLinks: (links) => links.map((id) => liveSurvivor(log, liveIds, id)).filter((id): id is string => !!id),
+            allowOverflow: overflowOk,
+            updateInPlace: routing.route === "alias" && !!targetId && claim === "update-in-place",
+          };
+          // Verbatim: the anchored entry is the contribution as authored, no model call.
+          const childId0 = historyChildIdOf(existingMarkdown);
+          const verbatim: VerbatimResult | undefined =
+            c.anchor && c.verbatim
+              ? produceVerbatim({ ...produceInput, existingHistoryMarkdown: childId0 ? readEntryMarkdown(roots, domain, childId0) : null })
+              : undefined;
+          const {
+            entry: produced,
+            action,
+            unchanged,
+            supersedes,
+            historyRestored,
+            lint,
+            overflow,
+            deduped,
+          } = verbatim ?? (await produceEntry(itemEngine, produceInput));
+          const { historyChild, fullDetail } = verbatim ?? ({} as Partial<VerbatimResult>);
+          let entry = withSourceProperties(produced, c.source, existingMarkdown);
+          // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
+          if (historyChild) {
+            try {
+              await append(
+                writeHistoryChild(roots, {
+                  parentId: entry.id,
+                  domain,
+                  section: entry.section ?? "",
+                  placement: entry.placement,
+                  date: entry.updated,
+                  ...historyChild,
+                }),
+              );
+            } catch (err) {
+              entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
+              ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);
+            }
+          }
+          if (lint?.retried) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → produce retried for lint: ${lint.before.map((f) => f.code).join(",")}`);
+          if (lint?.sizePass) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → size pass on ${entry.id}`);
+          const over = notifyKeptOversize(ctx.notify, c, entry.id, lint?.oversizeChars, entry.detail);
+          if (over.parts.length) {
+            entry = withDetail(entry, over.keep);
+            for (const part of over.parts) requeueOverflow(roots, part, lane);
+          }
+          if (lint?.after.length)
+            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${entry.id} kept with lint findings: ${lint.after.map((f) => f.code).join(",")}`);
+          if (lint?.strippedLinks?.length)
+            ctx.notify?.(
+              `sweep: ${c.from}/${c.denTopicId} → stripped ${lint.strippedLinks.length} link(s) to no entry from ${entry.id}: ${lint.strippedLinks.join(", ")}`,
             );
-            placement = { basis: "crystallized", fit: clampFit(decision.fit) };
+          if (deduped?.length) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → collapsed ${deduped.length} duplicate paragraph/line(s) in ${entry.id}`);
+          if (overflow) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${entry.id} covers two subjects: "${overflow.title}" is split out`);
+          if (historyRestored?.length)
+            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → restored ${historyRestored.length} History line(s) the model dropped from ${entry.id}`);
+
+          const pend: KbEvent[] = [];
+          pend.push(
+            ev.contribution({
+              from: c.from,
+              denTopicId: c.denTopicId,
+              hash: c.contentHash,
+              prevHash: c.prevHash,
+              domainHint: domain,
+            }),
+          );
+          // The decision lands in the same ledger append as the contribution event.
+          const decision: DecisionSummary = {
+            outcome: unchanged ? "unchanged" : action === "create" ? "create" : "merge",
+            entryId: entry.id,
+            routing: routingSummary(routing, entry.id),
+          };
+          pend.push(ev.decision({ from: c.from, denTopicId: c.denTopicId, hash: c.contentHash, ...decision }));
+          if (!unchanged) {
+            pend.push(ev.entryWritten(entry.id, entry.id, action));
+            pend.push(
+              ev.entryPlaced({
+                entryId: entry.id,
+                sectionId,
+                basis: placement.basis,
+                fit: placement.fit,
+              }),
+            );
           }
-        }
-      }
+          pend.push(ev.aliased(c.from, c.denTopicId, entry.id, c.contentHash, claimHashes(c.body)));
+          // The intent (same events) goes to disk BEFORE the entry is live; replayed at the next tick if we crash before the append.
+          const patched =
+            unchanged && existingMarkdown && targetId && sourceDiffers(existingMarkdown, entry) ? patchSourceProperties(existingMarkdown, entry) : undefined;
+          const expectText = !unchanged ? renderEntry(entry) : patched;
+          writeIntent(roots, {
+            hash: c.contentHash,
+            entryId: entry.id,
+            domain,
+            events: [...batch, ...pend],
+            written: intentWrittenCount(log, entry.id),
+            ...(existingMarkdown !== undefined ? { prev: intentDigest(existingMarkdown) } : {}),
+            ...(expectText !== undefined ? { expect: intentDigest(expectText) } : {}),
+          });
+          intentOwn = { events: [...batch, ...pend], pend, committed: false };
 
-      if (!sectionId || !placement) throw new Error("unrouted contribution");
-      if (targetId) {
-        const size = readEntryMarkdown(roots, domain, targetId)?.length ?? 0;
-        setRoute(`merge into ${targetId} (${size} chars)`);
-      } else {
-        setRoute(`create entry in ${sectionId}`);
-      }
-
-      // ── PRODUCE (LLM → opinion only; code assembles) ────────────────────
-      const existingMarkdown = targetId ? readEntryMarkdown(roots, domain, targetId) ?? undefined : undefined;
-      // An update keeps the entry's original creation date.
-      const existingCreated = existingMarkdown ? String(parseFrontmatter(existingMarkdown).fields.created ?? "") || undefined : undefined;
-
-      const liveIds = liveEntryIds(roots);
-      const produceInput: ProduceEntryInput = {
-        contribution: c,
-        domain,
-        section: sectionId,
-        placement,
-        entryId: targetId,
-        existingMarkdown,
-        existingCreated,
-        resolve,
-        liveIds,
-        resolveLinks: (links) => links.map((id) => liveSurvivor(log, liveIds, id)).filter((id): id is string => !!id),
-        allowOverflow: overflowOk,
-        updateInPlace: routing.route === "alias" && !!targetId && claim === "update-in-place" };
-      // Verbatim: the anchored entry is the contribution as authored, no model call.
-      const childId0 = historyChildIdOf(existingMarkdown);
-      const verbatim: VerbatimResult | undefined = c.anchor && c.verbatim
-        ? produceVerbatim({ ...produceInput, existingHistoryMarkdown: childId0 ? readEntryMarkdown(roots, domain, childId0) : null })
-        : undefined;
-      const { entry: produced, action, unchanged, supersedes, historyRestored, lint, overflow, deduped } = verbatim ?? await produceEntry(itemEngine, produceInput);
-      const { historyChild, fullDetail } = verbatim ?? ({} as Partial<VerbatimResult>);
-      let entry = withSourceProperties(produced, c.source, existingMarkdown);
-      // Anchor History fold: the child is written first; if that fails the parent keeps its History (no dangling pointer).
-      if (historyChild) {
-        try {
-          await append(writeHistoryChild(roots, { parentId: entry.id, domain, section: entry.section ?? "", placement: entry.placement, date: entry.updated, ...historyChild }));
-        } catch (err) {
-          entry = withDetail(entry, fullDetail ?? entry.detail, !existingMarkdown || !historyChildIdOf(existingMarkdown));
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → History fold of ${entry.id} not written, kept in place: ${cleanError(err)}`);
-        }
-      }
-      if (lint?.retried) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → produce retried for lint: ${lint.before.map((f) => f.code).join(",")}`);
-      if (lint?.sizePass) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → size pass on ${entry.id}`);
-      const over = notifyKeptOversize(ctx.notify, c, entry.id, lint?.oversizeChars, entry.detail);
-      if (over.parts.length) { entry = withDetail(entry, over.keep); for (const part of over.parts) requeueOverflow(roots, part, lane); }
-      if (lint?.after.length) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${entry.id} kept with lint findings: ${lint.after.map((f) => f.code).join(",")}`);
-      if (lint?.strippedLinks?.length) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → stripped ${lint.strippedLinks.length} link(s) to no entry from ${entry.id}: ${lint.strippedLinks.join(", ")}`);
-      if (deduped?.length) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → collapsed ${deduped.length} duplicate paragraph/line(s) in ${entry.id}`);
-      if (overflow) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → ${entry.id} covers two subjects: "${overflow.title}" is split out`);
-      if (historyRestored?.length) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → restored ${historyRestored.length} History line(s) the model dropped from ${entry.id}`);
-
-      const pend: KbEvent[] = [];
-      pend.push(ev.contribution({
-        from: c.from,
-        denTopicId: c.denTopicId,
-        hash: c.contentHash,
-        prevHash: c.prevHash,
-        domainHint: domain }));
-      // The decision lands in the same ledger append as the contribution event.
-      const decision: DecisionSummary = {
-        outcome: unchanged ? "unchanged" : action === "create" ? "create" : "merge",
-        entryId: entry.id,
-        routing: routingSummary(routing, entry.id) };
-      pend.push(ev.decision({ from: c.from, denTopicId: c.denTopicId, hash: c.contentHash, ...decision }));
-      if (!unchanged) {
-        pend.push(ev.entryWritten(entry.id, entry.id, action));
-        pend.push(ev.entryPlaced({
-          entryId: entry.id,
-          sectionId,
-          basis: placement.basis,
-          fit: placement.fit }));
-      }
-      pend.push(ev.aliased(c.from, c.denTopicId, entry.id, c.contentHash, claimHashes(c.body)));
-      // The intent (same events) goes to disk BEFORE the entry is live; replayed at the next tick if we crash before the append.
-      const patched = unchanged && existingMarkdown && targetId && sourceDiffers(existingMarkdown, entry) ? patchSourceProperties(existingMarkdown, entry) : undefined;
-      const expectText = !unchanged ? renderEntry(entry) : patched;
-      writeIntent(roots, { hash: c.contentHash, entryId: entry.id, domain, events: [...batch, ...pend], written: intentWrittenCount(log, entry.id), ...(existingMarkdown !== undefined ? { prev: intentDigest(existingMarkdown) } : {}), ...(expectText !== undefined ? { expect: intentDigest(expectText) } : {}) });
-      intentOwn = { events: [...batch, ...pend], pend, committed: false };
-
-      // ── COMMIT (entry is live NOW) ──────────────────────────────────────
-      // A decision the contribution agrees with is left exactly as it is.
-      if (!unchanged) await w.commitEntry(roots, entry);
-      else if (existingMarkdown && targetId && sourceDiffers(existingMarkdown, entry)) {
-        // The text is left as it is; only the code-set source properties move.
-        await w.patchEntry(roots, domain, targetId, patchSourceProperties(existingMarkdown, entry));
-      }
-      committed = true;
-      if (supersedes) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} supersedes decision ${supersedes} → new decision ${entry.id}`);
-
-      if (intentOwn) intentOwn.committed = true;
-      batch.push(...pend);
-      // Registry: record (wolf, den topic) -> entry so later re-promotes resolve
-      // by alias and update in place. Re-fold so later items in THIS batch see it.
-      reg = foldRegistry([...log, ...batch]);
-
-      // The entry is live: record it in the ledger BEFORE anything else, so a
-      // crash can't leave a live entry with no ledger record.
-      await append(batch);
-      flushPlaced(); // later items of this tick see this entry listed in its section
-      clearIntent(roots);
-      intentOwn = undefined;
-      decided = true;
-      if (exclude === undefined) committedDecision = decision; // the main call; an overflow passes `exclude`
-      log.push(...batch);
-      batch.length = 0;
-      touchedDomains.add(domain);
-      landings.push({ domain, sectionId: String(sectionId), vector: { entryId: entry.id, canonicalId: entry.id, domain, vector: vec } as EntryVector });
-      if (!unchanged) { const set = placedLeaves.get(domain) ?? new Set<string>(); set.add(String(entry.section)); placedLeaves.set(domain, set); }
-
-      // The holder's Delivered list follows its group, whichever side was written last.
-      if (!unchanged && (c.anchor || c.group)) {
-        const holderKeys = new Set<string>();
-        if (c.group) holderKeys.add(c.group);
-        if (c.anchor) holderKeys.add(c.anchor);
-        for (const key of holderKeys) {
-          try {
-            if (await w.syncDelivered(roots, domain, key)) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → Delivered list of ${key} updated`);
-          } catch (err) {
-            ctx.notify?.(`sweep: could not sync the Delivered list of ${key}: ${cleanError(err)}`);
+          // ── COMMIT (entry is live NOW) ──────────────────────────────────────
+          // A decision the contribution agrees with is left exactly as it is.
+          if (!unchanged) await w.commitEntry(roots, entry);
+          else if (existingMarkdown && targetId && sourceDiffers(existingMarkdown, entry)) {
+            // The text is left as it is; only the code-set source properties move.
+            await w.patchEntry(roots, domain, targetId, patchSourceProperties(existingMarkdown, entry));
           }
-        }
-      }
+          committed = true;
+          if (supersedes) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} supersedes decision ${supersedes} → new decision ${entry.id}`);
 
-      // Graduated work: note the entry on the work item (queued; never blocks).
-      const workId = workIdOfTopic(c.denTopicId);
-      if (workId && !unchanged) {
-        try {
-          queueWorkLink(roots, { workId, entryId: entry.id, action: action === "create" ? "created" : "updated" });
-        } catch (err) {
-          ctx.notify?.(`sweep: could not queue the work link for ${workId}: ${cleanError(err)}`);
-        }
-      }
+          if (intentOwn) intentOwn.committed = true;
+          batch.push(...pend);
+          // Registry: record (wolf, den topic) -> entry so later re-promotes resolve
+          // by alias and update in place. Re-fold so later items in THIS batch see it.
+          reg = foldRegistry([...log, ...batch]);
 
-      return { entry, action, domain, overflow, route: routing.route, decision };
-      };
-
-      const placed = await place(c, domain, routing, shouldRoutePlacement(c));
-      if (!placed) return;
-      const { entry, action } = placed;
-      // A second subject the produce step split out: committed after the main
-      // entry, then routed like a new contribution (one level, no recursion).
-      if (placed.overflow) {
-        const o = overflowContribution(c, placed.overflow, placed.domain);
-        const oRouting: RoutingRecord = { route: "new", candidates: [] };
-        try {
-          const op = await place(o, placed.domain, oRouting, false, placed.entry.id);
-          if (op) {
-            oRouting.target = op.entry.id;
-            routing.overflow = { title: placed.overflow.title, denTopicId: o.denTopicId, target: op.entry.id, action: op.action, route: oRouting.route, candidates: oRouting.candidates, band: oRouting.band, subject: oRouting.subject, confirm: oRouting.confirm };
-            ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → split: "${placed.overflow.title}" ${op.action === "create" ? "created" : "merged into"} ${op.entry.id}`);
-            if (op.action === "create") result.created++;
-            else result.merged++;
-          }
-        } catch (err) {
-          // The main entry is live and the contribution counts as seen: the
-          // second subject must not be lost, so it is queued as its own item.
-          // The overflow entry may be live with its events unrecorded: finish the intent; only a still-unrecorded overflow is requeued.
-          const own = intentOwn;
+          // The entry is live: record it in the ledger BEFORE anything else, so a
+          // crash can't leave a live entry with no ledger record.
+          await append(batch);
+          flushPlaced(); // later items of this tick see this entry listed in its section
+          clearIntent(roots);
           intentOwn = undefined;
-          let recorded = false;
-          let replayFailed = false;
-          try {
-            recorded = (await replayIntent(roots, { append: (e) => append(e), notify: ctx.notify })) === "recorded";
-          } catch {
-            replayFailed = true; // the intent stays; the next tick replays it
+          decided = true;
+          if (exclude === undefined) committedDecision = decision; // the main call; an overflow passes `exclude`
+          log.push(...batch);
+          batch.length = 0;
+          touchedDomains.add(domain);
+          landings.push({ domain, sectionId: String(sectionId), vector: { entryId: entry.id, canonicalId: entry.id, domain, vector: vec } as EntryVector });
+          if (!unchanged) {
+            const set = placedLeaves.get(domain) ?? new Set<string>();
+            set.add(String(entry.section));
+            placedLeaves.set(domain, set);
           }
-          // Only the intent's own events leave `batch` (events pushed before the intent existed, e.g. section_created, stay for PERSIST
-          // unless the intent has them: recorded, or kept for a later replay). Nothing else is dropped.
-          if (own) {
-            // A failed replay keeps the intent with ALL its events (pre-intent ones included), so none of them may stay in `batch` too.
-            const drop = new Set<KbEvent>(recorded || replayFailed ? own.events : own.pend);
-            for (let i = batch.length - 1; i >= 0; i--) if (drop.has(batch[i])) batch.splice(i, 1);
-          }
-          const alreadySeen = recorded || seenHashes(readLedger(roots)).has(o.contentHash); // the append went through and something later threw
-          if (!alreadySeen) requeueOverflow(roots, o, lane);
-          routing.overflow = { title: placed.overflow.title, denTopicId: o.denTopicId, route: alreadySeen ? "recorded" : "queued", error: cleanError(err) };
-          ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → split "${placed.overflow.title}" ${alreadySeen ? "already recorded" : "queued for the next tick"}: ${cleanError(err)}`);
-        }
-      }
 
-      routing.target = entry.id;
-      routing.targets = [entry.id, ...(routing.overflow?.target ? [routing.overflow.target] : [])];
-      await w.writeReceipt(roots, c.from, c, action, entry.id, routing, domain);
-      await w.markProcessed(c);
-      itemEvent = { outcome: action === "create" ? "create" : "merge", entryId: entry.id, decision: placed.decision };
-      outcome = `${action === "create" ? "created" : "merged"} ${entry.id}`;
-      if (action === "create") result.created++;
-      else result.merged++;
+          // The holder's Delivered list follows its group, whichever side was written last.
+          if (!unchanged && (c.anchor || c.group)) {
+            const holderKeys = new Set<string>();
+            if (c.group) holderKeys.add(c.group);
+            if (c.anchor) holderKeys.add(c.anchor);
+            for (const key of holderKeys) {
+              try {
+                if (await w.syncDelivered(roots, domain, key)) ctx.notify?.(`sweep: ${c.from}/${c.denTopicId} → Delivered list of ${key} updated`);
+              } catch (err) {
+                ctx.notify?.(`sweep: could not sync the Delivered list of ${key}: ${cleanError(err)}`);
+              }
+            }
+          }
+
+          // Graduated work: note the entry on the work item (queued; never blocks).
+          const workId = workIdOfTopic(c.denTopicId);
+          if (workId && !unchanged) {
+            try {
+              queueWorkLink(roots, { workId, entryId: entry.id, action: action === "create" ? "created" : "updated" });
+            } catch (err) {
+              ctx.notify?.(`sweep: could not queue the work link for ${workId}: ${cleanError(err)}`);
+            }
+          }
+
+          return { entry, action, domain, overflow, route: routing.route, decision };
+        };
+
+        const placed = await place(c, domain, routing, shouldRoutePlacement(c));
+        if (!placed) return;
+        const { entry, action } = placed;
+        // A second subject the produce step split out: committed after the main
+        // entry, then routed like a new contribution (one level, no recursion).
+        if (placed.overflow) {
+          const o = overflowContribution(c, placed.overflow, placed.domain);
+          const oRouting: RoutingRecord = { route: "new", candidates: [] };
+          try {
+            const op = await place(o, placed.domain, oRouting, false, placed.entry.id);
+            if (op) {
+              oRouting.target = op.entry.id;
+              routing.overflow = {
+                title: placed.overflow.title,
+                denTopicId: o.denTopicId,
+                target: op.entry.id,
+                action: op.action,
+                route: oRouting.route,
+                candidates: oRouting.candidates,
+                band: oRouting.band,
+                subject: oRouting.subject,
+                confirm: oRouting.confirm,
+              };
+              ctx.notify?.(
+                `sweep: ${c.from}/${c.denTopicId} → split: "${placed.overflow.title}" ${op.action === "create" ? "created" : "merged into"} ${op.entry.id}`,
+              );
+              if (op.action === "create") result.created++;
+              else result.merged++;
+            }
+          } catch (err) {
+            // The main entry is live and the contribution counts as seen: the
+            // second subject must not be lost, so it is queued as its own item.
+            // The overflow entry may be live with its events unrecorded: finish the intent; only a still-unrecorded overflow is requeued.
+            const own = intentOwn;
+            intentOwn = undefined;
+            let recorded = false;
+            let replayFailed = false;
+            try {
+              recorded = (await replayIntent(roots, { append: (e) => append(e), notify: ctx.notify })) === "recorded";
+            } catch {
+              replayFailed = true; // the intent stays; the next tick replays it
+            }
+            // Only the intent's own events leave `batch` (events pushed before the intent existed, e.g. section_created, stay for PERSIST
+            // unless the intent has them: recorded, or kept for a later replay). Nothing else is dropped.
+            if (own) {
+              // A failed replay keeps the intent with ALL its events (pre-intent ones included), so none of them may stay in `batch` too.
+              const drop = new Set<KbEvent>(recorded || replayFailed ? own.events : own.pend);
+              for (let i = batch.length - 1; i >= 0; i--) if (drop.has(batch[i])) batch.splice(i, 1);
+            }
+            const alreadySeen = recorded || seenHashes(readLedger(roots)).has(o.contentHash); // the append went through and something later threw
+            if (!alreadySeen) requeueOverflow(roots, o, lane);
+            routing.overflow = { title: placed.overflow.title, denTopicId: o.denTopicId, route: alreadySeen ? "recorded" : "queued", error: cleanError(err) };
+            ctx.notify?.(
+              `sweep: ${c.from}/${c.denTopicId} → split "${placed.overflow.title}" ${alreadySeen ? "already recorded" : "queued for the next tick"}: ${cleanError(err)}`,
+            );
+          }
+        }
+
+        routing.target = entry.id;
+        routing.targets = [entry.id, ...(routing.overflow?.target ? [routing.overflow.target] : [])];
+        await w.writeReceipt(roots, c.from, c, action, entry.id, routing, domain);
+        await w.markProcessed(c);
+        itemEvent = { outcome: action === "create" ? "create" : "merge", entryId: entry.id, decision: placed.decision };
+        outcome = `${action === "create" ? "created" : "merged"} ${entry.id}`;
+        if (action === "create") result.created++;
+        else result.merged++;
       });
       clearAttempts(roots, c.contentHash);
       await noteSweepSuccess(roots, ctx.alert);
@@ -845,7 +949,9 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
         // Unretryable, over budget twice, or out of attempts: park it.
         const why = parkNow
           ? String((err as { parkReason?: unknown }).parkReason ?? reason)
-          : overrun ? `${reason} (${overruns} times)` : `failed ${attempts} times: ${reason}`;
+          : overrun
+            ? `${reason} (${overruns} times)`
+            : `failed ${attempts} times: ${reason}`;
         park(roots, c, why);
         outcome = `PARKED: ${why}`;
         const decision: DecisionSummary = { outcome: "parked", reason: why, ...(itemRouting ? { routing: routingSummary(itemRouting) } : {}) };
@@ -867,9 +973,7 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
       clearCurrent(roots);
       if (itemEvent) itemEvents.push({ type: "item", from: c.from, denTopicId: c.denTopicId, ...itemEvent });
       const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
-      ctx.notify?.(
-        `item ${c.from}/${c.denTopicId}: ${route} · llm ${secs(llmMs)} · total ${secs(Date.now() - itemStart)} → ${outcome}`
-      );
+      ctx.notify?.(`item ${c.from}/${c.denTopicId}: ${route} · llm ${secs(llmMs)} · total ${secs(Date.now() - itemStart)} → ${outcome}`);
     }
   }
 
@@ -878,16 +982,32 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   flushPlaced();
   if (!ctx.signal?.aborted) {
     const r = await backlog({
-      sections, vectors: entryVectors, extra: landings.map((l) => l.vector),
-      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })) });
+      sections,
+      vectors: entryVectors,
+      extra: landings.map((l) => l.vector),
+      landings: landings.map((l) => ({ domain: l.domain, sectionId: l.sectionId })),
+    });
     if (r.sections) sections = r.sections;
-    if (r.splitDomain) { splitDone = true; touchedDomains.add(r.splitDomain); }
+    if (r.splitDomain) {
+      splitDone = true;
+      touchedDomains.add(r.splitDomain);
+    }
   }
 
   // ── RE-PLACEMENT (end of the placement phase): re-home misfit entries, bounded; never fails the sweep ──
   if (touchedDomains.size > 0 && !ctx.signal?.aborted) {
     try {
-      for (const m of await replaceMisfits({ roots, sections, domains: [...touchedDomains], loadEntryVectors: ctx.loadEntryVectors, writer: w, notify: ctx.notify, dryRun: ctx.replaceDryRun !== false, ledger: log })) if (ctx.replaceDryRun === false) ownMoves.set(m.entryId, m.to);
+      for (const m of await replaceMisfits({
+        roots,
+        sections,
+        domains: [...touchedDomains],
+        loadEntryVectors: ctx.loadEntryVectors,
+        writer: w,
+        notify: ctx.notify,
+        dryRun: ctx.replaceDryRun !== false,
+        ledger: log,
+      }))
+        if (ctx.replaceDryRun === false) ownMoves.set(m.entryId, m.to);
     } catch (err) {
       ctx.notify?.(`sweep: re-placement failed (skipped): ${cleanError(err)}`);
     }
@@ -898,7 +1018,17 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
   if (placedLeaves.size > 0 && !splitDone && !ctx.signal?.aborted && ancestorRepairEnabled()) {
     const grouped = new Set<string>();
     for (const d of placedLeaves.keys()) for (const g of anchorIndex(roots, d).grouped) grouped.add(g);
-    sections = await repairAncestorsAfterSweep({ roots, engine: ctx.engine, writer: w, sections, placed: placedLeaves, grouped, loadEntryVectors: ctx.loadEntryVectors, signal: ctx.signal, notify: ctx.notify });
+    sections = await repairAncestorsAfterSweep({
+      roots,
+      engine: ctx.engine,
+      writer: w,
+      sections,
+      placed: placedLeaves,
+      grouped,
+      loadEntryVectors: ctx.loadEntryVectors,
+      signal: ctx.signal,
+      notify: ctx.notify,
+    });
   }
 
   result.touchedDomains = [...touchedDomains];
@@ -912,10 +1042,20 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     if (touchedDomains.size > 0 && sections.length > 0) {
       // Membership is re-derived from the section lines of the touched domains, untouched domains take what is on disk now (a concurrent
       // single-entry write by kb-commits is not overwritten), and the write follows: all in ONE locked step of the writer (no await between).
-      await w.writeSectionsMerged(roots, sections, touchedDomains, [...ownMoves].map(([id, to]) => ({ id, to })));
+      await w.writeSectionsMerged(
+        roots,
+        sections,
+        touchedDomains,
+        [...ownMoves].map(([id, to]) => ({ id, to })),
+      );
     } else if (healed > 0 && sections.length > 0) {
       // Nothing touched, but the tick-start reconcile healed entryIds in memory: persist it once so it is not recomputed every tick.
-      await w.writeSectionsMerged(roots, sections, new Set(sections.map((s) => String(s.domain))), [...ownMoves].map(([id, to]) => ({ id, to })));
+      await w.writeSectionsMerged(
+        roots,
+        sections,
+        new Set(sections.map((s) => String(s.domain))),
+        [...ownMoves].map(([id, to]) => ({ id, to })),
+      );
     }
     T?.add("writeSections", performance.now() - tw);
     const tr = performance.now();
@@ -937,9 +1077,10 @@ async function sweepUnlocked(ctx: SweepContext): Promise<SweepResult> {
     for (const e of itemEvents) emit(e);
   }
 
-  if (contributions.length > 0) ctx.notify?.(
-    `sweep: ${result.processed} contributions → ${result.created}c ${result.merged}m` +
-      (result.remaining > 0 ? ` · ${result.remaining} queued for next tick` : "")
-  );
+  if (contributions.length > 0)
+    ctx.notify?.(
+      `sweep: ${result.processed} contributions → ${result.created}c ${result.merged}m` +
+        (result.remaining > 0 ? ` · ${result.remaining} queued for next tick` : ""),
+    );
   return result;
 }

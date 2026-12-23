@@ -249,6 +249,24 @@ describe("ThreadSession pending follow-ups", () => {
     s.applyEvent(ev(7, { type: "turn-start", turnId: "turn-42" }));
     assert.deepEqual(rows(s), []);
   });
+  it("places a delivered queued message after the previous turn's output, and keeps it there when the server copy replaces the echo", async () => {
+    const { f, s } = busy();
+    s.setSteer(false);
+    f.submit = async () => ({ messageId: "42", disposition: "queued" });
+    s.applyEvent(ev(6, { type: "turn-start", turnId: "turn-40" }));
+    s.applyEvent(ev(7, { type: "tool-start", turnId: "turn-40", callId: "c1", name: "bash", args: { command: "sleep 40" } }));
+    s.applyEvent(ev(8, { type: "text-delta", turnId: "turn-40", text: "slept" }));
+    await s.steer("x");
+    f.getResult = () => detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept")]);
+    s.applyEvent(ev(9, { type: "turn-end", turnId: "turn-40", reason: "complete" }));
+    s.applyEvent(ev(10, { type: "turn-start", turnId: "turn-42" }));
+    await flush();
+    assert.deepEqual(texts(s), ["user:go", "assistant:slept", "user:x", "assistant:"]); // the empty live turn trails
+    f.getResult = () =>
+      detail([msg("entry-1", "user", "go"), msg("entry-2", "assistant", "slept"), msg("entry-3", "user", "x"), msg("entry-4", "assistant", "done")]);
+    await s.reload();
+    assert.deepEqual(texts(s), ["user:go", "assistant:slept", "user:x", "assistant:done"]);
+  });
   it("keeps a held message pending", async () => {
     const { f, s } = busy();
     f.submit = async () => ({ messageId: "h-1", disposition: "held" });

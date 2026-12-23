@@ -9,6 +9,7 @@ import { detectMode, type DetectedMode } from "../modes";
 import { PREF_KEYS } from "../prefs/keys";
 import { DEFAULT_PROBE_INTERVAL_MS, DEFAULT_RETRY_PROBE_MS, modeSettings, type RuntimeConfig } from "./config";
 import { createConnectionStore, startProbeLoop, type ConnectionStore } from "./connection";
+import { localFetch } from "./local-fetch";
 import { idbBackend } from "./idb-backend";
 import { createDrafts, createSnapshotStore, snapshotPrefsCache } from "./device-store";
 
@@ -49,9 +50,10 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
   const connection = createConnectionStore(config.unreachableAfterMs !== undefined ? { unreachableAfterMs: config.unreachableAfterMs } : {});
   const snapshots = createSnapshotStore(idbBackend(), config.snapshots ?? {});
   // Every request reports to the connection store: a network failure or a gateway error is "down", any other answer is "up".
+  let isLocal = false;
   const reporting: typeof fetch = async (input, init) => {
     try {
-      const res = await fetch(input, init);
+      const res = await (isLocal ? localFetch(fetch) : fetch)(input, init);
       connection.report(hubDown(res.status) && !(await hubRelayedMachineError(res)) ? "fail" : "ok");
       return res;
     } catch (e) {
@@ -70,6 +72,7 @@ export async function createRuntime(systems: readonly SystemManifest[], config: 
       (r) => r.local === true,
       () => false,
     ));
+  isLocal = local;
   let auth: AuthState = { paired: client.isPaired() || local, repair: false, ...(local ? { local } : {}) };
   const authSubs = new Set<() => void>();
   const setAuth = (a: AuthState) => {

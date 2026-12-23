@@ -77,6 +77,14 @@ describe("ThreadSession stream failure", () => {
     assert.equal(s.getSnapshot().error, null);
     assert.equal((s.getSnapshot().loadError as Error).message, "Failed to fetch");
   });
+
+  it("still submits a message after the stream failed (a pack with no hub has no stream to wait for)", async () => {
+    const f = fake();
+    const s = session(f);
+    s.fail(new Error("400"));
+    await s.send({ text: "hello" });
+    assert.deepEqual(f.submits, [{ input: "hello", whenBusy: "reject" }]);
+  });
 });
 
 describe("ThreadSession echoes", () => {

@@ -578,10 +578,10 @@ export class ThreadSession {
     this.echoes = this.echoes.filter((e) => e !== echo);
   }
 
-  /** Starts a turn. Ignored unless ready. */
+  /** Starts a turn. Ignored unless ready; a failed stream ("error") does not block it: the submit is its own request. */
   send = async ({ text, attachments, origin }: SendInput): Promise<void> => {
     const t = text.trim();
-    if (this.status !== "ready" || (!t && !attachments?.length)) return;
+    if ((this.status !== "ready" && this.status !== "error") || (!t && !attachments?.length)) return;
     this.localError = null;
     this.note = null;
     const echo = this.addEcho(t, attachments);

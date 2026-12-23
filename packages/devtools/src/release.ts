@@ -92,6 +92,8 @@ export interface ReleaseOptions {
    * Once a component has that tag, normal bumping resumes.
    */
   releaseVersion?: string;
+  /** Core versions (X.Y.Z) whose tags, either channel, are ignored: a retired line. */
+  retiredVersions?: string[];
 }
 
 export interface ReleaseItem {
@@ -137,21 +139,21 @@ function releaseFiles(changed: string[] | null): string[] | null {
 }
 
 /**
- * "Above" = core X.Y.Z (prerelease ignored) greater than releaseVersion. Such tags are dropped when finding the previous tag: the
- * 0.9.0-main line is retired for the 0.2.0 launch, so releaseVersion 0.2.0 starts a fresh line. The tags stay in git, never deleted.
+ * Drops tags whose core X.Y.Z is in `retired` (release-components.json `retiredVersions`: the pre-launch 0.9.0-main line). The tags
+ * stay in git; they are never a previous tag, never a base. An explicit --version does not change this.
  */
-function capTags(tags: string[], releaseVersion: string | undefined): string[] {
-  if (!releaseVersion) return tags;
-  const cap = parseVersion(releaseVersion);
+function dropRetired(tags: string[], retired: string[] | undefined): string[] {
+  if (!retired?.length) return tags;
+  const set = new Set(retired.map((r) => formatVersion(parseVersion(r))));
   return tags.filter((t) => {
     const p = parseTag(t);
-    return !p || compareSemver({ ...p.version, main: undefined }, cap) <= 0;
+    return !p || !set.has(formatVersion({ ...p.version, main: undefined }));
   });
 }
 
 /** Changed components with their commits and the suggested next tag. Unchanged components are omitted. */
 export function planRelease(opts: ReleaseOptions, deps: ReleaseDeps): ReleaseItem[] {
-  const tags = capTags(deps.tags(), opts.releaseVersion);
+  const tags = dropRetired(deps.tags(), opts.retiredVersions);
   const explicit = opts.version ? parseVersion(opts.version) : undefined;
   for (const o of opts.only ?? []) if (!opts.components.includes(o)) throw new Error(`unknown component "${o}" (releasable: ${opts.components.join(", ")})`);
   const headTags = deps.headTags?.() ?? [];

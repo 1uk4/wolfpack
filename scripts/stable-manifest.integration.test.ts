@@ -10,12 +10,15 @@ const at = "2026-11-09T12:00:00.000Z";
 const t = (tag: string, sha: string, date: string) => ({ tag, sha, date });
 
 describe("buildManifest", () => {
-	it("main ignores -main.N tags above releaseVersion and picks the highest at or below it", () => {
-		const m = buildManifest(
-			[t("hubd/v0.1.27", "a1", "2026-11-01T00:00:00Z"), t("hubd/v0.2.0-main.1", "a2", "2026-12-01T00:00:00Z"), t("hubd/v0.2.0-main.3", "a3", "2026-12-02T00:00:00Z"), t("hubd/v0.9.0-main.7", "a4", "2026-11-20T00:00:00Z")],
-			{ repo: REPO, components: ["hubd"], now: at, channel: "main", ref: "r", sha: "s", releaseVersion: "0.2.0" },
+	it("ignores retired versions and still follows later 0.2.x tags", () => {
+		const retiredVersions = ["0.9.0"];
+		const main = buildManifest(
+			[t("hubd/v0.9.0-main.7", "a4", "2026-11-20T00:00:00Z"), t("hubd/v0.2.0-main.3", "a3", "2026-12-02T00:00:00Z"), t("hubd/v0.2.1-main.1", "a5", "2026-12-10T00:00:00Z")],
+			{ repo: REPO, components: ["hubd"], now: at, channel: "main", ref: "r", sha: "s", retiredVersions },
 		);
-		expect(m.components.hubd).toMatchObject({ version: "0.2.0-main.3", sha: "a3" });
+		expect(main.components.hubd).toMatchObject({ version: "0.2.1-main.1", sha: "a5" });
+		const stable = buildManifest([t("hubd/v0.2.0", "b1", "2026-12-03T00:00:00Z"), t("hubd/v0.2.1", "b2", "2026-12-11T00:00:00Z"), t("hubd/v0.9.0", "b3", "2026-11-01T00:00:00Z")], { repo: REPO, components: ["hubd"], now: at, retiredVersions });
+		expect(stable.components.hubd).toMatchObject({ version: "0.2.1", sha: "b2" });
 	});
 
 	it("takes each component's highest tag by semver, not by string or date order, and ignores tags that are not <component>/vX.Y.Z", () => {

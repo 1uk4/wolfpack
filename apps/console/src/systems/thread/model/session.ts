@@ -75,8 +75,20 @@ function ackEcho(echo: { messageId?: string; acked?: boolean; queued?: boolean; 
   if (disposition === "queued") {
     echo.queued = true;
     if (id) echo.submissionId = id; // what a withdraw names
+  } else if (disposition === "held") {
+    // Held behind an open card: not taken yet. It stays pending until the record holds it.
   } else echo.acked = true;
   if (id && id.startsWith("entry-")) echo.messageId = id;
+}
+/**
+ * A run's turnId is `turn-<first input id>` and a queued ack's id is its input id; runs start in order. So a turn-start
+ * with a lower first id (a replayed or re-announced turn) has not consumed this echo. An id we cannot read: legacy, consumed.
+ */
+function consumedBy(echo: { submissionId?: string }, turnId: string): boolean {
+  const first = /^turn-(\d+)$/.exec(turnId);
+  const sub = Number(echo.submissionId);
+  if (!first || !echo.submissionId || !Number.isFinite(sub)) return true;
+  return Number(first[1]) >= sub;
 }
 /** The stored text is the echo text, possibly behind notes the server put in front (superseded questionnaires). */
 const endsWithText = (stored: string, want: string): boolean => stored === want || (want !== "" && stored.endsWith(want));
@@ -345,7 +357,7 @@ export class ThreadSession {
       case "turn-start":
         // Not streaming yet: nothing has been said. The first delta says so.
         if (this.status === "ready" || this.status === "error") this.status = "submitted";
-        for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued) e.acked = true; // its turn has started: the next refetch holds it
+        for (const e of [...this.echoes, ...this.withdrawing]) if (e.queued && consumedBy(e, event.turnId)) e.acked = true; // its turn has started: the next refetch holds it
         break;
       case "text-delta":
       case "thinking-delta":

@@ -346,6 +346,25 @@ export const COMMANDS: Command[] = [
     },
   },
   {
+    group: "join",
+    summary: "Join this machine to an existing hub as a worker: pair with the code, install a user service (systemd --user or launchd) with a key file, start it",
+    args: [{ name: "hub", required: true }],
+    flags: [
+      { name: "code", type: "string", summary: "Pairing code from `machine add` (not needed when already paired with this hub)" },
+      { name: "wolves-dir", type: "string", summary: "Wolves directory (default ~/wolves/local)" },
+      { name: "port", type: "number", summary: "Local workerd port (default 7142)" },
+      { name: "workerd", type: "string", summary: "Path to workerd.mjs (default: beside this CLI in the install bundle)" },
+      { name: "no-start", type: "boolean", summary: "Write the service file but do not start it" },
+    ],
+    run: async ({ flags, args }) => {
+      const m = await import("../commands/join.js");
+      await m.join(
+        { hub: args[0]!, code: s(flags.code), wolvesDir: s(flags["wolves-dir"]), port: typeof flags.port === "number" ? flags.port : undefined, workerd: s(flags.workerd), noStart: flags["no-start"] === true },
+        m.realJoinDeps(),
+      );
+    },
+  },
+  {
     group: "machine",
     verb: "ls",
     summary: "List machines (machines.list)",

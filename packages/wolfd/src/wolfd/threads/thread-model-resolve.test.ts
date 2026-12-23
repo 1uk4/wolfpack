@@ -12,12 +12,16 @@ describe("effectiveThreadModel", () => {
       fallback: false,
     });
   });
-  it("keeps the same model id distinct per provider", () => {
-    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "claude-fable-5" }, tier, registered });
-    expect(r.model).toEqual({ provider: "anthropic", modelId: "claude-fable-5" });
+  it("keeps the same model id distinct per provider on a non-legacy tier", () => {
+    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "m" }, tier: { provider: "acme", modelId: "x" }, registered });
+    expect(r.model).toEqual({ provider: "anthropic", modelId: "m" });
   });
   it("still resolves an old stored pick under the wolf's own engine provider id (migration)", () => {
     const r = effectiveThreadModel({ stored: { provider: "claude-stateless", id: "claude-fable-5" }, tier, registered: () => false });
+    expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
+  });
+  it("LEGACY: a stored anthropic pick on a subscription tier without an API provider runs on the tier's provider", () => {
+    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "claude-fable-5" }, tier, registered: () => false });
     expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
   });
   it("uses the tier's model when nothing is stored", () => {

@@ -383,6 +383,7 @@ export class ThreadSession {
   /** The turn ended: refetch the newest page so the local copy gives way to the server's (real ids, the user's message). */
   private async settle(): Promise<void> {
     this.opts.onTurnSettled?.();
+    const ackedBefore = new Set(this.echoes.filter((e) => e.acked).map((e) => e.id)); // acked after the read began: the read cannot hold it
     try {
       const d = await getNewestPage(this.api, this.id);
       if (this.disposed) return;
@@ -390,7 +391,7 @@ export class ThreadSession {
       this.swapBase(loaded, d.messages, hasMoreOf(d));
       this.view = { ...this.view, messages: d.messages };
       // The record is fresh: an acked echo it does not hold is stale. A send still waiting for its ack stays.
-      this.echoes = this.echoes.filter((e) => !e.acked);
+      this.echoes = this.echoes.filter((e) => !ackedBefore.has(e.id));
       this.change();
     } catch {
       /* the local copy stays; the next snapshot replaces it */

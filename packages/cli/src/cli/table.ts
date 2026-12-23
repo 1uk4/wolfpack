@@ -206,6 +206,7 @@ export const COMMANDS: Command[] = [
       return code(await r.runCmd(await r.realRunDeps(), { name: args[0], list: b(flags.list), args: args.slice(1), json: ctx.json, yes: ctx.yes }));
     },
   },
+  { group: "up", summary: "Run a local pack of one in the foreground: scaffold a wolf, start wolfd and the console, print the URL (needs an Anthropic API key, or --subscription)", args: [], flags: [{ name: "wolf", type: "string", summary: "Wolf name (default scout)" }, { name: "wolfd-port", type: "number", summary: "wolfd port (default 3141)" }, { name: "console-port", type: "number", summary: "Console port (default 3300)" }, { name: "subscription", type: "boolean", summary: "Use your Claude login instead of an API key" }], run: async ({ flags }) => code(await (await import("../commands/up.js")).upCmd(flags)) },
   { group: "whoami", summary: "Show the resolved profile, hub and token source (never the token)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); await a.whoamiCmd(await a.realAuthDeps(), ctx, ctx.json); } },
   { group: "profile", verb: "ls", summary: "List profiles (* marks the default)", args: [], flags: [], run: async ({ ctx }) => { const a = await import("../commands/auth.js"); a.profileLs(await a.realAuthDeps(), ctx.json); } },
   { group: "profile", verb: "use", summary: "Set the default profile", args: [{ name: "name", required: true }], flags: [], run: async ({ ctx, args }) => { const a = await import("../commands/auth.js"); a.profileUse(await a.realAuthDeps(), args[0]!, ctx.json); } },

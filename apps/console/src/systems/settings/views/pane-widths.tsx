@@ -28,7 +28,7 @@ export function PaneWidthsSection(): ReactNode {
     setOver((s) => s ?? o);
   }, [load]);
   if (load.status === "loading" || load.status === "idle") return <StateBlock kind="loading" text="Loading pane widths…" />;
-  if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(load.message, "this page")} />;
+  if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError({ code: load.code, message: load.message }, "this page")} />;
   const current = over ?? readOverrides(load.data.paneWidths);
   const off = !writes;
 

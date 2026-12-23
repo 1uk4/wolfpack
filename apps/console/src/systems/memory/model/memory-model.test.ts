@@ -44,6 +44,10 @@ test("ME-01.4: a refusal that names an assignee reads not allowed", () => {
     stuckNote({ stuck: 2, message: "assigned to alpha; only alpha or the owner can change it" }),
     "Saves stuck for 2 groups: not allowed: assigned to alpha",
   );
+  assert.equal(
+    stuckNote({ stuck: 2, message: "only the assigned wolf or the owner can ask for this" }),
+    "Saves stuck for 2 groups: only the assigned wolf or the owner can ask for this",
+  );
   assert.equal(stuckNote({ stuck: 1 }), "Saves stuck for 1 group");
 });
 

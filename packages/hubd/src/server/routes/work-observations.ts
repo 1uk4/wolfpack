@@ -27,7 +27,7 @@ const observations: Handler = async (ctx, { req, res, url, params, identity, m }
   if (identity?.kind === "worker" || actor.kind === "wolf") {
     // Explicit worker gate (the /v1/work PATCH and Record handlers have none): the role on the item's workspace, then the assignee.
     requireRole(actor.id, String((item as { domain?: string }).domain ?? ""), "write-items", "push observations");
-    if (item.assignee !== actor.id) throw new HubError("forbidden", `${params.id} is assigned to another wolf`, { code: NOT_ASSIGNEE });
+    if (item.assignee !== actor.id) throw new HubError("forbidden", "this item is assigned to another wolf", { code: NOT_ASSIGNEE });
   }
   const body = parseBody(PostWorkObservationsBodySchema, await readBody(req));
   const untagged = body.observations.filter((o) => o.work !== params.id).map((o) => o.id);

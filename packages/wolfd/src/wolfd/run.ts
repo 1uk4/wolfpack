@@ -241,11 +241,16 @@ async function startConfigured(
 
   // wolf.yaml `models:` is the source of truth for a wolfd wolf's models.json: regenerate it (only if changed) before
   // reading it. A handed-over WOLFPACK_MODELS_FILE wins and is never rewritten; no `models:` block leaves the file alone.
-  if (!env.WOLFPACK_MODELS_FILE) {
+  if (env.WOLFPACK_MODELS_FILE) {
+    log(`models: WOLFPACK_MODELS_FILE set, ${env.WOLFPACK_MODELS_FILE} not regenerated`);
+  } else {
     try {
       const r = regenerateWolfModelsFile({ wolfYaml: config.file, models: config.capability.models });
       if (r.status === "written" && r.replaced) log(`models: ${r.path} differed from wolf.yaml models:, regenerated from wolf.yaml`);
       else if (r.status === "written") log(`models: generated ${r.path} from wolf.yaml models:`);
+      else if (r.status === "unchanged") log(`models: ${r.path} already matches wolf.yaml models:, left as is`);
+      else if (r.status === "no-models-block") log(`models: wolf.yaml has no models: block, ${r.path} not regenerated`);
+      else log(`models: could not tell whether this wolf is local or on a VPS, ${r.path} not regenerated`);
     } catch (e) {
       log(`warning: could not regenerate models.json from wolf.yaml models: ${(e as Error).message}`);
     }

@@ -77,7 +77,7 @@ const holdOrRelease: Handler = async (ctx, { req, res, url, params, identity, m 
   try {
     // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).
     out = await keyedWrite(req, url.pathname, actor, 200, null, (ctx) => {
-      if (registry.isRetired(actor.id as never)) throw new HubError("forbidden", `wolf ${actor.id} is retired and cannot start or release work`);
+      if (registry.isRetired(actor.id as never)) throw new HubError("forbidden", "a retired wolf cannot start or release work");
       const target = loadWorkState(roots).get(params.id as never);
       if (target && worker) gateRole(registry.rolesOf(actor.id), actor.id, target.domain, "write-items"); // the PATCH gate's code (forbidden)
       // A start the hub would refuse or that writes nothing (no target stage) files no card: it runs the hold path below and answers its real 4xx or no-op.

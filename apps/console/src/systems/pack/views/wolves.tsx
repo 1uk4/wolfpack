@@ -213,7 +213,10 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
 /** The load with its error text replaced by one plain line (no route text or schema errors). */
 function friendly<T>(load: Load<T>, err: unknown): Load<T> {
   return load.status === "error"
-    ? { status: "error", message: friendlyLoadError((err ?? load.message) as Parameters<typeof friendlyLoadError>[0], "prompt texts") }
+    ? {
+        status: "error",
+        message: friendlyLoadError((err ?? { code: load.code, message: load.message }) as Parameters<typeof friendlyLoadError>[0], "prompt texts"),
+      }
     : load;
 }
 

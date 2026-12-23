@@ -1,5 +1,6 @@
 import { createConnectionStore, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
+import { V1ClientError } from "@wolfpack/client";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { afterEach, describe, it } from "node:test";
@@ -48,6 +49,17 @@ async function typeInto(el: HTMLInputElement, value: string) {
 }
 
 describe("settings appearance", () => {
+  it("a forbidden settings load reads as the owner line, not a generic failure", async () => {
+    const prefs = {
+      read: async () => {
+        throw new V1ClientError("forbidden", "only an owner device can do this", undefined, undefined, 403);
+      },
+      write: async () => {},
+    };
+    const m = await mountView(<AppearanceSection />, { hash: "#/settings", api: {}, prefs });
+    assert.match(text(m.host), /Only the owner can see this page/);
+  });
+
   it("stays dark when the device is light and the stored mode is system", async () => {
     const real = window.matchMedia;
     (window as unknown as Record<string, unknown>).matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} });

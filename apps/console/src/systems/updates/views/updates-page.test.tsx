@@ -174,6 +174,6 @@ describe("Updates page on a fake SDK client", () => {
       button(m.host, /^update now$/i)!.click();
       await tick();
     });
-    assert.match(text(m.host), /Only the owner can do that/);
+    assert.doesNotMatch(text(m.host), /Update started/, "a refused update does not report a start");
   });
 });

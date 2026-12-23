@@ -179,7 +179,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
   function requireKbDomain(id: AuthIdentity | undefined, domain: string): void {
     if (!id || id.kind !== "worker") return;
     // Active wolves only, the same set as readableDomains: a paused or retired wolf's domain is not readable.
-    if (!readableDomains(id)?.has(domain)) throw new HubError("forbidden", `this worker is not subscribed to KB domain ${domain.slice(0, 60)}`);
+    if (!readableDomains(id)?.has(domain)) throw new HubError("forbidden", "this worker is not subscribed to that KB domain");
   }
 
   /** Domains this caller may read: every domain of the hub's KB copy for console/browser/owner tokens; a worker token only its host's subscribed ones. */

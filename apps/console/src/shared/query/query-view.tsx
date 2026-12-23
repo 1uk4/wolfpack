@@ -28,7 +28,7 @@ export function QueryView<T>({
     return (
       <StateBlock
         kind="error"
-        text={friendlyLoadError(load.message, loadingText.replace(/^Loading\s+/, "").replace(/…$/, ""))}
+        text={friendlyLoadError({ code: load.code, message: load.message }, loadingText.replace(/^Loading\s+/, "").replace(/…$/, ""))}
         onRetry={() => void onRetry()}
       />
     );

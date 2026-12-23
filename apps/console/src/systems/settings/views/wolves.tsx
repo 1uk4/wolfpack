@@ -23,7 +23,9 @@ export function WolvesSection(): ReactNode {
   const names = useWolfNames();
   const list = { load: loadOf(names), reload: names.refresh };
   if (list.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(list.load.message, "this page")} onRetry={() => void list.reload()} />;
+    return (
+      <StateBlock kind="error" text={friendlyLoadError({ code: list.load.code, message: list.load.message }, "this page")} onRetry={() => void list.reload()} />
+    );
   if (list.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
   const wolves = list.load.data.wolves;
   if (wolves === null) return <StateBlock kind="empty" text="Only the owner can change wolf settings." />;
@@ -53,7 +55,13 @@ function WolfModels({ name }: { name: string }): ReactNode {
   if (catalogQ.error) return <StateBlock kind="error" text={friendlyLoadError(catalogQ.error, "this page")} onRetry={() => void catalogQ.refresh()} />;
   if (!catalogQ.data) return <StateBlock kind="loading" text="Loading models…" />;
   if (entry.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(entry.load.message, "this page")} onRetry={() => void entry.reload()} />;
+    return (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError({ code: entry.load.code, message: entry.load.message }, "this page")}
+        onRetry={() => void entry.reload()}
+      />
+    );
   if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;
   const { etag, wolf } = entry.load.data;
   const memory = rec(rec(wolf.runtime).memory).model;

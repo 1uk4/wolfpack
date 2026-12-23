@@ -57,8 +57,7 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
         if (worker) {
           const item = loadWorkState(roots).get(params.id as never);
           if (item) requireRole(actor.id, String(item.domain), "write-items", "file an approval request");
-          if (item && String(item.assignee ?? "") !== actor.id)
-            throw new HubError("forbidden", `assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can ask for this`);
+          if (item && String(item.assignee ?? "") !== actor.id) throw new HubError("forbidden", "only the assigned wolf or the owner can ask for this");
         }
         // `preview.tidy` is the hub's own (the preview job holds it): a filed request never brings one.
         const { tidy: _drop, ...previewRest } = body.preview ?? ({} as { tidy?: unknown });

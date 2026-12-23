@@ -4,7 +4,7 @@ import { parseActivityEvent } from "@wolfpack/protocol";
 import { LiveOverlay, type OverlayHost } from "./live-overlay.ts";
 
 const FEATURE = "alpha/feature-work-wolfpack-8LYFQ2L";
-const nodes: Record<string, { x: number; y: number }> = { "work:AAAAAAA": { x: 800, y: 0 }, "work:BBBBBBB": { x: 0, y: 800 }, "work:8LYFQ2L": { x: 800, y: 0 }, "ent:kb-wolfpack-sWy65Sg": { x: -800, y: 0 } };
+const nodes: Record<string, { x: number; y: number }> = { "work:AAAAAAA": { x: 800, y: 0 }, "work:BBBBBBB": { x: 0, y: 800 }, "work:8LYFQ2L": { x: 800, y: 0 }, "ent:kb-wolfpack-Tz00006": { x: -800, y: 0 } };
 const host: OverlayHost = { nodePos: (id) => nodes[id] ?? null, hasNode: (id) => id in nodes, nodeColor: () => undefined, center: () => ({ x: 0, y: 0 }), colors: { node: "#888", edge: "#444", label: "#fff", hoverText: "#fff" }, fontFamily: "sans-serif" } as OverlayHost;
 
 /** As wolfd's activity tap emits them (packages/wolfd activity-tap.ts), through the console's own parser. */
@@ -31,10 +31,10 @@ describe("a wolfd subagent on the map", () => {
 			for (let i = 0; i < 90; i++) { t += 16; o.step(t, 0.016, host, 1); }
 			assert.ok(sub(), "the subagent satellite exists");
 			assert.ok(sub()!.x > 400, `tethered to work:8LYFQ2L (x=${sub()!.x})`);
-			o.dispatch({ type: "event", event: wire("kb-read", { actor: subActor, domain: "wolfpack", target: { kind: "kb-entry", id: "kb-wolfpack-sWy65Sg", domain: "wolfpack" } }), now: Date.now() });
+			o.dispatch({ type: "event", event: wire("kb-read", { actor: subActor, domain: "wolfpack", target: { kind: "kb-entry", id: "kb-wolfpack-Tz00006", domain: "wolfpack" } }), now: Date.now() });
 			let min = Infinity;
 			for (let i = 0; i < 90; i++) { t += 16; o.step(t, 0.016, host, 1); min = Math.min(min, sub()!.x); }
-			assert.ok(min < 700, `stretches toward ent:kb-wolfpack-sWy65Sg (min x=${min})`);
+			assert.ok(min < 700, `stretches toward ent:kb-wolfpack-Tz00006 (min x=${min})`);
 		} finally { delete g.Path2D; }
 	});
 });

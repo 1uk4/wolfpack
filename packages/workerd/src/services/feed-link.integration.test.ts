@@ -187,18 +187,18 @@ describe("feeding emitDelta files into the link", () => {
     const r = await rig({ noHub: true });
     mkdirSync(lane(r, "alpha"), { recursive: true });
     const text = [
-      "---", "from: alpha", "den_topic_id: work-personal-86q5DKH", "change: create", `content_hash: ${contentHash("Week body")}`, "prev_hash: null",
-      "domain_hint: personal", "origin: wolf", "currency: live", "graduation: feature", "entry_id: kb-personal-86q5DKH", "part_of: kb-personal-i3bnKu1",
+      "---", "from: alpha", "den_topic_id: work-personal-Fd00001", "change: create", `content_hash: ${contentHash("Week body")}`, "prev_hash: null",
+      "domain_hint: personal", "origin: wolf", "currency: live", "graduation: feature", "entry_id: kb-personal-Fd00001", "part_of: kb-personal-Fd00002",
       "preserve_body: true", 'summary: "Sessions 4"', "submitted: 2026-10-19T19:55:42.349Z", "---", "", "Week body", "",
     ].join("\n");
-    const f = join(lane(r, "alpha"), "grad-feature-work-personal-86q5DKH-1.md");
+    const f = join(lane(r, "alpha"), "grad-feature-work-personal-Fd00001-1.md");
     writeFileSync(f, text);
     const logs: string[] = [];
     const warned = new Set<string>();
     const target = { contribute: () => { throw new Error("must not be queued"); } };
     for (let i = 0; i < 3; i++) expect(feedContributions(r.kbOps, ["alpha"], target, (m) => logs.push(m), warned).skipped).toBe(1);
     expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatch(/1 contribution\(s\) left in place.*first: grad-feature-work-personal-86q5DKH-1\.md/);
+    expect(logs[0]).toMatch(/1 contribution\(s\) left in place.*first: grad-feature-work-personal-Fd00001-1\.md/);
     expect(readFileSync(f, "utf8")).toBe(text);
   });
 

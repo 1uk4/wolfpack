@@ -49,7 +49,7 @@ afterAll(async () => {
 
 describe("device pairing against a real hubd", () => {
   it("pair -> exchange -> forwarded call accepted -> tokens list -> revoke -> 401", async () => {
-    const p = run("pair", "--kind", "browser", "--label", "Luka's phone", "--data-dir", dir);
+    const p = run("pair", "--kind", "browser", "--label", "Alice's phone", "--data-dir", dir);
     expect(p.status).toBe(0);
     const link = /(http\S+\/hub\/pair\?code=\S+)/.exec(p.stdout)![1]!;
     expect(p.stdout).toMatch(/[█▀▄]/);
@@ -66,7 +66,7 @@ describe("device pairing against a real hubd", () => {
     expect((await fetch(`${publicUrl}/v1/work?domain=${FIXTURE_DOMAIN}`)).status).toBe(401);
     const list = run("tokens", "list", "--data-dir", dir).stdout;
     expect(list).toContain(tokenId);
-    expect(list).toMatch(/browser\s+Luka's phone/);
+    expect(list).toMatch(/browser\s+Alice's phone/);
     expect(list).not.toContain(token);
     expect((await fetch(`${publicUrl}/v1/pair`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, label: "x", kind: "browser" }) })).status).toBe(401);
     expect(run("tokens", "revoke", tokenId, "--data-dir", dir).status).toBe(0);

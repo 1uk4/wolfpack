@@ -61,12 +61,12 @@ describe("reconcileDen", () => {
   });
 
   it("records absorbed_into and absorbed_at on the archived file, keeping the original content", () => {
-    receipt("t", topic("t", "original body"), "merge", "kb-wolfpack-ZMeaEMA");
+    receipt("t", topic("t", "original body"), "merge", "kb-wolfpack-Tz00014");
     reconcileDen(den, roots, WOLF);
 
     const archived = readFileSync(join(archiveDir(), "t.md"), "utf-8");
     expect(archived).toMatch(/^---\nid: t\n/);
-    expect(archived).toContain("absorbed_into: kb-wolfpack-ZMeaEMA");
+    expect(archived).toContain("absorbed_into: kb-wolfpack-Tz00014");
     expect(archived).toContain("absorbed_at: 2026-10-19 20:20");
     expect(archived).toContain("original body");
   });

@@ -39,8 +39,8 @@ describe("live ask records", () => {
 	});
 	it("shows the picked option labels of a multi answer, not the work ids", () => {
 		const h = render("toolu_01HzGNTF6x1R8m9r8rfZqW8E");
-		assert.match(text(h).join(" "), /→ Subagent and thread messages start collapsed, Subagent panel header/);
-		assert.doesNotMatch(text(h).join(" "), /work-wolfpack-lI3f5C1/);
+		assert.match(text(h).join(" "), /→ Example task A, Example task B/);
+		assert.doesNotMatch(text(h).join(" "), /work-wolfpack-Ex00001/);
 	});
 	it("shows four answered questions of one questionnaire as four lines", () => {
 		const h = render("toolu_015M4P4K9sXZwmJA75zZPTa3");
@@ -48,7 +48,7 @@ describe("live ask records", () => {
 	});
 	it("shows the Other text in quotes and free-text answers whole", () => {
 		const h = render("toolu_01B5NDT4UVmCbNrYYYnNQkxV");
-		assert.match(text(h).join("\n"), /other: "Well, I just realized/);
+		assert.match(text(h).join("\n"), /other: "I would rather finish/);
 	});
 	it("shows a replaced questionnaire as replaced", () => {
 		const h = render("toolu_017M2RRhHmSi4g2h6zr1FvTL");

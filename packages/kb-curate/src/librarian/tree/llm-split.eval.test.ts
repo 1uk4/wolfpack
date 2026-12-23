@@ -32,7 +32,7 @@ const F = JSON.parse(readFileSync(new URL("./__fixtures__/sections.json", import
 };
 const P = JSON.parse(readFileSync(new URL("./__fixtures__/llm-partitions.json", import.meta.url), "utf-8")) as
   Record<string, { categories: Array<{ name: string; ids: string[] }>; doesntFit: string[] }>;
-const CONSOLE = "sec-kitchen-Xvhq6R", WORK = "sec-kitchen-RU4PVv", GRAD = "sec-kitchen-J8KiD9", GAME = "sec-orchard-gtT6T1";
+const CONSOLE = "sec-kitchen-JBWiNf", WORK = "sec-kitchen-Xnk95W", GRAD = "sec-kitchen-m9HJn6", GAME = "sec-orchard-uVLCqD";
 const set = (id: string) => F.sections[id].entries;
 
 /** id → category name, from the recorded partitions. */

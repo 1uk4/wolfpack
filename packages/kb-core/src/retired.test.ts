@@ -28,7 +28,7 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
   afterEach(() => rmSync(base, { recursive: true, force: true }));
 
   it("reads the domain and the survivor a retired copy records", () => {
-    expect(entryIdDomain("kb-wolfpack-T4pp4qR")).toBe("wolfpack");
+    expect(entryIdDomain("kb-wolfpack-Tz00010")).toBe("wolfpack");
     expect(retiredInto('---\nretired: "merged into kb-wp-Surv123"\nretiredInto: kb-wp-Surv123\nid: x\n---\n')).toBe("kb-wp-Surv123");
     expect(retiredInto("---\nid: x\n---\n")).toBeUndefined();
   });
@@ -46,30 +46,30 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
     expect(resolveRetiredIds(roots, ["kb-wp-New5555"])).toEqual(["kb-wp-New5555"]);
   });
 
-  it("with no recorded survivor, uses the work item's den topics in the registry: the Ss47OBh case", () => {
-    live("kb-wp-340zBGW");
-    live("kb-wp-bWGgKqJ");
-    retired("kb-wp-T4pp4qR");
+  it("with no recorded survivor, uses the work item's den topics in the registry: the Tz00013 case", () => {
+    live("kb-wp-Tz00011");
+    live("kb-wp-Tz00012");
+    retired("kb-wp-Tz00010");
     registry({
-      "kb-wp-340zBGW": { entries: ["kb-wp-340zBGW"], aliases: ["work-wp-Ss47OBh", "other-topic"] },
-      "kb-wp-bWGgKqJ": { entries: ["kb-wp-bWGgKqJ"], aliases: ["work-wp-Ss47OBh~local-first-pack-topology"] },
+      "kb-wp-Tz00011": { entries: ["kb-wp-Tz00011"], aliases: ["work-wp-Tz00013", "other-topic"] },
+      "kb-wp-Tz00012": { entries: ["kb-wp-Tz00012"], aliases: ["work-wp-Tz00013~local-first-pack-topology"] },
     });
-    // the notes: created T4pp4qR (later retired), created bWGgKqJ
-    expect(resolveRetiredIds(roots, ["kb-wp-T4pp4qR", "kb-wp-bWGgKqJ"], { workId: "work-wp-Ss47OBh" })).toEqual(["kb-wp-340zBGW", "kb-wp-bWGgKqJ"]);
+    // the notes: created Tz00010 (later retired), created Tz00012
+    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010", "kb-wp-Tz00012"], { workId: "work-wp-Tz00013" })).toEqual(["kb-wp-Tz00011", "kb-wp-Tz00012"]);
     // the correction note names the survivor: no duplicate
-    expect(resolveRetiredIds(roots, ["kb-wp-T4pp4qR", "kb-wp-bWGgKqJ", "kb-wp-340zBGW"], { workId: "work-wp-Ss47OBh" })).toEqual(["kb-wp-bWGgKqJ", "kb-wp-340zBGW"]);
+    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010", "kb-wp-Tz00012", "kb-wp-Tz00011"], { workId: "work-wp-Tz00013" })).toEqual(["kb-wp-Tz00012", "kb-wp-Tz00011"]);
   });
 
   it("is dropped when the registry fallback is ambiguous or the work item has no topic", () => {
     live("kb-wp-AAAAAAA");
     live("kb-wp-BBBBBBB");
-    retired("kb-wp-T4pp4qR");
+    retired("kb-wp-Tz00010");
     registry({
-      "kb-wp-AAAAAAA": { entries: ["kb-wp-AAAAAAA"], aliases: ["work-wp-Ss47OBh"] },
-      "kb-wp-BBBBBBB": { entries: ["kb-wp-BBBBBBB"], aliases: ["work-wp-Ss47OBh~x"] },
+      "kb-wp-AAAAAAA": { entries: ["kb-wp-AAAAAAA"], aliases: ["work-wp-Tz00013"] },
+      "kb-wp-BBBBBBB": { entries: ["kb-wp-BBBBBBB"], aliases: ["work-wp-Tz00013~x"] },
     });
-    expect(resolveRetiredIds(roots, ["kb-wp-T4pp4qR"], { workId: "work-wp-Ss47OBh" })).toEqual([]);
-    expect(resolveRetiredIds(roots, ["kb-wp-T4pp4qR"])).toEqual([]);
+    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010"], { workId: "work-wp-Tz00013" })).toEqual([]);
+    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010"])).toEqual([]);
   });
 });
 

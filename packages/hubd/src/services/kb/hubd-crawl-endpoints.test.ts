@@ -510,7 +510,7 @@ describe("secret check on contributions", () => {
 
   it("crawl prose that names a token/secret with a work id, kb id, env-var name, plain words, a path or a placeholder is NOT refused", async () => {
     const prose = [
-      "see token: work-wolfpack-ZBZPAZ9 for details", "secret=kb-wolfpack-4acoMDv", "set the HUBD_TOKEN env: token: HUBD_TOKEN", "password: per-wolf",
+      "see token: work-wolfpack-ZBZPAZ9 for details", "secret=kb-wolfpack-Tz00008", "set the HUBD_TOKEN env: token: HUBD_TOKEN", "password: per-wolf",
       "token_file: hub-token-file", "credential: ~/.wolfpack/hub.json", "api_key = <masked>", "token: ${HUB_TOKEN}", "secret: $HUB_SECRET", "password: ***", "token: xxx",
     ].join("\n");
     expect((await post("/v1/contributions", crawl("w2", "crawl-wolfpack-prose", prose), cast.wolves.w2)).status).toBe(201);

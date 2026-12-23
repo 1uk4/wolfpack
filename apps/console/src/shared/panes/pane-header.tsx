@@ -13,11 +13,13 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Layers, Maximize2, Palette, Menu, Minimize2, PanelLeftOpen, X } from "lucide-react";
 import type React from "react";
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import type { PaneHeaderDecl, SystemManifest } from "../manifest";
 import { useIsWide } from "../ui/use-media";
+import { useMacWindowButtons } from "../shell/electron-chrome";
+import { useSidebarShare } from "../shell/sidebar-state";
 import { useLayout, usePane } from "./pane-context";
 import { resolvePaneRoute } from "./resolve";
 
@@ -229,6 +231,16 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
   const width = useWidth(hdr);
   useSyncExternalStore(store?.subscribe ?? (() => () => {}), store?.snapshot ?? (() => 0), () => 0);
   const count = layout.panes.length;
+  // macOS app, sidebar collapsed: the first pane's header clears the window buttons and carries the sidebar toggle (it is a drag bar too).
+  const share = useSidebarShare();
+  const mac = useMacWindowButtons();
+  const inset = mac && wide && pane.index === 0 && !share.shown;
+  // While the inset toggle is mounted, the floating one steps aside (globals.css keys on this attribute); otherwise the floating one stays the way back in.
+  useEffect(() => {
+    if (!inset) return;
+    document.documentElement.setAttribute("data-wp-inset-toggle", "true");
+    return () => document.documentElement.removeAttribute("data-wp-inset-toggle");
+  }, [inset]);
   const { title: routeTitle, Icon, decl } = viewOf(pane.route, systems);
   const set = store?.get() ?? {};
   const title = set.title ?? routeTitle;
@@ -252,10 +264,15 @@ export function PaneHeader({ systems }: { systems: readonly SystemManifest[] }):
   };
   return (
     <header ref={hdr} aria-label={`${title} pane`} className="sticky top-0 z-10 min-w-0 shrink-0 overflow-hidden border-b border-border bg-background">
-      <div className="flex min-h-14 items-center gap-2 px-2">
+      <div data-lights-inset={inset ? "true" : undefined} className={`flex min-h-14 items-center gap-2 px-2${inset ? " wp-drag wp-lights-gutter" : ""}`}>
         <button type="button" aria-label="Back" disabled={!pane.canBack} onClick={pane.back} className={iconBtn}>
           <ArrowLeft className="size-4" />
         </button>
+        {inset ? (
+          <button type="button" aria-label="Open sidebar" aria-expanded={false} onClick={share.open} className={iconBtn}>
+            <PanelLeftOpen className="size-4" />
+          </button>
+        ) : null}
         {"leading" in set ? set.leading : <Icon className="size-4 shrink-0 text-muted-foreground" />}
         <h1 title={title} className="min-w-0 max-w-[40%] truncate font-title text-lg tracking-tight">
           {title}

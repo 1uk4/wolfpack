@@ -24,7 +24,7 @@ import { isVisibleThread } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
+import { publishSidebar, readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
 import {
   HOME_ROLE,
   NotifyToggle,
@@ -530,6 +530,16 @@ export function Sidebar({
     setOpen(true);
     if (narrow) expandWindow();
   };
+  const phoneOrPage = phone || page;
+  // Tell the pane headers when the desktop sidebar is collapsed (the macOS app hosts the open toggle in the first header).
+  const openRef = useRef(openSidebar);
+  openRef.current = openSidebar;
+  // Only the desktop instance publishes; its cleanup resets the share on unmount or when it turns into a phone/page variant.
+  useEffect(() => {
+    if (phoneOrPage) return;
+    publishSidebar({ shown, open: () => openRef.current() });
+    return () => publishSidebar({ shown: true, open: () => {} });
+  }, [shown, phoneOrPage]);
   if (!shown) {
     return (
       <>

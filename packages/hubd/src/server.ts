@@ -37,7 +37,7 @@ import { removeSocket, type SocketIdentity } from "./server/socket.js";
 import { contributionsRoot, hubRoots } from "./ports/layout.js";
 import { type RebuildService } from "./services/kb/kb-rebuild.js";
 import { createHubHealth, type HubHealth, type PackSummary } from "./services/health/health.js";
-import { type Curator, type CuratorOptions, type CuratorRun } from "./services/curator/curator.js";
+import { loadCuratorPlugins, type Curator, type CuratorOptions, type CuratorRun } from "./services/curator/curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { contributeRefusal, type RegistryWolf } from "./services/contributions/contribute-role.js";
 import { sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./services/work/work-writes.js";
@@ -251,6 +251,8 @@ export { HubError };
 
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
+  // Every model table the hub resolves (curator, sweeps, graduation, KB settings) needs the plug-ins' providers registered first.
+  if (opts.curator?.plugins?.length) await loadCuratorPlugins(opts.curator);
   const consoleUrl = opts.consoleUrl ? normalizeConsoleUrl(opts.consoleUrl) : undefined; // throws on a bad URL before anything starts
   const roots = hubRoots(opts.dataDir);
   setRecordLimitsProvider(roots, (workspace, kind) => recordLimitsOf(opts.dataDir, workspace, kind)); // Record caps are workspace settings (F7-5)

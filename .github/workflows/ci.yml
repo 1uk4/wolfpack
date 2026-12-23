@@ -204,7 +204,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(scripts/(build|check)-install-bundle\.mjs|packages/(cli|hubd|workerd|wolfd)/|\.github/workflows/ci\.yml)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/[a-z-]*install-bundle[a-z.-]*$|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - if: steps.changed.outputs.run == 'true'
         uses: ./.github/actions/setup
       - name: build the bundle and prove it runs from an empty dir
@@ -218,7 +218,7 @@ jobs:
         run: |
           set -eu
           T="$RUNNER_TEMP/tools"; mkdir -p "$T"
-          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls id sleep systemctl loginctl; do p="$(command -v $t || true)"; [ -n "$p" ] && ln -sf "$p" "$T/$t"; done
+          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls id sleep systemctl loginctl; do p="$(command -v $t || true)"; if [ -n "$p" ]; then ln -sf "$p" "$T/$t"; fi; done
           ! PATH="$T" command -v node
           export H="$RUNNER_TEMP/home"; mkdir -p "$H"
           SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256")"
@@ -241,7 +241,7 @@ jobs:
             res.setHeader("content-type", "application/json");
             if (req.url === "/v1/pair") { req.resume(); return req.on("end", () => res.end(JSON.stringify({ token: "t", tokenId: "i", hostId: "h1" }))); }
             res.end("{}");
-          }).listen(7199, "127.0.0.1");
+          }).on("upgrade", (req, sock) => sock.destroy()).listen(7199, "127.0.0.1");
           JS
           node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
           trap 'kill $HUB 2>/dev/null || true' EXIT
@@ -265,8 +265,9 @@ jobs:
           trap 'systemctl --user disable --now wolfpack-workerd.service 2>/dev/null || true; kill $HUB 2>/dev/null || true' EXIT
           sleep 1
           env -i PATH="$T:/usr/bin:/bin" HOME="$H" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$H/.local/bin/wolfpack" join http://127.0.0.1:7199 --code X
-          sleep 10
-          systemctl --user is-active wolfpack-workerd.service
+          ok=0
+          for i in $(seq 1 20); do if systemctl --user is-active --quiet wolfpack-workerd.service; then ok=1; break; fi; sleep 1; done
+          if [ "$ok" != 1 ]; then journalctl --user -u wolfpack-workerd --no-pager | tail -20 || true; echo "worker service never became active"; exit 1; fi
 
   stable:
     # PR into stable only: the full slow stream (slow project, tracer, console-smoke, release-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.

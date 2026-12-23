@@ -16,7 +16,7 @@ export const INSTALL_SCRIPT = `#!/bin/sh
 # Wolfpack worker installer: installs the wolfpack bundle for this user and joins this machine to a hub.
 # Everything runs inside main(), called on the last line: a truncated download defines functions and runs nothing.
 set -eu
-USAGE="usage: curl -fsSL <hub>/v1/install | sh -s -- --hub <hub-url> --code <pairing-code> [--channel stable|main] [--bundle-url URL | --bundle-file PATH [--bundle-sha256 HEX]]"
+USAGE="usage: curl -fsSL <hub>/v1/install | sh -s -- --hub <hub-url> --code <pairing-code> [--channel stable|main] [--bundle-url URL [--bundle-sha256 HEX] | --bundle-file PATH [--bundle-sha256 HEX]]"
 NODE_VERSION="22.21.1"
 # Pinned sha256 of the official node-v22.21.1 tarballs (nodejs.org SHASUMS256.txt). Update together with NODE_VERSION.
 SHA_NODE_LINUX_X64="219a152ea859861d75adea578bdec3dce8143853c13c5187f40c40e77b0143b2"
@@ -113,7 +113,9 @@ main() {
     if [ -n "$bundle_sha" ]; then check_sha "$tmp/bundle.tar.gz" "$bundle_sha" "bundle file"
     else say "note: --bundle-file without --bundle-sha256: this local file is NOT checksum-verified"; fi
   else
-    if [ -n "$bundle_url" ]; then urls="$bundle_url"
+    if [ -n "$bundle_url" ]; then
+      case "$bundle_url" in *\\?*) [ -n "$bundle_sha" ] || die "a --bundle-url with a query string needs --bundle-sha256 (there is no <url>.sha256 to derive)" ;; esac
+      urls="$bundle_url"
     elif [ -n "$channel" ]; then urls="$REPO_URL/install-bundle-$channel/wolfpack-bundle.tar.gz"
     else urls="$REPO_URL/install-bundle-stable/wolfpack-bundle.tar.gz $REPO_URL/install-bundle-main/wolfpack-bundle.tar.gz"; fi
     got=0; : > "$tmp/err"

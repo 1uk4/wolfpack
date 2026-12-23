@@ -92,6 +92,9 @@ describe("GET /v1/install script", () => {
     expect(missing.status).toBe(1);
     expect(missing.err).toContain("refusing an unverified bundle");
     expect(missing.installed).toBe(false);
+    const query = run(["--no-join", "--bundle-url", `${url}?sig=1`]);
+    expect(query.err).toContain("query string needs --bundle-sha256");
+    expect(query.installed).toBe(false);
   });
 
   it("dies on a node download that does not match the pinned sha256", () => {

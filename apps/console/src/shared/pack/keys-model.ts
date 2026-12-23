@@ -23,19 +23,19 @@ export interface KeyMachine {
   /** Wolves on this machine that are mid-reply right now (restarting would cut them off). Not reported by workerd yet; fixtures only. */
   midReply?: string[];
   /** The machine's wolves with the transport each reports (inventory). Absent or empty = unknown, treated as needing the key. */
-  wolves?: { name: string; transport: "api" | "subscription" }[];
+  wolves?: { name: string; transport: "api" | "plugin" }[];
   /**
    * How the hubd on this machine reaches Claude for curation and sweeps, as hubd reports it in its own inventory entry
    * (`memoryTransport`). Absent = no hubd on this machine, so only the wolves' own memory steps count.
    */
-  hubMemory?: "subscription" | "api" | "none";
+  hubMemory?: "plugin" | "api" | "none";
   pubkey?: string;
   fingerprint?: string;
   keyChanged?: boolean;
   slots: SlotPresence[];
 }
 /** "unknown": the machine can't take keys or is offline, so nothing is known (or asked) about its keys. */
-export type CellState = "none" | "pack" | "env" | "shadowed" | "unknown" | "subscription";
+export type CellState = "none" | "pack" | "env" | "shadowed" | "unknown" | "plugin";
 export interface Cell {
   hostId: string;
   state: CellState;
@@ -63,14 +63,14 @@ const CAPABILITY_LABEL: Record<Capability, string> = { chat: "Chat", dictation: 
 export const apiWolves = (m: KeyMachine): string[] => (m.wolves ?? []).filter((w) => w.transport === "api").map((w) => w.name);
 
 /** Every wolf on the machine runs on a provider plug-in (not an API key): its Chat row needs no Anthropic key. */
-const allSubscription = (m: KeyMachine): boolean => !!m.wolves && m.wolves.length > 0 && m.wolves.every((w) => w.transport === "subscription");
+const allPlugin = (m: KeyMachine): boolean => !!m.wolves && m.wolves.length > 0 && m.wolves.every((w) => w.transport === "plugin");
 
 export function cellOf(m: KeyMachine, slot: string, needed: boolean, capability?: Capability): Cell {
   if (!m.canSetKeys || !m.online) return { hostId: m.hostId, state: "unknown", missing: false };
-  if (capability === "chat" && slot === "anthropic" && allSubscription(m)) return { hostId: m.hostId, state: "subscription", missing: false };
+  if (capability === "chat" && slot === "anthropic" && allPlugin(m)) return { hostId: m.hostId, state: "plugin", missing: false };
   // Memory runs in each wolf (its own transport) and in hubd's curator: both must be off the metered key.
-  if (capability === "memory" && slot === "anthropic" && allSubscription(m)) {
-    if (m.hubMemory === undefined || m.hubMemory === "subscription") return { hostId: m.hostId, state: "subscription", missing: false };
+  if (capability === "memory" && slot === "anthropic" && allPlugin(m)) {
+    if (m.hubMemory === undefined || m.hubMemory === "plugin") return { hostId: m.hostId, state: "plugin", missing: false };
     if (m.hubMemory === "none") return { hostId: m.hostId, state: "none", missing: needed };
   }
   const s = m.slots.find((x) => x.slot === slot);

@@ -21,7 +21,7 @@ test("BUG-07: the Den count comes from the tree's untagged pending, not the pool
 test("ME-04.6: actions are hidden only when every machine that answered has no chat key set", () => {
   assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }] }]), true);
   assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }] }, { keys: [{ name: "anthropic", set: true }] }]), false);
-  assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }], subscription: true }]), false);
+  assert.equal(actionsHiddenBy([{ keys: [{ name: "anthropic", set: false }], plugin: true }]), false);
   assert.equal(actionsHiddenBy([]), false);
   assert.equal(actionsHiddenBy(null), false);
 });
@@ -71,7 +71,7 @@ test("the add-a-key hint hides while the pool has a reading", () => {
   assert.equal(keyNoteShown(false, null), false);
 });
 
-test("Consolidate and Promote stay visible while the pool has a reading, even with no chat key (a subscription wolf)", () => {
+test("Consolidate and Promote stay visible while the pool has a reading, even with no chat key (a plug-in wolf)", () => {
   const noKey = [{ keys: [{ name: "anthropic", set: false }] }];
   const pool = { count: 22, tokens: 10100, consolidateAtTokens: 40000, poolTarget: 10000, trigger: "hybrid" } as const;
   assert.equal(memoryActionsHidden(noKey, pool), false);

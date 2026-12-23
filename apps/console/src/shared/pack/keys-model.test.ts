@@ -65,8 +65,8 @@ describe("Keys grid model", () => {
     assert.equal(b!.state, "env");
   });
 
-  it("a machine whose wolves are all subscription shows 'subscription' in Chat, never 'Needs a key'; a mixed machine still needs the key", () => {
-    const sub = (n: string) => ({ name: n, transport: "subscription" as const });
+  it("a machine whose wolves are all plugin shows plugin in Chat, never 'Needs a key'; a mixed machine still needs the key", () => {
+    const sub = (n: string) => ({ name: n, transport: "plugin" as const });
     const api = (n: string) => ({ name: n, transport: "api" as const });
     const g = buildGrid([
       m("bridge", { wolves: [sub("alpha")] }),
@@ -77,7 +77,7 @@ describe("Keys grid model", () => {
     assert.deepEqual(
       chat.map((c) => [c.state, c.missing]),
       [
-        ["subscription", false],
+        ["plugin", false],
         ["none", true],
         ["none", true],
       ],
@@ -86,10 +86,10 @@ describe("Keys grid model", () => {
     assert.equal(memory[1]!.state, "none");
   });
 
-  it("Memory shows 'subscription' when all wolves are subscription and hubd is on the OAuth token or absent; hubd on an API key shows the key slot; hubd with neither needs a key", () => {
-    const sub = [{ name: "alpha", transport: "subscription" as const }];
+  it("Memory shows plugin when all wolves are plugin and hubd is absent; hubd on an API key shows the key slot; hubd with neither needs a key", () => {
+    const sub = [{ name: "alpha", transport: "plugin" as const }];
     const g = buildGrid([
-      m("oauth", { wolves: sub, hubMemory: "subscription" }),
+      m("hubplugin", { wolves: sub, hubMemory: "plugin" }),
       m("nohub", { wolves: sub }),
       m("api", { wolves: sub, hubMemory: "api", slots: [{ slot: "anthropic", present: true, masked: "••••abcd", source: "env" }] }),
       m("none", { wolves: sub, hubMemory: "none" }),
@@ -98,8 +98,8 @@ describe("Keys grid model", () => {
     assert.deepEqual(
       memory.map((c) => [c.state, c.missing]),
       [
-        ["subscription", false],
-        ["subscription", false],
+        ["plugin", false],
+        ["plugin", false],
         ["env", false],
         ["none", true],
       ],
@@ -111,7 +111,7 @@ describe("Keys grid model", () => {
       apiWolves(
         m("a", {
           wolves: [
-            { name: "alpha", transport: "subscription" },
+            { name: "alpha", transport: "plugin" },
             { name: "librarian", transport: "api" },
           ],
         }),

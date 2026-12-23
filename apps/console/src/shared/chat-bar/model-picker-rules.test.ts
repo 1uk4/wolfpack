@@ -37,11 +37,25 @@ describe("pickerProviders options", () => {
   });
 
   it("groups rows by provider and shows a plug-in provider as its own group with its label, hint and price", () => {
-    const plug = row({ provider: "acme", id: "a-1", label: "Acme One", providerLabel: "Acme Cloud", hint: "Quick", price: { input: 1, output: 2 }, source: "plugin" });
+    const plug = row({
+      provider: "acme",
+      id: "a-1",
+      label: "Acme One",
+      providerLabel: "Acme Cloud",
+      hint: "Quick",
+      price: { input: 1, output: 2 },
+      source: "plugin",
+    });
     const groups = pickerProviders([...rows, plug]);
     const acme = groups.find((g) => g.provider === "acme")!;
     assert.equal(acme.label, "Acme Cloud");
-    assert.deepEqual(acme.models.map((m) => [m.id, m.hint, m.price]), [["a-1", "Quick", "$1 / $2"]]);
-    assert.equal(groups.find((g) => g.provider === "anthropic")!.models.some((m) => m.id === "a-1"), false);
+    assert.deepEqual(
+      acme.models.map((m) => [m.id, m.hint, m.price]),
+      [["a-1", "Quick", "$1 / $2"]],
+    );
+    assert.equal(
+      groups.find((g) => g.provider === "anthropic")!.models.some((m) => m.id === "a-1"),
+      false,
+    );
   });
 });

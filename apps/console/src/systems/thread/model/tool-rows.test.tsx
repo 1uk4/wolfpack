@@ -320,3 +320,20 @@ describe("a settled ask in a run of tool calls", () => {
     );
   });
 });
+
+describe("live status row", () => {
+  const live = (over: object) => ({ turnId: "t1", text: "", thinking: "", tools: [], ...over });
+
+  it("keeps a Writing bash… row after thinking ends and after a finished tool", () => {
+    const labelOf = (l: object) => {
+      const m = projectMessages({ messages: [], live: live(l) as never }).at(-1)!;
+      const last = renderItems(m.parts, true).at(-1)!;
+      return last.kind === "reasoning" ? last.part.label : undefined;
+    };
+    // thinking text is in, then the model starts writing a call
+    assert.equal(labelOf({ thinking: "hm", writing: "bash" }), "Writing bash…");
+    // a tool just finished and the next call is being written: the last part is a settled tool row
+    const done = { callId: "c0", name: "read", args: {}, result: "ok", ended: true, textOffset: 0 };
+    assert.equal(labelOf({ thinking: "hm", tools: [done], writing: "bash" }), "Writing bash…");
+  });
+});

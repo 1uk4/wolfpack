@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { hubdPort } from "@wolfpack/client/node";
+// No model table is resolved here (HTTP calls to the running hub only), so no provider plug-ins are loaded.
 import { createTokenStore } from "../services/auth/auth.js";
 
 export interface RebuildCliArgs {

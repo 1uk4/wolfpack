@@ -9,9 +9,10 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PluginCatalogProviderSchema, type PluginCatalogProvider } from "@wolfpack/protocol";
+import "../providers/adapters/index.js"; // built-ins register first, so the collision checks below see them (the Agent SDK loads lazily)
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
-import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory } from "../providers/index.js";
+import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory, unregisterProviderFactory } from "../providers/index.js";
 import { pluginKit, type PluginKit } from "./kit.js";
 import type { ProviderContext, ProviderFactory } from "../providers/types.js";
 
@@ -173,10 +174,7 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   try {
     for (const p of providers) {
       registerProviderFactory(p, (ctx) => mod.createProvider!(withEnv(ctx)), mod.models ? (ctx) => mod.models!(withEnv(ctx)) : undefined);
-      done.push(() => {
-        delete PROVIDER_FACTORIES[p];
-        delete LOOKUP_MODELS[p];
-      });
+      done.push(() => unregisterProviderFactory(p));
     }
     for (const p of engineProviders) {
       registerAdapter(p, (config) => mod.createEngineAdapter!({ env: pluginEnv, kit: pluginKit, config: adapterConfig(config) }));

@@ -89,7 +89,10 @@ const server = createServer((req, res) => {
       const type = n === 1 ? "turn-start" : n === 6 ? "turn-end" : "text-delta";
       const ev = { type, id: n, threadId: "x", at: "2026-01-01T00:00:00.000Z", actor: { id: name, kind: "wolf" }, turnId: "a", ...(type === "text-delta" ? { text: `d${n}` } : {}), ...(type === "turn-end" ? { reason: "complete" } : {}) };
       res.write(`id: b1:${n}\ndata: ${JSON.stringify(ev)}\n\n`);
-      if (n >= 6) (clearInterval(t), res.end());
+      if (n >= 6) {
+      clearInterval(t);
+      res.end();
+    }
     }, 60);
     res.on("close", () => clearInterval(t));
     return;

@@ -113,7 +113,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
 	);
 	return (
 		<>
-			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
+			{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={ref}
 				role="dialog"

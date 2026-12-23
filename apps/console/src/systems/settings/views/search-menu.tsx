@@ -96,6 +96,7 @@ export function SearchMenu({ triggerLabel, ariaLabel, items, placeholder, onPick
 						onKeyDown={onKey}
 						className="h-11 w-full border-b border-border bg-transparent px-3 text-sm text-foreground outline-none placeholder:text-muted-foreground"
 					/>
+					{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- combobox pattern: the search input drives this listbox */}
 					<ul role="listbox" aria-label={ariaLabel} className="min-h-0 overflow-y-auto">
 						{loading ? <li className="px-3 py-2 text-sm text-muted-foreground">Loading…</li> : null}
 						{rows.map((row, i) => (

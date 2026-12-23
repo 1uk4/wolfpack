@@ -44,7 +44,7 @@ async function run(opts: Parameters<typeof usageCmd>[1]): Promise<string> {
   vi.spyOn(console, "log").mockImplementation((...a) => void (out += a.join(" ") + "\n"));
   vi.spyOn(process.stdout, "write").mockImplementation((s) => ((out += String(s)), true));
   await usageCmd(undefined, { since: "all", ledgerDir: dir, ...opts });
-  // eslint-disable-next-line no-control-regex
+  // oxlint-disable-next-line no-control-regex
   return out.replaceAll(dir, "<ledger>").replace(/\x1b\[[0-9;]*m/g, "");
 }
 

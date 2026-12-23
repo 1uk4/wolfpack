@@ -101,7 +101,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 	// TH-11.18: the latest state is handed to the host when this card is left.
 	const latest = useRef<KeptAsk>({ draft: picked, page, note });
 	latest.current = { draft: picked, page, note };
-	useEffect(() => () => onKeep?.(latest.current), []); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => () => onKeep?.(latest.current), []); // oxlint-disable-line react-hooks/exhaustive-deps
 	// Dictated words join the latest note (read through a ref so a flush right after a keystroke loses nothing).
 	const noteRef = useRef(note);
 	noteRef.current = note;
@@ -115,7 +115,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		if (answering === null) return;
 		setAskInlineSink(threadId, callId, (fs) => filesFor(answering)?.add(fs));
 		return () => setAskInlineSink(threadId, callId, null);
-	}, [answering, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [answering, threadId, callId]); // oxlint-disable-line react-hooks/exhaustive-deps
 	// A refetch or an ask_revise brings the card again: local answers that still fit stay, the rest follow the wolf.
 	const seen = useRef(card);
 	useEffect(() => {
@@ -124,8 +124,8 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		setDraft((d) => reconcile(pending, d));
 		const kept = pruneLocal(card.fields.map((f) => f.id), { typed, answering, skippedIds, inlineError, files: files.current });
 		setTyped(kept.typed); setAnswering(kept.answering); setSkippedIds(kept.skippedIds); setInlineError(kept.inlineError); files.current = kept.files;
-	}, [card, pending]); // eslint-disable-line react-hooks/exhaustive-deps
-	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [card, pending]); // oxlint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { setAskNote(threadId, callId, note); }, [note]); // oxlint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => { if (shared !== undefined && shared !== noteRef.current) { noteRef.current = shared; setNote(shared); } }, [shared]);
 	const dictation = useDictation(dictationEnv, (words) => { const next = appendTranscript(noteRef.current, words); noteRef.current = next; setNote(next); });
 	// Every text field (answer boxes and the note) keeps a draft per thread + ask call + field until Submit, across closing the bar, switching threads and a reload.
@@ -145,9 +145,9 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 			restored.current = true;
 		});
 		return () => { live = false; };
-	}, [askDrafts, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
-	useEffect(() => { if (restored.current) for (const [id, t] of Object.entries(typed)) askDrafts.set(askDraftKey(threadId, callId, id), t); }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
-	useEffect(() => { if (restored.current && !submitted.current) askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), note); }, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [askDrafts, threadId, callId]); // oxlint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current) for (const [id, t] of Object.entries(typed)) askDrafts.set(askDraftKey(threadId, callId, id), t); }, [typed]); // oxlint-disable-line react-hooks/exhaustive-deps
+	useEffect(() => { if (restored.current && !submitted.current) askDrafts.set(askDraftKey(threadId, callId, ASK_NOTE_FIELD), note); }, [note]); // oxlint-disable-line react-hooks/exhaustive-deps
 	useEffect(() => () => { if (!handedOff.current) void askDrafts.flush(); }, [askDrafts]);
 	const steps = visibleSteps(card, draft);
 	const cur = clampPage(page, steps.length);
@@ -166,7 +166,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		if (skipNoteSave.current) { skipNoteSave.current = false; return; }
 		const t = setTimeout(() => { void noteSave.run(note === "" ? {} : { text: note }); }, NOTE_DEBOUNCE_MS);
 		return () => clearTimeout(t);
-	}, [note]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [note]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const missingKey = missing.join(",");
 	useEffect(() => setArmed(false), [note, cur, missingKey]);
 
@@ -240,7 +240,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 		const qid = answeringField.id;
 		setAskDock(threadId, callId, { qid, label: replyLabel(answeringField), text: answeringText, files: filesFor(qid), error: answeringError, busy: bind.busy, onText: (v) => setTyped((t) => ({ ...t, [qid]: v })), onCommit: () => dockOps.current.send(qid), onClose: () => dockOps.current.close() });
 		return () => setAskDock(threadId, callId, null);
-	}, [answeringField, answeringText, answeringError, bind.busy, threadId, callId]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [answeringField, answeringText, answeringError, bind.busy, threadId, callId]); // oxlint-disable-line react-hooks/exhaustive-deps
 	return (
 		<section role="group" aria-label={card.title ?? "Questions waiting"} data-testid="ask-sheet" aria-busy={submitting || undefined} data-call-id={callId} data-page={cur} className={cn("flex min-h-0 flex-col overflow-hidden bg-card text-sm text-card-foreground", !bare && "rounded-xl border")}>
 			<div role="progressbar" aria-label="Progress through the questions" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPercent(card, draft)} data-testid="ask-progress" className="h-0.5 w-full shrink-0 bg-border">
@@ -278,7 +278,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 				const diagram = (f as { diagram?: string }).diagram;
 				const diagramSrc = diagram && api?.diagramUrl ? api.diagramUrl(threadId, diagram) : undefined;
 				return (
-					// eslint-disable-next-line jsx-a11y/click-events-have-key-events -- a skipped question brings itself back on click; the Answer button is the keyboard path
+					// oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a skipped question brings itself back on click; the Answer button is the keyboard path
 					<section key={f.id} data-testid="ask-question" data-qid={f.id} data-skipped={skipped ? "true" : undefined} onClick={skipped && !busy ? unskip : undefined} className={cn("relative rounded-lg", skipped && "cursor-pointer", answering === f.id && "ring-1 ring-(color:--wolf-accent,var(--primary)) ring-offset-4 ring-offset-card")}>
 						<div data-testid="ask-question-header" className="mb-2 flex items-start justify-between gap-2">
 							<div id={labelId} className={cn("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm font-medium [overflow-wrap:anywhere]", skipped && "opacity-50")}>
@@ -329,7 +329,7 @@ export function AskSheet({ threadId, pending, onCollapse, drafts: sharedDrafts, 
 function AskDiagram({ src }: { src: string }): ReactNode {
 	const [failed, setFailed] = useState(false);
 	if (failed) return <div data-testid="ask-diagram-missing" className="mb-2 rounded-xl border border-dashed px-3 py-6 text-center text-xs text-muted-foreground">Diagram unavailable</div>;
-	// eslint-disable-next-line @next/next/no-img-element -- the console's relay URL
+	// oxlint-disable-next-line @next/next/no-img-element -- the console's relay URL
 	return <img data-testid="ask-diagram" src={src} alt="Diagram" onError={() => setFailed(true)} className="mb-2 max-h-72 w-full rounded-xl border bg-background object-contain" />;
 }
 
@@ -346,6 +346,6 @@ function AskThumb({ threadId, id, read }: { threadId: string; id: string; read: 
 	const [blob, setBlob] = useState<Blob | undefined>(() => localBlob(id));
 	useEffect(() => { if (!blob && read) void fetchedBlob(id, (i) => read(threadId, i)).then(setBlob, () => {}); }, [blob, id, read, threadId]);
 	const url = useBlobUrl(blob);
-	// eslint-disable-next-line @next/next/no-img-element -- a blob: URL
+	// oxlint-disable-next-line @next/next/no-img-element -- a blob: URL
 	return url ? <img src={url} alt="" className="size-8 rounded-md border object-cover" /> : <span className="size-8 rounded-md border bg-muted" />;
 }

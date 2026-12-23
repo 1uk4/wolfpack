@@ -22,6 +22,7 @@ export function DayChart({ stats }: { stats: UsageStats }) {
 				{sel ? `${shortDate(sel.key)}: ${costText(stats.groups.find((g) => g.key === sel.key) ?? { apiUsd: 0, notionalUsd: 0, calls: sel.calls })}, ${sel.calls} ${sel.calls === 1 ? "call" : "calls"}` : "Tap a bar for its day."}
 			</p>
 			<p className="text-xs text-muted-foreground">Bar height is the day's total spend. Tap a bar for the split by billing.</p>
+			{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- mouse-leave only clears the hover highlight; the bars inside are real buttons */}
 			<div role="group" aria-label="Cost per day" className="flex h-32 items-end gap-px border-b border-border" onMouseLeave={() => setHover(null)}>
 				{lines.map((l, i) => (
 					<button

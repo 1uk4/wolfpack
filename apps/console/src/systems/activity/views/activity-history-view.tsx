@@ -118,7 +118,8 @@ function Row({ all, row, graphHref, onFocusNode, onOpenWork, workHref, wolfHex }
 	// Controlled so a tap opens it too: phones have no hover, and Radix tooltips open on hover and focus only.
 	const [tipOpen, setTipOpen] = useState(false);
 	return (
-		<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-center gap-3 border-b border-border px-4 py-2 text-sm">
+		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- hover/focus only toggles the row's hover state; the row has no action of its own
+	<li data-testid="activity-row" onMouseEnter={enter} onMouseLeave={leave} onFocus={enter} onBlur={leave} className="flex items-center gap-3 border-b border-border px-4 py-2 text-sm">
 			<TooltipProvider>
 				<Tooltip open={tipOpen} onOpenChange={setTipOpen}>
 					<TooltipTrigger asChild>

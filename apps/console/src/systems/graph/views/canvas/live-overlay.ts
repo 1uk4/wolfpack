@@ -717,7 +717,10 @@ export class LiveOverlay {
 			b.y = b.mot.y + b.rep.ry;
 			b.placed = true;
 		}
-		if (this.bodies.size > bodies.length) for (const name of [...this.bodies.keys()]) if (!s.wolves[name]) (this.bodies.delete(name), this.wolfMeta.delete(name));
+		if (this.bodies.size > bodies.length) for (const name of [...this.bodies.keys()]) if (!s.wolves[name]) {
+        this.bodies.delete(name);
+        this.wolfMeta.delete(name);
+      }
 		this.stepSubs(now, dt, host, m, reduced, wall);
 		this.persist(false, wall);
 		this.repelPass(dt, k, reduced);

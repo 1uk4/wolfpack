@@ -62,7 +62,10 @@ export function createWorkObservationStore(o: { dir: string; cap?: number; maxIt
         const fresh: WorkObservation[] = [];
         for (const ob of incoming) {
           if (seen.has(ob.id)) duplicates++;
-          else (seen.add(ob.id), fresh.push(ob));
+          else {
+            seen.add(ob.id);
+            fresh.push(ob);
+          }
         }
         const all = [...cur.observations, ...fresh];
         const dropped = Math.max(0, all.length - cap);

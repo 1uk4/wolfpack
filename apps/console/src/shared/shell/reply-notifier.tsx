@@ -69,7 +69,7 @@ export function ReplyNotifier(): ReactNode {
 		// The desktop shell shows the OS notification itself (one window, no tab claim); a browser needs the granted permission.
 		if (!desktopBridge()?.notify && (typeof Notification === "undefined" || Notification.permission !== "granted")) return;
 		for (const n of notices) void judge(n, 0);
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- judge reads refs only
+		// oxlint-disable-next-line react-hooks/exhaustive-deps -- judge reads refs only
 	}, [data]);
 	// A click on the desktop notification: main focused the window and sends the href back; open it like a click on the thread.
 	useEffect(() => desktopBridge()?.onNavigate?.((href) => { if (href.startsWith("#/")) window.location.hash = href; }), []);

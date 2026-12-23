@@ -71,14 +71,20 @@ const routes: Record<AuthRouteName, Handler> = {
       const mine = new Set([caller.tokenId]);
       for (let grew = true; grew; ) {
         grew = false;
-        for (const t of all) if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) (mine.add(t.id), (grew = true));
+        for (const t of all) if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) {
+      mine.add(t.id);
+      grew = true;
+    }
       }
       if (!mine.has(target.id)) throw new HubError("forbidden", "you can revoke only this device and the devices it added; only an owner device can revoke it");
       // what the revoke would remove (the target, plus its descendants on a cascade) must hold no owner
       const doomed = new Set([target.id]);
       if (cascade) for (let grew = true; grew; ) {
         grew = false;
-        for (const t of all) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") (doomed.add(t.id), (grew = true));
+        for (const t of all) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") {
+      doomed.add(t.id);
+      grew = true;
+    }
       }
       if (all.some((t) => doomed.has(t.id) && t.isOwner)) throw new HubError("forbidden", "only an owner device can revoke an owner device");
     }

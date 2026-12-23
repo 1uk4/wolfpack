@@ -209,14 +209,15 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
         if (!overflowed(e)) return fail(id, "internal", "could not read the journal");
         // journalctl prints oldest first, so the partial output of an overflow holds the OLDEST lines. Ask again for fewer lines to get the newest.
         const n = Math.min(args.lines, JOURNAL_RETRY_LINES);
+        let cause: unknown = e;
         try {
           if (n < args.lines) return ok(id, { ...capLines(await read(n), n), truncated: true });
         } catch (e2) {
           if (!overflowed(e2)) return fail(id, "internal", "could not read the journal");
-          e = e2;
+          cause = e2;
         }
         // Last resort: the partial output of the overflow, minus its last line, which the buffer cut off mid-line.
-        const partial = (e as { stdout?: unknown }).stdout;
+        const partial = (cause as { stdout?: unknown }).stdout;
         if (typeof partial !== "string") return fail(id, "internal", "could not read the journal");
         const nl = partial.lastIndexOf("\n");
         return ok(id, { ...capLines(nl === -1 ? "" : partial.slice(0, nl), args.lines), truncated: true });

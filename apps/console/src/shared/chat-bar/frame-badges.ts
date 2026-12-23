@@ -99,6 +99,6 @@ export function recordFrame(threadId: string, f: FrameRecord): void {
 export function useFrameBadges(_wolf: string, threadId: string): FrameBadge[] {
 	const v = useSyncExternalStore(subscribe, () => version, () => 0);
 	const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- `v` is the change counter
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- `v` is the change counter
 	return useMemo(() => (mounted ? read(threadId) : []), [threadId, v, mounted]);
 }

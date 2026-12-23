@@ -40,6 +40,7 @@ interface CardData extends Record<string, unknown> { view: TaskNodeView; onSelec
 /** One task card (also rendered alone in tests). */
 export function TaskCard({ view, onSelect }: { view: TaskNodeView; onSelect?: (id: string) => void }): ReactNode {
 	return (
+		// oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- role=button and tabIndex are set whenever onSelect is
 		<div
 			data-testid={`task-node-${view.id}`}
 			data-status={view.status}

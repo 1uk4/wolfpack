@@ -146,7 +146,10 @@ export function descendants(rows, root) {
 	const out = [];
 	for (const todo = [root]; todo.length;) {
 		const p = todo.pop();
-		for (const r of rows) if (r.ppid === p && !out.some((o) => o.pid === r.pid)) (out.push(r), todo.push(r.pid));
+		for (const r of rows) if (r.ppid === p && !out.some((o) => o.pid === r.pid)) {
+      out.push(r);
+      todo.push(r.pid);
+    }
 	}
 	return out;
 }

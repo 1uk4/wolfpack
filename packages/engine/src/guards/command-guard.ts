@@ -191,8 +191,6 @@ function parse(src: string): { segments: Segment[]; subs: string[] } {
 				k += 2;
 			} else if (src[k] === ">" || src[k] === "&" || src[k] === "|") {
 				op += src[k++];
-			} else if (oc === "<" && src[k] === ">") {
-				op += src[k++];
 			}
 			while (src[k] === " " || src[k] === "\t") k++;
 			if (k >= n || /[\s;|&<>()]/.test(src[k])) throw new ParseError("redirect without a target");

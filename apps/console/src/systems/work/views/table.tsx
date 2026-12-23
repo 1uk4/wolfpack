@@ -76,7 +76,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 	};
 	return (
 		<>
-			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the row click mirrors the Enter/Space handler and tabIndex below; the row holds nested buttons, so it cannot be a button itself */}
+			{/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the row click mirrors the Enter/Space handler and tabIndex below; the row holds nested buttons, so it cannot be a button itself */}
 			<div
 				data-testid={`work-row-${row.key}`}
 				data-kind={row.kind}
@@ -92,7 +92,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 					e.preventDefault();
 					activate();
 				}}
-				// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button
+				// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button
 				tabIndex={hasKids || row.id ? 0 : undefined}
 				aria-expanded={hasKids ? open : undefined}
 				style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth]! + (row.depth > 0 ? ctx.gutter : 0) }}

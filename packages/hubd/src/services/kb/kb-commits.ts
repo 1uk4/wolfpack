@@ -527,7 +527,10 @@ export function applyKbCommit(roots: KbRoots, dataDir: string, req: KbCommitRequ
     });
     stage("ledger");
     appendLedger(roots, events);
-    if (appendLines.length > 0) (files.mkdir(dirname(ledgerFile(roots))), files.append(ledgerFile(roots), appendLines.map((l) => l + "\n").join("")));
+    if (appendLines.length > 0) {
+    files.mkdir(dirname(ledgerFile(roots)));
+    files.append(ledgerFile(roots), appendLines.map((l) => l + "\n").join(""));
+  }
     if (appendBytes.length > 0) files.fsyncPath(ledgerFile(roots));
     stage("journal-drop");
     files.rm(kbJournalFile(dataDir));

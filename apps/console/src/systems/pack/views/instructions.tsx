@@ -121,7 +121,7 @@ function DocEditor({ workspace, name, doc, canWrite, onForbidden }: { workspace:
 	useEffect(() => {
 		if (draft === synced.current) put0(saved);
 		synced.current = saved;
-	}, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [saved]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const counter = byteCounter(draft);
 	const send = async (text: string, basedOnRevision: number): Promise<void> => {
 		setError(null);

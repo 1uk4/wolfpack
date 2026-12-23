@@ -37,7 +37,7 @@ export function FrameImageModal({ srcs, start, onClose }: { srcs: string[]; star
 			className={cn("fixed inset-0 bg-black/90 outline-none", zClass.modal, full ? "overflow-auto" : "flex items-center justify-center")}>
 			<div aria-hidden="true" data-testid="frame-image-scrim" {...scrim.current} className="absolute inset-0 -z-10" />
 			<button type="button" aria-label={full ? "Fit image to screen" : "Show image at full size"} onClick={() => setFull((f) => !f)} className={cn("block outline-none focus-visible:outline-2 focus-visible:outline-white", full ? "cursor-zoom-out" : "cursor-zoom-in")}>
-				{/* eslint-disable-next-line @next/next/no-img-element -- a data: URL from the frame; next/image cannot optimise it */}
+				{/* oxlint-disable-next-line @next/next/no-img-element -- a data: URL from the frame; next/image cannot optimise it */}
 				<img src={srcs[index]} alt="" data-testid="frame-image-modal-img" className={cn(full ? "max-w-none" : "max-h-app max-w-full object-contain")} />
 			</button>
 			<button type="button" aria-label="Close image" onClick={onClose} className={cn(btn, "right-3 top-3")}><X className="size-5" /></button>

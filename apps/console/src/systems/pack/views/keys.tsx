@@ -88,7 +88,7 @@ function KeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
 			</div>
 			<div className="hidden md:block"><SettingsGroup><table className="w-full border-collapse text-sm">
 				<thead>
-					<tr><th className="px-3.5 py-2 text-left font-normal text-muted-foreground" />{machines.map((m) => <th key={m.hostId} className="px-3.5 py-2 text-left font-medium">{m.machine}</th>)}</tr>
+					<tr><th className="px-3.5 py-2 text-left font-normal text-muted-foreground"><span className="sr-only">Key</span></th>{machines.map((m) => <th key={m.hostId} className="px-3.5 py-2 text-left font-medium">{m.machine}</th>)}</tr>
 				</thead>
 				{grid.map((g) => (
 					<tbody key={g.capability} data-testid={`keys-group-${g.capability}`}>

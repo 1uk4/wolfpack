@@ -1,6 +1,6 @@
 # 0061. The static console is a second Next project in `apps/console/static-shell`
 
-Status: accepted (work-wolfpack-V8eKelA, feature F16 task 6). Builds on 13-console.md §2.
+Status: accepted (work-wolfpack-V8eKelA, feature F16 task 6). Update (work-wolfpack-TW0pP43): the console ESLint is gone; oxlint loads the `eslint-rules/` rules as JS plugins from the root `.oxlintrc.json`. Builds on 13-console.md §2.
 
 ## Decision
 

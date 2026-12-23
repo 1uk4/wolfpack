@@ -409,8 +409,14 @@ async function locked(o, now, log, base) {
 			const tgt = releaseCore(s.target, channel);
 			if (!entry || !tgt) s.message = "no stable release";
 			else if (!s.current) s.message = "running version unknown (not installed?)";
-			else if (isDev(s.current)) (s.code = "dev-build"), (s.message = "dev build: never auto-updated");
-			else if (!cur) (s.code = "unreadable-version"), (s.message = `version "${s.current}" is not X.Y.Z`);
+			else if (isDev(s.current)) {
+				s.code = "dev-build";
+				s.message = "dev build: never auto-updated";
+			}
+			else if (!cur) {
+				s.code = "unreadable-version";
+				s.message = `version "${s.current}" is not X.Y.Z`;
+			}
 			else if (cmp(cur, tgt) >= 0) {
 				if (was === "updated" && s.finishedAt) s.state = "updated";
 			} else if (halt) s.message = `held: ${halt} failed; fix it, then run --clear-failed`;

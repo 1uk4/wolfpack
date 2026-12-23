@@ -198,7 +198,7 @@ export function ChatBar() {
 			autoCollapsed.current = false;
 			setMin(false);
 		}
-	}, [onOwnPage]); // eslint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
+	}, [onOwnPage]); // oxlint-disable-line react-hooks/exhaustive-deps -- reacts to the page change only
 
 	// Space dictation needs the attached thread (the autosend is addressed to it) and its composer's draft (typed text means Space is typing). The bar is always
 	// mounted, so a Space-hold with the bar collapsed (no composer) still autosends. With no composer on screen the draft is the saved one, read when the attachment or the bar's state changes.
@@ -209,7 +209,7 @@ export function ChatBar() {
 		let gone = false;
 		void drafts.load(attached.threadId).then((d) => void (!gone && (savedDraft.current = d)));
 		return () => void (gone = true);
-	}, [drafts, attached?.threadId, minimized, onOwn, docked]); // eslint-disable-line react-hooks/exhaustive-deps -- keyed on the thread id, not the ref object
+	}, [drafts, attached?.threadId, minimized, onOwn, docked]); // oxlint-disable-line react-hooks/exhaustive-deps -- keyed on the thread id, not the ref object
 	// The composer registers the same context while it is mounted and clears it when it unmounts; this runs after every render, so the bar's takes over again the moment the composer is gone.
 	useEffect(() => {
 		setSpaceContext(() => {
@@ -472,7 +472,7 @@ export function ChatBar() {
 		const idle = (window as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
 		if (idle) idle(() => void loadComposer());
 		else setTimeout(() => void loadComposer(), 200);
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on whether a thread is attached, not on the attached object identity
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on whether a thread is attached, not on the attached object identity
 	}, [!!attached]);
 
 	const content = (() => {
@@ -609,7 +609,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			else if (r?.outcome === "taken") setEditNotice("Already sent — couldn't edit");
 		});
 	};
-	useLayoutEffect(() => onMounted(), []); // eslint-disable-line react-hooks/exhaustive-deps -- once per mounted bar
+	useLayoutEffect(() => onMounted(), []); // oxlint-disable-line react-hooks/exhaustive-deps -- once per mounted bar
 	const { setMinimized, working, attachedThread, groups } = api;
 	// Images dropped on the bar (floating or docked) attach through the composer (bar-drop.ts); `dropping` lights the bar up.
 	const { dropping, props: dropProps } = useBarDrop(docked);
@@ -670,7 +670,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 			if (input && (document.activeElement === input || input.value.trim() !== "")) return;
 			setSheet(false);
 		}
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- wrapRef is a stable ref object
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- wrapRef is a stable ref object
 	}, [sheet, pendingCount]);
 	const openSheet = (forCard: boolean) => {
 		openedForCard.current = forCard;
@@ -802,7 +802,7 @@ function Bar({ docked = false, target, swap, phone, wrapRef, chipRef, switcher, 
 		return (
 			<>
 			{sheet && <button type="button" tabIndex={-1} aria-label="Close chat" data-testid="bar-sheet-backdrop" onClick={() => setSheet(false)} className="fixed inset-0 z-41 bg-black/40" />}
-			{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- the bar only observes bubbled keys (Tab trap), focus and file drops for its focusable children; it is not a control itself */}
+			{/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the bar only observes bubbled keys (Tab trap), focus and file drops for its focusable children; it is not a control itself */}
 			<div
 				ref={wrapRef}
 				data-testid="chat-bar"

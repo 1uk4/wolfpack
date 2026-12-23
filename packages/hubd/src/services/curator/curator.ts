@@ -272,7 +272,10 @@ export function createHubSweepWriter(d: Pick<CuratorDeps, "commit" | "exclusive"
         return false;
       });
       if (rest.length > 0) await excl(() => appendLedger(roots, rest));
-      for (const [id, n] of left) n > 0 ? pending.set(id, n) : pending.delete(id); // consumed only once the append went through
+      for (const [id, n] of left) {
+        if (n > 0) pending.set(id, n);
+        else pending.delete(id);
+      } // consumed only once the append went through
     },
     async syncDelivered(roots, domain, key) {
       // Rewrites entries in place (holder + members) and may snapshot versions: inside the writer queue. The revision scan records them.

@@ -213,7 +213,7 @@ export function AttachedThreadState({ wolves, threads, loaded, loadState = "read
 	// A thread page publishes "a paged ask is pending here" (page-pending.ts); the switcher counts it even before the list row says needs-you.
 	const [pagePendingTick, setPagePendingTick] = useState(0);
 	useEffect(() => subscribePagePending(() => setPagePendingTick((n) => n + 1)), []);
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- pagePendingTick is the store's change signal; the predicate reads the store itself
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- pagePendingTick is the store's change signal; the predicate reads the store itself
 	const groups = useMemo(() => buildSwitcher(wolves, threads, hasPagePendingAsk), [wolves, threads, pagePendingTick]);
 	const value = useMemo<AttachedThreadApi>(
 		() => ({ attached, ready, loadState, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, refresh: reload }),

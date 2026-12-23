@@ -258,7 +258,11 @@ export function createKbRevisions(opts: KbRevisionsOptions) {
       if (from < s.rev) {
         const todo = rows.filter((r) => r.rev > from);
         if (todo.length !== s.rev - from || todo[0]?.rev !== from + 1) rebuilt = true;
-        else for (const r of todo) r.op === "delete" ? s.files.delete(r.path) : s.files.set(r.path, r.contentHash!);
+        else
+      for (const r of todo) {
+        if (r.op === "delete") s.files.delete(r.path);
+        else s.files.set(r.path, r.contentHash!);
+      }
       }
     } else if (s.rev > 0 || state) rebuilt = true;
     if (rebuilt) {

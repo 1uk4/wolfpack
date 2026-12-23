@@ -106,7 +106,7 @@ export function GraphPage() {
 	useEffect(() => { attachment.current?.threadCheckouts(checkouts); }, [checkouts, renderer, liveOn]);
 	const rosterAll = rosterThreadsOf(frameRoster);
 	const rosterKey = rosterAll.map((t) => `${t.wolf}\u0001${t.id}\u0001${t.closed ? 1 : 0}\u0001${t.title}\u0001${t.openerThreadId ?? ""}`).join("\u0000");
-	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	const rosterRows = useMemo(() => rosterAll, [rosterKey]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const replayNames = useRef<readonly string[] | null>(null);
 	const sent = useRef({ connected, wolfColors, rosterRows });
 	sent.current = { connected, wolfColors, rosterRows };

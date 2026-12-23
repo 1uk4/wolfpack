@@ -98,6 +98,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
 			style={desktop && !fill && pane === undefined ? { width } : undefined}
 		>
 			{desktop && !fill && pane === undefined && (
+				// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- pointer-drag resize handle; the keyboard route is the viewer's own width setting
 				<div
 					role="separator"
 					aria-orientation="vertical"

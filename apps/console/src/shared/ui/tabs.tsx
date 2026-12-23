@@ -24,7 +24,7 @@ export function Tabs({ label, items, value, onChange, compact = false, variant =
 		tabs[to]?.focus({ preventScroll: true });
 	};
 	return (
-		// eslint-disable-next-line jsx-a11y/interactive-supports-focus -- the tabs inside are the focusable parts (roving tabindex)
+		// oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the tabs inside are the focusable parts (roving tabindex)
 		<div role="tablist" aria-label={label} onKeyDown={onKey} style={variant === "segmented" ? { gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` } : undefined} className={cn(variant === "segmented" ? "grid gap-1" : "flex min-w-0 items-center gap-1 overflow-x-auto", className)}>
 			{items.map((t) => (
 				<button

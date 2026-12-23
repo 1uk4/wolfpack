@@ -35,7 +35,7 @@ export function PairView({ runtime, repair, offlineRepair = false, link }: { run
 			attempted.settled = true;
 			setBusy(false);
 		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	async function submit(e: FormEvent): Promise<void> {

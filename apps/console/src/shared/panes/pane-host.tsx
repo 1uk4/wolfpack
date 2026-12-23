@@ -84,7 +84,7 @@ function Divider({ ratio, onRatio, bounds }: { ratio: number; onRatio: (r: numbe
 		e.preventDefault();
 	};
 	return (
-		// eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the ARIA window splitter: a focusable separator that takes keys and drags
+		// oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the ARIA window splitter: a focusable separator that takes keys and drags
 		<div
 			role="separator"
 			aria-orientation="vertical"
@@ -92,7 +92,7 @@ function Divider({ ratio, onRatio, bounds }: { ratio: number; onRatio: (r: numbe
 			aria-valuemin={15}
 			aria-valuemax={85}
 			aria-valuenow={Math.round(ratio * 100)}
-			// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the ARIA window splitter is focusable by spec
+			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the ARIA window splitter is focusable by spec
 			tabIndex={0}
 			onPointerDown={(e) => {
 				dragging.current = true;
@@ -197,7 +197,7 @@ export function PaneHost({ systems, pair }: { systems: readonly SystemManifest[]
 				return (
 					<Fragment key={p.id}>
 						{k > 0 ? <Divider ratio={layout.ratio} onRatio={ctl.setRatio} bounds={(r, w) => ratioWithin(r, w, limits(first, systems), limits(second, systems))} /> : null}
-						{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- container handles bubbled keys/clicks for its focusable children */}
+						{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/click-events-have-key-events -- container handles bubbled keys/clicks for its focusable children */}
 						<section
 							aria-label={titleOf(p.route, systems)}
 							data-pane={i}

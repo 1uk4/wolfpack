@@ -79,7 +79,10 @@ export class WorkerRelay {
     this.queued += bytes;
     const ok = this.o.send(f, () => {
       this.queued = Math.max(0, this.queued - bytes);
-      if (this.queued <= LOW_WATER) for (const resume of [...this.paused]) (this.paused.delete(resume), resume());
+      if (this.queued <= LOW_WATER) for (const resume of [...this.paused]) {
+        this.paused.delete(resume);
+        resume();
+      }
     });
     if (!ok) this.queued = Math.max(0, this.queued - bytes);
   }

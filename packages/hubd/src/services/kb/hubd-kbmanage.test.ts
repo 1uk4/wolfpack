@@ -62,7 +62,10 @@ async function start() {
     const out: Record<string, string> = {};
     const walk = (d: string) => {
       if (!existsSync(d)) return;
-      for (const e of readdirSync(d, { withFileTypes: true })) (e.isDirectory() ? walk(join(d, e.name)) : (out[join(d, e.name)] = readFileSync(join(d, e.name), "utf8")));
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+    if (e.isDirectory()) walk(join(d, e.name));
+    else out[join(d, e.name)] = readFileSync(join(d, e.name), "utf8");
+  }
     };
     walk(root);
     return out;

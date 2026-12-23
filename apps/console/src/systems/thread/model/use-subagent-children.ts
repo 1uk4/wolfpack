@@ -26,6 +26,6 @@ export function useSubagentChildren(read: ((id: string) => Promise<SubagentSumma
 	useEffect(() => {
 		if (first.current) { first.current = false; return; }
 		if (def) void refresh();
-	}, [turnKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [turnKey]); // oxlint-disable-line react-hooks/exhaustive-deps
 	return { children: q.data ?? NONE, error: q.error !== null && q.data === undefined, refresh: () => { void refresh(); } };
 }

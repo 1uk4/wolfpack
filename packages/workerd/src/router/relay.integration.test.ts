@@ -79,7 +79,10 @@ describe("console relay through the hub", () => {
     const at: number[] = [];
     let text = "";
     const dec = new TextDecoder();
-    for await (const c of a.body as unknown as AsyncIterable<Uint8Array>) (at.push(Date.now() - t0), (text += dec.decode(c)));
+    for await (const c of a.body as unknown as AsyncIterable<Uint8Array>) {
+      at.push(Date.now() - t0);
+      text += dec.decode(c);
+    }
     expect(text.startsWith('id: b1:1\ndata: {"type":"text-delta"')).toBe(true);
     expect(text.endsWith("data: [DONE]\n\n")).toBe(true);
     expect(at.length).toBeGreaterThanOrEqual(3);

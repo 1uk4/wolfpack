@@ -11,7 +11,7 @@ const LINK = "\\href{javascript:alert(1)}{x}";
 const DATA = "\\htmlData{pwn=1}{x}";
 const live = (html: string) => /href="javascript:/i.test(html) || /data-pwn/.test(html);
 const direct = (tex: string, opts: Record<string, unknown> = {}) => katex.renderToString(tex, { throwOnError: false, ...opts });
-const app = (tex: string) => renderToStaticMarkup(React.createElement(InlineMarkdown, { children: `$${tex}$` }));
+const app = (tex: string) => renderToStaticMarkup(React.createElement(InlineMarkdown, null, `$${tex}$`));
 
 /** Sets props on Object.prototype for one body, always removing them after. */
 function polluted(props: Record<string, unknown>, body: () => void): void {

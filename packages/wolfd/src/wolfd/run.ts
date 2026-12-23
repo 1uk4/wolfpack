@@ -350,7 +350,10 @@ async function startConfigured(
       const m = resolveWolfModel(config, tier, table);
       const r = effectiveThreadModel({ stored, tier: { provider: m.provider, modelId: m.modelId, thinking: m.thinking } });
       const key = `${tier}|${stored?.provider}/${stored?.id}`;
-      if (r.fallback && !loggedFallbacks.has(key)) log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`), loggedFallbacks.add(key);
+      if (r.fallback && !loggedFallbacks.has(key)) {
+      log(`thread model ${stored?.provider}/${stored?.id} cannot run on ${m.provider}; using the ${tier} tier's ${m.modelId}`);
+      loggedFallbacks.add(key);
+    }
       if (!r.fallback) loggedFallbacks.delete(key);
       return { model: r.model, thinkingLevel: r.thinkingLevel as ThinkingLevel | null };
     };

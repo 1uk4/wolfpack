@@ -96,7 +96,7 @@ export function lookupToken(d: TokenDeps, opts: { flag?: string; key: string }):
 }
 
 /** `security -i` takes one command per line, so any control character (or quote/backslash) could change the command. */
-// eslint-disable-next-line no-control-regex
+// oxlint-disable-next-line no-control-regex
 const SAFE_FOR_SECURITY = (v: string): boolean => !/["\\\u0000-\u001f\u007f]/.test(v);
 
 function keychainRead(d: TokenDeps, kind: "security" | "secret-tool", key: string): string {

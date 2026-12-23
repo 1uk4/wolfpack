@@ -479,7 +479,10 @@ export function createTokenStore(dataDir: string, now: () => number = Date.now, 
         const doomed = new Set([id]);
         if (cascade) for (let grew = true; grew; ) {
           grew = false;
-          for (const t of s.tokens) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") (doomed.add(t.id), (grew = true));
+          for (const t of s.tokens) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") {
+            doomed.add(t.id);
+            grew = true;
+          }
         }
         const gone = s.tokens.filter((t) => doomed.has(t.id));
         if (gone.some((t) => t.kind === "console") && !s.tokens.some((t) => t.kind === "console" && !doomed.has(t.id)))

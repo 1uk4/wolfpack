@@ -111,7 +111,10 @@ export class IdSet {
         if (!l) continue;
         try {
           const o = JSON.parse(l) as { k?: string; at?: number };
-          if (typeof o.k === "string" && typeof o.at === "number") this.m.set(o.k, o.at), this.lines++;
+          if (typeof o.k === "string" && typeof o.at === "number") {
+      this.m.set(o.k, o.at);
+      this.lines++;
+    }
           else dirty = true;
         } catch {
           dirty = true; // torn or garbage line: drop it by rewriting the file

@@ -67,10 +67,10 @@ function useBarThreadSettings(threadId: string) {
 	const kind = row?.kind;
 	const loaded = load.status === "ready";
 	const loadFailed = load.status === "error";
-	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // eslint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
+	const settings = useMemo(() => createThreadSettings(server ?? { tier: "main", autonomy: "ask", steer: true }, (patch) => deps.updateSettings(threadId, patch)), [threadId, deps]); // oxlint-disable-line react-hooks/exhaustive-deps -- `server` only seeds; adopt() below follows it
 	useEffect(() => {
 		if (server) settings.adopt(server);
-	}, [settings, server?.tier, server?.autonomy, server?.steer]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [settings, server?.tier, server?.autonomy, server?.steer]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const [state, setState] = useState(settings.get());
 	useEffect(() => {
 		setState(settings.get());
@@ -132,7 +132,7 @@ function SettingsMenu({ threadId, phone, onClose, extra }: { threadId: string; p
 	return (
 		<>
 			{phone && <button type="button" tabIndex={-1} aria-label="Close settings" data-testid="bar-settings-backdrop" onClick={onClose} className={`fixed inset-0 ${BAR_Z.chatSheet} bg-black/40 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-200`} />}
-			{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
+			{/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
 			<div
 				ref={dialog}
 				role="dialog"

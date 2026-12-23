@@ -94,7 +94,7 @@ describe("hubd /healthz", () => {
     const first = await probeHealth(hub.url + "/healthz", { expectService: "hubd" });
     const second = await probeHealth(hub.url + "/healthz", { expectService: "hubd" });
     for (const r of [first, second]) {
-      expect((r.body?.lag as { maxMs: number }).maxMs).toBeGreaterThanOrEqual(200); // the second probe still sees the spike: reading never resets the window
+      expect((r.body?.lag as { maxMs: number } | undefined)?.maxMs).toBeGreaterThanOrEqual(200); // the second probe still sees the spike: reading never resets the window
       expect(r.status).toBe("degraded");
     }
   });

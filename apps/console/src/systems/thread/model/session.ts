@@ -688,8 +688,8 @@ function boundTo(session: ThreadSession, token: object): ThreadSession {
  * when the last of them unmounts. Same return shape as `useThreadSession`; `session` is this consumer's handle (its refusals come back to `onSendFailed` only).
  */
 export function useSharedThreadSession(api: ThreadApi, id: string, onSendFailed?: SessionOptions["onSendFailed"], snapshotWaitMs?: number): { session: ThreadSession; snapshot: SessionSnapshot; retry: () => void } {
-	const entry = useMemo(() => sessionEntry(api, id, snapshotWaitMs), [api, id]); // eslint-disable-line react-hooks/exhaustive-deps
-	const token = useMemo(() => ({}), [entry]); // eslint-disable-line react-hooks/exhaustive-deps
+	const entry = useMemo(() => sessionEntry(api, id, snapshotWaitMs), [api, id]); // oxlint-disable-line react-hooks/exhaustive-deps
+	const token = useMemo(() => ({}), [entry]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const failed = useRef(onSendFailed);
 	failed.current = onSendFailed;
 	const retryRef = useRef<(() => void) | null>(null);

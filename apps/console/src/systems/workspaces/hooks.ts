@@ -40,7 +40,7 @@ export function useRead<T>(run: ((signal: AbortSignal) => Promise<T>) | null, de
 			(e: unknown) => !ac.signal.aborted && setS({ error: e instanceof Error ? e : new Error(String(e)), loading: false }),
 		);
 		return () => ac.abort();
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, [...deps, n, run === null]);
 	return { data: s.data, error: s.error, loading: s.loading, offline: isOffline(s.error), refresh: useCallback(() => setN((x) => x + 1), []) };
 }

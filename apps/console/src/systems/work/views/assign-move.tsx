@@ -154,7 +154,7 @@ export function useWorkWrites(items: Items | null, reload: () => Promise<boolean
 			<span data-testid="work-move-toast-msg" className={`min-w-0 truncate ${toast.kind === "error" ? "text-destructive" : ""}`} title={toast.text}>{toast.text}</span>
 			{toast.undo ? <button type="button" data-testid="work-move-undo" disabled={toast.busy} onClick={() => void onUndo()} className="min-h-11 shrink-0 rounded border px-2 py-0.5 font-medium hover:bg-accent disabled:opacity-50">Undo</button> : null}
 		</div>
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- onUndo closes over the current toast, which is the dependency
+	// oxlint-disable-next-line react-hooks/exhaustive-deps -- onUndo closes over the current toast, which is the dependency
 	), [toast]);
 	return { ctx, toast: node };
 }

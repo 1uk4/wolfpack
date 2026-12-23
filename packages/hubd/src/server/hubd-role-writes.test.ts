@@ -26,7 +26,7 @@ async function rig() {
   for (const w of ["wa", "wb"]) await seed.wolf(w, { host: "hA", domains: ["personal"] });
   const W = workerTokenFor("hA");
   const as = (wolf: string, method: string, path: string, body?: unknown) =>
-    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${W}`, Authorization: `Bearer ${W}`, "X-Wolf": wolf, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${W}`, "X-Wolf": wolf, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const owner = (method: string, path: string, body?: unknown) =>
     fetch(`${hub.url}${path}`, { method, headers: { Authorization: `Bearer ${OP_TOKEN}`, "X-Wolf": "wa", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   /** Set one wolf's role on `personal` through pack.yaml (the only place roles live). */

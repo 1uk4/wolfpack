@@ -84,7 +84,10 @@ export function computeAffected(changed, workspaces, scriptsDist = []) {
   // transitive dependents
   for (let grew = true; grew; ) {
     grew = false;
-    for (const w of workspaces) if (!hit.has(w.name) && w.deps.some((d) => hit.has(d))) (hit.add(w.name), (grew = true));
+    for (const w of workspaces) if (!hit.has(w.name) && w.deps.some((d) => hit.has(d))) {
+    hit.add(w.name);
+    grew = true;
+  }
   }
   const packages = workspaces.filter((w) => hit.has(w.name)).map((w) => w.name).sort();
   const components = Object.entries(COMPONENTS).filter(([, p]) => hit.has(p)).map(([c]) => c);

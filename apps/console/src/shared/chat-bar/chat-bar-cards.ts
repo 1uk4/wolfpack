@@ -74,7 +74,7 @@ export function useBarCards(key: string, session: { cards: readonly PendingCard[
 			const next = new Set([...g.ids].filter((id) => ids.has(id)));
 			return next.size === g.ids.size ? g : { key, ids: next };
 		});
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- `held` is the cards' identity
+		// oxlint-disable-next-line react-hooks/exhaustive-deps -- `held` is the cards' identity
 	}, [held, key]);
 	const pending = session.cards.filter((c) => !gone.has(c.callId));
 	const pendingRef = useRef<readonly PendingCard[]>(pending);

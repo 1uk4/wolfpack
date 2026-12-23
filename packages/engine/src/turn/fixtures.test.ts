@@ -26,7 +26,7 @@ const finalAssistantText = (bs: EngineEvent[][]) =>
   bs
     .flat()
     .filter((e): e is Extract<EngineEvent, { type: "message_end" }> => e.type === "message_end" && e.entry.kind === "pi.assistant")
-    .map((e) => (e.entry.model?.[0] as any).content.filter((c: any) => c.type === "text").map((c: any) => c.text).join(""));
+    .map((e) => (e.entry.model![0] as any).content.filter((c: any) => c.type === "text").map((c: any) => c.text).join(""));
 
 describe("plain streamed turn (1-submit)", () => {
   const bs = batchesOf(load("1-submit.json").root.rec);

@@ -135,7 +135,7 @@ export function useFeatureRecords(boundId: string | undefined, refreshKey: unkno
 		if (!boundId) return;
 		void bound.refresh();
 		if (parent) void feature.refresh();
-	}, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [refreshKey]); // oxlint-disable-line react-hooks/exhaustive-deps
 	return { bound: bound.data, feature: bound.data?.kind === "feature" ? bound.data : feature.data, loading: bound.isLoading || feature.isLoading };
 }
 /** One settings controller per thread, shared by the page and the bar (TH-15.3). */

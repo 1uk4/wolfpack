@@ -30,7 +30,7 @@ describe("panel-host", () => {
 		}
 		function Page() {
 			const [t, setT] = useState<{ wolf: string; feature?: string }>({ wolf: "howler", feature: "f1" });
-			return <><button type="button" id="next" onClick={() => setT({ wolf: "ranger" })} /><Panel {...t} /></>;
+			return <><button type="button" id="next" aria-label="next" onClick={() => setT({ wolf: "ranger" })} /><Panel {...t} /></>;
 		}
 		const m = await mountView(<Page />, { hash: "#/", api });
 		assert.deepEqual(seen.at(-1), { wolf: "howler", feature: "f1" });

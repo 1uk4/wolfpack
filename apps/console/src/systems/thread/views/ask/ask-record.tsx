@@ -38,7 +38,7 @@ const NO_IMAGES = ["img"] as const;
 function Diagram({ src }: { src: string }): ReactNode {
 	const [failed, setFailed] = useState(false);
 	if (failed) return <div data-testid="ask-record-diagram-missing" className="rounded-xl border border-dashed px-2 py-3 text-xs text-muted-foreground">Diagram not available</div>;
-	// eslint-disable-next-line @next/next/no-img-element
+	// oxlint-disable-next-line @next/next/no-img-element
 	return <img src={src} alt="" className="max-h-64 max-w-full rounded-xl border" onError={() => setFailed(true)} />;
 }
 
@@ -113,7 +113,7 @@ export function AskRecord({ card, closed, dismissed, answer, pageAnswers, pagesD
 					{note.text ? <p className="mt-0.5 whitespace-pre-wrap text-sm text-foreground">{note.text}</p> : null}
 					{attachmentUrl && (note.attachments?.length ?? 0) > 0 && (
 						<div className="mt-1.5 flex flex-wrap gap-1.5">
-							{/* eslint-disable-next-line @next/next/no-img-element */}
+							{/* oxlint-disable-next-line @next/next/no-img-element */}
 							{note.attachments!.map((id) => <img key={id} src={attachmentUrl(id)} alt="" className="size-14 rounded-md border object-cover" />)}
 						</div>
 					)}

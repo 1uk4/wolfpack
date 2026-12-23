@@ -15,7 +15,7 @@ afterEach(unmountView);
 const view = (over: Partial<{ available: string | null; online: boolean; commands: string[]; state: string | null }> = {}) => ({
 	channel: "stable",
 	checkedAt: "2026-12-03T10:00:00Z",
-	outdated: (over.available ?? "0.1.6") !== null,
+	outdated: true,
 	components: [
 		{ name: "hubd", machine: null, channel: "stable", current: "0.2.0", available: null, notesUrl: null, state: null, online: true, commands: [] },
 		{ name: "workerd", machine: "acme", channel: "stable", current: "0.1.5", available: over.available === undefined ? "0.1.6" : over.available, notesUrl: null, state: over.state ?? null, online: over.online ?? true, commands: over.commands ?? ["update.run", "workerd.restart"] },

@@ -122,10 +122,22 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     else {
       const c = adapter.config;
       for (const k of Object.keys(c)) if (!CONFIG_KEYS.has(k)) issues.push(`unknown adapter.config key "${k}"`);
-      if (c.homeBranch !== undefined) isStr(c.homeBranch) ? (config.homeBranch = c.homeBranch) : issues.push("adapter.config.homeBranch must be a string");
-      if (c.releaseBranch !== undefined) isStr(c.releaseBranch) ? (config.releaseBranch = c.releaseBranch) : issues.push("adapter.config.releaseBranch must be a string");
-      if (c.worktrees !== undefined) isStr(c.worktrees) ? (config.worktrees = c.worktrees) : issues.push("adapter.config.worktrees must be a path string");
-      if (c.autosquash !== undefined) typeof c.autosquash === "boolean" ? (config.autosquash = c.autosquash) : issues.push("adapter.config.autosquash must be true or false");
+      if (c.homeBranch !== undefined) {
+      if (isStr(c.homeBranch)) config.homeBranch = c.homeBranch;
+      else issues.push("adapter.config.homeBranch must be a string");
+    }
+      if (c.releaseBranch !== undefined) {
+      if (isStr(c.releaseBranch)) config.releaseBranch = c.releaseBranch;
+      else issues.push("adapter.config.releaseBranch must be a string");
+    }
+      if (c.worktrees !== undefined) {
+      if (isStr(c.worktrees)) config.worktrees = c.worktrees;
+      else issues.push("adapter.config.worktrees must be a path string");
+    }
+      if (c.autosquash !== undefined) {
+      if (typeof c.autosquash === "boolean") config.autosquash = c.autosquash;
+      else issues.push("adapter.config.autosquash must be true or false");
+    }
       if (c.instructions !== undefined) {
         if (c.instructions === "hub" || c.instructions === "repo") config.instructions = c.instructions;
         else issues.push("adapter.config.instructions must be hub or repo");

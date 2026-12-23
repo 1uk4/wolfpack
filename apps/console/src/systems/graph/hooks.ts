@@ -120,7 +120,7 @@ export function useKbChanges(): { data: KbChangeRow[] | undefined; error: Error 
 		if (!settled || !anyData) return undefined;
 		const from = minute * 60_000 - 24 * 3_600_000;
 		return rs.flatMap((r) => (r.data ? r.data.changes.domains.flatMap((d) => d.items) : [])).filter((c) => Date.parse(c.at) >= from);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, [settled, anyData, minute, stamp]);
 	const failed = domains.filter((_, i) => rs[i]?.error && !rs[i]?.data);
 	const error = data ? null : ((rs.find((r) => r.error)?.error as Error | null | undefined) ?? null);

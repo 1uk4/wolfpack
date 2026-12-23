@@ -101,7 +101,7 @@ describe("workspace live hub", () => {
 		let opens = 0;
 		const timers: { at: number; fn: () => void }[] = [];
 		const hub = createLiveHub({
-			open: () => { opens++; return (async function* () { throw Object.assign(new Error("nf"), { status: 404 }); yield 0; })() as AsyncIterable<never>; },
+			open: () => { opens++; return (async function* () { throw Object.assign(new Error("nf"), { status: 404 }); })() as AsyncIterable<never>; },
 			setTimeout: (fn, ms) => { const t = { at: ms, fn }; timers.push(t); return t; },
 			clearTimeout: (t) => { const k = timers.indexOf(t as never); if (k >= 0) timers.splice(k, 1); },
 		});

@@ -33,7 +33,7 @@ export function MermaidOverlay({ source, onClose }: { source: string; onClose: (
 	const fit = useCallback(() => {
 		const vp = size();
 		setView(fitGraphView(natural, vp, fitZoomFor(natural, vp)));
-	}, [natural.w, natural.h, size]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [natural.w, natural.h, size]); // oxlint-disable-line react-hooks/exhaustive-deps
 	const floor = fitZoomFor(natural, size());
 
 	useEffect(() => {
@@ -72,7 +72,7 @@ export function MermaidOverlay({ source, onClose }: { source: string; onClose: (
 		const vp = size();
 		setView((v) => (v ? zoomedGraphView(v, factor, fitZoomFor(natural, vp), focus ?? { x: vp.w / 2, y: vp.h / 2 }, natural, vp) : v));
 		adjusted.current = true;
-	}, [natural.w, natural.h, size]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [natural.w, natural.h, size]); // oxlint-disable-line react-hooks/exhaustive-deps
 
 	// The wheel listener is native and non-passive so it can stop the page scrolling underneath.
 	useEffect(() => {

@@ -141,7 +141,7 @@ export function listEntryIds(domainsRoot: string, domain: string): string[] {
  */
 export function fillMissingCentroids(sections: Section[], domainsRoot: string, vectors: EntryVector[]): number {
   let filled = 0;
-  const missing = (c: number[] | undefined) => !c || c.length === 0 || c.every((x) => x === 0);
+  const missing = (c: number[] | undefined) => !c || c.every((x) => x === 0);
   for (const domain of new Set(sections.map((s) => String(s.domain)))) {
     const mine = sections.filter((s) => String(s.domain) === domain);
     if (!mine.some((s) => missing(s.centroid))) continue;

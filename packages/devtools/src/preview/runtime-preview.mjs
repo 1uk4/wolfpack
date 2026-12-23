@@ -377,7 +377,10 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
 	// Every real `off` first stops the preview console's agent, then any stray `next dev` still holding the port (one nobody recorded).
 	if (sub === "off" && !dryRun && !argv.includes("--rollback")) {
 		const consolePort = state?.consolePort ?? env.PREVIEW_CONSOLE_PORT ?? 3230;
-		if (state?.console || state?.previewRef) (stopConsole({ home, uid, launchctl: st.launchctl }), (consoleStopped = true));
+		if (state?.console || state?.previewRef) {
+    stopConsole({ home, uid, launchctl: st.launchctl });
+    consoleStopped = true;
+  }
 		await stopStrays(consolePort);
 	}
 

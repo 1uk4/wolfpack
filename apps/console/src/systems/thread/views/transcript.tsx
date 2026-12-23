@@ -134,7 +134,7 @@ function MessageBody({ message, renderTool, revealed, subagents, onOpenChild, st
 		if (item.kind === "text" && message.role === "user") {
 			const text = item.part.text ?? "";
 			const sub = parseSubagentMessage(text);
-			if (sub) return <SubagentMessage key={`t${item.index}`} origin={sub} children={subagents} onOpenChild={onOpenChild} />;
+			if (sub) return <SubagentMessage key={`t${item.index}`} origin={sub} onOpenChild={onOpenChild}>{subagents}</SubagentMessage>;
 			const thread = parseThreadMessage(text);
 			if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
 		}

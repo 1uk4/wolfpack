@@ -158,7 +158,7 @@ export function GraphView(props: GraphViewProps) {
 			onRenderer?.(null);
 		};
 		// Built once per canvas; the stored value and the callbacks are read through `live`.
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		// oxlint-disable-next-line react-hooks/exhaustive-deps
 	}, [isEmpty, ready]);
 
 	// Data: bodies already placed keep their spot (the renderer's, then the saved ones); only new nodes are laid out and saved.

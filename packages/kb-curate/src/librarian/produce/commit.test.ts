@@ -6,7 +6,7 @@ import { commitEntry } from "./commit.js";
 import { readSectionIndex, writeSections } from "@wolfpack/kb-store/store";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
 import {
-  type Entry as Entry,
+  type Entry,
   EntryId,
   DomainId,
   SectionId,

@@ -9,7 +9,7 @@ import { useBlobUrl } from "./use-blob-url";
 function Thumb({ blob, name, compact }: { blob: Blob | undefined; name: string; compact?: boolean }): ReactNode {
 	const url = useBlobUrl(blob);
 	if (!url) return <ImageIcon className={compact ? "size-4 shrink-0 text-muted-foreground" : "size-5 shrink-0 text-muted-foreground"} aria-hidden />;
-	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
+	// oxlint-disable-next-line @next/next/no-img-element -- a local blob: URL, nothing to optimise
 	return <img src={url} alt={name} className={compact ? "size-4 shrink-0 rounded-sm object-cover" : "size-9 shrink-0 rounded object-cover"} />;
 }
 
@@ -70,6 +70,6 @@ function SentThumb({ attachment, read }: { attachment: Attachment; read: ((id: s
 			</span>
 		);
 	}
-	// eslint-disable-next-line @next/next/no-img-element -- a local blob: URL
+	// oxlint-disable-next-line @next/next/no-img-element -- a local blob: URL
 	return <img data-testid="message-attachment" data-kind="thumb" src={url} alt={attachment.name} onError={() => setBroken(url)} className="max-h-40 max-w-48 rounded-md border object-cover" />;
 }

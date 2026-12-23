@@ -10,10 +10,10 @@ Launch: **Mon 28 Dec 2026**. Ships wolfd, workerd, hubd and console at **0.2.0**
 
 | When | What |
 |---|---|
-| T-6 d (Tue 22 Dec) | Freeze scope. Release notes drafted. Private-repo check (section 4). |
+| T-6 d (Tue 22 Dec) | Scope set. Release notes drafted. Private-repo check (section 4). |
 | T-3 d (Thu 24 Dec, morning) | Release PR open (`wolfpack run pr -- prepare`), CI green. Fresh-machine install check. |
 | T-2 d (Sat 26 Dec) | Rollback rehearsal on a scratch copy (section 7). |
-| T-1 d (Sun 27 Dec) | Go/no-go checklist below. Machine re-pair if the owner says so (go/no-go). |
+| T-1 d (Sun 27 Dec) | Fixes-only freeze on `wolf/1uk4` starts. Re-pair every machine. Go/no-go checklist below. |
 | T-0 (Mon 28 Dec) morning | Section 2 backups and the rollback tag, before the merge. hubd is down for the copy (a minute or two): take it before announcing. Then section 3. |
 | T+0 to T+72 h | Monitoring (5), triage (6). Fixes-only freeze until Mon 4 Jan. |
 
@@ -22,7 +22,7 @@ Launch: **Mon 28 Dec 2026**. Ships wolfd, workerd, hubd and console at **0.2.0**
 - [ ] PR #391 (0.2.0 + retiredVersions) merged to wolf/1uk4 and in the release; until then the dry-run lines below fail.
 - [ ] Privacy check clean on the public export: `node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt` (plus the private denylist via `WOLFPACK_PRIVATE_TERMS` if the owner has one). Exit 0, no `file:line` output.
 - [ ] `node scripts/auto-tag.mjs --dry-run` on stable lists `*/v0.2.0` for every component. `node scripts/auto-tag.mjs --dry-run --channel main` lists `*/v0.2.0-main.1`. (`scripts/release-components.json` `releaseVersion` must be `0.2.0`; see open questions in the hand-off.)
-- [ ] Re-pair machines? Owner to confirm whether machines must be re-paired before the deploy (carried over from the earlier 1.0.0 plan); if yes, do it at T-1.
+- [ ] [OWNER] Every machine re-paired at T-1 (owner decision): per [self-hosting.md, Pair your first device](../self-hosting.md), a fresh code from `hubd.mjs pair --kind worker --host-id <host>` (as the `hubd` user), then `workerd pair http://<hub-address>:3150 <code>` on each worker; browsers and the console with `--kind browser` / `--kind console`. Revoke the old device tokens from the console afterwards.
 - [ ] Release notes ready: removals, export-only rollback, upgrade steps.
 - [ ] Fresh-machine install checked per docs/self-hosting.md (sections 2, 3, 5, 8 checklist) from the release assets.
 - [ ] Private-repo check done (section 4).
@@ -96,8 +96,8 @@ Check before go-live (from a machine with no GitHub login, or `curl` with no aut
 
 ## 6. 72-hour triage
 - Labels: the issue templates apply `bug` and `enhancement`. [OWNER] Create the severity labels (**check**: not in the repo): `sev1` (data loss, security, install or update broken for everyone), `sev2` (feature broken, workaround exists), `sev3` (cosmetic, question, request).
-- Response targets (suggested, owner to confirm): sev1 acknowledge within 2 h and mitigate or roll back the same day; sev2 within 24 h; sev3 within 72 h. First reply to every new issue and PR within 24 h.
-- **Fixes-only freeze until Mon 4 Jan:** only fixes land on `wolf/1uk4` and go out as 0.2.x patches. No features, no refactors, no new dependencies.
+- No response-time targets (owner decision). Work sev1 first.
+- **Fixes-only freeze from Sun 27 Dec until Mon 4 Jan:** only fixes land on `wolf/1uk4` and go out as 0.2.x patches. No features, no refactors, no new dependencies.
 - **How a fix ships:** a one-commit fix with a test (git standard) lands on `wolf/1uk4` via a task branch; `wolfpack run pr -- prepare` opens or updates the release PR into `stable`; CI green; `[OWNER]` merges with a merge commit; `release-stable.yml` auto-tags `*/v0.2.1` (changed components, +1 patch); hosts update as in section 3 steps 3 to 5. Dry run first: `node scripts/auto-tag.mjs --dry-run`. Desktop gets its next patch from the same run. An urgent lone fix may take its own PR; otherwise batch on the `fixes` branch.
 - **Security reports:** via SECURITY.md (GitHub private vulnerability reporting; its target is acknowledgement within 7 days, aim for 24 h during launch). Never discuss in public issues. Patch release as above, publish the advisory after.
 

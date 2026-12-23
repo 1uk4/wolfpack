@@ -20,7 +20,16 @@ const engine = {
   call: async (step: string, schema: { parse: (v: unknown) => unknown }) => {
     if (step === "classifyToSection") return schema.parse({ section: "NEW", confidence: "low" });
     if (step === "matchSubject") return schema.parse({ match: "new", reason: "different" });
-    return schema.parse({ title: "Topic", kind: { type: "fact" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    return schema.parse({
+      title: "Topic",
+      kind: { type: "fact" },
+      summary: "s",
+      detail: "d",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+    });
   },
   usage: { summarize: () => ({}) },
 } as unknown as Engine;
@@ -41,13 +50,29 @@ async function start() {
     fetch(`${hub.url}/v1/contributions`, {
       method: "POST",
       headers: { ...as, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: "alpha", denTopicId: `topic-${n}`, change: "create", contentHash: contentHash(`# T${n}\n\nbody ${n}`), prevHash: null, domainHint: "wp", summary: "A summary", submitted: "2026-10-01 12:00", body: `# T${n}\n\nbody ${n}`, origin: "crawl", sourcePath: "/s" }),
+      body: JSON.stringify({
+        from: "alpha",
+        denTopicId: `topic-${n}`,
+        change: "create",
+        contentHash: contentHash(`# T${n}\n\nbody ${n}`),
+        prevHash: null,
+        domainHint: "wp",
+        summary: "A summary",
+        submitted: "2026-10-01 12:00",
+        body: `# T${n}\n\nbody ${n}`,
+        origin: "crawl",
+        sourcePath: "/s",
+      }),
     });
   return { hub, dir, submit };
 }
 const receipts = (dir: string) => {
   const d = join(dir, "kb", "ops", "receipts", "alpha");
-  return existsSync(d) ? readdirSync(d).filter((f) => f.endsWith(".md")).map((f) => readFileSync(join(d, f), "utf8")) : [];
+  return existsSync(d)
+    ? readdirSync(d)
+        .filter((f) => f.endsWith(".md"))
+        .map((f) => readFileSync(join(d, f), "utf8"))
+    : [];
 };
 
 describe("curator intake", () => {

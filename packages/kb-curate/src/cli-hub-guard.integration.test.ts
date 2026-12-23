@@ -30,27 +30,48 @@ function holdAsHub(pid: number): void {
 }
 
 function tree(p: string): string[] {
-  return readdirSync(p, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? tree(join(p, e.name)) : [`${join(p, e.name)}:${statSync(join(p, e.name)).size}`])).sort();
+  return readdirSync(p, { withFileTypes: true })
+    .flatMap((e) => (e.isDirectory() ? tree(join(p, e.name)) : [`${join(p, e.name)}:${statSync(join(p, e.name)).size}`]))
+    .sort();
 }
 
 function cliEnv(extra: Record<string, string> = {}): Record<string, string> {
-  return { KB_BASE: join(dir, "base"), KB_OPS: join(dir, "ops"), WOLF_DEN: join(dir, "den"), KB_DEN_LOCAL: join(dir, "den", "kb"), WORKERD_CONFIG_DIR: join(dir, "no-workerd"), ...extra };
+  return {
+    KB_BASE: join(dir, "base"),
+    KB_OPS: join(dir, "ops"),
+    WOLF_DEN: join(dir, "den"),
+    KB_DEN_LOCAL: join(dir, "den", "kb"),
+    WORKERD_CONFIG_DIR: join(dir, "no-workerd"),
+    ...extra,
+  };
 }
 
 class Exit extends Error {
-  constructor(readonly code: number) { super(`exit ${code}`); }
+  constructor(readonly code: number) {
+    super(`exit ${code}`);
+  }
 }
 
 /** Run main() in this process: argv and env set, process.exit turned into a thrown code, console output captured. */
 async function kb(args: string[], env: Record<string, string> = {}): Promise<{ code: number; out: string; err: string }> {
   const saved = { argv: process.argv, env: { ...process.env } };
-  let out = "", err = "";
+  let out = "",
+    err = "";
   const fmt = (a: unknown[]) => a.map(String).join(" ") + "\n";
   const spies = [
-    vi.spyOn(process, "exit").mockImplementation(((c?: number) => { throw new Exit(c ?? 0); }) as never),
-    vi.spyOn(console, "log").mockImplementation((...a) => { out += fmt(a); }),
-    vi.spyOn(console, "error").mockImplementation((...a) => { err += fmt(a); }),
-    vi.spyOn(process.stdout, "write").mockImplementation(((t: string) => { out += t; return true; }) as never),
+    vi.spyOn(process, "exit").mockImplementation(((c?: number) => {
+      throw new Exit(c ?? 0);
+    }) as never),
+    vi.spyOn(console, "log").mockImplementation((...a) => {
+      out += fmt(a);
+    }),
+    vi.spyOn(console, "error").mockImplementation((...a) => {
+      err += fmt(a);
+    }),
+    vi.spyOn(process.stdout, "write").mockImplementation(((t: string) => {
+      out += t;
+      return true;
+    }) as never),
   ];
   Object.assign(process.env, cliEnv(env));
   process.argv = ["node", "wolfpack-kb", ...args];
@@ -103,7 +124,12 @@ describe("wolfpack-kb write verbs on a hub-owned store", () => {
 
   it("the real bin exits 1 and names the hub curator (process boundary)", () => {
     holdAsHub(process.pid);
-    const r = spawnSync(VITE_NODE, [join(PKG, "src", "cli.ts"), "sweep"], { cwd: dir, encoding: "utf8", env: { ...process.env, ...cliEnv() }, timeout: 60_000 });
+    const r = spawnSync(VITE_NODE, [join(PKG, "src", "cli.ts"), "sweep"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, ...cliEnv() },
+      timeout: 60_000,
+    });
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/running hubd.*hub curator/s);
   }, 60_000);
@@ -119,7 +145,9 @@ describe("wolfpack-kb retire on a hub-owned store goes through the hub", () => {
       req.on("end", () => {
         seen.push({ url: req.url, auth: req.headers.authorization, body: JSON.parse(raw) });
         res.setHeader("Content-Type", "application/json");
-        res.end(JSON.stringify({ entries: [{ id: "kb-alpha-AAAAAAA", hash: "sha256:" + "a".repeat(64), restoreFrom: "versions/kb-alpha-AAAAAAA/x-retired.md" }] }));
+        res.end(
+          JSON.stringify({ entries: [{ id: "kb-alpha-AAAAAAA", hash: "sha256:" + "a".repeat(64), restoreFrom: "versions/kb-alpha-AAAAAAA/x-retired.md" }] }),
+        );
       });
     });
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
@@ -132,7 +160,11 @@ describe("wolfpack-kb retire on a hub-owned store goes through the hub", () => {
       const h = "sha256:" + "a".repeat(64);
       expect(seen).toEqual([
         { url: "/v1/kb/entries/retire", auth: "Bearer tok-owner", body: { ids: ["kb-alpha-AAAAAAA"], reason: "stale" } },
-        { url: "/v1/kb/entries/retire", auth: "Bearer tok-owner", body: { ids: ["kb-alpha-AAAAAAA"], reason: "stale", confirm: true, expect: { "kb-alpha-AAAAAAA": h } } },
+        {
+          url: "/v1/kb/entries/retire",
+          auth: "Bearer tok-owner",
+          body: { ids: ["kb-alpha-AAAAAAA"], reason: "stale", confirm: true, expect: { "kb-alpha-AAAAAAA": h } },
+        },
       ]);
       expect(tree(dir)).toEqual(before);
     } finally {

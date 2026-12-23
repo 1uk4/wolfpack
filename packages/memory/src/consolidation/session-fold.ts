@@ -1,7 +1,29 @@
 import { join } from "node:path";
 import { wolfWorkIdentity } from "@wolfpack/client/node";
 import { createEngine, engineSteps, type Engine, type ModelTable } from "@wolfpack/engine";
-import { ConsolidationResultSchema, denLayout, placeFor, parsePlace, placeKey, type Place, consolidateSession, readTopics, enforceByteCap, retireTopic, TOPIC_CHAR_CAP, setAsideEvicted, writeTopic, targetHint, renderIndex, HttpWorkRecordStore, type WorkRecordStore, refuseTagged, writeConsolidateState, readConsolidateState, recordBlindDrop } from "../index.js";
+import {
+  ConsolidationResultSchema,
+  denLayout,
+  placeFor,
+  parsePlace,
+  placeKey,
+  type Place,
+  consolidateSession,
+  readTopics,
+  enforceByteCap,
+  retireTopic,
+  TOPIC_CHAR_CAP,
+  setAsideEvicted,
+  writeTopic,
+  targetHint,
+  renderIndex,
+  HttpWorkRecordStore,
+  type WorkRecordStore,
+  refuseTagged,
+  writeConsolidateState,
+  readConsolidateState,
+  recordBlindDrop,
+} from "../index.js";
 import { isSafeSegment } from "@wolfpack/kb-core";
 import { buildConsolidationPrompt, markerScope, type BuiltConsolidationPrompt } from "./consolidation-prompt.js";
 import type { ConsolidationConfig } from "./consolidation.js";
@@ -13,7 +35,10 @@ type ConsolidationResultOut = Awaited<ReturnType<typeof callOnce>>;
 
 /** The place for a topic the model cited [oN] sources for: derived from those observations, never chosen by the model. An unknown or missing citation files to the inbox. */
 function placeForCited(sources: readonly string[] | null | undefined, observations: readonly PoolObservation[], existing?: Place): Place {
-  const cited = (sources ?? []).map((s) => Number(/\d+/.exec(s)?.[0])).map((n) => observations[n - 1]).filter((o): o is PoolObservation => !!o);
+  const cited = (sources ?? [])
+    .map((s) => Number(/\d+/.exec(s)?.[0]))
+    .map((n) => observations[n - 1])
+    .filter((o): o is PoolObservation => !!o);
   return placeFor(cited, existing);
 }
 
@@ -36,7 +61,11 @@ export function durableSessionTopics(wolfDen: string): SessionTopicsLocation {
 }
 
 /** Consolidation engine from the table: the consolidate step on its tier (smart). */
-export function createConsolidationEngine(table: ModelTable, apiKey: string | undefined, usageStamp?: () => { machine?: string; workspace?: string; item?: string }): Engine {
+export function createConsolidationEngine(
+  table: ModelTable,
+  apiKey: string | undefined,
+  usageStamp?: () => { machine?: string; workspace?: string; item?: string },
+): Engine {
   const steps = engineSteps(table);
   const tier = table.tiers[table.steps.consolidate.tier];
   return createEngine({
@@ -44,7 +73,14 @@ export function createConsolidationEngine(table: ModelTable, apiKey: string | un
     apiKey,
     defaultModel: steps.consolidate.model,
     ...(usageStamp ? { usageStamp } : {}),
-    steps: { consolidate: steps.consolidate, distill: steps.distill, workRecord: steps.workRecord, workLog: steps.workLog, workDistill: steps.workDistill, workCompact: steps.workCompact },
+    steps: {
+      consolidate: steps.consolidate,
+      distill: steps.distill,
+      workRecord: steps.workRecord,
+      workLog: steps.workLog,
+      workDistill: steps.workDistill,
+      workCompact: steps.workCompact,
+    },
   });
 }
 
@@ -79,7 +115,8 @@ async function callWithMergeSafety(
   const blind = aimed(result, built.index);
   if (blind.length === 0) return { ...result, blindDropped: [], blindActions: [] };
   onProgress?.(`  dropped writes to topics the model never saw in full: ${blind.join(", ")}`);
-  const isBlind = (a: ConsolidationResultOut["actions"][number]) => a.action !== "skip" && [a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id));
+  const isBlind = (a: ConsolidationResultOut["actions"][number]) =>
+    a.action !== "skip" && [a.result?.id, a.mergeTargetId ?? undefined].some((id) => !!id && blind.includes(id));
   return { ...result, blindDropped: blind, blindActions: result.actions.filter(isBlind), actions: result.actions.filter((a) => !isBlind(a)) };
 }
 
@@ -105,7 +142,14 @@ export async function consolidateToSessionTopics(
   const priorDrops = prior?.blindDrops ?? 0;
   const aimedBefore = prior?.aimed ?? [];
   const build = (forceFull?: ReadonlySet<string>) =>
-    buildConsolidationPrompt({ wolfDen: config.wolfDen, sessionTopics: config.sessionTopics, observations, domainCtx, ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}), forceFull: new Set([...aimedBefore, ...(forceFull ?? [])]) });
+    buildConsolidationPrompt({
+      wolfDen: config.wolfDen,
+      sessionTopics: config.sessionTopics,
+      observations,
+      domainCtx,
+      ...(config.wolfHome ? { wolfHome: config.wolfHome } : {}),
+      forceFull: new Set([...aimedBefore, ...(forceFull ?? [])]),
+    });
   const system = build().system;
 
   onProgress?.("Running LLM consolidation into session topics...");
@@ -129,7 +173,17 @@ export async function consolidateToSessionTopics(
       for (let n = 2; taken.has(id); n++) id = `${target}-unmerged-${n}`;
       if (!isSafeSegment(id)) continue;
       taken.add(id);
-      result.actions.push({ ...a, action: "create", mergeTargetId: null, result: { ...a.result, id, summary: `Meant to be merged into topic ${target}: ${a.result.summary}`, body: `Meant to be merged into topic ${target} (dropped as a blind write; merge it in a later run).\n\n${a.result.body}` } });
+      result.actions.push({
+        ...a,
+        action: "create",
+        mergeTargetId: null,
+        result: {
+          ...a.result,
+          id,
+          summary: `Meant to be merged into topic ${target}: ${a.result.summary}`,
+          body: `Meant to be merged into topic ${target} (dropped as a blind write; merge it in a later run).\n\n${a.result.body}`,
+        },
+      });
       saved++;
     }
     onProgress?.(`  kept ${saved} blind write(s) as new topics`);
@@ -141,8 +195,17 @@ export async function consolidateToSessionTopics(
   const soleDomain = batchDomains.size === 1 ? [...batchDomains][0] : undefined;
 
   // Where this run's notes came from: thread ids and any work/feature ids, plus the newest observation time.
-  const runSources = [...new Set(observations.flatMap((o) => [o.thread ? `thread:${o.thread}` : "", o.work ?? "", o.feature ?? "", o.origin?.work ?? "", o.origin?.feature ?? ""]).filter(Boolean))];
-  const runLastNote = observations.map((o) => o.timestamp).sort().at(-1);
+  const runSources = [
+    ...new Set(
+      observations
+        .flatMap((o) => [o.thread ? `thread:${o.thread}` : "", o.work ?? "", o.feature ?? "", o.origin?.work ?? "", o.origin?.feature ?? ""])
+        .filter(Boolean),
+    ),
+  ];
+  const runLastNote = observations
+    .map((o) => o.timestamp)
+    .sort()
+    .at(-1);
   let created = 0;
   let merged = 0;
   let skipped = 0;
@@ -161,7 +224,9 @@ export async function consolidateToSessionTopics(
         system,
         prompt: `The topic below is ${big.body.length} characters, over the ${TOPIC_CHAR_CAP}-character cap. Please split it by subject into separate topics, each body under ${TOPIC_CHAR_CAP} characters, losing no facts. Return one create action per part, each with its own id.\n\n### ${big.id} — ${big.title}\nSummary: ${big.summary}\n\n${big.body}`,
       });
-      const ok = split.actions.length > 1 && split.actions.every((a) => a.action !== "skip" && a.result && a.result.body.length <= TOPIC_CHAR_CAP && isSafeSegment(a.result.id));
+      const ok =
+        split.actions.length > 1 &&
+        split.actions.every((a) => a.action !== "skip" && a.result && a.result.body.length <= TOPIC_CHAR_CAP && isSafeSegment(a.result.id));
       // Merge-safety: a part may only carry the original id or a genuinely new one. One aimed at another existing
       // topic would overwrite a body the model never saw, so the whole split is refused and the original stays.
       const safe = split.actions.every((a) => !a.result || a.result.id === big.id || !existing.some((t) => t.id === a.result!.id));
@@ -194,25 +259,44 @@ export async function consolidateToSessionTopics(
     // body is kept as `<id>-evicted-<stamp>` (file and frontmatter id), so nothing is lost and promote reads both.
     if (!isUpdate) setAsideEvicted(root, r.id);
     const prev = existing.find((t) => t.id === r.id);
-    const place = denLayout(config.wolfDen) === "focus" ? placeForCited(action.sources, observations, prev?.place ? parsePlace(prev.place) : undefined) : undefined;
+    const place =
+      denLayout(config.wolfDen) === "focus" ? placeForCited(action.sources, observations, prev?.place ? parsePlace(prev.place) : undefined) : undefined;
     writeTopic(root, {
       ...(place ? { place: placeKey(place) } : {}),
-      id: r.id, title: r.title, summary: r.summary, updated: now, body: r.body, domain: r.domain || soleDomain,
+      id: r.id,
+      title: r.title,
+      summary: r.summary,
+      updated: now,
+      body: r.body,
+      domain: r.domain || soleDomain,
       sources: [...new Set([...(prev?.sources ?? []), ...runSources])],
-      ...(runLastNote ? { lastNote: prev?.lastNote && prev.lastNote > runLastNote ? prev.lastNote : runLastNote } : prev?.lastNote ? { lastNote: prev.lastNote } : {}),
+      ...(runLastNote
+        ? { lastNote: prev?.lastNote && prev.lastNote > runLastNote ? prev.lastNote : runLastNote }
+        : prev?.lastNote
+          ? { lastNote: prev.lastNote }
+          : {}),
       ...(prev?.keepLocal ? { keepLocal: true } : {}),
       ...(() => {
         const hint = prev?.routingHint ?? (!isUpdate && config.resolveEntry ? targetHint(config.wolfDen, r.id, config.resolveEntry) : null);
         return hint ? { routingHint: hint } : {};
       })(),
     });
-    safely(() => config.onTopic?.({ id: r.id, domain: r.domain || soleDomain, change: isUpdate ? "merge" : "create", scope: "session", observationCount: observations.length }));
+    safely(() =>
+      config.onTopic?.({
+        id: r.id,
+        domain: r.domain || soleDomain,
+        change: isUpdate ? "merge" : "create",
+        scope: "session",
+        observationCount: observations.length,
+      }),
+    );
     onProgress?.(`  ${isUpdate ? "updated" : "created"} session topic: ${r.title}`);
     if (isUpdate) merged++;
     else created++;
   }
   const capped = enforceByteCap({ den: config.wolfDen, root });
-  if (capped.retired.length || capped.evicted.length) onProgress?.(`  180 KB cap: ${capped.retired.length} retired, ${capped.evicted.length} moved to evicted/`);
+  if (capped.retired.length || capped.evicted.length)
+    onProgress?.(`  180 KB cap: ${capped.retired.length} retired, ${capped.evicted.length} moved to evicted/`);
   renderIndex(root);
   await writeConsolidateState(config.wolfDen, readTopics(root), markerScope(config.sessionTopics));
   onProgress?.(`Done: ${created} session topic(s) created, ${merged} updated, ${skipped} skipped`);

@@ -7,7 +7,19 @@
  */
 import { randomBytes } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { EVENT_SCOPE_ALLOW, PACK_ACTIVITY_EVENT_TYPE, V1_EVENT_SCHEMAS, matchesEventFilter, type ActivityEvent, type EventActor, type EventScope, type EventsQuery, type HubEvent as WireHubEvent, type PackGraphNodeKind, type V1EventType } from "@wolfpack/protocol";
+import {
+  EVENT_SCOPE_ALLOW,
+  PACK_ACTIVITY_EVENT_TYPE,
+  V1_EVENT_SCHEMAS,
+  matchesEventFilter,
+  type ActivityEvent,
+  type EventActor,
+  type EventScope,
+  type EventsQuery,
+  type HubEvent as WireHubEvent,
+  type PackGraphNodeKind,
+  type V1EventType,
+} from "@wolfpack/protocol";
 import type { ActivityBus } from "../activity/bus.js";
 import { isDoneStage } from "@wolfpack/kb-core";
 import { HubError } from "../../server/errors.js";
@@ -59,7 +71,17 @@ export interface EventView {
 /** The type of a legacy event with no v1 counterpart: no scope row allows its group, so no filtered view ever receives it. */
 const UNKNOWN_EVENT_TYPE = "unknown.event";
 /** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
-const PACK_WIDE_TYPES: ReadonlySet<string> = new Set(["presence.changed", "kb.curated", "pack.revision", "machine.online", "machine.offline", "wolf.state-changed", "update.state-changed", "needs-you.changed", "thread.changed"]);
+const PACK_WIDE_TYPES: ReadonlySet<string> = new Set([
+  "presence.changed",
+  "kb.curated",
+  "pack.revision",
+  "machine.online",
+  "machine.offline",
+  "wolf.state-changed",
+  "update.state-changed",
+  "needs-you.changed",
+  "thread.changed",
+]);
 
 /**
  * The v1 type + workspace a legacy hub event is filtered as (F1c/F7 own real v1 payloads; emitted payloads are NOT changed).
@@ -82,7 +104,13 @@ export function legacyEventView(ev: BusEvent): { type: string; workspace?: strin
     case "resync":
       return undefined;
     case "work.changed": {
-      const map: Record<string, string> = { "work.created": "work.created", "work.deleted": "work.deleted", "work.archived": "work.archived", "work.assigned": "work.assigned", "work.staged": "work.stage-changed" };
+      const map: Record<string, string> = {
+        "work.created": "work.created",
+        "work.deleted": "work.deleted",
+        "work.archived": "work.archived",
+        "work.assigned": "work.assigned",
+        "work.staged": "work.stage-changed",
+      };
       return { type: map[ev.event] ?? "work.updated", ...ws };
     }
     case "work-request-changed":
@@ -152,7 +180,18 @@ export interface EventBusOptions {
 const DEFAULT_NEEDS_YOU_COALESCE_MS = 500;
 
 /** Ledger events that change item fields without a typed event of their own: announced as one `work.updated`. */
-const FIELD_EVENTS: ReadonlySet<string> = new Set(["work.criteria", "work.area", "work.retitled", "work.linked", "work.unlinked", "work.summarized", "work.scheduled", "work.standing", "work.moved", "work.noted"]);
+const FIELD_EVENTS: ReadonlySet<string> = new Set([
+  "work.criteria",
+  "work.area",
+  "work.retitled",
+  "work.linked",
+  "work.unlinked",
+  "work.summarized",
+  "work.scheduled",
+  "work.standing",
+  "work.moved",
+  "work.noted",
+]);
 const SYSTEM_ACTOR: EventActor = { kind: "system", id: "hub" };
 
 export function createEventBus(opts: EventBusOptions = {}) {
@@ -221,14 +260,20 @@ export function createEventBus(opts: EventBusOptions = {}) {
       const d = data as { wolf: string; threadId: string };
       const key = `${d.wolf}\u0000${d.threadId}`;
       if (closed || threadTimers.has(key)) return undefined;
-      const t = setTimeout(() => { threadTimers.delete(key); if (!closed) mintV1("thread.changed", data, SYSTEM_ACTOR); }, threadChangedMs);
+      const t = setTimeout(() => {
+        threadTimers.delete(key);
+        if (!closed) mintV1("thread.changed", data, SYSTEM_ACTOR);
+      }, threadChangedMs);
       t.unref();
       threadTimers.set(key, t);
       return undefined;
     }
     if (type !== "needs-you.changed") return mintV1(type, data, actor, workspace);
     if (closed || needsYouTimer) return undefined;
-    needsYouTimer = setTimeout(() => { needsYouTimer = undefined; if (!closed) mintV1("needs-you.changed", {}, SYSTEM_ACTOR); }, needsYouMs);
+    needsYouTimer = setTimeout(() => {
+      needsYouTimer = undefined;
+      if (!closed) mintV1("needs-you.changed", {}, SYSTEM_ACTOR);
+    }, needsYouMs);
     needsYouTimer.unref();
     return undefined;
   };
@@ -247,13 +292,17 @@ export function createEventBus(opts: EventBusOptions = {}) {
         switch (e.type) {
           case "work.created":
             // A create line without a stage takes the default: read from the item unless a stage line follows in the same batch.
-            const st = typeof e.stage === "string" ? e.stage : events.some((x) => x.id === e.id && x.type === "work.staged") ? undefined : info.get(e.id)?.stage;
+            const st =
+              typeof e.stage === "string" ? e.stage : events.some((x) => x.id === e.id && x.type === "work.staged") ? undefined : info.get(e.id)?.stage;
             if (st) stages.set(e.id, st);
             if (rev) emitV1("work.created", { itemId: e.id, revision: rev }, actor, d);
             break;
           case "work.staged": {
             const to = String(e.to);
-            if (to === "archived") { emitV1("work.archived", { itemId: e.id }, actor, d); break; }
+            if (to === "archived") {
+              emitV1("work.archived", { itemId: e.id }, actor, d);
+              break;
+            }
             const prior = stages.get(e.id); // undefined: the bus never saw the item, so it was not known to be done
             const from = prior ?? to;
             stages.set(e.id, to);
@@ -275,7 +324,10 @@ export function createEventBus(opts: EventBusOptions = {}) {
             // A content write's ledger trace (F7-4): Record lines make a record-appended event whose entry id is the item revision they produced; body and section edits are an update.
             if (!rev) break;
             if (e.what === "record") emitV1("work.record-appended", { itemId: e.id, entryId: rev }, actor, d);
-            else if (!updated.has(e.id)) { updated.add(e.id); emitV1("work.updated", { itemId: e.id, revision: rev }, actor, d); }
+            else if (!updated.has(e.id)) {
+              updated.add(e.id);
+              emitV1("work.updated", { itemId: e.id, revision: rev }, actor, d);
+            }
             break;
           default:
             if (FIELD_EVENTS.has(e.type) && rev && !updated.has(e.id)) {
@@ -340,7 +392,13 @@ export function createEventBus(opts: EventBusOptions = {}) {
       emitV1("request.created", { requestId: r.id, itemId: r.workId, kind: r.kind }, actor, domain);
       emitV1("needs-you.changed", {}, SYSTEM_ACTOR); // a request (conflict cards too) is waiting: consoles refetch GET /v1/needs-you
       // `previewId`: the stored preview is the request's own, so its id is the request id until F7-9 makes previews jobs.
-      if (r.kind === "graduate") emitV1("work.graduation-requested", { itemId: r.workId, requestId: r.id, previewId: (r.preview as { previewId?: string } | null | undefined)?.previewId ?? r.id }, actor, domain);
+      if (r.kind === "graduate")
+        emitV1(
+          "work.graduation-requested",
+          { itemId: r.workId, requestId: r.id, previewId: (r.preview as { previewId?: string } | null | undefined)?.previewId ?? r.id },
+          actor,
+          domain,
+        );
     },
     /** F7-7: a request was approved or rejected. */
     requestDecided(r: { id: string; workId: string; kind: string; status: string }, domain?: string): void {
@@ -354,7 +412,12 @@ export function createEventBus(opts: EventBusOptions = {}) {
     },
     /** F7-7: the item graduated (approved request or direct). `date` is the UTC day, `contributionIds` the den topic ids sent. */
     workGraduated(g: { itemId: string; contributionIds: string[] }, domain?: string): void {
-      emitV1("work.graduated", { itemId: g.itemId, date: new Date().toISOString().slice(0, 10), contributionIds: g.contributionIds }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
+      emitV1(
+        "work.graduated",
+        { itemId: g.itemId, date: new Date().toISOString().slice(0, 10), contributionIds: g.contributionIds },
+        opts.actorNow?.() ?? SYSTEM_ACTOR,
+        domain,
+      );
     },
     /** The ledger diff for a write could not be taken: tell every live client to refetch (not buffered, no sequence minted). */
     broadcastResync(): void {

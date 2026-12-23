@@ -56,10 +56,7 @@ describe("extractJSON", () => {
   });
 
   it("handles arrays wrapped in fences", () => {
-    expect(extractJSON('```json\n[{"a":1},{"a":2}]\n```')).toEqual([
-      { a: 1 },
-      { a: 2 },
-    ]);
+    expect(extractJSON('```json\n[{"a":1},{"a":2}]\n```')).toEqual([{ a: 1 }, { a: 2 }]);
   });
 
   it("prefers matched fences over partial brace scan", () => {

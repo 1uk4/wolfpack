@@ -58,7 +58,13 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
     return report;
   }
   const mine = o.host.wolves().filter((w) => o.pack.wolves[w.name]?.machine === state!.local.machine);
-  const changes = o.prev ? classifyPackChange(o.prev, o.pack, mine.map((w) => w.name)) : new Map();
+  const changes = o.prev
+    ? classifyPackChange(
+        o.prev,
+        o.pack,
+        mine.map((w) => w.name),
+      )
+    : new Map();
   for (const w of mine) {
     if (o.generate) {
       try {
@@ -75,7 +81,7 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
           state = readLocal(lfile) ?? state;
         }
         const gen = generateWolfYaml(o.pack, state!.local, w.name, worktreeOf(state, w.name));
-        const existing = text === undefined ? undefined : (parse(text) as Record<string, unknown> | null) ?? undefined;
+        const existing = text === undefined ? undefined : ((parse(text) as Record<string, unknown> | null) ?? undefined);
         const next = GENERATED_HEADER + stringify(mergeWolfYaml(existing, gen.object));
         if (next !== text) {
           if (handWritten && !existsSync(`${w.file}.hand-written`)) copyFileSync(w.file, `${w.file}.hand-written`);

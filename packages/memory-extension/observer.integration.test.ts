@@ -46,15 +46,32 @@ function stubEngine(opts: { failClassifyCall?: number; general?: boolean } = {})
       if (step === "classify") {
         if (opts.failClassifyCall === ++classifyCalls) throw new Error("boom");
         prompts.push(args.prompt);
-        return schema.parse({ observations: [{ timestamp: `2026-10-25 10:${String(prompts.length).padStart(2, "0")}`, content: `Observation number ${prompts.length} about caching`, ...(opts.general ? { general: true } : {}) }] });
+        return schema.parse({
+          observations: [
+            {
+              timestamp: `2026-10-25 10:${String(prompts.length).padStart(2, "0")}`,
+              content: `Observation number ${prompts.length} about caching`,
+              ...(opts.general ? { general: true } : {}),
+            },
+          ],
+        });
       }
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
       if (step === "distill") {
-        return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       }
       throw new Error(`unexpected step ${step}`);
     },
@@ -92,7 +109,14 @@ function startObserverWolf(opts: { dev: string; script: FauxResponseStep[]; engi
           createMemoryExtension(
             // config.memory is the wolf.yaml memory block as the loader normalizes it (incl. consolidation).
             { ...config.memory, ...(opts.engine ? { engine: opts.engine } : {}) },
-            { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env, ...(opts.anthropicTable ? { modelTable: anthropicTable(env.WOLFPACK_MODELS_FILE!) } : {}) },
+            {
+              wolfDen: den,
+              wolfName: "testwolf",
+              domains: ["wolfpack"],
+              wolfConfig: { sandbox: config.sandbox },
+              env,
+              ...(opts.anthropicTable ? { modelTable: anthropicTable(env.WOLFPACK_MODELS_FILE!) } : {}),
+            },
           ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
@@ -145,10 +169,14 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
     process.env.ANTHROPIC_API_KEY = "";
     process.env.ANTHROPIC_AUTH_TOKEN = "";
     delete process.env.WOLFPACK_SINGLE_MAC;
-    const spies = ((["log", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")))));
+    const spies = (["log", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void lines.push(a.join(" "))));
     const restore = () => {
       for (const s of spies) s.mockRestore();
-      for (const [k, v] of [["ANTHROPIC_API_KEY", saved.key], ["ANTHROPIC_AUTH_TOKEN", saved.tok], ["WOLFPACK_SINGLE_MAC", saved.mac]] as const) {
+      for (const [k, v] of [
+        ["ANTHROPIC_API_KEY", saved.key],
+        ["ANTHROPIC_AUTH_TOKEN", saved.tok],
+        ["WOLFPACK_SINGLE_MAC", saved.mac],
+      ] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
@@ -198,22 +226,31 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
     const inner = stub.engine.call.bind(stub.engine);
     let den = "";
     // The user switches focus to B while the observer is classifying (after the messages were stamped under A).
-    const engine = { ...stub.engine, call: async (step: string, schema: never, args: never) => {
-      if (step === "classify") createFocusStore(den).setForConversation(1, { itemId: "work-w-BBBBBBB", workspace: "wolfpack", since: "now" });
-      return (inner as Function)(step, schema, args);
-    } } as unknown as Engine;
+    const engine = {
+      ...stub.engine,
+      call: async (step: string, schema: never, args: never) => {
+        if (step === "classify") createFocusStore(den).setForConversation(1, { itemId: "work-w-BBBBBBB", workspace: "wolfpack", since: "now" });
+        return (inner as Function)(step, schema, args);
+      },
+    } as unknown as Engine;
     tw = await startObserverWolf({ dev, engine, script: [reply("A_ONE"), reply("A_TWO")] });
     den = tw.wolf.config.den;
     const poolFile = join(dev, "den/.memory/pool/observations.jsonl");
     createFocusStore(den).setForConversation(1, { itemId: "work-w-AAAAAAA", workspace: "wolfpack", since: "now", featureId: "work-w-FFFFFFF" });
     await tw.submit(say("USER_ONE"));
     await observed(tw);
-    const first = readFileSync(poolFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const first = readFileSync(poolFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(first[0].focus).toEqual({ workspace: "wolfpack", itemId: "work-w-AAAAAAA", featureId: "work-w-FFFFFFF" });
     // Now focus B is current: the next turn is stamped B.
     await tw.submit(say("USER_TWO"));
     await waitFor(() => readFileSync(poolFile, "utf8").trim().split("\n").length >= 2);
-    const second = readFileSync(poolFile, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const second = readFileSync(poolFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
     expect(second[1].focus).toEqual({ workspace: "wolfpack", itemId: "work-w-BBBBBBB" });
   });
 
@@ -234,7 +271,10 @@ describe("full-transcript observer", { timeout: 20_000 }, () => {
       createFocusStore(tw.wolf.config.den).setForConversation(1, { itemId: "work-w-T", workspace: "wolfpack", since: "now", featureId: "work-w-F" });
       await tw.submit(say("USER_ONE"));
       await observed(tw);
-      const lines = readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+      const lines = readFileSync(join(dev, "den/.memory/pool/observations.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
       await tw.stop();
       tw = undefined;
       return lines[0];

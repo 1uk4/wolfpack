@@ -3,7 +3,17 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "nod
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
-import { addCitedHistory, dedupeDetail, textSimilarity, historyLines, preserveHistory, normalizeDetail, foldIntro, existingRelations, supersededIds } from "./preserve.js";
+import {
+  addCitedHistory,
+  dedupeDetail,
+  textSimilarity,
+  historyLines,
+  preserveHistory,
+  normalizeDetail,
+  foldIntro,
+  existingRelations,
+  supersededIds,
+} from "./preserve.js";
 import { produceEntry } from "../produce/produce.js";
 import { sweep } from "../sweep/sweep.js";
 import { type KbRoots, type ParsedContribution } from "@wolfpack/kb-store/shared";
@@ -89,11 +99,22 @@ describe("foldIntro", () => {
 describe("existingRelations", () => {
   it("reads typed and legacy relations, dropping invalid ones", () => {
     const md = [
-      "---", "id: kb-wolfpack-abc1234",
-      "relations:", "  - kind: see_also", "    target: kb-wolfpack-ZZZZZZZ", "    source: code", "    weight: 0.500",
-      "  - kind: nonsense", "    target: x", "    source: code",
-      "related:", "  - rel: supersedes", "    target: kb-wolfpack-YYYYYYY",
-      "---", "", "# T",
+      "---",
+      "id: kb-wolfpack-abc1234",
+      "relations:",
+      "  - kind: see_also",
+      "    target: kb-wolfpack-ZZZZZZZ",
+      "    source: code",
+      "    weight: 0.500",
+      "  - kind: nonsense",
+      "    target: x",
+      "    source: code",
+      "related:",
+      "  - rel: supersedes",
+      "    target: kb-wolfpack-YYYYYYY",
+      "---",
+      "",
+      "# T",
     ].join("\n");
     expect(existingRelations(md)).toEqual([
       { kind: "see_also", target: "kb-wolfpack-ZZZZZZZ", source: "code", weight: 0.5 },
@@ -107,8 +128,15 @@ function contribution(over: Partial<ParsedContribution> = {}): ParsedContributio
 }
 function engineReturning(opinion: Record<string, unknown>) {
   const call = vi.fn().mockResolvedValue({
-    title: "Test title", kind: { type: "architecture" }, summary: "S", detail: "Body", confidence: "high",
-    facets: {}, properties: {}, proposedRelations: [], ...opinion,
+    title: "Test title",
+    kind: { type: "architecture" },
+    summary: "S",
+    detail: "Body",
+    confidence: "high",
+    facets: {},
+    properties: {},
+    proposedRelations: [],
+    ...opinion,
   });
   return { engine: { call } as unknown as Engine, call };
 }
@@ -196,7 +224,10 @@ describe("superseded decisions and acme merges", () => {
 
   it("supersededIds maps an old decision to the entry that replaced it", () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
-    writeFileSync(join(dir, "kb-wp-NEWNEWN.md"), "---\nid: kb-wp-NEWNEWN\nrelations:\n  - kind: supersedes\n    target: kb-wp-OLDOLDO\n    source: code\n---\n\n# N\n");
+    writeFileSync(
+      join(dir, "kb-wp-NEWNEWN.md"),
+      "---\nid: kb-wp-NEWNEWN\nrelations:\n  - kind: supersedes\n    target: kb-wp-OLDOLDO\n    source: code\n---\n\n# N\n",
+    );
     writeFileSync(join(dir, "kb-wp-OLDOLDO.md"), "---\nid: kb-wp-OLDOLDO\n---\n\n# O\n");
     expect([...supersededIds(roots, "wp")]).toEqual([["kb-wp-OLDOLDO", "kb-wp-NEWNEWN"]]);
   });
@@ -204,27 +235,45 @@ describe("superseded decisions and acme merges", () => {
   it("the sweep never merges into a superseded decision: it goes to the newest one", async () => {
     const dir = join(roots.kbBase, "domains", "wp", "entries");
     const dec = (id: string, rel = "") =>
-      writeFileSync(join(dir, `${id}.md`), `---\nid: ${id}\ntitle: ${id}\nkind: decision\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${rel}---\n\n# ${id}\n\nWe do A.\n`);
+      writeFileSync(
+        join(dir, `${id}.md`),
+        `---\nid: ${id}\ntitle: ${id}\nkind: decision\nsection: sec-wp-aaaaaa\ncreated: 2025-01-02\n${rel}---\n\n# ${id}\n\nWe do A.\n`,
+      );
     dec("kb-wp-OLDOLDO");
     dec("kb-wp-NEWNEWN", "relations:\n  - kind: supersedes\n    target: kb-wp-OLDOLDO\n    source: code\n");
-    writeFileSync(join(roots.opsRoot, "inbox", "w1", "t.md"), "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: wp\n---\n\n# A title\n\nbody\n");
+    writeFileSync(
+      join(roots.opsRoot, "inbox", "w1", "t.md"),
+      "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: wp\n---\n\n# A title\n\nbody\n",
+    );
     const prompts: string[] = [];
     const engine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { prompt: string }) => {
         if (step === "produce") prompts.push(opts.prompt);
         if (step === "matchSubject") return schema.parse({ match: "kb-wp-OLDOLDO" });
-        return schema.parse({ title: "Test title", kind: { type: "decision" }, summary: "s", detail: "d", confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+        return schema.parse({
+          title: "Test title",
+          kind: { type: "decision" },
+          summary: "s",
+          detail: "d",
+          confidence: "high",
+          facets: {},
+          properties: {},
+          proposedRelations: [],
+        });
       }),
       usage: { summarize: () => ({}) },
     } as unknown as Engine;
     const at = (s: number) => [s, Math.sqrt(1 - s * s), 0];
     await sweep({
-      engine, roots, notify: () => {},
+      engine,
+      roots,
+      notify: () => {},
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
-      loadEntryVectors: async () => [
-        { entryId: "kb-wp-OLDOLDO", domain: "wp", vector: at(0.97) },
-        { entryId: "kb-wp-NEWNEWN", domain: "wp", vector: at(0.9) },
-      ] as any,
+      loadEntryVectors: async () =>
+        [
+          { entryId: "kb-wp-OLDOLDO", domain: "wp", vector: at(0.97) },
+          { entryId: "kb-wp-NEWNEWN", domain: "wp", vector: at(0.9) },
+        ] as any,
     });
     expect(prompts[0]).toContain("EXISTING ENTRY (kb-wp-NEWNEWN)");
     expect(readFileSync(join(dir, "kb-wp-OLDOLDO.md"), "utf-8")).toContain("We do A.");
@@ -233,23 +282,37 @@ describe("superseded decisions and acme merges", () => {
   it("a acme merge replaces the superseded fact in the body and records it in History", async () => {
     const dir = join(roots.kbBase, "domains", "acme", "entries");
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "kb-acme-GAMEGAM.md"), "---\nid: kb-acme-GAMEGAM\ntitle: Game rooms\nkind: architecture\nsection: sec-acme-aaaaaa\ncreated: 2026-03-01\nupdated: 2026-03-01\n---\n\n# Game rooms\n\nA room holds players.\n\n## Limits\n\nA room holds at most 4 players.\n");
+    writeFileSync(
+      join(dir, "kb-acme-GAMEGAM.md"),
+      "---\nid: kb-acme-GAMEGAM\ntitle: Game rooms\nkind: architecture\nsection: sec-acme-aaaaaa\ncreated: 2026-03-01\nupdated: 2026-03-01\n---\n\n# Game rooms\n\nA room holds players.\n\n## Limits\n\nA room holds at most 4 players.\n",
+    );
     mkdirSync(join(roots.opsRoot, "inbox", "w1"), { recursive: true });
-    writeFileSync(join(roots.opsRoot, "inbox", "w1", "t.md"), "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: acme\n---\n\n# Game rooms\n\nA room now holds at most 6 players.\n");
+    writeFileSync(
+      join(roots.opsRoot, "inbox", "w1", "t.md"),
+      "---\nfrom: w1\nden_topic_id: t\ncontent_hash: c1\nprev_hash: null\ndomain_hint: acme\n---\n\n# Game rooms\n\nA room now holds at most 6 players.\n",
+    );
     const systems: string[] = [];
     const engine = {
       call: vi.fn(async (step: string, schema: { parse: (v: unknown) => unknown }, opts: { system: string }) => {
         if (step === "produce") systems.push(opts.system);
         return schema.parse({
-          title: "Game rooms", kind: { type: "architecture" }, summary: "A room holds players.",
-          detail: "## Limits\n\nA room holds at most 6 players.\n\n## History\n\n- Until 2026-10-22: a room held at most 4 players. Now it holds 6, because the product raised the cap.",
-          confidence: "high", facets: {}, properties: {}, proposedRelations: [],
+          title: "Game rooms",
+          kind: { type: "architecture" },
+          summary: "A room holds players.",
+          detail:
+            "## Limits\n\nA room holds at most 6 players.\n\n## History\n\n- Until 2026-10-22: a room held at most 4 players. Now it holds 6, because the product raised the cap.",
+          confidence: "high",
+          facets: {},
+          properties: {},
+          proposedRelations: [],
         });
       }),
       usage: { summarize: () => ({}) },
     } as unknown as Engine;
     await sweep({
-      engine, roots, notify: () => {},
+      engine,
+      roots,
+      notify: () => {},
       getEmbedder: () => ({ embed: async () => [1, 0, 0] }),
       loadEntryVectors: async () => [{ entryId: "kb-acme-GAMEGAM", domain: "acme", vector: [1, 0, 0] }] as any,
     });
@@ -278,7 +341,8 @@ describe("dedupeDetail", () => {
     expect(r.detail.match(/first bullet/g)).toHaveLength(1);
   });
   it("leaves short lines, code blocks and distinct text alone", () => {
-    const d = "## A\n\n- yes\n- yes\n\n```\nsame same same same same same same\nsame same same same same same same\n```\n\n## B\n\nA wholly different paragraph about something else entirely, with enough words.";
+    const d =
+      "## A\n\n- yes\n- yes\n\n```\nsame same same same same same same\nsame same same same same same same\n```\n\n## B\n\nA wholly different paragraph about something else entirely, with enough words.";
     expect(dedupeDetail(d)).toEqual({ detail: d, removed: [] });
   });
   it("dedupes History lines with the same work id and fact, never a kept one", () => {

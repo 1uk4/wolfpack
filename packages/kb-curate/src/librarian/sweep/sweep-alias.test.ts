@@ -51,7 +51,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
     // Stub embedding to return a simple vector
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ embedding: [0.5, 0.5, 0.0] })))
+      vi.fn(async () => new Response(JSON.stringify({ embedding: [0.5, 0.5, 0.0] }))),
     );
   });
 
@@ -78,7 +78,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
         "",
         body,
         "",
-      ].join("\n")
+      ].join("\n"),
     );
 
   const run = (vectors: Array<{ entryId: string; domain: string; vector: number[] }> = []) =>
@@ -119,9 +119,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
 
     // Verify the alias is established
     const regBefore = foldRegistry(readLedger(roots));
-    const topicBefore = Array.from(regBefore.values()).find((t) =>
-      t.aliases.some((a) => a.wolf === "w1" && a.denTopicId === "t1")
-    );
+    const topicBefore = Array.from(regBefore.values()).find((t) => t.aliases.some((a) => a.wolf === "w1" && a.denTopicId === "t1"));
     expect(topicBefore!.entries[0]).toBe(initialEntryId);
 
     // Step 2: Delete the entry file (simulate retire/split)
@@ -169,9 +167,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
     const newTopic = regAfter.get(newEntryId);
     expect(newTopic).toBeDefined();
     // The new topic should have the alias
-    const aliasInNewTopic = newTopic!.aliases.find(
-      (a) => a.wolf === "w1" && a.denTopicId === "t1"
-    );
+    const aliasInNewTopic = newTopic!.aliases.find((a) => a.wolf === "w1" && a.denTopicId === "t1");
     expect(aliasInNewTopic!.lastHash).toBe("aaa789");
 
     // Verify the new aliased event was recorded
@@ -192,16 +188,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
     // This test verifies the normal case: alias target exists and gets updated
 
     const existingEntryId = "kb-wp-EXISTS1";
-    const initialContent = [
-      "---",
-      `id: ${existingEntryId}`,
-      "section: sec-wp-bbbbbb",
-      "title: Existing Topic",
-      "---",
-      "",
-      "Original content.",
-      "",
-    ].join("\n");
+    const initialContent = ["---", `id: ${existingEntryId}`, "section: sec-wp-bbbbbb", "title: Existing Topic", "---", "", "Original content.", ""].join("\n");
     writeFileSync(join(entries(), `${existingEntryId}.md`), initialContent);
 
     // Establish alias
@@ -221,9 +208,7 @@ describe("sweep: missing alias target creates fresh entry", () => {
     drop("t2", "bcd321", "Updated content for existing entry");
 
     // Run sweep with the existing entry in vectors
-    const result = await run([
-      { entryId: existingEntryId, domain: "wp", vector: [0.5, 0.5, 0.0] },
-    ]);
+    const result = await run([{ entryId: existingEntryId, domain: "wp", vector: [0.5, 0.5, 0.0] }]);
 
     // Should merge into existing entry
     expect(result.errors).toBe(0);
@@ -259,14 +244,20 @@ describe("sweep: missing alias target creates fresh entry", () => {
     expect(readLedger(roots).some((e) => e.t === "decision" && (e as { reason?: string }).reason === "no-new-claim")).toBe(true);
     expect(existsSync(join(inbox(), "_processed", "t9-bbb222.md"))).toBe(true);
     expect(existsSync(join(inbox(), "t9-bbb222.md"))).toBe(false);
-    const receipt = require("fs").readdirSync(receipts()).map((f: string) => readFileSync(join(receipts(), f), "utf-8")).find((t: string) => t.includes("no-new-claim"));
+    const receipt = require("fs")
+      .readdirSync(receipts())
+      .map((f: string) => readFileSync(join(receipts(), f), "utf-8"))
+      .find((t: string) => t.includes("no-new-claim"));
     expect(receipt).toContain("outcome: reject");
   });
 
   it("a den topic re-pointed from a graduated entry to a live one merges into the later one", async () => {
     const grad = "kb-wp-GRAD001";
     const live = "kb-wp-LIVE001";
-    writeFileSync(join(entries(), `${grad}.md`), `---\nid: ${grad}\nsection: sec-wp-bbbbbb\ntitle: Graduated\nproperties:\n  graduation-commits: "f32e6c0"\n---\n\nRecord.\n`);
+    writeFileSync(
+      join(entries(), `${grad}.md`),
+      `---\nid: ${grad}\nsection: sec-wp-bbbbbb\ntitle: Graduated\nproperties:\n  graduation-commits: "f32e6c0"\n---\n\nRecord.\n`,
+    );
     writeFileSync(join(entries(), `${live}.md`), `---\nid: ${live}\nsection: sec-wp-bbbbbb\ntitle: Live\n---\n\nLive content.\n`);
     appendLedger(roots, [
       ev.entryWritten(grad, grad, "create"),

@@ -23,10 +23,32 @@ const T1 = "work-wolfpack-BBBBBBB";
 const T2 = "work-wolfpack-CCCCCCC";
 const P = "work-personal-DDDDDDD";
 
-function md(id: string, domain: string, o: { kind?: string; title?: string; stage?: string; partOf?: string; body?: string; extra?: string[]; log?: string[] } = {}): string {
+function md(
+  id: string,
+  domain: string,
+  o: { kind?: string; title?: string; stage?: string; partOf?: string; body?: string; extra?: string[]; log?: string[] } = {},
+): string {
   return [
-    "---", `id: ${id}`, "nodeType: work", `kind: ${o.kind ?? "task"}`, `domain: ${domain}`, `title: "${o.title ?? id}"`, `stage: ${o.stage ?? "plan"}`, "assignee: owner",
-    'successCriteria: "ok"', ...(o.partOf ? [`partOf: ${o.partOf}`] : []), ...(o.extra ?? []), "created: 2026-01-02", "updated: 2026-01-03", "---", "", `# ${o.title ?? id}`, "", o.body ?? "KB body text", "", ...(o.log ? ["## Log", "", ...o.log, ""] : []),
+    "---",
+    `id: ${id}`,
+    "nodeType: work",
+    `kind: ${o.kind ?? "task"}`,
+    `domain: ${domain}`,
+    `title: "${o.title ?? id}"`,
+    `stage: ${o.stage ?? "plan"}`,
+    "assignee: owner",
+    'successCriteria: "ok"',
+    ...(o.partOf ? [`partOf: ${o.partOf}`] : []),
+    ...(o.extra ?? []),
+    "created: 2026-01-02",
+    "updated: 2026-01-03",
+    "---",
+    "",
+    `# ${o.title ?? id}`,
+    "",
+    o.body ?? "KB body text",
+    "",
+    ...(o.log ? ["## Log", "", ...o.log, ""] : []),
   ].join("\n");
 }
 function put(roots: KbRoots, domain: string, id: string, text: string): void {
@@ -64,9 +86,20 @@ describe("hub work reads from the KB copy", () => {
     const LATE = "work-wolfpack-KKKKKKK";
     put(roots, "wolfpack", INBOX, md(INBOX, "wolfpack", { kind: "feature", title: "Inbox", extra: ["container: true"] }));
     put(roots, "wolfpack", "work-wolfpack-LLLLLLL", md("work-wolfpack-LLLLLLL", "wolfpack", { partOf: INBOX, title: "Stray" }));
-    ledger(roots,
-      { type: "work.created", id: LEDGER_INBOX, at: "2026-02-01 10:00", kind: "feature", domain: "wolfpack", title: "Inbox", assignee: "owner", container: true },
-      { type: "work.created", id: LATE, at: "2026-02-01 10:01", kind: "task", domain: "wolfpack", title: "Late", assignee: "owner", partOf: LEDGER_INBOX });
+    ledger(
+      roots,
+      {
+        type: "work.created",
+        id: LEDGER_INBOX,
+        at: "2026-02-01 10:00",
+        kind: "feature",
+        domain: "wolfpack",
+        title: "Inbox",
+        assignee: "owner",
+        container: true,
+      },
+      { type: "work.created", id: LATE, at: "2026-02-01 10:01", kind: "task", domain: "wolfpack", title: "Late", assignee: "owner", partOf: LEDGER_INBOX },
+    );
     const list = listWorkItems(roots, "wolfpack", false).items as { id: string; title: string; partOf: string | null }[];
     expect(list.map((i) => i.title).sort()).toEqual(["Feat", "Late", "One", "Stray", "Two"]);
     expect(list.filter((i) => ["Stray", "Late"].includes(i.title)).map((i) => i.partOf ?? null)).toEqual([null, null]);
@@ -138,7 +171,11 @@ describe("GET /v1/work narrows by ids, partOf and stage without a domain (F7-11)
     put(roots, "personal", P, md(P, "personal"));
     const hub = await createHubServer({ dataDir });
     servers.push(hub);
-    const list = (qs: string) => fetch(`${hub.url}/v1/work?${qs}`, { headers: OP }).then(async (r) => ({ status: r.status, body: (await r.json()) as { items: { id: string; updated?: string }[] } }));
+    const list = (qs: string) =>
+      fetch(`${hub.url}/v1/work?${qs}`, { headers: OP }).then(async (r) => ({
+        status: r.status,
+        body: (await r.json()) as { items: { id: string; updated?: string }[] },
+      }));
     expect((await list(`ids=${P},${T1},work-wolfpack-ZZZZZZZ&fields=summary`)).body.items.map((i) => i.id)).toEqual([P, T1]);
     expect(ids((await list(`partOf=${F}`)).body)).toEqual([T1, T2]);
     expect(ids((await list(`domain=wolfpack&stage=shipped`)).body)).toEqual([T2]);
@@ -213,7 +250,8 @@ describe("hub work reads: precedence, caching, errors", () => {
     seedTokens(dataDir, []);
     const hub = await createHubServer({ dataDir });
     servers.push(hub);
-    for (const d of ["../..", "a/b", "Wolfpack", "-x", "a..b"]) expect((await fetch(`${hub.url}/v1/work?domain=${encodeURIComponent(d)}`, { headers: OP })).status).toBe(400);
+    for (const d of ["../..", "a/b", "Wolfpack", "-x", "a..b"])
+      expect((await fetch(`${hub.url}/v1/work?domain=${encodeURIComponent(d)}`, { headers: OP })).status).toBe(400);
     expect(() => listWorkItems(hubRoots(dataDir), "../..", false)).toThrow();
     const none = await fetch(`${hub.url}/v1/work?domain=nothing`, { headers: OP });
     expect(none.status).toBe(200);
@@ -244,7 +282,8 @@ describe("hub work reads: precedence, caching, errors", () => {
     for (const id of [T2, T1, F]) put(roots, "wolfpack", id, md(id, "wolfpack"));
     const hub = await createHubServer({ dataDir });
     servers.push(hub);
-    const page = async (qs: string) => (await (await fetch(`${hub.url}/v1/work?domain=wolfpack${qs}`, { headers: OP })).json()) as { items: { id: string }[]; next: string | null };
+    const page = async (qs: string) =>
+      (await (await fetch(`${hub.url}/v1/work?domain=wolfpack${qs}`, { headers: OP })).json()) as { items: { id: string }[]; next: string | null };
     const first = await page("&limit=2");
     expect(first).toMatchObject({ next: T1 });
     expect(ids(first)).toEqual([F, T1]);
@@ -269,7 +308,12 @@ describe("hub work reads: precedence, caching, errors", () => {
 
   it("on a touched item, unlink / unschedule / standing=false win over the file", () => {
     const roots = rig();
-    put(roots, "wolfpack", T3, md(T3, "wolfpack", { extra: [`dependsOn:\n  - ${T1}\n  - ${T2}`, 'scheduledFor: "2026-04-01 09:00"', "durationMinutes: 30", "standing: true"] }));
+    put(
+      roots,
+      "wolfpack",
+      T3,
+      md(T3, "wolfpack", { extra: [`dependsOn:\n  - ${T1}\n  - ${T2}`, 'scheduledFor: "2026-04-01 09:00"', "durationMinutes: 30", "standing: true"] }),
+    );
     const before = readWorkRecordFor(roots, T3)!;
     expect(before.dependsOn).toEqual([T1, T2]);
     ledger(
@@ -315,7 +359,11 @@ describe("hub writes to an item that exists only in the KB copy", () => {
     put(hubRoots(dataDir), "wolfpack", T1, md(T1, "wolfpack"));
     const hub = await createHubServer({ dataDir });
     servers.push(hub);
-    const r = await fetch(`${hub.url}/v1/work/${T1}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ stage: "shipped" }) });
+    const r = await fetch(`${hub.url}/v1/work/${T1}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...OP },
+      body: JSON.stringify({ stage: "shipped" }),
+    });
     expect(r.status).toBe(404);
     expect(JSON.stringify(await r.json())).toContain(T1);
   });

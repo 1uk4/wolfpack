@@ -62,7 +62,10 @@ function writeEntry(domain: string, id: string, size: number): string {
 
 describe("scanFat", () => {
   it("lists an anchored entry only past the anchor cap (it is folded, never split)", () => {
-    for (const [id, size] of [["kb-testdom-anchor1", 30000], ["kb-testdom-anchor2", 8000]] as const) {
+    for (const [id, size] of [
+      ["kb-testdom-anchor1", 30000],
+      ["kb-testdom-anchor2", 8000],
+    ] as const) {
       const p = writeEntry("testdom", id, size);
       writeFileSync(p, readFileSync(p, "utf-8").replace(`id: ${id}\n`, `id: ${id}\nanchor: work-testdom-FEAT001\n`));
     }
@@ -76,10 +79,7 @@ describe("scanFat", () => {
 
     const out = scanFat(roots, { domain: "testdom" });
 
-    expect(out.map((c) => c.entryId)).toEqual([
-      "kb-testdom-biggest",
-      "kb-testdom-medium1",
-    ]);
+    expect(out.map((c) => c.entryId)).toEqual(["kb-testdom-biggest", "kb-testdom-medium1"]);
     expect(out[0].size).toBeGreaterThan(out[1].size);
     expect(out[0].domain).toBe("testdom");
     expect(out[0].nH2Sections).toBeGreaterThanOrEqual(2);
@@ -171,7 +171,10 @@ describe("splitFatEntry", () => {
 
   it("hand-carries the parent's source-* properties to every shard (and no other property)", async () => {
     const path = writeEntry("testdom", "kb-testdom-parent2", 18000);
-    writeFileSync(path, readFileSync(path, "utf-8").replace('  foo: "bar"\n', '  foo: "bar"\n  source-feature: "work-t-FEAT001"\n  source-record-lines: "a1b2c3d4, 0a0b0c0d"\n'));
+    writeFileSync(
+      path,
+      readFileSync(path, "utf-8").replace('  foo: "bar"\n', '  foo: "bar"\n  source-feature: "work-t-FEAT001"\n  source-record-lines: "a1b2c3d4, 0a0b0c0d"\n'),
+    );
     const engine = fakeEngine([
       { title: "Shard One", summary: "First half", body: "## Section A\n\n" + "x".repeat(500) },
       { title: "Shard Two", summary: "Second half", body: "## Section B\n\n" + "y".repeat(500) },
@@ -228,7 +231,11 @@ describe("splitFatEntry", () => {
 });
 
 describe("splitFatEntry size rules", () => {
-  const noCallEngine = { call: async () => { throw new Error("engine must not be called"); } } as unknown as Engine;
+  const noCallEngine = {
+    call: async () => {
+      throw new Error("engine must not be called");
+    },
+  } as unknown as Engine;
 
   it("an anchored entry over the anchor cap folds its History into an un-anchored ~history child instead of splitting", async () => {
     const p = writeEntry("testdom", "kb-testdom-anchor9", 14000);
@@ -256,10 +263,12 @@ describe("splitFatEntry size rules", () => {
     writeEntry("testdom", "kb-testdom-plain77", 7000);
     const engine = {
       call: async (_s: string, schema: { parse: (v: unknown) => unknown }) =>
-        schema.parse({ shards: [
-          { title: "One", summary: "a", body: "## A\n\n" + "x".repeat(3000) },
-          { title: "Two", summary: "b", body: "## B\n\n" + "y".repeat(3000) },
-        ] }),
+        schema.parse({
+          shards: [
+            { title: "One", summary: "a", body: "## A\n\n" + "x".repeat(3000) },
+            { title: "Two", summary: "b", body: "## B\n\n" + "y".repeat(3000) },
+          ],
+        }),
     } as unknown as Engine;
 
     const r = await splitFatEntry({ engine, roots, entryId: "kb-testdom-plain77" });

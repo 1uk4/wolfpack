@@ -15,9 +15,21 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
 
   const root = (id: string, domain: string): Section =>
     ({
-      id, domain, parent: null, depth: 0, label: id, title: `Root ${id}`, centroid: VEC,
-      memberCount: 1, childIds: [], summary: "s", summaryHash: "h", dirty: false,
-      memberCountAtLastLabel: 1, created: "2026-10-01", updated: "2026-10-01",
+      id,
+      domain,
+      parent: null,
+      depth: 0,
+      label: id,
+      title: `Root ${id}`,
+      centroid: VEC,
+      memberCount: 1,
+      childIds: [],
+      summary: "s",
+      summaryHash: "h",
+      dirty: false,
+      memberCountAtLastLabel: 1,
+      created: "2026-10-01",
+      updated: "2026-10-01",
     }) as unknown as Section;
 
   const entry = (domain: string, id: string, section: string) => {
@@ -29,7 +41,10 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-reorg-place-"));
     roots = { kbBase: join(base, "base"), opsRoot: join(base, "ops"), denLocal: join(base, "den") };
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ embedding: VEC }))),
+    );
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -51,10 +66,15 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
   });
 
   it("a 7-child parent is only reported as wide: no wrapper section is created", async () => {
-    const kids = Array.from({ length: 7 }, (_, i) => ({ ...root(`sec-personal-kid${i}x`, "personal"), parent: "sec-personal-parent", depth: 1, memberCount: 4 }) as unknown as Section);
+    const kids = Array.from(
+      { length: 7 },
+      (_, i) => ({ ...root(`sec-personal-kid${i}x`, "personal"), parent: "sec-personal-parent", depth: 1, memberCount: 4 }) as unknown as Section,
+    );
     const parent = { ...root("sec-personal-parent", "personal"), memberCount: 0, childIds: kids.map((k) => k.id) } as unknown as Section;
     writeSections(roots, [parent, ...kids]);
-    kids.forEach((k, i) => { for (let j = 0; j < 4; j++) entry("personal", `kb-personal-K${i}E${j}ZZ`, String(k.id)); });
+    kids.forEach((k, i) => {
+      for (let j = 0; j < 4; j++) entry("personal", `kb-personal-K${i}E${j}ZZ`, String(k.id));
+    });
 
     const notes: string[] = [];
     const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
@@ -80,4 +100,3 @@ describe("reorg: entries are re-homed into their own domain's tree", () => {
     expect(line).toMatch(/→ sec-personal-\S+ \(new section\)$/);
   });
 });
-

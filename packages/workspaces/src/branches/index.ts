@@ -45,11 +45,39 @@ export interface BranchIndex {
 }
 
 /** statsKey (HEAD + worktree stamp) guards stats; mergeKey (HEAD + parent sha) guards merged and delta. */
-interface Facts { statsKey: string; mergeKey?: string; stats: Stats; dirty: boolean; merged?: boolean; commit?: number; dirtyMtime?: number; checkedAt: number }
-interface Entry { tree: BranchNode; stamp: string; sig: string; gitdirs: string[]; recheckAt: number; safeAt: Map<string, number> }
+interface Facts {
+  statsKey: string;
+  mergeKey?: string;
+  stats: Stats;
+  dirty: boolean;
+  merged?: boolean;
+  commit?: number;
+  dirtyMtime?: number;
+  checkedAt: number;
+}
+interface Entry {
+  tree: BranchNode;
+  stamp: string;
+  sig: string;
+  gitdirs: string[];
+  recheckAt: number;
+  safeAt: Map<string, number>;
+}
 
-const real = async (p: string) => { try { return await realpath(p); } catch { return resolve(p); } };
-const mtime = async (p: string) => { try { return String((await stat(p)).mtimeMs); } catch { return "-"; } };
+const real = async (p: string) => {
+  try {
+    return await realpath(p);
+  } catch {
+    return resolve(p);
+  }
+};
+const mtime = async (p: string) => {
+  try {
+    return String((await stat(p)).mtimeMs);
+  } catch {
+    return "-";
+  }
+};
 const yieldLoop = () => new Promise<void>((r) => setImmediate(r));
 const emptyStats: Stats = { files: 0, lines: 0, testLines: 0 };
 const noHealth = (): Health => ({ stale: false, unmerged: false, dirty: false, orphan: false, unknown: false, live: false, safeToDelete: false, reasons: [] });
@@ -90,16 +118,27 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
         const m = /^gitdir:\s*(.+)$/m.exec(await readFile(dir, "utf8"));
         if (m) dir = isAbsolute(m[1].trim()) ? m[1].trim() : resolve(wt, m[1].trim());
       }
-    } catch { /* not a repo: stamp is "-" */ }
+    } catch {
+      /* not a repo: stamp is "-" */
+    }
     gitdirCache.set(wt, dir);
     return dir;
   }
   async function commonDir(gd: string): Promise<string> {
-    try { const c = (await readFile(join(gd, "commondir"), "utf8")).trim(); return resolve(gd, c); } catch { return gd; }
+    try {
+      const c = (await readFile(join(gd, "commondir"), "utf8")).trim();
+      return resolve(gd, c);
+    } catch {
+      return gd;
+    }
   }
   async function refMtimes(dir: string, out: string[]): Promise<void> {
     let ents;
-    try { ents = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    try {
+      ents = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
     for (const e of ents) {
       if (e.isDirectory()) await refMtimes(join(dir, e.name), out);
       else out.push(await mtime(join(dir, e.name)));
@@ -119,9 +158,20 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     const parts = [await mtime(join(cd, "packed-refs")), await mtime(join(cd, "worktrees")), refs.join(","), ...(await Promise.all(wts.map(wtStamp)))];
     return parts.join("|");
   }
-  const ownersSig = (os: Owner[]) => os.map((o) => `${o.path}:${o.threadId}:${o.live}`).sort().join(";");
+  const ownersSig = (os: Owner[]) =>
+    os
+      .map((o) => `${o.path}:${o.threadId}:${o.live}`)
+      .sort()
+      .join(";");
 
-  async function factsFor(w: Worktree, rp: string, isBase: boolean, parentSha: string | undefined, force: boolean, live: boolean): Promise<{ f: Facts; unknownReason?: string }> {
+  async function factsFor(
+    w: Worktree,
+    rp: string,
+    isBase: boolean,
+    parentSha: string | undefined,
+    force: boolean,
+    live: boolean,
+  ): Promise<{ f: Facts; unknownReason?: string }> {
     let unknownReason: string | undefined;
     if (w.detached || !w.branch) unknownReason = "detached HEAD";
     else if (!isBase && !parentSha) unknownReason = "base branch is missing";
@@ -135,7 +185,14 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     try {
       if (!reuse) {
         const ws = await computeStats(exec, rp, cache, yieldLoop);
-        f = { statsKey, stats: ws.stats, dirty: ws.dirty, checkedAt: now(), ...(ws.dirtyMtime !== undefined ? { dirtyMtime: ws.dirtyMtime } : {}), ...(hit && hit.mergeKey === mergeKey && !force ? { mergeKey, merged: hit.merged } : {}) };
+        f = {
+          statsKey,
+          stats: ws.stats,
+          dirty: ws.dirty,
+          checkedAt: now(),
+          ...(ws.dirtyMtime !== undefined ? { dirtyMtime: ws.dirtyMtime } : {}),
+          ...(hit && hit.mergeKey === mergeKey && !force ? { mergeKey, merged: hit.merged } : {}),
+        };
         const c = await commitTime(exec, rp);
         if (c !== undefined) f.commit = c;
         if (hit?.stats.delta && f.mergeKey) f.stats = { ...f.stats, delta: hit.stats.delta };
@@ -143,8 +200,17 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
       if (f.commit === undefined && !unknownReason) unknownReason = "commit time unavailable";
       if (!unknownReason && !isBase && parentSha && f.mergeKey !== mergeKey) {
         let bt = baseTrees.get(parentSha);
-        if (!bt) { bt = await treeOf(exec, rp, parentSha); baseTrees.set(parentSha, bt); if (baseTrees.size > 500) baseTrees.delete(baseTrees.keys().next().value!); }
-        f = { ...f, stats: { ...f.stats, delta: await numstatAgainst(exec, rp, parentSha, w.head) }, merged: await isMerged(exec, rp, parentSha, w.head, bt), mergeKey };
+        if (!bt) {
+          bt = await treeOf(exec, rp, parentSha);
+          baseTrees.set(parentSha, bt);
+          if (baseTrees.size > 500) baseTrees.delete(baseTrees.keys().next().value!);
+        }
+        f = {
+          ...f,
+          stats: { ...f.stats, delta: await numstatAgainst(exec, rp, parentSha, w.head) },
+          merged: await isMerged(exec, rp, parentSha, w.head, bt),
+          mergeKey,
+        };
       }
     } catch (e) {
       facts.delete(rp);
@@ -154,14 +220,26 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     return { f, ...(unknownReason ? { unknownReason } : {}) };
   }
 
-  const enqueue = <T>(fn: () => Promise<T>): Promise<T> => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
+  const enqueue = <T>(fn: () => Promise<T>): Promise<T> => {
+    const p = chain.then(fn);
+    chain = p.catch(() => {});
+    return p;
+  };
   async function gitdirTime(wt: string): Promise<number | undefined> {
-    try { const st = await stat(await gitdirOf(wt)); return Math.max(st.mtimeMs, st.birthtimeMs) || undefined; } catch { return undefined; }
+    try {
+      const st = await stat(await gitdirOf(wt));
+      return Math.max(st.mtimeMs, st.birthtimeMs) || undefined;
+    } catch {
+      return undefined;
+    }
   }
   /** Each owner goes to the worktree whose realpath is the longest prefix of the owner's own; one owner per thread id (sub-agent wins). */
   async function mapOwners(reals: string[]): Promise<Map<string, Owner>> {
     const byThread = new Map<string, Owner>();
-    for (const o of opts.owners()) { const prev = byThread.get(o.threadId); if (!prev || (o.kind === "subagent" && prev.kind !== "subagent")) byThread.set(o.threadId, o); }
+    for (const o of opts.owners()) {
+      const prev = byThread.get(o.threadId);
+      if (!prev || (o.kind === "subagent" && prev.kind !== "subagent")) byThread.set(o.threadId, o);
+    }
     const out = new Map<string, Owner>();
     for (const o of byThread.values()) {
       const p = await real(o.path);
@@ -181,7 +259,9 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     const t0 = now();
     const wsNode: BranchNode = { kind: "workspace", path: rootReal, stats: emptyStats, health: noHealth(), children: [], computedAt: t0 };
     let list: Worktree[];
-    try { list = await listWorktrees(exec, root); } catch (e) {
+    try {
+      list = await listWorktrees(exec, root);
+    } catch (e) {
       wsNode.health = { ...noHealth(), unknown: true, reasons: [`git failed: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200)] };
       return wsNode;
     }
@@ -193,10 +273,22 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     const headOf = new Map(list.filter((w) => w.branch).map((w) => [w.branch!, w.head]));
     const nodes: BranchNode[] = list.map((w, i) => {
       const o = ownerBy.get(reals[i]);
-      const kind = i === bi ? "base" : (o?.kind === "subagent" || (!o && /^feat\/.+--.+/.test(w.branch ?? ""))) ? "subagent" : "thread";
+      const kind = i === bi ? "base" : o?.kind === "subagent" || (!o && /^feat\/.+--.+/.test(w.branch ?? "")) ? "subagent" : "thread";
       const top = w.branch?.split("--")[0];
       const parentBranch = kind === "base" ? undefined : kind === "subagent" && top && top !== w.branch && headOf.has(top) ? top : list[bi].branch;
-      return { kind, ...(w.branch ? { branch: w.branch } : {}), path: reals[i], ...(o ? { threadId: o.threadId } : {}), ...(o?.subagentId ? { subagentId: o.subagentId } : {}), ...(parentBranch ? { parentBranch } : {}), stats: emptyStats, health: noHealth(), children: [], computedAt: t0, pending: true };
+      return {
+        kind,
+        ...(w.branch ? { branch: w.branch } : {}),
+        path: reals[i],
+        ...(o ? { threadId: o.threadId } : {}),
+        ...(o?.subagentId ? { subagentId: o.subagentId } : {}),
+        ...(parentBranch ? { parentBranch } : {}),
+        stats: emptyStats,
+        health: noHealth(),
+        children: [],
+        computedAt: t0,
+        pending: true,
+      };
     });
     const assemble = (): BranchNode => {
       const byBranch = new Map(nodes.filter((n) => n.branch).map((n) => [n.branch!, n]));
@@ -211,16 +303,39 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     for (let i = 0; i < list.length; i++) {
       const n = nodes[i];
       const o = ownerBy.get(reals[i]);
-      const { f, unknownReason } = await factsFor(list[i], reals[i], n.kind === "base", n.parentBranch ? headOf.get(n.parentBranch) : undefined, force, !!o?.live);
+      const { f, unknownReason } = await factsFor(
+        list[i],
+        reals[i],
+        n.kind === "base",
+        n.parentBranch ? headOf.get(n.parentBranch) : undefined,
+        force,
+        !!o?.live,
+      );
       const ev = lastEvent.get(reals[i]);
       const lastChange = Math.max(f.commit ?? 0, f.dirtyMtime ?? 0, ev ?? 0) || undefined;
       const activity = Math.max(f.commit ?? 0, ev ?? 0, (await gitdirTime(reals[i])) ?? 0) || undefined;
       n.stats = { ...f.stats, ...(lastChange ? { lastChange } : {}) };
-      const hf = { isBase: n.kind === "base", ...(unknownReason ? { unknownReason } : {}), statusFresh: now() - f.checkedAt <= statusTtlMs, dirty: f.dirty, ...(f.merged !== undefined ? { merged: f.merged } : {}), hasOwner: !!o, liveOwner: !!o?.live, ...(activity ? { lastActivity: activity } : {}), graceMs, now: now(), staleDays };
+      const hf = {
+        isBase: n.kind === "base",
+        ...(unknownReason ? { unknownReason } : {}),
+        statusFresh: now() - f.checkedAt <= statusTtlMs,
+        dirty: f.dirty,
+        ...(f.merged !== undefined ? { merged: f.merged } : {}),
+        hasOwner: !!o,
+        liveOwner: !!o?.live,
+        ...(activity ? { lastActivity: activity } : {}),
+        graceMs,
+        now: now(),
+        staleDays,
+      };
       n.health = assessHealth(hf);
       if (n.health.safeToDelete) {
         let extra = true;
-        try { extra = await hasExtraIgnored(exec, reals[i]); } catch { /* unknown: block */ }
+        try {
+          extra = await hasExtraIgnored(exec, reals[i]);
+        } catch {
+          /* unknown: block */
+        }
         if (extra) n.health = assessHealth({ ...hf, ignoredFiles: true });
       }
       if ((f.dirty || o?.live || n.health.safeToDelete) && !unknownReason) recheckAt = Math.min(recheckAt, f.checkedAt + statusTtlMs);
@@ -244,10 +359,26 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     if (running) {
       // fresh must not join a non-forced run: queue one forced follow-up.
       let f = followUp.get(root);
-      if (!f) { f = running.p.catch(() => undefined).then(() => { followUp.delete(root); return start(root, true); }); followUp.set(root, f); }
+      if (!f) {
+        f = running.p
+          .catch(() => undefined)
+          .then(() => {
+            followUp.delete(root);
+            return start(root, true);
+          });
+        followUp.set(root, f);
+      }
       return f;
     }
-    const p = enqueue(() => refresh(root, force)).then((t) => { if (!closed) for (const l of listeners) l(root); return t; }).finally(() => { inflight.delete(root); progress.delete(root); });
+    const p = enqueue(() => refresh(root, force))
+      .then((t) => {
+        if (!closed) for (const l of listeners) l(root);
+        return t;
+      })
+      .finally(() => {
+        inflight.delete(root);
+        progress.delete(root);
+      });
     inflight.set(root, { p, force });
     return p;
   }
@@ -261,12 +392,15 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
       marking.add(r);
       clearTimeout(timer);
       if (!burstStart) burstStart = now();
-      timer = setTimeout(() => {
-        burstStart = 0;
-        for (const m of marking) dirtyNodes.add(m);
-        marking.clear();
-        for (const root of entries.keys()) void start(root).catch(() => {});
-      }, Math.min(debounceMs, Math.max(0, maxWaitMs - (now() - burstStart))));
+      timer = setTimeout(
+        () => {
+          burstStart = 0;
+          for (const m of marking) dirtyNodes.add(m);
+          marking.clear();
+          for (const root of entries.keys()) void start(root).catch(() => {});
+        },
+        Math.min(debounceMs, Math.max(0, maxWaitMs - (now() - burstStart))),
+      );
       timer.unref?.();
     });
   });
@@ -277,7 +411,11 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
     const walk = (n: BranchNode): BranchNode => {
       const kids = n.children.map(walk);
       if (!stale(n)) return kids.some((k, i) => k !== n.children[i]) ? { ...n, children: kids } : n;
-      return { ...n, children: kids, health: { ...n.health, safeToDelete: false, reasons: [...n.health.reasons.filter((r) => !r.startsWith("safe to delete")), "status stale"] } };
+      return {
+        ...n,
+        children: kids,
+        health: { ...n.health, safeToDelete: false, reasons: [...n.health.reasons.filter((r) => !r.startsWith("safe to delete")), "status stale"] },
+      };
     };
     return walk(e.tree);
   }
@@ -288,24 +426,44 @@ export function createBranchIndex(opts: BranchIndexOptions): BranchIndex {
       const e = entries.get(root);
       if (e && o?.fresh) return start(root, true);
       if (e) {
-        const same = (await globalStamp(e.gitdirs)) === e.stamp && ownersSig(opts.owners()) === e.sig && !e.gitdirs.some((d) => dirtyNodes.has(d)) && now() < e.recheckAt;
+        const same =
+          (await globalStamp(e.gitdirs)) === e.stamp && ownersSig(opts.owners()) === e.sig && !e.gitdirs.some((d) => dirtyNodes.has(d)) && now() < e.recheckAt;
         if (!same) void start(root).catch(() => {});
         return serve(e);
       }
-      try { await stat(join(root, ".git")); } catch { throw new Error(`not a git worktree: ${rawRoot}`); }
+      try {
+        await stat(join(root, ".git"));
+      } catch {
+        throw new Error(`not a git worktree: ${rawRoot}`);
+      }
       const p = start(root, !!o?.fresh);
       let timeout: NodeJS.Timeout | undefined;
-      const capped = new Promise<undefined>((r) => { timeout = setTimeout(() => r(undefined), capMs); timeout.unref?.(); });
+      const capped = new Promise<undefined>((r) => {
+        timeout = setTimeout(() => r(undefined), capMs);
+        timeout.unref?.();
+      });
       const t = await Promise.race([p, capped]);
       clearTimeout(timeout);
-      return t ?? progress.get(root) ?? { kind: "workspace", path: root, stats: emptyStats, health: noHealth(), children: [], computedAt: now(), pending: true };
+      return (
+        t ?? progress.get(root) ?? { kind: "workspace", path: root, stats: emptyStats, health: noHealth(), children: [], computedAt: now(), pending: true }
+      );
     },
     invalidate(path) {
-      if (path) void real(path).then((r) => dirtyNodes.add(r)); else for (const e of entries.values()) for (const g of e.gitdirs) dirtyNodes.add(g);
+      if (path) void real(path).then((r) => dirtyNodes.add(r));
+      else for (const e of entries.values()) for (const g of e.gitdirs) dirtyNodes.add(g);
     },
-    on(_e, fn) { listeners.add(fn); return () => { listeners.delete(fn); }; },
-    close() { closed = true; own?.kill(); clearTimeout(timer); unsubTracker?.(); listeners.clear(); },
+    on(_e, fn) {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    },
+    close() {
+      closed = true;
+      own?.kill();
+      clearTimeout(timer);
+      unsubTracker?.();
+      listeners.clear();
+    },
   };
 }
-
-

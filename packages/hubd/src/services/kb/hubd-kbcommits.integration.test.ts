@@ -26,14 +26,30 @@ afterEach(async () => {
   while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
 });
 
-const entry = (domain: string, id: string, title = "T", body = "Body text.\n") => `---\nid: ${id}\ntitle: "${title}"\ndomain: ${domain}\n---\n\n# ${title}\n\n${body}`;
+const entry = (domain: string, id: string, title = "T", body = "Body text.\n") =>
+  `---\nid: ${id}\ntitle: "${title}"\ndomain: ${domain}\n---\n\n# ${title}\n\n${body}`;
 const ID1 = "kb-alpha-aaaaaaa";
 const ID2 = "kb-alpha-bbbbbbb";
-const create = (domain: string, id: string, content = entry(domain, id)): KbChange => ({ op: "create", domain, path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: null });
-const update = (domain: string, id: string, prev: string, content: string): KbChange => ({ op: "update", domain, path: `entries/${id}.md`, content, contentHash: contentHash(content), prevHash: contentHash(prev) });
+const create = (domain: string, id: string, content = entry(domain, id)): KbChange => ({
+  op: "create",
+  domain,
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: null,
+});
+const update = (domain: string, id: string, prev: string, content: string): KbChange => ({
+  op: "update",
+  domain,
+  path: `entries/${id}.md`,
+  content,
+  contentHash: contentHash(content),
+  prevHash: contentHash(prev),
+});
 
 /** The credentials a test actor stands for: operator = the console token, wolf = a worker token; system / none = no credentials (system cannot be asserted over HTTP). */
-const credsFor = (actor?: { kind: string }): Record<string, string> => (actor?.kind === "operator" ? OP_HEADERS : actor?.kind === "wolf" ? workerHeaders("h1") : {});
+const credsFor = (actor?: { kind: string }): Record<string, string> =>
+  actor?.kind === "operator" ? OP_HEADERS : actor?.kind === "wolf" ? workerHeaders("h1") : {};
 
 async function setup(kbFaults?: Parameters<typeof createHubServer>[0]["kbFaults"]) {
   const dir = mkdtempSync(join(tmpdir(), "hubd-kb-"));
@@ -67,7 +83,24 @@ async function setup(kbFaults?: Parameters<typeof createHubServer>[0]["kbFaults"
 }
 
 describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
-  const sec = (id: string) => ({ id, domain: "alpha", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" }) as never;
+  const sec = (id: string) =>
+    ({
+      id,
+      domain: "alpha",
+      parent: null,
+      depth: 0,
+      label: id,
+      title: id,
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "s",
+      summaryHash: "",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "2026-11-01",
+      updated: "2026-11-01",
+    }) as never;
   const inSection = (id: string, section: string) => entry("alpha", id).replace("domain: alpha\n", `domain: alpha\nsection: ${section}\n`);
 
   it("deleting the last entry of a section drops the section with a section_removed event; a section that still has entries stays", async () => {
@@ -89,7 +122,12 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
     writeSections(s.hub.roots, [sec("sec-alpha-empty1"), sec("sec-alpha-full01")]);
     const store = createTokenStore(s.dir);
     const guest = store.redeem(store.mintPairingCode({ kind: "console" }).code, "guest", "console").token;
-    const send = (path: string, body: unknown) => fetch(s.hub.url + path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${guest}` }, body: JSON.stringify(body) });
+    const send = (path: string, body: unknown) =>
+      fetch(s.hub.url + path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${guest}` },
+        body: JSON.stringify(body),
+      });
     const del = { changes: [{ op: "delete", domain: "alpha", path: `entries/${ID1}.md`, contentHash: null, prevHash: contentHash(a) }] };
 
     const d = await send("/v1/kb/commits", del);
@@ -106,7 +144,11 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
 
   describe("POST /v1/kb/sections/remove", () => {
     const remove = (s: Awaited<ReturnType<typeof setup>>, body: unknown, actor: object = OP) =>
-      fetch(s.hub.url + "/v1/kb/sections/remove", { method: "POST", headers: { "Content-Type": "application/json", ...credsFor(actor) }, body: JSON.stringify(body) });
+      fetch(s.hub.url + "/v1/kb/sections/remove", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...credsFor(actor) },
+        body: JSON.stringify(body),
+      });
 
     it("removes an empty section (dry run first changes nothing), refuses a non-empty one 409, an unknown one 404, a worker 403", async () => {
       const s = await setup();
@@ -136,10 +178,29 @@ describe("KB sections on a running hub (work-wolfpack-YFm2DWx)", () => {
 describe("POST /v1/kb/commits", () => {
   it("create, section move, delete and a commit into an unknown section keep _sections.json entryIds equal to the section lines", async () => {
     const s = await setup();
-    const sec = (id: string) => ({ id, domain: "alpha", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" });
+    const sec = (id: string) => ({
+      id,
+      domain: "alpha",
+      parent: null,
+      depth: 0,
+      label: id,
+      title: id,
+      centroid: [],
+      memberCount: 0,
+      childIds: [],
+      summary: "s",
+      summaryHash: "",
+      dirty: false,
+      memberCountAtLastLabel: 0,
+      created: "2026-11-01",
+      updated: "2026-11-01",
+    });
     const inSection = (id: string, section: string) => entry("alpha", id).replace("domain: alpha\n", `domain: alpha\nsection: ${section}\n`);
     const ID3 = "kb-alpha-ccccccc";
-    writeSections(s.hub.roots, [{ ...sec("sec-alpha-one0001"), entryIds: [] }, { ...sec("sec-alpha-two0002"), entryIds: [] }] as never);
+    writeSections(s.hub.roots, [
+      { ...sec("sec-alpha-one0001"), entryIds: [] },
+      { ...sec("sec-alpha-two0002"), entryIds: [] },
+    ] as never);
     const ids = () => Object.fromEntries(readSections(s.hub.roots).map((x) => [String(x.id), x.entryIds]));
     const a = inSection(ID1, "sec-alpha-one0001");
     const b = inSection(ID2, "sec-alpha-two0002");
@@ -147,7 +208,10 @@ describe("POST /v1/kb/commits", () => {
     expect(ids()).toEqual({ "sec-alpha-one0001": [ID1], "sec-alpha-two0002": [ID2] });
     // move ID1 to section two and delete ID2 in one batch
     const a2 = inSection(ID1, "sec-alpha-two0002");
-    await s.post({ changes: [update("alpha", ID1, a, a2), { op: "delete", domain: "alpha", path: `entries/${ID2}.md`, contentHash: null, prevHash: contentHash(b) }] }, OP);
+    await s.post(
+      { changes: [update("alpha", ID1, a, a2), { op: "delete", domain: "alpha", path: `entries/${ID2}.md`, contentHash: null, prevHash: contentHash(b) }] },
+      OP,
+    );
     expect(ids()).toEqual({ "sec-alpha-one0001": [], "sec-alpha-two0002": [ID1] });
     // an entry whose section the tree does not list: membership stays as it was (nothing dropped, nothing invented)
     await s.post({ changes: [create("alpha", ID3, inSection(ID3, "sec-alpha-nope000"))] }, OP);
@@ -171,15 +235,36 @@ describe("POST /v1/kb/commits", () => {
           if (r.done) return;
           for (const m of dec.decode(r.value).matchAll(/^data: (.*)$/gm)) events.push(JSON.parse(m[1]));
         }
-      } catch { /* aborted */ }
+      } catch {
+        /* aborted */
+      }
     })();
-    const r1 = await s.post({ changes: [create("alpha", ID1), create("alpha", ID2), create("beta", "kb-beta-ccccccc"), { op: "create", domain: "alpha", path: "INDEX.md", content: "# idx\n", contentHash: contentHash("# idx\n"), prevHash: null }, { op: "create", domain: "alpha", path: "_digest.json", content: "{}", contentHash: contentHash("{}"), prevHash: null }] }, OP);
+    const r1 = await s.post(
+      {
+        changes: [
+          create("alpha", ID1),
+          create("alpha", ID2),
+          create("beta", "kb-beta-ccccccc"),
+          { op: "create", domain: "alpha", path: "INDEX.md", content: "# idx\n", contentHash: contentHash("# idx\n"), prevHash: null },
+          { op: "create", domain: "alpha", path: "_digest.json", content: "{}", contentHash: contentHash("{}"), prevHash: null },
+        ],
+      },
+      OP,
+    );
     expect(r1.status).toBe(200);
     const out = await r1.json();
     expect(out).toMatchObject({ committed: 5, entryIds: [ID1, ID2, "kb-beta-ccccccc"], domains: ["alpha", "beta"] });
     expect(readFileSync(s.file("alpha", `entries/${ID1}.md`), "utf8")).toBe(entry("alpha", ID1));
     const v2 = entry("alpha", ID1, "T2");
-    const r2 = await s.post({ changes: [update("alpha", ID1, entry("alpha", ID1), v2), { op: "delete", domain: "alpha", path: `entries/${ID2}.md`, contentHash: null, prevHash: contentHash(entry("alpha", ID2)) }] }, OP);
+    const r2 = await s.post(
+      {
+        changes: [
+          update("alpha", ID1, entry("alpha", ID1), v2),
+          { op: "delete", domain: "alpha", path: `entries/${ID2}.md`, contentHash: null, prevHash: contentHash(entry("alpha", ID2)) },
+        ],
+      },
+      OP,
+    );
     expect(r2.status).toBe(200);
     expect(existsSync(s.file("alpha", `entries/${ID2}.md`))).toBe(false);
     const led = readLedger(s.hub.roots);
@@ -209,12 +294,28 @@ describe("POST /v1/kb/commits", () => {
     expect((await s.post({ changes: [create("alpha", ID1)] }, OP)).status).toBe(409);
   });
 
-  const den = (path: string, content: string, prev: string | null = null): KbChange => ({ op: prev === null ? "create" : "update", domain: "_den", path, content, contentHash: contentHash(content), prevHash: prev === null ? null : contentHash(prev) }) as KbChange;
+  const den = (path: string, content: string, prev: string | null = null): KbChange =>
+    ({
+      op: prev === null ? "create" : "update",
+      domain: "_den",
+      path,
+      content,
+      contentHash: contentHash(content),
+      prevHash: prev === null ? null : contentHash(prev),
+    }) as KbChange;
   const append = (...lines: string[]): KbChange => ({ op: "append", domain: "_den", path: "ledger/events.jsonl", lines }) as unknown as KbChange;
-  const ver = (id: string, content = "snapshot\n"): KbChange => ({ op: "create", domain: "alpha", path: `versions/${id}/2026-12-01T00-00-00Z.md`, content, contentHash: contentHash(content), prevHash: null });
+  const ver = (id: string, content = "snapshot\n"): KbChange => ({
+    op: "create",
+    domain: "alpha",
+    path: `versions/${id}/2026-12-01T00-00-00Z.md`,
+    content,
+    contentHash: contentHash(content),
+    prevHash: null,
+  });
   const lines = new Map<string, string>();
   const evLine = (id: string) => lines.get(id) ?? (lines.set(id, JSON.stringify(ev.entryRetired(id, "test"))), lines.get(id)!);
-  const revOf = async (s: Awaited<ReturnType<typeof setup>>, d: string) => ((await (await fetch(`${s.hub.url}/v1/kb/domains/${d}/changes?since=0`, { headers: OP_HEADERS })).json()) as { revision: number }).revision;
+  const revOf = async (s: Awaited<ReturnType<typeof setup>>, d: string) =>
+    ((await (await fetch(`${s.hub.url}/v1/kb/domains/${d}/changes?since=0`, { headers: OP_HEADERS })).json()) as { revision: number }).revision;
   const kbEvents = async (s: Awaited<ReturnType<typeof setup>>) => {
     const events: { type: string }[] = [];
     const ctl = new AbortController();
@@ -227,9 +328,20 @@ describe("POST /v1/kb/commits", () => {
           if (r.done) return;
           for (const m of dec.decode(r.value).matchAll(/^data: (.*)$/gm)) events.push(JSON.parse(m[1]));
         }
-      } catch { /* aborted */ }
+      } catch {
+        /* aborted */
+      }
     })();
-    return { kb: async () => { await new Promise((r) => setTimeout(r, 200)); return events.filter((e) => e.type === "kb.changed"); }, stop: async () => { ctl.abort(); await pump; } };
+    return {
+      kb: async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        return events.filter((e) => e.type === "kb.changed");
+      },
+      stop: async () => {
+        ctl.abort();
+        await pump;
+      },
+    };
   };
 
   it("a den-only batch (sections + ledger append) creates no revision and no kb.changed, and moves no domain's revision", async () => {
@@ -240,7 +352,12 @@ describe("POST /v1/kb/commits", () => {
     const res = await s.post({ changes: [den("sections/_sections.json", "[]"), append(evLine(ID1))] }, OP);
     expect(res.status).toBe(200);
     expect(readFileSync(join(s.dir, "sections", "_sections.json"), "utf8")).toBe("[]");
-    expect(readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8").trim().split("\n").pop()).toBe(evLine(ID1));
+    expect(
+      readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .pop(),
+    ).toBe(evLine(ID1));
     expect(existsSync(join(s.dir, "kb-rev", "_den"))).toBe(false);
     expect(await revOf(s, "alpha")).toBe(rev);
     expect(await watch.kb()).toEqual([]);
@@ -256,7 +373,11 @@ describe("POST /v1/kb/commits", () => {
     expect(await res.json()).toMatchObject({ domains: ["alpha"], entryIds: [ID1] });
     expect(await revOf(s, "alpha")).toBe(before + 2); // the entry and the versions file; the ledger append adds none
     expect(existsSync(s.file("alpha", `versions/${ID1}/2026-12-01T00-00-00Z.md`))).toBe(true);
-    expect(readLedger(s.hub.roots).slice(-3).map((e) => `${e.t}:${(e as { entryId: string }).entryId}`)).toEqual([`entry_written:${ID1}`, "entry_retired:kb-alpha-zzzzzzz", "entry_retired:kb-alpha-yyyyyyy"]);
+    expect(
+      readLedger(s.hub.roots)
+        .slice(-3)
+        .map((e) => `${e.t}:${(e as { entryId: string }).entryId}`),
+    ).toEqual([`entry_written:${ID1}`, "entry_retired:kb-alpha-zzzzzzz", "entry_retired:kb-alpha-yyyyyyy"]);
   });
 
   it("rejects a whole-file write or delete of the ledger, and an append with a line that is not a ledger event", async () => {
@@ -265,8 +386,11 @@ describe("POST /v1/kb/commits", () => {
     await s.post({ changes: [append(evLine(ID1))] }, OP);
     const cur = readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8");
     expect((await s.post({ changes: [den("ledger/events.jsonl", "", cur)] }, OP)).status).toBe(400);
-    expect((await s.post({ changes: [{ op: "delete", domain: "_den", path: "ledger/events.jsonl", contentHash: null, prevHash: contentHash(cur) }] }, OP)).status).toBe(400);
-    for (const lines of [["not json"], ['{"t":"x"}'], [evLine(ID1) + "\n" + evLine(ID1)]]) expect((await s.post({ changes: [append(...lines)] }, OP)).status, lines[0]).toBe(400);
+    expect(
+      (await s.post({ changes: [{ op: "delete", domain: "_den", path: "ledger/events.jsonl", contentHash: null, prevHash: contentHash(cur) }] }, OP)).status,
+    ).toBe(400);
+    for (const lines of [["not json"], ['{"t":"x"}'], [evLine(ID1) + "\n" + evLine(ID1)]])
+      expect((await s.post({ changes: [append(...lines)] }, OP)).status, lines[0]).toBe(400);
     expect(readFileSync(join(s.dir, "ledger", "events.jsonl"), "utf8")).toBe(cur);
   });
 
@@ -300,9 +424,25 @@ describe("POST /v1/kb/commits", () => {
     mkdirSync(join(dir, "sections"), { recursive: true });
     writeFileSync(join(dir, "sections", "_sections.json"), "[]");
     applyKbCommit(roots, dir, { changes: [append(evLine("kb-alpha-xxxxxxx"))] });
-    const snap = () => ({ led: readFileSync(ledgerFile(roots), "utf8"), sec: readFileSync(join(dir, "sections", "_sections.json"), "utf8"), e: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`)) });
+    const snap = () => ({
+      led: readFileSync(ledgerFile(roots), "utf8"),
+      sec: readFileSync(join(dir, "sections", "_sections.json"), "utf8"),
+      e: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`)),
+    });
     const before = snap();
-    expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1), den("sections/_sections.json", '["x"]', "[]"), append(evLine("kb-alpha-wwwwwww"))] }, { crash: true, at: (st) => { if (st === "journal-drop") throw new Error("crash"); } })).toThrow();
+    expect(() =>
+      applyKbCommit(
+        roots,
+        dir,
+        { changes: [create("alpha", ID1), den("sections/_sections.json", '["x"]', "[]"), append(evLine("kb-alpha-wwwwwww"))] },
+        {
+          crash: true,
+          at: (st) => {
+            if (st === "journal-drop") throw new Error("crash");
+          },
+        },
+      ),
+    ).toThrow();
     expect(snap()).not.toEqual(before);
     expect(recoverKbCommit(roots, dir)).toBe(true);
     expect(snap()).toEqual(before);
@@ -312,7 +452,20 @@ describe("POST /v1/kb/commits", () => {
     const s = await setup();
     const before = s.snapshot();
     const c = (domain: string, path: string): KbChange => ({ op: "create", domain, path, content: "x", contentHash: contentHash("x"), prevHash: null });
-    for (const bad of [c("alpha", "versions/../../x.md"), c("alpha", "versions/../x/y.md"), c("alpha", "versions//y.md"), c("alpha", "/versions/a/b.md"), c("alpha", "sections/_sections.json"), c("_den", "entries/kb-alpha-aaaaaaa.md"), c("_den", "versions/a/b.md"), c("_den", "INDEX.md"), c("_den", "ledger/../x"), c("_den", "/etc/passwd"), c("_den", "ledger/work-events.jsonl"), { ...append(evLine(ID1)), domain: "alpha" } as KbChange]) {
+    for (const bad of [
+      c("alpha", "versions/../../x.md"),
+      c("alpha", "versions/../x/y.md"),
+      c("alpha", "versions//y.md"),
+      c("alpha", "/versions/a/b.md"),
+      c("alpha", "sections/_sections.json"),
+      c("_den", "entries/kb-alpha-aaaaaaa.md"),
+      c("_den", "versions/a/b.md"),
+      c("_den", "INDEX.md"),
+      c("_den", "ledger/../x"),
+      c("_den", "/etc/passwd"),
+      c("_den", "ledger/work-events.jsonl"),
+      { ...append(evLine(ID1)), domain: "alpha" } as KbChange,
+    ]) {
       expect((await s.post({ changes: [bad] }, OP)).status, bad.path).toBe(400);
       expect(KbChangeSchema.safeParse(bad).success, `schema ${bad.domain}/${bad.path}`).toBe(false);
     }
@@ -372,7 +525,14 @@ describe("POST /v1/kb/commits", () => {
     writeFileSync(join(outside, "t"), "secret");
     symlinkSync(join(outside, "t"), join(s.base, "domains", "alpha", "INDEX.md"));
     const cur = "secret";
-    expect((await s.post({ changes: [{ op: "update", domain: "alpha", path: "INDEX.md", content: "x", contentHash: contentHash("x"), prevHash: contentHash(cur) }] }, OP)).status).toBe(400);
+    expect(
+      (
+        await s.post(
+          { changes: [{ op: "update", domain: "alpha", path: "INDEX.md", content: "x", contentHash: contentHash("x"), prevHash: contentHash(cur) }] },
+          OP,
+        )
+      ).status,
+    ).toBe(400);
     expect(readFileSync(join(outside, "t"), "utf8")).toBe("secret");
   });
 
@@ -395,7 +555,10 @@ describe("POST /v1/kb/commits", () => {
     expect((await s.post({ changes: [{ op: "create", domain: "alpha", path: "INDEX.md" }] }, OP)).status).toBe(400);
     expect((await s.post({ changes: [create("alpha", ID1)], extra: 1 }, OP)).status).toBe(400);
     const big = "x".repeat(9 * 1024 * 1024);
-    const res = await s.post({ changes: [{ op: "create", domain: "alpha", path: "INDEX.md", content: big, contentHash: contentHash(big), prevHash: null }] }, OP);
+    const res = await s.post(
+      { changes: [{ op: "create", domain: "alpha", path: "INDEX.md", content: big, contentHash: contentHash(big), prevHash: null }] },
+      OP,
+    );
     expect(res.status).toBe(400);
   });
 });
@@ -414,12 +577,20 @@ describe("in-process commitKb validates the request", () => {
 });
 
 describe("ledger-level atomicity", () => {
-  const batch = (): KbChange[] => [create("alpha", ID1), create("alpha", ID2), { op: "create", domain: "alpha", path: "INDEX.md", content: "# i\n", contentHash: contentHash("# i\n"), prevHash: null }];
+  const batch = (): KbChange[] => [
+    create("alpha", ID1),
+    create("alpha", ID2),
+    { op: "create", domain: "alpha", path: "INDEX.md", content: "# i\n", contentHash: contentHash("# i\n"), prevHash: null },
+  ];
 
   for (const stage of ["journal", "file:0", "file:1", "file:2", "ledger", "journal-drop"]) {
     it(`an in-process failure at ${stage} rolls everything back (files, ledger, journal)`, async () => {
       let fail = false;
-      const s = await setup({ at: (st) => { if (fail && st === stage) throw new Error("injected"); } });
+      const s = await setup({
+        at: (st) => {
+          if (fail && st === stage) throw new Error("injected");
+        },
+      });
       // a pre-existing entry + ledger content that must survive byte-for-byte
       await s.post({ changes: [create("beta", "kb-beta-ccccccc")] }, OP);
       const prior = entry("alpha", "kb-alpha-ddddddd");
@@ -446,13 +617,24 @@ describe("ledger-level atomicity", () => {
       writeTestPack(dir, { alpha: {} });
       const prior = entry("alpha", ID1);
       applyKbCommit(roots, dir, { changes: [create("alpha", ID1, prior)] });
-      const snap = () => ({ f: readFileSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`), "base64"), has2: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID2}.md`)), led: readFileSync(ledgerFile(roots), "base64") });
+      const snap = () => ({
+        f: readFileSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`), "base64"),
+        has2: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID2}.md`)),
+        led: readFileSync(ledgerFile(roots), "base64"),
+      });
       const before = snap();
       expect(() =>
-        applyKbCommit(roots, dir, { changes: [update("alpha", ID1, prior, entry("alpha", ID1, "new")), create("alpha", ID2)] }, {
-          crash: true,
-          at: (st) => { if (st === stage) throw new Error("crash"); },
-        }),
+        applyKbCommit(
+          roots,
+          dir,
+          { changes: [update("alpha", ID1, prior, entry("alpha", ID1, "new")), create("alpha", ID2)] },
+          {
+            crash: true,
+            at: (st) => {
+              if (st === stage) throw new Error("crash");
+            },
+          },
+        ),
       ).toThrow();
       expect(existsSync(kbJournalFile(dir))).toBe(true);
       expect(snap()).not.toEqual(before); // the crash left a partial batch
@@ -470,7 +652,19 @@ describe("ledger-level atomicity", () => {
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
     writeTestPack(dir, { alpha: {} });
-    expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] }, { crash: true, at: (st) => { if (st === "ledger") throw new Error("crash"); } })).toThrow();
+    expect(() =>
+      applyKbCommit(
+        roots,
+        dir,
+        { changes: [create("alpha", ID1)] },
+        {
+          crash: true,
+          at: (st) => {
+            if (st === "ledger") throw new Error("crash");
+          },
+        },
+      ),
+    ).toThrow();
     expect(existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`))).toBe(true);
     const hub = await createHubServer({ dataDir: dir });
     servers.push(hub);
@@ -492,12 +686,19 @@ describe("ledger-level atomicity", () => {
 
   it("a failed rollback poisons the writer, the journal stays untouched, and a restart recovers byte-identical", async () => {
     let mode: "off" | "both" = "off";
-    const s = await setup({ at: (st) => { if (mode === "both" && (st === "file:1" || st === "rollback")) throw new Error("injected"); } });
+    const s = await setup({
+      at: (st) => {
+        if (mode === "both" && (st === "file:1" || st === "rollback")) throw new Error("injected");
+      },
+    });
     const prior = entry("alpha", ID1);
     await s.post({ changes: [create("alpha", ID1, prior)] }, OP);
     const before = { snap: s.snapshot(), led: s.ledger() };
     mode = "both";
-    const res = await s.post({ changes: [update("alpha", ID1, prior, entry("alpha", ID1, "new")), create("alpha", ID2), create("alpha", "kb-alpha-eeeeeee")] }, OP);
+    const res = await s.post(
+      { changes: [update("alpha", ID1, prior, entry("alpha", ID1, "new")), create("alpha", ID2), create("alpha", "kb-alpha-eeeeeee")] },
+      OP,
+    );
     expect(res.status).toBe(502);
     const msg = ((await res.json()) as { error: { message: string } }).error.message;
     expect(msg).toMatch(/restart/);
@@ -527,9 +728,9 @@ describe("ledger-level atomicity", () => {
     mkdirSync(join(dir, "run"), { recursive: true });
     mkdirSync(roots.kbBase, { recursive: true });
     writeTestPack(dir, { alpha: {} });
-    writeFileSync(kbJournalFile(dir), "{\"keep\":1}");
+    writeFileSync(kbJournalFile(dir), '{"keep":1}');
     expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] })).toThrow(/awaiting recovery/);
-    expect(readFileSync(kbJournalFile(dir), "utf8")).toBe("{\"keep\":1}");
+    expect(readFileSync(kbJournalFile(dir), "utf8")).toBe('{"keep":1}');
   });
 
   it("rollback does not cut a ledger append made after ours", async () => {
@@ -557,7 +758,19 @@ describe("ledger-level atomicity", () => {
     const roots = hubRoots(dir);
     mkdirSync(roots.kbBase, { recursive: true });
     writeTestPack(dir, { alpha: {} });
-    expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] }, { crash: true, at: (st) => { if (st === "ledger") throw new Error("crash"); } })).toThrow();
+    expect(() =>
+      applyKbCommit(
+        roots,
+        dir,
+        { changes: [create("alpha", ID1)] },
+        {
+          crash: true,
+          at: (st) => {
+            if (st === "ledger") throw new Error("crash");
+          },
+        },
+      ),
+    ).toThrow();
     const stale = join(roots.kbBase, "domains/alpha/entries", `${ID2}.md.tmp-123-deadbeef`);
     writeFileSync(stale, "partial");
     expect(recoverKbCommit(roots, dir)).toBe(true);
@@ -604,7 +817,12 @@ describe("ledger-level atomicity", () => {
     writeTestPack(dir, { alpha: {} });
     return { dir, roots };
   };
-  const crashAt = (st: string) => ({ crash: true, at: (x: string) => { if (x === st) throw new Error("crash"); } });
+  const crashAt = (st: string) => ({
+    crash: true,
+    at: (x: string) => {
+      if (x === st) throw new Error("crash");
+    },
+  });
 
   it("an unparseable journal is never deleted: start fails naming it, bytes unchanged, lock released", async () => {
     const { dir } = bare("garbage");
@@ -646,7 +864,15 @@ describe("ledger-level atomicity", () => {
         mkdirSync(join(roots.kbBase, "domains/alpha"), { recursive: true });
         writeFileSync(join(roots.kbBase, "domains/alpha/INDEX.md"), "changed on disk");
         const rel = mk(dir);
-        const journal = JSON.stringify({ v: 1, ledgerOffset: 0, ledgerAppend: "", files: [{ rel: "kb/base/domains/alpha/INDEX.md", prev: Buffer.from("original").toString("base64") }, { rel, prev: null }] });
+        const journal = JSON.stringify({
+          v: 1,
+          ledgerOffset: 0,
+          ledgerAppend: "",
+          files: [
+            { rel: "kb/base/domains/alpha/INDEX.md", prev: Buffer.from("original").toString("base64") },
+            { rel, prev: null },
+          ],
+        });
         writeFileSync(kbJournalFile(dir), journal);
         await expect(createHubServer({ dataDir: dir })).rejects.toThrow(/journal path/);
         expect(readFileSync(kbJournalFile(dir), "utf8")).toBe(journal);
@@ -660,7 +886,14 @@ describe("ledger-level atomicity", () => {
     const { dir, roots } = bare("bytes");
     applyKbCommit(roots, dir, { changes: [create("alpha", ID1)] });
     const base = readFileSync(ledgerFile(roots));
-    expect(() => applyKbCommit(roots, dir, { changes: [create("alpha", ID2), update("alpha", ID1, entry("alpha", ID1), entry("alpha", ID1, "v2"))] }, crashAt("journal-drop"))).toThrow();
+    expect(() =>
+      applyKbCommit(
+        roots,
+        dir,
+        { changes: [create("alpha", ID2), update("alpha", ID1, entry("alpha", ID1), entry("alpha", ID1, "v2"))] },
+        crashAt("journal-drop"),
+      ),
+    ).toThrow();
     const j = JSON.parse(readFileSync(kbJournalFile(dir), "utf8")) as { ledgerOffset: number; ledgerAppend: string };
     expect(j.ledgerOffset).toBe(base.length);
     expect(readFileSync(ledgerFile(roots)).subarray(j.ledgerOffset).equals(Buffer.from(j.ledgerAppend, "base64"))).toBe(true);
@@ -682,10 +915,20 @@ describe("ledger-level atomicity", () => {
     const { dir, roots } = bare("midrec");
     const prior = entry("alpha", ID1);
     applyKbCommit(roots, dir, { changes: [create("alpha", ID1, prior)] });
-    const snap = () => ({ f: readFileSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`), "base64"), has2: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID2}.md`)), led: readFileSync(ledgerFile(roots), "base64") });
+    const snap = () => ({
+      f: readFileSync(join(roots.kbBase, "domains/alpha/entries", `${ID1}.md`), "base64"),
+      has2: existsSync(join(roots.kbBase, "domains/alpha/entries", `${ID2}.md`)),
+      led: readFileSync(ledgerFile(roots), "base64"),
+    });
     const before = snap();
-    expect(() => applyKbCommit(roots, dir, { changes: [update("alpha", ID1, prior, entry("alpha", ID1, "n")), create("alpha", ID2)] }, crashAt("journal-drop"))).toThrow();
-    expect(() => recoverKbCommit(roots, dir, (st) => { if (st === "files-restored") throw new Error("crash in recovery"); })).toThrow(/crash in recovery/);
+    expect(() =>
+      applyKbCommit(roots, dir, { changes: [update("alpha", ID1, prior, entry("alpha", ID1, "n")), create("alpha", ID2)] }, crashAt("journal-drop")),
+    ).toThrow();
+    expect(() =>
+      recoverKbCommit(roots, dir, (st) => {
+        if (st === "files-restored") throw new Error("crash in recovery");
+      }),
+    ).toThrow(/crash in recovery/);
     expect(existsSync(kbJournalFile(dir))).toBe(true);
     expect(snap().led).not.toBe(before.led); // ledger step not done yet
     expect(recoverKbCommit(roots, dir)).toBe(true);
@@ -700,7 +943,9 @@ describe("ledger-level atomicity", () => {
     const lock = join(dir, "run", "kb-writer.lock");
     writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345 }));
     const live = JSON.stringify({ pid: process.pid, startedAt: "third" });
-    expect(() => acquireKbWriterLock(dir, process.pid, { afterUnlinked: () => writeFileSync(lock, live, { flag: "wx" }) })).toThrow(/already has a writer.*remove .* by hand/s);
+    expect(() => acquireKbWriterLock(dir, process.pid, { afterUnlinked: () => writeFileSync(lock, live, { flag: "wx" }) })).toThrow(
+      /already has a writer.*remove .* by hand/s,
+    );
     expect(readFileSync(lock, "utf8")).toBe(live);
     expect(existsSync(`${lock}.takeover`)).toBe(false);
     expect(readdirSync(join(dir, "run")).filter((n) => n.includes(".stale."))).toEqual([]);
@@ -714,13 +959,23 @@ describe("ledger-level atomicity", () => {
     let n = 0;
     const dead = () => JSON.stringify({ pid: 2 ** 22 + 20000 + ++n });
     writeFileSync(lock, dead());
-    expect(() => acquireKbWriterLock(dir, process.pid, { afterJudgedStale: () => writeFileSync(lock, dead()) })).toThrow(/cannot take the KB writer lock.*kept changing/);
+    expect(() => acquireKbWriterLock(dir, process.pid, { afterJudgedStale: () => writeFileSync(lock, dead()) })).toThrow(
+      /cannot take the KB writer lock.*kept changing/,
+    );
     expect(n).toBeGreaterThan(2);
     expect(n).toBeLessThan(20);
     // a lock that appears and disappears: still bounded (each pass re-links or errors)
     let m = 0;
     writeFileSync(lock, dead());
-    expect(() => acquireKbWriterLock(dir, process.pid, { afterJudgedStale: () => { rmSync(lock, { force: true }); writeFileSync(lock, dead()); m++; } })).toThrow(/cannot take/);
+    expect(() =>
+      acquireKbWriterLock(dir, process.pid, {
+        afterJudgedStale: () => {
+          rmSync(lock, { force: true });
+          writeFileSync(lock, dead());
+          m++;
+        },
+      }),
+    ).toThrow(/cannot take/);
     expect(m).toBeLessThan(20);
   });
 
@@ -753,7 +1008,12 @@ describe("ledger-level atomicity", () => {
     writeFileSync(lock, JSON.stringify({ pid: 2 ** 22 + 12345 }));
     const other = JSON.stringify({ pid: process.pid, nonce: "someone-else" });
     // while we hold the mutex and have unlinked the stale lock, a foreign file replaces our mutex
-    acquireKbWriterLock(dir, process.pid, { afterUnlinked: () => { rmSync(mutex, { force: true }); writeFileSync(mutex, other); } }).release();
+    acquireKbWriterLock(dir, process.pid, {
+      afterUnlinked: () => {
+        rmSync(mutex, { force: true });
+        writeFileSync(mutex, other);
+      },
+    }).release();
     expect(readFileSync(mutex, "utf8")).toBe(other);
   });
 
@@ -768,4 +1028,3 @@ describe("ledger-level atomicity", () => {
     expect(readFileSync(`${lock}.takeover`, "utf8")).toBe("garbage");
   });
 });
-

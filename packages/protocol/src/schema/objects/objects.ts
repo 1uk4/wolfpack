@@ -1,8 +1,16 @@
 import { z } from "zod";
-import { CHECKLIST_STATES, GRAPH_LIMITS, GRAPH_NODE_STATUSES, framePathProblem, graphProblem, parseObjectData, type KnownObjectType, type ObjectToolName } from "./object-views.js";
+import {
+  CHECKLIST_STATES,
+  GRAPH_LIMITS,
+  GRAPH_NODE_STATUSES,
+  framePathProblem,
+  graphProblem,
+  parseObjectData,
+  type KnownObjectType,
+  type ObjectToolName,
+} from "./object-views.js";
 
 // -------------------------------------------------------- structured objects
-
 
 export * from "./object-views.js";
 
@@ -43,7 +51,12 @@ export const DecisionDataSchema = z.object({
 });
 
 /** The `pinned` option shared by the show tools. Omitting it keeps the current pin state; a new object auto-pins (the newest of its type). */
-const SHOW_PINNED = z.boolean().optional().describe("Pin the card in the chat strip (true) or keep it out (false). Omit to keep the current pin state; a new object auto-pins (the newest of its type is shown)");
+const SHOW_PINNED = z
+  .boolean()
+  .optional()
+  .describe(
+    "Pin the card in the chat strip (true) or keep it out (false). Omit to keep the current pin state; a new object auto-pins (the newest of its type is shown)",
+  );
 
 /** Parameters of the `show_decision` tool: the decision plus the wolf-chosen id (reuse it to revise). */
 export const ShowDecisionParamsSchema = DecisionDataSchema.extend({
@@ -107,9 +120,12 @@ export const ShowViewParamsSchema = z
     id: z.string().min(1).optional().describe("work-item and kb-entry: the full id (e.g. work-wolfpack-AbC1234)"),
     wolf: z.string().min(1).optional().describe("frame: your own wolf name"),
     path: z.string().min(1).optional().describe("frame: the .html file, relative to your frames dir (e.g. pack-health.html)"),
-    title: z.string().optional().describe("One or two words for the chip, e.g. \"Live map\", \"Prompts\", \"Usage\" (longer is clipped)"),
+    title: z.string().optional().describe('One or two words for the chip, e.g. "Live map", "Prompts", "Usage" (longer is clipped)'),
     pinned: SHOW_PINNED,
-    objectId: z.string().min(1).describe("Stable id for this view; call again with the same id to point it at something else (for a frame: to reload it after the file changed)"),
+    objectId: z
+      .string()
+      .min(1)
+      .describe("Stable id for this view; call again with the same id to point it at something else (for a frame: to reload it after the file changed)"),
   })
   .superRefine((d, ctx) => {
     if (d.kind === "frame") {

@@ -5,8 +5,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildDurableExtension, skipReasons } from "./bundle.js";
 
 const tmps: string[] = [];
-const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "bx-bundle-")); tmps.push(d); return d; };
-afterEach(() => { for (const d of tmps.splice(0)) fs.rmSync(d, { recursive: true, force: true }); vi.restoreAllMocks(); });
+const tmp = () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "bx-bundle-"));
+  tmps.push(d);
+  return d;
+};
+afterEach(() => {
+  for (const d of tmps.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  vi.restoreAllMocks();
+});
 
 describe("browser extension bundling", () => {
   it("builds the real bundle (proves playwright-core/package.json resolves)", async () => {
@@ -25,7 +32,11 @@ describe("browser extension bundling", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "index.js"), "// working install");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const ok = await buildDurableExtension("browser", out, undefined, { resolvePackage: () => { throw new Error("Cannot find module 'playwright-core'"); } });
+    const ok = await buildDurableExtension("browser", out, undefined, {
+      resolvePackage: () => {
+        throw new Error("Cannot find module 'playwright-core'");
+      },
+    });
     expect(ok).toBe(false);
     expect(skipReasons.get("browser")).toMatch(/playwright-core unavailable/);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/browser: skipped/));

@@ -23,7 +23,10 @@ describe("ChildLedger with a torn last line", () => {
   it("keeps an entry appended after the torn line readable, numbered after the last whole entry", () => {
     const l = new ChildLedger(tornDen(), () => {});
     l.append("c", "child", "parent", "result", "b");
-    expect(l.read("c").map((e) => [e.id, e.text])).toEqual([[1, "a"], [2, "b"]]);
+    expect(l.read("c").map((e) => [e.id, e.text])).toEqual([
+      [1, "a"],
+      [2, "b"],
+    ]);
   });
 
   it("cuts back a torn tail longer than one read chunk", () => {
@@ -31,6 +34,9 @@ describe("ChildLedger with a torn last line", () => {
     writeFileSync(join(den, "wolfd", "ledgers", "c.jsonl"), `${entry(1, "a")}\n${"x".repeat(10_000)}`);
     const l = new ChildLedger(den, () => {});
     l.append("c", "child", "parent", "result", "b");
-    expect(l.read("c").map((e) => [e.id, e.text])).toEqual([[1, "a"], [2, "b"]]);
+    expect(l.read("c").map((e) => [e.id, e.text])).toEqual([
+      [1, "a"],
+      [2, "b"],
+    ]);
   });
 });

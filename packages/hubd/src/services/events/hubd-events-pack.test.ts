@@ -36,7 +36,14 @@ beforeEach(async () => {
   clock = 1_000_000;
   await writePack(dir, pack(), { expectRevision: 0 });
   seedTokens(dir, ["acme"]);
-  hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, now: () => clock, presenceSweepMs: 20, linkTimers: { heartbeatMs: 100, deadAfterMs: 5000, helloTimeoutMs: 400, asleepOfflineMs: 600 } });
+  hub = await createHubServer({
+    dataDir: dir,
+    port: 0,
+    authPollMs: 30,
+    now: () => clock,
+    presenceSweepMs: 20,
+    linkTimers: { heartbeatMs: 100, deadAfterMs: 5000, helloTimeoutMs: 400, asleepOfflineMs: 600 },
+  });
 });
 afterEach(async () => {
   for (const a of aborts.splice(0)) a.abort();
@@ -94,10 +101,21 @@ async function worker(hostId: string) {
     if (p.ok) got.push(p.frame);
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-  ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: [{ name: "alpha", domains: [] }], kbRevisions: {}, machine: hostId }));
+  ws.send(
+    JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: [{ name: "alpha", domains: [] }], kbRevisions: {}, machine: hostId }),
+  );
   await until(() => got.find((f) => f.t === "welcome"), "welcome");
   const entry = { machine: hostId, kind: "workerd", id: hostId, version: "0.1.5", channel: "main" };
-  return { report: () => ws.send(JSON.stringify({ t: "report", entries: [entry], wolves: [{ name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] }] })) };
+  return {
+    report: () =>
+      ws.send(
+        JSON.stringify({
+          t: "report",
+          entries: [entry],
+          wolves: [{ name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] }],
+        }),
+      ),
+  };
 }
 
 describe("pack, machine, presence and wolf events", () => {
@@ -107,7 +125,8 @@ describe("pack, machine, presence and wolf events", () => {
     const got = await fetch(hub.url + "/v1/pack", { headers: owner() });
     const etag = got.headers.get("etag")!;
     const before = ((await got.json()) as { revision: number }).revision; // startup writes (the signing publish) already moved it
-    const patch = (p: unknown) => fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { ...owner(), "If-Match": etag }, body: JSON.stringify({ patch: p }) });
+    const patch = (p: unknown) =>
+      fetch(hub.url + "/v1/pack", { method: "PATCH", headers: { ...owner(), "If-Match": etag }, body: JSON.stringify({ patch: p }) });
     expect((await patch({ pack: { name: "one" } })).status).toBe(200);
     expect((await patch({ pack: { name: "two" } })).status).toBe(412); // stale If-Match: refused, nothing written
     await until(() => s.types().includes("pack.revision"), "pack.revision");
@@ -129,12 +148,24 @@ describe("pack, machine, presence and wolf events", () => {
     // No report may be in flight here: a report that reaches the hub after the jump is a fresh report and keeps the machine online.
     clock += 91_000; // only the sweep timer notices
     const r = s;
-    await until(() => r.types().includes("machine.offline") && r.types().includes("wolf.state-changed"), `offline events (stream closed: ${r.closed.reason ?? "no, still open"}; got ${JSON.stringify(r.types())})`);
+    await until(
+      () => r.types().includes("machine.offline") && r.types().includes("wolf.state-changed"),
+      `offline events (stream closed: ${r.closed.reason ?? "no, still open"}; got ${JSON.stringify(r.types())})`,
+    );
     await until(() => r.types().includes("presence.changed"), "presence.changed");
     const off = r.frames.find((f) => f.type === "machine.offline");
     expect(off.data).toEqual({ machineId: "acme", lastSeenAt: new Date(1_000_000).toISOString() });
-    expect(r.frames.find((f) => f.type === "wolf.state-changed" && f.data.state === "offline").data).toEqual({ wolf: "alpha", machineId: "acme", state: "offline" });
-    expect(r.frames.find((f) => f.type === "presence.changed" && f.data.kind === "machine" && !f.data.online).data).toEqual({ subject: "acme", kind: "machine", online: false, focus: null });
+    expect(r.frames.find((f) => f.type === "wolf.state-changed" && f.data.state === "offline").data).toEqual({
+      wolf: "alpha",
+      machineId: "acme",
+      state: "offline",
+    });
+    expect(r.frames.find((f) => f.type === "presence.changed" && f.data.kind === "machine" && !f.data.online).data).toEqual({
+      subject: "acme",
+      kind: "machine",
+      online: false,
+      focus: null,
+    });
     expect(r.types().filter((t) => t === "machine.offline")).toHaveLength(1);
     for (const f of r.frames) expect(V1EventSchema.safeParse(f).success).toBe(true);
   });
@@ -148,7 +179,10 @@ describe("pack, machine, presence and wolf events", () => {
     w.report();
     await until(() => ownerS.types().includes("wolf.state-changed"), "wolf online");
     await sleep(100);
-    const kinds = ownerS.frames.filter((f) => f.type === "presence.changed").map((f) => f.data.kind).sort();
+    const kinds = ownerS.frames
+      .filter((f) => f.type === "presence.changed")
+      .map((f) => f.data.kind)
+      .sort();
     expect(kinds).toEqual(["machine", "wolf"]);
     expect(ownerS.frames.find((f) => f.type === "wolf.state-changed").data).toEqual({ wolf: "alpha", machineId: "acme", state: "online" });
     expect(ownerS.frames.find((f) => f.type === "presence.changed" && f.data.kind === "wolf").data.focus).toEqual({ workspace: "demo", itemId: "w1" });
@@ -180,7 +214,8 @@ const fakeRes = () => {
   Object.assign(res, { writeHead: () => res, write: (s: string) => (res.written.push(s), true), end: () => {}, destroy: () => {} });
   return res as unknown as ServerResponse & { written: string[] };
 };
-const typesOf = (res: { written: string[] }) => res.written.flatMap((w) => (/^data: (.*)$/m.exec(w) ? [JSON.parse(/^data: (.*)$/m.exec(w)![1]!).type as string] : []));
+const typesOf = (res: { written: string[] }) =>
+  res.written.flatMap((w) => (/^data: (.*)$/m.exec(w) ? [JSON.parse(/^data: (.*)$/m.exec(w)![1]!).type as string] : []));
 
 describe("scope rows on the bus", () => {
   afterEach(() => vi.restoreAllMocks());

@@ -68,7 +68,8 @@ describe("static console hosting", () => {
   it("sends no-cache for html, the service worker files and the manifest, and max-age for other assets", async () => {
     for (const f of ["sw.js", "sw-rules.js", "manifest.webmanifest", "app.js"]) writeFileSync(join(site, "root", f), "x");
     hub = await createHubServer({ dataDir: dir, port: 0, staticDir: join(site, "root") });
-    for (const f of ["", "sw.js", "sw-rules.js", "manifest.webmanifest"]) expect((await fetch(`${hub.url}/${f}`)).headers.get("cache-control")).toBe("no-cache");
+    for (const f of ["", "sw.js", "sw-rules.js", "manifest.webmanifest"])
+      expect((await fetch(`${hub.url}/${f}`)).headers.get("cache-control")).toBe("no-cache");
     expect((await fetch(`${hub.url}/app.js`)).headers.get("cache-control")).toBe("public, max-age=300");
   });
 
@@ -78,7 +79,10 @@ describe("static console hosting", () => {
     const { port } = new URL(hub.url);
     for (const p of ["//sw.js", "/./sw.js", "/%73w.js"]) {
       const res = await new Promise<{ status?: number; cache?: string | string[] }>((resolve, reject) => {
-        httpGet({ host: "127.0.0.1", port: Number(port), path: p }, (r) => { r.resume(); resolve({ status: r.statusCode, cache: r.headers["cache-control"] }); }).on("error", reject);
+        httpGet({ host: "127.0.0.1", port: Number(port), path: p }, (r) => {
+          r.resume();
+          resolve({ status: r.statusCode, cache: r.headers["cache-control"] });
+        }).on("error", reject);
       });
       expect(res, p).toEqual({ status: 200, cache: "no-cache" });
     }

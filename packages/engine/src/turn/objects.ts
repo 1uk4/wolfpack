@@ -29,7 +29,7 @@ const DESCRIPTIONS: Record<ObjectToolName, string> = {
     "transcript. Pass the full id. Calling it again with the same objectId revises it in place; pinned: true also pins it as a chip. Do not pin frames unless the owner asks. " +
     "Kind frame shows an HTML file the visualizer wrote in your frames dir: pass wolf (your own name) and path (relative to the frames dir, e.g. pack-health.html). " +
     "For visuals, delegate to the visualizer, then call show_view with kind frame and the path it returns; after it rewrites the file, call again with the same objectId to reload. " +
-    "Pass a title of one or two words (e.g. \"Live map\", \"Prompts\", \"Usage\"): it is the chip's label, and a longer one is clipped.",
+    'Pass a title of one or two words (e.g. "Live map", "Prompts", "Usage"): it is the chip\'s label, and a longer one is clipped.',
 };
 
 const NAMES = Object.keys(OBJECT_TOOL_PARAMS) as ObjectToolName[];
@@ -100,7 +100,7 @@ async function objectShown(den: string, conversationId: number, objectId: string
 const PIN_DESCRIPTION =
   "Pin or unpin a checklist, decision or graph already shown in this thread, without resending it. Pinned objects show in the strip " +
   "at the top of the chat (new objects pin automatically, the newest of each type); pin an older one to show it instead of the newest, " +
-  "or unpin one to take it out. Errors if no object has that objectId. The reserved objectId \"task\" is the bound-task chip: " +
+  'or unpin one to take it out. Errors if no object has that objectId. The reserved objectId "task" is the bound-task chip: ' +
   "pinned false hides it, true shows it again (the binding never changes; errors when no task is bound).";
 
 /** `den` is the wolf's den: where the engine registers the conversation reader the pin tool uses to find the object. */
@@ -162,7 +162,12 @@ export function createObjectsExtension(den: string, frames?: FrameOptions) {
             return { output: [{ type: "text" as const, text: `${p.pinned ? "Pinned" : "Unpinned"} "task".` }] };
           }
           if (!(await objectShown(den, Number(api.conversationId), p.objectId, api.callId))) {
-            return { output: [{ type: "text" as const, text: `No object "${p.objectId}" in this thread. Show it first with show_checklist, show_decision or show_graph.` }], isError: true };
+            return {
+              output: [
+                { type: "text" as const, text: `No object "${p.objectId}" in this thread. Show it first with show_checklist, show_decision or show_graph.` },
+              ],
+              isError: true,
+            };
           }
           return { output: [{ type: "text" as const, text: `${p.pinned ? "Pinned" : "Unpinned"} "${p.objectId}".` }] };
         },

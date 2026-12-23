@@ -1,13 +1,22 @@
 /**
  * Unified Extension Loader
- * 
+ *
  * Loads extensions from the wolf's extensions directory and adapts them
  * to the current runtime.
  */
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { Extension as PiDurableExtension } from "@earendil-works/pi-durable";
-import type { Extension, ExtensionLifecycle, Runtime, ExtensionContext, ExtensionFactory, HostCapabilities, TelegramSharedState, SweepManager } from "@wolfpack/engine/extension";
+import type {
+  Extension,
+  ExtensionLifecycle,
+  Runtime,
+  ExtensionContext,
+  ExtensionFactory,
+  HostCapabilities,
+  TelegramSharedState,
+  SweepManager,
+} from "@wolfpack/engine/extension";
 import { supportsRuntime } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 
@@ -72,7 +81,11 @@ export interface LoadResult {
   /** Successfully loaded extensions (adapted to runtime) */
   extensions: PiDurableExtension[];
   /** Extensions that failed to load */
-  failed: Array<{ name: string; error: string; /** The extension is simply not installed (no bundle at the expected path), as opposed to broken. */ notFound?: true }>;
+  failed: Array<{
+    name: string;
+    error: string;
+    /** The extension is simply not installed (no bundle at the expected path), as opposed to broken. */ notFound?: true;
+  }>;
   /** Extensions that don't support the runtime */
   unsupported: string[];
   /** Lifecycle hooks of loaded extensions, in load order */
@@ -88,14 +101,11 @@ interface LoadedLifecycle {
 
 /**
  * Load extensions by name and adapt them to the target runtime.
- * 
+ *
  * Extensions are loaded from wolfDen/extensions/<name>/index.js
  * Each extension should export a unified Extension object as default.
  */
-export async function loadExtensions(
-  names: string[] | undefined,
-  config: LoaderConfig
-): Promise<LoadResult> {
+export async function loadExtensions(names: string[] | undefined, config: LoaderConfig): Promise<LoadResult> {
   const result: LoadResult = {
     extensions: [],
     failed: [],

@@ -40,7 +40,13 @@ describe("usage routes", () => {
     const row = { wolf: "ranger", workspace: "acme", step: "chat", item: "work-acme-1", ...M };
     expect(await (await post(h, day("alpha", [row]))).json()).toEqual({ rows: 1, replaced: false });
     await post(h, day("bravo", [{ ...row, wolf: "howler", unpriced: 1 }]));
-    const again = await post(h, day("alpha", [{ ...row, calls: 7 }, { wolf: "ranger", step: "observe", ...M }]));
+    const again = await post(
+      h,
+      day("alpha", [
+        { ...row, calls: 7 },
+        { wolf: "ranger", step: "observe", ...M },
+      ]),
+    );
     expect(await again.json()).toEqual({ rows: 2, replaced: true });
 
     const stats = await (await get(h, "/v1/usage/stats?by=item")).json();
@@ -56,7 +62,17 @@ describe("usage routes", () => {
 
   it("pages rows with a cursor and filters by day range and step", async () => {
     const h = await start();
-    await post(h, day("alpha", [{ wolf: "ranger", step: "chat", ...M }, { wolf: "ranger", step: "tidy", ...M }], "2026-12-01"));
+    await post(
+      h,
+      day(
+        "alpha",
+        [
+          { wolf: "ranger", step: "chat", ...M },
+          { wolf: "ranger", step: "tidy", ...M },
+        ],
+        "2026-12-01",
+      ),
+    );
     await post(h, day("alpha", [{ wolf: "ranger", step: "chat", ...M }], "2026-12-02"));
     const p1 = await (await get(h, "/v1/usage?limit=2")).json();
     expect(p1.items.map((r: { day: string; step: string }) => `${r.day} ${r.step}`)).toEqual(["2026-12-01 chat", "2026-12-01 tidy"]);
@@ -93,7 +109,13 @@ describe("usage routes", () => {
   it("pages in one code-unit order: mixed-case and non-ASCII names are neither lost nor repeated", async () => {
     const h = await start();
     const wolves = ["Zed", "alpha", "Émile", "zulu", "bravo", "Alpha", "éclair"];
-    await post(h, day("alpha", wolves.map((wolf) => ({ wolf, step: "chat", ...M }))));
+    await post(
+      h,
+      day(
+        "alpha",
+        wolves.map((wolf) => ({ wolf, step: "chat", ...M })),
+      ),
+    );
     const seen: string[] = [];
     let cursor = "";
     for (let i = 0; i < 20; i++) {
@@ -120,7 +142,14 @@ describe("usage routes", () => {
     const h = await start();
     const file = tokensFile(h.dataDir);
     const store = JSON.parse(readFileSync(file, "utf8"));
-    store.tokens.push({ id: "tok-nohost", hash: createHash("sha256").update("nohost-secret").digest("hex"), label: "x", kind: "worker", owner: store.tokens[0].owner, createdAt: new Date().toISOString() });
+    store.tokens.push({
+      id: "tok-nohost",
+      hash: createHash("sha256").update("nohost-secret").digest("hex"),
+      label: "x",
+      kind: "worker",
+      owner: store.tokens[0].owner,
+      createdAt: new Date().toISOString(),
+    });
     writeFileSync(file, JSON.stringify(store));
     const res = await fetch(h.url + "/v1/usage", { method: "POST", headers: { ...bearer("nohost-secret"), ...json }, body: "{not json" });
     expect(res.status).toBe(403);
@@ -144,8 +173,20 @@ describe("usage routes", () => {
 
 describe("usage routes on an all-local hub", () => {
   const ev = (over: Partial<UsageEvent>): UsageEvent => ({
-    ts: "2026-12-01T10:00:00.000Z", wolf: "ranger", source: "engine", use: "main", provider: "anthropic", billing: "subscription",
-    model: "m1", input: 100, output: 50, cacheRead: 0, cacheWrite: 0, costUsd: 1, costSource: "notional", ...over,
+    ts: "2026-12-01T10:00:00.000Z",
+    wolf: "ranger",
+    source: "engine",
+    use: "main",
+    provider: "anthropic",
+    billing: "subscription",
+    model: "m1",
+    input: 100,
+    output: 50,
+    cacheRead: 0,
+    cacheWrite: 0,
+    costUsd: 1,
+    costSource: "notional",
+    ...over,
   });
 
   it("reads the local ledger, and a stored summary for the same machine and day replaces its local rows", async () => {
@@ -166,7 +207,10 @@ describe("usage routes on an all-local hub", () => {
     await post(h, day("alpha", [{ wolf: "ranger", step: "tidy", ...M }], "2026-12-01"));
     const after = await (await get(h, "/v1/usage/stats?by=step")).json();
     // 2026-12-01 now comes from the stored summary only; 2026-12-02 is still local.
-    expect(after.groups.map((g: { key: string; calls: number }) => [g.key, g.calls])).toEqual([["chat", 1], ["tidy", 2]]);
+    expect(after.groups.map((g: { key: string; calls: number }) => [g.key, g.calls])).toEqual([
+      ["chat", 1],
+      ["tidy", 2],
+    ]);
   });
 });
 

@@ -54,7 +54,7 @@ export function createAdapter(config: EngineConfig): KnowledgeAdapter {
     throw new Error(
       `Unknown provider "${config.provider}". Available: ${available}. ` +
         `To add a new provider, create an adapter in packages/engine/src/providers/adapters/ ` +
-        `and register it in the registry.`
+        `and register it in the registry.`,
     );
   }
   return factory(config);

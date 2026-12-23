@@ -11,7 +11,13 @@ function sse(frames: string[], end = false): typeof fetch {
       start(c) {
         for (const f of frames) c.enqueue(enc.encode(f));
         if (end) c.close();
-        init?.signal?.addEventListener("abort", () => { try { c.error(new DOMException("aborted", "AbortError")); } catch { /* closed */ } });
+        init?.signal?.addEventListener("abort", () => {
+          try {
+            c.error(new DOMException("aborted", "AbortError"));
+          } catch {
+            /* closed */
+          }
+        });
       },
     });
     return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
@@ -32,20 +38,30 @@ describe("wolfApi.watchTurn", () => {
 
   it("fails loudly when the turn never ends within the timeout", async () => {
     const f = sse([frame("1:1", { ...env(1), type: "snapshot" })]);
-    const run = async () => { for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home", { timeoutMs: 50 })) { /* drain */ } };
+    const run = async () => {
+      for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home", { timeoutMs: 50 })) {
+        /* drain */
+      }
+    };
     await expect(run()).rejects.toThrow(/watchTurn timed out/);
   });
 
   it("throws when the stream closes without a turn-end", async () => {
     const f = sse([], true);
-    const run = async () => { for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home")) { /* drain */ } };
+    const run = async () => {
+      for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home")) {
+        /* drain */
+      }
+    };
     await expect(run()).rejects.toThrow(/ended without a turn-end/);
   });
 
   it("ends at once when the caller's signal is already aborted", async () => {
     const f = sse([frame("1:1", { ...env(1), type: "snapshot" })]);
     const t0 = Date.now();
-    for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home", { signal: AbortSignal.abort() })) { /* drain */ }
+    for await (const _ of wolfApi("http://hub.test", { fetch: f }).watchTurn("w/home", { signal: AbortSignal.abort() })) {
+      /* drain */
+    }
     expect(Date.now() - t0).toBeLessThan(1000);
   });
 });

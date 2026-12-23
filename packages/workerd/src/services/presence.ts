@@ -143,12 +143,32 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
       Promise.all(kids.map((c) => (o.busy && c.state === "online" ? o.busy(c.name).catch(() => false) : Promise.resolve(false)))),
     ]);
     const entries: InventoryEntry[] = [
-      { ...base, kind: "workerd", id: o.hostId, ...(o.version ? { version: o.version } : {}), uptimeS: Math.round(process.uptime()), ...(o.keys ? { keys: o.keys() } : {}), ...(updateState ? { updateState } : {}) },
-      ...kids.map((c, i): InventoryEntry => ({ ...base, kind: "wolfd", id: c.name, parent: o.hostId, ...entryFields(probed[i]), ...(busy[i] ? { busy: true } : {}), ...(o.transport ? { transport: o.transport(c.name) } : {}) })),
+      {
+        ...base,
+        kind: "workerd",
+        id: o.hostId,
+        ...(o.version ? { version: o.version } : {}),
+        uptimeS: Math.round(process.uptime()),
+        ...(o.keys ? { keys: o.keys() } : {}),
+        ...(updateState ? { updateState } : {}),
+      },
+      ...kids.map((c, i): InventoryEntry => ({
+        ...base,
+        kind: "wolfd",
+        id: c.name,
+        parent: o.hostId,
+        ...entryFields(probed[i]),
+        ...(busy[i] ? { busy: true } : {}),
+        ...(o.transport ? { transport: o.transport(c.name) } : {}),
+      })),
     ];
     // Presence: a wolfd that answered its probe is online; one with a url that did not (hung, crashed) is offline. Without a url the
     // supervisor's word stands. Offline wolves carry no threads. Threads come from the wolfd healthz body (F11).
-    const wolves = kids.map((c, i): PresenceWolfReport => ({ name: c.name, state: wolfOnline(c, probed[i]) ? "online" : "offline", threads: wolfOnline(c, probed[i]) ? (probed[i]?.threads ?? []) : [] }));
+    const wolves = kids.map((c, i): PresenceWolfReport => ({
+      name: c.name,
+      state: wolfOnline(c, probed[i]) ? "online" : "offline",
+      threads: wolfOnline(c, probed[i]) ? (probed[i]?.threads ?? []) : [],
+    }));
     last = new Map(wolves.map((w) => [w.name, w.state]));
     sentSinceEnabled = true;
     o.send(entries.slice(0, 128), wolves);

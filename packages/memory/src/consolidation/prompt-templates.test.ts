@@ -19,7 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-const session = (wolfHome?: string) => buildConsolidationPrompt({ wolfDen: den, sessionTopics: durableSessionTopics(den), observations: obs, ...(wolfHome ? { wolfHome } : {}) });
+const session = (wolfHome?: string) =>
+  buildConsolidationPrompt({ wolfDen: den, sessionTopics: durableSessionTopics(den), observations: obs, ...(wolfHome ? { wolfHome } : {}) });
 const code = (fn: () => unknown): PromptWriteError | undefined => {
   try {
     fn();
@@ -37,7 +38,10 @@ describe("memory prompt templates", () => {
 
   it("an edit changes the built prompt and its token count; a good edit is used, not dropped", () => {
     const before = session(home);
-    const edited = resolvePrompt(MEMORY_PROMPT_IDS.user, home).text.replace("Fold the observations into session topics.", "Fold the observations into session topics, tersely and in the owner's language.");
+    const edited = resolvePrompt(MEMORY_PROMPT_IDS.user, home).text.replace(
+      "Fold the observations into session topics.",
+      "Fold the observations into session topics, tersely and in the owner's language.",
+    );
     writePromptOverride(home, MEMORY_PROMPT_IDS.user, edited);
     const after = session(home);
     expect(after.prompt).toContain("tersely and in the owner's language");

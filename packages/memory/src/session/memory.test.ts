@@ -90,8 +90,15 @@ describe("evicted name collisions", () => {
 describe("topic lifecycle fields", () => {
   it("writeTopic keeps sources, last_note, keep_local and state so readTopics returns them", () => {
     writeTopic(root, {
-      id: "t", title: "T", summary: "s", updated: "2026-11-13 09:00", body: "b",
-      sources: ["thread:7", "work-wolfpack-abc"], lastNote: "2026-11-13T08:30:00.000Z", keepLocal: true, state: "parked",
+      id: "t",
+      title: "T",
+      summary: "s",
+      updated: "2026-11-13 09:00",
+      body: "b",
+      sources: ["thread:7", "work-wolfpack-abc"],
+      lastNote: "2026-11-13T08:30:00.000Z",
+      keepLocal: true,
+      state: "parked",
     });
     const [t] = readTopics(root);
     expect(t).toMatchObject({ id: "t", sources: ["thread:7", "work-wolfpack-abc"], lastNote: "2026-11-13T08:30:00.000Z", keepLocal: true, state: "parked" });

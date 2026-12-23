@@ -10,7 +10,14 @@ let tmp: string;
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const T = Date.parse("2026-10-20T12:00:00Z");
-const msg = { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", content: [], timestamp: T, usage: { input: 10, output: 20, cacheRead: 300, cacheWrite: 40, totalTokens: 370, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.42 } } };
+const msg = {
+  role: "assistant",
+  provider: "anthropic",
+  model: "claude-opus-4-8",
+  content: [],
+  timestamp: T,
+  usage: { input: 10, output: 20, cacheRead: 300, cacheWrite: 40, totalTokens: 370, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.42 } },
+};
 
 /** <tmp>/wolves/local/{ranger,howler}: each with one pi session file. */
 function tree(): { root: string; den: string; ledger: string } {
@@ -21,7 +28,10 @@ function tree(): { root: string; den: string; ledger: string } {
     fs.mkdirSync(path.join(dir, "agent", "sessions", "--cwd--"), { recursive: true });
     fs.mkdirSync(path.join(dir, "den"), { recursive: true });
     fs.writeFileSync(path.join(dir, "wolf.yaml"), `id: ${wolf}\nname: ${wolf}\nruntime: pi\n`);
-    const lines = [{ type: "session", version: 3, id: `s-${wolf}`, timestamp: new Date(T).toISOString(), cwd: "/x" }, { type: "message", id: "m0", timestamp: new Date(T).toISOString(), message: msg }];
+    const lines = [
+      { type: "session", version: 3, id: `s-${wolf}`, timestamp: new Date(T).toISOString(), cwd: "/x" },
+      { type: "message", id: "m0", timestamp: new Date(T).toISOString(), message: msg },
+    ];
     fs.writeFileSync(path.join(dir, "agent", "sessions", "--cwd--", "a.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
   }
   return { root, den: path.join(root, "local", "ranger", "den"), ledger: path.join(tmp, "ledger") };
@@ -47,7 +57,8 @@ describe("mirroredHosts", () => {
 describe("usage backfill from wolfd", () => {
   it("lands this wolf's pi rows once at start, not another wolf's, and a re-run adds no duplicates", async () => {
     const t = tree();
-    const mk = () => createUsageIngester({ den: t.den, wolf: "ranger", ledgerDir: t.ledger, backfill: { wolvesRoot: t.root, hosts: [] }, debounceMs: 5, log: () => {} });
+    const mk = () =>
+      createUsageIngester({ den: t.den, wolf: "ranger", ledgerDir: t.ledger, backfill: { wolvesRoot: t.root, hosts: [] }, debounceMs: 5, log: () => {} });
     const a = mk();
     a.start();
     await settle();
@@ -65,7 +76,13 @@ describe("usage backfill from wolfd", () => {
     let at = 0;
     const calls: string[] = [];
     const ing = createUsageIngester({
-      den: t.den, wolf: "ranger", ledgerDir: t.ledger, backfill: { wolvesRoot: t.root, hosts: [] }, debounceMs: 1, now: () => at, log: () => {},
+      den: t.den,
+      wolf: "ranger",
+      ledgerDir: t.ledger,
+      backfill: { wolvesRoot: t.root, hosts: [] },
+      debounceMs: 1,
+      now: () => at,
+      log: () => {},
       ingest: async () => void calls.push("den"),
       runBackfill: async () => void calls.push("backfill"),
     });

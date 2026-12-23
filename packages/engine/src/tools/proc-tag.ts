@@ -52,14 +52,22 @@ const TAG_TREE = "WOLFPACK_KEEP_TREE";
 const cmdScope = new AsyncLocalStorage<string[]>();
 /** Command ids whose bash call has not settled yet: their processes are legitimately running. */
 const live = new Set<string>();
-export function liveCmdIds(): ReadonlySet<string> { return live; }
+export function liveCmdIds(): ReadonlySet<string> {
+  return live;
+}
 
 let wolfdTag = "";
 /** Start time of a process as one token (`ps -o lstart=`, same on Mac and Linux), undefined when it does not exist. */
 function processStart(pid: number): string | undefined {
   try {
-    return execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" }).trim().replace(/\s+/g, "_") || undefined;
-  } catch { return undefined; }
+    return (
+      execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" })
+        .trim()
+        .replace(/\s+/g, "_") || undefined
+    );
+  } catch {
+    return undefined;
+  }
 }
 /** Called once at wolfd start: every bash command it runs is tagged `<instance>:<pid>:<start>`, so a watchdog tells its own processes from another wolfd's. → the instance id. */
 export function setWolfdIdentity(): string {
@@ -84,7 +92,10 @@ export function tagEnv(env: Record<string, string | undefined>, thread: string |
   env[TAG_CMD] = id;
   if (wolfdTag) env[TAG_WOLFD] = wolfdTag;
   const scope = cmdScope.getStore();
-  if (scope) { scope.push(id); live.add(id); }
+  if (scope) {
+    scope.push(id);
+    live.add(id);
+  }
   return id;
 }
 
@@ -94,7 +105,8 @@ function withKeep(procs: TaggedProc[]): TaggedProc[] {
   /** p or an ancestor is the root named by a numeric mark (its own, or the one the ancestor carries: env may be scrubbed on the way down) */
   const underTree = (p: TaggedProc): boolean => {
     const own = /^\d+$/.test(p.treeMark) ? +p.treeMark : -1;
-    for (let q: TaggedProc | undefined = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++) if (q.pid === own || (q.treeMark !== "" && q.treeMark === String(q.pid))) return true;
+    for (let q: TaggedProc | undefined = p, n = 0; q && n < 64; q = byPid.get(q.ppid), n++)
+      if (q.pid === own || (q.treeMark !== "" && q.treeMark === String(q.pid))) return true;
     return false;
   };
   for (const p of procs) {
@@ -128,7 +140,21 @@ export function parsePs(plain: string, withEnv: string): TaggedProc[] {
     for (const t of rest.slice(base.command.length).matchAll(/(?:^|\s)(WOLFPACK_(?:OWNER|CMD|KEEP_TREE|KEEP|WOLFD))=(\S*)/g)) tags[t[1]!] = t[2]!;
     if (!tags[TAG_CMD]) continue;
     const m = base.m;
-    procs.push({ pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", wolfd: tags[TAG_WOLFD] ?? "", cpu: +m[5]!, cpuTimeS: parseEtime(m[6]!), elapsedS: parseEtime(m[4]!), command: base.command.slice(0, 300) });
+    procs.push({
+      pid: +m[1]!,
+      ppid: +m[2]!,
+      pgid: +m[3]!,
+      owner: tags[TAG_OWNER] ?? "",
+      cmdId: tags[TAG_CMD],
+      keep: false,
+      keepMark: tags[TAG_KEEP] ?? "",
+      treeMark: tags[TAG_TREE] ?? "",
+      wolfd: tags[TAG_WOLFD] ?? "",
+      cpu: +m[5]!,
+      cpuTimeS: parseEtime(m[6]!),
+      elapsedS: parseEtime(m[4]!),
+      command: base.command.slice(0, 300),
+    });
   }
   return withKeep(procs);
 }
@@ -154,7 +180,21 @@ export function parseProc(pid: number, environ: string, stat: string, cmdline: s
   const pgid = +f[2]!; // field 5
   const cpuTicks = +f[11]! + +f[12]!; // utime + stime: fields 14, 15
   const elapsedS = Math.max(0, uptimeS - +f[19]! / ticks); // starttime: field 22
-  return { pid, ppid, pgid, owner: tags[TAG_OWNER] ?? "", cmdId: tags[TAG_CMD], keep: false, keepMark: tags[TAG_KEEP] ?? "", treeMark: tags[TAG_TREE] ?? "", wolfd: tags[TAG_WOLFD] ?? "", cpuTimeS: cpuTicks / ticks, cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0, elapsedS: Math.round(elapsedS), command: cmdline.split("\0").join(" ").trim().slice(0, 300) };
+  return {
+    pid,
+    ppid,
+    pgid,
+    owner: tags[TAG_OWNER] ?? "",
+    cmdId: tags[TAG_CMD],
+    keep: false,
+    keepMark: tags[TAG_KEEP] ?? "",
+    treeMark: tags[TAG_TREE] ?? "",
+    wolfd: tags[TAG_WOLFD] ?? "",
+    cpuTimeS: cpuTicks / ticks,
+    cpu: elapsedS > 0 ? (cpuTicks / ticks / elapsedS) * 100 : 0,
+    elapsedS: Math.round(elapsedS),
+    command: cmdline.split("\0").join(" ").trim().slice(0, 300),
+  };
 }
 
 const PS_COLS = "pid=,ppid=,pgid=,etime=,pcpu=,time=,command=";
@@ -168,9 +208,17 @@ export function listTagged(hintIds?: readonly string[]): TaggedProc[] {
     for (const d of readdirSync("/proc")) {
       if (!/^\d+$/.test(d)) continue;
       try {
-        const p = parseProc(+d, readFileSync(`/proc/${d}/environ`, "utf8"), readFileSync(`/proc/${d}/stat`, "utf8"), readFileSync(`/proc/${d}/cmdline`, "utf8"), up);
+        const p = parseProc(
+          +d,
+          readFileSync(`/proc/${d}/environ`, "utf8"),
+          readFileSync(`/proc/${d}/stat`, "utf8"),
+          readFileSync(`/proc/${d}/cmdline`, "utf8"),
+          up,
+        );
         if (p) out.push(p);
-      } catch { /* gone, or not ours */ }
+      } catch {
+        /* gone, or not ours */
+      }
     }
     return withKeep(out);
   }
@@ -203,8 +251,16 @@ export interface KillDeps {
 
 const defaultDeps: KillDeps = {
   list: listTagged,
-  signal: (pid, sig) => { try { process.kill(pid, sig); } catch { /* gone */ } },
-  later: (ms, fn) => { setTimeout(fn, ms).unref(); },
+  signal: (pid, sig) => {
+    try {
+      process.kill(pid, sig);
+    } catch {
+      /* gone */
+    }
+  },
+  later: (ms, fn) => {
+    setTimeout(fn, ms).unref();
+  },
   protectedPids: () => [process.pid, process.ppid],
   ownPgid,
   graceMs: 2000,
@@ -221,7 +277,11 @@ export function killTagged(filter: (p: TaggedProc) => boolean, deps: Partial<Kil
   for (const p of first) d.signal(p.pid, "SIGTERM");
   const still = new Set(first.map((p) => `${p.pid}:${p.cmdId}`));
   d.later(d.graceMs, () => {
-    try { for (const p of pick()) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL"); } catch { /* the sweep retries */ } // re-listed: a reused pid has another tag
+    try {
+      for (const p of pick()) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL");
+    } catch {
+      /* the sweep retries */
+    } // re-listed: a reused pid has another tag
   });
   return first.map((p) => p.pid);
 }
@@ -244,8 +304,17 @@ export function reapAfterBash<T extends { execute: (...a: any[]) => any }>(tool:
     ...tool,
     execute: async (...a: unknown[]) => {
       const ids: string[] = [];
-      try { return await cmdScope.run(ids, () => inner(...a)); }
-      finally { for (const i of ids) live.delete(i); if (ids.length) try { reapCommands(ids, deps); } catch { /* the sweep retries */ } }
+      try {
+        return await cmdScope.run(ids, () => inner(...a));
+      } finally {
+        for (const i of ids) live.delete(i);
+        if (ids.length)
+          try {
+            reapCommands(ids, deps);
+          } catch {
+            /* the sweep retries */
+          }
+      }
     },
   } as T;
 }

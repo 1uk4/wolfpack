@@ -86,7 +86,17 @@ export class SweepManager {
       completedAt: last.finishedAt,
       ...(last.error
         ? { error: last.error }
-        : { result: { processed: last.processed, created: last.created, merged: last.merged, rejected: last.rejected, parked: last.parked, remaining: last.remaining, duration: last.durationMs } }),
+        : {
+            result: {
+              processed: last.processed,
+              created: last.created,
+              merged: last.merged,
+              rejected: last.rejected,
+              parked: last.parked,
+              remaining: last.remaining,
+              duration: last.durationMs,
+            },
+          }),
     };
   }
 
@@ -168,7 +178,16 @@ export class SweepManager {
         else if (e.outcome === "merge") tally.merged++;
         else if (e.outcome === "reject") tally.rejected++;
         else tally.parked++;
-        emit({ type: "sweep_item", domain: KB_DOMAIN, target: { kind: "den" }, runId, from: e.from, denTopicId: e.denTopicId, outcome: e.outcome, ...(e.entryId ? { entryId: e.entryId } : {}) });
+        emit({
+          type: "sweep_item",
+          domain: KB_DOMAIN,
+          target: { kind: "den" },
+          runId,
+          from: e.from,
+          denTopicId: e.denTopicId,
+          outcome: e.outcome,
+          ...(e.entryId ? { entryId: e.entryId } : {}),
+        });
       }
     };
 
@@ -194,7 +213,14 @@ export class SweepManager {
         onEvent,
       });
       const result = tick.sweep;
-      finish({ processed: result.processed, created: result.created, merged: result.merged, rejected: result.rejected, parked: result.parked.length, remaining: result.remaining });
+      finish({
+        processed: result.processed,
+        created: result.created,
+        merged: result.merged,
+        rejected: result.rejected,
+        parked: result.parked.length,
+        remaining: result.remaining,
+      });
       if (tick.outcome !== "ran") {
         this.status = { state: "idle" };
         return;

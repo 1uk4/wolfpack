@@ -2,5 +2,5 @@
 export type MoreEvent = "toggle" | "escape" | "outside" | "navigate" | "choose";
 
 export function nextMoreOpen(open: boolean, event: MoreEvent): boolean {
-	return event === "toggle" ? !open : false;
+  return event === "toggle" ? !open : false;
 }

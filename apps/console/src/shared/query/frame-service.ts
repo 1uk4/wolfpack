@@ -9,99 +9,110 @@ import type { ServiceEvents } from "./event-bridge";
 import type { QueryDef } from "./hooks";
 
 export interface FrameWolf {
-	name: string;
-	online: boolean;
-	/** The wolf's chosen palette colour (wolf.yaml `color`), when it has one. */
-	color?: string;
+  name: string;
+  online: boolean;
+  /** The wolf's chosen palette colour (wolf.yaml `color`), when it has one. */
+  color?: string;
 }
 
 const THREAD_PAGE = 200;
 const MAX_CHILD_PAGES = 10;
 
-export interface FeatureChildren { ids: string[]; truncated: boolean }
+export interface FeatureChildren {
+  ids: string[];
+  truncated: boolean;
+}
 /** Pages followed per list (4000 threads). */
 const MAX_THREAD_PAGES = 20;
 
 export const keys = {
-	threads: (): QueryKey => ["frame", "threads"],
-	/** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
-	wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
-	presence: (): QueryKey => ["frame", "presence"],
-	featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
-	wolfNames: (): QueryKey => ["frame", "wolf-names"],
-	/** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
-	models: (): QueryKey => ["thread", "models"],
-	wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
+  threads: (): QueryKey => ["frame", "threads"],
+  /** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
+  wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
+  presence: (): QueryKey => ["frame", "presence"],
+  featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
+  wolfNames: (): QueryKey => ["frame", "wolf-names"],
+  /** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
+  models: (): QueryKey => ["thread", "models"],
+  wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
 };
 
 export const queries = {
-	/** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
-	models: (api: Api): QueryDef<ModelRow[]> => ({
-		queryKey: keys.models(),
-		staleTime: 300_000,
-		queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
-	}),
-	/** The catalog with `reachable` for one wolf's machine. */
-	wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
-		queryKey: keys.wolfModels(wolf),
-		staleTime: 60_000,
-		queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
-	}),
-	/** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
-	featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({
-		queryKey: keys.featureChildIds(feature),
-		queryFn: async ({ signal }) => {
-			const ids: string[] = [];
-			let cursor: string | undefined;
-			for (let n = 0; n < MAX_CHILD_PAGES; n++) {
-				signal.throwIfAborted();
-				const page = await api.work.list({ query: { partOf: feature, fields: "summary", archived: "1", limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } }, { signal });
-				ids.push(...page.items.map((r) => r.id));
-				if (!page.next) return { ids, truncated: false };
-				cursor = page.next;
-			}
-			return { ids, truncated: true };
-		},
-	}),
-	/** The names of the pack's wolves, retired ones left out: the one source for the memory picker and the panel scope chip. */
-	wolfNames: (api: Api): QueryDef<string[]> => ({
-		queryKey: keys.wolfNames(),
-		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
-	}),
-	/** Every thread. */
-	threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({ queryKey: keys.threads(), queryFn: () => createSdkThreadApi(api).listThreads(), meta: { persist: true } }),
-	/** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
-	wolfThreads: (api: Api, wolf?: string): QueryDef<AnyThreadSummary[]> => ({
-		queryKey: keys.wolfThreads(wolf),
-		queryFn: async ({ signal }) => {
-			const items: AnyThreadSummary[] = [];
-			let cursor: string | undefined;
-			for (let n = 0; n < MAX_THREAD_PAGES; n++) {
-				signal.throwIfAborted();
-				const page = await api.threads.list({ query: { ...(wolf ? { wolf } : {}), limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } }, { signal });
-				items.push(...page.items);
-				if (!page.next) break;
-				cursor = page.next;
-			}
-			return items;
-		},
-	}),
-	/** The wolves and whether each is online. */
-	presence: (api: Api): QueryDef<FrameWolf[]> => ({
-		queryKey: keys.presence(),
-		queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.map((w) => ({
-			name: w.name,
-			online: w.state === "online",
-			...(typeof (w as { color?: unknown }).color === "string" ? { color: (w as { color: string }).color } : {}),
-		})),
-		meta: { persist: true },
-	}),
+  /** The hub's model catalog (GET /v1/models): built-in, so it changes only with a hub update. */
+  models: (api: Api): QueryDef<ModelRow[]> => ({
+    queryKey: keys.models(),
+    staleTime: 300_000,
+    queryFn: async ({ signal }) => (await api.models.list(undefined, { signal })).models,
+  }),
+  /** The catalog with `reachable` for one wolf's machine. */
+  wolfModels: (api: Api, wolf: string): QueryDef<ModelRow[]> => ({
+    queryKey: keys.wolfModels(wolf),
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => (await api.models.list({ query: { wolf } }, { signal })).models,
+  }),
+  /** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
+  featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({
+    queryKey: keys.featureChildIds(feature),
+    queryFn: async ({ signal }) => {
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      for (let n = 0; n < MAX_CHILD_PAGES; n++) {
+        signal.throwIfAborted();
+        const page = await api.work.list(
+          { query: { partOf: feature, fields: "summary", archived: "1", limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } },
+          { signal },
+        );
+        ids.push(...page.items.map((r) => r.id));
+        if (!page.next) return { ids, truncated: false };
+        cursor = page.next;
+      }
+      return { ids, truncated: true };
+    },
+  }),
+  /** The names of the pack's wolves, retired ones left out: the one source for the memory picker and the panel scope chip. */
+  wolfNames: (api: Api): QueryDef<string[]> => ({
+    queryKey: keys.wolfNames(),
+    queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
+  }),
+  /** Every thread. */
+  threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({
+    queryKey: keys.threads(),
+    queryFn: () => createSdkThreadApi(api).listThreads(),
+    meta: { persist: true },
+  }),
+  /** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
+  wolfThreads: (api: Api, wolf?: string): QueryDef<AnyThreadSummary[]> => ({
+    queryKey: keys.wolfThreads(wolf),
+    queryFn: async ({ signal }) => {
+      const items: AnyThreadSummary[] = [];
+      let cursor: string | undefined;
+      for (let n = 0; n < MAX_THREAD_PAGES; n++) {
+        signal.throwIfAborted();
+        const page = await api.threads.list({ query: { ...(wolf ? { wolf } : {}), limit: THREAD_PAGE, ...(cursor ? { cursor } : {}) } }, { signal });
+        items.push(...page.items);
+        if (!page.next) break;
+        cursor = page.next;
+      }
+      return items;
+    },
+  }),
+  /** The wolves and whether each is online. */
+  presence: (api: Api): QueryDef<FrameWolf[]> => ({
+    queryKey: keys.presence(),
+    queryFn: async ({ signal }) =>
+      (await api.wolves.list(undefined, { signal })).items.map((w) => ({
+        name: w.name,
+        online: w.state === "online",
+        ...(typeof (w as { color?: unknown }).color === "string" ? { color: (w as { color: string }).color } : {}),
+      })),
+    meta: { persist: true },
+  }),
 };
 
 export const events: ServiceEvents = {
-	topics: {
-		"thread.events": { keys: () => [keys.threads()] },
-		"pack.machines": { keys: () => [keys.presence()] },
-	},
+  topics: {
+    "thread.events": { keys: () => [keys.threads()] },
+    "pack.machines": { keys: () => [keys.presence()] },
+  },
 };
 export const frameEvents = events;

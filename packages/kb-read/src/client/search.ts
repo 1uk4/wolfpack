@@ -32,7 +32,11 @@ export interface KbSearchRequest {
 
 /** An answer the hub gave and the caller must see (4xx): carries the HTTP status. */
 class KbSearchHttpError extends Error {
-  constructor(readonly status: number, message: string, readonly code?: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+  ) {
     super(message);
     this.name = "KbSearchHttpError";
   }
@@ -57,10 +61,27 @@ export function mirrorSearch(roots: KbRoots, req: KbSearchRequest): KbSearchHit[
     }
   }
   return workspaces
-    .flatMap((w) => liveWins([
-      ...nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score })),
-      ...(req.includeRetired ? nearestEntries(roots, w, req.query, limit, !req.excludeAnchored, "RETIRED.md").map((e): KbSearchHit => ({ id: e.id, workspace: w, title: e.title, summary: e.summary, score: e.score, status: "retired" })) : []),
-    ]))
+    .flatMap((w) =>
+      liveWins([
+        ...nearestEntries(roots, w, req.query, limit, !req.excludeAnchored).map((e): KbSearchHit => ({
+          id: e.id,
+          workspace: w,
+          title: e.title,
+          summary: e.summary,
+          score: e.score,
+        })),
+        ...(req.includeRetired
+          ? nearestEntries(roots, w, req.query, limit, !req.excludeAnchored, "RETIRED.md").map((e): KbSearchHit => ({
+              id: e.id,
+              workspace: w,
+              title: e.title,
+              summary: e.summary,
+              score: e.score,
+              status: "retired",
+            }))
+          : []),
+      ]),
+    )
     .sort((a, b) => b.score - a.score || a.id.localeCompare(b.id))
     .slice(0, limit);
 }
@@ -70,7 +91,13 @@ async function hubSearch(hub: KbHubTarget, req: KbSearchRequest) {
   const res = await f(`${hub.baseUrl.replace(/\/+$/, "")}${KB_SEARCH_PATH}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...(hub.token ? { Authorization: `Bearer ${hub.token}` } : {}) },
-    body: JSON.stringify({ query: req.query, ...(req.workspace ? { workspace: req.workspace } : {}), ...(req.limit ? { limit: req.limit } : {}), ...(req.excludeAnchored ? { excludeAnchored: true } : {}), ...(req.includeRetired ? { includeRetired: true } : {}) }),
+    body: JSON.stringify({
+      query: req.query,
+      ...(req.workspace ? { workspace: req.workspace } : {}),
+      ...(req.limit ? { limit: req.limit } : {}),
+      ...(req.excludeAnchored ? { excludeAnchored: true } : {}),
+      ...(req.includeRetired ? { includeRetired: true } : {}),
+    }),
     signal: AbortSignal.timeout(hub.timeoutMs ?? 5000),
   });
   const data: unknown = await res.json().catch(() => undefined);

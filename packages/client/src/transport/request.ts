@@ -29,7 +29,9 @@ export interface V1ClientOptions {
  * The SDK never retries by itself; without a key each logical call gets a fresh one.
  */
 export interface CallOptions {
-  signal?: AbortSignal; ifMatch?: string; idempotencyKey?: string;
+  signal?: AbortSignal;
+  ifMatch?: string;
+  idempotencyKey?: string;
   /** Streams: resume point, sent as `Last-Event-ID`. */
   lastEventId?: string;
   /** A conditional GET (`frames.fileConditional`): sent as If-None-Match; a 304 is the answer, not an error. */
@@ -37,7 +39,11 @@ export interface CallOptions {
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
 }
-export interface CallArgs extends CallOptions { path?: Record<string, string>; query?: Record<string, unknown>; body?: unknown }
+export interface CallArgs extends CallOptions {
+  path?: Record<string, string>;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
 
 /** One HTTP request as sent. */
 interface Call {
@@ -51,7 +57,10 @@ interface Call {
   accept?: readonly number[];
 }
 /** Per-op extras of `V1Core.call`: statuses that answer (not fail) and a reshape of the parsed body before validation. */
-export interface CallShape { accept?: readonly number[]; shape?: (data: unknown) => unknown }
+export interface CallShape {
+  accept?: readonly number[];
+  shape?: (data: unknown) => unknown;
+}
 
 function fill(path: string, params: Record<string, string> = {}): string {
   return path.replace(/:([A-Za-z]+)/g, (_, k: string) => {
@@ -79,7 +88,11 @@ function newKey(): string {
  * batch PATCH /v1/work (06 §1; a retry with the same key is safe), If-Match when the caller gave an etag on a non-GET.
  * Batch PATCH ops keep their own per-op `if_match` in the body.
  */
-function writeHeaders(route: V1Route, call: { method: string; body?: unknown }, opts: { ifMatch?: string; idempotencyKey?: string } = {}): Record<string, string> {
+function writeHeaders(
+  route: V1Route,
+  call: { method: string; body?: unknown },
+  opts: { ifMatch?: string; idempotencyKey?: string } = {},
+): Record<string, string> {
   const h: Record<string, string> = call.body !== undefined ? { "Content-Type": "application/json" } : {};
   if (call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work")) h["Idempotency-Key"] = opts.idempotencyKey ?? newKey();
   if (opts.ifMatch !== undefined && call.method !== "GET") h["If-Match"] = opts.ifMatch;
@@ -125,14 +138,19 @@ export class V1Core {
       if (route.body) check(route.body, body, "body");
     }
     const withBody: CallArgs = { ...args, ...(body !== undefined ? { body } : {}) };
-    const call: Call = { method: route.method, path: fill(route.path, args.path), ...(args.query !== undefined ? { query: args.query } : {}), ...(body !== undefined ? { body } : {}) };
+    const call: Call = {
+      method: route.method,
+      path: fill(route.path, args.path),
+      ...(args.query !== undefined ? { query: args.query } : {}),
+      ...(body !== undefined ? { body } : {}),
+    };
     return { route, call, args: withBody };
   }
 
   /** Send one request; a failure becomes a typed error. Returns the live response. */
   private async send(route: V1Route, call: Call, args: CallArgs, stream: boolean, hook?: { close?: () => void }): Promise<Response> {
     const keyed = call.method === "POST" || (call.method === "PATCH" && route.path === "/v1/work");
-    const key = keyed ? args.idempotencyKey ?? newKey() : undefined;
+    const key = keyed ? (args.idempotencyKey ?? newKey()) : undefined;
     const ifMatch = args.ifMatch !== undefined && call.method !== "GET" ? args.ifMatch : undefined;
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(call.query ?? {})) if (v !== undefined) qs.append(k, String(v));
@@ -146,12 +164,23 @@ export class V1Core {
     // A machine command waits 30 s: the hub's own 504 (past its 25 s wait for the machine) must be able to arrive before we give up.
     const ms = this.opts.requestTimeoutMs ?? (call.path.endsWith("/commands") ? 30_000 : 20_000);
     let timedOut = false;
-    const handle = stream ? undefined : setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
+    const handle = stream
+      ? undefined
+      : setTimeout(() => {
+          timedOut = true;
+          ctl.abort();
+        }, ms);
     let res: Response;
     try {
       res = await this.fetchFn(url, {
         method: call.method,
-        headers: buildHeaders(this.opts.token, this.clientId, { ...(stream ? { Accept: "text/event-stream" } : {}), ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}), ...(args.ifNoneMatch !== undefined ? { "If-None-Match": args.ifNoneMatch } : {}), ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }), ...call.raw?.headers }),
+        headers: buildHeaders(this.opts.token, this.clientId, {
+          ...(stream ? { Accept: "text/event-stream" } : {}),
+          ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}),
+          ...(args.ifNoneMatch !== undefined ? { "If-None-Match": args.ifNoneMatch } : {}),
+          ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }),
+          ...call.raw?.headers,
+        }),
         ...(call.raw ? { body: call.raw.body } : call.body !== undefined ? { body: JSON.stringify(call.body) } : {}),
         signal: ctl.signal,
       });
@@ -163,14 +192,24 @@ export class V1Core {
       if (handle) clearTimeout(handle);
       if (!stream) args.signal?.removeEventListener("abort", onAbort);
     }
-    const close = () => { args.signal?.removeEventListener("abort", onAbort); ctl.abort(); };
+    const close = () => {
+      args.signal?.removeEventListener("abort", onAbort);
+      ctl.abort();
+    };
     if (hook) hook.close = close;
     if (!res.ok && !call.accept?.includes(res.status)) {
       let data: unknown;
-      try { data = await res.json(); } catch { data = undefined; }
+      try {
+        data = await res.json();
+      } catch {
+        data = undefined;
+      }
       if (stream) close();
       const retryAfter = res.headers.get("retry-after");
-      throw this.keyed(errorFromBody(res.status, normaliseError(res.status, data, res.headers.get("x-request-id"), retryAfter ? { "retry-after": retryAfter } : {})), key);
+      throw this.keyed(
+        errorFromBody(res.status, normaliseError(res.status, data, res.headers.get("x-request-id"), retryAfter ? { "retry-after": retryAfter } : {})),
+        key,
+      );
     }
     return res;
   }
@@ -181,7 +220,11 @@ export class V1Core {
   }
 
   private async json(res: Response): Promise<unknown> {
-    try { return await res.json(); } catch { throw new V1ClientError("bad_response", "response is not JSON", undefined, undefined, res.status); }
+    try {
+      return await res.json();
+    } catch {
+      throw new V1ClientError("bad_response", "response is not JSON", undefined, undefined, res.status);
+    }
   }
 
   /** One JSON route: returns the response parsed with the route's schema. `extra` lets an op accept a non-2xx answer and reshape it. */
@@ -193,7 +236,14 @@ export class V1Core {
     const data = await this.json(res);
     const shaped = extra.shape ? extra.shape(data) : data;
     const parsed = route.response?.safeParse(method === "GET" ? onePage(shaped) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
-    if (!parsed?.success) throw new V1ClientError("bad_response", `response does not match the ${method} ${path} schema: ${parsed?.error.message ?? "no schema"}`.slice(0, 500), undefined, undefined, status);
+    if (!parsed?.success)
+      throw new V1ClientError(
+        "bad_response",
+        `response does not match the ${method} ${path} schema: ${parsed?.error.message ?? "no schema"}`.slice(0, 500),
+        undefined,
+        undefined,
+        status,
+      );
     // A cross-wolf thread list names the wolves it could not ask in a header (decision 0106); the page result carries them as `unavailable`.
     if (unavailable?.length && path === "/v1/threads" && parsed.data && typeof parsed.data === "object") return { ...(parsed.data as object), unavailable };
     return parsed.data;
@@ -206,7 +256,11 @@ export class V1Core {
   async bytes(path: string, args: CallOptions = {}): Promise<Blob> {
     const route = { method: "GET", path } as V1Route;
     const res = await this.send(route, { method: "GET", path }, args, false);
-    try { return await res.blob(); } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
+    try {
+      return await res.blob();
+    } catch {
+      throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status);
+    }
   }
 
   /** A GET answered with bytes plus the response's `ETag`; with `ifNoneMatch` a 304 is `notModified` (no bytes). */
@@ -215,7 +269,11 @@ export class V1Core {
     const res = await this.send(route, { method: "GET", path, accept: [304] }, args, false);
     const etag = res.headers.get("etag") ?? undefined;
     if (res.status === 304) return { blob: new Blob([]), ...(etag ? { etag } : {}), notModified: true };
-    try { return { blob: await res.blob(), ...(etag ? { etag } : {}), notModified: false }; } catch { throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status); }
+    try {
+      return { blob: await res.blob(), ...(etag ? { etag } : {}), notModified: false };
+    } catch {
+      throw new V1ClientError("bad_response", "response body could not be read", undefined, undefined, res.status);
+    }
   }
 
   /**
@@ -226,7 +284,14 @@ export class V1Core {
     const route = { method: "POST", path } as V1Route;
     const res = await this.send(route, { method: "POST", path, raw: { body: data as BodyInit, headers } }, args, false);
     const parsed = AttachmentSchema.safeParse(await this.json(res));
-    if (!parsed.success) throw new V1ClientError("bad_response", `response does not match the attachment schema: ${parsed.error.message}`.slice(0, 500), undefined, undefined, res.status);
+    if (!parsed.success)
+      throw new V1ClientError(
+        "bad_response",
+        `response does not match the attachment schema: ${parsed.error.message}`.slice(0, 500),
+        undefined,
+        undefined,
+        res.status,
+      );
     return parsed.data;
   }
 
@@ -247,10 +312,17 @@ export class V1Core {
         for await (const f of this.frames(method, path, { ...args0, ...(lastId !== undefined ? { lastEventId: lastId } : {}) })) {
           got++;
           failures = 0;
-          if (f.id !== undefined) { lastId = f.id; args0.onEventId?.(f.id); }
+          if (f.id !== undefined) {
+            lastId = f.id;
+            args0.onEventId?.(f.id);
+          }
           if (f.data === "[DONE]") return;
           let ev: unknown;
-          try { ev = JSON.parse(f.data); } catch { continue; }
+          try {
+            ev = JSON.parse(f.data);
+          } catch {
+            continue;
+          }
           yield ev;
         }
         if (got === 0) return;
@@ -262,7 +334,14 @@ export class V1Core {
       if (args.signal?.aborted) return;
       await new Promise<void>((done) => {
         const t = setTimeout(done, Math.min(10_000, base * 2 ** Math.max(0, failures - 1)));
-        args.signal?.addEventListener("abort", () => { clearTimeout(t); done(); }, { once: true });
+        args.signal?.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(t);
+            done();
+          },
+          { once: true },
+        );
       });
     }
   }
@@ -272,33 +351,40 @@ export class V1Core {
     const { route, call, args } = this.plan(method, path, args0);
     const hook: { close?: () => void } = {};
     const res = await this.send(route, call, args, true, hook);
-    if (!res.body) { hook.close?.(); return; }
+    if (!res.body) {
+      hook.close?.();
+      return;
+    }
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     let buf = "";
     try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let i: number;
-      while ((i = buf.indexOf("\n\n")) >= 0) {
-        const block = buf.slice(0, i);
-        buf = buf.slice(i + 2);
-        let id: string | undefined;
-        const data: string[] = [];
-        for (const line of block.split("\n")) {
-          if (line.startsWith("id:")) id = line.slice(3).trim();
-          else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i: number;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          let id: string | undefined;
+          const data: string[] = [];
+          for (const line of block.split("\n")) {
+            if (line.startsWith("id:")) id = line.slice(3).trim();
+            else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+          }
+          // An id-only frame (no data) is a keepalive carrying the cursor: yielded as data "" so `stream` can advance past it.
+          if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
+          else if (id !== undefined) yield { id, data: "" };
         }
-        // An id-only frame (no data) is a keepalive carrying the cursor: yielded as data "" so `stream` can advance past it.
-        if (data.length) yield { ...(id !== undefined ? { id } : {}), data: data.join("\n") };
-        else if (id !== undefined) yield { id, data: "" };
       }
-    }
     } finally {
       // A consumer that stops early (break, return, throw) must not leave the body open or the abort listener attached.
-      try { await reader.cancel?.(); } catch { /* already closed */ }
+      try {
+        await reader.cancel?.();
+      } catch {
+        /* already closed */
+      }
       hook.close?.();
     }
   }

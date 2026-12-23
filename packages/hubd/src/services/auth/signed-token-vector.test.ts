@@ -5,7 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { verifySignedToken } from "@wolfpack/client/node";
 
-const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) => verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
+const verifyToken = (k: { kid: string; publicKeyPem: string; iss: string }, token: string, now: number) =>
+  verifySignedToken({ iss: k.iss, kid: k.kid, publicKey: k.publicKeyPem }, token, now);
 
 const pub = {
   kid: "326374fb2a364555",

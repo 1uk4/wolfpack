@@ -35,7 +35,16 @@ describe("appendWorkLog", () => {
 
   it("appends a feature-only observation to the feature", async () => {
     const store = new InMemoryWorkRecordStore({ f: item({ id: "f", kind: "feature" }) });
-    const out = await appendWorkLog({ engine: engineOf([{ lines: [line("F fact", ["o1"], "finding")] }]), store, src: "w", now: () => NOW, observations: [{ id: "9", content: "c", work: "f", feature: "f" }, { id: "8", content: "d", work: "", feature: "f" }] });
+    const out = await appendWorkLog({
+      engine: engineOf([{ lines: [line("F fact", ["o1"], "finding")] }]),
+      store,
+      src: "w",
+      now: () => NOW,
+      observations: [
+        { id: "9", content: "c", work: "f", feature: "f" },
+        { id: "8", content: "d", work: "", feature: "f" },
+      ],
+    });
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ target: "f", status: "written", ids: ["9", "8"] });
     expect((await store.get("f"))!.body).toContain("[w·finding] F fact <!-- src:9 -->");
@@ -77,12 +86,17 @@ describe("appendWorkLog", () => {
     const store = new InMemoryWorkRecordStore({ a: item({ id: "a", body: `## Record\n\n${fill}` }) });
     let sets = 0;
     const set = store.setRecord.bind(store);
-    store.setRecord = async (id, r) => { sets++; return set(id, r); };
+    store.setRecord = async (id, r) => {
+      sets++;
+      return set(id, r);
+    };
     const steps: string[] = [];
     const engine = {
       call: async (step: string) => {
         steps.push(step);
-        return step === "workCompact" ? { lines: [{ kind: "change", text: "old work, merged", from: ["l1", "l2", "l3"] }] } : { lines: [line("new fact", ["o1"])] };
+        return step === "workCompact"
+          ? { lines: [{ kind: "change", text: "old work, merged", from: ["l1", "l2", "l3"] }] }
+          : { lines: [line("new fact", ["o1"])] };
       },
     } as unknown as Engine;
     const out = await appendWorkLog({ engine, store, src: "w", now: () => NOW, observations: [o("1", "a", "x")] });
@@ -106,7 +120,14 @@ describe("appendWorkLog", () => {
     store.appendRecord = async (): Promise<AppendRecordResult> => ({ ok: false, code: "error", message: "more than one ## Record heading" });
     const pending = new WorkPendingState(undefined);
     const progress: string[] = [];
-    const out = await appendWorkLog({ engine: engineOf([{ lines: [line("t", ["o1"])] }]), store, src: "w", pending, onProgress: (m) => progress.push(m), observations: [o("1", "a", "x")] });
+    const out = await appendWorkLog({
+      engine: engineOf([{ lines: [line("t", ["o1"])] }]),
+      store,
+      src: "w",
+      pending,
+      onProgress: (m) => progress.push(m),
+      observations: [o("1", "a", "x")],
+    });
     expect(out[0]).toMatchObject({ status: "pending", cause: "work-api-unavailable", reason: "more than one ## Record heading" });
     expect(pending.entry("a")?.message).toBe("more than one ## Record heading");
     expect(progress.filter((m) => m.includes("more than one ## Record heading"))).toHaveLength(1);
@@ -120,7 +141,14 @@ describe("appendWorkLog", () => {
     const pending = new WorkPendingState(undefined, () => t);
     const progress: string[] = [];
     for (let run = 0; run < 2; run++) {
-      await appendWorkLog({ engine: engineOf([{ lines: [line("t", ["o1"])] }]), store, src: "w", pending, onProgress: (m) => progress.push(m), observations: [o("1", "a", "x")] });
+      await appendWorkLog({
+        engine: engineOf([{ lines: [line("t", ["o1"])] }]),
+        store,
+        src: "w",
+        pending,
+        onProgress: (m) => progress.push(m),
+        observations: [o("1", "a", "x")],
+      });
       t += 24 * 3_600_000; // past the backoff, so the second run really retries
     }
     expect(progress).toHaveLength(1);
@@ -138,7 +166,14 @@ describe("appendWorkLog", () => {
     const pending = new WorkPendingState(undefined, () => t);
     const progress: string[] = [];
     const run = async () => {
-      await appendWorkLog({ engine: engineOf([{ lines: [line("t", ["o1"])] }]), store, src: "w", pending, onProgress: (m) => progress.push(m), observations: [o("1", "a", "x")] });
+      await appendWorkLog({
+        engine: engineOf([{ lines: [line("t", ["o1"])] }]),
+        store,
+        src: "w",
+        pending,
+        onProgress: (m) => progress.push(m),
+        observations: [o("1", "a", "x")],
+      });
       t += 24 * 3_600_000;
     };
     for (let i = 0; i < 4; i++) await run();

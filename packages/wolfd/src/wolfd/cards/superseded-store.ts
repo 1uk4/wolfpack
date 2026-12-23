@@ -9,13 +9,18 @@ export function loadSuperseded(den: string, threadId: string): Map<string, Settl
   try {
     const v = JSON.parse(readFileSync(fileOf(den, threadId), "utf8")) as Record<string, SettledProgress>;
     return new Map(Object.entries(v).filter(([, p]) => p && typeof p.pagesDone === "number"));
-  } catch { return new Map(); }
+  } catch {
+    return new Map();
+  }
 }
 
 /** Write the whole map (temp file then rename); an empty map removes the file. */
 export function saveSuperseded(den: string, threadId: string, items: ReadonlyMap<string, SettledProgress>): void {
   const f = fileOf(den, threadId);
-  if (items.size === 0) { rmSync(f, { force: true }); return; }
+  if (items.size === 0) {
+    rmSync(f, { force: true });
+    return;
+  }
   mkdirSync(dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(Object.fromEntries(items)));

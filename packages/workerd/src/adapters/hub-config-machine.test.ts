@@ -21,9 +21,22 @@ describe("withUsagePrices", () => {
   });
 
   it("the pack schema and the usage package accept and reject the same price tables", () => {
-    const tables = [prices, { version: "", models: {} }, { version: "v", models: { m: { input: -1, output: 0, cacheRead: 0, cacheWrite: 0 } } }, { version: "v", models: { m: { input: 1, output: 0, cacheRead: 0 } } }, { version: "v", models: {}, extra: 1 }];
+    const tables = [
+      prices,
+      { version: "", models: {} },
+      { version: "v", models: { m: { input: -1, output: 0, cacheRead: 0, cacheWrite: 0 } } },
+      { version: "v", models: { m: { input: 1, output: 0, cacheRead: 0 } } },
+      { version: "v", models: {}, extra: 1 },
+    ];
     for (const t of tables) {
-      const usageOk = (() => { try { parsePriceTable(t); return true; } catch { return false; } })();
+      const usageOk = (() => {
+        try {
+          parsePriceTable(t);
+          return true;
+        } catch {
+          return false;
+        }
+      })();
       expect(PackPriceTableSchema.safeParse(t).success).toBe(usageOk);
     }
   });

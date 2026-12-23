@@ -4,19 +4,19 @@ export { HOME_CLEAR_RADIUS };
 
 /** A node the simulation moves in place (d3-force reads and writes these fields). */
 export interface LayoutNode {
-	id: string;
-	x?: number;
-	y?: number;
-	vx?: number;
-	vy?: number;
-	fx?: number | null;
-	fy?: number | null;
+  id: string;
+  x?: number;
+  y?: number;
+  vx?: number;
+  vy?: number;
+  fx?: number | null;
+  fy?: number | null;
 }
 
 /** An edge between two node ids; direction only matters for the per-link rest lengths (`from|to`). */
 export interface LayoutEdge {
-	from: string;
-	to: string;
+  from: string;
+  to: string;
 }
 
 /** How hierarchy depth is expressed spatially (domain 0 → section 1 → entry 2 → work 3 → den topic 4; the KB graph supplies each node's depth).
@@ -47,5 +47,5 @@ export const RIM_SPACING = 30;
  *  `base`; a feature with 11 tasks ≈ 86; the cap keeps huge subtrees sane. */
 export const WORK_LINK = { base: 40, k: 14, cap: 160 } as const;
 export function subtreeLinkLength(descendants: number, c: { base: number; k: number; cap: number } = WORK_LINK): number {
-	return Math.min(c.cap, c.base + c.k * Math.sqrt(Math.max(0, descendants)));
+  return Math.min(c.cap, c.base + c.k * Math.sqrt(Math.max(0, descendants)));
 }

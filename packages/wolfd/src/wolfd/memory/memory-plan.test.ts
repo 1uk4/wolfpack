@@ -23,7 +23,14 @@ afterEach(async () => {
 });
 const H = { "X-Protocol-Version": String(PROTOCOL_VERSION) };
 
-async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?: number; running?: { threshold: number; poolTarget: number; trigger: "threshold" | "timer" | "hybrid" | "manual" } } = {}) {
+async function boot(
+  opts: {
+    consolidating?: boolean;
+    yaml?: string;
+    nextTimerAt?: number;
+    running?: { threshold: number; poolTarget: number; trigger: "threshold" | "timer" | "hybrid" | "manual" };
+  } = {},
+) {
   const home = mkdtempSync(join(tmpdir(), "wolfd-plan-"));
   homes.push(home);
   const den = join(home, "den");
@@ -31,15 +38,40 @@ async function boot(opts: { consolidating?: boolean; yaml?: string; nextTimerAt?
   mkdirSync(root, { recursive: true });
   const configFile = join(home, "wolf.yaml");
   writeFileSync(configFile, opts.yaml ?? "name: w\n");
-  const actions = { promoteEnabled: false, isBusy: () => false, consolidating: () => opts.consolidating === true, ...(opts.nextTimerAt === undefined ? {} : { nextTimerAt: () => opts.nextTimerAt! }), consolidate: async () => ({}) as never, promote: () => ({}) as never } as MemoryActions;
+  const actions = {
+    promoteEnabled: false,
+    isBusy: () => false,
+    consolidating: () => opts.consolidating === true,
+    ...(opts.nextTimerAt === undefined ? {} : { nextTimerAt: () => opts.nextTimerAt! }),
+    consolidate: async () => ({}) as never,
+    promote: () => ({}) as never,
+  } as MemoryActions;
   registerMemoryActions(den, actions);
   registered.push([den, actions]);
-  const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
-  const s = new WolfServer({ name: "w", den, wolfHome: home, configFile, modelTable, ...(opts.running ? { memoryConfig: { sandbox: false, consolidation: opts.running } } : {}), conversation: new ScriptedEngine({ delayMs: 1, id: "1" }), conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "2" }), get: async () => undefined } as never });
+  const modelTable = resolveModelTable({
+    pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } },
+    location: "local",
+  });
+  const s = new WolfServer({
+    name: "w",
+    den,
+    wolfHome: home,
+    configFile,
+    modelTable,
+    ...(opts.running ? { memoryConfig: { sandbox: false, consolidation: opts.running } } : {}),
+    conversation: new ScriptedEngine({ delayMs: 1, id: "1" }),
+    conversations: { create: async () => new ScriptedEngine({ delayMs: 1, id: "2" }), get: async () => undefined } as never,
+  });
   servers.push(s);
   await s.attach();
   const url = await s.listen();
-  return { home, den, root, url, plan: async (q = "") => MemoryPlanSchema.parse(await (await fetch(`${url}/v1/wolves/w/memory/plan${q}`, { headers: H })).json()) };
+  return {
+    home,
+    den,
+    root,
+    url,
+    plan: async (q = "") => MemoryPlanSchema.parse(await (await fetch(`${url}/v1/wolves/w/memory/plan${q}`, { headers: H })).json()),
+  };
 }
 
 function pool(den: string, n: number): void {
@@ -48,10 +80,12 @@ function pool(den: string, n: number): void {
   const lines = Array.from({ length: n }, (_, i) => JSON.stringify({ timestamp: `2026-10-20T10:0${i}:00Z`, content: `observation ${i} `.repeat(60) }));
   writeFileSync(join(dir, "observations.jsonl"), lines.join("\n") + "\n");
 }
-const put = (root: string, id: string, body: string) => writeTopic(root, { id, title: id.toUpperCase(), summary: `About ${id}`, updated: "2026-10-01 10:00", body });
+const put = (root: string, id: string, body: string) =>
+  writeTopic(root, { id, title: id.toUpperCase(), summary: `About ${id}`, updated: "2026-10-01 10:00", body });
 const treeOf = (dir: string): Record<string, string> => {
   const out: Record<string, string> = {};
-  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) if (e.isFile()) out[join(e.parentPath, e.name)] = readFileSync(join(e.parentPath, e.name), "utf8");
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true }))
+    if (e.isFile()) out[join(e.parentPath, e.name)] = readFileSync(join(e.parentPath, e.name), "utf8");
   return out;
 };
 /** Runs a real consolidation with an engine that records the system and user prompt it was sent. */
@@ -65,7 +99,15 @@ async function realCall(den: string, poolTarget?: number): Promise<{ sent: numbe
       return schema.parse({ actions: [] });
     },
   } as unknown as Engine;
-  await consolidatePool({ wolfDen: den, wolfName: "w", engine, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den), ...(poolTarget !== undefined ? { poolTarget } : {}) });
+  await consolidatePool({
+    wolfDen: den,
+    wolfName: "w",
+    engine,
+    skipClaims: true,
+    workLog: "fold",
+    sessionTopics: durableSessionTopics(den),
+    ...(poolTarget !== undefined ? { poolTarget } : {}),
+  });
   return { sent, calls };
 }
 
@@ -82,7 +124,11 @@ describe("memory plan route", () => {
 
     const p = await plan();
     expect(p.consolidate.input.marker).toBe("snapshot");
-    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([["alpha", "index"], ["beta", "full"], ["gamma", "index"]]);
+    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([
+      ["alpha", "index"],
+      ["beta", "full"],
+      ["gamma", "index"],
+    ]);
     expect(p.consolidate.input.fullTokens).toBeGreaterThan(p.consolidate.input.indexTokens);
     expect(p.consolidate.cost.state).toBe("ok");
     expect(p.consolidate.cost.usd).toBeGreaterThan(0);
@@ -103,11 +149,21 @@ describe("memory plan route", () => {
     pool(den, 6);
     // First call aims at index-only alpha; the rerun (alpha now in full) aims at index-only beta: blind, so the batch is kept.
     const aims = ["alpha", "beta"];
-    const aimAtAlpha = { call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => { const id = aims.shift() ?? "beta"; return schema.parse({ actions: [{ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: "blind" } }] }); } } as unknown as Engine;
+    const aimAtAlpha = {
+      call: async (_s: string, schema: { parse: (v: unknown) => unknown }) => {
+        const id = aims.shift() ?? "beta";
+        return schema.parse({
+          actions: [{ sessionTopicId: id, action: "merge", reasoning: "r", result: { id, title: id.toUpperCase(), summary: "s", body: "blind" } }],
+        });
+      },
+    } as unknown as Engine;
     await consolidatePool({ wolfDen: den, wolfName: "w", engine: aimAtAlpha, skipClaims: true, workLog: "fold", sessionTopics: durableSessionTopics(den) });
 
     const p = await plan();
-    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([["alpha", "index"], ["beta", "full"]]); // beta was the blind write
+    expect(p.consolidate.topics.items.map((t) => [t.id, t.mode])).toEqual([
+      ["alpha", "index"],
+      ["beta", "full"],
+    ]); // beta was the blind write
     const { sent } = await realCall(den);
     expect(p.consolidate.input.tokens).toBe(sent);
   });
@@ -119,7 +175,8 @@ describe("memory plan route", () => {
     mkdirSync(join(kb, "domains", "alpha"), { recursive: true });
     writeFileSync(join(kb, "domains", "alpha", "meta.yaml"), "label: Alpha\ndescription: a long distinctive description of the alpha domain\n");
     const doc = { workspaces: ["alpha", "beta"] };
-    const tokens = async (env: NodeJS.ProcessEnv, d: Record<string, unknown> = doc) => (await buildMemoryPlan({ wolf: "w", den, doc: d, env, query: {} })).consolidate.input.tokens;
+    const tokens = async (env: NodeJS.ProcessEnv, d: Record<string, unknown> = doc) =>
+      (await buildMemoryPlan({ wolf: "w", den, doc: d, env, query: {} })).consolidate.input.tokens;
     const none = await tokens({});
     // A wolf on several workspaces sends the domain list; one on a single workspace sends none.
     expect(none).toBeGreaterThan(await tokens({}, { workspaces: ["alpha"] }));
@@ -130,7 +187,10 @@ describe("memory plan route", () => {
   it("prices the plan with the pack's usage.prices override from WOLFPACK_USAGE_PRICES, and with the engine prices when none is set", async () => {
     const { den } = await boot();
     pool(den, 3);
-    const modelTable = resolveModelTable({ pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } }, location: "local" });
+    const modelTable = resolveModelTable({
+      pack: { main: { model: "claude-sonnet-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" }, transport: { local: "api" } },
+      location: "local",
+    });
     const cost = async (env: NodeJS.ProcessEnv) => (await buildMemoryPlan({ wolf: "w", den, doc: {}, env, modelTable, query: {} })).consolidate;
     const base = await cost({});
     const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } } };
@@ -142,7 +202,10 @@ describe("memory plan route", () => {
   });
 
   it("sizes the run with the config the daemon is running, not a wolf.yaml edit that waits for a restart", async () => {
-    const { den, plan } = await boot({ yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 999999\n    trigger: manual\n", running: { threshold: 500, poolTarget: 400, trigger: "threshold" } });
+    const { den, plan } = await boot({
+      yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 999999\n    trigger: manual\n",
+      running: { threshold: 500, poolTarget: 400, trigger: "threshold" },
+    });
     pool(den, 6);
     const p = await plan();
     expect(p.consolidate.trigger.threshold).toBe(500);
@@ -164,7 +227,13 @@ describe("memory plan route", () => {
     const { den, plan } = await boot({ yaml: "name: w\nmemory:\n  consolidation:\n    threshold: 500\n    poolTarget: 400\n" });
     const dir = join(den, ".memory", "pool");
     mkdirSync(dir, { recursive: true });
-    const lines = Array.from({ length: 14 }, (_, i) => JSON.stringify({ timestamp: `2026-10-20T10:${String(i).padStart(2, "0")}:00Z`, content: `observation ${i} `.repeat(60), ...(i % 4 === 0 ? { work: "work-w-abc1234" } : {}) }));
+    const lines = Array.from({ length: 14 }, (_, i) =>
+      JSON.stringify({
+        timestamp: `2026-10-20T10:${String(i).padStart(2, "0")}:00Z`,
+        content: `observation ${i} `.repeat(60),
+        ...(i % 4 === 0 ? { work: "work-w-abc1234" } : {}),
+      }),
+    );
     writeFileSync(join(dir, "observations.jsonl"), lines.join("\n") + "\n");
     const p = await plan();
     expect(p.consolidate.trigger.state).toBe("due");

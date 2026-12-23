@@ -9,10 +9,10 @@ import { queries } from "./service";
 
 /** The usage of the filtered calls, grouped by `by`. */
 export function useUsageStats(by: UsageBy, filters: UsageFilters): QueryShape<UsageStats> {
-	return useServiceQuery(queries.stats(useRuntime().client.api, by, filters));
+  return useServiceQuery(queries.stats(useRuntime().client.api, by, filters));
 }
 
 /** Names for the pickers (empty lists until loaded or when a list fails). */
 export function useUsageOptions(): QueryShape<UsagePickOptions> {
-	return useServiceQuery(queries.options(useRuntime().client.api));
+  return useServiceQuery(queries.options(useRuntime().client.api));
 }

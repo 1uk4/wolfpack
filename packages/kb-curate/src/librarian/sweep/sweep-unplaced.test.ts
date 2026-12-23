@@ -19,7 +19,10 @@ describe("idle tick places unplaced entries", () => {
   const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
   const namer: Namer = async () => ({ title: "n", summary: "s" });
   const tick = () => sweep({ engine, roots, namer, replaceDryRun: true, loadEntryVectors: async () => vectors } as never);
-  const listed = () => readSections(roots).flatMap((s) => s.entryIds ?? []).sort();
+  const listed = () =>
+    readSections(roots)
+      .flatMap((s) => s.entryIds ?? [])
+      .sort();
 
   beforeEach(() => {
     base = mkdtempSync(join(tmpdir(), "kb-unplaced-"));
@@ -45,7 +48,10 @@ describe("idle tick places unplaced entries", () => {
   });
 
   it("places at most 5 per tick and skips an entry with no cached vector", async () => {
-    for (let i = 0; i < 7; i++) { writeFlatEntry(roots, "wp", `v-0${i}`); vectors.push({ entryId: `v-0${i}`, canonicalId: `v-0${i}`, domain: "wp", vector: [1, 0.05, 0, 0] }); }
+    for (let i = 0; i < 7; i++) {
+      writeFlatEntry(roots, "wp", `v-0${i}`);
+      vectors.push({ entryId: `v-0${i}`, canonicalId: `v-0${i}`, domain: "wp", vector: [1, 0.05, 0, 0] });
+    }
     writeFlatEntry(roots, "wp", "novec");
     await tick();
     expect(listed().filter((i) => i.startsWith("v-") || i === "u-00")).toHaveLength(5);

@@ -62,13 +62,15 @@ export type MemorySettingsView = z.infer<typeof MemorySettingsViewSchema>;
 /** Values only, any subset. `send`, `dailyPass` and `budget` are absent: they are rejected as unknown fields. */
 export const MemorySettingsPatchSchema = z.strictObject({
   observe: z.boolean().optional(),
-  consolidate: z.strictObject({
-    trigger: MemoryTriggerSchema.optional(),
-    threshold: z.number().int().min(1).optional(),
-    interval: z.string().min(1).optional(),
-    poolTarget: z.number().int().min(0).optional(),
-    maxTopics: z.number().int().min(1).optional(),
-  }).optional(),
+  consolidate: z
+    .strictObject({
+      trigger: MemoryTriggerSchema.optional(),
+      threshold: z.number().int().min(1).optional(),
+      interval: z.string().min(1).optional(),
+      poolTarget: z.number().int().min(0).optional(),
+      maxTopics: z.number().int().min(1).optional(),
+    })
+    .optional(),
   record: z.strictObject({ mode: MemoryRecordModeSchema.optional() }).optional(),
   promote: z.strictObject({ auto: z.boolean().optional() }).optional(),
   extract: z.strictObject({ onThreadEnd: z.boolean().optional() }).optional(),

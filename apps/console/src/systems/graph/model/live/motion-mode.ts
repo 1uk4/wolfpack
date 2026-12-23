@@ -9,10 +9,10 @@
 export type MotionMode = "on" | "off";
 
 export function sanitizeMotionMode(v: unknown): MotionMode {
-	return v === "off" ? "off" : "on";
+  return v === "off" ? "off" : "on";
 }
 
 /** Movement is off: only the owner's Motion setting turns it off. */
 export function isMotionReduced(mode: MotionMode): boolean {
-	return mode === "off";
+  return mode === "off";
 }

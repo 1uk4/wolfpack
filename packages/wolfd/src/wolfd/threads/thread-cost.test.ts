@@ -21,8 +21,20 @@ afterEach(async () => {
 });
 
 const row = (id: string, thread: string, input: number, costUsd?: number): UsageEvent => ({
-  id, ts: new Date().toISOString(), wolf: "testwolf", source: "engine", use: "main", provider: "anthropic", billing: "api", model: "m",
-  input, output: input * 2, cacheRead: input * 3, cacheWrite: input * 4, costSource: costUsd === undefined ? "unknown" : "computed", thread,
+  id,
+  ts: new Date().toISOString(),
+  wolf: "testwolf",
+  source: "engine",
+  use: "main",
+  provider: "anthropic",
+  billing: "api",
+  model: "m",
+  input,
+  output: input * 2,
+  cacheRead: input * 3,
+  cacheWrite: input * 4,
+  costSource: costUsd === undefined ? "unknown" : "computed",
+  thread,
   ...(costUsd === undefined ? {} : { costUsd }),
 });
 
@@ -33,7 +45,19 @@ describe("thread cost", () => {
     const other = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     appendLedger(dir, [row("e1", "testwolf/home", 10, 0.5), row("e2", "testwolf/home", 5, 0.25), row("e3", other, 100, 9)]);
     const first = await tw.client.v1.threads.cost({ path: { id: tw.home } });
-    expect(first).toEqual({ input: 15, output: 30, cacheRead: 45, cacheWrite: 60, calls: 2, usd: 0.75, apiUsd: 0.75, notionalUsd: 0, otherUsd: 0, partial: false, since: first.since });
+    expect(first).toEqual({
+      input: 15,
+      output: 30,
+      cacheRead: 45,
+      cacheWrite: 60,
+      calls: 2,
+      usd: 0.75,
+      apiUsd: 0.75,
+      notionalUsd: 0,
+      otherUsd: 0,
+      partial: false,
+      since: first.since,
+    });
     expect(typeof first.since).toBe("string");
     expect((await tw.client.v1.threads.cost({ path: { id: other } })).input).toBe(100);
     // A subscription row lands in notionalUsd, never in apiUsd.
@@ -52,7 +76,15 @@ describe("thread cost", () => {
   it("a thread with no rows has zero totals and a null usd; an unknown thread is not_found", async () => {
     dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
     tw = await startTestWolf({ script: [], usageLedgerDir: dir, usageIngest: async () => {} });
-    expect(await tw.client.v1.threads.cost({ path: { id: tw.home } })).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, partial: false });
+    expect(await tw.client.v1.threads.cost({ path: { id: tw.home } })).toEqual({
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      calls: 0,
+      usd: null,
+      partial: false,
+    });
     await expect(tw.client.v1.threads.cost({ path: { id: "nope/nope" } })).rejects.toMatchObject({ code: "not_found" });
   });
 

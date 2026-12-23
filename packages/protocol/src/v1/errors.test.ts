@@ -34,8 +34,14 @@ describe("v1 errors", () => {
   });
 
   it("builds the envelope with the code's own status; a daemon HttpError code maps to its v1 code and keeps the old name in details.reason", () => {
-    expect(v1ErrorEnvelope("not_ready", "2 tasks open", "r1")).toEqual({ status: 422, body: { error: { code: "not_ready", message: "2 tasks open", requestId: "r1" } } });
-    expect(v1ErrorEnvelopeOf("memory_busy", "a promote is running", "r2", { kind: "promote" })).toEqual({ status: 409, body: { error: { code: "busy", message: "a promote is running", details: { kind: "promote", reason: "memory_busy" }, requestId: "r2" } } });
+    expect(v1ErrorEnvelope("not_ready", "2 tasks open", "r1")).toEqual({
+      status: 422,
+      body: { error: { code: "not_ready", message: "2 tasks open", requestId: "r1" } },
+    });
+    expect(v1ErrorEnvelopeOf("memory_busy", "a promote is running", "r2", { kind: "promote" })).toEqual({
+      status: 409,
+      body: { error: { code: "busy", message: "a promote is running", details: { kind: "promote", reason: "memory_busy" }, requestId: "r2" } },
+    });
     expect(v1ErrorEnvelopeOf("unauthorized", "no token", "r3")).toMatchObject({ status: 401, body: { error: { code: "unauthenticated" } } });
     expect(V1ErrorEnvelopeSchema.safeParse(v1ErrorEnvelopeOf("request_forbidden", "m", "r4").body).success).toBe(true);
   });

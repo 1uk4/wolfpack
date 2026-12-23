@@ -13,7 +13,19 @@ let hub: HubServer;
 let calls: string[] = [];
 let manifestMode: "ok" | "down" | "notes-down" | "notes-403" = "ok";
 
-const manifest = { schema: 1, generatedAt: "2026-12-01T00:00:00Z", components: { hubd: { version: "0.2.0", tag: "hubd/v0.2.0", sha: "a", publishedAt: "2026-12-01T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0" } } };
+const manifest = {
+  schema: 1,
+  generatedAt: "2026-12-01T00:00:00Z",
+  components: {
+    hubd: {
+      version: "0.2.0",
+      tag: "hubd/v0.2.0",
+      sha: "a",
+      publishedAt: "2026-12-01T00:00:00Z",
+      notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/hubd/v0.2.0",
+    },
+  },
+};
 const fakeFetch = (async (input: RequestInfo | URL) => {
   const url = String(input);
   calls.push(url);
@@ -28,7 +40,11 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "hubd-updates-"));
   calls = [];
   manifestMode = "ok";
-  await writePack(dir, { version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [], machines: {}, keys: {}, plugins: {}, channels: {}, wolves: {} }, { expectRevision: 0 });
+  await writePack(
+    dir,
+    { version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [], machines: {}, keys: {}, plugins: {}, channels: {}, wolves: {} },
+    { expectRevision: 0 },
+  );
   seedTokens(dir, []);
   hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, updatesFetch: fakeFetch });
 });
@@ -94,12 +110,21 @@ describe("release notes cache", () => {
   it("gives up after the timeout without throwing, and remembers the miss for ten minutes", async () => {
     let now = 1_000;
     let n = 0;
-    const slow = ((_u: unknown, init?: RequestInit) => { n++; return new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted")))); }) as typeof fetch;
+    const slow = ((_u: unknown, init?: RequestInit) => {
+      n++;
+      return new Promise((_r, rej) => init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))));
+    }) as typeof fetch;
     const notes = createReleaseNotes({ fetch: slow, now: () => now, timeoutMs: 20 });
     expect(await notes.get("hubd/v0.2.0")).toBeNull();
     expect(n).toBe(1);
     let missCalls = 0;
-    const missing = createReleaseNotes({ fetch: (async () => { missCalls++; return new Response("", { status: 404 }); }) as typeof fetch, now: () => now });
+    const missing = createReleaseNotes({
+      fetch: (async () => {
+        missCalls++;
+        return new Response("", { status: 404 });
+      }) as typeof fetch,
+      now: () => now,
+    });
     expect(await missing.get("hubd/v0.2.1")).toBeNull();
     now += 5 * 60_000;
     expect(await missing.get("hubd/v0.2.1")).toBeNull(); // remembered: no second request
@@ -108,7 +133,11 @@ describe("release notes cache", () => {
 
   it("shares one request between concurrent asks for the same tag", async () => {
     let n = 0;
-    const f = (async () => { n++; await new Promise((r) => setTimeout(r, 20)); return new Response(JSON.stringify({ body: "x", html_url: "https://github.com/a" }), { status: 200 }); }) as typeof fetch;
+    const f = (async () => {
+      n++;
+      await new Promise((r) => setTimeout(r, 20));
+      return new Response(JSON.stringify({ body: "x", html_url: "https://github.com/a" }), { status: 200 });
+    }) as typeof fetch;
     const notes = createReleaseNotes({ fetch: f });
     await Promise.all([notes.get("hubd/v0.2.0"), notes.get("hubd/v0.2.0")]);
     expect(n).toBe(1);

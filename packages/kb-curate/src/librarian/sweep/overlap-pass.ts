@@ -80,8 +80,11 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
     memo &&
     memo.sectionsStamp === sectionsStamp &&
     Object.keys(report.domains).every((d) => memo.domains.includes(d)) &&
-    memo.domains.every((d) => entryStampDigest(roots, d) === memo.stamps[d] && (!needsScan(report.domains[d], memo.signatures[d]) || isSettled(roots, d, memo.signatures[d])))
-  ) return {};
+    memo.domains.every(
+      (d) => entryStampDigest(roots, d) === memo.stamps[d] && (!needsScan(report.domains[d], memo.signatures[d]) || isSettled(roots, d, memo.signatures[d])),
+    )
+  )
+    return {};
 
   const sections = opts.sections ?? readSections(roots);
   const domains = [...new Set(sections.map((s) => String(s.domain)))].sort();
@@ -94,7 +97,11 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
   memos.set(key, { sectionsStamp, domains, stamps, signatures });
 
   let dirty = false;
-  for (const d of Object.keys(report.domains)) if (!domains.includes(d)) { delete report.domains[d]; dirty = true; } // a domain that is gone
+  for (const d of Object.keys(report.domains))
+    if (!domains.includes(d)) {
+      delete report.domains[d];
+      dirty = true;
+    } // a domain that is gone
   const due = domains
     .filter((d) => needsScan(report.domains[d], signatures[d]) && !isSettled(roots, d, signatures[d]))
     .sort((a, b) => (report.domains[a]?.scannedAt ?? "").localeCompare(report.domains[b]?.scannedAt ?? "") || a.localeCompare(b));
@@ -118,16 +125,28 @@ export async function runOverlapStep(opts: OverlapStepOptions): Promise<OverlapS
     for (const id of ix.ids) anchors.add(id);
     for (const id of ix.grouped) grouped.add(id);
   }
-  const found = await findOverlapsAsync({ sections, vectors: new Map(vectors.map((v) => [v.entryId, v.vector])), membership, anchors, grouped, domain }, expired);
+  const found = await findOverlapsAsync(
+    { sections, vectors: new Map(vectors.map((v) => [v.entryId, v.vector])), membership, anchors, grouped, domain },
+    expired,
+  );
   if (!found) return { skipped: "budget" };
   const prevSig = report.domains[domain]?.signature;
   const sk = settlingKey(roots, domain);
   const passes = prevSig === signatures[domain] ? (settling.get(sk)?.signature === prevSig ? settling.get(sk)!.passes : 0) + 1 : 0;
   settling.set(sk, { signature: signatures[domain], passes });
-  report.domains[domain] = applyPass(report.domains[domain], { strays: found.strays, overlaps: found.overlaps, scannedAt: new Date().toISOString() }, signatures[domain]);
+  report.domains[domain] = applyPass(
+    report.domains[domain],
+    { strays: found.strays, overlaps: found.overlaps, scannedAt: new Date().toISOString() },
+    signatures[domain],
+  );
   writeOverlapReport(roots, report);
   const d = report.domains[domain];
-  opts.notify?.(`overlap: ${domain}: full check, pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length}, ${passes === 0 ? "changed pass" : `settling pass ${passes}/${MAX_SETTLING_PASSES}`}, ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`);
-  if (passes >= MAX_SETTLING_PASSES) opts.notify?.(`overlap: ${domain}: settled after ${passes} passes; report frozen until the domain changes (pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length})`);
+  opts.notify?.(
+    `overlap: ${domain}: full check, pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length}, ${passes === 0 ? "changed pass" : `settling pass ${passes}/${MAX_SETTLING_PASSES}`}, ${d.strays.length} stray(s), ${d.overlaps.length} overlapping pair(s) reported`,
+  );
+  if (passes >= MAX_SETTLING_PASSES)
+    opts.notify?.(
+      `overlap: ${domain}: settled after ${passes} passes; report frozen until the domain changes (pending ${Object.keys(d.pending).length}, missing ${Object.keys(d.missing).length})`,
+    );
   return { domain };
 }

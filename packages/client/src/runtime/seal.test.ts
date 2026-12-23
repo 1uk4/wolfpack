@@ -15,7 +15,11 @@ describe("seal", () => {
   it("refuses a seal opened for another host, command or slot (AAD mismatch)", async () => {
     const m = await generateMachineKeyPair();
     const sealed = await seal(m.publicKey, { ...ctx, key: "k", issuedAt: 1 });
-    for (const bad of [{ ...ctx, hostId: "other" }, { ...ctx, cmdId: "c-zzz" }, { ...ctx, slot: "deepgram" }]) {
+    for (const bad of [
+      { ...ctx, hostId: "other" },
+      { ...ctx, cmdId: "c-zzz" },
+      { ...ctx, slot: "deepgram" },
+    ]) {
       await expect(unseal(m.privateKeyPkcs8, sealed, bad)).rejects.toThrow();
     }
   });

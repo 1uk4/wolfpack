@@ -173,7 +173,9 @@ export function buildGraduationInput(opts: {
   const features = isInitiative ? all.filter((f) => f.partOf === item.id && isDeliverable(f)) : [];
 
   const record = extractRecord(body);
-  const plan = withoutRollup(withoutRecord(body)).replace(/^#\s+.*\n+/, "").trim();
+  const plan = withoutRollup(withoutRecord(body))
+    .replace(/^#\s+.*\n+/, "")
+    .trim();
   const outcomes = outcomesText(body);
   const totals = totalsValues(body);
 
@@ -183,7 +185,8 @@ export function buildGraduationInput(opts: {
 
   const lines: string[] = [`GRADUATION OF ${item.kind}: ${item.title}`, `WORK ID: ${item.id}`];
   if (item.successCriteria) lines.push(`DONE WHEN: ${item.successCriteria}`);
-  if (initiative && isStanding(item, all)) lines.push("", "STANDING FEATURE: this feature is kept as its own entry (written from the document, not by you); give it a summary.");
+  if (initiative && isStanding(item, all))
+    lines.push("", "STANDING FEATURE: this feature is kept as its own entry (written from the document, not by you); give it a summary.");
   if (initiative) {
     lines.push(
       "",
@@ -212,7 +215,10 @@ export function buildGraduationInput(opts: {
     for (const t of tasks) lines.push(`- ${t.title} (${t.stage})${t.successCriteria ? `: ${t.successCriteria}` : ""}`);
   }
 
-  const text = lines.join("\n").replace(WORK_ID, (m) => (m === item.id ? m : "")).replace(/\(\s*\)/g, "");
+  const text = lines
+    .join("\n")
+    .replace(WORK_ID, (m) => (m === item.id ? m : ""))
+    .replace(/\(\s*\)/g, "");
   return {
     text: clip(text, MAX_INPUT_CHARS),
     workId: item.id as string,
@@ -233,7 +239,9 @@ export const FEATURE_ENTRY_CAP = 60_000;
  * Longer than FEATURE_ENTRY_CAP: cut there and `truncated` is set.
  */
 export function renderFeatureEntry(item: WorkItem, tasks: WorkItem[], body: string): { text: string; truncated: boolean } {
-  const doc = stripRollupMarkers(body ?? "").replace(/^\s*#\s+[^\n]*\n+/, "").trim();
+  const doc = stripRollupMarkers(body ?? "")
+    .replace(/^\s*#\s+[^\n]*\n+/, "")
+    .trim();
   const parts = [doc];
   if (!hasRollupZone(body ?? "") && tasks.length) {
     parts.push(["## Tasks", "", ...tasks.map((t) => `- ${t.title} (${t.stage})`)].join("\n"));
@@ -306,7 +314,9 @@ export async function loadGraduationScope(client: GraduationClient, id: string):
         byId.set(parent.id as string, parent);
         if (isDeliverable(item)) add((await childrenOf(parent.id as string)).filter((k) => k.partOf === parent.id));
       }
-    } catch { /* a vanished parent reads as no parent */ }
+    } catch {
+      /* a vanished parent reads as no parent */
+    }
   }
   return [...byId.values()];
 }
@@ -356,7 +366,9 @@ function sourceOf(item: WorkItem, all: WorkItem[], rawBody: string, picked?: str
  * is archived. Each path supplies its own: the durable pool (harness drainWorkObservations) or pi's ledger
  * (orchestrator.drainWork). It can only reach the pool of the wolf that runs the graduation.
  */
-export type DrainWork = (workIds: string[]) => Promise<{ folded: number; /** Observations of an archived/deleted item, logged and dropped (not counted in folded). */ discarded?: number }>;
+export type DrainWork = (
+  workIds: string[],
+) => Promise<{ folded: number; /** Observations of an archived/deleted item, logged and dropped (not counted in folded). */ discarded?: number }>;
 
 /** The longest a graduation waits for the drain (the model and the Work API are involved). */
 const DRAIN_TIMEOUT_MS = 3 * 60 * 1000;
@@ -374,18 +386,32 @@ export function drainScope(item: WorkItem, all: WorkItem[]): string[] {
 
 async function finalPassFor(pass: ((id: string) => Promise<unknown>) | undefined, item: WorkItem): Promise<void> {
   if (!pass) return;
-  try { await pass(item.id as string); } catch { /* the tidy is optional */ }
+  try {
+    await pass(item.id as string);
+  } catch {
+    /* the tidy is optional */
+  }
 }
 
-async function drainFor(drain: DrainWork | undefined, item: WorkItem, all: WorkItem[], onProgress?: (m: string) => void, timeoutMs = DRAIN_TIMEOUT_MS): Promise<number> {
+async function drainFor(
+  drain: DrainWork | undefined,
+  item: WorkItem,
+  all: WorkItem[],
+  onProgress?: (m: string) => void,
+  timeoutMs = DRAIN_TIMEOUT_MS,
+): Promise<number> {
   if (!drain) return 0;
   onProgress?.("folding pending observations into the Record…");
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs); });
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+    });
     return (await Promise.race([drain(drainScope(item, all)), timeout])).folded;
   } catch (err) {
-    throw new Error(`graduation stopped, nothing archived: pending observations could not be folded into the Record (${err instanceof Error ? err.message : String(err)}). Try again.`);
+    throw new Error(
+      `graduation stopped, nothing archived: pending observations could not be folded into the Record (${err instanceof Error ? err.message : String(err)}). Try again.`,
+    );
   } finally {
     clearTimeout(timer);
   }
@@ -438,7 +464,11 @@ export function linksOf(f: WorkItem, roots?: KbRoots): string[] {
 const historyOf = (body: string): string[] => {
   const at = body.search(/^## History[ \t]*$/m);
   if (at < 0) return [];
-  return body.slice(at).split("\n").map((l) => l.trim()).filter((l) => l.startsWith("- "));
+  return body
+    .slice(at)
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("- "));
 };
 
 /**
@@ -466,7 +496,7 @@ export async function previewGraduation(opts: {
   scope?: WorkItem[];
 }): Promise<GraduationPreview> {
   const { client, id } = opts;
-  const all = opts.scope ?? await loadGraduationScope(client, id);
+  const all = opts.scope ?? (await loadGraduationScope(client, id));
   const item = all.find((i) => i.id === id);
   if (!item || !readyToGraduate(item, all)) throw new Error(`${(item as WorkItem | undefined)?.title ?? id} is not ready to graduate`);
 
@@ -475,24 +505,33 @@ export async function previewGraduation(opts: {
   return distillPreview(opts, item, all, folded);
 }
 
-async function distillPreview(opts: {
-  client: GraduationClient;
-  engine: Engine;
-  kb: KbPort;
-  id: string;
-  today?: string;
-  roots?: KbRoots;
-  onProgress?: (msg: string) => void;
-}, item: WorkItem, all: WorkItem[], folded: number): Promise<GraduationPreview> {
+async function distillPreview(
+  opts: {
+    client: GraduationClient;
+    engine: Engine;
+    kb: KbPort;
+    id: string;
+    today?: string;
+    roots?: KbRoots;
+    onProgress?: (msg: string) => void;
+  },
+  item: WorkItem,
+  all: WorkItem[],
+  folded: number,
+): Promise<GraduationPreview> {
   // Legacy wolf-side path (the extension's preview, until F7-11/F18 delete it): the model call is the hub's now (hubd graduation-job.ts); this glue only runs the same two halves.
   const { client, engine, id } = opts;
   const { body: rawBody } = await client.getWithBody(id);
   const req = graduationDistillInput({ item, all, rawBody, roots: opts.roots, today: opts.today });
   opts.onProgress?.(`distilling ${req.graduation.text.length} chars…`);
-  const r = await distillTopic(engine, {
-    ...req.distill,
-    ...(opts.roots ? { existing: await existingFor(opts.kb, item.domain as string, graduationExistingQuery(item, req.graduation.text)) } : {}),
-  }, opts.kb);
+  const r = await distillTopic(
+    engine,
+    {
+      ...req.distill,
+      ...(opts.roots ? { existing: await existingFor(opts.kb, item.domain as string, graduationExistingQuery(item, req.graduation.text)) } : {}),
+    },
+    opts.kb,
+  );
   return assembleGraduationPreview({ item, all, rawBody, req, r, roots: opts.roots, folded });
 }
 
@@ -502,7 +541,13 @@ export interface GraduationDistillRequest {
   graduation: GraduationInput;
 }
 
-export function graduationDistillInput(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; roots?: KbRoots; today?: string }): GraduationDistillRequest {
+export function graduationDistillInput(o: {
+  item: WorkItem;
+  all: WorkItem[];
+  rawBody: string | null;
+  roots?: KbRoots;
+  today?: string;
+}): GraduationDistillRequest {
   const { item, all } = o;
   // The sources in the Record's comments are for audit: the model and the entries never see them.
   const body = o.rawBody === null ? null : stripSources(withArchivedRecord(o.rawBody, readRecordArchive(o.roots, item.id as string)));
@@ -535,7 +580,15 @@ export function graduationExistingQuery(item: WorkItem, inputText: string): { ti
 }
 
 /** The preview from the distill output (pure: no model call). */
-export function assembleGraduationPreview(o: { item: WorkItem; all: WorkItem[]; rawBody: string | null; req: GraduationDistillRequest; r: DistillResult; roots?: KbRoots; folded: number }): GraduationPreview {
+export function assembleGraduationPreview(o: {
+  item: WorkItem;
+  all: WorkItem[];
+  rawBody: string | null;
+  req: GraduationDistillRequest;
+  r: DistillResult;
+  roots?: KbRoots;
+  folded: number;
+}): GraduationPreview {
   const { item, all, r, req, folded } = o;
   const id = item.id as string;
   const rawBody = o.rawBody;
@@ -558,14 +611,33 @@ export function assembleGraduationPreview(o: { item: WorkItem; all: WorkItem[]; 
     // The title and summary are stored too (the summary may be model-written).
     const sum = scanSecrets(summary);
     const ttl = scanSecrets(item.title);
-    for (const f of [...sum.findings, ...ttl.findings]) featureWarnings.push(`redacted ${f.count} ${f.kind}${f.count === 1 ? "" : "s"} from the feature entry's title or summary; check the document`);
-    return { id: item.id as string, title: ttl.text, summary: sum.text, body: `# ${ttl.text}\n\n${scan.text}\n`, initiative: false, history: [], feature: true, ...(source ? { source } : {}) };
+    for (const f of [...sum.findings, ...ttl.findings])
+      featureWarnings.push(`redacted ${f.count} ${f.kind}${f.count === 1 ? "" : "s"} from the feature entry's title or summary; check the document`);
+    return {
+      id: item.id as string,
+      title: ttl.text,
+      summary: sum.text,
+      body: `# ${ttl.text}\n\n${scan.text}\n`,
+      initiative: false,
+      history: [],
+      feature: true,
+      ...(source ? { source } : {}),
+    };
   };
   let contributions: PreviewContribution[] = r.outputs.map((o: DistilledContribution) => {
     if (o.feature) return featureContribution(o.summary);
     // The initiative's list of delivered features is built here, not by the model.
     const text = o.initiative ? mergeDelivered(o.body, delivered) : o.body;
-    return { id: o.id, title: o.title, summary: o.summary, body: text, initiative: !!o.initiative, history: historyOf(text), ...(o.target ? { target: o.target } : {}), ...(!o.initiative && !isContainerRole(item) ? { source: sourceOf(item, all, rawBody ?? "", o.recordLines) } : {}) };
+    return {
+      id: o.id,
+      title: o.title,
+      summary: o.summary,
+      body: text,
+      initiative: !!o.initiative,
+      history: historyOf(text),
+      ...(o.target ? { target: o.target } : {}),
+      ...(!o.initiative && !isContainerRole(item) ? { source: sourceOf(item, all, rawBody ?? "", o.recordLines) } : {}),
+    };
   });
   if (standing && !contributions.some((c) => c.feature)) contributions.push(featureContribution(item.successCriteria || item.title));
   if (standing) {
@@ -582,8 +654,13 @@ export function assembleGraduationPreview(o: { item: WorkItem; all: WorkItem[]; 
     ...r.after.filter((f) => !["commit-hash", "work-id", "test-count", "deploy-status", "dated-heading"].includes(f.code)).map((f) => `lint: ${f.message}`),
   ];
   // Name the offending line of each held code, so the owner can see what the writer wrote.
-  const heldLines = r.heldDetail.split("\n").filter(Boolean).map((l) => (l.length > 120 ? `${l.slice(0, 119)}…` : l));
-  const blocked = r.heldCodes.length ? `the distilled text still breaks the knowledge lint (${r.heldCodes.join(", ")}); run g again${heldLines.length ? `\n${heldLines.join("\n")}` : ""}` : undefined;
+  const heldLines = r.heldDetail
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => (l.length > 120 ? `${l.slice(0, 119)}…` : l));
+  const blocked = r.heldCodes.length
+    ? `the distilled text still breaks the knowledge lint (${r.heldCodes.join(", ")}); run g again${heldLines.length ? `\n${heldLines.join("\n")}` : ""}`
+    : undefined;
   const archive = archiveSet(item, all).map((a) => ({ id: a.id as string, title: a.title }));
   // The owner-facing summary: the distill's own, else the item's entry summary (the first contribution's when none is the item's), cut at a word boundary.
   const own = contributions.find((c) => c.id === (id as string)) ?? contributions[0];
@@ -616,10 +693,7 @@ const oneLine = (t: string, n: number) => {
 /** The preview as text, for the confirm dialog / the agent's reply. */
 export function renderGraduationPreview(p: GraduationPreview): string {
   const n = p.contributions.length;
-  const out: string[] = [
-    `Graduating "${p.title}" (${p.kind}): ${n} contribution${n === 1 ? "" : "s"} for the ${p.domain} knowledge base.`,
-    "",
-  ];
+  const out: string[] = [`Graduating "${p.title}" (${p.kind}): ${n} contribution${n === 1 ? "" : "s"} for the ${p.domain} knowledge base.`, ""];
   p.contributions.forEach((c, i) => {
     out.push(`${i + 1}. ${c.initiative ? "[initiative] " : c.feature ? "[feature entry] " : ""}${c.title}`);
     out.push(`   ${oneLine(c.summary, 280)}`);
@@ -694,7 +768,10 @@ export async function prepareGraduation(opts: {
   await finalPassFor(opts.finalPass, item);
   if (late > 0) {
     // The approved text predates those observations: distill again so the entry matches the Record that gets archived.
-    if (!opts.engine) throw new Error(`graduation stopped, nothing archived: ${late} observation(s) arrived after the preview and no model is available to include them. Run it again.`);
+    if (!opts.engine)
+      throw new Error(
+        `graduation stopped, nothing archived: ${late} observation(s) arrived after the preview and no model is available to include them. Run it again.`,
+      );
     preview = await distillPreview({ client, engine: opts.engine, kb: opts.kb, id: preview.itemId, roots, today: opts.today }, item, all, late);
     if (preview.blocked) throw new Error(`cannot send: ${preview.blocked}`);
   }
@@ -768,7 +845,9 @@ export async function confirmGraduation(opts: {
         body: c.body,
         session: opts.session,
       },
-      (why) => { failure = why; },
+      (why) => {
+        failure = why;
+      },
     );
     if (failure) throw new Error(failure);
     // `written` is null when the same text was sent before (hash guard): it is already in the inbox or swept.

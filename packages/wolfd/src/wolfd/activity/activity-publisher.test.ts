@@ -12,7 +12,8 @@ const mk = (status = 202) => vi.fn<Fetch>(async () => new Response(null, { statu
 function make(fetchImpl: typeof fetch, extra: Record<string, unknown> = {}) {
   return new ActivityPublisher({ target, wolf: "w", fetchImpl, random: () => 1, ...extra });
 }
-const sent = (f: ReturnType<typeof mk>, i = 0) => JSON.parse(f.mock.calls[i]![1].body) as { v: number; events: { verb: string; ttlMs: number; actor: { wolf: string }; target?: { title?: string } }[] };
+const sent = (f: ReturnType<typeof mk>, i = 0) =>
+  JSON.parse(f.mock.calls[i]![1].body) as { v: number; events: { verb: string; ttlMs: number; actor: { wolf: string }; target?: { title?: string } }[] };
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -61,10 +62,15 @@ describe("ActivityPublisher", () => {
   });
 
   it("emit never throws and flush never rejects when fetch throws or hangs", async () => {
-    const boom = make((async () => { throw new Error("down"); }) as unknown as typeof fetch);
+    const boom = make((async () => {
+      throw new Error("down");
+    }) as unknown as typeof fetch);
     expect(() => boom.emit(draft)).not.toThrow();
     await vi.advanceTimersByTimeAsync(1000);
-    const hang = make(((_u: string, init: RequestInit) => new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch);
+    const hang = make(
+      ((_u: string, init: RequestInit) =>
+        new Promise((_r, rej) => init.signal!.addEventListener("abort", () => rej(new Error("aborted"))))) as unknown as typeof fetch,
+    );
     hang.emit(draft);
     await vi.advanceTimersByTimeAsync(1000 + 3000);
     await expect(hang.flush()).resolves.toBeUndefined();
@@ -104,7 +110,10 @@ describe("ActivityPublisher", () => {
     const p = make(f as unknown as typeof fetch, { log });
     p.emit(draft);
     await vi.advanceTimersByTimeAsync(1000);
-    for (let i = 0; i < 20; i++) { p.emit(draft); await vi.advanceTimersByTimeAsync(20_000); }
+    for (let i = 0; i < 20; i++) {
+      p.emit(draft);
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
     expect(f).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
@@ -117,7 +126,10 @@ describe("ActivityPublisher", () => {
     const p = make(f as unknown as typeof fetch, { log });
     p.emit(draft);
     await vi.advanceTimersByTimeAsync(1000);
-    for (let i = 0; i < 20; i++) { p.emit(draft); await vi.advanceTimersByTimeAsync(20_000); }
+    for (let i = 0; i < 20; i++) {
+      p.emit(draft);
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
     expect(f).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
@@ -125,11 +137,16 @@ describe("ActivityPublisher", () => {
   });
 
   it("stop() gives the final flush 500 ms, not longer", async () => {
-    const hang = vi.fn((_url: string, init: { signal: AbortSignal }) => new Promise<Response>((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted")))));
+    const hang = vi.fn(
+      (_url: string, init: { signal: AbortSignal }) =>
+        new Promise<Response>((_res, rej) => init.signal.addEventListener("abort", () => rej(new Error("aborted")))),
+    );
     const p = make(hang as unknown as typeof fetch);
     p.emit(draft);
     let stopped = false;
-    void p.stop().then(() => { stopped = true; });
+    void p.stop().then(() => {
+      stopped = true;
+    });
     await vi.advanceTimersByTimeAsync(499);
     expect(stopped).toBe(false);
     await vi.advanceTimersByTimeAsync(2);

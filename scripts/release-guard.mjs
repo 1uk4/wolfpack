@@ -57,7 +57,9 @@ export function scanArtifact(path) {
   const tmp = mkdtempSync(join(tmpdir(), "release-guard-"));
   try {
     // list first: catches .env even if it is empty or a special member
-    const names = execFileSync("tar", ["-tzf", path], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+    const names = execFileSync("tar", ["-tzf", path], { encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\n")
+      .filter(Boolean);
     const pre = names.filter((n) => isEnvFile(n)).map((n) => ({ file: n, reason: "env file" }));
     execFileSync("tar", ["-xzf", path, "-C", tmp]);
     const seen = new Set(pre.map((f) => f.file + f.reason));
@@ -69,7 +71,10 @@ export function scanArtifact(path) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const target = process.argv[2];
-  if (!target) { console.error("usage: release-guard.mjs <artifact.tar.gz|dir>"); process.exit(2); }
+  if (!target) {
+    console.error("usage: release-guard.mjs <artifact.tar.gz|dir>");
+    process.exit(2);
+  }
   const findings = scanArtifact(target);
   if (findings.length) {
     for (const f of findings) console.error(`GUARD FAIL: ${f.file}: ${f.reason}`);

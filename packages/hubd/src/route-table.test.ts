@@ -51,7 +51,24 @@ describe("route table (static)", () => {
     expect(hubNames.length + relayNames.length).toBe(MATCHED.length);
     expect(hubNames.filter((n) => relayNames.includes(n))).toEqual([]);
     // Handled = registered in the router by one route module (the route tables are read, not scanned).
-    const registered: string[] = [...AUTH_ROUTE_NAMES, ...PACK_ROUTE_NAMES, ...EVENTS_ROUTE_NAMES, ...WORKSPACES_ROUTE_NAMES, ...WORK_ROUTE_NAMES, ...APPROVALS_ROUTE_NAMES, ...GRADUATION_ROUTE_NAMES, ...WORK_OBSERVATIONS_ROUTE_NAMES, ...KB_ROUTE_NAMES, ...CONTRIBUTIONS_ROUTE_NAMES, ...KB_GRAPH_ROUTE_NAMES, ...REBUILD_ROUTE_NAMES, ...ACTIVITY_ROUTE_NAMES, ...SETTINGS_ROUTE_NAMES, ...UPDATES_ROUTE_NAMES, ...RELAY_ROUTE_NAMES];
+    const registered: string[] = [
+      ...AUTH_ROUTE_NAMES,
+      ...PACK_ROUTE_NAMES,
+      ...EVENTS_ROUTE_NAMES,
+      ...WORKSPACES_ROUTE_NAMES,
+      ...WORK_ROUTE_NAMES,
+      ...APPROVALS_ROUTE_NAMES,
+      ...GRADUATION_ROUTE_NAMES,
+      ...WORK_OBSERVATIONS_ROUTE_NAMES,
+      ...KB_ROUTE_NAMES,
+      ...CONTRIBUTIONS_ROUTE_NAMES,
+      ...KB_GRAPH_ROUTE_NAMES,
+      ...REBUILD_ROUTE_NAMES,
+      ...ACTIVITY_ROUTE_NAMES,
+      ...SETTINGS_ROUTE_NAMES,
+      ...UPDATES_ROUTE_NAMES,
+      ...RELAY_ROUTE_NAMES,
+    ];
     expect(registered.filter((n, i) => registered.indexOf(n) !== i)).toEqual([]); // no name in two modules (register() would throw at boot too)
     expect(readFileSync(SERVER_SRC, "utf8")).not.toMatch(/legacySwitch|switch \(m\.name\)/); // no route switch left beside the router
     const cases = new Set(registered);
@@ -65,10 +82,22 @@ describe("route table (static)", () => {
   });
 });
 
-const wolf = (machine: string) => ({ machine, status: "active" as const, budget: { mode: "none" as const }, plugins: [] as string[], roles: { wolfpack: "contributor" as const } });
+const wolf = (machine: string) => ({
+  machine,
+  status: "active" as const,
+  budget: { mode: "none" as const },
+  plugins: [] as string[],
+  roles: { wolfpack: "contributor" as const },
+});
 const pack = (): PackFile => ({
-  version: 1, revision: 0, pack: { id: "demo", name: "demo", owner: "owner" }, devices: [],
-  machines: { "demo-mac": { roles: ["worker"], channel: "stable" } }, keys: {}, plugins: {}, channels: {},
+  version: 1,
+  revision: 0,
+  pack: { id: "demo", name: "demo", owner: "owner" },
+  devices: [],
+  machines: { "demo-mac": { roles: ["worker"], channel: "stable" } },
+  keys: {},
+  plugins: {},
+  channels: {},
   wolves: { alpha: wolf("demo-mac") },
 });
 
@@ -88,14 +117,24 @@ async function probe(base: string, r: { method: string; path: string }, headers:
   const timer = setTimeout(() => ac.abort(), 4000);
   try {
     const res = await fetch(base + path, {
-      method: r.method, headers: { "Content-Type": "application/json", ...headers }, signal: ac.signal,
+      method: r.method,
+      headers: { "Content-Type": "application/json", ...headers },
+      signal: ac.signal,
       body: r.method === "GET" || r.method === "DELETE" ? undefined : "{}",
     });
-    if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) { ac.abort(); return `${res.status} stream`; }
+    if ((res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+      ac.abort();
+      return `${res.status} stream`;
+    }
     const text = await res.text();
     if (!DETAIL.has(res.status)) return "handler";
     let code = "";
-    try { const j = JSON.parse(text) as { error?: { code?: string }; code?: string }; code = j.error?.code ?? j.code ?? ""; } catch { /* not json */ }
+    try {
+      const j = JSON.parse(text) as { error?: { code?: string }; code?: string };
+      code = j.error?.code ?? j.code ?? "";
+    } catch {
+      /* not json */
+    }
     return `${res.status} ${code}`.trim();
   } catch {
     return "aborted";
@@ -112,15 +151,29 @@ describe("route table (behaviour)", () => {
     seedTokens(dir, ["demo-mac"]);
     const file = tokensFile(dir);
     const store = JSON.parse(readFileSync(file, "utf8")) as { tokens: unknown[] };
-    store.tokens.push({ id: "tok-test-browser", hash: createHash("sha256").update("test-browser-token").digest("hex"), label: "b", kind: "browser", owner: "owner", createdAt: new Date().toISOString() });
+    store.tokens.push({
+      id: "tok-test-browser",
+      hash: createHash("sha256").update("test-browser-token").digest("hex"),
+      label: "b",
+      kind: "browser",
+      owner: "owner",
+      createdAt: new Date().toISOString(),
+    });
     writeFileSync(file, JSON.stringify(store));
     hub = await createHubServer({ dataDir: dir, packId: "demo" });
 
-    const issued = await fetch(hub.url + "/v1/tokens", { method: "POST", headers: { "Content-Type": "application/json", ...OP }, body: JSON.stringify({ scope: "wolf:alpha@demo-mac", label: "t" }) });
+    const issued = await fetch(hub.url + "/v1/tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...OP },
+      body: JSON.stringify({ scope: "wolf:alpha@demo-mac", label: "t" }),
+    });
     const scoped = ((await issued.json()) as { signedToken: string }).signedToken;
     const kinds: Record<string, Record<string, string>> = {
-      none: {}, browser: { Authorization: "Bearer test-browser-token" }, worker: workerHeaders("demo-mac"),
-      wolfScoped: { Authorization: `Bearer ${scoped}` }, owner: OP, // owner last: its writes must not change what the others see
+      none: {},
+      browser: { Authorization: "Bearer test-browser-token" },
+      worker: workerHeaders("demo-mac"),
+      wolfScoped: { Authorization: `Bearer ${scoped}` },
+      owner: OP, // owner last: its writes must not change what the others see
     };
     const table: Record<string, Record<string, string>> = {};
     for (const r of [...V1_ROUTES].sort((a, b) => key(a).localeCompare(key(b)))) {

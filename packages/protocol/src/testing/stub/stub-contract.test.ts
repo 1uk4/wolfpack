@@ -31,19 +31,38 @@ it("stub: a fixture subagent is listed under its parent, has a ledger and takes 
       ...DEFAULT_FIXTURE,
       threads: [
         ...DEFAULT_FIXTURE.threads,
-        { id: child, wolf: "howler", kind: "subagent", title: "scout", parentThreadId: "howler/home", agent: "scout", state: "done", startedAt: "2026-10-27T10:00:00.000Z", finishedAt: "2026-10-27T10:01:00.000Z", tokens: 1200 },
+        {
+          id: child,
+          wolf: "howler",
+          kind: "subagent",
+          title: "scout",
+          parentThreadId: "howler/home",
+          agent: "scout",
+          state: "done",
+          startedAt: "2026-10-27T10:00:00.000Z",
+          finishedAt: "2026-10-27T10:01:00.000Z",
+          tokens: 1200,
+        },
       ],
       ledgers: { [child]: [{ id: 1, at: "2026-10-27T10:00:00.000Z", from: "parent", to: "child", kind: "brief", text: "look around" }] },
     },
   });
   const base = await kids.listen();
   try {
-    const list = v1Schema("GET", "/v1/threads/:id/children").parse(await (await fetch(base + v1Path("GET /v1/threads/:id/children", { id: "howler/home" }))).json()) as { items: { id: string; parentThreadId?: string }[] };
+    const list = v1Schema("GET", "/v1/threads/:id/children").parse(
+      await (await fetch(base + v1Path("GET /v1/threads/:id/children", { id: "howler/home" }))).json(),
+    ) as { items: { id: string; parentThreadId?: string }[] };
     expect(list.items.map((t) => t.id)).toEqual([child]);
     expect(list.items[0].parentThreadId).toBe("howler/home");
-    const ledger = v1Schema("GET", "/v1/threads/:id/ledger").parse(await (await fetch(base + v1Path("GET /v1/threads/:id/ledger", { id: child }))).json()) as { entries: { kind: string }[] };
+    const ledger = v1Schema("GET", "/v1/threads/:id/ledger").parse(await (await fetch(base + v1Path("GET /v1/threads/:id/ledger", { id: child }))).json()) as {
+      entries: { kind: string }[];
+    };
     expect(ledger.entries.map((e) => e.kind)).toEqual(["brief"]);
-    const ack = await fetch(base + v1Path("POST /v1/threads/:id/submit", { id: child }), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: "more", whenBusy: "reject" }) });
+    const ack = await fetch(base + v1Path("POST /v1/threads/:id/submit", { id: child }), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input: "more", whenBusy: "reject" }),
+    });
     expect(ack.status).toBe(200);
   } finally {
     await kids.close();

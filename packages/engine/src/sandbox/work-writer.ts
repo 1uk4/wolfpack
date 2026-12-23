@@ -103,7 +103,9 @@ export function acquireWorkWriterLock(root: string, pid: number = process.pid): 
       }
       const state = lockState(p.workServerLock);
       if (state?.kind === "held") {
-        throw new SandboxError(`the work ledger in ${root} already has a writer (${state.pid ? `pid ${state.pid}` : "unreadable lock, still fresh"}, ${p.workServerLock}); a second work server would corrupt it. Attach to it or stop it first`);
+        throw new SandboxError(
+          `the work ledger in ${root} already has a writer (${state.pid ? `pid ${state.pid}` : "unreadable lock, still fresh"}, ${p.workServerLock}); a second work server would corrupt it. Attach to it or stop it first`,
+        );
       }
       if (attempt > 3) throw new SandboxError(`cannot take the work-writer lock ${p.workServerLock}`);
       if (state?.kind === "stale") takeOverStale(p.workServerLock, state.ino);
@@ -142,7 +144,9 @@ function takeOverStale(lock: string, staleIno: number): void {
     if (statSync(moved).ino === staleIno) return; // it was the stale one: gone for good (removed below)
     try {
       linkSync(moved, lock); // a live lock slipped in between: restore it
-    } catch { /* path re-taken; the retry loop reports the holder */ }
+    } catch {
+      /* path re-taken; the retry loop reports the holder */
+    }
   } finally {
     if (statSync(moved, { throwIfNoEntry: false })) rmSync(moved, { force: true });
   }

@@ -5,5 +5,5 @@ import { queries } from "./query/frame-service";
 import { useServiceQuery, type QueryShape } from "./query/hooks";
 
 export function useWolfNames(): QueryShape<string[]> {
-	return useServiceQuery(queries.wolfNames(useRuntime().client.api));
+  return useServiceQuery(queries.wolfNames(useRuntime().client.api));
 }

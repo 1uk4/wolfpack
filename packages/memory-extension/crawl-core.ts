@@ -5,16 +5,7 @@
  */
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import {
-  discoverSources,
-  gatePlan,
-  planCrawl,
-  readPlan,
-  renderPlanSummary,
-  writePlan,
-  type CrawlPlan,
-  type Strategy,
-} from "@wolfpack/memory";
+import { discoverSources, gatePlan, planCrawl, readPlan, renderPlanSummary, writePlan, type CrawlPlan, type Strategy } from "@wolfpack/memory";
 
 export interface CrawlCoreDeps {
   /** Where plans/runs live (sink base). */
@@ -110,8 +101,7 @@ export function crawlPlanTools(Type: TypeLike, opts: { scope: boolean }) {
   return {
     plan: {
       description:
-        "Draft a crawl plan from a source directory (deterministic; no LLM). " +
-        "Groups files into topic batches and resolves dates. Writes crawl-plan.yaml.",
+        "Draft a crawl plan from a source directory (deterministic; no LLM). " + "Groups files into topic batches and resolves dates. Writes crawl-plan.yaml.",
       parameters: Type.Object({
         path: Type.String({ description: "Absolute source directory to crawl" }),
         domain: Type.Optional(Type.String({ description: "Target KB domain" })),
@@ -128,8 +118,7 @@ export function crawlPlanTools(Type: TypeLike, opts: { scope: boolean }) {
     preview: { description: "Summarize a crawl plan (batch count, files, per-batch detail).", parameters: planPath },
     validate: {
       description:
-        "Run the crawl gate against a plan: status ready, domain declared, every " +
-        "batch resolves, no file in two batches. Returns pass or the failures.",
+        "Run the crawl gate against a plan: status ready, domain declared, every " + "batch resolves, no file in two batches. Returns pass or the failures.",
       parameters: planPath,
     },
     finalize: {

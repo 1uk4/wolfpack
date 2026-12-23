@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { LINK_RELAY_CHUNK_BYTES, LINK_RELAY_HARD_SLACK, LINK_RELAY_PAUSE_HIGH, encodeLinkFrame, parseLinkFrame, parseThreadFrame, LinkWolfSchema } from "./link.js";
+import {
+  LINK_RELAY_CHUNK_BYTES,
+  LINK_RELAY_HARD_SLACK,
+  LINK_RELAY_PAUSE_HIGH,
+  encodeLinkFrame,
+  parseLinkFrame,
+  parseThreadFrame,
+  LinkWolfSchema,
+} from "./link.js";
 import { ERROR_HTTP_STATUS } from "./schema/index.js";
 
 describe("thread frames inside relay chunks", () => {

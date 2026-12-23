@@ -39,14 +39,25 @@ const lastUser = (c: Ctx): string => {
   return typeof u?.content === "string" ? u.content : JSON.stringify(u?.content);
 };
 /** The answer to field `label` in the submission text ("- Label: value"). */
-const answerTo = (submission: string, label: string): string | undefined => new RegExp(`^- ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: (.*)$`, "m").exec(submission)?.[1];
+const answerTo = (submission: string, label: string): string | undefined =>
+  new RegExp(`^- ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: (.*)$`, "m").exec(submission)?.[1];
 const lastToolResult = (c: Ctx): string => JSON.stringify(c.messages.filter((m) => m.role === "toolResult").at(-1)?.content);
 
 async function boot(script: Parameters<typeof createScriptedModel>[0]) {
   const root = tmp("wolf");
   const scripted = createScriptedModel(script);
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
-  writeFileSync(join(root, "models.json"), JSON.stringify({ location: "local", transport: "api", transportSource: "default", tiers: { main: tier, smart: tier, fast: tier }, steps: {}, warnings: [] }));
+  writeFileSync(
+    join(root, "models.json"),
+    JSON.stringify({
+      location: "local",
+      transport: "api",
+      transportSource: "default",
+      tiers: { main: tier, smart: tier, fast: tier },
+      steps: {},
+      warnings: [],
+    }),
+  );
   mkdirSync(join(root, "work"));
   writeFileSync(join(root, "wolf.yaml"), `name: crawler\ncwd: ${join(root, "work")}\nworkspaces: [wolfpack]\nextensions: [memory]\n`);
   await esbuild.build({
@@ -72,7 +83,6 @@ async function boot(script: Parameters<typeof createScriptedModel>[0]) {
   };
   return { root, client, home, scripted, drain };
 }
-
 
 function makeSource(): string {
   const src = tmp("src");

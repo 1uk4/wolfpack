@@ -8,13 +8,7 @@
  */
 import { CliError } from "../cli/errors.js";
 
-export async function hubRequest(
-  doFetch: typeof fetch,
-  hub: string,
-  route: string,
-  init: RequestInit,
-  notReady: string,
-): Promise<unknown> {
+export async function hubRequest(doFetch: typeof fetch, hub: string, route: string, init: RequestInit, notReady: string): Promise<unknown> {
   let res: Response;
   try {
     res = await doFetch(`${hub.replace(/\/+$/, "")}${route}`, init);
@@ -24,14 +18,19 @@ export async function hubRequest(
   const text = await res.text();
   let json: unknown;
   let parsed = true;
-  try { json = text ? JSON.parse(text) : undefined; } catch { parsed = false; }
+  try {
+    json = text ? JSON.parse(text) : undefined;
+  } catch {
+    parsed = false;
+  }
   const body = (json && typeof json === "object" ? json : {}) as { code?: unknown; message?: unknown; error?: { code?: unknown; message?: unknown } };
   const code = typeof body.error?.code === "string" ? body.error.code : typeof body.code === "string" ? body.code : undefined;
   const message = typeof body.error?.message === "string" ? body.error.message : typeof body.message === "string" ? body.message : undefined;
 
   if (res.status === 405 || res.status === 501 || (res.status === 404 && !code)) throw new CliError("not_ready", notReady);
   if (res.ok) {
-    if (!parsed) throw new CliError("failed", `the hub at ${hub} answered ${res.status} with a body that is not JSON (is something else answering on that address?)`);
+    if (!parsed)
+      throw new CliError("failed", `the hub at ${hub} answered ${res.status} with a body that is not JSON (is something else answering on that address?)`);
     return json;
   }
   throw new CliError(code ?? (res.status === 401 ? "unauthenticated" : res.status === 403 ? "forbidden" : "failed"), message ?? `hub answered ${res.status}`);

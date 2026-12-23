@@ -3,13 +3,20 @@ import { HUB_PROMPT_IDS } from "../hub/hub-settings.js";
 import { parseSystemMap } from "./system-map.js";
 
 const map = () => ({
-  id: "sample", title: "Sample", summary: "s",
+  id: "sample",
+  title: "Sample",
+  summary: "s",
   triggers: [{ id: "t", kind: "schedule", label: "Every 12h", description: "per wolf.yaml" }],
   actors: [{ id: "w", kind: "wolf", label: "Wolf" }],
   modelCalls: [{ id: "m", label: "Consolidate", step: "consolidate", tier: "smart", promptIds: ["p1"], codeRef: "a.ts:3" }],
   codeSteps: [{ id: "c", label: "Collect", codeRef: "b.ts" }],
   stores: [{ id: "d", kind: "den", label: "Den" }],
-  edges: [{ from: "t", to: "w", label: "triggers", crosses: "tick" }, { from: "w", to: "c", label: "triggers", crosses: "nothing" }, { from: "c", to: "m", label: "sends", crosses: "topics" }, { from: "m", to: "d", label: "writes", crosses: "topic files" }],
+  edges: [
+    { from: "t", to: "w", label: "triggers", crosses: "tick" },
+    { from: "w", to: "c", label: "triggers", crosses: "nothing" },
+    { from: "c", to: "m", label: "sends", crosses: "topics" },
+    { from: "m", to: "d", label: "writes", crosses: "topic files" },
+  ],
   verifiedAgainst: "abc123",
 });
 
@@ -18,7 +25,12 @@ describe("system map", () => {
     const { CORE_SYSTEM_MAPS } = await import("./maps/index.js");
     const bad = /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b|\b[a-z]{2,}[A-Z][A-Za-z]*\b|<id>|system\.|\b(GET|POST|PUT|DELETE)\b|(^|\s)\/[a-z]/;
     for (const m of CORE_SYSTEM_MAPS) {
-      const texts = [m.title, m.summary, ...[...m.triggers, ...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores].flatMap((n) => [n.label, "description" in n ? n.description : ""]), ...m.edges.flatMap((e) => [e.crosses, e.when ?? ""])];
+      const texts = [
+        m.title,
+        m.summary,
+        ...[...m.triggers, ...m.actors, ...m.modelCalls, ...m.codeSteps, ...m.stores].flatMap((n) => [n.label, "description" in n ? n.description : ""]),
+        ...m.edges.flatMap((e) => [e.crosses, e.when ?? ""]),
+      ];
       for (const t of texts) expect(t, m.id).not.toMatch(bad);
     }
   });
@@ -27,7 +39,10 @@ describe("system map", () => {
   });
   it("accepts choices on an actor and still parses a node without them", () => {
     const m = map() as any;
-    m.actors[0].choices = [{ id: "a", label: "A", tier: "fast", promptIds: ["agent.a"], role: "r", pane: true, tools: ["read"] }, { id: "b", label: "B" }];
+    m.actors[0].choices = [
+      { id: "a", label: "A", tier: "fast", promptIds: ["agent.a"], role: "r", pane: true, tools: ["read"] },
+      { id: "b", label: "B" },
+    ];
     expect(parseSystemMap(m).actors[0]!.choices).toHaveLength(2);
     expect(parseSystemMap(map()).actors[0]!.choices).toBeUndefined();
     m.actors[0].choices = [{ id: "a" }];

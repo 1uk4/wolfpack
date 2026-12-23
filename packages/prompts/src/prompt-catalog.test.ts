@@ -44,10 +44,15 @@ describe("read-only prompt catalog", () => {
 
   it("lists the per-request sections and the injected messages, with the wording the code really sends", () => {
     const all = catalog();
-    for (const s of ["wolf_memory", "wolf_memory_retired", "kb_access", "task_tools", "task_tools_graduation", "active_task"]) expect(all.find((e) => e.id === `request.${s}`)?.kind, s).toBe("request-section");
+    for (const s of ["wolf_memory", "wolf_memory_retired", "kb_access", "task_tools", "task_tools_graduation", "active_task"])
+      expect(all.find((e) => e.id === `request.${s}`)?.kind, s).toBe("request-section");
     // The den list names the legacy folder, and in a focus den the three places; both come from the one renderer text.
-    expect(all.find((e) => e.id === "request.wolf_memory")?.text).toMatch(/^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/memory\/topics\/:\n/);
-    expect(all.find((e) => e.id === "request.wolf_memory_focus")?.text).toMatch(/^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/ \(<workspace>\/topics\/, pack\/topics\/, inbox\/\):\n/);
+    expect(all.find((e) => e.id === "request.wolf_memory")?.text).toMatch(
+      /^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/memory\/topics\/:\n/,
+    );
+    expect(all.find((e) => e.id === "request.wolf_memory_focus")?.text).toMatch(
+      /^Wolf <wolf>'s den topics not yet in the shared KB \(<count>\), in <den>\/ \(<workspace>\/topics\/, pack\/topics\/, inbox\/\):\n/,
+    );
     expect(all.find((e) => e.id === "delivery.continue-prompt")?.text).toMatch(/^If more work remains, call the next tool;/);
     expect(all.find((e) => e.id === "delivery.task-notice")?.text).toBe("Task update: stage in_build → shipped; Record updated");
     expect(all.find((e) => e.id === "delivery.subagent-completed")?.text).toMatch(/^Sub-agent "<name>" completed \(/);
@@ -59,7 +64,9 @@ describe("read-only prompt catalog", () => {
     const all = catalog();
     expect(all.find((e) => e.id === "compaction.pi-durable-system")?.text).toMatch(/^You are a context summarization assistant\./);
     expect(all.find((e) => e.id === "compaction.pi-durable-instructions")?.text).toContain("Use this EXACT format:");
-    expect(all.find((e) => e.id === "compaction.pi-durable-system")?.file).toMatch(/^@earendil-works\/pi-durable@\d+\.\d+\.\d+ dist\/harness\/compaction\.js SUMMARIZATION_SYSTEM_PROMPT$/);
+    expect(all.find((e) => e.id === "compaction.pi-durable-system")?.file).toMatch(
+      /^@earendil-works\/pi-durable@\d+\.\d+\.\d+ dist\/harness\/compaction\.js SUMMARIZATION_SYSTEM_PROMPT$/,
+    );
   });
 
   it("source scan: every *_SYSTEM constant the memory and harness sources use is registered here or is a hub sweep prompt", () => {
@@ -76,7 +83,9 @@ describe("read-only prompt catalog", () => {
         for (const m of readFileSync(f, "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM|DISTILL_GRADUATION(?:_STANDING)?)\b/g)) found.add(m[1]!);
       }
     }
-    const hub = new Set([...readFileSync(join(root, "hubd", "src", "services", "settings", "settings.ts"), "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM)\b/g)].map((m) => m[1]!));
+    const hub = new Set(
+      [...readFileSync(join(root, "hubd", "src", "services", "settings", "settings.ts"), "utf8").matchAll(/\b([A-Z][A-Z_]*_SYSTEM)\b/g)].map((m) => m[1]!),
+    );
     // The editable memory.* prompts name their constant last in `file` ("<path> CONSOLIDATE_SYSTEM"); they have no read-only twin here.
     const editable = memoryPromptDefs().map((d) => d.file.split(" ").pop()!);
     const registered = new Set([...catalog().flatMap((e) => e.constants ?? []), ...editable]);
@@ -92,7 +101,12 @@ describe("catalog shape metadata", () => {
     expect(all.find((e) => e.id === "pipeline.observer-user")).toMatchObject({ shape: "fragment", partOf: "pipeline.observer" });
     expect(all.find((e) => e.id === "pipeline.distill")).toMatchObject({ shape: "complete" });
     expect(all.find((e) => e.id === "system.header")?.parts).toBeUndefined();
-    const withParts = readOnlyCatalog({ blocks: [{ id: "x", label: "X", source: "x.ts", text: "## Role\nYou are.\n\n## Rules\n- a" }], tools: [] }).find((e) => e.id === "system.x");
-    expect(withParts?.parts?.map((p) => [p.kind, p.marker])).toEqual([["role", "## Role"], ["rules", "## Rules"]]);
+    const withParts = readOnlyCatalog({ blocks: [{ id: "x", label: "X", source: "x.ts", text: "## Role\nYou are.\n\n## Rules\n- a" }], tools: [] }).find(
+      (e) => e.id === "system.x",
+    );
+    expect(withParts?.parts?.map((p) => [p.kind, p.marker])).toEqual([
+      ["role", "## Role"],
+      ["rules", "## Rules"],
+    ]);
   });
 });

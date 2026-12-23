@@ -90,7 +90,11 @@ export const TopicArchivedEventSchema = memoryBase.extend({
   absorbedInto: z.string().optional(),
 });
 /** Librarian: a sweep began real work (never emitted for an idle tick). `domain` is "kb", `target` {kind:"den"}. */
-export const SweepStartedEventSchema = memoryBase.extend({ type: z.literal("sweep_started"), pending: z.number().int().nonnegative(), runId: z.string().optional() });
+export const SweepStartedEventSchema = memoryBase.extend({
+  type: z.literal("sweep_started"),
+  pending: z.number().int().nonnegative(),
+  runId: z.string().optional(),
+});
 export const SweepOutcomeSchema = z.enum(["create", "merge", "reject", "parked"]);
 export type SweepOutcome = z.infer<typeof SweepOutcomeSchema>;
 /** Librarian: one contribution ended. `unclassified` receipts get no sweep_item (pipeline receipts only). */
@@ -138,10 +142,7 @@ export type MemoryEvent = z.infer<typeof MemoryEventSchema>;
 export type MemoryEventType = MemoryEvent["type"];
 
 /** A MemoryEvent of a type this version does not know (envelope fields valid). Ignore it. */
-export type ParsedMemoryEvent =
-  | { kind: "event"; event: MemoryEvent }
-  | { kind: "unknown"; raw: unknown }
-  | { kind: "invalid"; error: z.ZodError };
+export type ParsedMemoryEvent = { kind: "event"; event: MemoryEvent } | { kind: "unknown"; raw: unknown } | { kind: "invalid"; error: z.ZodError };
 
 const MEMORY_TYPES: ReadonlySet<string> = new Set(MemoryEventSchema.options.map((o) => o.shape.type.value));
 const MemoryEnvelopeSchema = z.object({ type: z.string() });

@@ -2,7 +2,6 @@
  * SSH key options for ssh/scp/rsync calls
  */
 
-
 /**
  * Key options for every ssh/scp/rsync call: use only the given key file and
  * never the local ssh-agent. A desktop agent (e.g. macOS keychain, 1Password)
@@ -15,5 +14,7 @@ export function sshKeyArgs(key: string): string[] {
 
 /** sshKeyArgs as a shell fragment, for command strings. */
 export function sshKeyFlags(key: string): string {
-  return sshKeyArgs(key).map((a) => (a === key ? JSON.stringify(key) : a)).join(" ");
+  return sshKeyArgs(key)
+    .map((a) => (a === key ? JSON.stringify(key) : a))
+    .join(" ");
 }

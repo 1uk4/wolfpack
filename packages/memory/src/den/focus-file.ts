@@ -26,10 +26,22 @@ export interface Focus {
 }
 
 /** Left on a thread whose focused item completed; the next prompt says it once. */
-export interface EndedNotice { workId: string; title: string; at: string }
-export interface ClosedMarker { workId: string; title: string; at: string }
+export interface EndedNotice {
+  workId: string;
+  title: string;
+  at: string;
+}
+export interface ClosedMarker {
+  workId: string;
+  title: string;
+  at: string;
+}
 
-interface Stored { focus?: Focus; ended?: EndedNotice; closed?: ClosedMarker }
+interface Stored {
+  focus?: Focus;
+  ended?: EndedNotice;
+  closed?: ClosedMarker;
+}
 
 const dirOf = (den: string) => join(den, "wolfd", "focus");
 const fileOf = (den: string, threadId: string) => join(dirOf(den), `${encodeURIComponent(threadId)}.json`);
@@ -51,7 +63,11 @@ function write(den: string, threadId: string, s: Stored): void {
     writeFileSync(tmp, JSON.stringify(s, null, 2));
     renameSync(tmp, file);
   } catch (err) {
-    try { unlinkSync(tmp); } catch { /* already gone */ }
+    try {
+      unlinkSync(tmp);
+    } catch {
+      /* already gone */
+    }
     throw err;
   }
 }
@@ -76,12 +92,20 @@ export function writeFocus(den: string, threadId: string, focus: Focus | null): 
 /** Every thread with a focus. */
 export function listFocused(den: string): Array<{ threadId: string; focus: Focus }> {
   let names: string[] = [];
-  try { names = readdirSync(dirOf(den)); } catch { return []; }
+  try {
+    names = readdirSync(dirOf(den));
+  } catch {
+    return [];
+  }
   const out: Array<{ threadId: string; focus: Focus }> = [];
   for (const n of names) {
     if (!n.endsWith(".json")) continue;
     let threadId: string;
-    try { threadId = decodeURIComponent(n.slice(0, -".json".length)); } catch { continue; } // a stray file name: skip it
+    try {
+      threadId = decodeURIComponent(n.slice(0, -".json".length));
+    } catch {
+      continue;
+    } // a stray file name: skip it
     const focus = readFocus(den, threadId);
     if (focus) out.push({ threadId, focus });
   }
@@ -98,7 +122,9 @@ export function threadOfConversation(den: string, cid: number | string): string 
     const m = JSON.parse(readFileSync(convThreadsFile(den), "utf-8")) as Record<string, unknown>;
     const t = m[`conv-${cid}`];
     if (typeof t === "string" && t) return t;
-  } catch { /* none yet */ }
+  } catch {
+    /* none yet */
+  }
   return `conv-${cid}`;
 }
 
@@ -138,7 +164,13 @@ export function readFeatureClosed(den: string, threadId: string): ClosedMarker |
 
 /** A feature graduated: clear every thread focusing it or one of its archived tasks (the caller included unless excepted). */
 export function unfocusOnGraduation(den: string, g: { id: string; title: string; archived: string[]; exceptThread?: string }): string[] {
-  return unfocusCompleted(den, { workIds: g.archived, viaFeature: true, title: g.title, id: g.id, ...(g.exceptThread ? { exceptThread: g.exceptThread } : {}) });
+  return unfocusCompleted(den, {
+    workIds: g.archived,
+    viaFeature: true,
+    title: g.title,
+    id: g.id,
+    ...(g.exceptThread ? { exceptThread: g.exceptThread } : {}),
+  });
 }
 
 /**

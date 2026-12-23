@@ -28,10 +28,32 @@ const CRAWL: Card = {
   tool: "ask",
   fields: [
     { id: "source", kind: "free-text", label: "Source dir?" },
-    { id: "strategy", kind: "single", label: "Strategy?", options: [{ label: "By folder", value: "by-folder" }, { label: "By pattern", value: "by-pattern" }], allowOther: false },
-    { id: "depth", kind: "single", label: "Depth?", options: [{ label: "1", value: "1" }, { label: "2", value: "2" }], allowOther: false, showIf: { field: "strategy", equals: "by-folder" } },
+    {
+      id: "strategy",
+      kind: "single",
+      label: "Strategy?",
+      options: [
+        { label: "By folder", value: "by-folder" },
+        { label: "By pattern", value: "by-pattern" },
+      ],
+      allowOther: false,
+    },
+    {
+      id: "depth",
+      kind: "single",
+      label: "Depth?",
+      options: [
+        { label: "1", value: "1" },
+        { label: "2", value: "2" },
+      ],
+      allowOther: false,
+      showIf: { field: "strategy", equals: "by-folder" },
+    },
   ],
-  steps: [{ title: "Source", fields: ["source"] }, { title: "Shape", fields: ["strategy", "depth"] }],
+  steps: [
+    { title: "Source", fields: ["source"] },
+    { title: "Shape", fields: ["strategy", "depth"] },
+  ],
 };
 
 describe("validateAnswers with showIf (pure)", () => {
@@ -41,7 +63,10 @@ describe("validateAnswers with showIf (pure)", () => {
   it("the dependent field is required only while shown; an answer to a hidden one is tolerated (and dropped on submit)", () => {
     ok({ source: { value: "/d" }, strategy: { value: "by-pattern" } });
     ok({ source: { value: "/d" }, strategy: { value: "by-pattern" }, depth: { value: "1" } }); // an older console sends it anyway
-    expect(dropHiddenAnswers(CRAWL, { source: { value: "/d" }, strategy: { value: "by-pattern" }, depth: { value: "1" } })).toEqual({ source: { value: "/d" }, strategy: { value: "by-pattern" } });
+    expect(dropHiddenAnswers(CRAWL, { source: { value: "/d" }, strategy: { value: "by-pattern" }, depth: { value: "1" } })).toEqual({
+      source: { value: "/d" },
+      strategy: { value: "by-pattern" },
+    });
     bad({ source: { value: "/d" }, strategy: { value: "by-folder" } }, /missing answer for field "depth"/);
     ok({ source: { value: "/d" }, strategy: { value: "by-folder" }, depth: { value: "2" } });
     bad({ source: { value: "/d" }, strategy: { value: "by-folder" }, depth: { value: "9" } }, /not an option/);
@@ -58,7 +83,16 @@ describe("validateAnswers with showIf (pure)", () => {
 describe("stepped crawl card over /v1", () => {
   const raiser = defineExtension({
     name: "raiser",
-    tools: [defineTool({ name: "raise", description: "raise", parameters: { type: "object" as const, properties: {} }, async execute() { return cardResult(CRAWL); } })],
+    tools: [
+      defineTool({
+        name: "raise",
+        description: "raise",
+        parameters: { type: "object" as const, properties: {} },
+        async execute() {
+          return cardResult(CRAWL);
+        },
+      }),
+    ],
   });
 
   it("one submission answers every step; the skipped dependent field needs no answer, and one sent anyway is dropped", async () => {
@@ -77,15 +111,22 @@ describe("stepped crawl card over /v1", () => {
     const d0 = await tw.client.getThread(tw.home);
     expect(d0.status).toBe("needs-you");
     const [p] = d0.pendingCards!;
-    expect(p.card.steps).toEqual([{ title: "Source", fields: ["source"] }, { title: "Shape", fields: ["strategy", "depth"] }]);
+    expect(p.card.steps).toEqual([
+      { title: "Source", fields: ["source"] },
+      { title: "Shape", fields: ["strategy", "depth"] },
+    ]);
     expect(p.card.fields[2].showIf).toEqual({ field: "strategy", equals: "by-folder" });
     const calls = tw.scripted.faux.state.callCount;
 
-    await expect(answerPaged(tw.client, tw.home, p.callId, { source: { value: "/d" }, strategy: { value: "by-folder" } })).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(answerPaged(tw.client, tw.home, p.callId, { source: { value: "/d" }, strategy: { value: "by-folder" } })).rejects.toMatchObject({
+      code: "invalid_request",
+    });
     expect(tw.scripted.faux.state.callCount).toBe(calls);
 
     // an older console that renders every field also sends depth: wolfd drops it
-    expect((await answerPaged(tw.client, tw.home, p.callId, { source: { value: "/d" }, strategy: { value: "by-pattern" }, depth: { value: "1" } })).disposition).toBe("started");
+    expect(
+      (await answerPaged(tw.client, tw.home, p.callId, { source: { value: "/d" }, strategy: { value: "by-pattern" }, depth: { value: "1" } })).disposition,
+    ).toBe("started");
     await drain(tw);
     expect(seen).toContain("- Source dir?: /d");
     expect(seen).toContain("- Strategy?: By pattern (by-pattern)");

@@ -10,14 +10,22 @@ import { HubError } from "../../server/errors.js";
 import { workspaceDocsDir } from "../../ports/layout.js";
 
 /** The disk ports; tests may pass fakes. */
-export interface WorkspaceDocsDeps { files: TextFilePort }
+export interface WorkspaceDocsDeps {
+  files: TextFilePort;
+}
 const realDeps = (): WorkspaceDocsDeps => ({ files: createTextFilePort() });
 
-interface DocFile { name: string; current: WorkspaceDoc; history: WorkspaceDoc[] }
+interface DocFile {
+  name: string;
+  current: WorkspaceDoc;
+  history: WorkspaceDoc[];
+}
 
-const fileOf = (dataDir: string, ws: string, name: string) => join(workspaceDocsDir(dataDir, ws), name === "instructions" ? "instructions.json" : `standard.${name}.json`);
+const fileOf = (dataDir: string, ws: string, name: string) =>
+  join(workspaceDocsDir(dataDir, ws), name === "instructions" ? "instructions.json" : `standard.${name}.json`);
 const checkName = (name: string): void => {
-  if (!InstructionsNameSchema.safeParse(name).success) throw new HubError("invalid_request", `document name "${name}" must be "instructions" or a lower-case standard name`);
+  if (!InstructionsNameSchema.safeParse(name).success)
+    throw new HubError("invalid_request", `document name "${name}" must be "instructions" or a lower-case standard name`);
 };
 const meta = ({ text: _t, ...m }: WorkspaceDoc): WorkspaceDocMeta => m;
 
@@ -25,7 +33,10 @@ const queues = new Map<string, Promise<unknown>>();
 /** Serialise read-modify-write per file inside this process. */
 function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
-  const tail = run.then(() => undefined, () => undefined);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
   queues.set(key, tail);
   void tail.then(() => {
     if (queues.get(key) === tail) queues.delete(key);
@@ -53,7 +64,12 @@ export async function listDocRevisions(dataDir: string, ws: string, name: string
 }
 
 /** The manifest: the instructions doc and every standard, tombstones left out. Text is included when `withText`. */
-export async function listDocs(dataDir: string, ws: string, withText: boolean, d: WorkspaceDocsDeps = realDeps()): Promise<{ instructions: (WorkspaceDocMeta & { text?: string }) | null; standards: (WorkspaceDocMeta & { text?: string })[] }> {
+export async function listDocs(
+  dataDir: string,
+  ws: string,
+  withText: boolean,
+  d: WorkspaceDocsDeps = realDeps(),
+): Promise<{ instructions: (WorkspaceDocMeta & { text?: string }) | null; standards: (WorkspaceDocMeta & { text?: string })[] }> {
   const files = (await d.files.listIfExists(workspaceDocsDir(dataDir, ws))) ?? [];
   const shape = (d: WorkspaceDoc) => (withText ? d : meta(d));
   let instructions: (WorkspaceDocMeta & { text?: string }) | null = null;
@@ -77,7 +93,16 @@ export async function listDocs(dataDir: string, ws: string, withText: boolean, d
   return { instructions, standards };
 }
 
-async function commit(d: WorkspaceDocsDeps, dataDir: string, ws: string, name: string, based: number, actor: string, text: string, deleted: boolean): Promise<WorkspaceDoc> {
+async function commit(
+  d: WorkspaceDocsDeps,
+  dataDir: string,
+  ws: string,
+  name: string,
+  based: number,
+  actor: string,
+  text: string,
+  deleted: boolean,
+): Promise<WorkspaceDoc> {
   checkName(name);
   if (new TextEncoder().encode(text).length > INSTRUCTIONS_MAX_BYTES) throw new HubError("invalid_request", `text is over ${INSTRUCTIONS_MAX_BYTES} bytes`);
   const file = fileOf(dataDir, ws, name);
@@ -87,8 +112,17 @@ async function commit(d: WorkspaceDocsDeps, dataDir: string, ws: string, name: s
     if (deleted && (!cur || cur.current.deleted)) throw new HubError("not_found", `no document "${name}"`);
     // A tombstone means the doc is absent, so a create (base 0) on top of one is fine; the revision still continues from the tombstone.
     const createOverTombstone = !deleted && based === 0 && cur?.current.deleted === true;
-    if (based !== rev && !createOverTombstone) throw new HubError("conflict", `stale write: ${name} is at revision ${rev}, the write was based on ${based}`, { revision: String(rev) });
-    const next: WorkspaceDoc = { name, revision: rev + 1, updatedAt: new Date().toISOString(), updatedBy: actor, deleted, bytes: new TextEncoder().encode(text).length, text };
+    if (based !== rev && !createOverTombstone)
+      throw new HubError("conflict", `stale write: ${name} is at revision ${rev}, the write was based on ${based}`, { revision: String(rev) });
+    const next: WorkspaceDoc = {
+      name,
+      revision: rev + 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor,
+      deleted,
+      bytes: new TextEncoder().encode(text).length,
+      text,
+    };
     const history = [...(cur?.history ?? []), next].slice(-INSTRUCTIONS_MAX_REVISIONS);
     await d.files.ensureDir(workspaceDocsDir(dataDir, ws));
     await d.files.writeAtomic(file, `${JSON.stringify({ name, current: next, history } satisfies DocFile, null, 2)}\n`);
@@ -96,6 +130,8 @@ async function commit(d: WorkspaceDocsDeps, dataDir: string, ws: string, name: s
   });
 }
 
-export const putDoc = (dataDir: string, ws: string, name: string, text: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) => commit(d, dataDir, ws, name, based, actor, text, false);
+export const putDoc = (dataDir: string, ws: string, name: string, text: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) =>
+  commit(d, dataDir, ws, name, based, actor, text, false);
 /** Tombstone: the next revision is empty and `deleted`. Same stale-base rule as a put (409), so a stale client cannot resurrect or delete a newer doc. */
-export const deleteDoc = (dataDir: string, ws: string, name: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) => commit(d, dataDir, ws, name, based, actor, "", true);
+export const deleteDoc = (dataDir: string, ws: string, name: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) =>
+  commit(d, dataDir, ws, name, based, actor, "", true);

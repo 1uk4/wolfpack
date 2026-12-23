@@ -19,12 +19,22 @@ describe("renderDomainDigest on a flat KB (no section: lines)", () => {
   it("places entries by _sections.json and shows unplaced entries in an Unplaced bucket instead of dropping them", () => {
     buildFlatKb(roots, {
       domain: "fit",
-      sections: [{ id: "s1", entries: ["a", "b"] }, { id: "s2", parent: "s1", entries: ["c"] }],
+      sections: [
+        { id: "s1", entries: ["a", "b"] },
+        { id: "s2", parent: "s1", entries: ["c"] },
+      ],
       unplaced: ["lost"],
     });
     renderDomainDigest(roots, "fit");
     const d = JSON.parse(readFileSync(join(roots.kbBase, "domains", "fit", "_digest.json"), "utf-8"));
-    const top = d.sections.map((s: { sectionId: string; entryIds: string[]; children: Array<{ sectionId: string; entryIds: string[] }> }) => [s.sectionId, s.entryIds, s.children.map((c) => [c.sectionId, c.entryIds])]);
-    expect(top).toEqual([["s1", ["a", "b"], [["s2", ["c"]]]], ["sec-fit-unplaced", ["lost"], []]]);
+    const top = d.sections.map((s: { sectionId: string; entryIds: string[]; children: Array<{ sectionId: string; entryIds: string[] }> }) => [
+      s.sectionId,
+      s.entryIds,
+      s.children.map((c) => [c.sectionId, c.entryIds]),
+    ]);
+    expect(top).toEqual([
+      ["s1", ["a", "b"], [["s2", ["c"]]]],
+      ["sec-fit-unplaced", ["lost"], []],
+    ]);
   });
 });

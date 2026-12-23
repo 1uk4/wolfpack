@@ -108,7 +108,10 @@ interface ThreadState {
 }
 
 class HttpError extends Error {
-  constructor(readonly code: ErrorCode, message: string) {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -145,7 +148,8 @@ export class StubServer {
     for (const t of fx.threads) this.addThread({ ...t });
     this.http = createServer((req, res) => {
       this.handle(req, res).catch((e) => {
-        if (!res.headersSent) this.sendError(res, e instanceof HttpError ? e : new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"));
+        if (!res.headersSent)
+          this.sendError(res, e instanceof HttpError ? e : new HttpError("engine_error", e instanceof Error ? e.message : "unexpected error"));
         else res.end();
       });
     });
@@ -195,12 +199,20 @@ export class StubServer {
         return this.json(res, 200, { items: this.wolves.map((w) => ({ ...w, state: w.status })), next: null, wolves: this.wolves });
       case "listThreads": {
         const listed = this.wolf(url.searchParams.get("wolf") ?? this.wolves[0]!.name);
-        return this.json(res, 200, { next: null, items: [...this.threads.values()].filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived)).map((t) => t.summary) });
+        return this.json(res, 200, {
+          next: null,
+          items: [...this.threads.values()]
+            .filter((t) => t.summary.wolf === listed.id && (url.searchParams.get("archived") === "1" || !t.summary.archived))
+            .map((t) => t.summary),
+        });
       }
       case "createThread": {
         // The v1 body names the wolf; the `wolf` query is the older form.
         const raw = await readJson(req);
-        const named = raw && typeof raw === "object" && typeof (raw as { wolf?: unknown }).wolf === "string" ? (raw as { wolf: string }).wolf : url.searchParams.get("wolf");
+        const named =
+          raw && typeof raw === "object" && typeof (raw as { wolf?: unknown }).wolf === "string"
+            ? (raw as { wolf: string }).wolf
+            : url.searchParams.get("wolf");
         const wolf = this.wolf(named ?? this.wolves[0]!.name);
         const body = CreateThreadBodySchema.safeParse(raw);
         if (!body.success) throw new HttpError("invalid_request", 'body must be {kind:"home"} or {kind:"feature", workItemId}');
@@ -229,7 +241,10 @@ export class StubServer {
       }
       case "listChildren": {
         const parent = this.thread(params.id);
-        return this.json(res, 200, { items: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary), next: null });
+        return this.json(res, 200, {
+          items: [...this.threads.values()].filter((t) => t.summary.parentThreadId === parent.summary.id).map((t) => t.summary),
+          next: null,
+        });
       }
       case "getLedger": {
         const t = this.thread(params.id);
@@ -241,7 +256,9 @@ export class StubServer {
         const t = this.thread(params.id);
         const ws = t.summary.workspace;
         if (!ws) throw new HttpError("not_found", `thread ${t.summary.id} has no git workspace`);
-        const children = [...this.threads.values()].filter((c) => c.summary.parentThreadId === t.summary.id && c.summary.workspace).map((c) => ({ threadId: c.summary.id, name: c.summary.title, branch: c.summary.workspace!.branch, path: c.summary.workspace!.path }));
+        const children = [...this.threads.values()]
+          .filter((c) => c.summary.parentThreadId === t.summary.id && c.summary.workspace)
+          .map((c) => ({ threadId: c.summary.id, name: c.summary.title, branch: c.summary.workspace!.branch, path: c.summary.workspace!.path }));
         return this.json(res, 200, { branch: ws.branch, ahead: 0, behind: 0, dirty: [], commits: [], children });
       }
       case "getThreadCost": {
@@ -270,9 +287,13 @@ export class StubServer {
       }
       case "uploadAttachment": {
         const t = this.thread(params.id);
-        const mime = String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+        const mime = String(req.headers["content-type"] ?? "")
+          .split(";")[0]
+          .trim()
+          .toLowerCase();
         if (!mime) throw new HttpError("invalid_request", "missing Content-Type: send the image's mime type");
-        if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(mime)) throw new HttpError("invalid_request", `unsupported attachment type ${mime}: images only`);
+        if (!(ATTACHMENT_IMAGE_TYPES as readonly string[]).includes(mime))
+          throw new HttpError("invalid_request", `unsupported attachment type ${mime}: images only`);
         // The stub checks the size after buffering the whole body (wolfd bounds the read).
         const bytes = await readBytes(req);
         if (bytes.length === 0) throw new HttpError("invalid_request", "attachment is empty");
@@ -313,11 +334,18 @@ export class StubServer {
       case "patchThread": {
         const t = this.thread(params.id);
         const body = ThreadPatchSchema.safeParse(await readJson(req));
-        if (!body.success) throw new HttpError("invalid_request", "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one");
+        if (!body.success)
+          throw new HttpError(
+            "invalid_request",
+            "body must be {tier?: main|smart|fast, autonomy?: ask|auto-ship|hands-off, steer?: boolean, color?: <palette key>|null, closed?: boolean} with at least one",
+          );
         if (t.summary.kind === "subagent") throw new HttpError("invalid_request", "a subagent thread's model comes from its profile");
         const { color, closed, autoShip: _legacy, ...rest } = body.data;
         if (closed === true) t.summary = { ...t.summary, closed: true, closedReason: "Closed by you" };
-        else if (closed === false) { const { closed: _c, closedReason: _r, ...open } = t.summary; t.summary = open; }
+        else if (closed === false) {
+          const { closed: _c, closedReason: _r, ...open } = t.summary;
+          t.summary = open;
+        }
         const merged = { ...DEFAULT_THREAD_SETTINGS, ...t.summary.settings, ...rest };
         if (color === null) delete merged.color;
         else if (color !== undefined) merged.color = color;
@@ -326,7 +354,14 @@ export class StubServer {
       }
       case "getThreadContext": {
         const t = this.thread(params.id);
-        return this.json(res, 200, { tokens: 12_000, window: 1_000_000, startAt: 200_000, waitAt: 983_616, compactions: this.compactions.get(t.summary.id) ?? { count: 0 }, compacting: false });
+        return this.json(res, 200, {
+          tokens: 12_000,
+          window: 1_000_000,
+          startAt: 200_000,
+          waitAt: 983_616,
+          compactions: this.compactions.get(t.summary.id) ?? { count: 0 },
+          compacting: false,
+        });
       }
       case "compactThread": {
         const t = this.thread(params.id);
@@ -373,7 +408,8 @@ export class StubServer {
         if (name === "bindCardText") {
           const body = BindCardTextBodySchema.safeParse(await readJson(req));
           if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]} with at least one non-blank");
-          for (const id of body.data.attachments ?? []) if (!this.uploads.has(`${t.summary.id}\n${id}`)) throw new HttpError("invalid_request", `unknown attachment ${id}`);
+          for (const id of body.data.attachments ?? [])
+            if (!this.uploads.has(`${t.summary.id}\n${id}`)) throw new HttpError("invalid_request", `unknown attachment ${id}`);
         }
         throw new HttpError("not_found", `card ${params.callId}`);
       }
@@ -408,7 +444,15 @@ export class StubServer {
       case "getMemoryStatus": {
         this.wolf(params.name);
         // Same inert case: the status resource still answers, saying why there is nothing to show.
-        const status: MemoryStatus = { state: "off", reason: "memory is not loaded on this wolf", pool: null, sessionTopics: [], denTopics: [], lastPromote: null, bound: null };
+        const status: MemoryStatus = {
+          state: "off",
+          reason: "memory is not loaded on this wolf",
+          pool: null,
+          sessionTopics: [],
+          denTopics: [],
+          lastPromote: null,
+          bound: null,
+        };
         return this.json(res, 200, status);
       }
       case "getFrameFile":
@@ -445,7 +489,8 @@ export class StubServer {
       case "graduationObservations":
         this.wolf(params.name);
         if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(params.id)) throw new HttpError("invalid_request", "malformed work item id");
-        if (name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success) throw new HttpError("invalid_request", "body must be {token}");
+        if (name === "confirmGraduation" && !GraduationConfirmBodySchema.safeParse(await readJson(req)).success)
+          throw new HttpError("invalid_request", "body must be {token}");
         // The stub has no Work API: it cannot graduate anything.
         throw new HttpError("memory_unavailable", "no Work API configured on this wolf");
       case "getKbGraph":

@@ -19,14 +19,27 @@ describe("buildKbGraph: default layers", () => {
     expect(ids(g, "section")).toEqual(["sec:sec-alpha-sub", "sec:sec-alpha-top"]);
     expect(ids(g, "entry")).toEqual(["ent:kb-alpha-AAA1111", "ent:kb-alpha-BBB2222", "ent:kb-alpha-CCC3333", "ent:kb-beta-DDD4444"]);
     expect(ids(g, "work")).toEqual(["work:work-alpha-CHILD11", "work:work-alpha-ROOT111"]);
-    expect(g.nodes.map((n) => [n.kind, n.depth]).filter((v, i, a) => a.findIndex((x) => x[0] === v[0]) === i)).toEqual([["domain", 0], ["factory", 1], ["section", 1], ["entry", 2], ["work", 3]]);
+    expect(g.nodes.map((n) => [n.kind, n.depth]).filter((v, i, a) => a.findIndex((x) => x[0] === v[0]) === i)).toEqual([
+      ["domain", 0],
+      ["factory", 1],
+      ["section", 1],
+      ["entry", 2],
+      ["work", 3],
+    ]);
     expect(g.generated).toBe("2026-01-01T00:00:00.000Z");
     expect(g.domain).toBeNull();
     expect(g.layers).toEqual({ archivedWork: false, denTopics: false });
   });
   it("carries kind-specific fields", () => {
     const by = Object.fromEntries(g.nodes.map((n) => [n.id, n]));
-    expect(by["ent:kb-alpha-AAA1111"]).toMatchObject({ label: "First", maturity: "active", entryKind: "reference", sectionId: "sec-alpha-top", domain: "alpha", summary: "About First" });
+    expect(by["ent:kb-alpha-AAA1111"]).toMatchObject({
+      label: "First",
+      maturity: "active",
+      entryKind: "reference",
+      sectionId: "sec-alpha-top",
+      domain: "alpha",
+      summary: "About First",
+    });
     expect(by["ent:kb-alpha-BBB2222"].sectionId).toBe("sec-alpha-sub");
     expect(by["ent:kb-alpha-CCC3333"].sectionId).toBeUndefined();
     expect(by["work:work-alpha-CHILD11"]).toMatchObject({ stage: "in_build", workKind: "task" });
@@ -57,7 +70,10 @@ describe("buildKbGraph: default layers", () => {
     expect(buildKbGraph(roots, { now: () => new Date("2026-01-01T00:00:00Z") })).toEqual(g);
   });
   it("passes the domain colour through, only where set", () => {
-    expect(g.domains).toEqual([{ name: "alpha", label: "Alpha Land", color: "#ff8800" }, { name: "beta", label: "Beta" }]);
+    expect(g.domains).toEqual([
+      { name: "alpha", label: "Alpha Land", color: "#ff8800" },
+      { name: "beta", label: "Beta" },
+    ]);
   });
   it("survives a corrupt digest and a corrupt entry", () => {
     expect(ids(g, "entry")).toContain("ent:kb-beta-DDD4444");
@@ -74,7 +90,13 @@ describe("buildKbGraph: toggles and filter", () => {
     expect(ids(buildKbGraph(roots), "work")).not.toContain("work:work-alpha-OLD1111");
   });
   it("denTopics adds only the supplied wolf's topics, with no relation edges", () => {
-    const den = { wolf: "librarian", topics: [{ id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true }, { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false }] };
+    const den = {
+      wolf: "librarian",
+      topics: [
+        { id: "caching", title: "Caching", summary: "s", updated: "2026-01-01", related: ["kb-alpha-AAA1111", "gone"], promotable: true },
+        { id: "work-alpha-ROOT111~notes", title: "Notes", summary: "", updated: "", related: ["caching"], promotable: false },
+      ],
+    };
     expect(ids(buildKbGraph(roots, { den }), "den-topic")).toEqual([]);
     const g = buildKbGraph(roots, { den, denTopics: true });
     expect(ids(g, "den-topic")).toEqual(["den:librarian:caching", "den:librarian:work-alpha-ROOT111~notes"]);
@@ -106,10 +128,16 @@ describe("readKbEntry", () => {
     expect(e).toMatchObject({ id: "kb-alpha-AAA1111", title: "First", domain: "alpha" });
     expect(e.frontmatter).toMatchObject({ maturity: "active", kind: "reference" });
     expect(e.body).toContain("See [[kb-alpha-BBB2222]]");
-    expect(e.wikilinks).toEqual([{ target: "kb-alpha-BBB2222", exists: true }, { target: "kb-alpha-missing", exists: false }]);
+    expect(e.wikilinks).toEqual([
+      { target: "kb-alpha-BBB2222", exists: true },
+      { target: "kb-alpha-missing", exists: false },
+    ]);
     expect(e.backlinks).toEqual([{ id: "kb-alpha-BBB2222", title: "Second", via: "wikilink" }]);
     const b = readKbEntry(roots, "kb-alpha-BBB2222")!;
-    expect(b.backlinks).toEqual([{ id: "kb-alpha-AAA1111", title: "First", via: "related", relation: "refines" }, { id: "kb-alpha-AAA1111", title: "First", via: "wikilink" }]);
+    expect(b.backlinks).toEqual([
+      { id: "kb-alpha-AAA1111", title: "First", via: "related", relation: "refines" },
+      { id: "kb-alpha-AAA1111", title: "First", via: "wikilink" },
+    ]);
     expect(readKbEntry(roots, "kb-beta-DDD4444")!.backlinks).toEqual([{ id: "kb-alpha-BBB2222", title: "Second", via: "related", relation: "see_also" }]);
   });
   it("is null for unknown ids and for traversal", () => {
@@ -152,24 +180,41 @@ describe("id consistency and edge cases", () => {
     const kb = makeFixtureKb();
     put(join(kb, "domains/alpha/entries/kb-alpha-BBB2222.md"), "---\nid: kb-alpha-BBB2222\ntitle: Second\n---\nx\n");
     put(join(kb, "domains/alpha/entries/kb-alpha-CCC3333.md"), "---\nid: kb-alpha-CCC3333\ntitle: Third\nsection: sec-real\n---\nx\n");
-    put(join(kb, "domains/alpha/_digest.json"), JSON.stringify({ sections: [
-      { sectionId: "sec-alpha-unplaced", title: "Unplaced", entryIds: ["kb-alpha-BBB2222"], children: [] },
-      { sectionId: "sec-alpha-other", title: "Other topics", entryIds: ["kb-alpha-CCC3333"], children: [] },
-    ] }));
+    put(
+      join(kb, "domains/alpha/_digest.json"),
+      JSON.stringify({
+        sections: [
+          { sectionId: "sec-alpha-unplaced", title: "Unplaced", entryIds: ["kb-alpha-BBB2222"], children: [] },
+          { sectionId: "sec-alpha-other", title: "Other topics", entryIds: ["kb-alpha-CCC3333"], children: [] },
+        ],
+      }),
+    );
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-CCC3333")!.frontmatter.section).toBe("sec-real");
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-BBB2222")!.frontmatter.section).toBeUndefined();
   });
   it("wikilinks to a non-work file in work/ do not exist, and backlinks are deduped", () => {
     const kb = makeFixtureKb();
     put(join(kb, "domains/alpha/entries/kb-alpha-AAA1111.md"), "---\nid: kb-alpha-AAA1111\ntitle: First\n---\n[[notes]] [[kb-alpha-BBB2222]]\n");
-    expect(readKbEntry({ kbBase: kb }, "kb-alpha-AAA1111")!.wikilinks).toEqual([{ target: "notes", exists: false }, { target: "kb-alpha-BBB2222", exists: true }]);
-    put(join(kb, "domains/alpha/entries/kb-alpha-BBB2222.md"), "---\nid: kb-alpha-BBB2222\ntitle: Second\n---\n[[kb-alpha-AAA1111]] [[kb-alpha-AAA1111|again]]\n");
+    expect(readKbEntry({ kbBase: kb }, "kb-alpha-AAA1111")!.wikilinks).toEqual([
+      { target: "notes", exists: false },
+      { target: "kb-alpha-BBB2222", exists: true },
+    ]);
+    put(
+      join(kb, "domains/alpha/entries/kb-alpha-BBB2222.md"),
+      "---\nid: kb-alpha-BBB2222\ntitle: Second\n---\n[[kb-alpha-AAA1111]] [[kb-alpha-AAA1111|again]]\n",
+    );
     expect(readKbEntry({ kbBase: kb }, "kb-alpha-AAA1111")!.backlinks.filter((b) => b.via === "wikilink")).toHaveLength(1);
   });
   it("an entry or section id claimed by two domains keeps the first and takes no edges from the second", () => {
     const kb = makeFixtureKb();
-    put(join(kb, "domains/beta/entries/kb-alpha-AAA1111.md"), "---\nid: kb-alpha-AAA1111\ntitle: Dup\nrelations:\n  - kind: refines\n    target: kb-beta-DDD4444\n---\nx\n");
-    put(join(kb, "domains/beta/_digest.json"), JSON.stringify({ sections: [{ sectionId: "sec-alpha-top", title: "Dup", entryIds: ["kb-alpha-AAA1111"], children: [] }] }));
+    put(
+      join(kb, "domains/beta/entries/kb-alpha-AAA1111.md"),
+      "---\nid: kb-alpha-AAA1111\ntitle: Dup\nrelations:\n  - kind: refines\n    target: kb-beta-DDD4444\n---\nx\n",
+    );
+    put(
+      join(kb, "domains/beta/_digest.json"),
+      JSON.stringify({ sections: [{ sectionId: "sec-alpha-top", title: "Dup", entryIds: ["kb-alpha-AAA1111"], children: [] }] }),
+    );
     const g = buildKbGraph({ kbBase: kb });
     expect(g.nodes.find((n) => n.id === "ent:kb-alpha-AAA1111")).toMatchObject({ domain: "alpha", label: "First" });
     expect(g.nodes.find((n) => n.id === "sec:sec-alpha-top")!.domain).toBe("alpha");
@@ -248,7 +293,11 @@ describe("id consistency and edge cases", () => {
     });
     it("nests them under their parent with the archived layer on", () => {
       const g = buildKbGraph({ kbBase: makeFixtureKb() }, { work, archivedWork: true });
-      expect(edgeSet(g, "hierarchy").filter((e) => e.startsWith("fac:alpha>")).sort()).toEqual(["fac:alpha>work:arch", "fac:alpha>work:grad", "fac:alpha>work:inbox"]);
+      expect(
+        edgeSet(g, "hierarchy")
+          .filter((e) => e.startsWith("fac:alpha>"))
+          .sort(),
+      ).toEqual(["fac:alpha>work:arch", "fac:alpha>work:grad", "fac:alpha>work:inbox"]);
       expect(edgeSet(g, "partOf")).toContain("work:arch-task>work:arch");
       expect(edgeSet(g, "partOf")).toContain("work:grad-leaf>work:grad-sub");
     });
@@ -281,7 +330,11 @@ describe("id consistency and edge cases", () => {
     const colors = ["#abc", "#aabbcc", "#aabbccdd", "rgb(1, 2, 3)", "hsl(10 20% 30%)", "tomato", "url(x)", "#ggg", "red;x"];
     put(join(kb, "workspaces.json"), JSON.stringify({ workspaces: colors.map((color, i) => ({ name: `d${i}`, label: "D", color })) }));
     for (let i = 0; i < colors.length; i++) mkdirSync(join(kb, `domains/d${i}`), { recursive: true });
-    const got = Object.fromEntries(buildKbGraph({ kbBase: kb }).domains.filter((d) => d.name.startsWith("d")).map((d) => [d.name, d.color]));
+    const got = Object.fromEntries(
+      buildKbGraph({ kbBase: kb })
+        .domains.filter((d) => d.name.startsWith("d"))
+        .map((d) => [d.name, d.color]),
+    );
     expect(Object.values(got).slice(0, 6)).toEqual(colors.slice(0, 6));
     expect([got.d6, got.d7, got.d8]).toEqual([undefined, undefined, undefined]);
   });
@@ -291,7 +344,10 @@ describe("warmKbGraph", () => {
   it("a warmed build still sees an edited, a removed and a new entry (the parse cache is validated per file)", async () => {
     const kb = makeFixtureKb();
     const dir = join(kb, "domains/beta/entries");
-    const titles = () => buildKbGraph({ kbBase: kb }).nodes.filter((n) => n.kind === "entry" && n.domain === "beta").map((n) => `${n.id}=${n.label}`);
+    const titles = () =>
+      buildKbGraph({ kbBase: kb })
+        .nodes.filter((n) => n.kind === "entry" && n.domain === "beta")
+        .map((n) => `${n.id}=${n.label}`);
     await warmKbGraph({ kbBase: kb });
     expect(titles()).toEqual(["ent:kb-beta-DDD4444=Beta one"]);
     const fm = (id: string, title: string) => `---\nid: ${id}\ntitle: "${title}"\n---\n\nbody ${title}\n`;

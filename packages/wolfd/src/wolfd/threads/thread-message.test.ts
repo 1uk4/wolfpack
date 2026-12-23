@@ -46,14 +46,22 @@ async function boot() {
       req.on("data", (c) => (b += c));
       req.on("end", () => {
         const lines = (JSON.parse(b) as { lines: Array<{ text: string }> }).lines;
-        notes.push({ id: decodeURIComponent(rec[1]!), note: lines[0]!.text, auth: req.headers.authorization, apiKey: req.headers["x-api-key"] as string | undefined });
+        notes.push({
+          id: decodeURIComponent(rec[1]!),
+          note: lines[0]!.text,
+          auth: req.headers.authorization,
+          apiKey: req.headers["x-api-key"] as string | undefined,
+        });
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ok: true, etag: "1.1", added: 1 }));
       });
       return;
     }
     const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
     const item = ITEMS[id];
-    if (!item) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
+    if (!item)
+      return void res
+        .writeHead(404, { "content-type": "application/json" })
+        .end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ item, body: "" }));
   });
   await new Promise<void>((r) => workApi!.listen(0, "127.0.0.1", r));
@@ -126,7 +134,9 @@ describe("report_home", () => {
     const r = await run("report_home", { text: "done" }, feat.id);
     expect(r.isError).toBeUndefined();
     expect(textOf(r)).toContain("delivered to home");
-    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`);
+    expect(home.got).toContain(
+      `Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`,
+    );
   });
 
   it("falls back to home with the same suffix when the opener thread is closed, never a raw error", async () => {
@@ -136,7 +146,9 @@ describe("report_home", () => {
     const feat = [...engines.values()].find((e) => e.id !== "900" && e.got.includes("pointer"))!;
     const r = await run("report_home", { text: "done" }, feat.id);
     expect(r.isError).toBeUndefined();
-    expect(home.got).toContain(`Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`);
+    expect(home.got).toContain(
+      `Report from ${LIVE}: done (opener thread gone, delivered to home)\n\n[thread-message from=${LIVE} to=home fallback=opener-gone]`,
+    );
   });
 
   it("is refused from the home thread", async () => {

@@ -6,7 +6,7 @@
  */
 export function refuseTagged<T extends { work?: string; feature?: string }>(items: readonly T[], onProgress?: (msg: string) => void): T[] {
   const kept = items.filter((o) => !o.work && !o.feature);
-  if (kept.length < items.length) onProgress?.(`refused ${items.length - kept.length} work-tagged item(s): work knowledge reaches the KB only through graduation`);
+  if (kept.length < items.length)
+    onProgress?.(`refused ${items.length - kept.length} work-tagged item(s): work knowledge reaches the KB only through graduation`);
   return kept;
 }
-

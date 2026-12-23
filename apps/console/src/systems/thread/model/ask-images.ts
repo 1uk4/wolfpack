@@ -5,6 +5,6 @@ export const imagesOf = (a: CardFieldAnswer | undefined): string[] => (a as { at
 
 /** The answer with its bound images set (an empty list removes them). */
 export function withImages(a: CardFieldAnswer, ids: string[]): CardFieldAnswer {
-	const { attachments: _drop, ...rest } = a as { attachments?: string[] };
-	return (ids.length ? { ...rest, attachments: ids } : rest) as unknown as CardFieldAnswer;
+  const { attachments: _drop, ...rest } = a as { attachments?: string[] };
+  return (ids.length ? { ...rest, attachments: ids } : rest) as unknown as CardFieldAnswer;
 }

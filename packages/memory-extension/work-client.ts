@@ -9,7 +9,20 @@ import type { CreateWorkInput, WorkQuery } from "@wolfpack/kb-store/client";
 import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { createV1Client, V1ClientError } from "@wolfpack/client";
 import { randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { answerFromCopy, copyEtag, copyLine, loadCopy } from "./work-copy.js";
 
@@ -23,7 +36,9 @@ const CLIENT_VERSION: string = (() => {
   try {
     const v = String((JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version?: string }).version ?? "");
     if (SEMVER.test(v)) return v;
-  } catch { /* bundled without the define, or no package.json beside it */ }
+  } catch {
+    /* bundled without the define, or no package.json beside it */
+  }
   return "0.0.0";
 })();
 
@@ -45,7 +60,9 @@ export const GRADUATION_TIMEOUT_MS = 60_000;
 export class WorkStoreReadOnlyError extends Error {
   readonly code = "work_store_read_only";
   constructor() {
-    super("The work store is read-only on this host: you can read work items, but creating or changing them is not possible here, and nothing was changed. Do not retry; tell the owner that work writes are turned off for this wolf.");
+    super(
+      "The work store is read-only on this host: you can read work items, but creating or changing them is not possible here, and nothing was changed. Do not retry; tell the owner that work writes are turned off for this wolf.",
+    );
     this.name = "WorkStoreReadOnlyError";
   }
 }
@@ -54,14 +71,17 @@ export class WorkStoreReadOnlyError extends Error {
 export class WorkStorePermissionError extends Error {
   readonly code = "work_store_permission_denied";
   constructor() {
-    super("The hub's work store refused this write with a permission error, so nothing was changed. This looks like a permission fault on the hub, not a deliberate setting. Do not retry; tell the owner to check the hub's permissions on the work store.");
+    super(
+      "The hub's work store refused this write with a permission error, so nothing was changed. This looks like a permission fault on the hub, not a deliberate setting. Do not retry; tell the owner to check the hub's permissions on the work store.",
+    );
     this.name = "WorkStorePermissionError";
   }
 }
 
 /** What the model sees for the hub's typed refusals of a work write: what happened, whether a retry can help, and who to ask. */
 const REFUSAL_TEXT: Record<string, string> = {
-  not_assignee: "Refused: you are not the assignee of this item, so you cannot change it. Nothing was changed. Do not retry; an assign request may have been filed for the owner to approve.",
+  not_assignee:
+    "Refused: you are not the assignee of this item, so you cannot change it. Nothing was changed. Do not retry; an assign request may have been filed for the owner to approve.",
   request_forbidden: "Refused: only the owner can approve or reject requests. Nothing was changed. Do not retry; ask the owner.",
   log_full: "Refused: this item's Record is full. Nothing was changed. Do not retry the same line; fold or shorten the Record first, or tell the owner.",
   record_closed: "Refused: the item is archived, so its Record is closed. Nothing was changed. Do not retry.",
@@ -69,7 +89,12 @@ const REFUSAL_TEXT: Record<string, string> = {
 
 /** A refusal the hub typed (not_assignee, log_full, ...): the same text the model always saw, plus the code and details (a filed request's id). */
 export class WorkRefusedError extends Error {
-  constructor(message: string, readonly code: string | undefined, readonly details?: Record<string, unknown>, readonly status?: number) {
+  constructor(
+    message: string,
+    readonly code: string | undefined,
+    readonly details?: Record<string, unknown>,
+    readonly status?: number,
+  ) {
     super(message);
     this.name = "WorkRefusedError";
   }
@@ -94,7 +119,13 @@ export class WorkQueuedError extends Error {
 }
 
 /** `ifMatch`: the local work copy's etag when the write was made offline (F12 task 7); the replay sends it so a stale one raises the hub's conflict card. */
-interface QueuedWrite { key: string; method: string; path: string; body?: unknown; ifMatch?: string }
+interface QueuedWrite {
+  key: string;
+  method: string;
+  path: string;
+  body?: unknown;
+  ifMatch?: string;
+}
 type Sent =
   | { ok: true; data: Record<string, unknown> }
   | { ok: false; status: number; data: Record<string, unknown>; local?: true }
@@ -169,7 +200,9 @@ export function tryOutboxLock(dir: string, hooks: { beforeTakeover?: () => void 
       return () => {
         try {
           if (readFileSync(file, "utf8") === token) rmSync(file, { force: true });
-        } catch { /* already gone or taken over */ }
+        } catch {
+          /* already gone or taken over */
+        }
       };
     }
     if (round) break;
@@ -195,13 +228,21 @@ export function tryOutboxLock(dir: string, hooks: { beforeTakeover?: () => void 
       continue; // someone else removed it: try to take it
     }
     let got: string | undefined;
-    try { got = readFileSync(tomb, "utf8"); } catch { /* unreadable: not the one we inspected */ }
+    try {
+      got = readFileSync(tomb, "utf8");
+    } catch {
+      /* unreadable: not the one we inspected */
+    }
     if (got === seen) {
       rmSync(tomb, { force: true });
       continue;
     }
     // We moved someone's fresh lock: put it back if flush.lock is still free (link fails with EEXIST otherwise), and back off.
-    try { linkSync(tomb, file); } catch { /* taken meanwhile: see REMAINING WINDOW */ }
+    try {
+      linkSync(tomb, file);
+    } catch {
+      /* taken meanwhile: see REMAINING WINDOW */
+    }
     rmSync(tomb, { force: true });
     return undefined;
   }
@@ -237,7 +278,7 @@ export class WorkClient {
    */
   /** `wolf`: sent as X-Wolf (shared token); `null`: the token is the wolf's own, send none (decision 0043); absent: WOLF_NAME. */
   constructor(endpoint?: string, token?: string, timeoutMs: number = WORK_TIMEOUT_MS, outboxDir?: string, wolf?: string | null) {
-    this.wolf = wolf === null ? undefined : wolf ?? process.env.WOLF_NAME;
+    this.wolf = wolf === null ? undefined : (wolf ?? process.env.WOLF_NAME);
     this.outboxDir = outboxDir;
     this.timeoutMs = timeoutMs;
     this.endpoint = (endpoint ?? process.env.WORK_ENDPOINT ?? "").replace(/\/$/, "");
@@ -286,7 +327,17 @@ export class WorkClient {
       token: this.token,
       client: `wolf-tools/${CLIENT_VERSION}`,
       requestTimeoutMs: this.timeoutMs,
-      fetch: (url, init) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(this.wolf ? { "X-Wolf": this.wolf } : {}), ...turnActorHeaders(), ...(key ? { "Idempotency-Key": key } : {}), ...extra } }),
+      fetch: (url, init) =>
+        fetch(url, {
+          ...init,
+          headers: {
+            ...(init?.headers as Record<string, string> | undefined),
+            ...(this.wolf ? { "X-Wolf": this.wolf } : {}),
+            ...turnActorHeaders(),
+            ...(key ? { "Idempotency-Key": key } : {}),
+            ...extra,
+          },
+        }),
     });
   }
 
@@ -298,7 +349,11 @@ export class WorkClient {
    */
   private async viaSdk(method: string, path: string, body: unknown, key: string | undefined, extra: Record<string, string>): Promise<Record<string, unknown>> {
     let api: ReturnType<WorkClient["sdk"]>;
-    try { api = this.sdk(key, extra); } catch (e) { throw new LocalSdkError(e instanceof Error ? e.message : String(e)); }
+    try {
+      api = this.sdk(key, extra);
+    } catch (e) {
+      throw new LocalSdkError(e instanceof Error ? e.message : String(e));
+    }
     const [pathname = "", qs = ""] = path.split("?");
     const [id = "", tail] = pathname.slice(1).split("/");
     const b = body as never;
@@ -327,7 +382,13 @@ export class WorkClient {
 
   private pending(): string[] {
     if (!this.outboxDir) return [];
-    try { return readdirSync(this.outboxDir).filter((f) => QUEUE_FILE.test(f)).sort(); } catch { return []; }
+    try {
+      return readdirSync(this.outboxDir)
+        .filter((f) => QUEUE_FILE.test(f))
+        .sort();
+    } catch {
+      return [];
+    }
   }
 
   /** Writes waiting in the outbox. */
@@ -351,11 +412,17 @@ export class WorkClient {
   /** Remove temp files of saves that crashed before their rename (never queued, so nothing is lost that was reported queued). */
   private sweepTmp(dir: string): void {
     let names: string[] = [];
-    try { names = readdirSync(dir); } catch { return; }
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return;
+    }
     for (const n of names.filter((x) => x.startsWith(".") && x.endsWith(".tmp"))) {
       try {
         if (Date.now() - statSync(join(dir, n)).mtimeMs > OUTBOX_TMP_STALE_MS) rmSync(join(dir, n), { force: true });
-      } catch { /* gone meanwhile */ }
+      } catch {
+        /* gone meanwhile */
+      }
     }
   }
 
@@ -372,7 +439,9 @@ export class WorkClient {
       const o = JSON.parse(readFileSync(side, "utf8")) as { n?: unknown; t?: unknown };
       if (typeof o.n === "number") n = o.n;
       if (typeof o.t === "number") t = o.t;
-    } catch { /* first, or unreadable: start over */ }
+    } catch {
+      /* first, or unreadable: start over */
+    }
     const now = Date.now();
     if (now - t < OUTBOX_ATTEMPT_SPACING_MS) return n;
     writeFileSync(side, JSON.stringify({ n: ++n, t: now }), { mode: 0o600 });
@@ -462,7 +531,11 @@ export class WorkClient {
   private stamp(dir: string): string {
     const clock = join(dir, "clock");
     let last = 0;
-    try { last = Number(readFileSync(clock, "utf8")) || 0; } catch { /* first save */ }
+    try {
+      last = Number(readFileSync(clock, "utf8")) || 0;
+    } catch {
+      /* first save */
+    }
     const t = Math.max(Date.now(), last + 1);
     const tmp = join(dir, `.clock-${process.pid}.tmp`);
     writeFileSync(tmp, String(t), { mode: 0o600 });
@@ -505,7 +578,10 @@ export class WorkClient {
     const view = loadCopy();
     if (!view) return undefined;
     const answer = answerFromCopy(view, path);
-    if (answer !== undefined) { this.copyNote = copyLine(view); this.copyServes++; }
+    if (answer !== undefined) {
+      this.copyNote = copyLine(view);
+      this.copyServes++;
+    }
     return answer;
   }
 
@@ -594,9 +670,19 @@ export class WorkClient {
 
   /** A progress note is a Record line of kind change (02 section 3). The id is unique per note, so a replay adds nothing but two notes never merge. */
   async note(id: string, text: string): Promise<WorkItem | undefined> {
-    const line = { at: new Date().toISOString(), src: this.wolf || "wolf", kind: "change" as const, text: text.replace(/\s+/g, " ").trim().slice(0, 240), ids: [`note-${randomUUID()}`] };
+    const line = {
+      at: new Date().toISOString(),
+      src: this.wolf || "wolf",
+      kind: "change" as const,
+      text: text.replace(/\s+/g, " ").trim().slice(0, 240),
+      ids: [`note-${randomUUID()}`],
+    };
     await this.request("POST", `/${id}/record`, { lines: [line] });
-    try { return await this.get(id); } catch { return undefined; } // the note is on the Record; only the read-back failed
+    try {
+      return await this.get(id);
+    } catch {
+      return undefined;
+    } // the note is on the Record; only the read-back failed
   }
 
   /** Start (hold) a unit: assignee-only. A non-assignee is refused with code not_assignee, and the hub files an assign request (details.requestId). Never queued. */
@@ -610,9 +696,17 @@ export class WorkClient {
   }
 
   /** File an owner-approval request. Files only; a request already open answers its id with existing: true. Never queued: only a request the hub holds counts. */
-  async fileRequest(id: string, body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string }): Promise<{ requestId: string; existing: boolean }> {
+  async fileRequest(
+    id: string,
+    body: { kind: "graduate" | "archive" | "reassign"; preview?: unknown; target?: string },
+  ): Promise<{ requestId: string; existing: boolean }> {
     try {
-      const res = await this.withTimeout(WORK_TIMEOUT_MS * 5).request<{ request?: { id?: string } }>("POST", `/${id}/requests`, { ...body, ...(this.wolf ? { wolf: this.wolf } : {}) }, true);
+      const res = await this.withTimeout(WORK_TIMEOUT_MS * 5).request<{ request?: { id?: string } }>(
+        "POST",
+        `/${id}/requests`,
+        { ...body, ...(this.wolf ? { wolf: this.wolf } : {}) },
+        true,
+      );
       if (res.request?.id) return { requestId: res.request.id, existing: false };
       throw new Error("the hub answered without a request id");
     } catch (err) {
@@ -665,10 +759,7 @@ export class WorkClient {
   }
 
   /** Pin a task to a calendar slot. Pass null to unschedule; schedule.at is ISO 8601 with a zone offset. */
-  async schedule(
-    id: string,
-    schedule: { at: string; minutes?: number | null } | null,
-  ): Promise<WorkItem> {
+  async schedule(id: string, schedule: { at: string; minutes?: number | null } | null): Promise<WorkItem> {
     const res = await this.request<{ item: WorkItem }>("PATCH", `/${id}`, { schedule });
     return res.item;
   }
@@ -735,7 +826,9 @@ function rollupClientFor(client: WorkClient): RollupClient {
             updated: i.updated as string,
             successCriteria: i.successCriteria ?? null,
           });
-        } catch { /* gone: the rollup treats it as no parent */ }
+        } catch {
+          /* gone: the rollup treats it as no parent */
+        }
       }
       return out;
     },

@@ -3,102 +3,89 @@ import { LocalFileSchema, PackFileSchema } from "./pack.js";
 
 // The example of docs/architecture/pack.md §1.
 const DOC = {
-  "version": 1,
-  "revision": 3,
-  "pack": {
-    "id": "demo",
-    "name": "Demo pack",
-    "owner": "owner"
+  version: 1,
+  revision: 3,
+  pack: {
+    id: "demo",
+    name: "Demo pack",
+    owner: "owner",
   },
-  "hub": {
-    "url": "https://hub.example"
+  hub: {
+    url: "https://hub.example",
   },
-  "devices": [
+  devices: [
     {
-      "id": "phone-1",
-      "kind": "browser",
-      "label": "iPhone"
-    }
+      id: "phone-1",
+      kind: "browser",
+      label: "iPhone",
+    },
   ],
-  "machines": {
+  machines: {
     "hub-host": {
-      "roles": [
-        "hub",
-        "worker"
-      ],
-      "channel": "stable"
+      roles: ["hub", "worker"],
+      channel: "stable",
     },
-    "mac": {
-      "roles": [
-        "worker",
-        "console"
-      ],
-      "channel": "main"
-    }
-  },
-  "models": {
-    "providers": {
-      "anthropic": {
-        "keyRef": "anthropic"
-      }
+    mac: {
+      roles: ["worker", "console"],
+      channel: "main",
     },
-    "table": {
-      "main": "anthropic/claude-sonnet-5-5"
-    }
   },
-  "keys": {
-    "anthropic": {
-      "machines": [
-        "hub-host",
-        "mac"
-      ]
-    }
+  models: {
+    providers: {
+      anthropic: {
+        keyRef: "anthropic",
+      },
+    },
+    table: {
+      main: "anthropic/claude-sonnet-5-5",
+    },
   },
-  "plugins": {
+  keys: {
+    anthropic: {
+      machines: ["hub-host", "mac"],
+    },
+  },
+  plugins: {
     "my-provider": {
-      "source": "plugins/my-provider"
-    }
-  },
-  "channels": {
-    "telegram": {
-      "enabled": false
+      source: "plugins/my-provider",
     },
-    "relay": {
-      "enabled": true
-    }
   },
-  "wolves": {
-    "alpha": {
-      "machine": "mac",
-      "persona": {
-        "identity": "wolves/alpha/AGENTS.md",
-        "color": "amber"
-      },
-      "budget": {
-        "mode": "soft",
-        "perDay": 150
-      },
-      "roles": {
-        "acme": "contributor",
-        "personal": "librarian"
-      },
-      "plugins": [
-        "my-provider"
-      ],
-      "runtime": {
-        "tools": [
-          "coding"
-        ],
-        "subagents": 3,
-        "memory": {
-          "consolidation": {
-            "trigger": "hybrid"
-          }
-        }
-      }
+  channels: {
+    telegram: {
+      enabled: false,
     },
-    "ranger": {}
-  }
+    relay: {
+      enabled: true,
+    },
+  },
+  wolves: {
+    alpha: {
+      machine: "mac",
+      persona: {
+        identity: "wolves/alpha/AGENTS.md",
+        color: "amber",
+      },
+      budget: {
+        mode: "soft",
+        perDay: 150,
+      },
+      roles: {
+        acme: "contributor",
+        personal: "librarian",
+      },
+      plugins: ["my-provider"],
+      runtime: {
+        tools: ["coding"],
+        subagents: 3,
+        memory: {
+          consolidation: {
+            trigger: "hybrid",
+          },
+        },
+      },
+    },
+    ranger: {},
+  },
 };
 
 const doc = () => structuredClone(DOC) as Record<string, any>;
@@ -159,7 +146,11 @@ describe("pack.yaml schema", () => {
 
 describe("pack.yaml usage keys", () => {
   const prices = { version: "mine", models: { "anthropic/claude-sonnet-4-5": { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 1.25 } } };
-  const withUsage = (extra: Record<string, unknown>, machine: Record<string, unknown> = {}) => ({ ...DOC, ...extra, machines: { ...DOC.machines, "hub-host": { ...DOC.machines["hub-host"], ...machine } } });
+  const withUsage = (extra: Record<string, unknown>, machine: Record<string, unknown> = {}) => ({
+    ...DOC,
+    ...extra,
+    machines: { ...DOC.machines, "hub-host": { ...DOC.machines["hub-host"], ...machine } },
+  });
 
   it("accepts pack-level usage.prices and machine usage.hubSummaries (absent means on)", () => {
     const p = PackFileSchema.parse(withUsage({ usage: { prices } }, { usage: { hubSummaries: false } }));

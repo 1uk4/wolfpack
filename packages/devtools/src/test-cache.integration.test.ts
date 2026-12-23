@@ -230,7 +230,9 @@ describe("test cache store", () => {
 
   it("never stores a run that includes a test that reads the home config", () => {
     const c = open();
-    expect(c.store("k1", { status: "pass", files: ["packages/cli/src/x.test.ts", "packages/memory-extension/unbind-on-complete.test.ts"], args: ["run"] })).toBe(false);
+    expect(
+      c.store("k1", { status: "pass", files: ["packages/cli/src/x.test.ts", "packages/memory-extension/unbind-on-complete.test.ts"], args: ["run"] }),
+    ).toBe(false);
     expect(c.lookup("k1")).toBeUndefined();
   });
 

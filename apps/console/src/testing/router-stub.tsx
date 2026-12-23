@@ -8,11 +8,11 @@ const router = { push() {}, replace() {}, back() {}, forward() {}, prefetch() {}
 const params = new URLSearchParams();
 
 export function RouterStub({ children, search = "", path = "/pack" }: { children: ReactNode; search?: string; path?: string }) {
-	return (
-		<AppRouterContext.Provider value={router as never}>
-			<PathnameContext.Provider value={path}>
-				<SearchParamsContext.Provider value={(search ? new URLSearchParams(search) : params) as never}>{children}</SearchParamsContext.Provider>
-			</PathnameContext.Provider>
-		</AppRouterContext.Provider>
-	);
+  return (
+    <AppRouterContext.Provider value={router as never}>
+      <PathnameContext.Provider value={path}>
+        <SearchParamsContext.Provider value={(search ? new URLSearchParams(search) : params) as never}>{children}</SearchParamsContext.Provider>
+      </PathnameContext.Provider>
+    </AppRouterContext.Provider>
+  );
 }

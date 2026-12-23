@@ -6,7 +6,18 @@
  * Target id: args `id` / `ids`, else the thread's bound item for tools that default to it. `task_bind` is left out (the
  * tap already sends `bound` for it), `task_create` (the id is not known yet) and `task_query` (read-only listing).
  */
-const WORK_TOOLS = new Set(["task_note", "task_update", "task_stage", "task_done", "task_claim", "task_release", "task_schedule", "task_link", "task_move", "task_graduate"]);
+const WORK_TOOLS = new Set([
+  "task_note",
+  "task_update",
+  "task_stage",
+  "task_done",
+  "task_claim",
+  "task_release",
+  "task_schedule",
+  "task_link",
+  "task_move",
+  "task_graduate",
+]);
 /**
  * Tools whose id defaults to the bound item. task_claim and task_release are not in it: they take an explicit id (claiming binds it, releasing
  * unbinds it), so with no id there is no item to name. task_graduate likewise needs an id.
@@ -15,14 +26,23 @@ const DEFAULTS_TO_BOUND = new Set(["task_note", "task_update", "task_stage", "ta
 const WORK_ID = /^[A-Za-z0-9_.-]{1,64}$/;
 const MAX_WORK_TARGETS = 5;
 
-export interface WorkTarget { kind: "work-item"; id: string; domain?: string }
+export interface WorkTarget {
+  kind: "work-item";
+  id: string;
+  domain?: string;
+}
 
 /**
  * A finished home-thread tool that is a graph event of its own: `thread_open` whose result starts "Handed off <workId>" (a refusal, error or
  * the pending-ask text is not a hand-off) -> work-handoff; `thread_review` that returned a digest (not an error) -> work-reviewed.
  * The id comes from the `workId` arg. Result text is only inspected, never kept.
  */
-export function workEventOfToolEnd(toolName: string, args: unknown, resultText: string, isError: boolean): { verb: "work-handoff" | "work-reviewed"; target: WorkTarget } | undefined {
+export function workEventOfToolEnd(
+  toolName: string,
+  args: unknown,
+  resultText: string,
+  isError: boolean,
+): { verb: "work-handoff" | "work-reviewed"; target: WorkTarget } | undefined {
   try {
     if (isError || (toolName !== "thread_open" && toolName !== "thread_review")) return undefined;
     // A reused thread_open (the feature already had its thread) also says "Handed off", so it counts as a hand-off too.

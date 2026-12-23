@@ -41,7 +41,11 @@ const stubEngine = (): Engine =>
     call: async (step: string, schema: { parse: (v: unknown) => unknown }, args: { prompt: string }) => {
       if (step !== "classify") throw new Error(`unexpected step ${step}`);
       const marks = [...new Set(args.prompt.match(/MARK_[A-Z0-9]+/g) ?? [])];
-      return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: `Obs ${marks.join(",") || "none"}`, ...(marks.includes("MARK_GENERAL") ? { general: true } : {}) }] });
+      return schema.parse({
+        observations: [
+          { timestamp: "2026-10-25 10:00", content: `Obs ${marks.join(",") || "none"}`, ...(marks.includes("MARK_GENERAL") ? { general: true } : {}) },
+        ],
+      });
     },
   }) as unknown as Engine;
 
@@ -64,7 +68,13 @@ async function observed(t: TestWolf, cid: number): Promise<void> {
 }
 const pool = (den: string): Array<{ content: string; work?: string; feature?: string; focus?: unknown }> => {
   const f = join(den, ".memory", "pool", "observations.jsonl");
-  return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return existsSync(f)
+    ? readFileSync(f, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
 };
 const drain = async (id: string) => {
   for await (const _ of tw!.client.watchTurn(id));
@@ -113,7 +123,6 @@ async function newFeature(t: TestWolf): Promise<string> {
 const conversationOf = (den: string, threadId: string): number =>
   Number(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads.find((t: { id: string }) => t.id === threadId).conversationId);
 
-
 const PROFILE = "---\nname: binder\ndescription: tries to bind\nmodel: fast\ntools: read, task_bind, task_query\n---\n\nYou are a test agent.\n";
 
 /** The feature thread spawns "binder"; the child tries to bind, then answers with MARK_CHILD. */
@@ -122,7 +131,10 @@ function agents(otherWork: string): FauxResponseStep {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const child = system.includes("You are the sub-agent");
     const last = ctx.messages[ctx.messages.length - 1];
-    const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+    const text =
+      typeof last.content === "string"
+        ? last.content
+        : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
     const call = (name: string, args: Record<string, string>) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: "toolUse" });
     if (!child) {
       if (last.role === "toolResult") return fauxAssistantMessage(say("A_FEAT_SPAWNED"));
@@ -137,7 +149,10 @@ function agents(otherWork: string): FauxResponseStep {
 describe("subagents", () => {
   it("record no observations and cannot bind, while the feature thread observes and stays bound", async () => {
     const dev = await devRoot();
-    tw = await boot(dev, Array.from({ length: 30 }, () => agents("MARK_CHILDARG")));
+    tw = await boot(
+      dev,
+      Array.from({ length: 30 }, () => agents("MARK_CHILDARG")),
+    );
     const den = tw.wolf.config.den;
     mkdirSync(join(tw.root, "agent", "agents"), { recursive: true });
     writeFileSync(join(tw.root, "agent", "agents", "binder.md"), PROFILE);
@@ -187,14 +202,19 @@ function spawnScript(agent: string, reply: string): FauxResponseStep {
   return async (ctx) => {
     const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
     const last = ctx.messages[ctx.messages.length - 1];
-    const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
+    const text =
+      typeof last.content === "string"
+        ? last.content
+        : (last.content as Array<{ type: string; text?: string }>).map((b) => (b.type === "text" ? (b.text ?? "") : "")).join("");
     if (!system.includes("You are the sub-agent")) {
       if (last.role === "toolResult") return fauxAssistantMessage(say("PARENT_DONE"));
       if (text.includes("spawn it")) return fauxAssistantMessage(fauxToolCall("subagent", { agent, task: "do the job and report" }), { stopReason: "toolUse" });
       return fauxAssistantMessage(say("PARENT_IDLE"));
     }
     if (agent === "scout" && last.role !== "toolResult") {
-      return fauxAssistantMessage([{ type: "text", text: say("MARK_EARLY looking around") }, fauxToolCall("read", { path: "/nonexistent" })] as never, { stopReason: "toolUse" });
+      return fauxAssistantMessage([{ type: "text", text: say("MARK_EARLY looking around") }, fauxToolCall("read", { path: "/nonexistent" })] as never, {
+        stopReason: "toolUse",
+      });
     }
     return fauxAssistantMessage(reply);
   };
@@ -203,7 +223,11 @@ function spawnScript(agent: string, reply: string): FauxResponseStep {
 /** Spawns `agent` from a feature thread (task = the feature) or the home thread (no task); resolves when the child is done. */
 async function runChild(agent: string, reply: string, opts: { memory: string; task: boolean }): Promise<{ den: string; featureId: string }> {
   const dev = await devRoot();
-  tw = await boot(dev, Array.from({ length: 30 }, () => spawnScript(agent, reply)), opts.memory);
+  tw = await boot(
+    dev,
+    Array.from({ length: 30 }, () => spawnScript(agent, reply)),
+    opts.memory,
+  );
   if (!opts.task) createFocusStore(tw.wolf.config.den).set(tw.home, { workspace: "demo", since: new Date().toISOString() }); // a spawn from home needs a workspace; no item = no task
   const featureId = await newFeature(tw);
   const thread = opts.task ? (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: featureId })).id : tw.home;
@@ -213,7 +237,8 @@ async function runChild(agent: string, reply: string, opts: { memory: string; ta
   await new Promise((r) => setTimeout(r, 500)); // the child's observation is fire-and-forget
   return { den: tw.wolf.config.den, featureId };
 }
-const childObs = (den: string) => pool(den).filter((o) => o.content.includes("MARK_CHILD") || o.content.includes("MARK_FINAL") || o.content.includes("MARK_GENERAL"));
+const childObs = (den: string) =>
+  pool(den).filter((o) => o.content.includes("MARK_CHILD") || o.content.includes("MARK_FINAL") || o.content.includes("MARK_GENERAL"));
 
 describe("subagent memory (memory.subagentMemory on)", () => {
   it("a worker with a task observes into the pool tagged with the task, and never binds", async () => {

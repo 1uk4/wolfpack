@@ -18,6 +18,8 @@ export const BIG_GLUE = {
   "scripts/auto-update-mac.mjs": "release: the Mac auto-updater",
   "scripts/merge-green.mjs": "CI: merges a green PR",
   "scripts/check-deps.mjs": "CI check: dependency guard",
+  "scripts/affected.mjs": "CI: selects the affected workspaces",
+  "scripts/stable-manifest.mjs": "release: builds the stable update manifest",
 };
 
 const lineCount = (t) => (t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0));
@@ -34,14 +36,21 @@ export function checkLayout(files, read) {
     if (BANNED.test(f) && !SHIMS.includes(f)) errs.push(`${f}: runtime/stack/gen scripts do not belong in scripts/`);
     if (!/\.(mjs|sh)$/.test(f) || /\.test\./.test(f)) continue;
     const n = lineCount(read(f));
-    if (n > GLUE_MAX && !BIG_GLUE[f]) errs.push(`${f}: ${n} lines, scripts/ is small glue (limit ${GLUE_MAX}); add it to BIG_GLUE with a reason only if it is a CI check or release script`);
+    if (n > GLUE_MAX && !BIG_GLUE[f])
+      errs.push(`${f}: ${n} lines, scripts/ is small glue (limit ${GLUE_MAX}); add it to BIG_GLUE with a reason only if it is a CI check or release script`);
   }
   const adr = files.filter((f) => /(^|\/)decisions\/[^/]+\.md$/.test(f));
   const seen = new Map();
   for (const f of adr) {
-    if (!f.startsWith(`${DECISIONS}/`)) { errs.push(`${f}: decisions live only in ${DECISIONS}`); continue; }
+    if (!f.startsWith(`${DECISIONS}/`)) {
+      errs.push(`${f}: decisions live only in ${DECISIONS}`);
+      continue;
+    }
     const m = /^(\d{4})-/.exec(f.slice(DECISIONS.length + 1));
-    if (!m) { errs.push(`${f}: decision file name must start with a 4-digit number`); continue; }
+    if (!m) {
+      errs.push(`${f}: decision file name must start with a 4-digit number`);
+      continue;
+    }
     if (seen.has(m[1])) errs.push(`${f}: number ${m[1]} is already used by ${seen.get(m[1])}`);
     else seen.set(m[1], f);
   }
@@ -50,7 +59,9 @@ export function checkLayout(files, read) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = process.argv[2] ?? ".";
-  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+  const files = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+    .split("\n")
+    .filter(Boolean);
   const { readFileSync } = await import("node:fs");
   const errs = checkLayout(files, (f) => readFileSync(`${root}/${f}`, "utf8"));
   for (const e of errs) console.log(`error: ${e}`);

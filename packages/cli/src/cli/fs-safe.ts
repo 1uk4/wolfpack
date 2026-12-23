@@ -11,7 +11,8 @@ export function ensurePrivateDir(dir: string): void {
     try {
       fs.chmodSync(dir, 0o700);
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "EPERM") throw new CliError("failed", `cannot make ${dir} private (chmod 700 not permitted); use a directory you own`);
+      if ((e as NodeJS.ErrnoException).code === "EPERM")
+        throw new CliError("failed", `cannot make ${dir} private (chmod 700 not permitted); use a directory you own`);
       throw e;
     }
   }

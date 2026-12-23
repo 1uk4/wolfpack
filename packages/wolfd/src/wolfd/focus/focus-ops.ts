@@ -27,7 +27,9 @@ export class FocusOps {
     const den = this.d.opts.den;
     if (!den) throw new HttpError("memory_unavailable", "this wolf has no den to keep a focus in");
     const prevItem = this.d.focusStore.get(t.summary.id)?.itemId ?? null;
-    await memoryActionsFor(den)?.stampThread?.(t.summary.id).catch(() => undefined); // entries written so far keep the old focus
+    await memoryActionsFor(den)
+      ?.stampThread?.(t.summary.id)
+      .catch(() => undefined); // entries written so far keep the old focus
     await focusThread({
       den,
       store: this.d.focusStore,

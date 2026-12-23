@@ -92,7 +92,12 @@ export function checkVersionGate(input: VersionGateInput): VersionGateResult {
     if (!/^\d+$/.test(input.protocolVersion)) return { ok: false, code: "invalid_request", message: `${PROTOCOL_HEADER} must be an integer` };
     const v = Number(input.protocolVersion);
     if (v !== PROTOCOL_VERSION) {
-      return { ok: false, code: "version_mismatch", message: `protocol version ${v} is not supported, the hub speaks ${PROTOCOL_VERSION}`, details: { supported: PROTOCOL_VERSION, received: v } };
+      return {
+        ok: false,
+        code: "version_mismatch",
+        message: `protocol version ${v} is not supported, the hub speaks ${PROTOCOL_VERSION}`,
+        details: { supported: PROTOCOL_VERSION, received: v },
+      };
     }
   }
   if (input.client === undefined) return { ok: true };
@@ -100,7 +105,12 @@ export function checkVersionGate(input: VersionGateInput): VersionGateResult {
   if (!client) return { ok: false, code: "invalid_request", message: `${CLIENT_HEADER} must be name/semver, e.g. wolfpack-cli/1.2.3` };
   const floor = input.minClientVersion === undefined ? undefined : parseSemver(input.minClientVersion);
   if (floor && compareSemver(client.version, floor) < 0) {
-    return { ok: false, code: "version_mismatch", message: `client ${client.name} ${client.version.major}.${client.version.minor}.${client.version.patch}${client.version.pre ? `-${client.version.pre}` : ""} is older than the minimum ${input.minClientVersion}`, details: { minClientVersion: input.minClientVersion! } };
+    return {
+      ok: false,
+      code: "version_mismatch",
+      message: `client ${client.name} ${client.version.major}.${client.version.minor}.${client.version.patch}${client.version.pre ? `-${client.version.pre}` : ""} is older than the minimum ${input.minClientVersion}`,
+      details: { minClientVersion: input.minClientVersion! },
+    };
   }
   return { ok: true, client };
 }

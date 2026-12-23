@@ -5,13 +5,17 @@ import type { ActivityDraft } from "./activity-publisher.js";
 
 const base = { wolf: "w", timestamp: "2026-11-27T00:00:00.000Z", domain: "personal" };
 const obs = { ...base, type: "observation_captured", count: 1, summary: "s", target: { kind: "den" } } as MemoryEvent;
-const topic = (id: string, n: number) => ({ ...base, type: "topic_consolidated", topicId: id, observationCount: n, change: "create", target: { kind: "den", topicId: id } }) as MemoryEvent;
+const topic = (id: string, n: number) =>
+  ({ ...base, type: "topic_consolidated", topicId: id, observationCount: n, change: "create", target: { kind: "den", topicId: id } }) as MemoryEvent;
 const contrib = { ...base, type: "contribution_emitted", contributionId: "c-1", lane: "inbox/w", target: { kind: "den", topicId: "tp1" } } as MemoryEvent;
 
 function rig(extra: { emit?: (d: ActivityDraft) => void; poolTokens?: () => Promise<number> } = {}) {
   const sent: ActivityDraft[] = [];
   let t = 1_000_000;
-  const l = memoryActivityListener({ emit: extra.emit ?? ((d) => void sent.push(d)) }, { wolf: "w", poolTokens: extra.poolTokens ?? (async () => 1234), capacity: 20000, now: () => t });
+  const l = memoryActivityListener(
+    { emit: extra.emit ?? ((d) => void sent.push(d)) },
+    { wolf: "w", poolTokens: extra.poolTokens ?? (async () => 1234), capacity: 20000, now: () => t },
+  );
   return { sent, l, advance: (ms: number) => (t += ms) };
 }
 
@@ -50,7 +54,12 @@ describe("memory activity events", () => {
     process.on("unhandledRejection", unhandled);
     try {
       let fail = true;
-      const { sent, l, advance } = rig({ poolTokens: async () => { if (fail) throw new Error("pool unreadable"); return 50; } });
+      const { sent, l, advance } = rig({
+        poolTokens: async () => {
+          if (fail) throw new Error("pool unreadable");
+          return 50;
+        },
+      });
       l(obs);
       await new Promise((r) => setTimeout(r, 10));
       expect(sent).toHaveLength(0);
@@ -72,7 +81,9 @@ describe("memory activity events", () => {
       l(topic("b", 7));
       expect(sent).toHaveLength(0);
       vi.advanceTimersByTime(1600);
-      expect(sent).toEqual([{ verb: "memory-consolidate", actor: { kind: "wolf", wolf: "w" }, domain: "personal", detail: { count: 7, topicIds: ["a", "b"] } }]);
+      expect(sent).toEqual([
+        { verb: "memory-consolidate", actor: { kind: "wolf", wolf: "w" }, domain: "personal", detail: { count: 7, topicIds: ["a", "b"] } },
+      ]);
     } finally {
       vi.useRealTimers();
     }
@@ -88,7 +99,11 @@ describe("memory activity events", () => {
     const { sent, l } = rig();
     l(contrib);
     expect(sent[0]).toMatchObject({ verb: "memory-promote", target: { kind: "domain", id: "personal" }, detail: { ref: "c-1", topicIds: ["tp1"] } });
-    const bad = rig({ emit: () => { throw new Error("boom"); } });
+    const bad = rig({
+      emit: () => {
+        throw new Error("boom");
+      },
+    });
     expect(() => bad.l(contrib)).not.toThrow();
   });
 });

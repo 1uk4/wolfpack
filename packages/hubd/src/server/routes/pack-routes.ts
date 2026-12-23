@@ -85,7 +85,12 @@ export interface PackRoutes {
   createWolf(body: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; wolf: unknown }>>;
   patchWolf(name: string, patch: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; wolf: unknown }>>;
   deleteWolf(name: string, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; deleted: string }>>;
-  retireWolf(name: string, body: unknown, ifMatch: string | undefined, by?: string): Promise<PackReply<{ revision: number; etag: string; wolf: unknown; reassigned: string[]; released: string[] }>>;
+  retireWolf(
+    name: string,
+    body: unknown,
+    ifMatch: string | undefined,
+    by?: string,
+  ): Promise<PackReply<{ revision: number; etag: string; wolf: unknown; reassigned: string[]; released: string[] }>>;
   get(): Promise<PackReply<{ revision: number; etag: string; pack: PackFile }>>;
   put(pack: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; pack: PackFile }>>;
   patch(patch: unknown, ifMatch: string | undefined): Promise<PackReply<{ revision: number; etag: string; pack: PackFile }>>;
@@ -97,7 +102,8 @@ const MACHINE_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/i;
 /** A machine-local path has no place in the shared pack: it belongs in the machine's local.yaml (F12; until then the hub keeps it in a sidecar the new routes do not expose). */
 const LOCAL_ONLY = ["cwd", "workspace"];
 export const noLocal = (o: Record<string, unknown>) => {
-  for (const k of LOCAL_ONLY) if (k in o) throw new HubError("invalid_request", `"${k}" is machine-local: set it in that machine's local.yaml, not in the pack`);
+  for (const k of LOCAL_ONLY)
+    if (k in o) throw new HubError("invalid_request", `"${k}" is machine-local: set it in that machine's local.yaml, not in the pack`);
 };
 
 const ANTHROPIC_ALIASES = new Set(["claude-stateless", "claude-bridge"]);
@@ -111,7 +117,9 @@ function checkWolfModels(patch: Record<string, unknown>, existingProvider: (tier
   const models = modelCatalog().models;
   const memory = isObject(patch.runtime) && isObject(patch.runtime.memory) ? patch.runtime.memory.model : undefined;
   if (typeof memory === "string" && !models.some((m) => m.provider === "anthropic" && m.id === memory)) {
-    throw new HubError("invalid_request", `memory model ${memory} is not an Anthropic model in the catalog (GET /v1/models)`, { field: "runtime.memory.model" });
+    throw new HubError("invalid_request", `memory model ${memory} is not an Anthropic model in the catalog (GET /v1/models)`, {
+      field: "runtime.memory.model",
+    });
   }
   if (!isObject(patch.tiers)) return;
   for (const [tier, ref] of Object.entries(patch.tiers)) {
@@ -140,13 +148,21 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     if (cur.revision === 0 && ifMatch === undefined) return;
     check(ifMatch)(cur);
   };
-  const reply = (status: number, pack: PackFile) => ({ status, etag: etagOf(pack.revision), body: { revision: pack.revision, etag: etagOf(pack.revision), pack } });
+  const reply = (status: number, pack: PackFile) => ({
+    status,
+    etag: etagOf(pack.revision),
+    body: { revision: pack.revision, etag: etagOf(pack.revision), pack },
+  });
   const wolfView = (pack: PackFile, name: string) => {
     const w = pack.wolves[name]!;
     return { name, ...w, state: live.wolfState(w.machine, name) };
   };
   const machineView = (name: string, m: PackFile["machines"][string]) => ({ name, ...m, link: live.machineLink(name) });
-  const wrap = <T extends object>(status: number, pack: PackFile, extra: T) => ({ status, etag: etagOf(pack.revision), body: { revision: pack.revision, etag: etagOf(pack.revision), ...extra } });
+  const wrap = <T extends object>(status: number, pack: PackFile, extra: T) => ({
+    status,
+    etag: etagOf(pack.revision),
+    body: { revision: pack.revision, etag: etagOf(pack.revision), ...extra },
+  });
   const readNow = async (): Promise<PackFile> => {
     const pack = await registry.readPack();
     if (!pack) throw new HubError("not_found", "this hub has no pack yet");
@@ -155,10 +171,13 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
   /** Merge `patch` into one entry of a record of the pack and write it: the one path for machine and wolf patches. */
   const patchEntry = async (section: "machines" | "wolves", name: string, patch: unknown, ifMatch: string | undefined) => {
     if (!isObject(patch)) throw new HubError("invalid_request", "body must be an object");
-    return registry.mutatePack((cur) => {
-      if (!Object.hasOwn(cur[section], name)) throw new HubError("not_found", `${section === "machines" ? "machine" : "wolf"} ${name} not found`);
-      return { next: parsePack({ ...cur, [section]: { ...cur[section], [name]: applyMergePatch(cur[section][name], patch) } }, "pack"), out: undefined };
-    }, { check: check(ifMatch) });
+    return registry.mutatePack(
+      (cur) => {
+        if (!Object.hasOwn(cur[section], name)) throw new HubError("not_found", `${section === "machines" ? "machine" : "wolf"} ${name} not found`);
+        return { next: parsePack({ ...cur, [section]: { ...cur[section], [name]: applyMergePatch(cur[section][name], patch) } }, "pack"), out: undefined };
+      },
+      { check: check(ifMatch) },
+    );
   };
   return {
     etagOf,
@@ -174,27 +193,38 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     async createMachine(body, ifMatch) {
       if (!isObject(body)) throw new HubError("invalid_request", "body must be an object");
       const { name, ...fields } = body;
-      if (typeof name !== "string" || !MACHINE_NAME.test(name) || FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", "name must be a machine id (letters, digits, dot, underscore, hyphen; 1-63 chars)");
-      for (const k of Object.keys(fields)) if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" is not known (roles, channel, address, notes)`);
-      const { pack } = await registry.mutatePack((cur) => {
-        if (Object.hasOwn(cur.machines, name)) throw new HubError("conflict", `machine ${name} exists`);
-        return { next: parsePack({ ...cur, machines: { ...cur.machines, [name]: { roles: ["worker"], ...fields } } }, "pack"), out: undefined };
-      }, { check: checkCreate(ifMatch), bootstrap: true });
+      if (typeof name !== "string" || !MACHINE_NAME.test(name) || FORBIDDEN_KEYS.has(name))
+        throw new HubError("invalid_request", "name must be a machine id (letters, digits, dot, underscore, hyphen; 1-63 chars)");
+      for (const k of Object.keys(fields))
+        if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" is not known (roles, channel, address, notes)`);
+      const { pack } = await registry.mutatePack(
+        (cur) => {
+          if (Object.hasOwn(cur.machines, name)) throw new HubError("conflict", `machine ${name} exists`);
+          return { next: parsePack({ ...cur, machines: { ...cur.machines, [name]: { roles: ["worker"], ...fields } } }, "pack"), out: undefined };
+        },
+        { check: checkCreate(ifMatch), bootstrap: true },
+      );
       return wrap(201, pack, { machine: machineView(name, pack.machines[name]!) });
     },
     async deleteMachine(name, ifMatch) {
-      const { pack } = await registry.mutatePack((cur) => {
-        if (!Object.hasOwn(cur.machines, name)) throw new HubError("not_found", `machine ${name} not found`);
-        const on = Object.entries(cur.wolves).filter(([, w]) => w.machine === name).map(([n]) => n);
-        if (on.length) throw new HubError("conflict", `machine ${name} still has wolves: ${on.join(", ")}`);
-        const { [name]: _gone, ...rest } = cur.machines;
-        return { next: { ...cur, machines: rest }, out: undefined };
-      }, { check: check(ifMatch) });
+      const { pack } = await registry.mutatePack(
+        (cur) => {
+          if (!Object.hasOwn(cur.machines, name)) throw new HubError("not_found", `machine ${name} not found`);
+          const on = Object.entries(cur.wolves)
+            .filter(([, w]) => w.machine === name)
+            .map(([n]) => n);
+          if (on.length) throw new HubError("conflict", `machine ${name} still has wolves: ${on.join(", ")}`);
+          const { [name]: _gone, ...rest } = cur.machines;
+          return { next: { ...cur, machines: rest }, out: undefined };
+        },
+        { check: check(ifMatch) },
+      );
       return wrap(200, pack, { deleted: name });
     },
     async patchMachine(name, patch, ifMatch) {
       if (isObject(patch)) {
-        for (const k of Object.keys(patch)) if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" cannot be patched (roles, channel, address, notes)`);
+        for (const k of Object.keys(patch))
+          if (!MACHINE_FIELDS.has(k)) throw new HubError("invalid_request", `machine field "${k}" cannot be patched (roles, channel, address, notes)`);
         // the one explicit refusal for the machine keys that must stay (the pack schema would reset them to their default, not refuse)
         for (const k of ["roles", "channel"]) if (patch[k] === null) throw new HubError("invalid_request", `machine ${k} is required and cannot be deleted`);
       }
@@ -214,16 +244,20 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
       if (FORBIDDEN_KEYS.has(name)) throw new HubError("invalid_request", `"${name}" is not a usable wolf name`);
       if (fields.machine !== undefined && typeof fields.machine !== "string") throw new HubError("invalid_request", "machine must be a string");
       if ("status" in fields) throw new HubError("invalid_request", "status cannot be set on create (new wolves are active; use retire)");
-      const { pack } = await registry.mutatePack((cur) => {
-        if (Object.hasOwn(cur.wolves, name)) throw new HubError("conflict", `wolf ${name} exists`);
-        return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: fields } }, "pack"), out: undefined };
-      }, { check: checkCreate(ifMatch), bootstrap: true });
+      const { pack } = await registry.mutatePack(
+        (cur) => {
+          if (Object.hasOwn(cur.wolves, name)) throw new HubError("conflict", `wolf ${name} exists`);
+          return { next: parsePack({ ...cur, wolves: { ...cur.wolves, [name]: fields } }, "pack"), out: undefined };
+        },
+        { check: checkCreate(ifMatch), bootstrap: true },
+      );
       return wrap(201, pack, { wolf: wolfView(pack, name) });
     },
     async patchWolf(name, patch, ifMatch) {
       if (isObject(patch)) {
         noLocal(patch);
-        for (const k of ["status", "name"]) if (k in patch) throw new HubError("invalid_request", `"${k}" cannot be patched here${k === "status" ? " (use POST /v1/wolves/:name/retire)" : ""}`);
+        for (const k of ["status", "name"])
+          if (k in patch) throw new HubError("invalid_request", `"${k}" cannot be patched here${k === "status" ? " (use POST /v1/wolves/:name/retire)" : ""}`);
         const current = (await registry.readPack())?.wolves[name]?.tiers as Record<string, { provider?: string } | undefined> | undefined;
         checkWolfModels(patch, (tier) => current?.[tier]?.provider);
       }
@@ -231,15 +265,18 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
       return wrap(200, pack, { wolf: wolfView(pack, name) });
     },
     async deleteWolf(name, ifMatch) {
-      const { pack } = await registry.mutatePack((cur) => {
-        if (!Object.hasOwn(cur.wolves, name)) throw new HubError("not_found", `wolf ${name} not found`);
-        const w = cur.wolves[name]!;
-        if (w.status !== "retired") throw new HubError("conflict", `wolf ${name} is active; retire it first`);
-        const held = registry.heldItems(name);
-        if (held.length) throw new HubError("conflict", `wolf ${name} still holds ${held.length} item(s)`);
-        const { [name]: _gone, ...rest } = cur.wolves;
-        return { next: { ...cur, wolves: rest }, out: undefined };
-      }, { check: check(ifMatch) });
+      const { pack } = await registry.mutatePack(
+        (cur) => {
+          if (!Object.hasOwn(cur.wolves, name)) throw new HubError("not_found", `wolf ${name} not found`);
+          const w = cur.wolves[name]!;
+          if (w.status !== "retired") throw new HubError("conflict", `wolf ${name} is active; retire it first`);
+          const held = registry.heldItems(name);
+          if (held.length) throw new HubError("conflict", `wolf ${name} still holds ${held.length} item(s)`);
+          const { [name]: _gone, ...rest } = cur.wolves;
+          return { next: { ...cur, wolves: rest }, out: undefined };
+        },
+        { check: check(ifMatch) },
+      );
       return wrap(200, pack, { deleted: name });
     },
     async retireWolf(name, body, ifMatch, by) {
@@ -256,31 +293,38 @@ export function createPackRoutes(registry: Registry, dataDir: string, live: Live
     },
     async put(pack, ifMatch) {
       if (!isObject(pack)) throw new HubError("invalid_request", "pack must be an object");
-      const { pack: written } = await registry.mutatePack((cur) => {
-        if ("revision" in pack && pack.revision !== cur.revision) throw new HubError("invalid_request", "revision in the body differs from the current one (the hub bumps it; send If-Match to guard the write)");
-        return { next: parsePack({ ...pack, revision: cur.revision }, "pack"), out: undefined };
-      }, { check: check(ifMatch) });
+      const { pack: written } = await registry.mutatePack(
+        (cur) => {
+          if ("revision" in pack && pack.revision !== cur.revision)
+            throw new HubError("invalid_request", "revision in the body differs from the current one (the hub bumps it; send If-Match to guard the write)");
+          return { next: parsePack({ ...pack, revision: cur.revision }, "pack"), out: undefined };
+        },
+        { check: check(ifMatch) },
+      );
       return reply(200, written);
     },
     async patch(patch, ifMatch) {
       if (!isObject(patch)) throw new HubError("invalid_request", "patch must be an object");
       if ("revision" in patch) throw new HubError("invalid_request", "revision is not patchable (the hub bumps it)");
-      const { pack: written } = await registry.mutatePack((cur) => {
-        // the same model check as PATCH /v1/wolves/:name, for every wolf the patch touches (before anything is written)
-        if (isObject(patch.wolves)) {
-          for (const [name, wp] of Object.entries(patch.wolves)) {
-            if (!isObject(wp)) continue;
-            const tiers = cur.wolves[name]?.tiers as Record<string, { provider?: string } | undefined> | undefined;
-            try {
-              checkWolfModels(wp, (tier) => tiers?.[tier]?.provider);
-            } catch (e) {
-              if (e instanceof HubError) throw new HubError(e.code, `wolf ${name}: ${e.message}`, { wolf: name, ...e.details });
-              throw e;
+      const { pack: written } = await registry.mutatePack(
+        (cur) => {
+          // the same model check as PATCH /v1/wolves/:name, for every wolf the patch touches (before anything is written)
+          if (isObject(patch.wolves)) {
+            for (const [name, wp] of Object.entries(patch.wolves)) {
+              if (!isObject(wp)) continue;
+              const tiers = cur.wolves[name]?.tiers as Record<string, { provider?: string } | undefined> | undefined;
+              try {
+                checkWolfModels(wp, (tier) => tiers?.[tier]?.provider);
+              } catch (e) {
+                if (e instanceof HubError) throw new HubError(e.code, `wolf ${name}: ${e.message}`, { wolf: name, ...e.details });
+                throw e;
+              }
             }
           }
-        }
-        return { next: parsePack(applyMergePatch(cur, patch), "pack"), out: undefined };
-      }, { check: check(ifMatch) });
+          return { next: parsePack(applyMergePatch(cur, patch), "pack"), out: undefined };
+        },
+        { check: check(ifMatch) },
+      );
       return reply(200, written);
     },
   };

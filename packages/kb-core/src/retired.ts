@@ -30,7 +30,10 @@ function retiredCopy(roots: KbRoots, id: string): string | null {
   if (!d) return null;
   const dir = entryVersionsDir(roots, d, id);
   if (!existsSync(dir)) return null;
-  const f = readdirSync(dir).filter((n) => n.endsWith("-retired.md")).sort().pop();
+  const f = readdirSync(dir)
+    .filter((n) => n.endsWith("-retired.md"))
+    .sort()
+    .pop();
   return f ? readFileSync(join(dir, f), "utf-8") : null;
 }
 
@@ -50,7 +53,11 @@ function registryTopics(roots: KbRoots, domain: string): Array<{ entries: string
     const t = topics[topics.length - 1];
     if (!t) continue;
     const e = /^- entries:\s*(.*)$/.exec(line);
-    if (e) t.entries = e[1].split(",").map((s) => s.trim()).filter((s) => s.startsWith("kb-"));
+    if (e)
+      t.entries = e[1]
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.startsWith("kb-"));
     const a = /^\s+- [^:\s]+:(\S+)\s*\(/.exec(line);
     if (a) t.aliases.push(a[1]);
   }
@@ -67,7 +74,9 @@ function registryTopics(roots: KbRoots, domain: string): Array<{ entries: string
  */
 export function resolveRetiredIds(roots: KbRoots, ids: string[], opts: { workId?: string } = {}): string[] {
   const out: string[] = [];
-  const add = (id: string) => { if (!out.includes(id)) out.push(id); };
+  const add = (id: string) => {
+    if (!out.includes(id)) out.push(id);
+  };
   const resolved = new Set(ids.filter((id) => isLive(roots, id) || !retiredCopy(roots, id)));
   for (const id of ids) {
     let cur = id;
@@ -78,7 +87,10 @@ export function resolveRetiredIds(roots: KbRoots, ids: string[], opts: { workId?
       if (!next) break;
       cur = next;
     }
-    if (isLive(roots, cur) || !(copy ?? retiredCopy(roots, cur))) { add(cur); continue; }
+    if (isLive(roots, cur) || !(copy ?? retiredCopy(roots, cur))) {
+      add(cur);
+      continue;
+    }
     // Retired, with no recorded survivor: the work item's own topics.
     const d = entryIdDomain(cur);
     const wid = opts.workId;

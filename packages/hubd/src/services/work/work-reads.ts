@@ -86,7 +86,10 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
   const dir = workDir(roots, domain);
   let names: string[];
   try {
-    names = files.list(dir).filter((f) => f.endsWith(".md")).sort();
+    names = files
+      .list(dir)
+      .filter((f) => f.endsWith(".md"))
+      .sort();
   } catch {
     return { items: [], sig: "", cacheable: false };
   }
@@ -98,11 +101,17 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
   for (const f of names) {
     const path = join(dir, f);
     const sig = sigOf(path);
-    if (sig === undefined) { cacheable = false; continue; } // vanished mid-scan
+    if (sig === undefined) {
+      cacheable = false;
+      continue;
+    } // vanished mid-scan
     seen.add(path);
     sigs.push(`${f}:${sig}`);
     const hit = readFileEntry(roots, domain, f, path, sig);
-    if (!hit) { cacheable = false; continue; } // a read/parse error is not cached: the next call retries
+    if (!hit) {
+      cacheable = false;
+      continue;
+    } // a read/parse error is not cached: the next call retries
     if (hit.inbox) inboxIds.add(hit.inbox);
     if (hit.item && hit.item.domain === domain) items.push(hit.item);
   }
@@ -121,12 +130,25 @@ function kbItems(roots: KbRoots, domain: string): { items: Item[]; sig: string; 
 export function seedEvents(it: Item, by?: string): WorkEvent[] {
   const day = (d: string) => `${d} 00:00`;
   const raw: object[] = [
-    { type: "work.created", id: it.id, at: day(it.created), kind: it.kind, domain: it.domain, title: it.title, assignee: it.assignee, area: it.area ?? null, partOf: it.partOf ?? null, successCriteria: it.successCriteria ?? null, stage: it.stage },
+    {
+      type: "work.created",
+      id: it.id,
+      at: day(it.created),
+      kind: it.kind,
+      domain: it.domain,
+      title: it.title,
+      assignee: it.assignee,
+      area: it.area ?? null,
+      partOf: it.partOf ?? null,
+      successCriteria: it.successCriteria ?? null,
+      stage: it.stage,
+    },
   ];
   for (const t of it.dependsOn ?? []) raw.push({ type: "work.linked", id: it.id, at: day(it.updated), rel: "depends_on", target: t });
   for (const t of it.blocks ?? []) raw.push({ type: "work.linked", id: it.id, at: day(it.updated), rel: "blocks", target: t });
   if (it.summary) raw.push({ type: "work.summarized", id: it.id, at: day(it.updated), summary: it.summary });
-  if (it.scheduledFor) raw.push({ type: "work.scheduled", id: it.id, at: day(it.updated), scheduledFor: it.scheduledFor, durationMinutes: it.durationMinutes ?? null });
+  if (it.scheduledFor)
+    raw.push({ type: "work.scheduled", id: it.id, at: day(it.updated), scheduledFor: it.scheduledFor, durationMinutes: it.durationMinutes ?? null });
   if (it.standing) raw.push({ type: "work.standing", id: it.id, at: day(it.updated), standing: true });
   if (it.graduated) raw.push({ type: "work.graduated", id: it.id, at: day(it.graduated) });
   if (it.archived) raw.push({ type: "work.archived", id: it.id, at: day(it.updated) });
@@ -168,7 +190,10 @@ export function loadMergedWorkState(roots: KbRoots, domain: string): Map<string,
       warnOnce(`seed:${it.id}`, `skipping ${it.id}: ${(e as Error).message}`);
       continue;
     }
-    if (ev.length === 0) { warnOnce(`seed:${it.id}`, `skipping ${it.id}: invalid work item`); continue; }
+    if (ev.length === 0) {
+      warnOnce(`seed:${it.id}`, `skipping ${it.id}: invalid work item`);
+      continue;
+    }
     seeds.push(...ev);
     files.set(it.id as string, it);
   }
@@ -215,7 +240,12 @@ async function warmThenLoad(roots: KbRoots, domain: string): Promise<Map<string,
     for (const f of names.slice(i, i + WARM_BATCH)) {
       const path = join(dir, f);
       let sig: string;
-      try { const st = await textFiles.stat(path); sig = `${st.mtimeMs}:${st.size}`; } catch { continue; }
+      try {
+        const st = await textFiles.stat(path);
+        sig = `${st.mtimeMs}:${st.size}`;
+      } catch {
+        continue;
+      }
       readFileEntry(roots, domain, f, path, sig);
     }
     await new Promise<void>((r) => setImmediate(r));
@@ -248,9 +278,17 @@ export function queryWorkItems(roots: KbRoots, domains: readonly string[], q: Wo
   let items = domains.flatMap((d) => listWorkItems(roots, d, q.includeArchived, keep).items);
   if (q.ids) {
     const byId = new Map(items.map((i) => [i.id, i]));
-    items = [...new Set(q.ids)].flatMap((id) => { const it = byId.get(id); return it ? [it] : []; });
+    items = [...new Set(q.ids)].flatMap((id) => {
+      const it = byId.get(id);
+      return it ? [it] : [];
+    });
   }
-  items = items.filter((i) => (q.stage === undefined || i.stage === q.stage) && (q.assignee === undefined || i.assignee === q.assignee) && (q.partOf === undefined || i.partOf === q.partOf));
+  items = items.filter(
+    (i) =>
+      (q.stage === undefined || i.stage === q.stage) &&
+      (q.assignee === undefined || i.assignee === q.assignee) &&
+      (q.partOf === undefined || i.partOf === q.partOf),
+  );
   return { items };
 }
 
@@ -301,7 +339,6 @@ export function workEpoch(roots: KbRoots): string {
 function etagOf(roots: KbRoots, revision: number): string {
   return formatEtag(workEpoch(roots), revision);
 }
-
 
 /** The current etag (and plain revision) of an already-loaded work item, from one file read. */
 export function etagOfItem(roots: KbRoots, item: WorkItem): { etag: string; revision: number } {

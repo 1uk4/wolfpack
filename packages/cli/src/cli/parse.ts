@@ -9,8 +9,14 @@ import { COMMANDS, GLOBAL_FLAGS, type Command, type Ctx, type FlagSpec, type Fla
 export function buildCtx(flags: Flags, env: Record<string, string | undefined> = process.env): Ctx {
   const str = (k: string) => (typeof flags[k] === "string" ? (flags[k] as string) : undefined);
   return {
-    hub: str("hub"), token: str("token"), workspace: str("workspace") ?? (env.WOLFPACK_THREAD_ID || undefined), wolf: str("wolf"), profile: str("profile"),
-    json: flags.json === true, yes: flags.yes === true, idempotencyKey: str("idempotency-key"),
+    hub: str("hub"),
+    token: str("token"),
+    workspace: str("workspace") ?? (env.WOLFPACK_THREAD_ID || undefined),
+    wolf: str("wolf"),
+    profile: str("profile"),
+    json: flags.json === true,
+    yes: flags.yes === true,
+    idempotencyKey: str("idempotency-key"),
   };
 }
 
@@ -22,9 +28,7 @@ export class UsageError extends Error {
   }
 }
 
-export type Parsed =
-  | { kind: "help"; group?: string; verb?: string }
-  | { kind: "run"; command: Command; args: string[]; flags: Flags; rest: string[] };
+export type Parsed = { kind: "help"; group?: string; verb?: string } | { kind: "run"; command: Command; args: string[]; flags: Flags; rest: string[] };
 
 const HELP_WORDS = new Set(["help", "--help", "-h"]);
 
@@ -44,7 +48,13 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
     const verb = tail[0];
     if (verb === undefined || verb === "--help" || verb === "-h") return { kind: "help", group };
     command = inGroup.find((c) => c.verb === verb);
-    if (!command) throw new UsageError(`unknown verb "${verb}" for "${group}" (one of: ${inGroup.flatMap((c) => c.passthroughVerbs ?? [c.verb]).filter((v): v is string => v !== undefined).join(", ")})`);
+    if (!command)
+      throw new UsageError(
+        `unknown verb "${verb}" for "${group}" (one of: ${inGroup
+          .flatMap((c) => c.passthroughVerbs ?? [c.verb])
+          .filter((v): v is string => v !== undefined)
+          .join(", ")})`,
+      );
     rest = tail.slice(1);
   }
 
@@ -77,8 +87,7 @@ export function parse(argv: string[], commands: Command[] = COMMANDS): Parsed {
     if (eq > 0) {
       value = tok.slice(eq + 1);
       if (value === "") throw new UsageError(`flag --${spec.name} needs a value`);
-    }
-    else {
+    } else {
       const next = rest[i + 1];
       if (next === undefined || next.startsWith("--")) throw new UsageError(`flag --${spec.name} needs a value`);
       value = next;

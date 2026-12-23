@@ -6,9 +6,13 @@ import type { SystemMap } from "../system-map.js";
 export const VOICE_MAP: SystemMap = {
   id: "voice",
   title: "Voice",
-  summary: "A Telegram voice note is downloaded by the Telegram bridge and reaches the wolf as an audio file attachment. It is not transcribed: the transcriber lived only in the removed standalone wolf. No model prompt is used.",
+  summary:
+    "A Telegram voice note is downloaded by the Telegram bridge and reaches the wolf as an audio file attachment. It is not transcribed: the transcriber lived only in the removed standalone wolf. No model prompt is used.",
   triggers: [{ id: "t-voice", kind: "event", label: "A voice message arrives", description: "Telegram", codeRef: "packages/telegram-extension/index.ts:649" }],
-  actors: [{ id: "owner", kind: "owner", label: "Owner" }, { id: "wolf", kind: "wolf", label: "Wolf thread" }],
+  actors: [
+    { id: "owner", kind: "owner", label: "Owner" },
+    { id: "wolf", kind: "wolf", label: "Wolf thread" },
+  ],
   modelCalls: [],
   codeSteps: [
     { id: "download", label: "Download the voice note from Telegram and attach it as an audio file", codeRef: "packages/telegram-extension/index.ts:427" },

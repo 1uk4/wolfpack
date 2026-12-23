@@ -98,11 +98,13 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
   const registry = opts.declared ?? readDomainRegistry(roots.kbBase);
   const allow = opts.onlyDomains ? new Set(opts.onlyDomains) : undefined;
   const present = listDomainDirs(roots.kbBase).filter((n) => !allow || allow.has(n));
-  const domains: KbGraphDomain[] = [...new Set([...present, ...Object.keys(registry).filter((n) => isSafeSegment(n) && (!allow || allow.has(n)))])].sort().map((name) => ({
-    name,
-    label: registry[name]?.label ?? name.charAt(0).toUpperCase() + name.slice(1),
-    ...(registry[name]?.color && COLOR.test(registry[name].color!) ? { color: registry[name].color } : {}),
-  }));
+  const domains: KbGraphDomain[] = [...new Set([...present, ...Object.keys(registry).filter((n) => isSafeSegment(n) && (!allow || allow.has(n)))])]
+    .sort()
+    .map((name) => ({
+      name,
+      label: registry[name]?.label ?? name.charAt(0).toUpperCase() + name.slice(1),
+      ...(registry[name]?.color && COLOR.test(registry[name].color!) ? { color: registry[name].color } : {}),
+    }));
   if (opts.domain !== undefined && !present.includes(opts.domain)) throw new UnknownDomainError(opts.domain);
   const layers: KbGraphLayers = { archivedWork: opts.archivedWork === true, denTopics: opts.denTopics === true };
 
@@ -118,7 +120,9 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
     const dir = join(roots.kbBase, "domains", domain);
     const domNode = `dom:${domain}`;
     // a file whose frontmatter does not parse is not an entry
-    const entries = readMarkdownDir(join(dir, "entries")).filter((e) => Object.keys(e.meta).length > 0).map((e) => ({ ...e, id: str(e.meta.id) ?? e.file.replace(/\.md$/, "") }));
+    const entries = readMarkdownDir(join(dir, "entries"))
+      .filter((e) => Object.keys(e.meta).length > 0)
+      .map((e) => ({ ...e, id: str(e.meta.id) ?? e.file.replace(/\.md$/, "") }));
     const sections = readDigestSections(dir);
     const entryById = new Map(entries.map((e) => [e.id, e]));
 
@@ -145,7 +149,15 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
       for (const s of list) {
         const sid = `sec:${s.sectionId}`;
         if (nodes.has(sid)) continue; // id already taken (another domain, or repeated): keep the first
-        addNode({ id: sid, kind: "section", label: cap(s.title, 60), domain, sectionId: s.sectionId, ...(s.summary ? { summary: s.summary } : {}), ...(s.currency ? { currency: s.currency } : {}) });
+        addNode({
+          id: sid,
+          kind: "section",
+          label: cap(s.title, 60),
+          domain,
+          sectionId: s.sectionId,
+          ...(s.summary ? { summary: s.summary } : {}),
+          ...(s.currency ? { currency: s.currency } : {}),
+        });
         hierarchy(parent, sid);
         for (const eid of s.entryIds) {
           if (!entryById.has(eid)) continue; // stale digest: the entry is gone
@@ -185,8 +197,10 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
             updated: str(w.meta.updated),
           }));
     const byId = new Map(source.map((w) => [w.id, w]));
-    const retired = (w: KbWorkSource) => w.archived === true || w.stage === "archived" || // legacy stage: file-sourced items predate the flag
-       (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
+    const retired = (w: KbWorkSource) =>
+      w.archived === true ||
+      w.stage === "archived" || // legacy stage: file-sourced items predate the flag
+      (w.graduated !== undefined && w.graduated !== null && w.graduated !== false && w.graduated !== "");
     // Hidden when the item or any ancestor (walking partOf, stopping at a container) is archived or graduated.
     const hidden = (w: KbWorkSource) => {
       const walked = new Set<string>();
@@ -241,7 +255,15 @@ export function buildKbGraph(roots: Pick<KbRoots, "kbBase">, opts: BuildKbGraphO
     const { wolf, topics } = opts.den;
     const denId = (t: string) => `den:${wolf}:${t}`;
     for (const t of [...topics].sort((a, b) => cmp(a.id, b.id))) {
-      addNode({ id: denId(t.id), kind: "den-topic", label: cap(t.title || t.id, 60), wolf, ...(t.summary ? { summary: t.summary } : {}), ...(t.updated ? { updated: t.updated } : {}), promotable: t.promotable });
+      addNode({
+        id: denId(t.id),
+        kind: "den-topic",
+        label: cap(t.title || t.id, 60),
+        wolf,
+        ...(t.summary ? { summary: t.summary } : {}),
+        ...(t.updated ? { updated: t.updated } : {}),
+        promotable: t.promotable,
+      });
     }
   }
 

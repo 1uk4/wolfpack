@@ -21,7 +21,11 @@ import { listEntryFiles, readEntryCached } from "@wolfpack/kb-store/store";
 
 /** The section an entry file sits in ("" when none). */
 function sectionOfFile(listed: ReadonlyMap<string, string>, file: string): string {
-  try { return listed.get(basename(file, ".md")) || String(readEntryCached(file)?.fields.section ?? ""); } catch { return ""; }
+  try {
+    return listed.get(basename(file, ".md")) || String(readEntryCached(file)?.fields.section ?? "");
+  } catch {
+    return "";
+  }
 }
 
 /**
@@ -34,7 +38,8 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   const used = new Set<string>();
   const listed = readSectionIndex(roots); // one read for the whole scan
   // `ignoring`: entry ids about to be retired (a dry run plans the prune before the files are gone).
-  if (hasEntriesDir(roots, domain)) for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
+  if (hasEntriesDir(roots, domain))
+    for (const f of listEntryFiles(dir)) if (!ignoring?.has(f.replace(/\.md$/, ""))) used.add(sectionOfFile(listed, join(dir, f)));
   const sections = readSections(roots);
   const removed: string[] = [];
   const queue = [...candidates];
@@ -48,17 +53,20 @@ export function pruneEmptySections(roots: KbRoots, domain: string, candidates: S
   }
   if (!removed.length || dryRun) return removed;
   // Events first: a crash between the two leaves an event the next fold replays, never a snapshot with no event behind it.
-  appendLedger(roots, removed.map((id) => ev.sectionRemoved(id, domain)));
+  appendLedger(
+    roots,
+    removed.map((id) => ev.sectionRemoved(id, domain)),
+  );
   // `sections` was read above (before the ledger append): a commit landing into a pruned section meanwhile is NOT lost. Its entry file keeps
   // the section: line, the section is gone from the tree, so the entry shows as unplaced on the next reconcile (never silently dropped).
-  writeSections(roots, sections.filter((s) => !removed.includes(String(s.id))).map((s) => ({ ...s, childIds: s.childIds.filter((c) => !removed.includes(String(c))) })));
+  writeSections(
+    roots,
+    sections.filter((s) => !removed.includes(String(s.id))).map((s) => ({ ...s, childIds: s.childIds.filter((c) => !removed.includes(String(c))) })),
+  );
   return removed;
 }
 
-export type RemoveSectionResult =
-  | { status: "removed" | "would_remove"; removed: string[] }
-  | { status: "not_found" }
-  | { status: "not_empty"; reason: string };
+export type RemoveSectionResult = { status: "removed" | "would_remove"; removed: string[] } | { status: "not_found" } | { status: "not_empty"; reason: string };
 
 /**
  * Remove one already-empty section (and any parent that thereby becomes empty) from a live KB: ledger event first, then the
@@ -69,7 +77,8 @@ export function removeEmptySection(roots: KbRoots, domain: string, sectionId: st
   if (!sections.some((s) => String(s.id) === sectionId && String(s.domain) === domain)) return { status: "not_found" };
   const dir = entriesDir(roots, domain);
   const listed = readSectionIndex(roots);
-  if (hasEntriesDir(roots, domain) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId)) return { status: "not_empty", reason: "the section still holds entries" };
+  if (hasEntriesDir(roots, domain) && listEntryFiles(dir).some((f) => sectionOfFile(listed, join(dir, f)) === sectionId))
+    return { status: "not_empty", reason: "the section still holds entries" };
   if (sections.some((s) => String(s.parent) === sectionId)) return { status: "not_empty", reason: "the section still has child sections" };
   const removed = pruneEmptySections(roots, domain, new Set([sectionId]), opts.dryRun);
   return { status: opts.dryRun ? "would_remove" : "removed", removed };
@@ -92,7 +101,12 @@ function domainOf(entryId: string): string {
 export function retireEntries(
   roots: KbRoots,
   entryIds: string[],
-  opts: { reason?: string; /** Entries that replaced these; default: the one a "merged into"/"moved to" reason names, else none. */ survivors?: string[]; dryRun?: boolean; force?: boolean } = {}
+  opts: {
+    reason?: string;
+    /** Entries that replaced these; default: the one a "merged into"/"moved to" reason names, else none. */ survivors?: string[];
+    dryRun?: boolean;
+    force?: boolean;
+  } = {},
 ): RetireResult {
   const bad = entryIds.filter((id) => !EntryId.safeParse(id).success);
   if (bad.length) throw new Error(`not entry ids (want kb-<domain>-<7id>): ${bad.join(", ")}`);
@@ -111,7 +125,9 @@ export function retireEntries(
       if (key) anchored.push(`${entryId} (anchor ${key})`);
     }
     if (anchored.length) {
-      throw new Error(`refusing to retire anchored entr${anchored.length === 1 ? "y" : "ies"}: ${anchored.join(", ")}. Anchored entries are pinned records; pass --force to retire them anyway.`);
+      throw new Error(
+        `refusing to retire anchored entr${anchored.length === 1 ? "y" : "ies"}: ${anchored.join(", ")}. Anchored entries are pinned records; pass --force to retire them anyway.`,
+      );
     }
   }
 
@@ -130,7 +146,10 @@ export function retireEntries(
   // entry file but not its index row (or left a stale row) heals on the next run.
   const touched = [...new Set(entryIds.map(domainOf))];
   if (opts.dryRun) return result;
-  if (result.retired.length === 0) { for (const d of touched) rebuildRetiredIndex(roots, d); return result; }
+  if (result.retired.length === 0) {
+    for (const d of touched) rebuildRetiredIndex(roots, d);
+    return result;
+  }
 
   // Ledger first: if the file move then fails, a re-run still sees the entry
   // on disk and retires it again (the fold tolerates duplicate retirements).
@@ -138,7 +157,10 @@ export function retireEntries(
   const named = /\b(?:merged into|moved to)\s+(kb-[A-Za-z0-9-]+)/i.exec(opts.reason ?? "")?.[1];
   const survivors = opts.survivors ?? (named ? [named] : []);
   const rid = runId("retire");
-  appendLedger(roots, result.retired.map((r) => ev.entryRetired(r.entryId, opts.reason, survivors, rid)));
+  appendLedger(
+    roots,
+    result.retired.map((r) => ev.entryRetired(r.entryId, opts.reason, survivors, rid)),
+  );
   const emptied = new Map<string, Set<string>>();
   const listed = readSectionIndex(roots);
   for (const r of result.retired) {
@@ -150,7 +172,10 @@ export function retireEntries(
     if (r.hadFile) retireEntryFile(roots, r.domain, r.entryId, { reason: opts.reason, survivors });
   }
 
-  recordEntryMoves(roots, result.retired.map((r) => ({ id: r.entryId, to: null })));
+  recordEntryMoves(
+    roots,
+    result.retired.map((r) => ({ id: r.entryId, to: null })),
+  );
   for (const d of touched) rebuildRetiredIndex(roots, d);
   for (const [domain, secs] of emptied) pruneEmptySections(roots, domain, secs);
   renderRegistry(roots, foldRegistry(readLedger(roots)), result.domains);

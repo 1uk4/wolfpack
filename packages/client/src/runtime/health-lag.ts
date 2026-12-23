@@ -151,7 +151,14 @@ function runtimeReleaseVersion(pkg: URL, o: { releaseFile?: string; head?: strin
     const component = o.component;
     const version = component ? rel.versions?.[component] : undefined;
     if (typeof rel.sha !== "string" || typeof version !== "string" || !version) return undefined;
-    const head = o.head ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: dirname(fileURLToPath(pkg)), encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3000 }).trim();
+    const head =
+      o.head ??
+      execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: dirname(fileURLToPath(pkg)),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 3000,
+      }).trim();
     return head === rel.sha ? version : undefined;
   } catch {
     return undefined;
@@ -187,5 +194,13 @@ export function normaliseMachine(raw: unknown): string | undefined {
 
 /** Standard fields of a /healthz body. `lag` covers the monitor's rolling window (see createLagMonitor); `host` is os.hostname(). */
 export function baseHealth(service: string, monitor: LagMonitor, version?: string): HealthBody {
-  return { ok: true, service, host: hostname(), machine: machineName(), ...(version ? { version } : {}), uptimeS: Math.round(process.uptime()), lag: monitor.sample() };
+  return {
+    ok: true,
+    service,
+    host: hostname(),
+    machine: machineName(),
+    ...(version ? { version } : {}),
+    uptimeS: Math.round(process.uptime()),
+    lag: monitor.sample(),
+  };
 }

@@ -13,7 +13,13 @@ const bad = (m: string) => new HubError("invalid_request", m);
 /** Validate a parsed pack document; throws HubError naming the first problems. */
 export function parsePack(doc: unknown, where = "pack.yaml"): PackFile {
   const r = PackFileSchema.safeParse(doc);
-  if (!r.success) throw bad(`${where} invalid: ${r.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ")}`);
+  if (!r.success)
+    throw bad(
+      `${where} invalid: ${r.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+        .join("; ")}`,
+    );
   return r.data;
 }
 
@@ -47,7 +53,11 @@ export function declaredWorkspaces(dataDir: string): Record<string, DeclaredWork
     const r = PackWorkspaceSchema.safeParse(v ?? {});
     if (!r.success) continue; // an invalid entry declares nothing
     const w = r.data;
-    out[name] = { ...(w.label ? { label: w.label } : {}), ...(w.description ? { description: w.description.trim() } : {}), ...(w.color ? { color: w.color.trim() } : {}) };
+    out[name] = {
+      ...(w.label ? { label: w.label } : {}),
+      ...(w.description ? { description: w.description.trim() } : {}),
+      ...(w.color ? { color: w.color.trim() } : {}),
+    };
   }
   return out;
 }
@@ -87,7 +97,10 @@ function migrateLegacyReads(doc: unknown): unknown {
     }
     const { reads, ...rest } = w as { reads: unknown; roles?: Record<string, unknown> };
     const listed = Array.isArray(reads) ? reads.filter((r): r is string => typeof r === "string") : [];
-    if (listed.length) console.warn(`hubd: pack.yaml wolf ${JSON.stringify(name)} still has legacy \`reads\`; migrated ${listed.length} workspace(s) to the contributor role (what reads granted before). Edit pack.yaml roles to change it.`);
+    if (listed.length)
+      console.warn(
+        `hubd: pack.yaml wolf ${JSON.stringify(name)} still has legacy \`reads\`; migrated ${listed.length} workspace(s) to the contributor role (what reads granted before). Edit pack.yaml roles to change it.`,
+      );
     out[name] = { ...rest, ...(listed.length || rest.roles ? { roles: { ...Object.fromEntries(listed.map((r) => [r, "contributor"])), ...rest.roles } } : {}) };
   }
   return { ...(doc as object), wolves: out };

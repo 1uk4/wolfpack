@@ -28,7 +28,20 @@ describe("curator sweep writer disk reads", () => {
   it("commits a create (prevHash null) when the entry file is absent", async () => {
     const t = setup();
     await t.w.patchEntry(t.roots, "alpha", "kb-alpha-1", "new\n");
-    expect(t.commits).toEqual([{ changes: [{ op: "create", domain: "alpha", path: "entries/kb-alpha-1.md", content: "new\n", contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/), prevHash: null }] }]);
+    expect(t.commits).toEqual([
+      {
+        changes: [
+          {
+            op: "create",
+            domain: "alpha",
+            path: "entries/kb-alpha-1.md",
+            content: "new\n",
+            contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+            prevHash: null,
+          },
+        ],
+      },
+    ]);
   });
 
   it("commits an update with the hash of the bytes on disk, and writes no file itself", async () => {

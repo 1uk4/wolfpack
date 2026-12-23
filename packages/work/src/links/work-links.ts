@@ -118,9 +118,7 @@ export function mergeDelivered(body: string, bullets: DeliveredBullet[]): string
   if (want.length === 0) return body;
   body = stripProseDelivered(body);
   const r = deliveredRange(body);
-  const lines = r
-    ? body.slice(r.start, r.end).trimEnd().split("\n")
-    : ["## Delivered", ""];
+  const lines = r ? body.slice(r.start, r.end).trimEnd().split("\n") : ["## Delivered", ""];
   const idx = (t: string) => lines.findIndex((l) => l.trim().startsWith("- ") && normTitle(bulletTitle(l.trim())) === normTitle(t));
   for (const b of want) {
     const at = idx(b.title);

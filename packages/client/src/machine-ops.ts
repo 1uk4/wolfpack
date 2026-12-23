@@ -22,10 +22,18 @@ export interface MachineOpsOptions {
   /** Ms between follow polls. Default 1000. */
   pollMs?: number;
 }
-export interface StatusArgs { machine?: string; wolf?: string }
+export interface StatusArgs {
+  machine?: string;
+  wolf?: string;
+}
 /** A wolf's state as the pack shows it; as the hub reports it. */
-export interface WolfState { name: string; state: "online" | "offline" | "busy" }
-export interface StatusResult { wolves: WolfState[] }
+export interface WolfState {
+  name: string;
+  state: "online" | "offline" | "busy";
+}
+export interface StatusResult {
+  wolves: WolfState[];
+}
 export interface LogsArgs {
   machine: string;
   /** A machine service (hubd, workerd, ...) or a wolf's log source; `wolf` is the same thing under its other name. */
@@ -36,7 +44,9 @@ export interface LogsArgs {
   /** Keep yielding new lines until the signal aborts or the iterator is returned. */
   follow?: boolean;
 }
-export interface MachineCallOptions { signal?: AbortSignal }
+export interface MachineCallOptions {
+  signal?: AbortSignal;
+}
 
 /** Lines of `next` that come after its longest prefix equal to a suffix of `prev` (the overlap of two tails). */
 function fresh(prev: string[], next: string[]): string[] {
@@ -62,14 +72,32 @@ export function createMachineOps(opts: MachineOpsOptions) {
   const clientId = resolveClientId(opts.client);
   const base = (u: string) => u.replace(/\/+$/, "");
 
-  async function send(url: string, init: { method: string; headers: Record<string, string>; body?: unknown }, signal?: AbortSignal, passStatus: number[] = []): Promise<{ status: number; body: unknown }> {
-    const res = await doFetch(url, { method: init.method, headers: init.headers, ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}), ...(signal ? { signal } : {}) });
+  async function send(
+    url: string,
+    init: { method: string; headers: Record<string, string>; body?: unknown },
+    signal?: AbortSignal,
+    passStatus: number[] = [],
+  ): Promise<{ status: number; body: unknown }> {
+    const res = await doFetch(url, {
+      method: init.method,
+      headers: init.headers,
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+      ...(signal ? { signal } : {}),
+    });
     let body: unknown;
-    try { body = await res.json(); } catch { body = undefined; }
+    try {
+      body = await res.json();
+    } catch {
+      body = undefined;
+    }
     if (!res.ok && !passStatus.includes(res.status)) {
       // Same normaliser and legacy rename table as the rest of the SDK (401 -> unauthenticated, ...).
       const b = rec(body);
-      const n = normaliseError(res.status, typeof b.error === "string" ? { ...b, message: b.message ?? b.error } : body, res.headers?.get?.("x-request-id") ?? null);
+      const n = normaliseError(
+        res.status,
+        typeof b.error === "string" ? { ...b, message: b.message ?? b.error } : body,
+        res.headers?.get?.("x-request-id") ?? null,
+      );
       throw errorFromBody(res.status, { ...n, message: n.message.slice(0, 500) });
     }
     return { status: res.status, body };
@@ -84,21 +112,37 @@ export function createMachineOps(opts: MachineOpsOptions) {
   async function tail(args: LogsArgs, n: number, signal?: AbortSignal): Promise<string[]> {
     const target = args.service ?? args.wolf;
     if (!target) throw new V1ClientError("invalid_local", "logs needs a service or a wolf");
-    const r = await send(`${hubBase()}/v1/machines/${encodeURIComponent(args.machine)}/commands`, { method: "POST", headers: hubHeaders({ "Content-Type": "application/json" }), body: { kind: "logs.fetch", args: { service: target, lines: n } } }, signal, [409, 504]);
+    const r = await send(
+      `${hubBase()}/v1/machines/${encodeURIComponent(args.machine)}/commands`,
+      { method: "POST", headers: hubHeaders({ "Content-Type": "application/json" }), body: { kind: "logs.fetch", args: { service: target, lines: n } } },
+      signal,
+      [409, 504],
+    );
     const cr = commandResultOf(r.body) as CommandResponse;
     if (typeof cr?.ok !== "boolean") throw new V1ClientError("bad_response", "machine command answer is not a CommandResponse", undefined, undefined, r.status);
-    if (!cr.ok) throw errorFromBody(r.status === 200 ? 502 : r.status, { code: CODE_BY_RESULT[cr.code ?? ""] ?? "server_error", message: (cr.message ?? cr.code ?? "command failed").slice(0, 500) });
+    if (!cr.ok)
+      throw errorFromBody(r.status === 200 ? 502 : r.status, {
+        code: CODE_BY_RESULT[cr.code ?? ""] ?? "server_error",
+        message: (cr.message ?? cr.code ?? "command failed").slice(0, 500),
+      });
     const lines = rec(cr.data).lines;
     if (!Array.isArray(lines)) throw new V1ClientError("bad_response", "logs.fetch answer has no lines");
     return lines.map(String);
   }
 
-  const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((done) => {
-    if (signal?.aborted) return done();
-    const onAbort = () => { clearTimeout(t); done(); };
-    const t = setTimeout(() => { signal?.removeEventListener("abort", onAbort); done(); }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
+  const sleep = (ms: number, signal?: AbortSignal) =>
+    new Promise<void>((done) => {
+      if (signal?.aborted) return done();
+      const onAbort = () => {
+        clearTimeout(t);
+        done();
+      };
+      const t = setTimeout(() => {
+        signal?.removeEventListener("abort", onAbort);
+        done();
+      }, ms);
+      signal?.addEventListener("abort", onAbort, { once: true });
+    });
 
   return {
     /** Wolf states on a machine (or the whole pack through the hub when no machine is given). A named wolf that is not there is `not_found`. */
@@ -106,7 +150,7 @@ export function createMachineOps(opts: MachineOpsOptions) {
       const r = await send(`${hubBase()}/v1/wolves`, { method: "GET", headers: hubHeaders() }, o.signal);
       // The v1 page (`items`: machine, state) first; the legacy roster (`wolves`: host, status) until every hub answers v1.
       const body = rec(r.body);
-      let wolves = (Array.isArray(body.items) ? body.items as unknown[] : body.wolves as unknown[] ?? [])
+      let wolves = (Array.isArray(body.items) ? (body.items as unknown[]) : ((body.wolves as unknown[]) ?? []))
         .filter((w) => args.machine === undefined || (rec(w).machine ?? rec(w).host) === args.machine)
         .map((w) => ({ name: String(rec(w).name), state: (rec(w).state ?? rec(w).status) as WolfState["state"] }));
       if (args.wolf !== undefined) {
@@ -128,7 +172,9 @@ export function createMachineOps(opts: MachineOpsOptions) {
         await sleep(every, o.signal);
         if (o.signal?.aborted) return;
         let next: string[];
-        try { next = await tail(args, window, o.signal); } catch (e) {
+        try {
+          next = await tail(args, window, o.signal);
+        } catch (e) {
           if (o.signal?.aborted) return;
           throw e;
         }

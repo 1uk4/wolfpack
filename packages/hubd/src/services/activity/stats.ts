@@ -25,15 +25,26 @@ export function createActivityStats(opts: { maxWolves?: number } = {}) {
   };
   return {
     add(wolf: string, field: "accepted" | "rateLimited" | "derivedPublished" | "queueDropped", n = 1): void {
-      try { row(wolf)[field] += n; } catch { /* counters never fail a caller */ }
+      try {
+        row(wolf)[field] += n;
+      } catch {
+        /* counters never fail a caller */
+      }
     },
     reject(wolf: string, reason: StatsReason, n = 1): void {
-      try { const r = row(wolf); r.rejected[reason] = (r.rejected[reason] ?? 0) + n; } catch { /* ignore */ }
+      try {
+        const r = row(wolf);
+        r.rejected[reason] = (r.rejected[reason] ?? 0) + n;
+      } catch {
+        /* ignore */
+      }
     },
     snapshot(pack: string, at: number): ActivityStats {
       return { v: ACTIVITY_VERSION, pack, at, wolves: Object.fromEntries(rows) };
     },
-    get size(): number { return rows.size; },
+    get size(): number {
+      return rows.size;
+    },
   };
 }
 export type ActivityStatsStore = ReturnType<typeof createActivityStats>;

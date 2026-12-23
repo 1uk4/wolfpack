@@ -45,7 +45,12 @@ export type NeedsYouQuery = z.infer<typeof NeedsYouQuerySchema>;
 
 /** The repo's page shape `{items, next}` (`next`: cursor of the following page, null on the last) plus `counts` and `stale`. */
 export const NeedsYouSchema = pageSchema(NeedsYouItemSchema).extend({
-  counts: z.strictObject({ total: z.number().int().nonnegative(), card: z.number().int().nonnegative(), approval: z.number().int().nonnegative(), conflict: z.number().int().nonnegative() }),
+  counts: z.strictObject({
+    total: z.number().int().nonnegative(),
+    card: z.number().int().nonnegative(),
+    approval: z.number().int().nonnegative(),
+    conflict: z.number().int().nonnegative(),
+  }),
   /** Wolves the hub could not read just now (offline, asleep, slow, bad answer). Their cards come from the last good answer, up to 60 s old. */
   stale: z.array(z.string()),
 });

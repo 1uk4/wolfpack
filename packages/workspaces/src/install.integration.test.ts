@@ -2,15 +2,32 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createHomeChildWorkspace, createInstallLimiter, dependenciesLine, installDependencies, installEnv, locatePnpm, redactSecrets, makeTempRepo, repoOf, runInstallProcess,
-  type InstallResult, type InstallRun, type InstallRunner, type RepoInfo, type TempRepo,
+  createHomeChildWorkspace,
+  createInstallLimiter,
+  dependenciesLine,
+  installDependencies,
+  installEnv,
+  locatePnpm,
+  redactSecrets,
+  makeTempRepo,
+  repoOf,
+  runInstallProcess,
+  type InstallResult,
+  type InstallRun,
+  type InstallRunner,
+  type RepoInfo,
+  type TempRepo,
 } from "./index.js";
 
 let t: TempRepo;
-beforeEach(() => { t = makeTempRepo("demo"); });
+beforeEach(() => {
+  t = makeTempRepo("demo");
+});
 afterEach(() => t.cleanup());
 
-const withLock = () => { t.commitFile("pnpm-lock.yaml", "lockfileVersion: '9.0'\n"); };
+const withLock = () => {
+  t.commitFile("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+};
 const PNPM = { command: "/fake/bin/pnpm", args: [] as string[] };
 const found = () => PNPM;
 
@@ -20,16 +37,34 @@ function exe(path: string, body = "#!/bin/sh\nexit 0\n") {
   chmodSync(path, 0o755);
   return path;
 }
-const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 describe("installDependencies", () => {
   it("runs the located pnpm with install --frozen-lockfile --prefer-offline in the worktree, 5 min, log outside the tree", async () => {
     withLock();
     const calls: InstallRun[] = [];
-    const r = await installDependencies(t.dir, { runner: async (run) => { calls.push(run); return { code: 0, timedOut: false }; }, findPnpm: found });
+    const r = await installDependencies(t.dir, {
+      runner: async (run) => {
+        calls.push(run);
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: found,
+    });
     expect(r.status).toBe("installed");
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ cwd: t.dir, command: "/fake/bin/pnpm", args: ["install", "--frozen-lockfile", "--prefer-offline"], timeoutMs: 5 * 60_000 });
+    expect(calls[0]).toMatchObject({
+      cwd: t.dir,
+      command: "/fake/bin/pnpm",
+      args: ["install", "--frozen-lockfile", "--prefer-offline"],
+      timeoutMs: 5 * 60_000,
+    });
     expect(calls[0]!.logPath.startsWith(join(t.dir, ".git"))).toBe(true);
     expect(r.logPath).toBe(calls[0]!.logPath);
   });
@@ -37,7 +72,13 @@ describe("installDependencies", () => {
   it("puts the located command's prefix args (corepack pnpm) before the install args", async () => {
     withLock();
     const calls: InstallRun[] = [];
-    await installDependencies(t.dir, { runner: async (run) => { calls.push(run); return { code: 0, timedOut: false }; }, findPnpm: () => ({ command: "/n/corepack", args: ["pnpm"] }) });
+    await installDependencies(t.dir, {
+      runner: async (run) => {
+        calls.push(run);
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: () => ({ command: "/n/corepack", args: ["pnpm"] }),
+    });
     expect(calls[0]).toMatchObject({ command: "/n/corepack", args: ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"] });
   });
 
@@ -45,7 +86,10 @@ describe("installDependencies", () => {
     withLock();
     let env: Record<string, string | undefined> = {};
     await installDependencies(t.dir, {
-      runner: async (run) => { env = run.env; return { code: 0, timedOut: false }; },
+      runner: async (run) => {
+        env = run.env;
+        return { code: 0, timedOut: false };
+      },
       findPnpm: found,
       env: { PATH: "/bin", HOME: "/h", WOLFPACK_TOKEN: "s", WOLFPACK_WOLF: "x", CI: "false" },
     });
@@ -55,7 +99,13 @@ describe("installDependencies", () => {
 
   it("silently skips without a pnpm-lock.yaml, and does not run", async () => {
     let ran = false;
-    const r = await installDependencies(t.dir, { runner: async () => { ran = true; return { code: 0, timedOut: false }; }, findPnpm: found });
+    const r = await installDependencies(t.dir, {
+      runner: async () => {
+        ran = true;
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: found,
+    });
     expect(ran).toBe(false);
     expect(r).toMatchObject({ status: "skipped", reason: "no pnpm-lock.yaml: skipped install" });
   });
@@ -63,7 +113,13 @@ describe("installDependencies", () => {
   it("fails (not skips) when the lockfile exists but pnpm is not found", async () => {
     withLock();
     let ran = false;
-    const r = await installDependencies(t.dir, { runner: async () => { ran = true; return { code: 0, timedOut: false }; }, findPnpm: () => null });
+    const r = await installDependencies(t.dir, {
+      runner: async () => {
+        ran = true;
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: () => null,
+    });
     expect(ran).toBe(false);
     expect(r).toMatchObject({ status: "failed", cause: "pnpm-missing", reason: "pnpm not found; dependencies not installed" });
   });
@@ -83,27 +139,36 @@ describe("installDependencies", () => {
 
   it("recognises a frozen-lockfile mismatch from the log", async () => {
     withLock();
-    const runner: InstallRunner = async (run) => { writeFileSync(run.logPath, " ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with \"frozen-lockfile\"\n"); return { code: 1, timedOut: false }; };
+    const runner: InstallRunner = async (run) => {
+      writeFileSync(run.logPath, ' ERR_PNPM_OUTDATED_LOCKFILE  Cannot install with "frozen-lockfile"\n');
+      return { code: 1, timedOut: false };
+    };
     expect((await installDependencies(t.dir, { runner, findPnpm: found })).cause).toBe("lockfile");
   });
 
   it("a log that merely mentions frozen-lockfile is a plain exit failure", async () => {
     withLock();
-    const runner: InstallRunner = async (run) => { writeFileSync(run.logPath, "pnpm install --frozen-lockfile\nERR_PNPM_FETCH_404 not found\n"); return { code: 1, timedOut: false }; };
+    const runner: InstallRunner = async (run) => {
+      writeFileSync(run.logPath, "pnpm install --frozen-lockfile\nERR_PNPM_FETCH_404 not found\n");
+      return { code: 1, timedOut: false };
+    };
     expect((await installDependencies(t.dir, { runner, findPnpm: found })).cause).toBe("exit");
   });
 
   it("redacts secrets from the log tail before it reaches the brief", async () => {
     withLock();
     const runner: InstallRunner = async (run) => {
-      writeFileSync(run.logPath, [
-        "NPM_TOKEN=abc123secret",
-        "api_key: hunter2value",
-        "fetch https://user:p4ss@registry.example.com/x",
-        "auth sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX",
-        "gh ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
-        "plain line stays",
-      ].join("\n") + "\n");
+      writeFileSync(
+        run.logPath,
+        [
+          "NPM_TOKEN=abc123secret",
+          "api_key: hunter2value",
+          "fetch https://user:p4ss@registry.example.com/x",
+          "auth sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX",
+          "gh ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+          "plain line stays",
+        ].join("\n") + "\n",
+      );
       return { code: 1, timedOut: false };
     };
     const r = await installDependencies(t.dir, { runner, findPnpm: found });
@@ -114,7 +179,10 @@ describe("installDependencies", () => {
 
   it("marks a corepack run in the result", async () => {
     withLock();
-    const r = await installDependencies(t.dir, { runner: async () => ({ code: 1, timedOut: false }), findPnpm: () => ({ command: "/n/corepack", args: ["pnpm"] }) });
+    const r = await installDependencies(t.dir, {
+      runner: async () => ({ code: 1, timedOut: false }),
+      findPnpm: () => ({ command: "/n/corepack", args: ["pnpm"] }),
+    });
     expect(r.viaCorepack).toBe(true);
     const direct = await installDependencies(t.dir, { runner: async () => ({ code: 1, timedOut: false }), findPnpm: found });
     expect(direct.viaCorepack).toBeUndefined();
@@ -129,7 +197,12 @@ describe("installDependencies", () => {
 
   it("turns a throwing runner into failed instead of throwing", async () => {
     withLock();
-    const r = await installDependencies(t.dir, { runner: async () => { throw new Error("spawn exploded"); }, findPnpm: found });
+    const r = await installDependencies(t.dir, {
+      runner: async () => {
+        throw new Error("spawn exploded");
+      },
+      findPnpm: found,
+    });
     expect(r.status).toBe("failed");
     expect(r.reason).toContain("spawn exploded");
   });
@@ -138,10 +211,11 @@ describe("installDependencies", () => {
     withLock();
     const ctl = new AbortController();
     let seen: AbortSignal | undefined;
-    const runner: InstallRunner = (run) => new Promise((resolve) => {
-      seen = run.signal;
-      run.signal?.addEventListener("abort", () => resolve({ code: null, timedOut: false, aborted: true }));
-    });
+    const runner: InstallRunner = (run) =>
+      new Promise((resolve) => {
+        seen = run.signal;
+        run.signal?.addEventListener("abort", () => resolve({ code: null, timedOut: false, aborted: true }));
+      });
     const p = installDependencies(t.dir, { runner, findPnpm: found, signal: ctl.signal });
     await vi.waitFor(() => expect(seen).toBe(ctl.signal));
     ctl.abort();
@@ -153,7 +227,14 @@ describe("installDependencies", () => {
     const ctl = new AbortController();
     ctl.abort();
     let ran = false;
-    const r = await installDependencies(t.dir, { runner: async () => { ran = true; return { code: 0, timedOut: false }; }, findPnpm: found, signal: ctl.signal });
+    const r = await installDependencies(t.dir, {
+      runner: async () => {
+        ran = true;
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: found,
+      signal: ctl.signal,
+    });
     expect(ran).toBe(false);
     expect(r.cause).toBe("aborted");
   });
@@ -163,14 +244,19 @@ describe("installDependencies", () => {
     const limiter = createInstallLimiter(2);
     const release: Array<() => void> = [];
     let started = 0;
-    const runner: InstallRunner = () => new Promise((resolve) => { started++; release.push(() => resolve({ code: 0, timedOut: false })); });
+    const runner: InstallRunner = () =>
+      new Promise((resolve) => {
+        started++;
+        release.push(() => resolve({ code: 0, timedOut: false }));
+      });
     const all = [1, 2, 3].map(() => installDependencies(t.dir, { runner, findPnpm: found, limiter }));
     await vi.waitFor(() => expect(started).toBe(2));
     await new Promise((r) => setTimeout(r, 50));
     expect(started).toBe(2);
     release[0]!();
     await vi.waitFor(() => expect(started).toBe(3));
-    release[1]!(); release[2]!();
+    release[1]!();
+    release[2]!();
     expect((await Promise.all(all)).map((r) => r.status)).toEqual(["installed", "installed", "installed"]);
   });
 
@@ -179,10 +265,26 @@ describe("installDependencies", () => {
     const limiter = createInstallLimiter(1);
     let hold!: () => void;
     let ran = 0;
-    const first = installDependencies(t.dir, { runner: () => new Promise((r) => { ran++; hold = () => r({ code: 0, timedOut: false }); }), findPnpm: found, limiter });
+    const first = installDependencies(t.dir, {
+      runner: () =>
+        new Promise((r) => {
+          ran++;
+          hold = () => r({ code: 0, timedOut: false });
+        }),
+      findPnpm: found,
+      limiter,
+    });
     await vi.waitFor(() => expect(ran).toBe(1));
     const ctl = new AbortController();
-    const second = installDependencies(t.dir, { runner: async () => { ran++; return { code: 0, timedOut: false }; }, findPnpm: found, limiter, signal: ctl.signal });
+    const second = installDependencies(t.dir, {
+      runner: async () => {
+        ran++;
+        return { code: 0, timedOut: false };
+      },
+      findPnpm: found,
+      limiter,
+      signal: ctl.signal,
+    });
     ctl.abort();
     expect((await second).cause).toBe("aborted");
     hold();
@@ -194,19 +296,54 @@ describe("installDependencies", () => {
 describe("installEnv", () => {
   it("drops WOLFPACK_*, token/secret/password/credential/key variables and provider settings, keeps NPM_TOKEN, NPM_CONFIG_* and the rest", () => {
     const out = installEnv({
-      PATH: "/bin", HOME: "/h", KEYBOARD_LAYOUT: "us", NPM_TOKEN: "n", NPM_CONFIG_REGISTRY: "r", npm_config_cache: "c", NPM_CONFIG__authToken: "t",
-      WOLFPACK_X: "1", SLACK_TOKEN: "1", TOKEN_FILE: "1", MY_SECRET: "1", AWS_SECRET_ACCESS_KEY: "1", AWS_ACCESS_KEY_ID: "1", STRIPE_API_KEY: "1", APIKEY_X: "1",
-      DB_PASSWORD: "1", DB_PASSWD: "1", GOOGLE_CREDENTIALS: "1", SSH_PRIVATE_KEY: "1", SIGNING_KEY: "1", DATABASE_URL: "1", SSH_AUTH_SOCK: "1",
-      ANTHROPIC_API_KEY: "1", ANTHROPIC_BASE_URL: "1", OPENAI_API_KEY: "1", OPENAI_ORG: "1", GITHUB_TOKEN: "1", GH_TOKEN: "1",
+      PATH: "/bin",
+      HOME: "/h",
+      KEYBOARD_LAYOUT: "us",
+      NPM_TOKEN: "n",
+      NPM_CONFIG_REGISTRY: "r",
+      npm_config_cache: "c",
+      NPM_CONFIG__authToken: "t",
+      WOLFPACK_X: "1",
+      SLACK_TOKEN: "1",
+      TOKEN_FILE: "1",
+      MY_SECRET: "1",
+      AWS_SECRET_ACCESS_KEY: "1",
+      AWS_ACCESS_KEY_ID: "1",
+      STRIPE_API_KEY: "1",
+      APIKEY_X: "1",
+      DB_PASSWORD: "1",
+      DB_PASSWD: "1",
+      GOOGLE_CREDENTIALS: "1",
+      SSH_PRIVATE_KEY: "1",
+      SIGNING_KEY: "1",
+      DATABASE_URL: "1",
+      SSH_AUTH_SOCK: "1",
+      ANTHROPIC_API_KEY: "1",
+      ANTHROPIC_BASE_URL: "1",
+      OPENAI_API_KEY: "1",
+      OPENAI_ORG: "1",
+      GITHUB_TOKEN: "1",
+      GH_TOKEN: "1",
     });
-    expect(Object.keys(out).sort()).toEqual(["CI", "HOME", "KEYBOARD_LAYOUT", "NPM_CONFIG_REGISTRY", "NPM_CONFIG__authToken", "NPM_TOKEN", "PATH", "npm_config_cache"]);
+    expect(Object.keys(out).sort()).toEqual([
+      "CI",
+      "HOME",
+      "KEYBOARD_LAYOUT",
+      "NPM_CONFIG_REGISTRY",
+      "NPM_CONFIG__authToken",
+      "NPM_TOKEN",
+      "PATH",
+      "npm_config_cache",
+    ]);
     expect(out.CI).toBe("true");
   });
 });
 
 describe("redactSecrets", () => {
   it("keeps ordinary text", () => {
-    expect(redactSecrets("ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\nhttps://registry.npmjs.org/x")).toBe("ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\nhttps://registry.npmjs.org/x");
+    expect(redactSecrets("ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\nhttps://registry.npmjs.org/x")).toBe(
+      "ERR_PNPM_OUTDATED_LOCKFILE  Cannot install\nhttps://registry.npmjs.org/x",
+    );
   });
   it.each([
     ["a JSON key", '{"apiKey": "abc123leak", "name": "x"}', "abc123leak", '"name": "x"'],
@@ -229,8 +366,17 @@ describe("redactSecrets", () => {
 
 describe("locatePnpm", () => {
   let home: string;
-  beforeEach(() => { home = join(t.base, "home"); mkdirSync(home); });
-  const opts = (extra: Record<string, unknown> = {}) => ({ path: "", home, systemDirs: [join(t.base, "fixed1"), join(t.base, "fixed2")], execPath: join(t.base, "node", "bin", "node"), ...extra });
+  beforeEach(() => {
+    home = join(t.base, "home");
+    mkdirSync(home);
+  });
+  const opts = (extra: Record<string, unknown> = {}) => ({
+    path: "",
+    home,
+    systemDirs: [join(t.base, "fixed1"), join(t.base, "fixed2")],
+    execPath: join(t.base, "node", "bin", "node"),
+    ...extra,
+  });
 
   it("prefers PATH over the fixed dirs", () => {
     const onPath = exe(join(t.base, "pathdir", "pnpm"));
@@ -265,7 +411,15 @@ describe("locatePnpm", () => {
 });
 
 describe("runInstallProcess", () => {
-  const base = (over: Partial<InstallRun>): InstallRun => ({ cwd: t.base, command: process.execPath, args: [], timeoutMs: 10_000, logPath: join(t.base, "l.log"), env: { PATH: process.env.PATH }, ...over });
+  const base = (over: Partial<InstallRun>): InstallRun => ({
+    cwd: t.base,
+    command: process.execPath,
+    args: [],
+    timeoutMs: 10_000,
+    logPath: join(t.base, "l.log"),
+    env: { PATH: process.env.PATH },
+    ...over,
+  });
 
   it("kills the whole process group on timeout (a grandchild too) and keeps the output in the log", async () => {
     const pidfile = join(t.base, "pid");
@@ -292,7 +446,13 @@ describe("runInstallProcess", () => {
   });
   it("passes only the given env", async () => {
     const logPath = join(t.base, "env.log");
-    await runInstallProcess(base({ args: ["-e", "console.log(Object.keys(process.env).includes('SECRET_X') + ':' + process.env.CI)"], env: { PATH: process.env.PATH, CI: "true" }, logPath }));
+    await runInstallProcess(
+      base({
+        args: ["-e", "console.log(Object.keys(process.env).includes('SECRET_X') + ':' + process.env.CI)"],
+        env: { PATH: process.env.PATH, CI: "true" },
+        logPath,
+      }),
+    );
     expect(readFileSync(logPath, "utf8").trim()).toBe("false:true");
   });
   it("reports a missing binary as a failure code, not a throw", async () => {
@@ -306,7 +466,9 @@ describe("dependenciesLine", () => {
     expect(dependenciesLine({ status: "installed", reason: "", ms: 6200 })).toBe("Dependencies: installed with pnpm in 6.2 s");
   });
   it("says skipped with the reason", () => {
-    expect(dependenciesLine({ status: "skipped", reason: "no pnpm-lock.yaml: skipped install", ms: 0 })).toBe("Dependencies: no pnpm-lock.yaml: skipped install");
+    expect(dependenciesLine({ status: "skipped", reason: "no pnpm-lock.yaml: skipped install", ms: 0 })).toBe(
+      "Dependencies: no pnpm-lock.yaml: skipped install",
+    );
   });
   it("failed: reason, log, run pnpm install yourself, and the log tail", () => {
     const line = dependenciesLine(failed({ tail: "boom 1\nboom 2" }));
@@ -333,7 +495,13 @@ describe("worktree creation with the install", () => {
     t.commitFile("pnpm-lock.yaml", "x\n");
     const repo = (await repoOf(t.dir)) as RepoInfo;
     const ws = await createHomeChildWorkspace({ root: t.root, repo, childSlug: "a-1", baseDir: t.dir });
-    const r = await installDependencies(ws.path, { runner: async (run) => { writeFileSync(run.logPath, "x"); return { code: 1, timedOut: false }; }, findPnpm: found });
+    const r = await installDependencies(ws.path, {
+      runner: async (run) => {
+        writeFileSync(run.logPath, "x");
+        return { code: 1, timedOut: false };
+      },
+      findPnpm: found,
+    });
     expect(r.status).toBe("failed");
     expect(existsSync(join(ws.path, "pnpm-lock.yaml"))).toBe(true);
     expect(existsSync(r.logPath!)).toBe(true);

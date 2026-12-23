@@ -90,7 +90,25 @@ export class WorkspaceFileError extends Error {
   }
 }
 
-const TOP_KEYS = new Set(["version", "name", "domain", "title", "area", "adapter", "standards", "kinds", "stages", "placement", "requires", "roles", "gates", "record", "graduation", "systems", "tests"]);
+const TOP_KEYS = new Set([
+  "version",
+  "name",
+  "domain",
+  "title",
+  "area",
+  "adapter",
+  "standards",
+  "kinds",
+  "stages",
+  "placement",
+  "requires",
+  "roles",
+  "gates",
+  "record",
+  "graduation",
+  "systems",
+  "tests",
+]);
 const CONFIG_KEYS = new Set(["homeBranch", "releaseBranch", "merge", "worktrees", "autosquash", "instructions"]);
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -122,10 +140,22 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
     else {
       const c = adapter.config;
       for (const k of Object.keys(c)) if (!CONFIG_KEYS.has(k)) issues.push(`unknown adapter.config key "${k}"`);
-      if (c.homeBranch !== undefined) isStr(c.homeBranch) ? (config.homeBranch = c.homeBranch) : issues.push("adapter.config.homeBranch must be a string");
-      if (c.releaseBranch !== undefined) isStr(c.releaseBranch) ? (config.releaseBranch = c.releaseBranch) : issues.push("adapter.config.releaseBranch must be a string");
-      if (c.worktrees !== undefined) isStr(c.worktrees) ? (config.worktrees = c.worktrees) : issues.push("adapter.config.worktrees must be a path string");
-      if (c.autosquash !== undefined) typeof c.autosquash === "boolean" ? (config.autosquash = c.autosquash) : issues.push("adapter.config.autosquash must be true or false");
+      if (c.homeBranch !== undefined) {
+        if (isStr(c.homeBranch)) config.homeBranch = c.homeBranch;
+        else issues.push("adapter.config.homeBranch must be a string");
+      }
+      if (c.releaseBranch !== undefined) {
+        if (isStr(c.releaseBranch)) config.releaseBranch = c.releaseBranch;
+        else issues.push("adapter.config.releaseBranch must be a string");
+      }
+      if (c.worktrees !== undefined) {
+        if (isStr(c.worktrees)) config.worktrees = c.worktrees;
+        else issues.push("adapter.config.worktrees must be a path string");
+      }
+      if (c.autosquash !== undefined) {
+        if (typeof c.autosquash === "boolean") config.autosquash = c.autosquash;
+        else issues.push("adapter.config.autosquash must be true or false");
+      }
       if (c.instructions !== undefined) {
         if (c.instructions === "hub" || c.instructions === "repo") config.instructions = c.instructions;
         else issues.push("adapter.config.instructions must be hub or repo");
@@ -141,57 +171,74 @@ export function parseWorkspaceFile(text: string): WorkspaceFile {
   const standardNeeds: Record<string, string[]> = {};
   if (doc.standards !== undefined) {
     if (!isObj(doc.standards)) issues.push("standards must be a mapping of name to file path");
-    else for (const [k, v] of Object.entries(doc.standards)) {
-      if (k === "needs") {
-        if (!isObj(v)) { issues.push("standards.needs must map a standard to a list of capabilities"); continue; }
-        for (const [std, caps] of Object.entries(v)) {
-          if (Array.isArray(caps) && caps.every((c) => (CAPABILITIES as readonly unknown[]).includes(c))) standardNeeds[std] = caps.map(String);
-          else issues.push(`standards.needs.${std} must list capabilities (${CAPABILITIES.join(", ")})`);
+    else
+      for (const [k, v] of Object.entries(doc.standards)) {
+        if (k === "needs") {
+          if (!isObj(v)) {
+            issues.push("standards.needs must map a standard to a list of capabilities");
+            continue;
+          }
+          for (const [std, caps] of Object.entries(v)) {
+            if (Array.isArray(caps) && caps.every((c) => (CAPABILITIES as readonly unknown[]).includes(c))) standardNeeds[std] = caps.map(String);
+            else issues.push(`standards.needs.${std} must list capabilities (${CAPABILITIES.join(", ")})`);
+          }
+          continue;
         }
-        continue;
+        if (isStr(v)) standards[k] = v;
+        else issues.push(`standards.${k} must be a file path`);
       }
-      if (isStr(v)) standards[k] = v;
-      else issues.push(`standards.${k} must be a file path`);
-    }
   }
 
   const kinds: KindDef[] = [];
   const kindsIn = doc.kinds ?? DEFAULT_WORKSPACE_SHAPE.kinds;
   if (!Array.isArray(kindsIn)) issues.push("kinds must be a list of { name, role, parents?, needsCriteria?, stages? }");
-  else for (const [i, k] of kindsIn.entries()) {
-    if (!isObj(k) || !isStr(k.name) || !isStr(k.role)) { issues.push(`kinds[${i}] needs a name and a role (${ROLES.join(", ")})`); continue; }
-    kinds.push({
-      name: k.name,
-      role: k.role as KindDef["role"],
-      parents: Array.isArray(k.parents) ? k.parents.map(String) : [],
-      needsCriteria: k.needsCriteria === true,
-      ...(Array.isArray(k.stages) ? { stages: k.stages.map(String) } : {}),
-    });
-  }
+  else
+    for (const [i, k] of kindsIn.entries()) {
+      if (!isObj(k) || !isStr(k.name) || !isStr(k.role)) {
+        issues.push(`kinds[${i}] needs a name and a role (${ROLES.join(", ")})`);
+        continue;
+      }
+      kinds.push({
+        name: k.name,
+        role: k.role as KindDef["role"],
+        parents: Array.isArray(k.parents) ? k.parents.map(String) : [],
+        needsCriteria: k.needsCriteria === true,
+        ...(Array.isArray(k.stages) ? { stages: k.stages.map(String) } : {}),
+      });
+    }
   const stages: StageDef[] = [];
   const stagesIn = doc.stages ?? DEFAULT_WORKSPACE_SHAPE.stages;
   if (!Array.isArray(stagesIn)) issues.push(`stages must be a list of { name, phase } in pipeline order (phases: ${PHASES.join(", ")})`);
-  else for (const [i, s] of stagesIn.entries()) {
-    if (!isObj(s) || !isStr(s.name) || !isStr(s.phase)) { issues.push(`stages[${i}] needs a name and a phase`); continue; }
-    stages.push({ name: s.name, phase: s.phase as StageDef["phase"] });
-  }
+  else
+    for (const [i, s] of stagesIn.entries()) {
+      if (!isObj(s) || !isStr(s.name) || !isStr(s.phase)) {
+        issues.push(`stages[${i}] needs a name and a phase`);
+        continue;
+      }
+      stages.push({ name: s.name, phase: s.phase as StageDef["phase"] });
+    }
 
   const placement = isObj(doc.placement) ? doc.placement : {};
   const gatesIn = isObj(doc.gates) ? doc.gates : {};
   const gates = { graduate: "owner", archive: "owner", reassign: "owner" } as Record<GateName, GateValue>;
-  for (const g of GATES) if (gatesIn[g] !== undefined) {
-    if ((GATE_VALUES as readonly unknown[]).includes(gatesIn[g])) gates[g] = gatesIn[g] as GateValue;
-    else issues.push(`gates.${g} must be owner or none`);
-  }
+  for (const g of GATES)
+    if (gatesIn[g] !== undefined) {
+      if ((GATE_VALUES as readonly unknown[]).includes(gatesIn[g])) gates[g] = gatesIn[g] as GateValue;
+      else issues.push(`gates.${g} must be owner or none`);
+    }
 
   // Record caps (02 section 3): numbers only here; validateShape checks the range and the kind names.
   const limitsOf = (v: unknown, where: string): Record<string, number> => {
     const out: Record<string, number> = {};
     if (v === undefined) return out;
-    if (!isObj(v)) { issues.push(`${where} must be a map of lineMax, linesPerCall, totalMax`); return out; }
+    if (!isObj(v)) {
+      issues.push(`${where} must be a map of lineMax, linesPerCall, totalMax`);
+      return out;
+    }
     for (const [k, n] of Object.entries(v)) {
       if (where === "record" && k === "kinds") continue;
-      if (!(["lineMax", "linesPerCall", "totalMax"] as string[]).includes(k)) issues.push(`${where}.${k} is not a record limit (lineMax, linesPerCall, totalMax)`);
+      if (!(["lineMax", "linesPerCall", "totalMax"] as string[]).includes(k))
+        issues.push(`${where}.${k} is not a record limit (lineMax, linesPerCall, totalMax)`);
       else if (typeof n !== "number") issues.push(`${where}.${k} must be a number`);
       else out[k] = n;
     }

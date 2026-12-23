@@ -15,7 +15,10 @@ describe("createV1RouteMatcher", () => {
     });
     expect(wrong).toEqual([]);
     expect(match("GET", "/v1/machines/keys")).toMatchObject({ name: "GET /v1/machines/keys", params: {} });
-    expect(match("GET", "/v1/threads/alpha%2Fhome/cards/c1")).toMatchObject({ name: "GET /v1/threads/:id/cards/:callId", params: { id: "alpha/home", callId: "c1" } });
+    expect(match("GET", "/v1/threads/alpha%2Fhome/cards/c1")).toMatchObject({
+      name: "GET /v1/threads/:id/cards/:callId",
+      params: { id: "alpha/home", callId: "c1" },
+    });
   });
 
   it("says `method` for a known path with another method, undefined for an unknown path or a row outside its table", () => {

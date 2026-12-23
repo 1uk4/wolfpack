@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { IdempotencyMismatchErrorSchema, IdempotencyRecordSchema, IdempotencySettingsSchema, classifyIdempotency, isIdempotencyExpired } from "./idempotency.js";
+import {
+  IdempotencyMismatchErrorSchema,
+  IdempotencyRecordSchema,
+  IdempotencySettingsSchema,
+  classifyIdempotency,
+  isIdempotencyExpired,
+} from "./idempotency.js";
 
 const hashA = `sha256:${"a".repeat(64)}`;
 const hashB = `sha256:${"b".repeat(64)}`;

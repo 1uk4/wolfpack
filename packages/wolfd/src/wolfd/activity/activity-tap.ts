@@ -56,7 +56,14 @@ export class ActivityTap {
 
   private actor(t: TapThread | undefined, threadId: string): ActivityActor {
     if (t?.kind === "subagent") {
-      return { kind: "subagent", threadId, subagent: t.title || threadId, ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}), ...(t.taskId ? { workItem: t.taskId } : {}), title: t.title };
+      return {
+        kind: "subagent",
+        threadId,
+        subagent: t.title || threadId,
+        ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}),
+        ...(t.taskId ? { workItem: t.taskId } : {}),
+        title: t.title,
+      };
     }
     return { kind: "thread", threadId, ...(t ? { title: t.title } : {}) };
   }
@@ -91,7 +98,9 @@ export class ActivityTap {
               try {
                 if (!this.lookup(id)) return this.forget(id); // the thread is gone: no more heartbeats
                 this.active(id);
-              } catch { /* ignore */ }
+              } catch {
+                /* ignore */
+              }
             }, this.heartbeatMs);
             h.unref?.();
             this.beats.set(id, h);
@@ -118,7 +127,9 @@ export class ActivityTap {
           return;
         }
       }
-    } catch { /* observation only */ }
+    } catch {
+      /* observation only */
+    }
   }
 
   /** Drop everything remembered about a thread (removed or finished) and stop its heartbeat. */
@@ -173,16 +184,23 @@ export class ActivityTap {
     try {
       for (const t of kbTargetsOfTool(toolName, args)) {
         if (!this.throttle.allow(threadId, t)) continue;
-        const detail = { tool: toolName === "kb_map" ? "map" as const : toolName === "kb_search" ? "search" as const : "read" as const, threadKind: this.threadKindOf(threadId) };
+        const detail = {
+          tool: toolName === "kb_map" ? ("map" as const) : toolName === "kb_search" ? ("search" as const) : ("read" as const),
+          threadKind: this.threadKindOf(threadId),
+        };
         this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}), detail });
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     try {
       for (const t of workTargetsOfTool(toolName, args, this.lookup(threadId)?.boundWorkItem)) {
         if (!this.workThrottle.allow(threadId, t)) continue;
         this.pub.emit({ verb: "work-touch", actor: this.actor(this.lookup(threadId), threadId), target: t, ...(t.domain ? { domain: t.domain } : {}) });
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   /** A top-level tool finished: a hand-off or a review (activity-work.ts) becomes work-handoff / work-reviewed on the feature. Not throttled (rare, and each is its own event). */
@@ -192,15 +210,29 @@ export class ActivityTap {
       if (toolName === "kb_search" && !isError) {
         // ONE event per search, ids only (no target: the live map and feed skip it). The start event already counted the search itself.
         const hits = parseKbSearchHits(resultText).slice(0, 10);
-        if (hits.length) this.pub.emit({ verb: "kb-read", actor: this.actor(this.lookup(threadId), threadId), detail: { tool: "search", threadKind: this.threadKindOf(threadId), hits } });
+        if (hits.length)
+          this.pub.emit({
+            verb: "kb-read",
+            actor: this.actor(this.lookup(threadId), threadId),
+            detail: { tool: "search", threadKind: this.threadKindOf(threadId), hits },
+          });
         return;
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
     try {
       const ev = workEventOfToolEnd(toolName, args, resultText, isError);
       if (!ev) return;
-      this.pub.emit({ verb: ev.verb, actor: this.actor(this.lookup(threadId), threadId), target: ev.target, ...(ev.target.domain ? { domain: ev.target.domain } : {}) });
-    } catch { /* ignore */ }
+      this.pub.emit({
+        verb: ev.verb,
+        actor: this.actor(this.lookup(threadId), threadId),
+        target: ev.target,
+        ...(ev.target.domain ? { domain: ev.target.domain } : {}),
+      });
+    } catch {
+      /* ignore */
+    }
   }
 
   /** Presence fields for each busy thread: waiting count, step label, bound work item id. Counts and ids only, no content. */
@@ -210,7 +242,9 @@ export class ActivityTap {
       try {
         const task = this.lookup(id)?.boundWorkItem;
         out.push({ id, waiting: Math.min(9999, Math.max(0, this.waitingOf(id))), step, ...(task ? { task } : {}) });
-      } catch { /* skip */ }
+      } catch {
+        /* skip */
+      }
     }
     return out;
   }
@@ -223,8 +257,18 @@ export class ActivityTap {
     if (this.wolfBeat) return;
     this.wolfName = wolf;
     const beat = () => this.pub.emit({ verb: "wolf-online", actor: { kind: "wolf", wolf } });
-    try { beat(); } catch { /* ignore */ }
-    this.wolfBeat = setInterval(() => { try { beat(); } catch { /* ignore */ } }, periodMs);
+    try {
+      beat();
+    } catch {
+      /* ignore */
+    }
+    this.wolfBeat = setInterval(() => {
+      try {
+        beat();
+      } catch {
+        /* ignore */
+      }
+    }, periodMs);
     this.wolfBeat.unref?.();
   }
 
@@ -234,7 +278,11 @@ export class ActivityTap {
     if (this.wolfBeat) {
       clearInterval(this.wolfBeat);
       this.wolfBeat = undefined;
-      try { this.pub.emit({ verb: "wolf-offline", actor: { kind: "wolf", wolf: this.wolfName! } }); } catch { /* best effort */ }
+      try {
+        this.pub.emit({ verb: "wolf-offline", actor: { kind: "wolf", wolf: this.wolfName! } });
+      } catch {
+        /* best effort */
+      }
     }
   }
 }

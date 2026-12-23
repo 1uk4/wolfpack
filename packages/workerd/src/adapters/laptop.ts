@@ -22,7 +22,11 @@ const PORTABLE_CHASSIS = new Set([8, 9, 10, 14, 31, 32]);
 
 /** A peripheral's battery (wireless mouse, keyboard) reports scope "Device"; it says nothing about the machine. */
 function isDeviceScope(fs: LaptopFs, name: string): boolean {
-  try { return fs.readFile(`${POWER_SUPPLY}/${name}/scope`).trim() === "Device"; } catch { return false; }
+  try {
+    return fs.readFile(`${POWER_SUPPLY}/${name}/scope`).trim() === "Device";
+  } catch {
+    return false;
+  }
 }
 
 export function detectLaptop(o: { platform?: string; fs?: LaptopFs } = {}): boolean {
@@ -32,8 +36,18 @@ export function detectLaptop(o: { platform?: string; fs?: LaptopFs } = {}): bool
   const fs = o.fs ?? realFs;
   try {
     for (const name of fs.readDir(POWER_SUPPLY)) {
-      try { if (fs.readFile(`${POWER_SUPPLY}/${name}/type`).trim() === "Battery" && !isDeviceScope(fs, name)) return true; } catch { /* unreadable supply */ }
+      try {
+        if (fs.readFile(`${POWER_SUPPLY}/${name}/type`).trim() === "Battery" && !isDeviceScope(fs, name)) return true;
+      } catch {
+        /* unreadable supply */
+      }
     }
-  } catch { /* no power_supply dir */ }
-  try { return PORTABLE_CHASSIS.has(Number.parseInt(fs.readFile(CHASSIS_TYPE).trim(), 10)); } catch { return false; }
+  } catch {
+    /* no power_supply dir */
+  }
+  try {
+    return PORTABLE_CHASSIS.has(Number.parseInt(fs.readFile(CHASSIS_TYPE).trim(), 10));
+  } catch {
+    return false;
+  }
 }

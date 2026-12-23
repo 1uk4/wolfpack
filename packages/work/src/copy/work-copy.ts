@@ -125,7 +125,8 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
   for (const ws of workspaces) {
     const listRes = await get(`/v1/work?domain=${encodeURIComponent(ws)}&fields=summary`);
     if (listRes.status === 403 || listRes.status === 404) continue; // not readable by this token
-    if (listRes.status >= 500) { // a server fault on one workspace: skip it, keep its copy, sync the others
+    if (listRes.status >= 500) {
+      // a server fault on one workspace: skip it, keep its copy, sync the others
       skipped.push(ws);
       o.log?.(`[workerd] work copy: listing workspace ${ws} failed (HTTP ${listRes.status}); keeping its copy from the last sync`);
       continue;
@@ -136,12 +137,15 @@ export async function syncWorkCopy(o: SyncWorkCopyOptions): Promise<SyncWorkCopy
 
   mkdirSync(join(o.dir, "items"), { recursive: true, mode: 0o700 });
   const items: Record<string, string> = {};
-  if (skipped.length) { // the skipped workspaces' items stay in the copy as they were
+  if (skipped.length) {
+    // the skipped workspaces' items stay in the copy as they were
     for (const id of Object.keys(known)) {
       try {
         const e = JSON.parse(readFileSync(itemFile(o.dir, id), "utf8")) as WorkCopyEntry;
         if (skipped.includes(String(e.item.domain))) items[id] = known[id]!;
-      } catch { /* no file: the next whole pass refetches it */ }
+      } catch {
+        /* no file: the next whole pass refetches it */
+      }
     }
   }
   let fetched = 0;

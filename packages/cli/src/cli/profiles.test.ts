@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { removeProfile, resolveProfile, saveProfile, setDefaultProfile } from "./profiles.js";
 
 let home: string;
-beforeEach(() => { home = mkdtempSync(join(tmpdir(), "wp-prof-")); });
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "wp-prof-"));
+});
 afterEach(() => rmSync(home, { recursive: true, force: true }));
 
 describe("resolveProfile", () => {

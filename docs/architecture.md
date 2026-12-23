@@ -51,7 +51,7 @@ Note: threads use the wolf thread transport (`/api/threads/<URL-encoded thread i
 ### Import boundaries
 
 - `apps/*` depend on `packages/client`; `packages/*` never import from `apps/*`.
-- Within `apps/console` (enforced by eslint): the browser shell imports only the core barrel `@/src/core`; `app/` imports only the barrels `@/src/core` and `@/src/server`; core never imports IO layers (agent/server/store); the agent layer never imports server or store adapters. The composition root is `src/server/settings/stores.ts`.
+- Within `apps/console` (enforced by the import rules in oxlint): the browser shell imports only the core barrel `@/src/core`; `app/` imports only the barrels `@/src/core` and `@/src/server`; core never imports IO layers (agent/server/store); the agent layer never imports server or store adapters. The composition root is `src/server/settings/stores.ts`.
 - Only `packages/wolfd` will import pi-durable (**planned**; nothing imports it yet). The console and `packages/client` must never depend on it.
 
 ### Legacy (on `main`, to be retired at cutover)

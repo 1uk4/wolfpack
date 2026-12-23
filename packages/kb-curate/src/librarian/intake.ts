@@ -5,15 +5,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseFrontmatter } from "@wolfpack/engine";
-import {
-  type ParsedContribution,
-  ANCHOR_RE,
-  contentHash,
-  hashHex,
-  now,
-  safeSegment,
-  type KbRoots,
-} from "@wolfpack/kb-store/shared";
+import { type ParsedContribution, ANCHOR_RE, contentHash, hashHex, now, safeSegment, type KbRoots } from "@wolfpack/kb-store/shared";
 
 /** The lane directory (under the ops root) holding `<wolf>/*.md`: the older librarian layout's `inbox`; hubd's is `contributions`. */
 export interface LaneOptions {
@@ -83,7 +75,10 @@ function quarantineBad(filePath: string, reason: string): void {
 }
 
 const list = (v: unknown): string[] | undefined => {
-  const out = String(v ?? "").split(",").map((t) => t.trim()).filter((t) => /^[A-Za-z0-9._-]+$/.test(t));
+  const out = String(v ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter((t) => /^[A-Za-z0-9._-]+$/.test(t));
   return out.length ? out : undefined;
 };
 
@@ -93,7 +88,9 @@ function sourceFrom(fields: Record<string, unknown>): ParsedContribution["source
   const tasks = list(fields.source_tasks)?.slice(-50);
   const recordLines = list(fields.source_record_lines)?.slice(-64);
   const scope = String(fields.source_record_lines_scope ?? "") === "record" ? ("record" as const) : undefined;
-  return feature || tasks || recordLines ? { ...(feature ? { feature } : {}), ...(tasks ? { tasks } : {}), ...(recordLines ? { recordLines } : {}), ...(scope ? { recordLinesScope: scope } : {}) } : undefined;
+  return feature || tasks || recordLines
+    ? { ...(feature ? { feature } : {}), ...(tasks ? { tasks } : {}), ...(recordLines ? { recordLines } : {}), ...(scope ? { recordLinesScope: scope } : {}) }
+    : undefined;
 }
 
 /** Parse + validate one contribution file (throws on a malformed one). `from` is the sender (the inbox directory). */
@@ -104,9 +101,7 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
   const denTopicId = safeSegment(String(fields.den_topic_id), "den_topic_id");
 
   const content = body.trim();
-  const hash = fields.content_hash
-    ? String(fields.content_hash)
-    : contentHash(content);
+  const hash = fields.content_hash ? String(fields.content_hash) : contentHash(content);
   hashHex(hash); // reject a non-hex hash now, before it reaches a file name
 
   const anchor = fields.anchor ? String(fields.anchor) : undefined;
@@ -128,26 +123,15 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
     baseHash: fields.base_hash ? String(fields.base_hash) : undefined,
     targets: list(fields.targets)?.filter((t) => /^kb-[A-Za-z0-9-]+$/.test(t)),
     contentHash: hash,
-    prevHash:
-      fields.prev_hash && String(fields.prev_hash) !== "null"
-        ? String(fields.prev_hash)
-        : null,
+    prevHash: fields.prev_hash && String(fields.prev_hash) !== "null" ? String(fields.prev_hash) : null,
     domainHint: fields.domain_hint ? String(fields.domain_hint) : "",
     sourceCreated: fields.source_created ? String(fields.source_created) : undefined,
     sourceUpdated: fields.source_updated ? String(fields.source_updated) : undefined,
-    dateBasis: fields.date_basis
-      ? (String(fields.date_basis) as ParsedContribution["dateBasis"])
-      : undefined,
-    dateConfidence: fields.date_confidence
-      ? (String(fields.date_confidence) as ParsedContribution["dateConfidence"])
-      : undefined,
-    currency: fields.currency
-      ? (String(fields.currency) as ParsedContribution["currency"])
-      : undefined,
+    dateBasis: fields.date_basis ? (String(fields.date_basis) as ParsedContribution["dateBasis"]) : undefined,
+    dateConfidence: fields.date_confidence ? (String(fields.date_confidence) as ParsedContribution["dateConfidence"]) : undefined,
+    currency: fields.currency ? (String(fields.currency) as ParsedContribution["currency"]) : undefined,
     sourcePath: fields.source_path ? String(fields.source_path) : undefined,
-    origin: fields.origin
-      ? (String(fields.origin) as ParsedContribution["origin"])
-      : undefined,
+    origin: fields.origin ? (String(fields.origin) as ParsedContribution["origin"]) : undefined,
     // A sender may name the summary ; else the
     // first paragraph of the body.
     anchor: anchor,
@@ -156,7 +140,7 @@ export function parseContribution(filePath: string, from: string): ParsedContrib
     groupDate: grouped ? groupDate : undefined,
     target: fields.target && /^kb-[A-Za-z0-9-]+$/.test(String(fields.target)) ? String(fields.target) : undefined,
     source: sourceFrom(fields),
-    summary: fields.summary ? String(fields.summary) : content.split("\n\n")[0] ?? "",
+    summary: fields.summary ? String(fields.summary) : (content.split("\n\n")[0] ?? ""),
     session: fields.session ? String(fields.session) : undefined,
     submitted: fields.submitted ? String(fields.submitted) : "",
     submitter: String(fields.submitter) === "operator" ? "operator" : "wolf",

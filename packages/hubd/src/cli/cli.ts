@@ -107,8 +107,20 @@ env: HUBD_IDEMPOTENCY_KEEP_DAYS (how long Idempotency-Keys are remembered; defau
 export function parseArgs(argv: string[]): CliArgs {
   const [command, ...rest0] = argv;
   if (command === "work-server") return { command, port: 0, host: "127.0.0.1", allowNetwork: false, seedWolves: [], workServerArgv: rest0 };
-  if (command === "rebuild") return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
-  if (command !== "serve" && command !== "dev" && command !== "export" && command !== "import" && command !== "pair" && command !== "tokens" && command !== "work-orphans" && command !== "kb-retire" && command !== "work-compact") throw new Error(command ? `unknown command ${command}\n${USAGE}` : USAGE);
+  if (command === "rebuild")
+    return { command, port: hubdPort(process.env, 3142), host: "127.0.0.1", allowNetwork: false, seedWolves: [], rebuild: parseRebuildArgs(rest0) };
+  if (
+    command !== "serve" &&
+    command !== "dev" &&
+    command !== "export" &&
+    command !== "import" &&
+    command !== "pair" &&
+    command !== "tokens" &&
+    command !== "work-orphans" &&
+    command !== "kb-retire" &&
+    command !== "work-compact"
+  )
+    throw new Error(command ? `unknown command ${command}\n${USAGE}` : USAGE);
   let rest = rest0;
   let sub: CliArgs["sub"];
   let tokenId: string | undefined;
@@ -124,7 +136,15 @@ export function parseArgs(argv: string[]): CliArgs {
       rest = rest.slice(1);
     }
   }
-  const out: CliArgs = { command, port: hubdPort(), host: "127.0.0.1", allowNetwork: false, seedWolves: [], ...(sub ? { sub } : {}), ...(tokenId ? { tokenId } : {}) };
+  const out: CliArgs = {
+    command,
+    port: hubdPort(),
+    host: "127.0.0.1",
+    allowNetwork: false,
+    seedWolves: [],
+    ...(sub ? { sub } : {}),
+    ...(tokenId ? { tokenId } : {}),
+  };
   for (let i = 0; i < rest.length; i++) {
     const flag = rest[i]!;
     const val0 = () => {
@@ -132,18 +152,48 @@ export function parseArgs(argv: string[]): CliArgs {
       if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
       return v;
     };
-    if (command === "work-compact" && flag === "--dry-run") { out.dryRun = true; continue; }
-    if (command === "kb-retire") {
-      if (flag === "--dry-run") { out.dryRun = true; continue; }
-      if (flag === "--id") { (out.retireIds ??= []).push(val0()); continue; }
-      if (flag === "--force") { out.force = true; continue; }
+    if (command === "work-compact" && flag === "--dry-run") {
+      out.dryRun = true;
+      continue;
     }
-    if (command === "work-orphans" && flag === "--apply") { out.apply = true; continue; }
-    if (command === "work-orphans" && flag === "--force") { out.force = true; continue; }
-    if (command === "pair" && flag === "--owner") { out.owner = true; continue; }
-    if (command === "pair" && flag === "--signed") { out.signed = true; continue; }
-    if (command === "tokens" && out.sub === "owner" && flag === "--unset") { out.unset = true; continue; }
-    if (command === "tokens" && out.sub === "owner" && flag === "--token-file") { out.tokenFile = val0(); continue; }
+    if (command === "kb-retire") {
+      if (flag === "--dry-run") {
+        out.dryRun = true;
+        continue;
+      }
+      if (flag === "--id") {
+        (out.retireIds ??= []).push(val0());
+        continue;
+      }
+      if (flag === "--force") {
+        out.force = true;
+        continue;
+      }
+    }
+    if (command === "work-orphans" && flag === "--apply") {
+      out.apply = true;
+      continue;
+    }
+    if (command === "work-orphans" && flag === "--force") {
+      out.force = true;
+      continue;
+    }
+    if (command === "pair" && flag === "--owner") {
+      out.owner = true;
+      continue;
+    }
+    if (command === "pair" && flag === "--signed") {
+      out.signed = true;
+      continue;
+    }
+    if (command === "tokens" && out.sub === "owner" && flag === "--unset") {
+      out.unset = true;
+      continue;
+    }
+    if (command === "tokens" && out.sub === "owner" && flag === "--token-file") {
+      out.tokenFile = val0();
+      continue;
+    }
     if (command === "pair" && flag === "--label") {
       out.label = val0().slice(0, 64);
       continue;
@@ -161,7 +211,8 @@ export function parseArgs(argv: string[]): CliArgs {
       continue;
     }
     if ((command === "pair" || command === "tokens") && flag !== "--data-dir") throw new Error(`${command} does not take ${flag}\n${USAGE}`);
-    if ((command === "export" || command === "import") && !["--data-dir", command === "export" ? "--out" : "--in"].includes(flag)) throw new Error(`${command} does not take ${flag}\n${USAGE}`);
+    if ((command === "export" || command === "import") && !["--data-dir", command === "export" ? "--out" : "--in"].includes(flag))
+      throw new Error(`${command} does not take ${flag}\n${USAGE}`);
     const val = () => {
       const v = rest[++i];
       if (v === undefined || v.startsWith("--")) throw new Error(`${flag} needs a value`);
@@ -178,8 +229,7 @@ export function parseArgs(argv: string[]): CliArgs {
     else if (flag === "--host") {
       out.host = val();
       out.tcpExplicit = true;
-    }
-    else if (flag === "--snapshot" && command === "dev") out.snapshot = val();
+    } else if (flag === "--snapshot" && command === "dev") out.snapshot = val();
     else if (flag === "--allow-network" && command === "dev") out.allowNetwork = true;
     else if (flag === "--port") {
       const raw = val();
@@ -197,7 +247,8 @@ export function parseArgs(argv: string[]): CliArgs {
     if (out.kind !== "worker" && out.hostId) throw new Error("--host-id is only for --kind worker");
     if (out.kind === "worker" && out.owner) throw new Error("--owner is not for --kind worker");
   }
-  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "kb-retire" || command === "work-compact") && !out.dataDir) throw new Error(`${command} requires --data-dir`);
+  if ((command === "pair" || command === "tokens" || command === "work-orphans" || command === "kb-retire" || command === "work-compact") && !out.dataDir)
+    throw new Error(`${command} requires --data-dir`);
   if (command === "kb-retire" && !out.retireIds?.length) throw new Error("kb-retire needs at least one --id");
   if (command === "tokens" && out.tokenFile && out.tokenId) throw new Error("tokens owner takes a token id or --token-file, not both");
   if (command === "serve" && !out.dataDir) throw new Error("serve requires --data-dir");
@@ -207,7 +258,8 @@ export function parseArgs(argv: string[]): CliArgs {
   }
   if (out.socketMode !== undefined && out.socket === undefined) throw new Error("--socket-mode needs --socket");
   if (command === "dev" && !out.snapshot && !out.dataDir) throw new Error("dev requires --snapshot <host> or --data-dir <existing snapshot>");
-  if (command === "dev" && !isLoopback(out.host) && !out.allowNetwork) throw new Error(`refusing to bind dev mode (production data copy) to non-loopback host ${out.host} without --allow-network`);
+  if (command === "dev" && !isLoopback(out.host) && !out.allowNetwork)
+    throw new Error(`refusing to bind dev mode (production data copy) to non-loopback host ${out.host} without --allow-network`);
   return out;
 }
 
@@ -217,7 +269,9 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   if (args.command === "rebuild") return runRebuildCli(args.rebuild!, log);
   if (args.command === "export") {
     const { manifest, skipped } = exportHub({ dataDir: args.dataDir!, out: args.out! });
-    log(`hubd export: ${args.out} (${manifest.files.length} files, work events ${manifest.lastEventSequence}, kb ledger lines ${manifest.kbLedgerLines})${skipped.length ? `; not exported: ${skipped.join(", ")}` : ""}`);
+    log(
+      `hubd export: ${args.out} (${manifest.files.length} files, work events ${manifest.lastEventSequence}, kb ledger lines ${manifest.kbLedgerLines})${skipped.length ? `; not exported: ${skipped.join(", ")}` : ""}`,
+    );
     return;
   }
   if (args.command === "import") {
@@ -227,8 +281,16 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   }
   if (args.command === "pair") {
     const label = args.label ?? (args.kind === "browser" ? `Browser ${new Date().toISOString().slice(0, 10)}` : undefined);
-    const { code, expiresAt } = createTokenStore(args.dataDir!).mintPairingCode({ kind: args.kind!, ...(args.hostId ? { hostId: args.hostId } : {}), ...(label ? { label } : {}), ...(args.owner ? { isOwner: true } : {}), ...(args.signed ? { signed: true } : {}) });
-    log(`pairing code: ${code}\nfor a ${args.kind}${args.hostId ? ` token for host ${args.hostId}` : " token"}; single-use, expires ${expiresAt} (${PAIRING_TTL_MS / 60000} minutes)`);
+    const { code, expiresAt } = createTokenStore(args.dataDir!).mintPairingCode({
+      kind: args.kind!,
+      ...(args.hostId ? { hostId: args.hostId } : {}),
+      ...(label ? { label } : {}),
+      ...(args.owner ? { isOwner: true } : {}),
+      ...(args.signed ? { signed: true } : {}),
+    });
+    log(
+      `pairing code: ${code}\nfor a ${args.kind}${args.hostId ? ` token for host ${args.hostId}` : " token"}; single-use, expires ${expiresAt} (${PAIRING_TTL_MS / 60000} minutes)`,
+    );
     if (args.kind === "browser") {
       const base = (args.url ?? env.HUBD_PUBLIC_URL)?.trim().replace(/\/+$/, "");
       if (!base) log("no QR code: pass --url <hub base url> (or set HUBD_PUBLIC_URL) to print one");
@@ -247,14 +309,19 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     for (const l of formatWorkCompact(compacted, !!args.dryRun)) log(l);
     if (compacted.kept.length) {
       // Notes that did not fit stay in the ledger: say so loudly and fail, so a script does not treat the migration as complete.
-      log(`warning: ${compacted.kept.length} item(s) kept notes in the ledger because their Record is full; compact or archive them and run work-compact again`);
+      log(
+        `warning: ${compacted.kept.length} item(s) kept notes in the ledger because their Record is full; compact or archive them and run work-compact again`,
+      );
       process.exitCode = 1;
     }
     return;
   }
   if (args.command === "kb-retire") {
     try {
-      for (const l of formatKbRetireReport(await kbRetire({ dataDir: args.dataDir!, ids: args.retireIds!, dryRun: !!args.dryRun, force: !!args.force, port: args.port, host: args.host }))) log(l);
+      for (const l of formatKbRetireReport(
+        await kbRetire({ dataDir: args.dataDir!, ids: args.retireIds!, dryRun: !!args.dryRun, force: !!args.force, port: args.port, host: args.host }),
+      ))
+        log(l);
     } catch (e) {
       // the hub already retired the entries: say what, then fail
       if (e instanceof KbRetirePartialError) for (const l of formatKbRetireReport(e.report)) log(l);
@@ -269,7 +336,13 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     for (const w of r.warnings) log(`warning: ${w}`);
     for (const k of r.skipped) log(`skipped ${k.id}: ${k.reason.replace(/[\u0000-\u001f\u007f]/g, " ")}`);
     if (r.aborted) throw new Error(r.aborted);
-    log(args.apply ? `hubd work-orphans: deleted ${r.deleted.length} item(s)` : overLimit(r.orphans.length, r.total) ? "hubd work-orphans: dry run; --apply would abort without --force" : "hubd work-orphans: dry run (pass --apply to delete)");
+    log(
+      args.apply
+        ? `hubd work-orphans: deleted ${r.deleted.length} item(s)`
+        : overLimit(r.orphans.length, r.total)
+          ? "hubd work-orphans: dry run; --apply would abort without --force"
+          : "hubd work-orphans: dry run (pass --apply to delete)",
+    );
     return;
   }
   if (args.command === "tokens") {
@@ -299,12 +372,17 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     }
     const rows = store.list();
     if (rows.length === 0) log("no tokens");
-    for (const t of rows) log(`${t.id}  ${t.kind.padEnd(7)} ${t.label}${t.isOwner ? "  isOwner=true" : ""}  owner=${t.owner}  created=${t.createdAt}  lastUsed=${t.lastUsedAt ?? "never"}`);
+    for (const t of rows)
+      log(
+        `${t.id}  ${t.kind.padEnd(7)} ${t.label}${t.isOwner ? "  isOwner=true" : ""}  owner=${t.owner}  created=${t.createdAt}  lastUsed=${t.lastUsedAt ?? "never"}`,
+      );
     return;
   }
   if (env.HUBD_API_KEY) throw new Error("HUBD_API_KEY is no longer supported; remove it and pair devices with `hubd pair`");
   if (args.command === "dev" && !isLoopback(args.host))
-    log(`!!! WARNING: dev mode is binding to ${args.host} (--allow-network). This serves a COPY OF PRODUCTION DATA to the network, protected only by device tokens. !!!`);
+    log(
+      `!!! WARNING: dev mode is binding to ${args.host} (--allow-network). This serves a COPY OF PRODUCTION DATA to the network, protected only by device tokens. !!!`,
+    );
   let dataDir: string;
   if (args.command === "dev") {
     dataDir = assertSafeDevDataDir(args.dataDir ?? defaultDevDataDir());
@@ -315,12 +393,16 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     } else {
       const state = snapshotState(dataDir);
       if (state === "none") throw new Error(`${dataDir} has no DEV-SNAPSHOT marker; refusing to treat it as a dev snapshot`);
-      if (state === "incomplete") throw new Error(`${dataDir} is an INCOMPLETE snapshot (a pull did not finish); re-run \`hubd dev --snapshot <host> --data-dir ${dataDir}\` to retry, or use a fresh dir`);
+      if (state === "incomplete")
+        throw new Error(
+          `${dataDir} is an INCOMPLETE snapshot (a pull did not finish); re-run \`hubd dev --snapshot <host> --data-dir ${dataDir}\` to retry, or use a fresh dir`,
+        );
     }
   } else dataDir = assertNotLiveMirror(args.dataDir!); // serve: no live mirror/den; /var/wolfpack is allowed (VPS hub)
   if (env.HUBD_CONSOLE_URL?.trim() || args.consoleUrl) {
     const cu = new URL(args.consoleUrl ?? env.HUBD_CONSOLE_URL!.trim());
-    if (cu.protocol === "http:" && !isLoopback(cu.hostname)) log(`warning: the console URL ${cu.origin} is plain http on a non-loopback host; paired tokens travel to it in the clear. Use https (tailscale serve).`);
+    if (cu.protocol === "http:" && !isLoopback(cu.hostname))
+      log(`warning: the console URL ${cu.origin} is plain http on a non-loopback host; paired tokens travel to it in the clear. Use https (tailscale serve).`);
   }
   const socket = args.socket ?? (env.HUBD_SOCKET?.trim() || undefined);
   if (socket !== undefined && args.command !== "serve") throw new Error("a unix socket is only supported by serve");
@@ -332,7 +414,22 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const curator = args.command === "dev" && !env.HUBD_CURATOR?.trim() ? { enabled: false } : curatorFromEnv(env); // dev: a snapshot never sweeps unless asked (and asking is refused below)
   const windowMax = curatorWindowMax(env); // parsed before the port is bound: a bad value must fail the start
   if (curator.enabled && args.command === "dev") throw new Error("HUBD_CURATOR is not allowed in dev mode (a snapshot must never run the sweep)");
-  const hub = await createHubServer({ dataDir, ...listen, curator, consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined), inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined, receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined, idempotencyKeepMs: idempotencyKeepMs(env), refuseLegacyTokens: /^(1|true|yes|on)$/i.test(env.HUBD_REFUSE_LEGACY_TOKENS?.trim() ?? ""), minClientVersion: env.HUBD_MIN_CLIENT_VERSION?.trim() || undefined, staticDir: env.HUBD_STATIC_DIR?.trim() || undefined, usageDir: env.HUBD_USAGE_DIR?.trim() || undefined, localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined, localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined, registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves } });
+  const hub = await createHubServer({
+    dataDir,
+    ...listen,
+    curator,
+    consoleUrl: args.consoleUrl ?? (env.HUBD_CONSOLE_URL?.trim() ? normalizeConsoleUrl(env.HUBD_CONSOLE_URL) : undefined),
+    inboxRoot: env.HUBD_INBOX_ROOT?.trim() || undefined,
+    receiptsRoot: env.HUBD_RECEIPTS_ROOT?.trim() || undefined,
+    idempotencyKeepMs: idempotencyKeepMs(env),
+    refuseLegacyTokens: /^(1|true|yes|on)$/i.test(env.HUBD_REFUSE_LEGACY_TOKENS?.trim() ?? ""),
+    minClientVersion: env.HUBD_MIN_CLIENT_VERSION?.trim() || undefined,
+    staticDir: env.HUBD_STATIC_DIR?.trim() || undefined,
+    usageDir: env.HUBD_USAGE_DIR?.trim() || undefined,
+    localLedgerDir: env.HUBD_LOCAL_LEDGER_DIR?.trim() || undefined,
+    localMachine: env.HUBD_LOCAL_MACHINE?.trim() || undefined,
+    registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves },
+  });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
@@ -346,7 +443,11 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   // SIGUSR2 is POSIX-only (macOS, Linux). A loopback route could replace the signal later.
   // A SIGUSR2 with no handler kills the process, so the handler must exist whenever the sender may signal: the desktop
   // supervisor's `curatorOn` (model.onnx present) and this registration (windowMax > 0 && curator.enabled) use the same inputs.
-  if (windowMax > 0 && curator.enabled !== false) process.on("SIGUSR2", makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log));
+  if (windowMax > 0 && curator.enabled !== false)
+    process.on(
+      "SIGUSR2",
+      makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log),
+    );
   return hub;
 }
 
@@ -359,7 +460,9 @@ export function makeWindowHandler(runOnce: () => Promise<WindowTick>, max: numbe
       return;
     }
     inWindow = true;
-    void runCuratorWindow(runOnce, max, log).finally(() => { inWindow = false; });
+    void runCuratorWindow(runOnce, max, log).finally(() => {
+      inWindow = false;
+    });
   };
 }
 
@@ -391,11 +494,20 @@ export async function runCuratorWindow(tick: () => Promise<WindowTick>, max: num
   try {
     for (let i = 0; i < max; i++) {
       const r = await tick();
-      if (!r) { why = "off"; break; }
+      if (!r) {
+        why = "off";
+        break;
+      }
       processed += r.processed;
       remaining = r.remaining;
-      if (r.outcome !== "ran") { why = r.outcome; break; }
-      if (r.remaining === 0) { why = "empty"; break; }
+      if (r.outcome !== "ran") {
+        why = r.outcome;
+        break;
+      }
+      if (r.remaining === 0) {
+        why = "empty";
+        break;
+      }
     }
   } catch (e) {
     why = `error: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`;

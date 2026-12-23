@@ -25,199 +25,268 @@ import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/fram
 const CLOSED_PLAIN = "This thread is closed";
 
 export interface AttachedThreadApi {
-	attached: AttachedRef | null;
-	/** The stored thread has been read (post-mount). */
-	ready: boolean;
-	/** The hub/roster lists: still loading, failed (the bar shows an error with Retry), or read. */
-	loadState: "loading" | "error" | "ready";
-	/** The quiet one-liner after a fallback to the home thread. */
-	minimized: boolean;
-	setMinimized: (v: boolean) => void;
-	/** Attachments pending in a thread page's composer: the floating chat cannot send them and says so. */
-	pageAttachments: { threadId: string; count: number } | null;
-	setPageAttachments: (threadId: string, count: number) => void;
-	wolves: readonly WolfLite[];
-	threads: ThreadsByWolf;
-	groups: SwitcherGroup[];
-	/** The attached thread's row (undefined until the lists loaded). */
-	attachedThread: BarThread | undefined;
-	/** A turn is running on the attached thread. */
-	working: boolean;
-	/** Why the attached thread is closed (undefined while open): the bar is read-only and shows this, with Stop while a turn still runs and Reopen when the owner closed it. */
-	closedReason: string | undefined;
-	/** The bar just sent: show "working" until the wolf reports the turn's status. */
-	markSent: () => void;
-	/** A send failed: drop the optimistic "working". */
-	clearSent: () => void;
-	attach: (ref: { wolf: string; threadId: string; slug?: string }) => void;
-	/** Clear the attached thread (its draft stays in the draft store). */
-	detach: () => void;
-	refresh: () => void;
+  attached: AttachedRef | null;
+  /** The stored thread has been read (post-mount). */
+  ready: boolean;
+  /** The hub/roster lists: still loading, failed (the bar shows an error with Retry), or read. */
+  loadState: "loading" | "error" | "ready";
+  /** The quiet one-liner after a fallback to the home thread. */
+  minimized: boolean;
+  setMinimized: (v: boolean) => void;
+  /** Attachments pending in a thread page's composer: the floating chat cannot send them and says so. */
+  pageAttachments: { threadId: string; count: number } | null;
+  setPageAttachments: (threadId: string, count: number) => void;
+  wolves: readonly WolfLite[];
+  threads: ThreadsByWolf;
+  groups: SwitcherGroup[];
+  /** The attached thread's row (undefined until the lists loaded). */
+  attachedThread: BarThread | undefined;
+  /** A turn is running on the attached thread. */
+  working: boolean;
+  /** Why the attached thread is closed (undefined while open): the bar is read-only and shows this, with Stop while a turn still runs and Reopen when the owner closed it. */
+  closedReason: string | undefined;
+  /** The bar just sent: show "working" until the wolf reports the turn's status. */
+  markSent: () => void;
+  /** A send failed: drop the optimistic "working". */
+  clearSent: () => void;
+  attach: (ref: { wolf: string; threadId: string; slug?: string }) => void;
+  /** Clear the attached thread (its draft stays in the draft store). */
+  detach: () => void;
+  refresh: () => void;
 }
 
 const Ctx = createContext<AttachedThreadApi | null>(null);
 
 /** Null outside the provider (a standalone render): the bar then draws nothing. */
 export function useAttachedThread(): AttachedThreadApi | null {
-	return useContext(Ctx);
+  return useContext(Ctx);
 }
 
 const wolfOf = (threadId: string): string => (threadId.includes("/") ? threadId.slice(0, threadId.indexOf("/")) : "");
 
 /** A thread summary as the bar's roster reads it. */
 export function barThreadOf(t: AnyThreadSummary): BarThread {
-	return {
-		id: t.id,
-		title: t.title,
-		kind: t.kind,
-		...(t.status ? { status: t.status } : {}),
-		...(t.closed || t.archived ? { closed: true } : {}),
-		...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}),
-		...(t.agent ? { agent: t.agent } : {}),
-		...((t as { state?: string }).state ? { state: (t as { state?: string }).state } : {}),
-		...(t.taskId ? { taskId: t.taskId } : {}),
-		...(t.openerThreadId ? { openerThreadId: t.openerThreadId } : {}),
-		...(t.settings && "color" in t.settings && typeof (t.settings as { color?: unknown }).color === "string" ? { settings: { color: (t.settings as { color: string }).color } } : {}),
-	};
+  return {
+    id: t.id,
+    title: t.title,
+    kind: t.kind,
+    ...(t.status ? { status: t.status } : {}),
+    ...(t.closed || t.archived ? { closed: true } : {}),
+    ...(t.parentThreadId ? { parentThreadId: t.parentThreadId } : {}),
+    ...(t.agent ? { agent: t.agent } : {}),
+    ...((t as { state?: string }).state ? { state: (t as { state?: string }).state } : {}),
+    ...(t.taskId ? { taskId: t.taskId } : {}),
+    ...(t.openerThreadId ? { openerThreadId: t.openerThreadId } : {}),
+    ...(t.settings && "color" in t.settings && typeof (t.settings as { color?: unknown }).color === "string"
+      ? { settings: { color: (t.settings as { color: string }).color } }
+      : {}),
+  };
 }
 
 /** Every thread of the hub grouped by wolf (the shape the switcher model reads). */
 export function threadsByWolf(all: readonly AnyThreadSummary[], wolves: readonly WolfLite[]): ThreadsByWolf {
-	const out: Record<string, BarThread[]> = {};
-	for (const w of wolves) out[w.name] = [];
-	for (const t of all) (out[t.wolf] ??= []).push(barThreadOf(t));
-	return out;
+  const out: Record<string, BarThread[]> = {};
+  for (const w of wolves) out[w.name] = [];
+  for (const t of all) (out[t.wolf] ??= []).push(barThreadOf(t));
+  return out;
 }
 
 const wolfLite = (w: FrameWolf): WolfLite => ({ name: w.name, status: w.online ? "online" : "offline", ...(w.color ? { color: w.color } : {}) });
 
 const browserStore = (): KeyValueStore | null => {
-	try {
-		return typeof window === "undefined" ? null : (window.localStorage ?? null);
-	} catch {
-		return null;
-	}
+  try {
+    return typeof window === "undefined" ? null : (window.localStorage ?? null);
+  } catch {
+    return null;
+  }
 };
 
 /** The provider over the frame's data. */
 export function AttachedThreadProvider({ children }: { children: ReactNode }): ReactNode {
-	const presence = useFramePresence();
-	const threads = useFrameThreads();
-	const wolves = useMemo<WolfLite[]>(() => (presence.load.status === "ready" ? presence.load.data.map(wolfLite) : []), [presence.load]);
-	const all = useMemo<ByWolf | undefined>(() => (threads.load.status === "ready" ? threadsByWolf(threads.load.data, wolves) : undefined), [threads.load, wolves]);
-	const reload = useCallback(() => void Promise.all([presence.reload(), threads.reload()]), [presence, threads]);
-	const closedReasons = useMemo(() => Object.fromEntries((threads.load.status === "ready" ? threads.load.data : []).map((t) => [t.id, t.closedReason])), [threads.load]);
-	const loadState = presence.load.status === "error" || threads.load.status === "error" ? "error" : all !== undefined && presence.load.status === "ready" ? "ready" : "loading";
-	return <AttachedThreadState wolves={wolves} threads={all ?? {}} loaded={all !== undefined} loadState={loadState} reload={reload} closedReasons={closedReasons}>{children}</AttachedThreadState>;
+  const presence = useFramePresence();
+  const threads = useFrameThreads();
+  const wolves = useMemo<WolfLite[]>(() => (presence.load.status === "ready" ? presence.load.data.map(wolfLite) : []), [presence.load]);
+  const all = useMemo<ByWolf | undefined>(
+    () => (threads.load.status === "ready" ? threadsByWolf(threads.load.data, wolves) : undefined),
+    [threads.load, wolves],
+  );
+  const reload = useCallback(() => void Promise.all([presence.reload(), threads.reload()]), [presence, threads]);
+  const closedReasons = useMemo(
+    () => Object.fromEntries((threads.load.status === "ready" ? threads.load.data : []).map((t) => [t.id, t.closedReason])),
+    [threads.load],
+  );
+  const loadState =
+    presence.load.status === "error" || threads.load.status === "error" ? "error" : all !== undefined && presence.load.status === "ready" ? "ready" : "loading";
+  return (
+    <AttachedThreadState wolves={wolves} threads={all ?? {}} loaded={all !== undefined} loadState={loadState} reload={reload} closedReasons={closedReasons}>
+      {children}
+    </AttachedThreadState>
+  );
 }
 type ByWolf = ThreadsByWolf;
 
 /** The state over given lists: the provider above feeds it the frame's, a test feeds it its own. */
-export function AttachedThreadState({ wolves, threads, loaded, loadState = "ready", reload, closedReasons, storage, children }: {
-	wolves: readonly WolfLite[];
-	threads: ThreadsByWolf;
-	/** The thread list has been read once (before that an unknown row is not "gone"). */
-	loaded: boolean;
-	loadState?: "loading" | "error" | "ready";
-	reload: () => void;
-	/** Why a closed thread closed, by thread id (the summary's `closedReason`). */
-	closedReasons?: Readonly<Record<string, string | undefined>>;
-	storage?: KeyValueStore | null;
-	children: ReactNode;
+export function AttachedThreadState({
+  wolves,
+  threads,
+  loaded,
+  loadState = "ready",
+  reload,
+  closedReasons,
+  storage,
+  children,
+}: {
+  wolves: readonly WolfLite[];
+  threads: ThreadsByWolf;
+  /** The thread list has been read once (before that an unknown row is not "gone"). */
+  loaded: boolean;
+  loadState?: "loading" | "error" | "ready";
+  reload: () => void;
+  /** Why a closed thread closed, by thread id (the summary's `closedReason`). */
+  closedReasons?: Readonly<Record<string, string | undefined>>;
+  storage?: KeyValueStore | null;
+  children: ReactNode;
 }): ReactNode {
-	const store = storage === undefined ? browserStore() : storage;
-	const storeRef = useRef(store);
-	storeRef.current = store;
-	const barThread = useBarThread();
-	const [ready, setReady] = useState(false);
-	const [minimized, setMinimizedState] = useState(false);
-	// A deliberate attach: wins until the panes show another thread (`from` is the bar thread it was made over).
-	const [manual, setManual] = useState<{ id: string; from: string | null } | null>(null);
-	// A deliberate detach, or a closed thread that settled: the bar has nothing attached until the panes move on.
-	const [dropped, setDropped] = useState<{ id: string; from: string | null } | null>(null);
-	const [sent, setSent] = useState(false);
-	const [pageAttachments, setPageAttachmentsState] = useState<{ threadId: string; count: number } | null>(null);
-	const setPageAttachments = useCallback(
-		(threadId: string, count: number) => setPageAttachmentsState((prev) => (count === 0 ? (prev?.threadId === threadId ? null : prev) : prev?.threadId === threadId && prev.count === count ? prev : { threadId, count })),
-		[],
-	);
+  const store = storage === undefined ? browserStore() : storage;
+  const storeRef = useRef(store);
+  storeRef.current = store;
+  const barThread = useBarThread();
+  const [ready, setReady] = useState(false);
+  const [minimized, setMinimizedState] = useState(false);
+  // A deliberate attach: wins until the panes show another thread (`from` is the bar thread it was made over).
+  const [manual, setManual] = useState<{ id: string; from: string | null } | null>(null);
+  // A deliberate detach, or a closed thread that settled: the bar has nothing attached until the panes move on.
+  const [dropped, setDropped] = useState<{ id: string; from: string | null } | null>(null);
+  const [sent, setSent] = useState(false);
+  const [pageAttachments, setPageAttachmentsState] = useState<{ threadId: string; count: number } | null>(null);
+  const setPageAttachments = useCallback(
+    (threadId: string, count: number) =>
+      setPageAttachmentsState((prev) =>
+        count === 0 ? (prev?.threadId === threadId ? null : prev) : prev?.threadId === threadId && prev.count === count ? prev : { threadId, count },
+      ),
+    [],
+  );
 
-	useEffect(() => {
-		setMinimizedState(loadMinimized(storeRef.current));
-		setReady(true);
-	}, []);
+  useEffect(() => {
+    setMinimizedState(loadMinimized(storeRef.current));
+    setReady(true);
+  }, []);
 
-	// The panes moved on to another thread: the deliberate choices lapse.
-	const manualLive = manual && manual.from === barThread ? manual : null;
-	const droppedLive = dropped && dropped.from === barThread ? dropped : null;
-	const candidate = manualLive?.id ?? barThread;
+  // The panes moved on to another thread: the deliberate choices lapse.
+  const manualLive = manual && manual.from === barThread ? manual : null;
+  const droppedLive = dropped && dropped.from === barThread ? dropped : null;
+  const candidate = manualLive?.id ?? barThread;
 
-	const row = candidate ? threads[wolfOf(candidate)]?.find((t) => t.id === candidate) : undefined;
-	const list = candidate ? threads[wolfOf(candidate)] : undefined;
-	// A thread that is gone (deleted, on a wolf whose list is known) detaches. A closed or archived one stays attached, read-only: the bar shows why and Reopen.
-	const gone = !!candidate && loaded && !!list && !row;
-	const attachedId = !candidate || droppedLive?.id === candidate || gone ? null : candidate;
-	const wolf = attachedId ? wolfOf(attachedId) : "";
-	const attached = useMemo<AttachedRef | null>(() => (attachedId && wolf ? { wolf, threadId: attachedId, slug: threadSlug(wolf, attachedId) } : null), [attachedId, wolf]);
-	const attachedThread = attachedId ? row : undefined;
-	const closedReason = row?.closed && attachedId ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN)) : undefined;
+  const row = candidate ? threads[wolfOf(candidate)]?.find((t) => t.id === candidate) : undefined;
+  const list = candidate ? threads[wolfOf(candidate)] : undefined;
+  // A thread that is gone (deleted, on a wolf whose list is known) detaches. A closed or archived one stays attached, read-only: the bar shows why and Reopen.
+  const gone = !!candidate && loaded && !!list && !row;
+  const attachedId = !candidate || droppedLive?.id === candidate || gone ? null : candidate;
+  const wolf = attachedId ? wolfOf(attachedId) : "";
+  const attached = useMemo<AttachedRef | null>(
+    () => (attachedId && wolf ? { wolf, threadId: attachedId, slug: threadSlug(wolf, attachedId) } : null),
+    [attachedId, wolf],
+  );
+  const attachedThread = attachedId ? row : undefined;
+  const closedReason = row?.closed && attachedId ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN)) : undefined;
 
-	const attach = useCallback<AttachedThreadApi["attach"]>((ref) => {
-		setSent(false);
-		setDropped(null);
-		setManual({ id: ref.threadId, from: barThread });
-		saveAttached(storeRef.current, { wolf: ref.wolf, threadId: ref.threadId, slug: ref.slug ?? threadSlug(ref.wolf, ref.threadId) });
-		reload();
-	}, [barThread, reload]);
-	const detach = useCallback(() => {
-		setSent(false);
-		setManual(null);
-		if (candidate) setDropped({ id: candidate, from: barThread });
-		saveAttached(storeRef.current, null);
-	}, [barThread, candidate]);
+  const attach = useCallback<AttachedThreadApi["attach"]>(
+    (ref) => {
+      setSent(false);
+      setDropped(null);
+      setManual({ id: ref.threadId, from: barThread });
+      saveAttached(storeRef.current, { wolf: ref.wolf, threadId: ref.threadId, slug: ref.slug ?? threadSlug(ref.wolf, ref.threadId) });
+      reload();
+    },
+    [barThread, reload],
+  );
+  const detach = useCallback(() => {
+    setSent(false);
+    setManual(null);
+    if (candidate) setDropped({ id: candidate, from: barThread });
+    saveAttached(storeRef.current, null);
+  }, [barThread, candidate]);
 
-	// Auto-attach: once the lists have loaded with nothing to attach to, the owner's own wolf's home thread is attached, once per session.
-	const autoDecided = useRef(false);
-	useEffect(() => {
-		if (!ready || autoDecided.current) return;
-		if (candidate) {
-			autoDecided.current = true;
-			return;
-		}
-		const home = pickHomeThread(wolves, threads);
-		if (home) {
-			autoDecided.current = true;
-			attach(home);
-		} else if (loaded && wolves.every((w) => w.status === "offline" || threads[w.name])) autoDecided.current = true;
-	}, [ready, candidate, wolves, threads, loaded, attach]);
+  // Auto-attach: once the lists have loaded with nothing to attach to, the owner's own wolf's home thread is attached, once per session.
+  const autoDecided = useRef(false);
+  useEffect(() => {
+    if (!ready || autoDecided.current) return;
+    if (candidate) {
+      autoDecided.current = true;
+      return;
+    }
+    const home = pickHomeThread(wolves, threads);
+    if (home) {
+      autoDecided.current = true;
+      attach(home);
+    } else if (loaded && wolves.every((w) => w.status === "offline" || threads[w.name])) autoDecided.current = true;
+  }, [ready, candidate, wolves, threads, loaded, attach]);
 
-	const setMinimized = useCallback((v: boolean) => {
-		setMinimizedState(v);
-		saveMinimized(storeRef.current, v);
-	}, []);
-	const markSent = useCallback(() => setSent(true), []);
-	const clearSent = useCallback(() => setSent(false), []);
-	const rowStatus = attachedThread?.status;
-	// A report of the turn's status (idle or needs-you) ends the optimistic "sent".
-	useEffect(() => {
-		if (rowStatus && rowStatus !== "busy") setSent(false);
-	}, [rowStatus]);
-	// An optimistic "sent" must not stick when no status report ever arrives (an instant turn, a lost frame, a row that never loaded): it lapses after 4s.
-	useEffect(() => {
-		if (!sent || rowStatus === "busy") return;
-		const t = setTimeout(() => setSent(false), 4000);
-		return () => clearTimeout(t);
-	}, [sent, rowStatus]);
-	const working = rowStatus === "busy" || sent;
+  const setMinimized = useCallback((v: boolean) => {
+    setMinimizedState(v);
+    saveMinimized(storeRef.current, v);
+  }, []);
+  const markSent = useCallback(() => setSent(true), []);
+  const clearSent = useCallback(() => setSent(false), []);
+  const rowStatus = attachedThread?.status;
+  // A report of the turn's status (idle or needs-you) ends the optimistic "sent".
+  useEffect(() => {
+    if (rowStatus && rowStatus !== "busy") setSent(false);
+  }, [rowStatus]);
+  // An optimistic "sent" must not stick when no status report ever arrives (an instant turn, a lost frame, a row that never loaded): it lapses after 4s.
+  useEffect(() => {
+    if (!sent || rowStatus === "busy") return;
+    const t = setTimeout(() => setSent(false), 4000);
+    return () => clearTimeout(t);
+  }, [sent, rowStatus]);
+  const working = rowStatus === "busy" || sent;
 
-	// A thread page publishes "a paged ask is pending here" (page-pending.ts); the switcher counts it even before the list row says needs-you.
-	const [pagePendingTick, setPagePendingTick] = useState(0);
-	useEffect(() => subscribePagePending(() => setPagePendingTick((n) => n + 1)), []);
-	// eslint-disable-next-line react-hooks/exhaustive-deps -- pagePendingTick is the store's change signal; the predicate reads the store itself
-	const groups = useMemo(() => buildSwitcher(wolves, threads, hasPagePendingAsk), [wolves, threads, pagePendingTick]);
-	const value = useMemo<AttachedThreadApi>(
-		() => ({ attached, ready, loadState, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, refresh: reload }),
-		[attached, ready, loadState, minimized, setMinimized, pageAttachments, setPageAttachments, wolves, threads, groups, attachedThread, working, closedReason, markSent, clearSent, attach, detach, reload],
-	);
-	return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  // A thread page publishes "a paged ask is pending here" (page-pending.ts); the switcher counts it even before the list row says needs-you.
+  const [pagePendingTick, setPagePendingTick] = useState(0);
+  useEffect(() => subscribePagePending(() => setPagePendingTick((n) => n + 1)), []);
+  // oxlint-disable-next-line react-hooks/exhaustive-deps -- pagePendingTick is the store's change signal; the predicate reads the store itself
+  const groups = useMemo(() => buildSwitcher(wolves, threads, hasPagePendingAsk), [wolves, threads, pagePendingTick]);
+  const value = useMemo<AttachedThreadApi>(
+    () => ({
+      attached,
+      ready,
+      loadState,
+      minimized,
+      setMinimized,
+      pageAttachments,
+      setPageAttachments,
+      wolves,
+      threads,
+      groups,
+      attachedThread,
+      working,
+      closedReason,
+      markSent,
+      clearSent,
+      attach,
+      detach,
+      refresh: reload,
+    }),
+    [
+      attached,
+      ready,
+      loadState,
+      minimized,
+      setMinimized,
+      pageAttachments,
+      setPageAttachments,
+      wolves,
+      threads,
+      groups,
+      attachedThread,
+      working,
+      closedReason,
+      markSent,
+      clearSent,
+      attach,
+      detach,
+      reload,
+    ],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

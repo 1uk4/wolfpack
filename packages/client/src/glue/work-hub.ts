@@ -7,7 +7,11 @@ import { createV1Client } from "../index.js";
 import type { V1Api } from "../index.js";
 
 /** `perWolf`: the token is the wolf's own, so no X-Wolf is sent (decision 0043). */
-export interface WorkHubConfig { endpoint?: string; token?: string; perWolf?: boolean }
+export interface WorkHubConfig {
+  endpoint?: string;
+  token?: string;
+  perWolf?: boolean;
+}
 
 export function workHub(work: WorkHubConfig, timeoutMs: number, wolf: string | undefined = process.env.WOLF_NAME): V1Api | undefined {
   const baseUrl = (work.endpoint ?? "").trim().replace(/\/+$/, "");
@@ -17,6 +21,7 @@ export function workHub(work: WorkHubConfig, timeoutMs: number, wolf: string | u
     token: work.token,
     client: "wolfd/1.0.0",
     requestTimeoutMs: timeoutMs,
-    fetch: (url, init) => fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(wolf && !work.perWolf ? { "X-Wolf": wolf } : {}) } }),
+    fetch: (url, init) =>
+      fetch(url, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(wolf && !work.perWolf ? { "X-Wolf": wolf } : {}) } }),
   });
 }

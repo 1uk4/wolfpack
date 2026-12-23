@@ -60,7 +60,13 @@ describe("startSandbox: dens and KB", () => {
   it("closing the sandbox twice closes its work server exactly once", async () => {
     const dev = snapshot();
     let closed = 0;
-    const start: StartWorkServer = async () => ({ url: "http://127.0.0.1:45999", token: "t", close: async () => { closed++; } });
+    const start: StartWorkServer = async () => ({
+      url: "http://127.0.0.1:45999",
+      token: "t",
+      close: async () => {
+        closed++;
+      },
+    });
     const a = await startSandbox(dev, { startWorkServer: start, wolf: "howler-dev" });
     await a.close();
     await a.close();

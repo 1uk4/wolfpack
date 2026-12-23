@@ -60,7 +60,13 @@ describe("price table", () => {
   it("priceLoggedEvent and estimate use the same override", () => {
     const { costUsd: _c, ...logged } = { ...base, costUsd: undefined, costSource: "unknown" as const };
     expect(priceLoggedEvent({ ...logged, costSource: "unknown" }, override).costUsd).toBeCloseTo(1, 6);
-    const r = estimate({ provider: "anthropic", model: "claude-sonnet-4-5", input: { low: 1_000_000, high: 1_000_000 }, output: { low: 0, high: 0 }, override });
+    const r = estimate({
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      input: { low: 1_000_000, high: 1_000_000 },
+      output: { low: 0, high: 0 },
+      override,
+    });
     expect(r.high).toBeCloseTo(1, 6);
   });
 

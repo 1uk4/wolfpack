@@ -16,17 +16,37 @@ const LABEL = `Hand off ${ID} Plan it to its thread?`;
 type Lookup = { status: string; answers?: Record<string, unknown>; laterResults: Array<{ message: { content: string } }> } | undefined;
 const yes: Lookup = { status: "answered", answers: { confirm: { value: true } }, laterResults: [] };
 
-function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKind?: string | null; preview?: { baseRef?: string; autoship: boolean }; domain?: string; item?: Awaited<ReturnType<ThreadHost["item"]>>; openError?: string } = {}) {
+function setup(
+  opts: {
+    kind?: string;
+    card?: Lookup;
+    cardLabel?: string;
+    itemKind?: string | null;
+    preview?: { baseRef?: string; autoship: boolean };
+    domain?: string;
+    item?: Awaited<ReturnType<ThreadHost["item"]>>;
+    openError?: string;
+  } = {},
+) {
   const opened: Array<{ id: string; prompt: string; opener: string }> = [];
   const threads: (ThreadSummary & { baseRef?: string })[] = [];
   const host: ThreadHost = {
     threadOf: () => ({ id: "w/home", kind: opts.kind ?? "home" }),
-    item: async () => opts.item ?? { ok: true, title: "Plan it", ...(opts.itemKind === null ? {} : { kind: opts.itemKind ?? "feature" }), domain: opts.domain ?? "wolfpack" },
+    item: async () =>
+      opts.item ?? { ok: true, title: "Plan it", ...(opts.itemKind === null ? {} : { kind: opts.itemKind ?? "feature" }), domain: opts.domain ?? "wolfpack" },
     handoffPreview: async () => opts.preview ?? { autoship: false },
     open: async (id, prompt, opener) => {
       if (opts.openError) throw new Error(opts.openError);
       opened.push({ id, prompt, opener });
-      return { id: "w/feat-1", wolf: "w", kind: "feature", title: "Plan it", created: true, handoff: { accepted: true }, workspace: { branch: "feat/abc" } } as never;
+      return {
+        id: "w/feat-1",
+        wolf: "w",
+        kind: "feature",
+        title: "Plan it",
+        created: true,
+        handoff: { accepted: true },
+        workspace: { branch: "feat/abc" },
+      } as never;
     },
     featureThreads: () => threads,
     message: async () => "started",
@@ -37,7 +57,10 @@ function setup(opts: { kind?: string; card?: Lookup; cardLabel?: string; itemKin
   const tools = createThreadTools(bridge, { domains: ["wolfpack"] });
   const run = (name: string, args: object) => {
     const label = opts.cardLabel ?? LABEL;
-    const ctx = { conversationId: 7, conversation: { latestCard: async (_t: string, m: (c: never) => boolean) => (opts.card && m({ fields: [{ label }] } as never) ? opts.card : undefined) } } as unknown as ToolContext;
+    const ctx = {
+      conversationId: 7,
+      conversation: { latestCard: async (_t: string, m: (c: never) => boolean) => (opts.card && m({ fields: [{ label }] } as never) ? opts.card : undefined) },
+    } as unknown as ToolContext;
     return tools.find((t) => t.name === name)!.execute(args as never, ctx);
   };
   return { run, opened, threads };
@@ -92,7 +115,11 @@ describe("thread_open", () => {
     const s = setup({ card: yes });
     const r = await s.run("thread_open", { workId: ID });
     expect(s.opened).toEqual([
-      { id: ID, opener: "w/home", prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).` },
+      {
+        id: ID,
+        opener: "w/home",
+        prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`,
+      },
     ]);
     expect(textOf(r)).toBe(`Handed off ${ID}: thread w/feat-1, branch feat/abc, created, pointer accepted. It works on its own; do not poll.`);
   });
@@ -159,7 +186,16 @@ describe("thread_open", () => {
 describe("threads_list", () => {
   it("shows each feature thread's state and marks the ones this home handed off", async () => {
     const s = setup();
-    const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) => ({ id: `w/${n}`, wolf: "w", kind: "feature", title: `T-${n}`, boundWorkItem: `work-wolfpack-${n}`, workspace: { branch: `feat/${n}` }, ...extra }) as ThreadSummary;
+    const mk = (n: string, extra: Partial<ThreadSummary> & { baseRef?: string }) =>
+      ({
+        id: `w/${n}`,
+        wolf: "w",
+        kind: "feature",
+        title: `T-${n}`,
+        boundWorkItem: `work-wolfpack-${n}`,
+        workspace: { branch: `feat/${n}` },
+        ...extra,
+      }) as ThreadSummary;
     s.threads.push(
       mk("a", { status: "busy", openerThreadId: "w/home" }),
       mk("b", { status: "needs-you", baseRef: "origin/rel", settings: { tier: "main", autonomy: "auto-ship" } }),
@@ -209,7 +245,12 @@ describe("thread_open on a real wolf", () => {
     await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
     repo = makeTempRepo("demo");
     tw = await startTestWolf({
-      script: [toolUse(fauxToolCall("thread_open", { workId: FEATURE })), toolUse(fauxToolCall("thread_open", { workId: FEATURE })), fauxAssistantMessage("ok"), fauxAssistantMessage("ok")],
+      script: [
+        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
+        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
+        fauxAssistantMessage("ok"),
+        fauxAssistantMessage("ok"),
+      ],
       workspace: repo.dir,
       yaml: `worktree:\n  root: ${repo.root}\n`,
       env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
@@ -224,11 +265,14 @@ describe("thread_open on a real wolf", () => {
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });
     // The extension reads the per-conversation file, so a new feature thread has it with hands-off before any restart.
     const convs = join(tw.wolf.config.den, "factory", "conversations");
-    const files = readdirSync(convs).map((c) => join(convs, c, "thread-settings.json")).filter((f) => existsSync(f));
+    const files = readdirSync(convs)
+      .map((c) => join(convs, c, "thread-settings.json"))
+      .filter((f) => existsSync(f));
     expect(files.map((f) => JSON.parse(readFileSync(f, "utf-8")))).toContainEqual({ autonomy: "hands-off", autoShip: true });
     await drain(tw, feature.id);
     const first = (await tw.client.getThread(feature.id)).messages.find((m) => m.role === "user");
-    expect(first?.text).toBe(`You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`);
+    expect(first?.text).toBe(
+      `You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`,
+    );
   });
 });
-

@@ -15,15 +15,24 @@ let bus: EventEmitter;
 let clock: number;
 const g = (...a: string[]) => execFileSync("git", a, { cwd: root, stdio: "pipe", env: { ...process.env, GIT_COMMITTER_DATE: date } });
 let date = "2020-01-01T00:00:00Z";
-const put = (p: string, c: string | Buffer) => { mkdirSync(join(root, p, ".."), { recursive: true }); writeFileSync(join(root, p), c); };
-const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof HttpError ? e.code : String(e)));
+const put = (p: string, c: string | Buffer) => {
+  mkdirSync(join(root, p, ".."), { recursive: true });
+  writeFileSync(join(root, p), c);
+};
+const code = (p: Promise<unknown>) =>
+  p.then(
+    () => "ok",
+    (e) => (e instanceof HttpError ? e.code : String(e)),
+  );
 
 beforeEach(() => {
   date = "2020-01-01T00:00:00Z";
   base = mkdtempSync(join(tmpdir(), "wslist-"));
   root = join(base, "root");
   mkdirSync(root);
-  g("init", "-q"); g("config", "user.email", "t@t"); g("config", "user.name", "t");
+  g("init", "-q");
+  g("config", "user.email", "t@t");
+  g("config", "user.name", "t");
   put("a.txt", "1\n2\n3\n");
   put("src/x.ts", "a\nb\n");
   put("src/x.test.ts", "t1\nt2\nt3\n");
@@ -40,7 +49,19 @@ beforeEach(() => {
   put("new.ts", "n\nn\n");
   bus = new EventEmitter();
   clock = 1_000_000;
-  deps = { changes: undefined, branches: { on: (_e: "update", fn: (r: string) => void) => { bus.on("update", fn); return () => bus.off("update", fn); } } as never, roots: () => [root], ownsThread: () => true, state: createWorkspaceApiState(), now: () => clock };
+  deps = {
+    changes: undefined,
+    branches: {
+      on: (_e: "update", fn: (r: string) => void) => {
+        bus.on("update", fn);
+        return () => bus.off("update", fn);
+      },
+    } as never,
+    roots: () => [root],
+    ownsThread: () => true,
+    state: createWorkspaceApiState(),
+    now: () => clock,
+  };
 });
 afterEach(() => rmSync(base, { recursive: true, force: true }));
 
@@ -82,7 +103,10 @@ describe("workspace listing", () => {
     const plain = join(base, "plain");
     mkdirSync(plain);
     deps = { ...deps, roots: () => [root, plain] };
-    const err = await workspaceListing(deps, plain, "").then(() => undefined, (e) => e as HttpError);
+    const err = await workspaceListing(deps, plain, "").then(
+      () => undefined,
+      (e) => e as HttpError,
+    );
     expect(err).toMatchObject({ code: "invalid_request", message: "not a git worktree root" });
     execFileSync("git", ["init", "-q"], { cwd: plain });
     writeFileSync(join(plain, "p.ts"), "p\n");

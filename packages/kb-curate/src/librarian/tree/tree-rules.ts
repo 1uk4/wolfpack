@@ -13,8 +13,19 @@ import { timeSlice, yieldToLoop } from "../sweep/yielder.js";
 
 /** A long computation written once as a generator that yields at time-slice boundaries; run to the end here (sync) or with setImmediate between slices (async). */
 type Steps<T> = Generator<void, T, void>;
-function runSync<T>(g: Steps<T>): T { for (;;) { const n = g.next(); if (n.done) return n.value; } }
-async function runAsync<T>(g: Steps<T>): Promise<T> { for (;;) { const n = g.next(); if (n.done) return n.value; await yieldToLoop(); } }
+function runSync<T>(g: Steps<T>): T {
+  for (;;) {
+    const n = g.next();
+    if (n.done) return n.value;
+  }
+}
+async function runAsync<T>(g: Steps<T>): Promise<T> {
+  for (;;) {
+    const n = g.next();
+    if (n.done) return n.value;
+    await yieldToLoop();
+  }
+}
 
 export type Vec = number[];
 export type TreeRules = {
@@ -77,7 +88,8 @@ export function unit(a: Vec): Vec {
   return n === 0 ? a.slice() : a.map((x) => x / n);
 }
 export function cosine(a: Vec, b: Vec): number {
-  const na = norm(a), nb = norm(b);
+  const na = norm(a),
+    nb = norm(b);
   return na === 0 || nb === 0 ? 0 : dot(a, b) / (na * nb);
 }
 export function meanVec(vs: Vec[]): Vec {
@@ -95,11 +107,17 @@ export function centre(vectors: Vec[]): Vec[] {
 
 // ── k-means++ ────────────────────────────────────────────────────────────────
 
-export interface KMeansResult { labels: number[]; inertia: number }
+export interface KMeansResult {
+  labels: number[];
+  inertia: number;
+}
 
 function sqDist(a: Vec, b: Vec): number {
   let s = 0;
-  for (let i = 0; i < a.length; i++) { const d = a[i] - b[i]; s += d * d; }
+  for (let i = 0; i < a.length; i++) {
+    const d = a[i] - b[i];
+    s += d * d;
+  }
   return s;
 }
 
@@ -110,9 +128,16 @@ function* kmeansOnce(X: Vec[], k: number, rand: () => number, due: () => boolean
     if (due()) yield;
     const d = X.map((x) => Math.min(...cents.map((c) => sqDist(x, c))));
     const total = d.reduce((a, b) => a + b, 0);
-    if (total === 0) { cents.push(X[Math.floor(rand() * n)].slice()); continue; }
-    let r = rand() * total, idx = 0;
-    for (; idx < n - 1; idx++) { r -= d[idx]; if (r <= 0) break; }
+    if (total === 0) {
+      cents.push(X[Math.floor(rand() * n)].slice());
+      continue;
+    }
+    let r = rand() * total,
+      idx = 0;
+    for (; idx < n - 1; idx++) {
+      r -= d[idx];
+      if (r <= 0) break;
+    }
     cents.push(X[idx].slice());
   }
   let labels = new Array<number>(n).fill(0);
@@ -120,8 +145,15 @@ function* kmeansOnce(X: Vec[], k: number, rand: () => number, due: () => boolean
     if (due()) yield;
     let changed = false;
     labels = X.map((x, i) => {
-      let best = 0, bd = Infinity;
-      for (let c = 0; c < k; c++) { const dd = sqDist(x, cents[c]); if (dd < bd) { bd = dd; best = c; } }
+      let best = 0,
+        bd = Infinity;
+      for (let c = 0; c < k; c++) {
+        const dd = sqDist(x, cents[c]);
+        if (dd < bd) {
+          bd = dd;
+          best = c;
+        }
+      }
       if (best !== labels[i]) changed = true;
       return best;
     });
@@ -152,7 +184,10 @@ function* kmeansSteps(X: Vec[], k: number, seed: number, nInit: number, due: () 
 
 function canonical(labels: number[]): number[] {
   const map = new Map<number, number>();
-  return labels.map((l) => { if (!map.has(l)) map.set(l, map.size); return map.get(l)!; });
+  return labels.map((l) => {
+    if (!map.has(l)) map.set(l, map.size);
+    return map.get(l)!;
+  });
 }
 
 // ── quality measures ─────────────────────────────────────────────────────────
@@ -181,8 +216,13 @@ function* silhouetteSteps(X: Vec[], labels: number[], due: () => boolean): Steps
     let b = Infinity;
     for (const k of ks) {
       if (k === own) continue;
-      let s = 0, c = 0;
-      for (let j = 0; j < n; j++) if (labels[j] === k) { s += D(i, j); c++; }
+      let s = 0,
+        c = 0;
+      for (let j = 0; j < n; j++)
+        if (labels[j] === k) {
+          s += D(i, j);
+          c++;
+        }
       if (c) b = Math.min(b, s / c);
     }
     if (!isFinite(b)) return 0;
@@ -197,14 +237,17 @@ export function ari(a: number[], b: number[]): number {
   const n = a.length;
   if (n < 2) return 1;
   const tab = new Map<string, number>();
-  const ra = new Map<number, number>(), rb = new Map<number, number>();
+  const ra = new Map<number, number>(),
+    rb = new Map<number, number>();
   for (let i = 0; i < n; i++) {
     tab.set(`${a[i]}|${b[i]}`, (tab.get(`${a[i]}|${b[i]}`) ?? 0) + 1);
     ra.set(a[i], (ra.get(a[i]) ?? 0) + 1);
     rb.set(b[i], (rb.get(b[i]) ?? 0) + 1);
   }
   const c2 = (x: number) => (x * (x - 1)) / 2;
-  let sumT = 0, sumA = 0, sumB = 0;
+  let sumT = 0,
+    sumA = 0,
+    sumB = 0;
   for (const v of tab.values()) sumT += c2(v);
   for (const v of ra.values()) sumA += c2(v);
   for (const v of rb.values()) sumB += c2(v);
@@ -227,14 +270,22 @@ export interface SplitDecision {
   stability: number;
   leftovers: number[];
 }
-export interface SplitRejected { split: null; reason: string; detail?: Record<string, number> }
+export interface SplitRejected {
+  split: null;
+  reason: string;
+  detail?: Record<string, number>;
+}
 
 /** Candidate ks: 2..kMax, widened with n so big sections can split finer. */
 function maxKFor(n: number, rules: TreeRules): number {
   return Math.min(Math.max(rules.kMax, Math.ceil(n / rules.softMax)), Math.floor(n / rules.minGroup));
 }
 
-interface Fit { k: number; labels: number[]; sil: number }
+interface Fit {
+  k: number;
+  labels: number[];
+  sil: number;
+}
 
 function* bestFit(Xc: Vec[], seed: number, rules: TreeRules, nInit: number, due: () => boolean): Steps<Fit | null> {
   let best: Fit | null = null;
@@ -256,11 +307,21 @@ function* bestFit(Xc: Vec[], seed: number, rules: TreeRules, nInit: number, due:
  * null (p < nullAlpha); the partition is stable across seeds and bootstraps
  * (mean ARI >= minAri); after leftover extraction every group has >= minGroup.
  */
-export function chooseSplit(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES, opts: { ignoreSize?: boolean } = {}): SplitDecision | SplitRejected {
+export function chooseSplit(
+  vectors: Vec[],
+  memberIds: string[],
+  rules: TreeRules = DEFAULT_RULES,
+  opts: { ignoreSize?: boolean } = {},
+): SplitDecision | SplitRejected {
   return runSync(chooseSplitSteps(vectors, memberIds, rules, opts, () => false));
 }
 /** The same decision, yielding to the event loop whenever a 15 ms time slice is spent (the hub path). */
-export function chooseSplitAsync(vectors: Vec[], memberIds: string[], rules: TreeRules = DEFAULT_RULES, opts: { ignoreSize?: boolean } = {}): Promise<SplitDecision | SplitRejected> {
+export function chooseSplitAsync(
+  vectors: Vec[],
+  memberIds: string[],
+  rules: TreeRules = DEFAULT_RULES,
+  opts: { ignoreSize?: boolean } = {},
+): Promise<SplitDecision | SplitRejected> {
   return runAsync(chooseSplitSteps(vectors, memberIds, rules, opts, timeSlice()));
 }
 function* chooseSplitSteps(
@@ -287,7 +348,10 @@ function* chooseSplitSteps(
   for (let r = 0; r < reps; r++) {
     const P: Vec[] = raw.map(() => new Array<number>(dims));
     for (let j = 0; j < dims; j++) {
-      const col = shuffle(raw.map((v) => v[j]), rand);
+      const col = shuffle(
+        raw.map((v) => v[j]),
+        rand,
+      );
       for (let i = 0; i < n; i++) P[i][j] = col[i];
     }
     if (due()) yield;
@@ -315,8 +379,15 @@ function* chooseSplitSteps(
         cents.push(m.length ? meanVec(m) : new Array(dims).fill(0));
       }
       labs = Xc.map((x) => {
-        let b = 0, bd = Infinity;
-        cents.forEach((c, ci) => { const d = sqDist(x, c); if (d < bd) { bd = d; b = ci; } });
+        let b = 0,
+          bd = Infinity;
+        cents.forEach((c, ci) => {
+          const d = sqDist(x, c);
+          if (d < bd) {
+            bd = d;
+            b = ci;
+          }
+        });
         return b;
       });
     }
@@ -375,7 +446,7 @@ export function findMisplaced(
   items: Array<{ id: string; vec: Vec; section: string }>,
   rules: TreeRules = DEFAULT_RULES,
   /** Only sections for which this returns true may be a target (e.g. same top-level section). */
-  canMove: (from: string, to: string) => boolean = () => true
+  canMove: (from: string, to: string) => boolean = () => true,
 ): Array<{ id: string; from: string; to: string; own: number; better: number }> {
   const bySec = new Map<string, Array<{ id: string; vec: Vec }>>();
   for (const it of items) {
@@ -390,11 +461,15 @@ export function findMisplaced(
     if (members.length < 3) continue;
     const rest = members.filter((m) => m.id !== it.id).map((m) => m.vec);
     const own = cosine(unit(meanVec(rest)), it.vec);
-    let to = "", better = -Infinity;
+    let to = "",
+      better = -Infinity;
     for (const [s, c] of [...cents].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       if (s === it.section || !canMove(it.section, s)) continue;
       const sc = cosine(c, it.vec);
-      if (sc > better) { better = sc; to = s; }
+      if (sc > better) {
+        better = sc;
+        to = s;
+      }
     }
     if (to && better > own + rules.misplacedMargin) out.push({ id: it.id, from: it.section, to, own, better });
   }
@@ -405,13 +480,21 @@ export function findMisplaced(
 
 /** Deterministic child section id: hash of the domain and sorted member entry ids. */
 export function hashSectionId(domain: string, memberIds: string[]): string {
-  const h = createHash("sha256").update(domain + "\u0000" + [...memberIds].sort().join("\u0000")).digest("base64");
+  const h = createHash("sha256")
+    .update(domain + "\u0000" + [...memberIds].sort().join("\u0000"))
+    .digest("base64");
   return "sec-" + domain + "-" + h.replace(/[^A-Za-z0-9]/g, "").slice(0, 6);
 }
 
 const STOP = new Set(["and", "the", "of", "a", "an", "for", "to", "in", "on", "with", "&"]);
 const tokens = (s: string) =>
-  new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t && !STOP.has(t)).map((t) => t.replace(/s$/, "")));
+  new Set(
+    s
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t && !STOP.has(t))
+      .map((t) => t.replace(/s$/, "")),
+  );
 
 /**
  * True when a child label just restates its parent: the same words, or a
@@ -419,7 +502,8 @@ const tokens = (s: string) =>
  * under "Task Creation Workflow and Shipping Policy") is NOT a restatement.
  */
 export function restatesParent(child: string, parent: string, rules: TreeRules = DEFAULT_RULES): boolean {
-  const c = tokens(child), p = tokens(parent);
+  const c = tokens(child),
+    p = tokens(parent);
   if (c.size === 0) return true;
   if (p.size === 0) return false;
   const inter = [...c].filter((t) => p.has(t)).length;
@@ -430,7 +514,11 @@ export function restatesParent(child: string, parent: string, rules: TreeRules =
 // ── validating an LLM-proposed partition ─────────────────────────────────────
 
 /** A proposed division by member index: category names, their members, and the "doesn't fit" bucket. */
-export interface ProposedPartition { names: string[]; members: number[][]; doesntFit: number[] }
+export interface ProposedPartition {
+  names: string[];
+  members: number[][];
+  doesntFit: number[];
+}
 
 export interface CategoryReport {
   name: string;
@@ -451,7 +539,10 @@ export interface PartitionDecision {
   leftovers: number[];
 }
 export interface PartitionRejected {
-  split: null; reason: string; categories: CategoryReport[]; leftovers?: number[];
+  split: null;
+  reason: string;
+  categories: CategoryReport[];
+  leftovers?: number[];
   /** When exactly one category survived: it as a one-group decision, so a second pass can try to find its partner among the leftovers. */
   single?: PartitionDecision;
 }
@@ -465,18 +556,18 @@ export interface PartitionRejected {
  * category and "doesn't fit" members. Fewer than two surviving categories: no split.
  * A member listed in several categories counts for the first; one listed nowhere is "doesn't fit".
  */
-export function validatePartition(
-  vectors: Vec[],
-  proposal: ProposedPartition,
-  rules: TreeRules = DEFAULT_RULES
-): PartitionDecision | PartitionRejected {
+export function validatePartition(vectors: Vec[], proposal: ProposedPartition, rules: TreeRules = DEFAULT_RULES): PartitionDecision | PartitionRejected {
   const n = vectors.length;
   const seen = new Set<number>();
   // At most llmMaxCategories categories are honoured (the prompt asks for 2-5); the rest are reported as over-limit and their
   // members stay leftovers, so a runaway answer cannot fragment a section.
   // The LARGEST categories are the ones honoured (ties: the earlier one), not simply the first five the model wrote.
   const honoured = new Set(
-    proposal.members.map((ms, c) => ({ c, size: ms.length })).sort((a, b) => b.size - a.size || a.c - b.c).slice(0, rules.llmMaxCategories).map((x) => x.c)
+    proposal.members
+      .map((ms, c) => ({ c, size: ms.length }))
+      .sort((a, b) => b.size - a.size || a.c - b.c)
+      .slice(0, rules.llmMaxCategories)
+      .map((x) => x.c),
   );
   const members = proposal.members.map((ms, c) => (honoured.has(c) ? ms : []));
   const cats = members.map((ms) => ms.filter((i) => i >= 0 && i < n && !seen.has(i) && (seen.add(i), true)));
@@ -491,7 +582,9 @@ export function validatePartition(
       if (rest.length === 0) continue;
       const own = cosine(unit(meanVec(rest.map((j) => X[j]))), X[i]);
       let other = -Infinity;
-      cents.forEach((cc, d) => { if (d !== c && cc) other = Math.max(other, cosine(cc, X[i])); });
+      cents.forEach((cc, d) => {
+        if (d !== c && cc) other = Math.max(other, cosine(cc, X[i]));
+      });
       if (own > other) good.push(i);
     }
     const share = ms.length ? good.length / ms.length : 0;
@@ -500,15 +593,29 @@ export function validatePartition(
     // its incoherent members are dropped to leftovers. Between llmMinPartialShare and llmMinCoherence it is flagged "partial".
     const kept = !overLimit && good.length >= rules.minGroup && share >= rules.llmMinPartialShare;
     reports.push({
-      name: proposal.names[c] ?? `Category ${c + 1}`, size: ms.length || (proposal.members[c]?.length ?? 0), coherent: good.length, share, kept,
-      why: kept ? (share < rules.llmMinCoherence ? "partial" : undefined) : overLimit ? "over-limit" : good.length < rules.minGroup ? "too-few-coherent" : "low-share",
+      name: proposal.names[c] ?? `Category ${c + 1}`,
+      size: ms.length || (proposal.members[c]?.length ?? 0),
+      coherent: good.length,
+      share,
+      kept,
+      why: kept
+        ? share < rules.llmMinCoherence
+          ? "partial"
+          : undefined
+        : overLimit
+          ? "over-limit"
+          : good.length < rules.minGroup
+            ? "too-few-coherent"
+            : "low-share",
     });
     coherentSets.push(kept ? good : []);
   });
   const survivors = reports.map((r, c) => (r.kept ? c : -1)).filter((c) => c >= 0);
   const decide = (chosen: number[]): PartitionDecision => {
     const labels = new Array<number>(n).fill(-1);
-    chosen.forEach((c, g) => { for (const i of coherentSets[c]) labels[i] = g; });
+    chosen.forEach((c, g) => {
+      for (const i of coherentSets[c]) labels[i] = g;
+    });
     return {
       labels,
       k: chosen.length,
@@ -538,7 +645,10 @@ export const isPartition = (d: PartitionDecision | PartitionRejected): d is Part
  * (centre(vectors)); keptSets are member indexes per kept group. Never creates a group. Off with rules.joinLeftovers = false.
  */
 export function joinLeftovers(
-  X: Vec[], keptSets: number[][], leftovers: number[], rules: TreeRules = DEFAULT_RULES,
+  X: Vec[],
+  keptSets: number[][],
+  leftovers: number[],
+  rules: TreeRules = DEFAULT_RULES,
 ): { sets: number[][]; leftovers: number[]; joined: number } {
   const sets = keptSets.map((s) => [...s]);
   if (!rules.joinLeftovers || keptSets.length === 0 || leftovers.length === 0) return { sets, leftovers: [...leftovers], joined: 0 };
@@ -554,7 +664,10 @@ export function joinLeftovers(
   for (const e of leftovers) {
     const sc = info.map((x, g) => ({ g, s: cosine(x.cent, X[e]) })).sort((a, b) => b.s - a.s);
     const [b, s2] = [sc[0], sc[1]];
-    if (b.s >= info[b.g].thr && (!s2 || b.s - s2.s >= rules.joinMargin)) { sets[b.g].push(e); joined++; } else still.push(e);
+    if (b.s >= info[b.g].thr && (!s2 || b.s - s2.s >= rules.joinMargin)) {
+      sets[b.g].push(e);
+      joined++;
+    } else still.push(e);
   }
   return { sets, leftovers: still, joined };
 }
@@ -613,6 +726,10 @@ export function applyJoin(vectors: Vec[], d: PartitionDecision, rules: TreeRules
   const r = joinLeftovers(centre(vectors), sets, d.leftovers, rules);
   if (r.joined === 0) return { d, joined: 0 };
   const labels = new Array<number>(vectors.length).fill(-1);
-  r.sets.forEach((s, g) => s.forEach((i) => { labels[i] = g; }));
+  r.sets.forEach((s, g) =>
+    s.forEach((i) => {
+      labels[i] = g;
+    }),
+  );
   return { d: { ...d, labels, leftovers: r.leftovers }, joined: r.joined };
 }

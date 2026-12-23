@@ -33,8 +33,13 @@ export class SettingsOps {
     const row = rows.find((r) => r.provider === m.provider && r.id === m.id);
     if (!row) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not in the model catalog`);
     if (row.kind !== "chat" || !row.codingChat) throw new HttpError("invalid_request", `${m.provider}/${m.id} cannot drive a coding thread`);
-    if (row.reachable === undefined) throw new HttpError("invalid_request", `the hub did not say whether ${m.provider}/${m.id} is reachable from this wolf's machine (hub too old to check reachability)`);
-    if (row.reachable !== true) throw new HttpError("invalid_request", `${m.provider}/${m.id} is not reachable from this wolf's machine${row.reason ? ` (${row.reason})` : ""}`);
+    if (row.reachable === undefined)
+      throw new HttpError(
+        "invalid_request",
+        `the hub did not say whether ${m.provider}/${m.id} is reachable from this wolf's machine (hub too old to check reachability)`,
+      );
+    if (row.reachable !== true)
+      throw new HttpError("invalid_request", `${m.provider}/${m.id} is not reachable from this wolf's machine${row.reason ? ` (${row.reason})` : ""}`);
   }
 
   /** The model the thread's turns run on and whether the stored pick was passed over (extra fields beside `model`). */
@@ -57,7 +62,8 @@ export class SettingsOps {
     const den = this.d.opts.den;
     if (!den) return;
     if (t.summary.kind === "home") saveHomeSettings(den, s);
-    else if (!setThreadSettings(den, t.summary.id, s, (e) => this.d.opts.onError?.(e))) throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
+    else if (!setThreadSettings(den, t.summary.id, s, (e) => this.d.opts.onError?.(e)))
+      throw new HttpError("invalid_request", `thread ${t.summary.id} keeps no settings`);
   }
 
   /**

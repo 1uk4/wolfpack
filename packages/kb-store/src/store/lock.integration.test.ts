@@ -49,7 +49,7 @@ while (Date.now() < startAt) {}
 const release = acquireKbLock(roots);
 console.log(release ? "won" : "busy");
 if (release) setTimeout(release, 3000); else process.exit(0);
-`
+`,
     );
     // Layout-independent: npm hoists vite-node to the root, pnpm links it under packages/kb. Resolve the package, read its bin, run with node.
     const viteNodePkg = createRequire(import.meta.url).resolve("vite-node/package.json");

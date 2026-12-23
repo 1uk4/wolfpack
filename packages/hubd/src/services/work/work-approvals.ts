@@ -18,10 +18,33 @@ import { randomBytes } from "node:crypto";
 import { loadWorkState } from "@wolfpack/kb-store/client";
 import { type WorkItem } from "@wolfpack/kb-core";
 import { contentHash, type KbRoots } from "@wolfpack/kb-store/shared";
-import { type V1ErrorCode, LOG_FULL, capSummary, migrateConflictPayload, type ConflictPayload, type ApprovalAuditLine, type ApprovalRequest, type CreateApprovalRequestBody, type DirectGraduateBody, type DirectGraduateResponse, type GraduationContribution } from "@wolfpack/protocol";
+import {
+  type V1ErrorCode,
+  LOG_FULL,
+  capSummary,
+  migrateConflictPayload,
+  type ConflictPayload,
+  type ApprovalAuditLine,
+  type ApprovalRequest,
+  type CreateApprovalRequestBody,
+  type DirectGraduateBody,
+  type DirectGraduateResponse,
+  type GraduationContribution,
+} from "@wolfpack/protocol";
 import { ContributionError, stageContributions, storeContribution, syncContributionDirs, type StagedContributions } from "../contributions/contributions.js";
 import { HubError } from "../../server/errors.js";
-import { applyBatch, applyOps, applyPatchOps, graduateItem, mapWorkError, normalisePatch, probeWorkStore, replaceRecordIfUnchanged, WORK_STORE_PERMISSION_DENIED, WORK_STORE_READ_ONLY } from "./work-writes.js";
+import {
+  applyBatch,
+  applyOps,
+  applyPatchOps,
+  graduateItem,
+  mapWorkError,
+  normalisePatch,
+  probeWorkStore,
+  replaceRecordIfUnchanged,
+  WORK_STORE_PERMISSION_DENIED,
+  WORK_STORE_READ_ONLY,
+} from "./work-writes.js";
 import { type WorkIdempotency } from "./work-idempotency.js";
 import { workEtag } from "./work-reads.js";
 
@@ -47,7 +70,10 @@ export interface ApprovalDeps {
 }
 
 /** The tidied Record a graduation preview held back (F9d): replaced at approval only when the Record still hashes to `recordHash`. */
-export interface PendingTidy { recordHash: string; record: string }
+export interface PendingTidy {
+  recordHash: string;
+  record: string;
+}
 
 export interface Decider {
   /** The deciding actor (operator id) and the device (token id). */
@@ -64,7 +90,11 @@ export function createApprovalStore(d: ApprovalDeps) {
     if (text === undefined) return [];
     const parsed = JSON.parse(text) as { requests?: ApprovalRequest[] };
     // A conflict card stored in the pre-F7-3 shape is read as the current one (the file keeps the old shape until the next save).
-    return (parsed.requests ?? []).map((r) => (r.kind === "conflict" && r.conflict ? { ...r, conflict: migrateConflictPayload(r.conflict, { wolf: r.requestedBy.wolf, workId: r.workId, raisedAt: r.requestedAt }) } : r));
+    return (parsed.requests ?? []).map((r) =>
+      r.kind === "conflict" && r.conflict
+        ? { ...r, conflict: migrateConflictPayload(r.conflict, { wolf: r.requestedBy.wolf, workId: r.workId, raisedAt: r.requestedAt }) }
+        : r,
+    );
   };
   const save = (requests: ApprovalRequest[]): void => {
     files.ensureDir(dirname(file));
@@ -84,10 +114,25 @@ export function createApprovalStore(d: ApprovalDeps) {
    * first. `resume` is a retry of a half-finished graduation (marked graduated, never archived): the set was already delivered, so
    * only the archive runs.
    */
-  const sendAndArchive = (workId: string, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, toArchive: string[], tag: string, resume = false, afterSend?: () => void, staged?: StagedContributions & { at?: string }): void => {
+  const sendAndArchive = (
+    workId: string,
+    wolf: string,
+    item: { domain: unknown },
+    contributions: GraduationContribution[],
+    at: string,
+    toArchive: string[],
+    tag: string,
+    resume = false,
+    afterSend?: () => void,
+    staged?: StagedContributions & { at?: string },
+  ): void => {
     if (!resume) {
       deliverContributions(d, wolf, item, contributions, at, staged);
-      try { d.onGraduated?.({ workId, domain: String(item.domain), wolf, denTopicIds: contributions.map((c) => c.id) }); } catch { /* the map event never blocks a graduation */ }
+      try {
+        d.onGraduated?.({ workId, domain: String(item.domain), wolf, denTopicIds: contributions.map((c) => c.id) });
+      } catch {
+        /* the map event never blocks a graduation */
+      }
       graduateItem(d.roots, workId);
     }
     afterSend?.();
@@ -97,7 +142,18 @@ export function createApprovalStore(d: ApprovalDeps) {
       // A throw BEFORE the ledger append (a descendant's guard refused while the batch was staged in memory; afterStaged not reached) wrote nothing: fall back.
       // A throw after staging (the append or what follows it) may have written: never fall back, it would archive twice or hide a real store failure.
       let batchStaged = false;
-      try { applyBatch(d.roots, toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] })), { afterStaged: () => { batchStaged = true; } }); return; } catch (e) {
+      try {
+        applyBatch(
+          d.roots,
+          toArchive.map((id) => ({ id, ops: [{ op: "archive" as const }] })),
+          {
+            afterStaged: () => {
+              batchStaged = true;
+            },
+          },
+        );
+        return;
+      } catch (e) {
         if (batchStaged) throw e;
         console.warn(`[work-approvals] ${tag}: batch archive refused, archiving one by one: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -105,7 +161,9 @@ export function createApprovalStore(d: ApprovalDeps) {
     for (const id of toArchive) {
       try {
         const arch = () => (d.archive ? d.archive(d.roots, id) : void applyOps(d.roots, id, [{ op: "archive" }]));
-        try { arch(); } catch (e1) {
+        try {
+          arch();
+        } catch (e1) {
           if (id !== workId || e1 instanceof HubError) throw e1; // a guard refusal is deterministic: no retry
           arch(); // the item's own archive: one retry before giving up
         }
@@ -158,10 +216,25 @@ export function createApprovalStore(d: ApprovalDeps) {
       return done;
     };
     const stored = d.idempotency?.get(c.scope);
-    if (stored) return decided(stored.status >= 200 && stored.status < 300 ? "approved" : "rejected", stored.status >= 300 ? "the key was already answered" : undefined);
-    if (req.applying) throw new HubError("invalid_request", `request ${req.id}: an earlier approve may have been applied before the hub stopped; check the item, then reject this card to close it`);
+    if (stored)
+      return decided(stored.status >= 200 && stored.status < 300 ? "approved" : "rejected", stored.status >= 300 ? "the key was already answered" : undefined);
+    if (req.applying)
+      throw new HubError(
+        "invalid_request",
+        `request ${req.id}: an earlier approve may have been applied before the hub stopped; check the item, then reject this card to close it`,
+      );
     const terminal = (status: number, error: string, code: V1ErrorCode, details?: Record<string, unknown>): ApprovalRequest => {
-      d.idempotency?.add(c.scope, { status, body: { error: { code, message: error, ...(status === 409 ? { details: { ...details, requestId: req.id, status: "rejected" } } : details ? { details } : {}) } }, hash: c.hash });
+      d.idempotency?.add(c.scope, {
+        status,
+        body: {
+          error: {
+            code,
+            message: error,
+            ...(status === 409 ? { details: { ...details, requestId: req.id, status: "rejected" } } : details ? { details } : {}),
+          },
+        },
+        hash: c.hash,
+      });
       return decided("rejected", error);
     };
     const item = loadWorkState(d.roots).get(req.workId as never);
@@ -175,7 +248,9 @@ export function createApprovalStore(d: ApprovalDeps) {
     try {
       const q = c.card.queued;
       const isRecord = c.card.outboxType === "record";
-      const ops = normalisePatch((isRecord ? { op: "recordAppend", lines: (q.body as { lines: never }).lines, group: (q.body as { group?: never }).group } : q.body) as never);
+      const ops = normalisePatch(
+        (isRecord ? { op: "recordAppend", lines: (q.body as { lines: never }).lines, group: (q.body as { group?: never }).group } : q.body) as never,
+      );
       // The Record audit line is written AFTER the queued write succeeded, so a refused write never leaves an "Approved" line. The exception is an archive,
       // which closes the Record: its line goes first, and a failure appends "did not apply" (an archived item has no open Record, so it is skipped there).
       const auditText = `Approved by ${by.actor} on device ${by.device} at ${at}: conflict (${req.id}), kept the queued write of ${req.requestedBy.wolf}`;
@@ -184,18 +259,34 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (archives) audit(auditText);
       const v1 = q.path.startsWith("/v1/work/");
       const recordAdded = { count: 0 };
-      const applied = isRecord ? undefined : applyPatchOps(d.roots, req.workId, ops, { holder: req.requestedBy.wolf, knownWolf: (n) => { if (!d.knownWolf(n)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`); } });
+      const applied = isRecord
+        ? undefined
+        : applyPatchOps(d.roots, req.workId, ops, {
+            holder: req.requestedBy.wolf,
+            knownWolf: (n) => {
+              if (!d.knownWolf(n))
+                throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(n).slice(0, 80)}: not an active wolf known to this hub`);
+            },
+          });
       if (isRecord) applyOps(d.roots, req.workId, ops, {}, { recordAdded });
       if (!archives) audit(auditText);
       // The stored answer has the shape of the live route it replays: /v1/work answers `{item, etag}` or `{ok, etag, added}`; the legacy proxy answers the apply result.
-      const answer = isRecord ? { ok: true as const, etag: workEtag(d.roots, req.workId)!, added: recordAdded.count } : v1 ? { item: applied!.item, etag: workEtag(d.roots, req.workId) } : applied!;
+      const answer = isRecord
+        ? { ok: true as const, etag: workEtag(d.roots, req.workId)!, added: recordAdded.count }
+        : v1
+          ? { item: applied!.item, etag: workEtag(d.roots, req.workId) }
+          : applied!;
       d.idempotency?.add(c.scope, { status: 200, body: answer, hash: c.hash });
       return decided("approved");
     } catch (e) {
       const err = e instanceof HubError ? e : mapWorkError(e, { write: true });
       const typed = err.details?.code;
       if (auditedFirst && typed !== WORK_STORE_READ_ONLY && typed !== WORK_STORE_PERMISSION_DENIED) {
-        try { audit(`Approval ${req.id} did not apply: ${err.message.slice(0, 160)}`); } catch { /* best effort: the card is rejected either way */ }
+        try {
+          audit(`Approval ${req.id} did not apply: ${err.message.slice(0, 160)}`);
+        } catch {
+          /* best effort: the card is rejected either way */
+        }
       }
       if (typed === WORK_STORE_READ_ONLY || typed === WORK_STORE_PERMISSION_DENIED) {
         save(all); // nothing was written: back to plain pending
@@ -210,14 +301,18 @@ export function createApprovalStore(d: ApprovalDeps) {
   const closeGone = (all: ApprovalRequest[], only?: string): ApprovalRequest[] => {
     const items = loadWorkState(d.roots);
     const at = now().toISOString();
-    const closed = all.filter((r) => r.status === "pending" && r.kind !== "conflict" && (only === undefined || r.id === only) && !items.has(r.workId as never)).map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
+    const closed = all
+      .filter((r) => r.status === "pending" && r.kind !== "conflict" && (only === undefined || r.id === only) && !items.has(r.workId as never))
+      .map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
     if (closed.length) save(all.map((r) => closed.find((c) => c.id === r.id) ?? r));
     return closed;
   };
 
   const store = {
     /** Inside the write queue (or before the hub serves). Closes every open request whose work item is gone; returns the closed ones. */
-    closeOrphans(): ApprovalRequest[] { return closeGone(load()); },
+    closeOrphans(): ApprovalRequest[] {
+      return closeGone(load());
+    },
     list(q: { status?: string; workId?: string } = {}): ApprovalRequest[] {
       return load().filter((r) => (q.status === undefined || r.status === q.status) && (q.workId === undefined || r.workId === q.workId));
     },
@@ -233,11 +328,17 @@ export function createApprovalStore(d: ApprovalDeps) {
       const all = load();
       // Conflict cards do not take the item's one-pending-request slot (several can be pending per item, one per actor+key).
       const pending = all.find((r) => r.workId === workId && r.status === "pending" && r.kind !== "conflict");
-      if (pending) throw new HubError("conflict", `work item ${workId} already has a pending approval request (${pending.id})`, { requestId: pending.id, reason: "request_pending" });
-      if (body.kind === "graduate" && !body.preview) throw new HubError("invalid_request", "a graduate request needs the preview (the distilled contribution set)");
+      if (pending)
+        throw new HubError("conflict", `work item ${workId} already has a pending approval request (${pending.id})`, {
+          requestId: pending.id,
+          reason: "request_pending",
+        });
+      if (body.kind === "graduate" && !body.preview)
+        throw new HubError("invalid_request", "a graduate request needs the preview (the distilled contribution set)");
       if (body.kind === "reassign") {
         if (!body.target) throw new HubError("invalid_request", "a reassign request needs a target wolf");
-        if (!d.knownWolf(body.target)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(body.target).slice(0, 80)}: not an active wolf known to this hub`);
+        if (!d.knownWolf(body.target))
+          throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(body.target).slice(0, 80)}: not an active wolf known to this hub`);
       }
       if (body.kind === "graduate" && item.graduated && item.archived === true) throw new HubError("invalid_request", `${workId} is already graduated`);
       if (body.kind === "archive" && item.archived === true) throw new HubError("invalid_request", `${workId} is already archived`);
@@ -262,10 +363,20 @@ export function createApprovalStore(d: ApprovalDeps) {
      */
     fileConflict(workId: string, conflict: ConflictPayload, requestedBy: { wolf: string }): ApprovalRequest {
       const all = load();
-      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && (r.conflict?.scope === conflict.scope));
+      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && r.conflict?.scope === conflict.scope);
       if (same) return same;
       probeWorkStore(d.roots, String(itemOf(workId).domain));
-      const req: ApprovalRequest = { id: `req-${randomBytes(4).toString("hex")}`, workId, kind: "conflict", requestedBy: { wolf: requestedBy.wolf }, requestedAt: now().toISOString(), preview: null, target: null, status: "pending", conflict };
+      const req: ApprovalRequest = {
+        id: `req-${randomBytes(4).toString("hex")}`,
+        workId,
+        kind: "conflict",
+        requestedBy: { wolf: requestedBy.wolf },
+        requestedAt: now().toISOString(),
+        preview: null,
+        target: null,
+        status: "pending",
+        conflict,
+      };
       save([...all, req]);
       return req;
     },
@@ -275,7 +386,9 @@ export function createApprovalStore(d: ApprovalDeps) {
         const item = loadWorkState(d.roots).get(workId as WorkItem["id"]);
         if (!item || !body.contributions.length || (item.graduated && !item.archived)) return undefined;
         return await stageGraduationDelivery(d, body.wolf ?? (String(item.assignee ?? "") || fallbackWolf), item, body.contributions, now().toISOString());
-      } catch { return undefined; }
+      } catch {
+        return undefined;
+      }
     },
     /** Before the write queue: stage the contribution files of a pending graduate request. */
     async stageRequest(rid: string): Promise<(StagedContributions & { at: string }) | undefined> {
@@ -285,10 +398,19 @@ export function createApprovalStore(d: ApprovalDeps) {
         const item = req ? loadWorkState(d.roots).get(req.workId as WorkItem["id"]) : undefined;
         if (!req || !item || !contributions.length || (item.graduated && !item.archived)) return undefined;
         return await stageGraduationDelivery(d, req.requestedBy.wolf, item, contributions, now().toISOString());
-      } catch { return undefined; }
+      } catch {
+        return undefined;
+      }
     },
     /** Inside the write queue. The owner already approved (card pick, Graduate button): the approval is recorded inline, no request exists. */
-    graduateDirect(workId: string, body: DirectGraduateBody, by: Decider, fallbackWolf: string, tidy?: PendingTidy, staged?: StagedContributions & { at?: string }): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
+    graduateDirect(
+      workId: string,
+      body: DirectGraduateBody,
+      by: Decider,
+      fallbackWolf: string,
+      tidy?: PendingTidy,
+      staged?: StagedContributions & { at?: string },
+    ): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
       const resume = !!item.graduated && !item.archived;
@@ -311,9 +433,27 @@ export function createApprovalStore(d: ApprovalDeps) {
       sendAndArchive(workId, wolf, item, body.contributions, at, toArchive, `direct ${workId}`, resume, audit, staged);
       // The item is graduated: any pending graduate request for it is moot (approving it later would send the set twice). Close it as rejected, with the reason.
       const all = load();
-      const closed = all.filter((r) => r.workId === workId && r.kind === "graduate" && r.status === "pending").map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, reason: "superseded: the owner graduated the item directly" }));
+      const closed = all
+        .filter((r) => r.workId === workId && r.kind === "graduate" && r.status === "pending")
+        .map((r): ApprovalRequest => ({
+          ...r,
+          status: "rejected",
+          decidedAt: at,
+          decidedBy: { device: by.device, actor: by.actor },
+          reason: "superseded: the owner graduated the item directly",
+        }));
       if (closed.length) save(all.map((r) => closed.find((c) => c.id === r.id) ?? r));
-      return { done: { itemId: workId, domain: String(item.domain), sent, archived: toArchive.length, via: body.via, approvedBy: { actor: by.actor, device: by.device, at } }, closed };
+      return {
+        done: {
+          itemId: workId,
+          domain: String(item.domain),
+          sent,
+          archived: toArchive.length,
+          via: body.via,
+          approvedBy: { actor: by.actor, device: by.device, at },
+        },
+        closed,
+      };
     },
     /** Inside the write queue. Returns the approved request. */
     approve(rid: string, by: Decider, staged?: StagedContributions & { at?: string }): ApprovalRequest {
@@ -328,7 +468,19 @@ export function createApprovalStore(d: ApprovalDeps) {
       const at = now().toISOString();
       if (req.kind === "graduate" && item.graduated && item.archived === true) {
         // A stale request: the item was graduated another way. Close it (kept rejected, with the reason) so it is not left pending, then refuse.
-        save(all.map((r) => (r.id === rid ? { ...req, status: "rejected" as const, decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, reason: "superseded: the item was already graduated" } : r)));
+        save(
+          all.map((r) =>
+            r.id === rid
+              ? {
+                  ...req,
+                  status: "rejected" as const,
+                  decidedAt: at,
+                  decidedBy: { device: by.device, actor: by.actor },
+                  reason: "superseded: the item was already graduated",
+                }
+              : r,
+          ),
+        );
         throw new HubError("invalid_request", `${req.workId} is already graduated`);
       }
       const resume = req.kind === "graduate" && !!item.graduated && !item.archived;
@@ -336,10 +488,23 @@ export function createApprovalStore(d: ApprovalDeps) {
       const contributions: GraduationContribution[] = req.kind === "graduate" ? (req.preview?.contributions ?? []) : [];
       // Graduating archives the item and every descendant not archived yet (the retired direct path did the same). Deepest first, so a parent never archives before its children.
       const toArchive = req.kind === "graduate" ? archiveOrder(d.roots, req.workId) : [];
-      const outcome = req.kind === "graduate" ? (resume ? `the set was already sent, archived ${toArchive.length}` : `sent: ${contributions.length} contributions, archived ${toArchive.length}${tidyNote}`) : req.kind === "archive" ? "archived" : `assignee ${req.target}`;
+      const outcome =
+        req.kind === "graduate"
+          ? resume
+            ? `the set was already sent, archived ${toArchive.length}`
+            : `sent: ${contributions.length} contributions, archived ${toArchive.length}${tidyNote}`
+          : req.kind === "archive"
+            ? "archived"
+            : `assignee ${req.target}`;
       const audit: ApprovalAuditLine = { requestId: rid, kind: req.kind, actor: by.actor, device: by.device, at, outcome };
       // (a) The audit line, BEFORE the action: archiving closes the Record.
-      auditLine(req.workId, { at, src: "approval", kind: "decision", text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`, ids: [rid] });
+      auditLine(req.workId, {
+        at,
+        src: "approval",
+        kind: "decision",
+        text: `${resume ? "Archive resumed by" : "Approved by"} ${audit.actor} on device ${audit.device} at ${at}: ${req.kind} (${rid}), ${outcome}`,
+        ids: [rid],
+      });
       // (b) The action.
       if (req.kind === "graduate") {
         // The same retry guard as the direct path: marked graduated but never archived means the set already went out.
@@ -347,7 +512,8 @@ export function createApprovalStore(d: ApprovalDeps) {
       } else if (req.kind === "archive") {
         applyOps(d.roots, req.workId, [{ op: "archive" }]);
       } else {
-        if (!d.knownWolf(req.target!)) throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(req.target).slice(0, 80)}: not an active wolf known to this hub`);
+        if (!d.knownWolf(req.target!))
+          throw new HubError("invalid_request", `unknown assignee ${JSON.stringify(req.target).slice(0, 80)}: not an active wolf known to this hub`);
         applyOps(d.roots, req.workId, [{ op: "assign", to: req.target! }]);
       }
       // (c) Mark it.
@@ -364,9 +530,26 @@ export function createApprovalStore(d: ApprovalDeps) {
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
       if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
-      const done: ApprovalRequest = { ...req, status: "rejected", decidedAt: now().toISOString(), decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
+      const done: ApprovalRequest = {
+        ...req,
+        status: "rejected",
+        decidedAt: now().toISOString(),
+        decidedBy: { device: by.device, actor: by.actor },
+        ...(reason ? { reason } : {}),
+      };
       // Keep theirs: the key's final answer is a terminal 409, so the machine moves the held item to rejected/ and never re-applies it.
-      if (req.kind === "conflict") d.idempotency?.add(req.conflict!.scope, { status: 409, body: { error: { code: "conflict", message: "the owner kept the other version; this write was not applied", details: { requestId: rid, status: "rejected" } } }, hash: req.conflict!.hash });
+      if (req.kind === "conflict")
+        d.idempotency?.add(req.conflict!.scope, {
+          status: 409,
+          body: {
+            error: {
+              code: "conflict",
+              message: "the owner kept the other version; this write was not applied",
+              details: { requestId: rid, status: "rejected" },
+            },
+          },
+          hash: req.conflict!.hash,
+        });
       save(all.map((r) => (r.id === rid ? done : r)));
       return done;
     },
@@ -411,23 +594,47 @@ function contributionJsons(wolf: string, item: { domain: unknown }, contribution
  * Before the write queue: write and fsync the set's contribution files off the event loop, so the synchronous write only renames them.
  * Pass the result to `graduateDirect` / `approve` and call `discard()` when the write is over (it removes whatever was not consumed).
  */
-export async function stageGraduationDelivery(d: Pick<ApprovalDeps, "dataDir" | "inboxRoot">, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string): Promise<StagedContributions & { at: string }> {
+export async function stageGraduationDelivery(
+  d: Pick<ApprovalDeps, "dataDir" | "inboxRoot">,
+  wolf: string,
+  item: { domain: unknown },
+  contributions: GraduationContribution[],
+  at: string,
+): Promise<StagedContributions & { at: string }> {
   // `at` is stamped into the file text: the write must use THIS `at` (see deliverContributions), or the texts differ at a minute boundary and the fast path silently misses.
-  return { at, ...(await stageContributions(d.dataDir, { id: "owner", kind: "operator" }, contributionJsons(wolf, item, contributions, at).map((json) => ({ json, text: JSON.stringify(json) }) as never), d.inboxRoot)) };
+  return {
+    at,
+    ...(await stageContributions(
+      d.dataDir,
+      { id: "owner", kind: "operator" },
+      contributionJsons(wolf, item, contributions, at).map((json) => ({ json, text: JSON.stringify(json) }) as never),
+      d.inboxRoot,
+    )),
+  };
 }
 
 /** The stored preview set goes to the hub's contribution lane under the requesting wolf (the lane its own confirm would have used). */
-function deliverContributions(d: ApprovalDeps, wolf: string, item: { domain: unknown }, contributions: GraduationContribution[], at: string, staged?: StagedContributions & { at?: string }): void {
+function deliverContributions(
+  d: ApprovalDeps,
+  wolf: string,
+  item: { domain: unknown },
+  contributions: GraduationContribution[],
+  at: string,
+  staged?: StagedContributions & { at?: string },
+): void {
   const pendingDirSync = new Set<string>(); // one lane-dir fsync for the whole set, not one per file
   try {
-  for (const json of contributionJsons(wolf, item, contributions, staged?.at ?? at)) {
-    try {
-      storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, { pendingDirSync, ...(staged ? { files: staged.files } : {}) });
-    } catch (e) {
-      if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
-      throw e;
+    for (const json of contributionJsons(wolf, item, contributions, staged?.at ?? at)) {
+      try {
+        storeContribution(d.dataDir, { id: "owner", kind: "operator" }, { json, text: JSON.stringify(json) } as never, d.inboxRoot, undefined, undefined, {
+          pendingDirSync,
+          ...(staged ? { files: staged.files } : {}),
+        });
+      } catch (e) {
+        if (e instanceof ContributionError) throw new HubError(e.code, e.message, e.details);
+        throw e;
+      }
     }
-  }
   } finally {
     staged?.discard();
     syncContributionDirs(pendingDirSync);

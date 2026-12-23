@@ -37,10 +37,18 @@ export interface OrphanReport {
 }
 
 /** Strip control characters (incl. newlines/escapes) and cap the length, so a title cannot forge output lines. */
-const sanitizeTitle = (t: string): string => t.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+const sanitizeTitle = (t: string): string =>
+  t
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
 
 /** Same sanitising for ids and domain names (they come from the ledger, which a bad event could fill with control characters). */
-const sanitizeToken = (t: unknown): string => String(t).replace(/[^\x20-\x7e]/g, "?").slice(0, 80);
+const sanitizeToken = (t: unknown): string =>
+  String(t)
+    .replace(/[^\x20-\x7e]/g, "?")
+    .slice(0, 80);
 
 /** The abort rule for --apply without --force. */
 export function overLimit(orphans: number, total: number): boolean {
@@ -83,17 +91,30 @@ export function cleanOrphans(dataDir: string, opts: { apply: boolean; force?: bo
       walk(id);
       return out;
     };
-    const report: OrphanReport = { orphans: [], skipped: [], deleted: [], total: items.size, limit: items.size <= 10 ? 3 : Math.max(3, Math.ceil(items.size * 0.1)), warnings: [] };
+    const report: OrphanReport = {
+      orphans: [],
+      skipped: [],
+      deleted: [],
+      total: items.size,
+      limit: items.size <= 10 ? 3 : Math.max(3, Math.ceil(items.size * 0.1)),
+      warnings: [],
+    };
     for (const [id, it] of items) {
       const sid = id as string;
       const noMd = !probe.exists(join(workDir(roots, it.domain as string), `${sid}.md`));
       if (!noMd) continue;
       if (!dirReadable(it.domain as string)) {
-        report.skipped.push({ id: sanitizeToken(sid), reason: `the ${sanitizeToken(it.domain)} work dir is missing or unreadable; cannot tell whether the .md exists` });
+        report.skipped.push({
+          id: sanitizeToken(sid),
+          reason: `the ${sanitizeToken(it.domain)} work dir is missing or unreadable; cannot tell whether the .md exists`,
+        });
         continue;
       }
       if (!selfOrphan(sid)) {
-        report.skipped.push({ id: sanitizeToken(sid), reason: `no .md but its ledger events are [${(events.get(sid) ?? []).map(sanitizeToken).join(", ")}], not exactly one work.created; inspect by hand` });
+        report.skipped.push({
+          id: sanitizeToken(sid),
+          reason: `no .md but its ledger events are [${(events.get(sid) ?? []).map(sanitizeToken).join(", ")}], not exactly one work.created; inspect by hand`,
+        });
         continue;
       }
       const bad = subtree(sid).filter((x) => !selfOrphan(x));

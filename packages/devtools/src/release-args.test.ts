@@ -7,7 +7,12 @@ async function run(args: string[], defaultRef?: unknown) {
   const refs: string[] = [];
   const out: string[] = [];
   const released: ReleaseCmdOptions[] = [];
-  await runReleaseCli(args, { dispatch: (r) => void refs.push(r), release: async (o) => void released.push(o), print: (t) => void out.push(t), defaultRef: defaultRef as string | undefined });
+  await runReleaseCli(args, {
+    dispatch: (r) => void refs.push(r),
+    release: async (o) => void released.push(o),
+    print: (t) => void out.push(t),
+    defaultRef: defaultRef as string | undefined,
+  });
   return { refs, text: out.join(""), released };
 }
 

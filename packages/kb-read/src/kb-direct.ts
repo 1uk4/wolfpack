@@ -61,5 +61,8 @@ export function readKbDirect(o: KbDirectOptions, pathname: string, query: URLSea
   const body = fm ? fm[2]! : text;
   const targets = [...new Set([...body.matchAll(/\[\[([^\]|#]+)/g)].map((x) => x[1]!.trim()))];
   const wikilinks = targets.map((target) => ({ target, exists: SAFE.test(target) && isFile(join(dirOf(domain), "entries", `${target}.md`)) }));
-  return { status: 200, body: { id, title: typeof frontmatter.title === "string" ? frontmatter.title : id, domain, frontmatter, body, wikilinks, backlinks: [] } };
+  return {
+    status: 200,
+    body: { id, title: typeof frontmatter.title === "string" ? frontmatter.title : id, domain, frontmatter, body, wikilinks, backlinks: [] },
+  };
 }

@@ -12,7 +12,15 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Engine } from "@wolfpack/engine";
 import { takeSnapshot } from "@wolfpack/engine";
-import { V1ErrorEnvelopeSchema, MemoryObservationsSchema, MemoryStatusSchema, MemoryTopicSchema, PROTOCOL_VERSION, WorkRecordResponseSchema, type MemoryEvent } from "@wolfpack/protocol";
+import {
+  V1ErrorEnvelopeSchema,
+  MemoryObservationsSchema,
+  MemoryStatusSchema,
+  MemoryTopicSchema,
+  PROTOCOL_VERSION,
+  WorkRecordResponseSchema,
+  type MemoryEvent,
+} from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { fauxAssistantMessage } from "../../packages/wolfd/src/wolfd/testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../../packages/wolfd/src/wolfd/testing/test-wolf.js";
@@ -43,10 +51,20 @@ function stubEngine(): Engine {
       if (step === "classify") return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: OBS }] });
       if (step === "consolidate") {
         return schema.parse({
-          actions: [{ sessionTopicId: "x", action: "create", reasoning: "new", result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." } }],
+          actions: [
+            {
+              sessionTopicId: "x",
+              action: "create",
+              reasoning: "new",
+              result: { id: "caching", title: "Caching", summary: "Session lookups are cached", body: "Cache session lookups for five minutes." },
+            },
+          ],
         });
       }
-      if (step === "distill") return schema.parse({ contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }] });
+      if (step === "distill")
+        return schema.parse({
+          contributions: [{ slug: "main", title: "Caching", summary: "Session lookups are cached", body: "## Details\nCache session lookups." }],
+        });
       throw new Error(`unexpected step ${step}`);
     },
   } as unknown as Engine;
@@ -78,7 +96,10 @@ async function liveAndDev(withKb = false): Promise<{ live: string; dev: string }
     writeFileSync(join(kbBaseDir, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   }
   const dev = join(tmp("dev"), "snap");
-  takeSnapshot({ source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(live, "ops"), denDir: join(live, "den"), ...(kbBaseDir ? { kbBaseDir } : {}) }, devRoot: dev });
+  takeSnapshot({
+    source: { workDir: work, workBaseDir: join(work, "base"), opsDir: join(live, "ops"), denDir: join(live, "den"), ...(kbBaseDir ? { kbBaseDir } : {}) },
+    devRoot: dev,
+  });
   return { live, dev };
 }
 
@@ -99,7 +120,13 @@ async function startMemoryWolf(opts: Opts = {}): Promise<TestWolf> {
         adaptToDurable(
           createMemoryExtension(
             { ...config.memory, ...opts.memory, engine: stubEngine() },
-            { wolfDen: den, wolfName: "testwolf", domains: ["wolfpack"], wolfConfig: { sandbox: config.sandbox }, env: { ...env, KB_BASE: env.KB_BASE || kbBase } },
+            {
+              wolfDen: den,
+              wolfName: "testwolf",
+              domains: ["wolfpack"],
+              wolfConfig: { sandbox: config.sandbox },
+              env: { ...env, KB_BASE: env.KB_BASE || kbBase },
+            },
           ),
           { wolfDen: den, wolfName: "testwolf" },
         ),
@@ -156,7 +183,14 @@ describe("memory read routes", { timeout: 30_000 }, () => {
 
     // before anything happens: running, empty pool, nothing tracked
     const idle = MemoryStatusSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory")).json());
-    expect(idle).toMatchObject({ state: "sandbox", pool: { count: 0, tokens: 0, consolidateAtTokens: 20000, poolTarget: 10000, trigger: "hybrid" }, sessionTopics: [], denTopics: [], lastPromote: null, bound: null });
+    expect(idle).toMatchObject({
+      state: "sandbox",
+      pool: { count: 0, tokens: 0, consolidateAtTokens: 20000, poolTarget: 10000, trigger: "hybrid" },
+      sessionTopics: [],
+      denTopics: [],
+      lastPromote: null,
+      bound: null,
+    });
     expect(idle.reason).toMatch(/sandbox/);
 
     const events = collect(t);
@@ -246,8 +280,16 @@ describe("memory read routes", { timeout: 30_000 }, () => {
   });
 
   it("memory.enabled: false is off; gated or not initialised stays inert", () => {
-    const base = { den: "/d", extensionInstalled: true, running: false, config: { sandbox: false, consolidation: { threshold: 1, poolTarget: 1, trigger: "hybrid" as const } } };
-    expect(memoryState({ ...base, config: { ...base.config, disabled: true } })).toMatchObject({ state: "off", reason: expect.stringMatching(/enabled: false/) });
+    const base = {
+      den: "/d",
+      extensionInstalled: true,
+      running: false,
+      config: { sandbox: false, consolidation: { threshold: 1, poolTarget: 1, trigger: "hybrid" as const } },
+    };
+    expect(memoryState({ ...base, config: { ...base.config, disabled: true } })).toMatchObject({
+      state: "off",
+      reason: expect.stringMatching(/enabled: false/),
+    });
     expect(memoryState(base).state).toBe("inert");
   });
 
@@ -268,8 +310,22 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     mkdirSync(pool, { recursive: true });
     const lines = [
       { timestamp: "2026-10-26 09:00", content: "den fact", recordedAt: "2026-10-26T09:00:00.000Z", domain: "wolfpack" },
-      { timestamp: "2026-10-26 10:00", content: "task fact", recordedAt: "2026-10-26T10:00:00.000Z", domain: "wolfpack", work: "work-wolfpack-aaa", feature: "work-wolfpack-fff" },
-      { timestamp: "2026-10-26 10:00", content: "task fact", recordedAt: "2026-10-26T10:00:00.000Z", domain: "wolfpack", work: "work-wolfpack-aaa", feature: "work-wolfpack-fff" },
+      {
+        timestamp: "2026-10-26 10:00",
+        content: "task fact",
+        recordedAt: "2026-10-26T10:00:00.000Z",
+        domain: "wolfpack",
+        work: "work-wolfpack-aaa",
+        feature: "work-wolfpack-fff",
+      },
+      {
+        timestamp: "2026-10-26 10:00",
+        content: "task fact",
+        recordedAt: "2026-10-26T10:00:00.000Z",
+        domain: "wolfpack",
+        work: "work-wolfpack-aaa",
+        feature: "work-wolfpack-fff",
+      },
       { timestamp: "2026-10-26 11:00", content: "feature fact", recordedAt: "2026-10-26T11:00:00.000Z", feature: "work-wolfpack-fff" },
     ];
     writeFileSync(join(pool, "observations.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
@@ -291,7 +347,8 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     const limited = MemoryObservationsSchema.parse(await (await get(t, "/v1/wolves/testwolf/memory/observations?limit=2")).json());
     expect(limited).toMatchObject({ total: 4 });
     expect(limited.observations.map((o) => o.content)).toEqual(["feature fact", "task fact"]);
-    for (const bad of ["0", "-1", "x", "1.5"]) expect((await errorOf(await get(t, `/v1/wolves/testwolf/memory/observations?limit=${bad}`))).code).toBe("invalid_request");
+    for (const bad of ["0", "-1", "x", "1.5"])
+      expect((await errorOf(await get(t, `/v1/wolves/testwolf/memory/observations?limit=${bad}`))).code).toBe("invalid_request");
   });
 
   it("observations: 409 memory_unavailable when memory is off; unknown wolf is not_found", async () => {
@@ -350,7 +407,8 @@ describe("memory read routes", { timeout: 30_000 }, () => {
       return (await r.json()) as { id: string };
     };
     const feature = (await api("POST", "/v1/work", { kind: "feature", domain: "wolfpack", title: "Cache", assignee: "owner" })).id;
-    const mk = async (title: string) => (await api("POST", "/v1/work", { kind: "task", domain: "wolfpack", title, assignee: "owner", successCriteria: "done", partOf: feature })).id;
+    const mk = async (title: string) =>
+      (await api("POST", "/v1/work", { kind: "task", domain: "wolfpack", title, assignee: "owner", successCriteria: "done", partOf: feature })).id;
     const [a, b, c] = [await mk("A"), await mk("B"), await mk("C")];
     await api("PATCH", `/v1/work/${b}`, { link: { rel: "depends_on", target: a } });
     await api("PATCH", `/v1/work/${c}`, { link: { rel: "depends_on", target: b } });
@@ -368,12 +426,28 @@ describe("memory read routes", { timeout: 30_000 }, () => {
     expect(task.children).toBeUndefined();
 
     // a container sends only a count; a feature past the cap is cut and flagged
-    const many = Array.from({ length: 205 }, (_, i) => ({ id: `work-wolfpack-c${i}`, title: `C${i}`, kind: "task", stage: "idea", domain: "wolfpack", dependsOn: [] }));
+    const many = Array.from({ length: 205 }, (_, i) => ({
+      id: `work-wolfpack-c${i}`,
+      title: `C${i}`,
+      kind: "task",
+      stage: "idea",
+      domain: "wolfpack",
+      dependsOn: [],
+    }));
     const big = createServer((req, res) => {
       res.setHeader("Content-Type", "application/json");
       if (req.url?.startsWith("/v1/work?")) res.end(JSON.stringify({ items: many }));
-      else if (req.url?.includes("inbox")) res.end(JSON.stringify({ item: { id: "work-wolfpack-inbox", title: "Inbox", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build", container: true }, body: "" }));
-      else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "" }));
+      else if (req.url?.includes("inbox"))
+        res.end(
+          JSON.stringify({
+            item: { id: "work-wolfpack-inbox", title: "Inbox", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build", container: true },
+            body: "",
+          }),
+        );
+      else
+        res.end(
+          JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "" }),
+        );
     });
     await new Promise<void>((r) => big.listen(0, "127.0.0.1", r));
     try {
@@ -394,7 +468,13 @@ describe("memory read routes", { timeout: 30_000 }, () => {
       if (req.url?.startsWith("/v1/work?")) {
         res.statusCode = 500;
         res.end(JSON.stringify({ error: { code: "server_error", message: "boom", requestId: "r1" } }));
-      } else res.end(JSON.stringify({ item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" }, body: "## Plan\n\nx\n" }));
+      } else
+        res.end(
+          JSON.stringify({
+            item: { id: "work-wolfpack-f", title: "F", kind: "feature", domain: "wolfpack", dependsOn: [], stage: "in_build" },
+            body: "## Plan\n\nx\n",
+          }),
+        );
     });
     await new Promise<void>((r) => stub.listen(0, "127.0.0.1", r));
     try {

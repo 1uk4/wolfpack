@@ -11,7 +11,11 @@ export * from "./presence-limits.js";
  */
 
 /** What a thread is focused on (04-thread.md Focus): the workspace and item, `since` ms epoch. F13 fills it in. */
-export const PresenceFocusSchema = z.object({ workspace: z.string().min(1).max(64), itemId: z.string().min(1).max(64).nullable(), since: z.number().int().nonnegative() });
+export const PresenceFocusSchema = z.object({
+  workspace: z.string().min(1).max(64),
+  itemId: z.string().min(1).max(64).nullable(),
+  since: z.number().int().nonnegative(),
+});
 export type PresenceFocus = z.infer<typeof PresenceFocusSchema>;
 export const PresenceThreadSchema = z.object({
   id: z.string().min(1).max(64),
@@ -25,11 +29,17 @@ export const PresenceThreadSchema = z.object({
 });
 export type PresenceThread = z.infer<typeof PresenceThreadSchema>;
 /** One wolf in a link `report`: whether its wolfd answered the workerd's probe, and its live threads (none when it is offline). */
-export const PresenceWolfReportSchema = z.object({ name: z.string().min(1).max(64), state: z.enum(["online", "offline"]), threads: z.array(PresenceThreadSchema).max(PRESENCE_MAX_THREADS).default([]) });
+export const PresenceWolfReportSchema = z.object({
+  name: z.string().min(1).max(64),
+  state: z.enum(["online", "offline"]),
+  threads: z.array(PresenceThreadSchema).max(PRESENCE_MAX_THREADS).default([]),
+});
 export type PresenceWolfReport = z.infer<typeof PresenceWolfReportSchema>;
 
 /** The `:id` of PUT /v1/presence/consoles/:id: 1-64 characters of letters, digits, dot, underscore or dash. */
-export const ConsolePresenceIdSchema = z.string().regex(/^[A-Za-z0-9._-]{1,64}$/, "console id must be 1-64 characters of letters, digits, dot, underscore or dash");
+export const ConsolePresenceIdSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._-]{1,64}$/, "console id must be 1-64 characters of letters, digits, dot, underscore or dash");
 
 /** PUT /v1/presence/consoles/:id: a console's heartbeat. The row is bound to the token that first wrote it. */
 export const ConsolePresenceBodySchema = z.object({
@@ -54,8 +64,19 @@ export const PresenceMachineSchema = z.object({
   /** The services this machine's last report listed (kept while it is offline). */
   entries: z.array(InventoryEntrySchema),
 });
-export const PresenceWolfSchema = z.object({ machine: z.string(), name: z.string(), state: z.enum(["online", "offline"]), threads: z.array(PresenceThreadSchema) });
-export const PresenceConsoleSchema = z.object({ machine: z.string(), id: z.string(), ageS: z.number().int().nonnegative(), versions: Versions, entry: InventoryEntrySchema });
+export const PresenceWolfSchema = z.object({
+  machine: z.string(),
+  name: z.string(),
+  state: z.enum(["online", "offline"]),
+  threads: z.array(PresenceThreadSchema),
+});
+export const PresenceConsoleSchema = z.object({
+  machine: z.string(),
+  id: z.string(),
+  ageS: z.number().int().nonnegative(),
+  versions: Versions,
+  entry: InventoryEntrySchema,
+});
 export const PresenceResponseSchema = z.object({
   machines: z.array(PresenceMachineSchema),
   wolves: z.array(PresenceWolfSchema),
@@ -69,8 +90,21 @@ const HealthStatus = z.enum(["ok", "degraded", "down"]);
 export const PackHealthSchema = z.object({
   status: HealthStatus,
   at: z.number().int().nonnegative(),
-  hub: z.object({ status: HealthStatus, version: z.string().optional(), uptimeS: z.number().int().nonnegative().optional(), lagMs: z.number().nonnegative().optional() }),
-  machines: z.array(z.object({ id: z.string(), machine: z.string().nullable(), status: HealthStatus, reason: z.enum(["offline", "slow"]).optional(), ageS: z.number().int().nonnegative() })),
+  hub: z.object({
+    status: HealthStatus,
+    version: z.string().optional(),
+    uptimeS: z.number().int().nonnegative().optional(),
+    lagMs: z.number().nonnegative().optional(),
+  }),
+  machines: z.array(
+    z.object({
+      id: z.string(),
+      machine: z.string().nullable(),
+      status: HealthStatus,
+      reason: z.enum(["offline", "slow"]).optional(),
+      ageS: z.number().int().nonnegative(),
+    }),
+  ),
   wolves: z.array(z.object({ name: z.string(), machine: z.string(), status: HealthStatus, reason: z.enum(["offline", "machine_offline"]).optional() })),
 });
 export type PackHealth = z.infer<typeof PackHealthSchema>;

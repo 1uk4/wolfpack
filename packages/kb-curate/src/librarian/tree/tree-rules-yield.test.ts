@@ -9,7 +9,10 @@ import { chooseSplit, chooseSplitAsync, DEFAULT_RULES } from "./tree-rules.js";
 async function loopTurns<T>(work: () => Promise<T> | T): Promise<{ turns: number; ms: number; value: T }> {
   let turns = 0;
   let stop = false;
-  const probe = () => { turns++; if (!stop) setImmediate(probe); };
+  const probe = () => {
+    turns++;
+    if (!stop) setImmediate(probe);
+  };
   setImmediate(probe);
   const t0 = performance.now();
   const value = await work();
@@ -20,7 +23,7 @@ async function loopTurns<T>(work: () => Promise<T> | T): Promise<{ turns: number
 
 function clusters(n: number, k: number, dim: number): number[][] {
   let seed = 11;
-  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32) - 0.5;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5;
   const centres = Array.from({ length: k }, () => Array.from({ length: dim }, () => rnd() * 4));
   return Array.from({ length: n }, (_, i) => centres[i % k].map((c) => c + rnd()));
 }

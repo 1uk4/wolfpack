@@ -19,7 +19,11 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * The tag for a line that names a subagent (by its thread name) whose task is known. Several subagents of one task
  * count as one; subagents of different tasks, a subagent without a task, or no subagent at all give null.
  */
-export function subagentReportTag(line: string, children: readonly ChildRef[], featureOf: (taskId: string) => string | undefined): { taskId: string; featureId?: string } | null {
+export function subagentReportTag(
+  line: string,
+  children: readonly ChildRef[],
+  featureOf: (taskId: string) => string | undefined,
+): { taskId: string; featureId?: string } | null {
   const named = children.filter((c) => c.name && new RegExp(`(?<![A-Za-z0-9-])${escapeRe(c.name)}(?![A-Za-z0-9-])`).test(line));
   if (!named.length) return null;
   const tasks = new Set(named.map((c) => c.taskId ?? ""));

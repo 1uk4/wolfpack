@@ -129,14 +129,18 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
       throw new ExportError(`cannot export: a hub (or another writer) holds ${dataDir}; stop it first (${e instanceof Error ? e.message : String(e)})`);
     }
     if (fs.exists(kbJournalFile(dataDir)))
-      throw new ExportError(`cannot export: ${kbJournalFile(dataDir)} exists (an unrecovered KB commit batch). Start the hub once on this data dir so recovery runs, stop it, then export`);
+      throw new ExportError(
+        `cannot export: ${kbJournalFile(dataDir)} exists (an unrecovered KB commit batch). Start the hub once on this data dir so recovery runs, stop it, then export`,
+      );
     const files = new Map<string, Buffer>();
     const dirs = new Set<string>();
     for (const f of [WORK_LEDGER, KB_LEDGER]) {
       if (fs.kind(join(dataDir, f)) === "file") {
         const fd = fs.readBytes(join(dataDir, f));
         if (fd.length > 0 && fd[fd.length - 1] !== 0x0a)
-          throw new ExportError(`cannot export: ${f} ends in a partial line (no trailing newline), which the hub's reader ignores. Cut the partial last line by hand (the hub does not repair a ledger tail), then export`);
+          throw new ExportError(
+            `cannot export: ${f} ends in a partial line (no trailing newline), which the hub's reader ignores. Cut the partial last line by hand (the hub does not repair a ledger tail), then export`,
+          );
       }
     }
     for (const f of INCLUDE_FILES) walk(fs, dataDir, f, files, dirs);
@@ -167,7 +171,10 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
       fs.remove(tmp);
     }
     const skipped: string[] = [];
-    const known = (p: string) => INCLUDE_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
+    const known = (p: string) =>
+      INCLUDE_FILES.includes(p) ||
+      INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) ||
+      ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
     const scan = (r: string) => {
       for (const n of fs.list(join(dataDir, r))) {
         const p = r ? `${r}/${n}` : n;
@@ -184,11 +191,13 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
   }
 }
 
-const allowedPath = (p: string): boolean => INCLUDE_FILES.includes(p) || IMPORT_ONLY_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"));
+const allowedPath = (p: string): boolean =>
+  INCLUDE_FILES.includes(p) || IMPORT_ONLY_FILES.includes(p) || INCLUDE_TREES.some((t) => p === t || p.startsWith(t + "/"));
 const dirAllowed = (p: string): boolean => allowedPath(p) || ["kb", "kb/ops", "ledger", "registry", "pack", "link"].includes(p);
 
 function safePath(p: string): string {
-  if (!p || isAbsolute(p) || p.startsWith("/") || p.includes("\\") || p.includes("\0")) throw new ExportError(`unsafe path in archive: ${JSON.stringify(p.slice(0, 80))}`);
+  if (!p || isAbsolute(p) || p.startsWith("/") || p.includes("\\") || p.includes("\0"))
+    throw new ExportError(`unsafe path in archive: ${JSON.stringify(p.slice(0, 80))}`);
   if (p.split("/").some((s) => s === ".." || s === "." || s === "")) throw new ExportError(`unsafe path in archive: ${JSON.stringify(p.slice(0, 80))}`);
   return p;
 }
@@ -201,10 +210,16 @@ function parseManifest(data: Buffer): ExportManifest {
     throw new ExportError("manifest.json is not valid JSON");
   }
   if (!m || typeof m !== "object") throw new ExportError("manifest.json is malformed");
-  if (m.formatVersion !== EXPORT_FORMAT_VERSION) throw new ExportError(`unsupported export formatVersion ${JSON.stringify(m.formatVersion)} (this hubd reads ${EXPORT_FORMAT_VERSION})`);
+  if (m.formatVersion !== EXPORT_FORMAT_VERSION)
+    throw new ExportError(`unsupported export formatVersion ${JSON.stringify(m.formatVersion)} (this hubd reads ${EXPORT_FORMAT_VERSION})`);
   const ok =
-    Number.isInteger(m.lastEventSequence) && Number.isInteger(m.kbLedgerLines) && typeof m.createdAt === "string" && Array.isArray(m.files) && Array.isArray(m.dirs) &&
-    m.files.every((f) => f && typeof f.path === "string" && Number.isInteger(f.size) && typeof f.sha256 === "string") && m.dirs.every((d) => typeof d === "string");
+    Number.isInteger(m.lastEventSequence) &&
+    Number.isInteger(m.kbLedgerLines) &&
+    typeof m.createdAt === "string" &&
+    Array.isArray(m.files) &&
+    Array.isArray(m.dirs) &&
+    m.files.every((f) => f && typeof f.path === "string" && Number.isInteger(f.size) && typeof f.sha256 === "string") &&
+    m.dirs.every((d) => typeof d === "string");
   if (!ok) throw new ExportError("manifest.json is malformed");
   return m;
 }
@@ -254,7 +269,8 @@ export function importHub(opts: { dataDir: string; in: string; files?: SyncFileP
     data.set(e.path, e.data);
   }
   for (const p of [...listedFiles.keys(), ...listedDirs]) if (!seen.has(p)) throw new ExportError(`manifest entry missing from the archive: ${p}`);
-  if (countEvents(data.get(WORK_LEDGER), "work") !== manifest.lastEventSequence) throw new ExportError("work ledger line count does not match the manifest lastEventSequence");
+  if (countEvents(data.get(WORK_LEDGER), "work") !== manifest.lastEventSequence)
+    throw new ExportError("work ledger line count does not match the manifest lastEventSequence");
   if (countEvents(data.get(KB_LEDGER), "kb") !== manifest.kbLedgerLines) throw new ExportError("KB ledger line count does not match the manifest");
 
   const existing = fs.exists(target);

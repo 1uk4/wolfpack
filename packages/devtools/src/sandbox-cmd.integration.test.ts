@@ -7,7 +7,9 @@ import { installDevExtensions } from "@wolfpack/cli/bundle";
 import { localSnapshotSource, mixedSnapshotSource, protectedRoots, resolveExtensionKeys, sandboxCmd } from "./commands/sandbox.js";
 
 let tmp: string;
-beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sandbox-")); });
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sandbox-"));
+});
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe("localSnapshotSource (--from layouts)", () => {
@@ -118,7 +120,9 @@ describe("sandboxCmd wiring", () => {
       await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev4"), "--from", src, "--no-install-extensions"]);
       expect(warn.mock.calls.flat().join("\n")).toMatch(/ledger has events but 0 work item/);
 
-      const msg = String((await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev3"), "--from", src, "--extensions", "no-such"]).catch((e) => e)).message);
+      const msg = String(
+        (await sandboxCmd(["snapshot", "w", "--dev-root", path.join(tmp, "dev3"), "--from", src, "--extensions", "no-such"]).catch((e) => e)).message,
+      );
       expect(msg).toMatch(/snapshot OK; extension install failed/);
       expect(msg).toMatch(/install-extensions/);
       expect(msg).not.toMatch(/Snapshot failed/);
@@ -151,7 +155,8 @@ describe("mixed sources (production-like dev sandbox)", () => {
       const roots = protectedRoots({ wolvesRoot: "/w" });
       expect(roots).toEqual(["/w/knowledge", "/w/librarian", "/w/local", "/w/extra-host"]);
     } finally {
-      if (prev === undefined) delete process.env.WOLFPACK_PROTECTED_HOST_DIRS; else process.env.WOLFPACK_PROTECTED_HOST_DIRS = prev;
+      if (prev === undefined) delete process.env.WOLFPACK_PROTECTED_HOST_DIRS;
+      else process.env.WOLFPACK_PROTECTED_HOST_DIRS = prev;
     }
   });
 
@@ -171,7 +176,21 @@ describe("mixed sources (production-like dev sandbox)", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      await sandboxCmd(["snapshot", "howler-dev", "--dev-root", dev, "--den", path.join(tmp, "den"), "--kb-base", path.join(tmp, "kb"), "--work-from", path.join(tmp, "stand-in"), "--shared", "--extensions", "memory"]);
+      await sandboxCmd([
+        "snapshot",
+        "howler-dev",
+        "--dev-root",
+        dev,
+        "--den",
+        path.join(tmp, "den"),
+        "--kb-base",
+        path.join(tmp, "kb"),
+        "--work-from",
+        path.join(tmp, "stand-in"),
+        "--shared",
+        "--extensions",
+        "memory",
+      ]);
       const m = JSON.parse(fs.readFileSync(path.join(dev, "snapshot.json"), "utf8"));
       expect(m.den).toBe("dens/howler-dev");
       expect(m.counts).toMatchObject({ ledgerEvents: 1, workItems: 1, kbBaseFiles: 1 });
@@ -183,7 +202,17 @@ describe("mixed sources (production-like dev sandbox)", () => {
       expect(fs.existsSync(path.join(dev, "dens/librarian-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
 
       put(path.join(tmp, "stand-in/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n');
-      await sandboxCmd(["snapshot", "howler-dev", "--dev-root", dev, "--work-from", path.join(tmp, "stand-in"), "--refresh-work", "--den", path.join(tmp, "den")]);
+      await sandboxCmd([
+        "snapshot",
+        "howler-dev",
+        "--dev-root",
+        dev,
+        "--work-from",
+        path.join(tmp, "stand-in"),
+        "--refresh-work",
+        "--den",
+        path.join(tmp, "den"),
+      ]);
       expect(fs.readFileSync(path.join(dev, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n');
       expect(fs.existsSync(path.join(dev, "dens/librarian-dev/extensions/wolfpack-memory/index.js"))).toBe(true);
       expect(fs.existsSync(path.join(dev, "kb-base/domains.yaml"))).toBe(true);
@@ -199,7 +228,9 @@ describe("add-wolf on a single-wolf root", () => {
     fs.mkdirSync(path.join(root, "den"), { recursive: true });
     fs.writeFileSync(path.join(root, "snapshot.json"), "{}");
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const exit = vi.spyOn(process, "exit").mockImplementation((() => { throw new Error("exit"); }) as never);
+    const exit = vi.spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("exit");
+    }) as never);
     try {
       await expect(sandboxCmd(["add-wolf", root, "librarian-dev"])).rejects.toThrow(/single-wolf sandbox .*--shared/);
       expect(fs.existsSync(path.join(root, "dens"))).toBe(false);

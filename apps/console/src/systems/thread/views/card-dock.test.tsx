@@ -9,7 +9,8 @@ import { parseHTML } from "linkedom";
 
 const dom = parseHTML("<html><body></body></html>");
 Object.assign(globalThis, { window: dom.window, document: dom.document, IS_REACT_ACT_ENVIRONMENT: true });
-for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement"] as const) (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
+for (const k of ["KeyboardEvent", "Event", "HTMLElement", "Node", "HTMLInputElement"] as const)
+  (globalThis as Record<string, unknown>)[k] = (dom.window as unknown as Record<string, unknown>)[k];
 Object.assign(globalThis, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) });
 (dom.window as unknown as Record<string, unknown>).matchMedia = (globalThis as Record<string, unknown>).matchMedia;
 
@@ -17,27 +18,47 @@ const { createRoot } = await import("react-dom/client");
 const { CardDock } = await import("./card-dock.tsx");
 
 let root: Root | null = null;
-afterEach(() => { if (root) act(() => root!.unmount()); root = null; document.body.innerHTML = ""; });
+afterEach(() => {
+  if (root) act(() => root!.unmount());
+  root = null;
+  document.body.innerHTML = "";
+});
 
-const card = { callId: "c1", threadId: "t", raisedAt: "2026-12-03T09:00:00.000Z", card: { tool: "ask", title: "Alpha", fields: [{ id: "q", kind: "free-text", label: "Beta?", default: "x" }] } } as never;
+const card = {
+  callId: "c1",
+  threadId: "t",
+  raisedAt: "2026-12-03T09:00:00.000Z",
+  card: { tool: "ask", title: "Alpha", fields: [{ id: "q", kind: "free-text", label: "Beta?", default: "x" }] },
+} as never;
 const mount = (onAnswer: () => Promise<void>) => {
-	const host = document.createElement("div");
-	document.body.appendChild(host);
-	root = createRoot(host);
-	act(() => root!.render(<CardDock cards={[card]} onAnswer={onAnswer as never} onSkip={async () => {}} />));
-	return host;
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+  act(() => root!.render(<CardDock cards={[card]} onAnswer={onAnswer as never} onSkip={async () => {}} />));
+  return host;
 };
 const answerBtn = (host: HTMLElement) => [...host.querySelectorAll("button")].find((b) => /^Answer/.test(b.textContent ?? ""))!;
 
 describe("card-dock", () => {
-	it("sends one answer when Answer is pressed twice before the hub replies, then frees the card on failure", async () => {
-		let calls = 0;
-		let fail: (e: Error) => void = () => {};
-		const host = mount(() => { calls++; return new Promise<void>((_, rej) => { fail = rej; }); });
-		await act(async () => { answerBtn(host).click(); answerBtn(host).click(); });
-		assert.equal(calls, 1);
-		assert.equal(answerBtn(host).hasAttribute("disabled"), true);
-		await act(async () => { fail(new Error("alpha")); await Promise.resolve(); });
-		assert.equal(answerBtn(host).hasAttribute("disabled"), false);
-	});
+  it("sends one answer when Answer is pressed twice before the hub replies, then frees the card on failure", async () => {
+    let calls = 0;
+    let fail: (e: Error) => void = () => {};
+    const host = mount(() => {
+      calls++;
+      return new Promise<void>((_, rej) => {
+        fail = rej;
+      });
+    });
+    await act(async () => {
+      answerBtn(host).click();
+      answerBtn(host).click();
+    });
+    assert.equal(calls, 1);
+    assert.equal(answerBtn(host).hasAttribute("disabled"), true);
+    await act(async () => {
+      fail(new Error("alpha"));
+      await Promise.resolve();
+    });
+    assert.equal(answerBtn(host).hasAttribute("disabled"), false);
+  });
 });

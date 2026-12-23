@@ -34,7 +34,11 @@ const boot = async (script: FauxResponseStep[], beforeOpenerSave?: () => void) =
   return tw;
 };
 const userTexts = async (w: TestWolf, id: string) => (await w.client.getThread(id)).messages.filter((m) => m.role === "user").map((m) => m.text);
-const featBranches = () => repo!.git(["branch", "--format=%(refname:short)"]).split("\n").filter((x) => x.startsWith("feat/"));
+const featBranches = () =>
+  repo!
+    .git(["branch", "--format=%(refname:short)"])
+    .split("\n")
+    .filter((x) => x.startsWith("feat/"));
 
 describe("handoff to a feature thread", () => {
   it("opens the thread with the brief as its first turn, records the opener and the worktree, and says the brief was taken", async () => {
@@ -100,7 +104,12 @@ describe("handoff to a feature thread", () => {
     try {
       repo = makeTempRepo("demo");
       const endpoint = `http://127.0.0.1:${(work.address() as AddressInfo).port}`;
-      const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON"), fauxAssistantMessage("ON2")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
+      const w = (tw = await startTestWolf({
+        script: [fauxAssistantMessage("ON"), fauxAssistantMessage("ON2")],
+        workspace: repo.dir,
+        yaml: yamlFor(repo),
+        env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+      }));
       const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
       await drain(w, t.id);
       expect((await w.client.v1.threads.settings({ path: { id: t.id } })).autonomy).toBe("hands-off"); // new feature threads default to hands-off; the directive never lowers it
@@ -119,14 +128,20 @@ describe("handoff to a feature thread", () => {
     let failing = false;
     const serve = async () => {
       const bodies: Record<string, { item: Record<string, unknown>; body: string }> = {
-        [FEATURE]: { item: { id: FEATURE, title: "F", kind: "feature", stage: "plan", dependsOn: [], domain: "wolfpack", partOf: INIT }, body: "# Plan\nno directive" },
+        [FEATURE]: {
+          item: { id: FEATURE, title: "F", kind: "feature", stage: "plan", dependsOn: [], domain: "wolfpack", partOf: INIT },
+          body: "# Plan\nno directive",
+        },
         [INIT]: { item: { id: INIT, title: "I", kind: "initiative", stage: "plan", dependsOn: [], domain: "wolfpack" }, body: "branch-base: rel" },
       };
       const work = createServer((req, res) => {
         const id = decodeURIComponent((req.url ?? "").replace(/^\/v1\/work\//, ""));
         if (failing) return void res.writeHead(500).end("boom");
         const found = bodies[id];
-        if (!found) return void res.writeHead(404, { "content-type": "application/json" }).end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
+        if (!found)
+          return void res
+            .writeHead(404, { "content-type": "application/json" })
+            .end(JSON.stringify({ error: { code: "not_found", message: "no", requestId: "r1" } }));
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(found));
       });
       await new Promise<void>((r) => work.listen(0, "127.0.0.1", r));
@@ -144,7 +159,12 @@ describe("handoff to a feature thread", () => {
       repo.git(["checkout", "-q", home]);
       repo.git(["branch", "-q", "-D", "rel"]);
       const endpoint = `http://127.0.0.1:${(work.address() as AddressInfo).port}`;
-      const w = (tw = await startTestWolf({ script: [fauxAssistantMessage("ON")], workspace: repo.dir, yaml: yamlFor(repo), env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" } }));
+      const w = (tw = await startTestWolf({
+        script: [fauxAssistantMessage("ON")],
+        workspace: repo.dir,
+        yaml: yamlFor(repo),
+        env: { WORK_ENDPOINT: endpoint, WORK_TOKEN: "t" },
+      }));
       return { w, ahead };
     };
 
@@ -184,7 +204,16 @@ describe("handoff to a feature thread", () => {
     repo = makeTempRepo("demo");
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+      tools: [
+        defineTool({
+          name: "task_done",
+          description: "d",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] };
+          },
+        }),
+      ],
     });
     const w = (tw = await startTestWolf({
       script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("CLOSING")],
@@ -212,10 +241,25 @@ describe("handoff to a feature thread", () => {
     repo = makeTempRepo("demo");
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+      tools: [
+        defineTool({
+          name: "task_done",
+          description: "d",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] };
+          },
+        }),
+      ],
     });
     const w = (tw = await startTestWolf({
-      script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("CLOSING"), toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED2")],
+      script: [
+        toolUse(fauxToolCall("task_done", {})),
+        fauxAssistantMessage("SHIPPED"),
+        fauxAssistantMessage("CLOSING"),
+        toolUse(fauxToolCall("task_done", {})),
+        fauxAssistantMessage("SHIPPED2"),
+      ],
       workspace: repo.dir,
       yaml: yamlFor(repo),
       hooks: { extensions: [stub] },
@@ -237,7 +281,17 @@ describe("handoff to a feature thread", () => {
     let threadId = "";
     const stub = defineExtension({
       name: "stub-task-done",
-      tools: [defineTool({ name: "task_done", description: "d", parameters: { type: "object" as const, properties: {}, required: [] }, async execute() { await tw!.client.v1.threads.update({ path: { id: threadId }, body: { closed: true } }); return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] }; } })],
+      tools: [
+        defineTool({
+          name: "task_done",
+          description: "d",
+          parameters: { type: "object" as const, properties: {}, required: [] },
+          async execute() {
+            await tw!.client.v1.threads.update({ path: { id: threadId }, body: { closed: true } });
+            return { output: [{ type: "text" as const, text: `Shipped: work-wolfpack-t1\nFeature-complete: ${FEATURE}` }] };
+          },
+        }),
+      ],
     });
     const w = (tw = await startTestWolf({
       script: [toolUse(fauxToolCall("task_done", {})), fauxAssistantMessage("SHIPPED"), fauxAssistantMessage("UNEXPECTED")],
@@ -255,7 +309,9 @@ describe("handoff to a feature thread", () => {
   it("a worktree failure returns the error and leaves no thread or opener behind; a retry works", async () => {
     const w = await boot([fauxAssistantMessage("OK")]);
     repo!.git(["branch", BRANCH]); // someone else's branch where the worktree would go
-    await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: "first-try" })).rejects.toThrow(/already exists/);
+    await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: "first-try" })).rejects.toThrow(
+      /already exists/,
+    );
     expect((await w.client.listThreads("testwolf")).filter((x) => x.kind === "feature")).toEqual([]);
     repo!.git(["branch", "-D", BRANCH]);
     const t = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home });
@@ -342,7 +398,9 @@ describe("handoff to a feature thread", () => {
       void (async () => {
         for await (const e of w.client.v1.wolves.activity({ path: { name: "testwolf" } }, { signal: ctl.signal })) events.push(e as never);
       })().catch(() => {});
-      await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home })).rejects.toThrow(/opener save failed/);
+      await expect(w.client.createThread!("testwolf", { kind: "feature", workItemId: FEATURE, firstPrompt: "go", openerThreadId: w.home })).rejects.toThrow(
+        /opener save failed/,
+      );
       const id = `testwolf/feature-${FEATURE}`;
       await vi.waitFor(() => expect(events.some((e) => e.type === "thread-updated" && e.thread?.id === id && e.thread.closed === true)).toBe(true));
       ctl.abort();

@@ -2,7 +2,7 @@
 const SUGGESTED_WOLF_NAME = "Alpha wolf";
 
 function suggestedWolfName() {
-	return SUGGESTED_WOLF_NAME;
+  return SUGGESTED_WOLF_NAME;
 }
 
 module.exports = { suggestedWolfName };

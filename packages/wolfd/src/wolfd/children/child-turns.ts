@@ -89,7 +89,8 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   // DEFAULT_STALL_TIMEOUT_MS) aborted it, and the engine then ended the turn aborted: not a fault of the
   // child's work. Resume it once with a nudge; a second kill fails it with the real cause.
   const lastErr = ctx.lastError.get(rec.id) ?? "";
-  const cause: SilenceCause | undefined = reason !== "aborted" ? undefined : lastErr.startsWith(STALL_ERROR_PREFIX) ? "stall" : /idle timeout/.test(lastErr) ? "idle" : undefined;
+  const cause: SilenceCause | undefined =
+    reason !== "aborted" ? undefined : lastErr.startsWith(STALL_ERROR_PREFIX) ? "stall" : /idle timeout/.test(lastErr) ? "idle" : undefined;
   const idleKilled = cause !== undefined;
   if (reason !== "aborted") ctx.lastError.delete(rec.id);
   if (reason === "complete") ctx.idleRetried.delete(rec.id);
@@ -105,7 +106,12 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
         ctx.port.onError(e);
         const why = e instanceof Error ? e.message : String(e);
         ctx.log.append(rec.id, "system", "parent", "error", `the resume failed: ${why} (after ${CAUSE_TEXT[cause]})`);
-        settle(ctx, rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was killed by ${CAUSE_TEXT[cause]} and resuming it failed (${why}).\n\nYou can resume the session with subagent_message.${followUp}`);
+        settle(
+          ctx,
+          rec,
+          "failed",
+          `${subAgentHead(name, "failed")}${elapsed}: its turn was killed by ${CAUSE_TEXT[cause]} and resuming it failed (${why}).\n\nYou can resume the session with subagent_message.${followUp}`,
+        );
       });
       return;
     }
@@ -114,7 +120,12 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
     const message = `the turn was killed ${both}`;
     ctx.log.append(rec.id, "system", "parent", "error", message);
     ctx.port.onError(new Error(`subagent ${rec.id}: ${message}`));
-    settle(ctx, rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was killed ${both} (no output from the model).\n\nYou can resume the session with subagent_message.${followUp}`);
+    settle(
+      ctx,
+      rec,
+      "failed",
+      `${subAgentHead(name, "failed")}${elapsed}: its turn was killed ${both} (no output from the model).\n\nYou can resume the session with subagent_message.${followUp}`,
+    );
     return;
   }
   if (reason === "aborted") {
@@ -122,14 +133,20 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
     const message = "the turn was aborted without a stop request";
     ctx.log.append(rec.id, "system", "parent", "error", message);
     ctx.port.onError(new Error(`subagent ${rec.id}: ${message}`));
-    settle(ctx, rec, "failed", `${subAgentHead(name, "failed")}${elapsed}: its turn was aborted although nobody stopped it.\n\nYou can resume the session with subagent_message.${followUp}`);
+    settle(
+      ctx,
+      rec,
+      "failed",
+      `${subAgentHead(name, "failed")}${elapsed}: its turn was aborted although nobody stopped it.\n\nYou can resume the session with subagent_message.${followUp}`,
+    );
     return;
   }
   if (reason === "error") {
     const message = ctx.lastError.get(rec.id) ?? "the turn failed";
     ctx.lastError.delete(rec.id);
     ctx.log.append(rec.id, "child", "parent", "error", message);
-    settle(ctx, 
+    settle(
+      ctx,
       rec,
       "failed",
       `${subAgentHead(name, "failed")}${elapsed} (provider/agent error — auto-retry exhausted).\n\nError: ${message}\n\n` +
@@ -140,7 +157,8 @@ function finishTurn(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime, reas
   const question = thread.askedQuestion();
   if (question !== undefined) {
     ctx.log.append(rec.id, "child", "parent", "question", question);
-    settle(ctx, 
+    settle(
+      ctx,
       rec,
       "waiting",
       `${subAgentHead(name, "asks")}${elapsed}):\n\n${question}\n\nReply with subagent_message({ name: "${name}", message: "…" }) — the same name works whether it is still running or has since exited. It stays open until you reply.`,
@@ -160,7 +178,14 @@ export function finishStopped(ctx: ChildCtx, rec: ChildRecord, by: "parent" | "o
   delete rec.stopping;
   ctx.log.append(rec.id, by, "child", "stop", by === "owner" ? "stopped by the operator" : "stopped by the parent");
   // The parent that stopped it knows; one stopped from the console has to be told.
-  settle(ctx, rec, "stopped", by === "owner" ? `${subAgentHead(rec.name, "stopped")}.\n\nFollow up with subagent_message({ name: "${rec.name}", message: "…" }) to resume it.` : undefined);
+  settle(
+    ctx,
+    rec,
+    "stopped",
+    by === "owner"
+      ? `${subAgentHead(rec.name, "stopped")}.\n\nFollow up with subagent_message({ name: "${rec.name}", message: "…" }) to resume it.`
+      : undefined,
+  );
 }
 
 /**
@@ -192,7 +217,11 @@ ${text}`;
   }
   const target = rec.resolves && (state === "failed" || state === "stopped") ? ctx.records.find((r) => r.id === rec.resolves) : undefined;
   if (target?.workspace) {
-    tell(ctx, rec, `Conflict worker "${rec.name}" ${state === "failed" ? "failed" : "was stopped"} before ${target.workspace.branch} was merged. Nothing was merged; the worktree ${target.workspace.path} is left as it is. Choose again with subagent_merge({ name: "${target.name}", action: "resolve" | "manual" | "abandon" }).`);
+    tell(
+      ctx,
+      rec,
+      `Conflict worker "${rec.name}" ${state === "failed" ? "failed" : "was stopped"} before ${target.workspace.branch} was merged. Nothing was merged; the worktree ${target.workspace.path} is left as it is. Choose again with subagent_merge({ name: "${target.name}", action: "resolve" | "manual" | "abandon" }).`,
+    );
   } else if (text !== undefined) flush(ctx, rec.parentThreadId);
 }
 

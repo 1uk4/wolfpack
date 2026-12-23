@@ -9,10 +9,25 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 
 const TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".webmanifest": "application/manifest+json", ".txt": "text/plain; charset=utf-8", ".map": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".ico": "image/x-icon",
-  ".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".wasm": "application/wasm",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json",
+  ".txt": "text/plain; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".wasm": "application/wasm",
 };
 
 /** The same framing headers the Next config set; `nosniff` added now that the host owns content types. */
@@ -42,13 +57,23 @@ export function createStaticHost(dir: string): StaticHost {
       warned = false;
       return true;
     } catch {
-      if (!warned) { warned = true; console.warn(`hubd: HUBD_STATIC_DIR ${dir} has no index.html; the console is not installed, serving 503 at / until it is (the API is unaffected)`); }
+      if (!warned) {
+        warned = true;
+        console.warn(`hubd: HUBD_STATIC_DIR ${dir} has no index.html; the console is not installed, serving 503 at / until it is (the API is unaffected)`);
+      }
       return false;
     }
   }
   function notInstalled(res: ServerResponse): void {
-    const body = "<!doctype html><html><head><meta charset=\"utf-8\"><title>Console not installed</title></head><body><h1>Console not installed</h1><p>The hub is running, but no console release is installed in its static directory yet.</p></body></html>";
-    res.writeHead(503, { ...STATIC_HEADERS, "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store", "Retry-After": "30" });
+    const body =
+      '<!doctype html><html><head><meta charset="utf-8"><title>Console not installed</title></head><body><h1>Console not installed</h1><p>The hub is running, but no console release is installed in its static directory yet.</p></body></html>';
+    res.writeHead(503, {
+      ...STATIC_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+      "Content-Length": Buffer.byteLength(body),
+      "Cache-Control": "no-store",
+      "Retry-After": "30",
+    });
     res.end(body);
   }
 
@@ -101,7 +126,10 @@ export function createStaticHost(dir: string): StaticHost {
         "Cache-Control": ext === ".html" || NO_CACHE_NAMES.has(`/${path.relative(root, file).split(path.sep).join("/")}`) ? "no-cache" : "public, max-age=300",
       });
       if (req.method === "HEAD") res.end();
-      else createReadStream(file).on("error", () => res.destroy()).pipe(res);
+      else
+        createReadStream(file)
+          .on("error", () => res.destroy())
+          .pipe(res);
       return true;
     },
   };

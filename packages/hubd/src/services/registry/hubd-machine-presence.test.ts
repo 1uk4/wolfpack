@@ -33,7 +33,14 @@ beforeEach(async () => {
   process.env.WOLFPACK_MACHINE = "Hub-Box";
   await writePack(dir, pack(), { expectRevision: 0 });
   seedTokens(dir, ["acme"]);
-  hub = await createHubServer({ dataDir: dir, port: 0, authPollMs: 30, now: () => clock, presenceSweepMs: 20, linkTimers: { heartbeatMs: 100, deadAfterMs: 5000, helloTimeoutMs: 400, asleepOfflineMs: 600 } });
+  hub = await createHubServer({
+    dataDir: dir,
+    port: 0,
+    authPollMs: 30,
+    now: () => clock,
+    presenceSweepMs: 20,
+    linkTimers: { heartbeatMs: 100, deadAfterMs: 5000, helloTimeoutMs: 400, asleepOfflineMs: 600 },
+  });
 });
 afterEach(async () => {
   delete process.env.WOLFPACK_MACHINE;
@@ -60,13 +67,26 @@ async function worker(hostId: string, machine: string | undefined, hello: Record
     if (p.ok) frames.push(p.frame);
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
-  ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: hostId === "acme" ? [{ name: "alpha", domains: [] }] : [], kbRevisions: {}, ...(machine ? { machine } : {}), ...hello }));
+  ws.send(
+    JSON.stringify({
+      t: "hello",
+      v: LINK_PROTOCOL_VERSION,
+      hostId,
+      laptop: false,
+      wolves: hostId === "acme" ? [{ name: "alpha", domains: [] }] : [],
+      kbRevisions: {},
+      ...(machine ? { machine } : {}),
+      ...hello,
+    }),
+  );
   await until(() => frames.find((f) => f.t === "welcome"), "welcome");
   return { ws, frames, report: (entries: unknown[], wolves?: unknown[]) => ws.send(JSON.stringify({ t: "report", entries, ...(wolves ? { wolves } : {}) })) };
 }
 const operator = () => ({ ...bearer(mintOperatorToken(dir)), "Content-Type": "application/json" });
-const presence = async (headers: Record<string, string> = operator()) => (await (await fetch(hub.url + "/v1/presence", { headers })).json()) as { machines: any[]; wolves: any[]; consoles: any[]; hub: any };
-const put = (headers: Record<string, string>, id: string, body: unknown, raw?: string) => fetch(hub.url + `/v1/presence/consoles/${id}`, { method: "PUT", headers, body: raw ?? JSON.stringify(body) });
+const presence = async (headers: Record<string, string> = operator()) =>
+  (await (await fetch(hub.url + "/v1/presence", { headers })).json()) as { machines: any[]; wolves: any[]; consoles: any[]; hub: any };
+const put = (headers: Record<string, string>, id: string, body: unknown, raw?: string) =>
+  fetch(hub.url + `/v1/presence/consoles/${id}`, { method: "PUT", headers, body: raw ?? JSON.stringify(body) });
 const consoleBody = (over: Record<string, unknown> = {}) => ({ machine: "mac", version: "0.1.19", channel: "main", ...over });
 const get = async (path: string) => (await (await fetch(hub.url + path, { headers: operator() })).json()) as Record<string, any>;
 const wolfEntry = (state: "online" | "offline", threads: unknown[] = []) => ({ name: "alpha", state, threads });
@@ -90,7 +110,7 @@ async function events() {
       /* aborted */
     }
   })();
-  return () => (text.match(/"type":"presence\.changed"[^\n]*/g) ?? []);
+  return () => text.match(/"type":"presence\.changed"[^\n]*/g) ?? [];
 }
 
 describe("hubd presence", () => {
@@ -99,7 +119,9 @@ describe("hubd presence", () => {
     expect(w.frames.find((f) => f.t === "welcome")).toMatchObject({ inventory: true, presence: true });
     w.report([workerdEntry], [wolfEntry("online", [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }])]);
     await until(async () => (await presence()).wolves.some((x) => x.name === "alpha"), "wolf listed");
-    expect((await presence()).wolves).toEqual([{ machine: "acme", name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] }]);
+    expect((await presence()).wolves).toEqual([
+      { machine: "acme", name: "alpha", state: "online", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] },
+    ]);
     expect((await get("/v1/wolves/alpha")).wolf.state).toBe("online");
     expect((await get("/v1/machines/acme")).machine.link).toBe("online");
 
@@ -127,7 +149,9 @@ describe("hubd presence", () => {
     expect((await get("/v1/wolves/alpha")).wolf.state).toBe("offline");
     const p = await presence();
     expect(p.machines[0]).toMatchObject({ id: "acme", link: "offline" });
-    expect(p.wolves).toEqual([{ machine: "acme", name: "alpha", state: "offline", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] }]);
+    expect(p.wolves).toEqual([
+      { machine: "acme", name: "alpha", state: "offline", threads: [{ id: "t1", focus: { workspace: "demo", itemId: "w1", since: 5 } }] },
+    ]);
   });
 
   it("a machine that stops reporting goes offline when its TTL passes and a presence.changed event is emitted, without any read", async () => {
@@ -167,7 +191,13 @@ describe("hubd presence", () => {
     await until(async () => (await presence()).machines.length === 1, "report listed");
     const p = await presence();
     expect(p.hub.machine).toBe("hub-box");
-    expect(p.machines[0]).toMatchObject({ id: "my-hub-wolves", machine: "my-hub", link: "online", ageS: 0, versions: { workerd: "0.1.5", "wolfd/alpha": "0.1.15", console: "0.1.20" } });
+    expect(p.machines[0]).toMatchObject({
+      id: "my-hub-wolves",
+      machine: "my-hub",
+      link: "online",
+      ageS: 0,
+      versions: { workerd: "0.1.5", "wolfd/alpha": "0.1.15", console: "0.1.20" },
+    });
     expect(p.machines[0].entries).toEqual([
       { machine: "my-hub", kind: "workerd", id: "my-hub-wolves", version: "0.1.5", channel: "main" },
       { machine: "my-hub", kind: "wolfd", id: "alpha", parent: "my-hub-wolves", version: "0.1.15", responseMs: 3 },
@@ -199,7 +229,15 @@ describe("hubd presence", () => {
     expect((await put(a, "console", consoleBody({ version: "0.1.19" }))).status).toBe(200);
     expect((await put(a, "console", consoleBody({ version: "0.1.20" }))).status).toBe(200);
     expect((await put(operator(), "console", consoleBody({ version: "6.6.6" }))).status).toBe(403);
-    expect((await presence()).consoles).toEqual([{ machine: "mac", id: "console", ageS: 0, versions: { console: "0.1.20" }, entry: { machine: "mac", kind: "console", id: "console", version: "0.1.20", channel: "main" } }]);
+    expect((await presence()).consoles).toEqual([
+      {
+        machine: "mac",
+        id: "console",
+        ageS: 0,
+        versions: { console: "0.1.20" },
+        entry: { machine: "mac", kind: "console", id: "console", version: "0.1.20", channel: "main" },
+      },
+    ]);
     const w = await worker("mac-howler", "mac");
     w.report([{ machine: "mac", kind: "console", id: "console", version: "0.1.21" }]);
     await until(async () => (await presence()).machines.length === 1, "reported");
@@ -256,7 +294,12 @@ describe("hubd presence", () => {
     w.report([workerdEntry], [wolfEntry("online")]);
     await until(async () => (await health()).machines[0]?.status === "ok", "machine ok");
     let h = await health();
-    expect(h).toMatchObject({ status: "ok", hub: { status: "ok" }, machines: [{ id: "acme", status: "ok" }], wolves: [{ name: "alpha", machine: "acme", status: "ok" }] });
+    expect(h).toMatchObject({
+      status: "ok",
+      hub: { status: "ok" },
+      machines: [{ id: "acme", status: "ok" }],
+      wolves: [{ name: "alpha", machine: "acme", status: "ok" }],
+    });
     w.report([{ ...workerdEntry, lagMs: 900 }], [wolfEntry("online")]);
     await until(async () => (await health()).machines[0]?.status === "degraded", "machine degraded");
     h = await health();
@@ -265,7 +308,11 @@ describe("hubd presence", () => {
     w.ws.close();
     await until(async () => (await health()).machines[0]?.status === "down", "machine down");
     h = await health();
-    expect(h).toMatchObject({ status: "down", machines: [{ status: "down", reason: "offline" }], wolves: [{ name: "alpha", status: "down", reason: "machine_offline" }] });
+    expect(h).toMatchObject({
+      status: "down",
+      machines: [{ status: "down", reason: "offline" }],
+      wolves: [{ name: "alpha", status: "down", reason: "machine_offline" }],
+    });
     expect((await fetch(hub.url + "/v1/pack/health")).status).toBe(401);
   });
 

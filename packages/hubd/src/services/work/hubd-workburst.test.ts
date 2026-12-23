@@ -28,12 +28,34 @@ function fabricateLedger(dataDir: string): string[] {
   for (let i = 0; i < 300; i++) {
     const id = ID(i + 1);
     ids.push(id);
-    lines.push(JSON.stringify({ type: "work.created", id, at: "2026-10-01 10:00", ...stamp, kind: i % 10 === 0 ? "feature" : "task", domain: "personal", title: `Item ${i} ${"title ".repeat(6)}`, assignee: "wa", area: null, partOf: i % 10 === 0 ? null : ids[i - (i % 10)]!, successCriteria: "criteria ".repeat(20), stage: "plan", container: false }));
+    lines.push(
+      JSON.stringify({
+        type: "work.created",
+        id,
+        at: "2026-10-01 10:00",
+        ...stamp,
+        kind: i % 10 === 0 ? "feature" : "task",
+        domain: "personal",
+        title: `Item ${i} ${"title ".repeat(6)}`,
+        assignee: "wa",
+        area: null,
+        partOf: i % 10 === 0 ? null : ids[i - (i % 10)]!,
+        successCriteria: "criteria ".repeat(20),
+        stage: "plan",
+        container: false,
+      }),
+    );
   }
   for (let n = 0; lines.length < 6000; n++) {
     const id = ids[n % ids.length]!;
     const at = `2026-10-${String(1 + (n % 28)).padStart(2, "0")} 11:${String(n % 60).padStart(2, "0")}`;
-    lines.push(JSON.stringify(n % 7 === 0 ? { type: "work.staged", id, at, ...stamp, to: n % 14 === 0 ? "exec" : "plan" } : { type: "work.noted", id, at, ...stamp, text: `progress note ${n}: ${"lorem ipsum dolor sit amet ".repeat(14)}` }));
+    lines.push(
+      JSON.stringify(
+        n % 7 === 0
+          ? { type: "work.staged", id, at, ...stamp, to: n % 14 === 0 ? "exec" : "plan" }
+          : { type: "work.noted", id, at, ...stamp, text: `progress note ${n}: ${"lorem ipsum dolor sit amet ".repeat(14)}` },
+      ),
+    );
   }
   mkdirSync(dirname(workLedgerFile(roots)), { recursive: true });
   appendFileSync(workLedgerFile(roots), lines.join("\n") + "\n");

@@ -2,14 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { produceEntry, deriveOriginDate, type ProduceEntryInput } from "./produce.js";
 import type { Engine } from "@wolfpack/engine";
 import type { ParsedContribution } from "@wolfpack/kb-store/shared";
-import {
-  type LlmOpinion,
-  type RelationResolver,
-  SectionId,
-  EntryId,
-  DomainId,
-  type RelationKind,
-} from "@wolfpack/kb-core/knowledge";
+import { type LlmOpinion, type RelationResolver, SectionId, EntryId, DomainId, type RelationKind } from "@wolfpack/kb-core/knowledge";
 
 // Mock engine that returns a valid LlmOpinion
 function mockEngine(opinion: Partial<LlmOpinion> = {}): Engine {
@@ -256,7 +249,7 @@ describe("LlmOpinion schema enforcement (firewall test)", () => {
         section: SectionId.parse("sec-wolfpack-abc123"),
         placement: { basis: "routed", fit: 0.85 },
         resolve,
-      })
+      }),
     ).rejects.toThrow();
   });
 
@@ -290,12 +283,20 @@ describe("produceEntry: knowledge lint", () => {
     resolve: () => null,
   });
   const op = (o: Partial<LlmOpinion>): LlmOpinion => ({
-    title: "Sweep pipeline", kind: { type: "architecture" }, summary: "A lede that is long enough to be compared.",
-    detail: "## How\nclean", confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...o,
+    title: "Sweep pipeline",
+    kind: { type: "architecture" },
+    summary: "A lede that is long enough to be compared.",
+    detail: "## How\nclean",
+    confidence: "high",
+    facets: {},
+    properties: {},
+    proposedRelations: [],
+    ...o,
   });
 
   it("retries once with the findings, then keeps the clean answer", async () => {
-    const call = vi.fn()
+    const call = vi
+      .fn()
       .mockResolvedValueOnce(op({ detail: "## How\nFixed in commit ee17088. 682 tests passed." }))
       .mockResolvedValueOnce(op({ detail: "## How\nclean" }));
     const r = await produceEntry({ call } as unknown as Engine, input());
@@ -308,7 +309,11 @@ describe("produceEntry: knowledge lint", () => {
 
   it("does not retry a clean answer; strips forbidden properties, repeated lede and the Detail heading", async () => {
     const lede = "A lede that is long enough to be compared.";
-    const call = vi.fn().mockResolvedValue(op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "my-hub" } }));
+    const call = vi
+      .fn()
+      .mockResolvedValue(
+        op({ summary: lede, detail: `## Detail\n\n${lede}\n\n## How\nclean`, properties: { commit: "abc", "test-count": "9", host: "my-hub" } }),
+      );
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(call).toHaveBeenCalledTimes(1);
     expect(r.entry.properties).toEqual({ host: "my-hub" });
@@ -324,7 +329,8 @@ describe("produceEntry: knowledge lint", () => {
   });
 
   it("ignores hashes in History lines the entry already carried", async () => {
-    const prev = "---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\n---\n\n# T\n\nlede\n\n## How\nclean\n\n## History\n\n- Until 2026-10-21: a. Now b (2a47c99).\n";
+    const prev =
+      "---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\n---\n\n# T\n\nlede\n\n## How\nclean\n\n## History\n\n- Until 2026-10-21: a. Now b (2a47c99).\n";
     const call = vi.fn().mockResolvedValue(op({ detail: "## How\nclean\n\n## History\n\n- Until 2026-10-21: a. Now b (2a47c99)." }));
     const r = await produceEntry({ call } as unknown as Engine, { ...input(), entryId: "kb-wolfpack-AbC1234", existingMarkdown: prev });
     expect(call).toHaveBeenCalledTimes(1);
@@ -333,7 +339,11 @@ describe("produceEntry: knowledge lint", () => {
 
   it("a size pass fixes an entry that is only oversize", async () => {
     const big = "## How\n" + "word ".repeat(1500);
-    const call = vi.fn().mockResolvedValueOnce(op({ detail: big })).mockResolvedValueOnce(op({ detail: big })).mockResolvedValueOnce(op({ detail: "## How\nshort" }));
+    const call = vi
+      .fn()
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(op({ detail: "## How\nshort" }));
     const r = await produceEntry({ call } as unknown as Engine, input());
     expect(call).toHaveBeenCalledTimes(3);
     expect(call.mock.calls[2][2].prompt).toContain("condense the body");
@@ -361,12 +371,23 @@ describe("produceEntry: size counts the whole entry on a merge", () => {
     const old = "## How\n" + Array.from({ length: 400 }, (_, i) => `Line ${i} of existing prose.`).join("\n");
     const prev = `---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\n---\n\n# T\n\nlede\n\n${old}\n`;
     const call = vi.fn().mockResolvedValue({
-      title: "Sweep pipeline", kind: { type: "architecture" }, summary: "A lede that is long enough to be compared.",
-      detail: old + "\nOne new line.", confidence: "high", facets: {}, properties: {}, proposedRelations: [],
+      title: "Sweep pipeline",
+      kind: { type: "architecture" },
+      summary: "A lede that is long enough to be compared.",
+      detail: old + "\nOne new line.",
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
     });
     const r = await produceEntry({ call } as unknown as Engine, {
-      contribution: mockContribution(), domain: "wolfpack", section: SectionId.parse("sec-wolfpack-abc123"),
-      placement: { basis: "routed", fit: 0.85 }, resolve: () => null, entryId: "kb-wolfpack-AbC1234", existingMarkdown: prev,
+      contribution: mockContribution(),
+      domain: "wolfpack",
+      section: SectionId.parse("sec-wolfpack-abc123"),
+      placement: { basis: "routed", fit: 0.85 },
+      resolve: () => null,
+      entryId: "kb-wolfpack-AbC1234",
+      existingMarkdown: prev,
     });
     expect(call).toHaveBeenCalledTimes(3); // retried for oversize, then one size pass
     expect(r.lint?.after.map((f) => f.code)).toEqual(["oversize"]);
@@ -383,114 +404,137 @@ describe("produceEntry: prevent at source", () => {
     resolve: () => null,
   });
   const op = (o: Partial<LlmOpinion>): LlmOpinion => ({
-    title: "Sweep pipeline", kind: { type: "architecture" }, summary: "A lede that is long enough to be compared.",
-    detail: "## How\nclean", confidence: "high", facets: {}, properties: {}, proposedRelations: [], ...o,
+    title: "Sweep pipeline",
+    kind: { type: "architecture" },
+    summary: "A lede that is long enough to be compared.",
+    detail: "## How\nclean",
+    confidence: "high",
+    facets: {},
+    properties: {},
+    proposedRelations: [],
+    ...o,
   });
-    const live = new Set(["kb-wolfpack-AAAAAAA"]);
+  const live = new Set(["kb-wolfpack-AAAAAAA"]);
 
-    it("a size pass offers the split; an overflow comes back with the trimmed entry", async () => {
-      const big = "## How\n" + "word ".repeat(1500);
-      const call = vi.fn()
-        .mockResolvedValueOnce(op({ detail: big }))
-        .mockResolvedValueOnce(op({ detail: big }))
-        .mockResolvedValueOnce(op({ detail: "## How\nshort", overflow: { title: "Syncthing setup", summary: "How sync is wired.", detail: "## Wiring\nfolders" } }));
-      const r = await produceEntry({ call } as unknown as Engine, input());
-      expect(call.mock.calls[2][2].prompt).toContain("TWO subjects");
-      expect(r.overflow).toEqual({ title: "Syncthing setup", summary: "How sync is wired.", body: "## Wiring\nfolders" });
-      expect(r.lint?.after).toEqual([]);
-    });
+  it("a size pass offers the split; an overflow comes back with the trimmed entry", async () => {
+    const big = "## How\n" + "word ".repeat(1500);
+    const call = vi
+      .fn()
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(
+        op({ detail: "## How\nshort", overflow: { title: "Syncthing setup", summary: "How sync is wired.", detail: "## Wiring\nfolders" } }),
+      );
+    const r = await produceEntry({ call } as unknown as Engine, input());
+    expect(call.mock.calls[2][2].prompt).toContain("TWO subjects");
+    expect(r.overflow).toEqual({ title: "Syncthing setup", summary: "How sync is wired.", body: "## Wiring\nfolders" });
+    expect(r.lint?.after).toEqual([]);
+  });
 
-    it("an entry still over the cap after a split gets a condense pass that keeps the overflow", async () => {
-      const big = "## How\n" + "word ".repeat(1500);
-      const ov = { title: "Syncthing setup", summary: "How sync is wired.", detail: "## Wiring\nfolders" };
-      const call = vi.fn()
-        .mockResolvedValueOnce(op({ detail: big, overflow: ov }))
-        .mockResolvedValueOnce(op({ detail: big, overflow: ov }))
-        .mockResolvedValueOnce(op({ detail: "## How\nshort" }));
-      const r = await produceEntry({ call } as unknown as Engine, input());
-      expect(call).toHaveBeenCalledTimes(3);
-      expect(call.mock.calls[2][2].prompt).not.toContain("TWO subjects");
-      expect(r.overflow?.title).toBe("Syncthing setup");
-      expect(r.lint?.after).toEqual([]);
-    });
+  it("an entry still over the cap after a split gets a condense pass that keeps the overflow", async () => {
+    const big = "## How\n" + "word ".repeat(1500);
+    const ov = { title: "Syncthing setup", summary: "How sync is wired.", detail: "## Wiring\nfolders" };
+    const call = vi
+      .fn()
+      .mockResolvedValueOnce(op({ detail: big, overflow: ov }))
+      .mockResolvedValueOnce(op({ detail: big, overflow: ov }))
+      .mockResolvedValueOnce(op({ detail: "## How\nshort" }));
+    const r = await produceEntry({ call } as unknown as Engine, input());
+    expect(call).toHaveBeenCalledTimes(3);
+    expect(call.mock.calls[2][2].prompt).not.toContain("TWO subjects");
+    expect(r.overflow?.title).toBe("Syncthing setup");
+    expect(r.lint?.after).toEqual([]);
+  });
 
-    it("text of the split-out subject that the model also left in the entry is dropped from it", async () => {
-      const P = "Syncthing runs as a star around the librarian, with a Mac hub and four folder types per wolf, all receive-only.";
-      const call = vi.fn().mockResolvedValue(op({
+  it("text of the split-out subject that the model also left in the entry is dropped from it", async () => {
+    const P = "Syncthing runs as a star around the librarian, with a Mac hub and four folder types per wolf, all receive-only.";
+    const call = vi.fn().mockResolvedValue(
+      op({
         detail: `## Layout\nThe ledger is one append-only file per den, read by every command.\n\n## Topology\n${P}`,
         overflow: { title: "Syncthing topology", summary: "How sync is wired.", detail: `## Topology\n${P}` },
-      }));
-      const r = await produceEntry({ call } as unknown as Engine, input());
-      expect(r.entry.detail).toContain("## Layout");
-      expect(r.entry.detail).not.toContain("Syncthing");
-      expect(r.overflow?.body).toContain("Syncthing runs");
-    });
+      }),
+    );
+    const r = await produceEntry({ call } as unknown as Engine, input());
+    expect(r.entry.detail).toContain("## Layout");
+    expect(r.entry.detail).not.toContain("Syncthing");
+    expect(r.overflow?.body).toContain("Syncthing runs");
+  });
 
-    it("Delivered links to retired entries become their survivors; ones with none are dropped", async () => {
-      const body = "## Delivered\n\n- Feature A: [[kb-wolfpack-Old1111]], [[kb-wolfpack-Live111]]\n- Feature B: [[kb-wolfpack-Gone333]]";
-      const call = vi.fn().mockResolvedValue(op({ detail: "## How\nclean\n\n## Delivered\n\n- Feature A: [[kb-wolfpack-Old1111]]" }));
-      const map = (ls: string[]) => [...new Set(ls.flatMap((l) => (l === "kb-wolfpack-Old1111" ? ["kb-wolfpack-Surv222"] : l === "kb-wolfpack-Gone333" ? [] : [l])))];
-      const r = await produceEntry({ call } as unknown as Engine, { ...input(mockContribution({ body })), resolveLinks: map });
-      expect(r.entry.detail).toContain("- Feature A: [[kb-wolfpack-Surv222]], [[kb-wolfpack-Live111]]");
-      expect(r.entry.detail).toContain("- Feature B");
-      expect(r.entry.detail).not.toMatch(/Old1111|Gone333/);
-    });
+  it("Delivered links to retired entries become their survivors; ones with none are dropped", async () => {
+    const body = "## Delivered\n\n- Feature A: [[kb-wolfpack-Old1111]], [[kb-wolfpack-Live111]]\n- Feature B: [[kb-wolfpack-Gone333]]";
+    const call = vi.fn().mockResolvedValue(op({ detail: "## How\nclean\n\n## Delivered\n\n- Feature A: [[kb-wolfpack-Old1111]]" }));
+    const map = (ls: string[]) => [
+      ...new Set(ls.flatMap((l) => (l === "kb-wolfpack-Old1111" ? ["kb-wolfpack-Surv222"] : l === "kb-wolfpack-Gone333" ? [] : [l]))),
+    ];
+    const r = await produceEntry({ call } as unknown as Engine, { ...input(mockContribution({ body })), resolveLinks: map });
+    expect(r.entry.detail).toContain("- Feature A: [[kb-wolfpack-Surv222]], [[kb-wolfpack-Live111]]");
+    expect(r.entry.detail).toContain("- Feature B");
+    expect(r.entry.detail).not.toMatch(/Old1111|Gone333/);
+  });
 
-    it("with overflow not allowed the size pass condenses and an overflow is ignored", async () => {
-      const big = "## How\n" + "word ".repeat(1500);
-      const call = vi.fn()
-        .mockResolvedValueOnce(op({ detail: big }))
-        .mockResolvedValueOnce(op({ detail: big }))
-        .mockResolvedValueOnce(op({ detail: "## How\nshort", overflow: { title: "Another thing", summary: "s", detail: "d" } }));
-      const r = await produceEntry({ call } as unknown as Engine, { ...input(), allowOverflow: false });
-      expect(call.mock.calls[0][2].prompt).toContain("OVERFLOW: not allowed");
-      expect(call.mock.calls[2][2].prompt).not.toContain("TWO subjects");
-      expect(r.overflow).toBeUndefined();
-    });
+  it("with overflow not allowed the size pass condenses and an overflow is ignored", async () => {
+    const big = "## How\n" + "word ".repeat(1500);
+    const call = vi
+      .fn()
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(op({ detail: big }))
+      .mockResolvedValueOnce(op({ detail: "## How\nshort", overflow: { title: "Another thing", summary: "s", detail: "d" } }));
+    const r = await produceEntry({ call } as unknown as Engine, { ...input(), allowOverflow: false });
+    expect(call.mock.calls[0][2].prompt).toContain("OVERFLOW: not allowed");
+    expect(call.mock.calls[2][2].prompt).not.toContain("TWO subjects");
+    expect(r.overflow).toBeUndefined();
+  });
 
-    it("an overflow in the first answer, entry within the cap, needs no size pass", async () => {
-      const call = vi.fn().mockResolvedValue(op({ overflow: { title: "Second subject", summary: "s", detail: "d" } }));
-      const r = await produceEntry({ call } as unknown as Engine, input());
-      expect(call).toHaveBeenCalledTimes(1);
-      expect(r.overflow?.title).toBe("Second subject");
-    });
+  it("an overflow in the first answer, entry within the cap, needs no size pass", async () => {
+    const call = vi.fn().mockResolvedValue(op({ overflow: { title: "Second subject", summary: "s", detail: "d" } }));
+    const r = await produceEntry({ call } as unknown as Engine, input());
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(r.overflow?.title).toBe("Second subject");
+  });
 
-    it("a link to no entry makes produce retry; a surviving one is stripped, text kept", async () => {
-      const bad = op({ detail: "## How\nSee [[kb-...]] and [[NEW-thing|the thing]] and [[kb-wolfpack-AAAAAAA]]." });
-      const call = vi.fn().mockResolvedValue(bad);
-      const r = await produceEntry({ call } as unknown as Engine, { ...input(), liveIds: live });
-      expect(call).toHaveBeenCalledTimes(2);
-      expect(call.mock.calls[1][2].prompt).toContain("broken-link");
-      expect(r.entry.detail).toContain("See kb-... and the thing and [[kb-wolfpack-AAAAAAA]].");
-      expect(r.lint?.strippedLinks).toEqual(["kb-...", "NEW-thing"]);
-      expect(r.lint?.after).toEqual([]);
-    });
+  it("a link to no entry makes produce retry; a surviving one is stripped, text kept", async () => {
+    const bad = op({ detail: "## How\nSee [[kb-...]] and [[NEW-thing|the thing]] and [[kb-wolfpack-AAAAAAA]]." });
+    const call = vi.fn().mockResolvedValue(bad);
+    const r = await produceEntry({ call } as unknown as Engine, { ...input(), liveIds: live });
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(call.mock.calls[1][2].prompt).toContain("broken-link");
+    expect(r.entry.detail).toContain("See kb-... and the thing and [[kb-wolfpack-AAAAAAA]].");
+    expect(r.lint?.strippedLinks).toEqual(["kb-...", "NEW-thing"]);
+    expect(r.lint?.after).toEqual([]);
+  });
 
-    it("without live ids links are not checked", async () => {
-      const call = vi.fn().mockResolvedValue(op({ detail: "## How\nSee [[kb-...]]." }));
-      await produceEntry({ call } as unknown as Engine, input());
-      expect(call).toHaveBeenCalledTimes(1);
-    });
+  it("without live ids links are not checked", async () => {
+    const call = vi.fn().mockResolvedValue(op({ detail: "## How\nSee [[kb-...]]." }));
+    await produceEntry({ call } as unknown as Engine, input());
+    expect(call).toHaveBeenCalledTimes(1);
+  });
 
-    it("collapses a restated section and a restated History line, keeping the previous History", async () => {
-      const prev = "---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\n---\n\n# T\n\nlede\n\n## Principle\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## History\n\n- Until 2026-10-20: the sweep routed every contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).\n";
-      const detail = "## Principle\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## Rehearsal\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## History\n\n- Until 2026-10-20: the sweep routed every contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).\n- Until 2026-10-23: the sweep routed each contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).";
-      const call = vi.fn().mockResolvedValue(op({ detail }));
-      const r = await produceEntry({ call } as unknown as Engine, { ...input(), entryId: "kb-wolfpack-AbC1234", existingMarkdown: prev });
-      expect(r.entry.detail.match(/only when the subject is the same/g)).toHaveLength(1);
-      expect(r.entry.detail).not.toContain("## Rehearsal");
-      expect(r.entry.detail.match(/by similarity alone/g)).toHaveLength(1);
-      expect(r.deduped).toHaveLength(2);
-    });
+  it("collapses a restated section and a restated History line, keeping the previous History", async () => {
+    const prev =
+      "---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\n---\n\n# T\n\nlede\n\n## Principle\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## History\n\n- Until 2026-10-20: the sweep routed every contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).\n";
+    const detail =
+      "## Principle\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## Rehearsal\nThe sweep merges a contribution into an entry only when the subject is the same.\n\n## History\n\n- Until 2026-10-20: the sweep routed every contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).\n- Until 2026-10-23: the sweep routed each contribution by similarity alone. Now it routes by alias first (work-wolfpack-AbC1234).";
+    const call = vi.fn().mockResolvedValue(op({ detail }));
+    const r = await produceEntry({ call } as unknown as Engine, { ...input(), entryId: "kb-wolfpack-AbC1234", existingMarkdown: prev });
+    expect(r.entry.detail.match(/only when the subject is the same/g)).toHaveLength(1);
+    expect(r.entry.detail).not.toContain("## Rehearsal");
+    expect(r.entry.detail.match(/by similarity alone/g)).toHaveLength(1);
+    expect(r.deduped).toHaveLength(2);
+  });
 });
 
 describe("deriveOriginDate", () => {
-  const c = (o: Record<string, string | undefined>) => ({ summary: "", body: "", sourceUpdated: undefined, groupDate: undefined, sourceCreated: undefined, submitted: undefined, ...o }) as Parameters<typeof deriveOriginDate>[0];
+  const c = (o: Record<string, string | undefined>) =>
+    ({ summary: "", body: "", sourceUpdated: undefined, groupDate: undefined, sourceCreated: undefined, submitted: undefined, ...o }) as Parameters<
+      typeof deriveOriginDate
+    >[0];
   const today = "2026-11-21";
 
   it("takes sourceUpdated, then groupDate, then sourceCreated, then submitted, before any date in the text", () => {
     const body = "2026-11-10 a Record line";
-    expect(deriveOriginDate(c({ body, sourceUpdated: "2026-10-01", groupDate: "2026-10-02", sourceCreated: "2026-10-03", submitted: "2026-10-04 12:00" }), today)).toBe("2026-10-01");
+    expect(
+      deriveOriginDate(c({ body, sourceUpdated: "2026-10-01", groupDate: "2026-10-02", sourceCreated: "2026-10-03", submitted: "2026-10-04 12:00" }), today),
+    ).toBe("2026-10-01");
     expect(deriveOriginDate(c({ body, groupDate: "2026-10-02", sourceCreated: "2026-10-03", submitted: "2026-10-04 12:00" }), today)).toBe("2026-10-02");
     expect(deriveOriginDate(c({ body, sourceCreated: "2026-10-03", submitted: "2026-10-04 12:00" }), today)).toBe("2026-10-03");
     expect(deriveOriginDate(c({ body, submitted: "2026-10-04 12:00" }), today)).toBe("2026-10-04");
@@ -507,7 +551,16 @@ describe("produceEntry: date-aware merge", () => {
   const hist = "- Until 2026-10-01: 10. Now 29, because of a sweep.";
   const prev = `---\nid: kb-wolfpack-AbC1234\ncreated: 2026-10-01\nupdated: 2026-11-21\nfactsAsOf: 2026-11-20\n---\n\n# Lint\n\nlede\n\nThe lint count is 29.\n\n## History\n\n${hist}\n`;
   const run = async (body: string, detail: string, input: Partial<ProduceEntryInput> = {}, contribution: Partial<ParsedContribution> = {}) => {
-    const call = vi.fn().mockResolvedValue({ title: "Lint", kind: { type: "architecture" }, summary: "lede", detail, confidence: "high", facets: {}, properties: {}, proposedRelations: [] });
+    const call = vi.fn().mockResolvedValue({
+      title: "Lint",
+      kind: { type: "architecture" },
+      summary: "lede",
+      detail,
+      confidence: "high",
+      facets: {},
+      properties: {},
+      proposedRelations: [],
+    });
     const r = await produceEntry({ call } as unknown as Engine, {
       contribution: mockContribution({ body, sourceUpdated: "2026-10-25", ...contribution }),
       domain: "wolfpack",
@@ -522,10 +575,7 @@ describe("produceEntry: date-aware merge", () => {
   };
 
   it("an older contribution leaves the body untouched, adds History only, and the Until date is the entry's factsAsOf", async () => {
-    const { r, prompt, all } = await run(
-      "the lint count was 42.",
-      `The lint count is 42.\n\n## History\n\n- Until 2026-10-25: 29. Now 42.\n${hist}`,
-    );
+    const { r, prompt, all } = await run("the lint count was 42.", `The lint count is 42.\n\n## History\n\n- Until 2026-10-25: 29. Now 42.\n${hist}`);
     expect(prompt).toContain("ORIGIN DATE 2026-10-25; ENTRY FACTS AS OF 2026-11-20; CONTRIBUTION IS OLDER THAN THE ENTRY: yes");
     expect(all).toContain("The lint count is 29.");
     expect(all.split("## History")[0]).not.toContain("42");
@@ -591,12 +641,11 @@ describe("produceEntry: date-aware merge", () => {
   });
 
   it("a contribution with no date anywhere is treated as newer", async () => {
-    const { r, prompt, all } = await run(
-      "The lint count is 12.",
-      `The lint count is 12.\n\n## History\n\n${hist}`,
-      {},
-      { sourceUpdated: undefined, submitted: undefined, summary: "s" } as Partial<ParsedContribution>,
-    );
+    const { r, prompt, all } = await run("The lint count is 12.", `The lint count is 12.\n\n## History\n\n${hist}`, {}, {
+      sourceUpdated: undefined,
+      submitted: undefined,
+      summary: "s",
+    } as Partial<ParsedContribution>);
     expect(prompt).toContain("ORIGIN DATE unknown");
     expect(prompt).toContain("CONTRIBUTION IS OLDER THAN THE ENTRY: no");
     expect(all).toContain("The lint count is 12.");
@@ -610,10 +659,18 @@ describe("produceEntry: date-aware merge", () => {
   });
 
   it("update in place keeps the old body when the answer grows the entry by more than 10%", async () => {
-    const same = await run("Lint: 12 findings.", `The lint count is 12.\n\n## History\n\n${hist}`, { updateInPlace: true }, { sourceUpdated: undefined, submitted: undefined } as Partial<ParsedContribution>);
+    const same = await run("Lint: 12 findings.", `The lint count is 12.\n\n## History\n\n${hist}`, { updateInPlace: true }, {
+      sourceUpdated: undefined,
+      submitted: undefined,
+    } as Partial<ParsedContribution>);
     expect(same.prompt).toContain("UPDATE IN PLACE: yes");
     expect(same.all).toContain("The lint count is 12.");
-    const grown = await run("Lint: 12 findings.", `The lint count is 12, across seven packages, and a whole new paragraph.\n\n## History\n\n${hist}`, { updateInPlace: true }, { sourceUpdated: undefined, submitted: undefined } as Partial<ParsedContribution>);
+    const grown = await run(
+      "Lint: 12 findings.",
+      `The lint count is 12, across seven packages, and a whole new paragraph.\n\n## History\n\n${hist}`,
+      { updateInPlace: true },
+      { sourceUpdated: undefined, submitted: undefined } as Partial<ParsedContribution>,
+    );
     expect(grown.all).toContain("The lint count is 29.");
     expect(grown.all).not.toContain("paragraph");
   });

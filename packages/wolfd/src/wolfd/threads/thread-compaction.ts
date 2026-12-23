@@ -40,7 +40,11 @@ export class ThreadCompaction {
         this.compactError = r.error || "compaction failed";
         console.error(`[wolfd] compaction failed on ${this.threadId}: ${this.compactError}`);
       }
-      try { onDone(r); } catch { /* announcing must not crash the process */ }
+      try {
+        onDone(r);
+      } catch {
+        /* announcing must not crash the process */
+      }
     };
     void done.then(finish, (e) => finish({ status: "failed", error: e instanceof Error ? e.message : String(e) }));
   }

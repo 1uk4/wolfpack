@@ -46,7 +46,10 @@ export interface UsageBackfillSource {
  * `local`, a dot dir, a `_`-prefixed dir or an `*.archived*` dir.
  */
 export function mirroredHosts(wolvesRoot: string): string[] {
-  const dirs = (p: string) => readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
+  const dirs = (p: string) =>
+    readdirSync(p, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name);
   try {
     return dirs(wolvesRoot)
       .filter((h) => h !== "local" && !h.startsWith(".") && !h.startsWith("_") && !h.includes(".archived"))
@@ -104,12 +107,27 @@ export function createUsageIngester(o: UsageIngesterOptions): UsageIngester {
   const run =
     o.ingest ??
     ((c: UsageIngestCall) =>
-      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: "", hosts: [], dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }], priceOverride: o.priceOverride, ...(o.stamp ? { stamp: o.stamp } : {}) }));
+      ingestUsage({
+        ledgerDir: c.ledgerDir,
+        wolvesRoot: "",
+        hosts: [],
+        dens: [{ den: c.den, wolf: c.wolf, host: o.host ?? "local" }],
+        priceOverride: o.priceOverride,
+        ...(o.stamp ? { stamp: o.stamp } : {}),
+      }));
   const now = o.now ?? Date.now;
   const runBackfill =
     o.runBackfill ??
     ((c: UsageBackfillSource & { wolf: string; ledgerDir: string }) =>
-      ingestUsage({ ledgerDir: c.ledgerDir, wolvesRoot: c.wolvesRoot, hosts: c.hosts, localHost: c.localHost, wolf: c.wolf, priceOverride: o.priceOverride, ...(o.stamp ? { stamp: o.stamp } : {}) }));
+      ingestUsage({
+        ledgerDir: c.ledgerDir,
+        wolvesRoot: c.wolvesRoot,
+        hosts: c.hosts,
+        localHost: c.localHost,
+        wolf: c.wolf,
+        priceOverride: o.priceOverride,
+        ...(o.stamp ? { stamp: o.stamp } : {}),
+      }));
   let lastBackfill: number | undefined;
   let timer: NodeJS.Timeout | undefined;
   let running = false;

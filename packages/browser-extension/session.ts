@@ -43,7 +43,11 @@ const MIN_SECRET = 16;
 /** True for an http(s) URL on 127.0.0.1 or localhost whose port is a preview slot port (3231-3234 by default). */
 export function isSlotUrl(raw: string, ports: [number, number] = SLOT_PORTS): boolean {
   let u: URL;
-  try { u = new URL(raw); } catch { return false; }
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
   if (!/^https?:$/.test(u.protocol) || !["127.0.0.1", "localhost"].includes(u.hostname) || !/^\d+$/.test(u.port)) return false;
   const port = Number(u.port);
   return port >= ports[0] && port <= ports[1];
@@ -57,11 +61,21 @@ export const defaultPairRunner: PairRunner = (port) =>
   new Promise((resolve) => {
     const script = join(process.env.HOME || homedir(), ".wolfpack", "preview", "bin", "runtime-preview.mjs");
     if (!existsSync(script)) return resolve({ ok: false, error: "preview script not found: run `wolfpack run preview` once to install it" });
-    execFile(nodeBin(), [script, "slot", "pair", String(port), "--print-url"], { timeout: 20_000, maxBuffer: 64 * 1024, env: process.env }, (err, stdout, stderr) => {
-      const url = String(stdout).split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
-      if (!err && url) return resolve({ ok: true, url });
-      resolve({ ok: false, error: String(stderr).trim().split("\n")[0] || (err ? err.message.split("\n")[0] : "no URL printed") });
-    });
+    execFile(
+      nodeBin(),
+      [script, "slot", "pair", String(port), "--print-url"],
+      { timeout: 20_000, maxBuffer: 64 * 1024, env: process.env },
+      (err, stdout, stderr) => {
+        const url =
+          String(stdout)
+            .split("\n")
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .pop() ?? "";
+        if (!err && url) return resolve({ ok: true, url });
+        resolve({ ok: false, error: String(stderr).trim().split("\n")[0] || (err ? err.message.split("\n")[0] : "no URL printed") });
+      },
+    );
   });
 
 /** Reject with an error naming `step` if `p` has not settled in `ms`, so a stuck browser call fails fast and says where. */
@@ -128,7 +142,11 @@ export function findBrowser(cfg: BrowserConfig, headless: boolean, env: NodeJS.P
   return undefined;
 }
 
-export interface ConsoleEntry { t: string; type: string; text: string }
+export interface ConsoleEntry {
+  t: string;
+  type: string;
+  text: string;
+}
 export interface NetEntry {
   method: string;
   url: string;
@@ -178,7 +196,9 @@ export class BrowserSession {
     try {
       const tok = new URLSearchParams(new URL(pairUrl).hash.slice(1)).get("token");
       if (tok && tok.length >= MIN_SECRET) this.secrets.add(tok);
-    } catch { /* not a URL */ }
+    } catch {
+      /* not a URL */
+    }
   }
 
   /** Remove sign-in secrets from text before it is reported: the known token values and any `#token=…` fragment. */
@@ -188,23 +208,40 @@ export class BrowserSession {
     return out;
   }
 
-  get max(): number { return this.cfg.maxOutputChars ?? DEFAULTS.maxOutputChars; }
-  get timeout(): number { return this.cfg.timeoutMs ?? DEFAULTS.timeoutMs; }
-  private get maxTabs(): number { return Math.max(1, this.cfg.maxTabs ?? DEFAULTS.maxTabs); }
-  private get tabIdleMs(): number { return this.cfg.tabIdleMs ?? DEFAULTS.tabIdleMs; }
-  get profileDir(): string { return join(this.den, "state", "browser-profile"); }
-  get isOpen(): boolean { return !!this.ctx; }
+  get max(): number {
+    return this.cfg.maxOutputChars ?? DEFAULTS.maxOutputChars;
+  }
+  get timeout(): number {
+    return this.cfg.timeoutMs ?? DEFAULTS.timeoutMs;
+  }
+  private get maxTabs(): number {
+    return Math.max(1, this.cfg.maxTabs ?? DEFAULTS.maxTabs);
+  }
+  private get tabIdleMs(): number {
+    return this.cfg.tabIdleMs ?? DEFAULTS.tabIdleMs;
+  }
+  get profileDir(): string {
+    return join(this.den, "state", "browser-profile");
+  }
+  get isOpen(): boolean {
+    return !!this.ctx;
+  }
 
   /** The tab of one thread (conversation), created lazily; its page opens on the first browser call. */
   thread(id: string | number = "default"): Tab {
     const key = String(id);
     let t = this.tabs.get(key);
-    if (!t) { t = new Tab(this, key); this.tabs.set(key, t); }
+    if (!t) {
+      t = new Tab(this, key);
+      this.tabs.set(key, t);
+    }
     return t;
   }
 
   /** Ids of the threads that currently have a live page. */
-  openTabs(): string[] { return [...this.tabs.values()].filter((t) => t.page).map((t) => t.id); }
+  openTabs(): string[] {
+    return [...this.tabs.values()].filter((t) => t.page).map((t) => t.id);
+  }
 
   /** @internal used by Tab */
   async verdict(url: string, navigation: boolean) {
@@ -212,7 +249,11 @@ export class BrowserSession {
   }
 
   private tabOf(req: any): Tab | undefined {
-    try { return this.byPage.get(req.frame().page()); } catch { return undefined; }
+    try {
+      return this.byPage.get(req.frame().page());
+    } catch {
+      return undefined;
+    }
   }
 
   ensureShotDir(): string {
@@ -223,7 +264,9 @@ export class BrowserSession {
     return this.shotDir;
   }
 
-  nextShot(): number { return ++this.shots; }
+  nextShot(): number {
+    return ++this.shots;
+  }
 
   private removeShotDir() {
     if (this.shotDir) rmSync(this.shotDir, { recursive: true, force: true });
@@ -234,7 +277,9 @@ export class BrowserSession {
   async ensureContext(): Promise<void> {
     if (this.closing) await this.closing.catch(() => undefined);
     if (this.ctx) return;
-    this.ctxLaunching ??= this.launchContext().finally(() => { this.ctxLaunching = undefined; });
+    this.ctxLaunching ??= this.launchContext().finally(() => {
+      this.ctxLaunching = undefined;
+    });
     await this.ctxLaunching;
     this.startSweeper();
   }
@@ -245,14 +290,19 @@ export class BrowserSession {
     if (live.length < this.maxTabs) return Promise.resolve();
     const idle = live.filter((t) => t.busy === 0).sort((x, y) => x.lastUsed - y.lastUsed)[0];
     if (!idle) {
-      return Promise.reject(new Error(`Too many browser tabs open (${live.length}/${this.maxTabs}) and all are busy; retry shortly or call browser_close in an idle thread.`));
+      return Promise.reject(
+        new Error(`Too many browser tabs open (${live.length}/${this.maxTabs}) and all are busy; retry shortly or call browser_close in an idle thread.`),
+      );
     }
     return bounded("closing the least recently used tab", 10_000, idle.closeTab({ keepBrowser: true }));
   }
 
   /** Open a page for a tab (shared context). Serialised, so the cap check and the page it admits are one step. */
   newPage(tab: Tab): Promise<any> {
-    const next = this.openChain.then(() => this.newPageLocked(tab), () => this.newPageLocked(tab));
+    const next = this.openChain.then(
+      () => this.newPageLocked(tab),
+      () => this.newPageLocked(tab),
+    );
     this.openChain = next.catch(() => undefined);
     return next;
   }
@@ -272,7 +322,12 @@ export class BrowserSession {
       // stalls every later tab open. A page that shows up after the limit is closed instead of leaked.
       const opened: Promise<any> = ctx.newPage();
       let gaveUp = false;
-      opened.then((late: any) => { if (gaveUp) late.close().catch(() => undefined); }, () => undefined);
+      opened.then(
+        (late: any) => {
+          if (gaveUp) late.close().catch(() => undefined);
+        },
+        () => undefined,
+      );
       try {
         page = await bounded("opening a new page (ctx.newPage)", 20_000, opened);
       } catch (e) {
@@ -288,13 +343,25 @@ export class BrowserSession {
     }
     // WebSockets bypass context.route. The context-wide route (launchContext) covers every page, including the gap
     // before this line and popups; this page-level route only adds attribution to the tab.
-    await bounded("routing WebSockets on a new page", 10_000, page.routeWebSocket(/.*/, this.wsHandler((url, why) => tab.blockRecord(url, why))));
+    await bounded(
+      "routing WebSockets on a new page",
+      10_000,
+      page.routeWebSocket(
+        /.*/,
+        this.wsHandler((url, why) => tab.blockRecord(url, why)),
+      ),
+    );
     return page;
   }
 
   private startSweeper() {
     if (this.sweeper) return;
-    this.sweeper = setInterval(() => { void this.sweepIdle(); }, Math.max(1000, Math.min(60_000, this.tabIdleMs / 4)));
+    this.sweeper = setInterval(
+      () => {
+        void this.sweepIdle();
+      },
+      Math.max(1000, Math.min(60_000, this.tabIdleMs / 4)),
+    );
     this.sweeper.unref?.();
   }
   private stopSweeper() {
@@ -335,14 +402,23 @@ export class BrowserSession {
     // Bounded: this runs inside the serialised open chain, so a page whose close never settles would stall every
     // later tab open. A wedged stray is left for ctx.close() to reap.
     const strays = (this.ctx?.pages() ?? []).filter((p: any) => !this.byPage.has(p));
-    await Promise.all(strays.map((p: any) => Promise.race([
-      p.close().catch(() => undefined),
-      new Promise((r) => { const t = setTimeout(r, 5_000); t.unref?.(); }),
-    ])));
+    await Promise.all(
+      strays.map((p: any) =>
+        Promise.race([
+          p.close().catch(() => undefined),
+          new Promise((r) => {
+            const t = setTimeout(r, 5_000);
+            t.unref?.();
+          }),
+        ]),
+      ),
+    );
   }
 
   /** @internal Live pages in the browser context (tests: every one should belong to a tab). */
-  pageCount(): number { return this.ctx ? this.ctx.pages().length : 0; }
+  pageCount(): number {
+    return this.ctx ? this.ctx.pages().length : 0;
+  }
 
   /** Record a block on the tab that owns the page, or on the session when no tab does. */
   private blockOn(tab: Tab | undefined, url: string, why: string | undefined) {
@@ -356,12 +432,19 @@ export class BrowserSession {
   }
 
   /** @internal Blocks (HTTP and WebSocket) on pages without a tab: popups, strays. */
-  strayBlocked(): string[] { return this.stray.map((b) => this.scrub(b)); }
+  strayBlocked(): string[] {
+    return this.stray.map((b) => this.scrub(b));
+  }
 
   /** @internal True when another Tab object now holds this thread's slot. */
-  replaced(tab: Tab): boolean { const t = this.tabs.get(tab.id); return !!t && t !== tab; }
+  replaced(tab: Tab): boolean {
+    const t = this.tabs.get(tab.id);
+    return !!t && t !== tab;
+  }
 
-  forget(tab: Tab) { if (this.tabs.get(tab.id) === tab) this.tabs.delete(tab.id); }
+  forget(tab: Tab) {
+    if (this.tabs.get(tab.id) === tab) this.tabs.delete(tab.id);
+  }
 
   private async launchContext(): Promise<void> {
     const headless = !this.cfg.headed;
@@ -401,9 +484,12 @@ export class BrowserSession {
     this.ctx = ctx;
     // Installed before the old-page cleanup and the "page" handler: any page, including one restored from the profile
     // or opened as a popup, must never be able to open a socket before the policy exists.
-    await ctx.routeWebSocket(/.*/, this.wsHandler((url, why) => {
-      this.strayRecord(url, why);
-    }));
+    await ctx.routeWebSocket(
+      /.*/,
+      this.wsHandler((url, why) => {
+        this.strayRecord(url, why);
+      }),
+    );
     // Pages restored from the profile exist before any route is installed: close them first.
     for (const old of ctx.pages()) await old.close().catch(() => undefined);
     // Popups (window.open, target=_blank) are closed; registered ONCE per context, not per page.
@@ -412,7 +498,9 @@ export class BrowserSession {
     // no tab owns, whatever its opener.
     // Known window: a popup that appears while a tab is opening a slow page is kept until closeStrays() runs. It is
     // guarded (context-wide HTTP and WebSocket routes apply) but its blocks are unattributed (listed via strayBlocked()).
-    ctx.on("page", (p: any) => { if (this.opening === 0) p.close().catch(() => undefined); });
+    ctx.on("page", (p: any) => {
+      if (this.opening === 0) p.close().catch(() => undefined);
+    });
     ctx.on("close", () => {
       if (this.ctx !== ctx) return;
       this.ctx = undefined;
@@ -484,7 +572,21 @@ export class BrowserSession {
         if (setCookies) await storeCookies(ctx, url, Array.isArray(setCookies) ? setCookies : [setCookies]);
         const out: Record<string, string> = {};
         for (const [k, val] of Object.entries(res.headers)) {
-          if (["set-cookie", "content-encoding", "connection", "keep-alive", "te", "trailer", "upgrade", "proxy-connection", "transfer-encoding", "content-length"].includes(k)) continue;
+          if (
+            [
+              "set-cookie",
+              "content-encoding",
+              "connection",
+              "keep-alive",
+              "te",
+              "trailer",
+              "upgrade",
+              "proxy-connection",
+              "transfer-encoding",
+              "content-length",
+            ].includes(k)
+          )
+            continue;
           out[k] = Array.isArray(val) ? val.join(", ") : String(val);
         }
         return await route.fulfill({ status: res.status, headers: out, body: res.body }).catch(() => undefined);
@@ -505,7 +607,10 @@ export class BrowserSession {
     if (topLevel) {
       const nav = tab.gotoNav;
       if (nav) {
-        if (url === nav.url && nav.prev === "") { nav.prev = url; return "none"; }
+        if (url === nav.url && nav.prev === "") {
+          nav.prev = url;
+          return "none";
+        }
         // redirect hop: relative to the previous hop; once any hop is cross-site the rest of the chain is too
         const rel = fetchSite(url, nav.prev, false);
         nav.prev = url;
@@ -524,7 +629,9 @@ export class BrowserSession {
 
   /** Close the whole browser and delete all screenshots. Safe to call repeatedly. */
   close(): Promise<void> {
-    const run: Promise<void> = this.closeNow().finally(() => { if (this.closing === run) this.closing = undefined; });
+    const run: Promise<void> = this.closeNow().finally(() => {
+      if (this.closing === run) this.closing = undefined;
+    });
     this.closing = run;
     return run;
   }
@@ -539,14 +646,27 @@ export class BrowserSession {
     if (ctx) {
       let timer: NodeJS.Timeout | undefined;
       const timedOut = await Promise.race([
-        ctx.close().then(() => false, () => false),
-        new Promise<boolean>((r) => { timer = setTimeout(() => r(true), 10_000); }),
+        ctx.close().then(
+          () => false,
+          () => false,
+        ),
+        new Promise<boolean>((r) => {
+          timer = setTimeout(() => r(true), 10_000);
+        }),
       ]);
       clearTimeout(timer);
       if (timedOut) {
         // A wedged Chromium: kill the process itself rather than leak it.
-        try { ctx.browser()?.process?.()?.kill("SIGKILL"); } catch { /* best effort */ }
-        try { (ctx as any)._browser?._connection?.close?.(); } catch { /* best effort */ }
+        try {
+          ctx.browser()?.process?.()?.kill("SIGKILL");
+        } catch {
+          /* best effort */
+        }
+        try {
+          (ctx as any)._browser?._connection?.close?.();
+        } catch {
+          /* best effort */
+        }
       }
     }
     this.removeShotDir();
@@ -588,7 +708,10 @@ export class Tab {
   /** Slot origins already given their one sign-in attempt in this tab. */
   private pairTried = new Set<string>();
 
-  constructor(private readonly sess: BrowserSession, readonly id: string) {
+  constructor(
+    private readonly sess: BrowserSession,
+    readonly id: string,
+  ) {
     this.lastUsed = sess.now();
   }
 
@@ -603,7 +726,15 @@ export class Tab {
       return fn();
     };
     const next = this.chain.then(guarded, guarded);
-    this.chain = next.then(() => undefined, () => undefined).then(() => { this.busy--; this.lastUsed = this.sess.now(); });
+    this.chain = next
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .then(() => {
+        this.busy--;
+        this.lastUsed = this.sess.now();
+      });
     return next;
   }
 
@@ -614,7 +745,11 @@ export class Tab {
 
   /** Hostname of the tab's current URL, or undefined. */
   pageHost(): string | undefined {
-    try { return new URL(this.page?.url() ?? "").hostname; } catch { return undefined; }
+    try {
+      return new URL(this.page?.url() ?? "").hostname;
+    } catch {
+      return undefined;
+    }
   }
 
   /** The whole browser is closing: calls still queued on this tab fail with "tab closed", and its state is dropped. */
@@ -658,7 +793,9 @@ export class Tab {
 
   private async ready() {
     if (!this.page) {
-      this.pageOpening ??= this.openPage().finally(() => { this.pageOpening = undefined; });
+      this.pageOpening ??= this.openPage().finally(() => {
+        this.pageOpening = undefined;
+      });
       await this.pageOpening;
     }
     return this.page;
@@ -669,9 +806,14 @@ export class Tab {
     this.page = page;
     page.setDefaultTimeout(this.sess.timeout);
     if (this.viewport) await page.setViewportSize(this.viewport).catch(() => undefined);
-    const gone = () => { if (this.page === page) this.page = undefined; };
+    const gone = () => {
+      if (this.page === page) this.page = undefined;
+    };
     page.on("close", gone);
-    page.on("crash", () => { gone(); page.close().catch(() => undefined); });
+    page.on("crash", () => {
+      gone();
+      page.close().catch(() => undefined);
+    });
     page.on("console", (m: any) => this.push(this.consoleLog, { t: new Date().toISOString(), type: m.type(), text: redactText(m.text()) }));
     page.on("pageerror", (e: Error) => this.push(this.consoleLog, { t: new Date().toISOString(), type: "pageerror", text: redactText(String(e.message)) }));
     const byReq = new WeakMap<object, NetEntry>();
@@ -682,7 +824,10 @@ export class Tab {
     });
     page.on("response", (r: any) => {
       const e = byReq.get(r.request());
-      if (e) { e.status = r.status(); e.responseHeaders = redactHeaders(r.headers()); }
+      if (e) {
+        e.status = r.status();
+        e.responseHeaders = redactHeaders(r.headers());
+      }
     });
     page.on("requestfailed", (r: any) => {
       const e = byReq.get(r);
@@ -731,7 +876,12 @@ export class Tab {
   }
 
   /** Slot consoles (loopback 3231-3234) keep their hub token in the origin's localStorage: pair once per origin per tab. */
-  private async slotSignIn(page: any, requested: string, waitUntil: "load" | "domcontentloaded" | "networkidle" | "commit", timeoutMs?: number): Promise<{ signedIn: boolean; note: string }> {
+  private async slotSignIn(
+    page: any,
+    requested: string,
+    waitUntil: "load" | "domcontentloaded" | "networkidle" | "commit",
+    timeoutMs?: number,
+  ): Promise<{ signedIn: boolean; note: string }> {
     const none = { signedIn: false, note: "" };
     if (!isSlotUrl(requested, this.sess.slotPorts)) return none;
     const u = new URL(requested);
@@ -739,7 +889,13 @@ export class Tab {
     const origin = u.origin;
     const onPair = `location.pathname.startsWith("/pair")`;
     // The page must be the slot itself, not somewhere it was redirected to.
-    const landedHere = () => { try { return new URL(page.url()).origin === origin; } catch { return false; } };
+    const landedHere = () => {
+      try {
+        return new URL(page.url()).origin === origin;
+      } catch {
+        return false;
+      }
+    };
     if (this.pairTried.has(origin)) {
       const again = landedHere() && (await page.evaluate(onPair).catch(() => false));
       return again ? { signedIn: false, note: "\nslot sign-in already tried in this tab" } : none;
@@ -747,7 +903,9 @@ export class Tab {
     // Pair ONLY when the page lands on /pair: every call mints a new browser token on the hub. The console redirects there
     // from script, after load, so give a page without a stored token a short grace to get there (or to show it is signed in).
     await page
-      .waitForFunction(`${onPair} || !!localStorage.getItem(${JSON.stringify(TOKEN_KEY)})`, undefined, { timeout: Math.min(2000, timeoutMs ?? this.sess.timeout) })
+      .waitForFunction(`${onPair} || !!localStorage.getItem(${JSON.stringify(TOKEN_KEY)})`, undefined, {
+        timeout: Math.min(2000, timeoutMs ?? this.sess.timeout),
+      })
       .catch(() => undefined);
     if (!landedHere() || !(await page.evaluate(onPair).catch(() => false))) return none;
     // The pair URL is http (slot consoles are plain dev servers); an https request cannot be its origin.
@@ -775,7 +933,9 @@ export class Tab {
       } finally {
         this.gotoNav = undefined;
       }
-      await page.waitForFunction(`!!localStorage.getItem(${JSON.stringify(TOKEN_KEY)}) && !location.pathname.startsWith("/pair")`, undefined, { timeout: timeoutMs ?? this.sess.timeout });
+      await page.waitForFunction(`!!localStorage.getItem(${JSON.stringify(TOKEN_KEY)}) && !location.pathname.startsWith("/pair")`, undefined, {
+        timeout: timeoutMs ?? this.sess.timeout,
+      });
       this.gotoNav = { url: new URL(requested).toString(), prev: "", tainted: false };
       try {
         await page.goto(requested, { waitUntil, timeout: timeoutMs ?? this.sess.timeout });
@@ -835,19 +995,25 @@ export class Tab {
   console(opts: { limit?: number; filter?: string; clear?: boolean }): string {
     const f = opts.filter?.toLowerCase();
     const rows = this.consoleLog.filter((e) => !f || e.text.toLowerCase().includes(f) || e.type.includes(f));
-    const out = lastN(rows, opts.limit, 200).map((e) => `${e.t} [${e.type}] ${e.text}`).join("\n");
+    const out = lastN(rows, opts.limit, 200)
+      .map((e) => `${e.t} [${e.type}] ${e.text}`)
+      .join("\n");
     if (opts.clear) this.consoleLog = [];
     return this.sess.scrub(capText(out || "(no console messages)", this.sess.max));
   }
 
   network(opts: { limit?: number; urlFilter?: string; status?: number; clear?: boolean }): string {
     const rows = this.netLog.filter((e) => (!opts.urlFilter || e.url.includes(opts.urlFilter)) && (opts.status === undefined || e.status === opts.status));
-    const out = lastN(rows, opts.limit, 200).map((e) => JSON.stringify(e)).join("\n");
+    const out = lastN(rows, opts.limit, 200)
+      .map((e) => JSON.stringify(e))
+      .join("\n");
     if (opts.clear) this.netLog = [];
     return this.sess.scrub(capText(out || "(no network entries)", this.sess.max));
   }
 
-  blockedRequests(): string[] { return this.blocked.map((b) => this.sess.scrub(b)); }
+  blockedRequests(): string[] {
+    return this.blocked.map((b) => this.sess.scrub(b));
+  }
 
   /** Close only this thread's tab (its page, logs and screenshots). The browser closes with its last tab. */
   async closeTab(opts: { keepBrowser?: boolean } = {}): Promise<void> {
@@ -870,13 +1036,23 @@ function redactText(t: string): string {
 /** Remove screenshot dirs left by wolfd processes that no longer exist. */
 function sweepStaleShotDirs() {
   let names: string[] = [];
-  try { names = readdirSync(tmpdir()); } catch { return; }
+  try {
+    names = readdirSync(tmpdir());
+  } catch {
+    return;
+  }
   for (const n of names) {
     const m = /^wolf-browser-(\d+)-/.exec(n);
     if (!m || Number(m[1]) === process.pid) continue;
-    try { process.kill(Number(m[1]), 0); } catch (e: any) {
+    try {
+      process.kill(Number(m[1]), 0);
+    } catch (e: any) {
       if (e?.code === "ESRCH") {
-        try { rmSync(join(tmpdir(), n), { recursive: true, force: true }); } catch { /* best effort */ }
+        try {
+          rmSync(join(tmpdir(), n), { recursive: true, force: true });
+        } catch {
+          /* best effort */
+        }
       }
     }
   }

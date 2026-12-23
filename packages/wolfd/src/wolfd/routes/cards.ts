@@ -72,7 +72,14 @@ export function cardsRoutes(): RouteDef[] {
         await svc.assertOpen(t);
         const body = BindCardTextBodySchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {text?, attachments?: string[]} with at least one non-blank");
-        t.bindCardText(params.callId, params.qid, body.data.text ?? "", body.data.attachments, body.data.others ? { picked: body.data.picked ?? [], others: body.data.others } : undefined, body.data.stepsKey);
+        t.bindCardText(
+          params.callId,
+          params.qid,
+          body.data.text ?? "",
+          body.data.attachments,
+          body.data.others ? { picked: body.data.picked ?? [], others: body.data.others } : undefined,
+          body.data.stepsKey,
+        );
         return c.json(200, { accepted: true });
       },
     },

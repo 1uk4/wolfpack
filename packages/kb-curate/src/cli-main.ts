@@ -48,13 +48,7 @@ import { loadModelTable, type Engine } from "@wolfpack/engine";
 import { parseLedgerTime } from "@wolfpack/protocol/ledger-time";
 import { wolvesRoot } from "@wolfpack/client/node";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
-import {
-  vectorsDir,
-  entriesDir,
-  domainRegistryFile,
-  unclassifiedDir,
-  ledgerFile,
-} from "@wolfpack/kb-store/shared";
+import { vectorsDir, entriesDir, domainRegistryFile, unclassifiedDir, ledgerFile } from "@wolfpack/kb-store/shared";
 import {
   runSweepTick,
   createLibrarianEngine,
@@ -103,10 +97,7 @@ function resolveRoots(): KbRoots {
   const kbBase = process.env.KB_BASE;
   const opsRoot = process.env.KB_OPS;
   if (!kbBase || !opsRoot) {
-    console.error(
-      "KB_BASE and KB_OPS are required (set in the wolf .env / sweep unit). " +
-        "Refusing to run against ambiguous default paths."
-    );
+    console.error("KB_BASE and KB_OPS are required (set in the wolf .env / sweep unit). " + "Refusing to run against ambiguous default paths.");
     process.exit(1);
   }
   activeRoots = {
@@ -129,10 +120,7 @@ function makeEngine(): Engine {
 async function tg(text: string): Promise<void> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   // The systemd unit sets WOLFPACK_OWNER_TELEGRAM_ID; a wolf's .env uses TELEGRAM_OWNER_ID.
-  const chat =
-    process.env.TELEGRAM_CHAT_ID ??
-    process.env.WOLFPACK_OWNER_TELEGRAM_ID ??
-    process.env.TELEGRAM_OWNER_ID;
+  const chat = process.env.TELEGRAM_CHAT_ID ?? process.env.WOLFPACK_OWNER_TELEGRAM_ID ?? process.env.TELEGRAM_OWNER_ID;
   if (!token || !chat) {
     console.error("telegram: not configured (TELEGRAM_BOT_TOKEN + owner/chat id), alert not sent");
     return;
@@ -190,24 +178,24 @@ async function cmdSweep(opts: { drain: boolean } = { drain: false }): Promise<vo
     const r = t.sweep;
     stillPending = countPending(roots.opsRoot).total;
 
-    tot.processed += r.processed; tot.created += r.created;
-    tot.merged += r.merged; tot.rejected += r.rejected;
-    tot.unclassified += r.unclassified; tot.errors += r.errors;
+    tot.processed += r.processed;
+    tot.created += r.created;
+    tot.merged += r.merged;
+    tot.rejected += r.rejected;
+    tot.unclassified += r.unclassified;
+    tot.errors += r.errors;
     for (const f of r.failures) failures.push(f);
     for (const p of r.parked) parked.push(p);
 
     console.log(
       `pass ${pass}: ${r.processed} processed · ${r.created}c ${r.merged}m ` +
-        `${r.rejected}r · ${r.unclassified} unclassified · ${stillPending} still pending`
+        `${r.rejected}r · ${r.unclassified} unclassified · ${stillPending} still pending`,
     );
 
     if (!opts.drain || r.paused) break;
     if (stillPending === 0) break; // inbox fully drained
     if (stillPending >= before) {
-      console.log(
-        `no net progress (${stillPending} still pending — likely persistent errors); ` +
-          `stopping drain. Re-run after addressing the failures.`
-      );
+      console.log(`no net progress (${stillPending} still pending — likely persistent errors); ` + `stopping drain. Re-run after addressing the failures.`);
       break;
     }
   }
@@ -217,7 +205,7 @@ async function cmdSweep(opts: { drain: boolean } = { drain: false }): Promise<vo
   console.log(
     `done: ${tot.processed} processed · ${tot.created}c ${tot.merged}m ` +
       `${tot.rejected}r · ${tot.unclassified} unclassified` +
-      (stillPending > 0 ? ` · ${stillPending} still pending` : " · inbox empty")
+      (stillPending > 0 ? ` · ${stillPending} still pending` : " · inbox empty"),
   );
 
   // Surface failures grouped by reason — a stuck sweep should be legible at a
@@ -284,15 +272,16 @@ async function cmdStatus(): Promise<void> {
   for (const e of events as Array<Record<string, unknown>>) {
     if (typeof e.at !== "string") continue;
     const t = parseLedgerTime(e.at);
-    if (Number.isFinite(t) && t > lastMs) { lastMs = t; lastAt = e.at; }
+    if (Number.isFinite(t) && t > lastMs) {
+      lastMs = t;
+      lastAt = e.at;
+    }
   }
   const written = ledgeredByDomain(events as Array<Record<string, unknown>>);
 
   const pending = countPending(roots.opsRoot);
   const uncDir = unclassifiedDir(roots);
-  const unclassified = existsSync(uncDir)
-    ? readdirSync(uncDir).filter((f) => f.endsWith(".md")).length
-    : 0;
+  const unclassified = existsSync(uncDir) ? readdirSync(uncDir).filter((f) => f.endsWith(".md")).length : 0;
 
   const domainsRoot = join(roots.kbBase, "domains");
   const domains = existsSync(domainsRoot)
@@ -306,8 +295,7 @@ async function cmdStatus(): Promise<void> {
   let regTopics = 0;
   for (const d of domains) {
     const rf = domainRegistryFile(roots, d);
-    if (existsSync(rf))
-      regTopics += (readFileSync(rf, "utf-8").match(/^## /gm) ?? []).length;
+    if (existsSync(rf)) regTopics += (readFileSync(rf, "utf-8").match(/^## /gm) ?? []).length;
   }
 
   console.log(`\u{1F9F9} the librarian KB status`);
@@ -318,28 +306,27 @@ async function cmdStatus(): Promise<void> {
   const current = readCurrent(roots);
   if (current && existsSync(lp)) {
     console.log(
-      `  working : ${current.from}/${current.denTopicId} for ${formatAge(Date.now() - current.startedAt)}` +
-        (current.route ? ` — ${current.route}` : "")
+      `  working : ${current.from}/${current.denTopicId} for ${formatAge(Date.now() - current.startedAt)}` + (current.route ? ` — ${current.route}` : ""),
     );
   }
   const oldest = oldestInbox(roots);
   console.log(
     `  inbox   : ${pending.total} pending${
       pending.total ? ` — ${pending.wolves.join(", ")}` : ""
-    }${oldest ? `; oldest ${oldest.wolf}/${oldest.file} waiting ${formatAge(oldest.ageMs)}` : ""}`
+    }${oldest ? `; oldest ${oldest.wolf}/${oldest.file} waiting ${formatAge(oldest.ageMs)}` : ""}`,
   );
   const badJournal = badJournalNote(roots);
   if (badJournal) console.log(`  ⛔ rebuild: ${badJournal}`);
   const paused = recoveryPausedNote(roots);
   if (paused) console.log(`  ⛔ rebuild: ${paused}`);
-  else if (existsSync(rebuildJournalFile(roots))) console.log(`  ⚠ rebuild: an unfinished rebuild journal is present; the next sweep/tick finishes it (and skips the run if it cannot)`);
+  else if (existsSync(rebuildJournalFile(roots)))
+    console.log(`  ⚠ rebuild: an unfinished rebuild journal is present; the next sweep/tick finishes it (and skips the run if it cannot)`);
   const parkedItems = listParked(roots);
   if (parkedItems.length) {
     console.log(`  ⛔ parked: ${parkedItems.length} — ${parkedItems.map((p) => `${p.wolf}/${p.file}`).join(", ")} (wolfpack-kb unpark)`);
   }
   console.log(`  registry: ${regTopics} topic(s)`);
-  if (unclassified > 0)
-    console.log(`  ⚠ unclassified (undeclared domain, quarantined): ${unclassified}`);
+  if (unclassified > 0) console.log(`  ⚠ unclassified (undeclared domain, quarantined): ${unclassified}`);
 
   console.log(`\n  domain            files   ledger   drift`);
   let anyDrift = false;
@@ -348,25 +335,17 @@ async function cmdStatus(): Promise<void> {
     const led = written.get(domain) ?? new Set<string>();
     const { orphans, missing } = driftOf(files, led);
     if (orphans.length || missing.length) anyDrift = true;
-    const drift =
-      orphans.length || missing.length
-        ? `⚠ ${orphans.length} orphan, ${missing.length} missing`
-        : "ok";
-    console.log(
-      `  ${domain.padEnd(16)} ${String(files.size).padStart(5)}   ${String(
-        led.size
-      ).padStart(6)}   ${drift}`
-    );
+    const drift = orphans.length || missing.length ? `⚠ ${orphans.length} orphan, ${missing.length} missing` : "ok";
+    console.log(`  ${domain.padEnd(16)} ${String(files.size).padStart(5)}   ${String(led.size).padStart(6)}   ${drift}`);
   }
   if (anyDrift)
     console.log(
       `\n  ⚠ drift — orphan = entry file with no live ledger record (written ` +
         `outside the ledger, or retired but still on disk); missing = entry ` +
         `written to the ledger, never retired, whose file is gone. Retired ` +
-        `entries are not counted. Investigate before trusting those domains.`
+        `entries are not counted. Investigate before trusting those domains.`,
     );
-  else if (domains.length)
-    console.log(`\n  ✓ files and ledger agree across all domains.`);
+  else if (domains.length) console.log(`\n  ✓ files and ledger agree across all domains.`);
 }
 
 /** Print a hub refusal plainly and exit 1 (nothing was written by this process). */
@@ -381,7 +360,11 @@ async function retireThroughHub(ids: string[], reason: string | undefined, force
     const creds = resolveHubCreds();
     const body = { ids, reason: reason ?? "kb retire (cli)", ...(force ? { force: true } : {}) };
     const pv = await hubPost<{ entries: Array<{ id: string; hash?: string }> }>(creds, "/v1/kb/entries/retire", body);
-    const out = await hubPost<{ entries: Array<{ id: string; restoreFrom?: string }> }>(creds, "/v1/kb/entries/retire", { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) });
+    const out = await hubPost<{ entries: Array<{ id: string; restoreFrom?: string }> }>(creds, "/v1/kb/entries/retire", {
+      ...body,
+      confirm: true,
+      expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])),
+    });
     for (const e of out.entries) console.log(`retired ${e.id} through the hub (restore from ${e.restoreFrom ?? "retired/"})`);
   } catch (e) {
     hubFail("retire", e instanceof HubCallError ? e : e);
@@ -409,7 +392,7 @@ async function cmdReindex(): Promise<void> {
   console.log(
     `reindex: per-domain registry for ${regDomains.length} domain(s)` +
       `${regDomains.length ? ` [${regDomains.join(", ")}]` : ""}, ` +
-      `INDEX for ${domains.length} domain(s)`
+      `INDEX for ${domains.length} domain(s)`,
   );
 }
 
@@ -421,11 +404,7 @@ async function cmdRebuildVectors(): Promise<void> {
     console.log(`cleared vector cache: ${dir}`);
   }
   const embedder = createEmbedder(roots);
-  const vectors = await buildEntryVectors(
-    roots,
-    foldRegistry(readLedger(roots)),
-    embedder
-  );
+  const vectors = await buildEntryVectors(roots, foldRegistry(readLedger(roots)), embedder);
   console.log(`re-embedded ${vectors.length} entries`);
 }
 
@@ -460,13 +439,13 @@ async function cmdReorg(): Promise<void> {
     const mode = dryRun ? " (dry-run)" : "";
     console.log(
       `\nreorg done${mode}: ${result.splits} split(s), ${result.merges} merge(s), ` +
-      `${result.placements} placement(s), ${result.labelsUpdated} labeled across ` +
-      `${result.domains.length} domain(s)`
+        `${result.placements} placement(s), ${result.labelsUpdated} labeled across ` +
+        `${result.domains.length} domain(s)`,
     );
     if (!dryRun) {
       await tg(
         `\u{1f4d0} reorg complete: ${result.splits} split(s), ${result.merges} merge(s), ` +
-          `${result.placements} entry placement(s) across ${result.domains.length} domain(s)`
+          `${result.placements} entry placement(s) across ${result.domains.length} domain(s)`,
       );
     }
   } finally {
@@ -487,13 +466,17 @@ async function cmdRebuild(): Promise<void> {
   argv.forEach((a, i) => {
     if (a === "--approve-move") {
       if (takesValue(i)) approvedMoves.push(argv[i + 1]);
-      else console.error(`warning: --approve-move needs an entry id (${i === argv.length - 1 ? "it is the last argument" : `next is ${argv[i + 1]}`}); ignored`);
+      else
+        console.error(`warning: --approve-move needs an entry id (${i === argv.length - 1 ? "it is the last argument" : `next is ${argv[i + 1]}`}); ignored`);
     } else if (a.startsWith("--approve-move=")) {
       const v = a.slice("--approve-move=".length);
-      if (v) approvedMoves.push(v); else console.error("warning: --approve-move= has no entry id; ignored");
+      if (v) approvedMoves.push(v);
+      else console.error("warning: --approve-move= has no entry id; ignored");
     }
   });
-  const domain = argv.find((a, i) => !a.startsWith("--") && a !== "rebuild" && argv[i - 1] !== "--restore" && !(argv[i - 1] === "--approve-move" && takesValue(i - 1))) ?? null;
+  const domain =
+    argv.find((a, i) => !a.startsWith("--") && a !== "rebuild" && argv[i - 1] !== "--restore" && !(argv[i - 1] === "--approve-move" && takesValue(i - 1))) ??
+    null;
   if (argv.includes("--apply-cross-moves") && (argv.includes("--approve-move") || argv.some((a) => a.startsWith("--approve-move=")))) {
     console.error("--apply-cross-moves (all) and --approve-move (selected) cannot be combined; pick one");
     process.exit(1);
@@ -501,26 +484,42 @@ async function cmdRebuild(): Promise<void> {
 
   if (restoreAt) {
     if (!argv.includes("--yes")) {
-      console.error(`restore puts back the section: lines and the sections snapshot saved before the rebuild stamped ${restoreAt}.\nKnown backups: ${listRebuildBackups(roots).join(", ") || "none"}\nRe-run with --yes.`);
+      console.error(
+        `restore puts back the section: lines and the sections snapshot saved before the rebuild stamped ${restoreAt}.\nKnown backups: ${listRebuildBackups(roots).join(", ") || "none"}\nRe-run with --yes.`,
+      );
       process.exit(2);
     }
-    try { assertNoLiveHub(roots); } catch (e) { console.error(e instanceof Error ? e.message : e); process.exit(1); }
+    try {
+      assertNoLiveHub(roots);
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    }
     const release = acquireKbLock(roots);
-    if (!release) { console.error("a sweep is running (sweep.lock held); retry when it finishes"); process.exit(1); }
+    if (!release) {
+      console.error("a sweep is running (sweep.lock held); retry when it finishes");
+      process.exit(1);
+    }
     try {
       // vectors let an entry whose old section is gone be re-homed on the nearest leaf instead of only reported
       const vecs = await buildEntryVectors(roots, foldRegistry(readLedger(roots)), createEmbedder(roots)).catch(() => []);
       const byId = new Map(vecs.map((v) => [v.entryId, v.vector]));
       const r = restoreAndRender(roots, restoreAt, { vectorOf: (id) => byId.get(id) });
-      console.log(`restored domain "${r.domain}" from ${restoreAt}: ${r.entriesRestored} entry file(s) rewritten, ${r.sections} section(s); other domains untouched; registry/digest/INDEX re-rendered`);
+      console.log(
+        `restored domain "${r.domain}" from ${restoreAt}: ${r.entriesRestored} entry file(s) rewritten, ${r.sections} section(s); other domains untouched; registry/digest/INDEX re-rendered`,
+      );
       if (r.rehomed.length) console.log(`  re-homed on the nearest leaf (their section no longer exists): ${r.rehomed.join(", ")}`);
       if (r.unresolved.length) console.log(`  NOT re-homed (no vector); they point at a missing section: ${r.unresolved.join(", ")}`);
-    } finally { release(); }
+    } finally {
+      release();
+    }
     return;
   }
 
   if (!domain) {
-    console.error("Usage: wolfpack-kb rebuild <domain> (--dry-run | --yes) [--from-current | --from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <entryId>...] [--allow-kmeans-fallback] [--allow-uncached-split] [--fresh-split]\n       wolfpack-kb rebuild --restore <timestamp> --yes");
+    console.error(
+      "Usage: wolfpack-kb rebuild <domain> (--dry-run | --yes) [--from-current | --from-scratch] [--allow-collapse] [--apply-cross-moves | --approve-move <entryId>...] [--allow-kmeans-fallback] [--allow-uncached-split] [--fresh-split]\n       wolfpack-kb rebuild --restore <timestamp> --yes",
+    );
     process.exit(1);
   }
 
@@ -528,8 +527,8 @@ async function cmdRebuild(): Promise<void> {
   if (!dryRun && !argv.includes("--yes")) {
     console.error(
       `rebuild rewrites the section: line of every entry in "${domain}" and replaces its whole section tree.\n` +
-      `Preview it with:  wolfpack-kb rebuild ${domain} --dry-run\n` +
-      `Then run it with: wolfpack-kb rebuild ${domain} --yes   (backs up sections.json and the old section values first)`
+        `Preview it with:  wolfpack-kb rebuild ${domain} --dry-run\n` +
+        `Then run it with: wolfpack-kb rebuild ${domain} --yes   (backs up sections.json and the old section values first)`,
     );
     process.exit(2);
   }
@@ -537,9 +536,18 @@ async function cmdRebuild(): Promise<void> {
     console.error("--from-current and --from-scratch are exclusive");
     process.exit(1);
   }
-  if (!dryRun) { try { assertNoLiveHub(roots); } catch (e) { console.error(e instanceof Error ? e.message : e); process.exit(1); } }
+  if (!dryRun) {
+    try {
+      assertNoLiveHub(roots);
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(1);
+    }
+  }
   const rebuildFrom = argv.includes("--from-scratch") ? "scratch" : "current";
-  console.log(`\n── rebuild${dryRun ? " (dry-run: no KB file is written; LLM label calls are made and the vector cache may be warmed)" : ""}: ${domain} (from ${rebuildFrom === "current" ? "the current tree: only oversized sections are judged" : "scratch: one root, every section judged"}) ──`);
+  console.log(
+    `\n── rebuild${dryRun ? " (dry-run: no KB file is written; LLM label calls are made and the vector cache may be warmed)" : ""}: ${domain} (from ${rebuildFrom === "current" ? "the current tree: only oversized sections are judged" : "scratch: one root, every section judged"}) ──`,
+  );
 
   const engine = makeEngine();
   const result = await reorgFn({
@@ -565,9 +573,9 @@ async function cmdRebuild(): Promise<void> {
 
   console.log(
     `\nrebuild done: ${result.placements} entries placed, ` +
-    `${result.labelsUpdated} sections labeled, ` +
-    `${result.splits} splits` +
-    (result.rebuilt ? " (rebuild)" : "")
+      `${result.labelsUpdated} sections labeled, ` +
+      `${result.splits} splits` +
+      (result.rebuilt ? " (rebuild)" : ""),
   );
 }
 

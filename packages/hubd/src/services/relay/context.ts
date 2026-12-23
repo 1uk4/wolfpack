@@ -1,13 +1,7 @@
 /** Shared relay state: constants, the shapes of in-flight work and the context every module receives. */
 import type { ServerResponse } from "node:http";
 import { StringDecoder } from "node:string_decoder";
-import {
-  THREAD_RELAY_DEFAULTS,
-  type ThreadRelaySettings,
-  LINK_RELAY_HARD_SLACK,
-  LINK_RELAY_HOST_BUFFERED,
-  LINK_RELAY_PAUSE_HIGH,
-} from "@wolfpack/protocol";
+import { THREAD_RELAY_DEFAULTS, type ThreadRelaySettings, LINK_RELAY_HARD_SLACK, LINK_RELAY_HOST_BUFFERED, LINK_RELAY_PAUSE_HIGH } from "@wolfpack/protocol";
 import { createThreadRing } from "./thread-ring.js";
 import type { Link } from "../registry/link.js";
 import type { Registry } from "../registry/registry.js";

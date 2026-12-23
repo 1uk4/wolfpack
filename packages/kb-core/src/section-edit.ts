@@ -59,7 +59,14 @@ function isHeading12(lines: string[], fenced: boolean[], i: number): boolean {
   const prev = lines[i - 1];
   // Only a plain paragraph line can be a setext heading's text: not blank, an ATX heading, a list item, a quote, a table row,
   // or another underline / thematic break.
-  return prev.trim() !== "" && !ATX_ANY.test(prev) && !CONTAINER_PREFIX.test(prev) && !prev.includes("|") && !SETEXT_UNDERLINE.test(prev) && !/^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/.test(prev);
+  return (
+    prev.trim() !== "" &&
+    !ATX_ANY.test(prev) &&
+    !CONTAINER_PREFIX.test(prev) &&
+    !prev.includes("|") &&
+    !SETEXT_UNDERLINE.test(prev) &&
+    !/^ {0,3}([-*_])([ \t]*\1){2,}[ \t]*$/.test(prev)
+  );
 }
 
 /**
@@ -73,7 +80,10 @@ export function demoteHeadings(text: string): string {
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
-    if (!isHeading12(lines, fenced, i)) { out.push(l); continue; }
+    if (!isHeading12(lines, fenced, i)) {
+      out.push(l);
+      continue;
+    }
     if (!ATX_H12.test(l) && SETEXT_UNDERLINE.test(l) && !CONTAINER_PREFIX.test(l)) {
       // Setext: the text line above (already pushed) becomes `#### text`; the underline is dropped.
       out[out.length - 1] = `#### ${out[out.length - 1].trim()}`;
@@ -150,4 +160,3 @@ export function replaceSection(body: string, name: SectionName, text: string): s
   while (head.length && head[head.length - 1].trim() === "") head.pop();
   return join_([head, head.length ? [""] : [], block]);
 }
-

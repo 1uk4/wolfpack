@@ -9,18 +9,39 @@ const one = (...questions: AskQuestion[]): AskArgs => ({ pages: [{ title: "P1", 
 
 describe("ask tool schema", () => {
   it("raises a paged card: pages become steps, questions skippable and Other offered by default", () => {
-    const r = askResult({ pages: [{ title: "One", questions: [{ ...single, context: "## why" }] }, { title: "Two", questions: [{ id: "q2", ask: "Free?", kind: "free" }] }] });
+    const r = askResult({
+      pages: [
+        { title: "One", questions: [{ ...single, context: "## why" }] },
+        { title: "Two", questions: [{ id: "q2", ask: "Free?", kind: "free" }] },
+      ],
+    });
     expect("card" in r).toBe(true);
     const card = CardSchema.parse("card" in r ? r.card : undefined);
-    expect(card).toMatchObject({ tool: "ask", paged: true, steps: [{ title: "One", fields: ["q1"] }, { title: "Two", fields: ["q2"] }] });
+    expect(card).toMatchObject({
+      tool: "ask",
+      paged: true,
+      steps: [
+        { title: "One", fields: ["q1"] },
+        { title: "Two", fields: ["q2"] },
+      ],
+    });
     expect(card.fields[0]).toMatchObject({ id: "q1", description: "## why", optional: true, allowOther: true });
     expect((card.fields[0] as { options: unknown[] }).options[0]).toMatchObject({ value: "a", tradeoff: "fast but rigid" });
   });
 
   it("splits a page that holds several questions into one step per question, keeping the page title", () => {
-    const r = askResult({ pages: [{ title: "Scope", questions: [single, { id: "q2", ask: "Free?", kind: "free" }] }, { title: "Last", questions: [{ id: "q3", ask: "Sure?", kind: "confirm" }] }] });
+    const r = askResult({
+      pages: [
+        { title: "Scope", questions: [single, { id: "q2", ask: "Free?", kind: "free" }] },
+        { title: "Last", questions: [{ id: "q3", ask: "Sure?", kind: "confirm" }] },
+      ],
+    });
     const card = CardSchema.parse("card" in r ? r.card : undefined);
-    expect(card.steps).toEqual([{ title: "Scope", fields: ["q1"] }, { title: "Scope", fields: ["q2"] }, { title: "Last", fields: ["q3"] }]);
+    expect(card.steps).toEqual([
+      { title: "Scope", fields: ["q1"] },
+      { title: "Scope", fields: ["q2"] },
+      { title: "Last", fields: ["q3"] },
+    ]);
   });
 
   it("required and noOther switch the defaults off", () => {

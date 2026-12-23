@@ -14,8 +14,10 @@ describe("token claims", () => {
   });
 
   it("accepts the four scope forms and nothing else", () => {
-    for (const scope of ["owner", "device", "wolf:ada@mac-1", "machine:m1"]) expect(TokenClaimsSchema.safeParse({ ...claims, scope }).success, scope).toBe(true);
-    for (const scope of ["wolf:ada", "wolf:@m", "machine:", "admin", "Owner", "wolf:a@b@c", "machine:a b", "wolf:..@..", "wolf:ada@..", "machine:.."]) expect(TokenClaimsSchema.safeParse({ ...claims, scope }).success, scope).toBe(false);
+    for (const scope of ["owner", "device", "wolf:ada@mac-1", "machine:m1"])
+      expect(TokenClaimsSchema.safeParse({ ...claims, scope }).success, scope).toBe(true);
+    for (const scope of ["wolf:ada", "wolf:@m", "machine:", "admin", "Owner", "wolf:a@b@c", "machine:a b", "wolf:..@..", "wolf:ada@..", "machine:.."])
+      expect(TokenClaimsSchema.safeParse({ ...claims, scope }).success, scope).toBe(false);
     expect(parseTokenScope("wolf:ada@mac-1")).toEqual({ kind: "wolf", wolf: "ada", machine: "mac-1" });
     expect(parseTokenScope("machine:m1")).toEqual({ kind: "machine", machine: "m1" });
   });

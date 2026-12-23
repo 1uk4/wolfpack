@@ -55,7 +55,10 @@ export function createConversationReader(harness: Harness): ConversationReader {
       // A fork of a task-owned conversation is a branch of a subagent's work: it stays task (quiet, no capture,
       // no binding). Any other fork resolves to the root of its lineage.
       const lineageRoot = parent?.kind === "fork" ? parent.lineageRoot : Number(record.parent.conversationId);
-      cls = parent?.kind === "task" ? parent : { kind: "fork", parentConversationId: Number(record.parent.conversationId), forkedAt: Number(record.parent.at), lineageRoot };
+      cls =
+        parent?.kind === "task"
+          ? parent
+          : { kind: "fork", parentConversationId: Number(record.parent.conversationId), forkedAt: Number(record.parent.at), lineageRoot };
     } else {
       cls = { kind: "root" };
     }
@@ -116,7 +119,13 @@ export function createConversationReader(harness: Harness): ConversationReader {
             continue;
           }
           const answered = answers.get(m.toolCallId);
-          return { callId: m.toolCallId, card, status: answered ? "answered" : skipped.has(m.toolCallId) ? "skipped" : userSince ? "dismissed" : "pending", ...(answered ? { answers: answered } : {}), laterResults: later };
+          return {
+            callId: m.toolCallId,
+            card,
+            status: answered ? "answered" : skipped.has(m.toolCallId) ? "skipped" : userSince ? "dismissed" : "pending",
+            ...(answered ? { answers: answered } : {}),
+            laterResults: later,
+          };
         }
       }
       if (!page.next) break;
@@ -133,7 +142,11 @@ export function createConversationReader(harness: Harness): ConversationReader {
     onClose: (fn) => void closers.add(fn),
     close: () => {
       for (const fn of closers) {
-        try { fn(); } catch { /* best effort */ }
+        try {
+          fn();
+        } catch {
+          /* best effort */
+        }
       }
       closers.clear();
     },
@@ -179,7 +192,11 @@ export function onEngineReadyFor(den: string, fn: (info: EngineReadyInfo) => voi
 }
 
 function runReady(reader: ConversationReader, fn: (info: EngineReadyInfo) => void): void {
-  try { fn({ hostConsolidationTimer: reader.hostConsolidationTimer === true, onEngineClose: (f) => reader.onClose(f) }); } catch (err) { console.error("[engine] onEngineReady failed:", err instanceof Error ? err.message : err); }
+  try {
+    fn({ hostConsolidationTimer: reader.hostConsolidationTimer === true, onEngineClose: (f) => reader.onClose(f) });
+  } catch (err) {
+    console.error("[engine] onEngineReady failed:", err instanceof Error ? err.message : err);
+  }
 }
 
 /** One engine per den: registering a second reader for the same den replaces the first (and warns). */

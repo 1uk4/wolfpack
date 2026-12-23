@@ -13,7 +13,20 @@ let items: Map<string, Item>;
 let n: number;
 const add = (o: Item) => {
   const id = `work-wolfpack-T${String(++n).padStart(6, "0")}`;
-  items.set(id, { id, stage: "plan", log: [], container: false, assignee: "howler", domain: "wolfpack", body: null, partOf: null, dependsOn: [], title: "t", kind: "task", ...o });
+  items.set(id, {
+    id,
+    stage: "plan",
+    log: [],
+    container: false,
+    assignee: "howler",
+    domain: "wolfpack",
+    body: null,
+    partOf: null,
+    dependsOn: [],
+    title: "t",
+    kind: "task",
+    ...o,
+  });
   return items.get(id)!;
 };
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
@@ -29,7 +42,22 @@ async function fetchImpl(url: string | URL, init: RequestInit = {}) {
   if (req) {
     if (hub === "down") throw new TypeError("fetch failed");
     filed.push({ path: u.pathname, host: u.host, auth: new Headers(init.headers).get("authorization"), body });
-    if (hub === 201) return json({ request: { id: "req-new", workId: req[1], kind: body.kind, requestedBy: { wolf: "howler" }, requestedAt: "2026-01-01T00:00:00.000Z", preview: null, target: null, status: "pending" } }, 201);
+    if (hub === 201)
+      return json(
+        {
+          request: {
+            id: "req-new",
+            workId: req[1],
+            kind: body.kind,
+            requestedBy: { wolf: "howler" },
+            requestedAt: "2026-01-01T00:00:00.000Z",
+            preview: null,
+            target: null,
+            status: "pending",
+          },
+        },
+        201,
+      );
     if (hub === 409) return json({ error: { code: "conflict", message: "already pending", details: { code: "request_pending", requestId: "req-old" } } }, 409);
     return json({ error: { code: hub === 403 ? "forbidden" : "internal", message: "refused" } }, hub);
   }
@@ -87,10 +115,24 @@ beforeEach(() => {
   const call = vi.fn(async (_step: string, schema: { parse: (v: unknown) => unknown }) =>
     schema.parse({
       summary: "The KB gains how the change works now.",
-      contributions: [{ slug: "main", title: "The change", summary: "How it works now.", body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)" }],
-    }));
+      contributions: [
+        {
+          slug: "main",
+          title: "The change",
+          summary: "How it works now.",
+          body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)",
+        },
+      ],
+    }),
+  );
   const engine = { call, usage: { summarize: () => ({}) } } as unknown as Engine;
-  ext = createTasksExtension({ engine: () => engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
+  ext = createTasksExtension({ engine: () => engine, kbRoots: kb, workLog: "fold" }, {
+    wolfDen: den,
+    wolfName: "howler",
+    domains: ["wolfpack"],
+    wolfConfig: {},
+    capabilities: { askCards: true },
+  } as never);
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -104,7 +146,9 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     const r = await run("task_graduate", { id: f.id });
     expect(r.isError).toBeUndefined();
     expect(r.card).toBeUndefined();
-    expect(r.content[0].text).toContain(`Queued for the owner's approval: request req-new for ${f.id}, 1 contributions. Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.`);
+    expect(r.content[0].text).toContain(
+      `Queued for the owner's approval: request req-new for ${f.id}, 1 contributions. Nothing is sent until the owner approves it from the thread card, the Work page or Needs-you.`,
+    );
     expect(filed).toHaveLength(1);
     expect(filed[0]).toMatchObject({ path: `/v1/work/${f.id}/requests`, auth: "Bearer hub-secret", body: { kind: "graduate", wolf: "howler" } });
     expect(filed[0].body.preview.contributions).toMatchObject([{ title: "The change" }]);
@@ -161,7 +205,6 @@ describe("task_graduate files an owner-approval request and never graduates", ()
     expect(items.get(f.id)!.graduated).toBeUndefined();
   });
 
-
   it("with no hub configured it is an error", async () => {
     const f = ready();
     vi.stubEnv("WOLFPACK_HUB_URL", "");
@@ -199,11 +242,41 @@ describe("task_stage to archived files an archive request instead of archiving",
 });
 
 describe("task_graduate ids: one multi-select card for several finished items", () => {
-  const cardCtx = { cwd: "", wolfDen: "", wolfName: "howler", conversationId: 1, conversation: { latestCard: () => undefined, classify: async () => ({ kind: "main" }) } };
-  const withCards = () => {
-    ext = createTasksExtension({ engine: () => ({ call: vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }) => schema.parse({ summary: "The KB gains how the change works now.", contributions: [{ slug: "main", title: "The change", summary: "How it works now.", body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)" }] })), usage: { summarize: () => ({}) } }) as unknown as Engine, kbRoots: kb, workLog: "fold" }, { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never);
+  const cardCtx = {
+    cwd: "",
+    wolfDen: "",
+    wolfName: "howler",
+    conversationId: 1,
+    conversation: { latestCard: () => undefined, classify: async () => ({ kind: "main" }) },
   };
-  const runCard = async (args: Record<string, unknown>, conversation: unknown = cardCtx.conversation) => (await tool("task_graduate").execute(args, { ...cardCtx, conversation, cwd: den, wolfDen: den } as never)) as any;
+  const withCards = () => {
+    ext = createTasksExtension(
+      {
+        engine: () =>
+          ({
+            call: vi.fn(async (_s: string, schema: { parse: (v: unknown) => unknown }) =>
+              schema.parse({
+                summary: "The KB gains how the change works now.",
+                contributions: [
+                  {
+                    slug: "main",
+                    title: "The change",
+                    summary: "How it works now.",
+                    body: "## How\n\nLike this.\n\n## History\n\n- 2026-10-22: changed (work-wolfpack-T000002)",
+                  },
+                ],
+              }),
+            ),
+            usage: { summarize: () => ({}) },
+          }) as unknown as Engine,
+        kbRoots: kb,
+        workLog: "fold",
+      },
+      { wolfDen: den, wolfName: "howler", domains: ["wolfpack"], wolfConfig: {}, capabilities: { askCards: true } } as never,
+    );
+  };
+  const runCard = async (args: Record<string, unknown>, conversation: unknown = cardCtx.conversation) =>
+    (await tool("task_graduate").execute(args, { ...cardCtx, conversation, cwd: den, wolfDen: den } as never)) as any;
   const shippedFeature = (title: string, updated: string) => {
     const f = add({ kind: "feature", title, stage: "shipped", updated, body: "# F\n\n## Plan\n\nx\n\n## Record\n\n### Decisions\n\n- A — why: B\n" });
     add({ kind: "task", title: "T", stage: "shipped", partOf: f.id });
@@ -280,7 +353,12 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     const b = shippedFeature("B", "2026-11-02");
     const c = shippedFeature("C", "2026-11-03");
     items.get(a.id)!.graduated = "2026-11-25";
-    const answered = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id, c.id].map((value) => ({ value })) }] }, answers: { picked: { value: [a.id, b.id] } }, laterResults: [] };
+    const answered = {
+      status: "answered",
+      card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id, c.id].map((value) => ({ value })) }] },
+      answers: { picked: { value: [a.id, b.id] } },
+      laterResults: [],
+    };
     const conv = { latestCard: async () => answered, classify: async () => ({ kind: "main" }) };
     const r = await runCard({ ids: [a.id, b.id, c.id, "work-wolfpack-Nope000"], reconcile: true }, conv);
     const t = r.content[0].text;
@@ -303,7 +381,12 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     const a = shippedFeature("A", "2026-11-01");
     const b = shippedFeature("B", "2026-11-02");
     const offer = await runCard({ ids: [a.id, b.id] });
-    const pickedAnswer = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] }, answers: { picked: { value: [a.id, b.id] } }, laterResults: [] };
+    const pickedAnswer = {
+      status: "answered",
+      card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] },
+      answers: { picked: { value: [a.id, b.id] } },
+      laterResults: [],
+    };
     expect(offer.card).toBeDefined();
     hub = 201;
     filed.length = 0;
@@ -319,7 +402,12 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     const b = shippedFeature("B", "2026-11-02");
     items.get(b.id)!.archived = true;
     await runCard({ ids: [a.id] });
-    const answered = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] }, answers: { picked: { value: [a.id, b.id] } }, laterResults: [] };
+    const answered = {
+      status: "answered",
+      card: { fields: [{ id: "picked", kind: "multi", options: [a.id, b.id].map((value) => ({ value })) }] },
+      answers: { picked: { value: [a.id, b.id] } },
+      laterResults: [],
+    };
     const conv = { latestCard: async () => answered, classify: async () => ({ kind: "main" }) };
     expect((await runCard({ ids: [a.id], reconcile: true }, conv)).content[0].text).toMatch(new RegExp(`${a.id}: picked, approval request req-new filed`));
     const again = (await runCard({ ids: [a.id, b.id], reconcile: true }, conv)).content[0].text;
@@ -332,7 +420,12 @@ describe("task_graduate ids: one multi-select card for several finished items", 
     withCards();
     const a = shippedFeature("A", "2026-11-01");
     const marker = join(den, "tasks", "graduation", `filed-${a.id}.json`);
-    const answered = { status: "answered", card: { fields: [{ id: "picked", kind: "multi", options: [{ value: a.id }] }] }, answers: { picked: { value: [a.id] } }, laterResults: [] };
+    const answered = {
+      status: "answered",
+      card: { fields: [{ id: "picked", kind: "multi", options: [{ value: a.id }] }] },
+      answers: { picked: { value: [a.id] } },
+      laterResults: [],
+    };
     const conv = { latestCard: async () => answered, classify: async () => ({ kind: "main" }) };
     mkdirSync(join(den, "tasks", "graduation"), { recursive: true });
     writeFileSync(marker, JSON.stringify({ requestId: "req-old", at: new Date(Date.now() - 8 * 24 * 3_600_000).toISOString() }));

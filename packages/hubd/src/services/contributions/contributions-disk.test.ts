@@ -20,7 +20,20 @@ afterEach(() => {
 const body = "The body.";
 const sub = (from: string, extra: Record<string, unknown> = {}) => ({
   text: "",
-  json: { from, denTopicId: "topic-a", change: "create", contentHash: contentHash(body), prevHash: null, domainHint: "wolfpack", summary: "Summary line.", submitted: "2026-10-01 12:00", body, origin: "crawl", sourcePath: "/src", ...extra },
+  json: {
+    from,
+    denTopicId: "topic-a",
+    change: "create",
+    contentHash: contentHash(body),
+    prevHash: null,
+    domainHint: "wolfpack",
+    summary: "Summary line.",
+    submitted: "2026-10-01 12:00",
+    body,
+    origin: "crawl",
+    sourcePath: "/src",
+    ...extra,
+  },
 });
 
 describe("storeContribution disk bytes", () => {
@@ -28,8 +41,12 @@ describe("storeContribution disk bytes", () => {
     const root = mk();
     const w = storeContribution("/unused", { kind: "wolf", id: "fenrir" } as never, sub("fenrir"), root);
     const o = storeContribution("/unused", { kind: "operator", id: "boss" } as never, sub("loki", { denTopicId: "topic-b" }), root);
-    expect(readFileSync(join(root, "fenrir", w.id), "utf8")).toBe("---\nfrom: fenrir\nden_topic_id: topic-a\nchange: create\ncontent_hash: sha256:bf47b974ad596371180dd5dd35666cf9d54452be0f8826dc0ecde2a11b7fd209\nprev_hash: null\ndomain_hint: wolfpack\nsource_path: /src\norigin: crawl\nsubmitted: 2026-10-01 12:00\n---\n\nSummary line.\n\nThe body.\n");
-    expect(readFileSync(join(root, "loki", o.id), "utf8")).toBe("---\nfrom: loki\nsubmitter: operator\nden_topic_id: topic-b\nchange: create\ncontent_hash: sha256:bf47b974ad596371180dd5dd35666cf9d54452be0f8826dc0ecde2a11b7fd209\nprev_hash: null\ndomain_hint: wolfpack\nsource_path: /src\norigin: crawl\nsubmitted: 2026-10-01 12:00\n---\n\nSummary line.\n\nThe body.\n");
+    expect(readFileSync(join(root, "fenrir", w.id), "utf8")).toBe(
+      "---\nfrom: fenrir\nden_topic_id: topic-a\nchange: create\ncontent_hash: sha256:bf47b974ad596371180dd5dd35666cf9d54452be0f8826dc0ecde2a11b7fd209\nprev_hash: null\ndomain_hint: wolfpack\nsource_path: /src\norigin: crawl\nsubmitted: 2026-10-01 12:00\n---\n\nSummary line.\n\nThe body.\n",
+    );
+    expect(readFileSync(join(root, "loki", o.id), "utf8")).toBe(
+      "---\nfrom: loki\nsubmitter: operator\nden_topic_id: topic-b\nchange: create\ncontent_hash: sha256:bf47b974ad596371180dd5dd35666cf9d54452be0f8826dc0ecde2a11b7fd209\nprev_hash: null\ndomain_hint: wolfpack\nsource_path: /src\norigin: crawl\nsubmitted: 2026-10-01 12:00\n---\n\nSummary line.\n\nThe body.\n",
+    );
     expect(w.id).toBe("topic-a-bf47b974ad.md");
     expect(readdirSync(join(root, "fenrir"))).toEqual([w.id]);
     expect(readdirSync(join(root, "loki"))).toEqual([o.id]);
@@ -45,7 +62,9 @@ describe("storeContribution disk bytes", () => {
     const bad = join(root, "fenrir", "_bad");
     expect(readdirSync(bad).sort()).toEqual([`${sha}.raw`, `${sha}.raw.reason.txt`]);
     expect(readFileSync(join(bad, `${sha}.raw`), "utf8")).toBe(text);
-    expect(readFileSync(join(bad, `${sha}.raw.reason.txt`), "utf8")).toBe(`contentHash does not match the body\nsha256: ${sha}\nbytes: ${Buffer.byteLength(text)}\n`);
+    expect(readFileSync(join(bad, `${sha}.raw.reason.txt`), "utf8")).toBe(
+      `contentHash does not match the body\nsha256: ${sha}\nbytes: ${Buffer.byteLength(text)}\n`,
+    );
     expect(readdirSync(join(root, "fenrir")).filter((n) => n.endsWith(".tmp"))).toEqual([]);
   });
 
@@ -110,4 +129,3 @@ describe("sweepStagedContributions", () => {
     expect(readdirSync(lane).sort()).toEqual([".topic-b-0123456789.md.cafef00d.tmp", "topic-c-0123456789.md"]);
   });
 });
-

@@ -69,7 +69,9 @@ export const LINK_CLOSE = {
 const Id = z.string().min(1).max(64);
 const Revisions = z.record(z.string(), z.number().int().nonnegative());
 
-export const LinkWolfSchema = z.object({ name: z.string().min(1).max(64), domains: z.array(z.string().min(1).max(64)).max(LINK_MAX_DOMAINS).default([]),
+export const LinkWolfSchema = z.object({
+  name: z.string().min(1).max(64),
+  domains: z.array(z.string().min(1).max(64)).max(LINK_MAX_DOMAINS).default([]),
   /** Additive: this wolf is the pack's librarian (serves the KB). Absent = false / not reported (older worker). */
   librarian: z.boolean().optional(),
   /** Additive: this wolf has KB roots and can serve the read-only KB graph/entry routes. Absent = false / not reported. */
@@ -85,7 +87,10 @@ export type LinkErrorCode = z.infer<typeof LinkErrorCodeSchema>;
 export const LinkHelloSchema = z.object({
   t: z.literal("hello"),
   v: z.number().int().nonnegative(),
-  hostId: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64),
+  hostId: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .max(64),
   laptop: z.boolean(),
   /** Additive: the machine the worker runs on (WOLFPACK_MACHINE or hostname). Several hostIds can share one machine. Absent = older worker. */
   machine: z.string().min(1).max(128).optional(),
@@ -130,14 +135,25 @@ export const LinkReportSchema = z.object({
 /** Additive, hub -> worker: the host's granted KB domain union changed (registry edit, wolf.add accepted, retire). Replaces the previous set. */
 export const LinkGrantsSchema = z.object({ t: z.literal("grants"), domains: z.array(z.string().min(1).max(64)).max(1024) });
 /** Additive, worker -> hub: the workspace checkouts this host has. Replaces the host's previous rows. One row per (wolf, workspace); a duplicate in one frame collapses, last wins. Sent only when welcome has `instances`. An older hub answers an unknown frame with bad_frame, so the worker waits for the flag. */
-export const LinkWorkspaceInstancesSchema = z.object({ t: z.literal("workspace.instances"), instances: z.array(ReportedInstanceSchema).max(256).transform((l) => [...new Map(l.map((i) => [`${i.wolf}:${i.workspace}`, i] as const)).values()]) });
+export const LinkWorkspaceInstancesSchema = z.object({
+  t: z.literal("workspace.instances"),
+  instances: z
+    .array(ReportedInstanceSchema)
+    .max(256)
+    .transform((l) => [...new Map(l.map((i) => [`${i.wolf}:${i.workspace}`, i] as const)).values()]),
+});
 export const LinkWolfAddSchema = z.object({ t: z.literal("wolf.add"), wolf: LinkWolfSchema });
 export const LinkWolfRemoveSchema = z.object({ t: z.literal("wolf.remove"), name: z.string().min(1).max(64) });
 export const LinkPingSchema = z.object({ t: z.literal("ping"), n: z.number().int() });
 export const LinkPongSchema = z.object({ t: z.literal("pong"), n: z.number().int() });
 export const LinkSleepSchema = z.object({ t: z.literal("sleep") });
 export const LinkByeSchema = z.object({ t: z.literal("bye") });
-export const LinkErrorSchema = z.object({ t: z.literal("error"), code: LinkErrorCodeSchema, message: z.string().optional(), details: z.record(z.string(), z.union([z.string(), z.number()])).optional() });
+export const LinkErrorSchema = z.object({
+  t: z.literal("error"),
+  code: LinkErrorCodeSchema,
+  message: z.string().optional(),
+  details: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+});
 
 /**
  * Hub -> worker hint (additive, link protocol 1): domain `domain` reached revision `rev` under `epoch`. Sent only to hosts whose
@@ -145,7 +161,12 @@ export const LinkErrorSchema = z.object({ t: z.literal("error"), code: LinkError
  * the frame carries no content and may be lost or coalesced: polling and sync-on-reconnect still converge.
  * A rotation of the domain epoch after a hub persist failure is NOT pushed: the worker notices it on the next write's push or its poll.
  */
-export const LinkKbChangedSchema = z.object({ t: z.literal("kb.changed"), domain: z.string().min(1).max(64), rev: z.number().int().nonnegative(), epoch: z.string().min(1).max(128) });
+export const LinkKbChangedSchema = z.object({
+  t: z.literal("kb.changed"),
+  domain: z.string().min(1).max(64),
+  rev: z.number().int().nonnegative(),
+  epoch: z.string().min(1).max(128),
+});
 
 // Relay frames.
 export const LinkReqSchema = z.object({
@@ -168,7 +189,13 @@ export const LinkReqSchema = z.object({
 });
 export const LinkResSchema = z.object({ t: z.literal("res"), id: Id, status: z.number().int(), headers: z.record(z.string(), z.string()).default({}) });
 /** `data` is base64 when `enc` is "b64" (what workerd sends; at most LINK_RELAY_CHUNK_BYTES raw), else UTF-8 text. */
-export const LinkChunkSchema = z.object({ t: z.literal("chunk"), id: Id, data: z.string(), seq: z.number().int().nonnegative(), enc: z.enum(["b64", "utf8"]).optional() });
+export const LinkChunkSchema = z.object({
+  t: z.literal("chunk"),
+  id: Id,
+  data: z.string(),
+  seq: z.number().int().nonnegative(),
+  enc: z.enum(["b64", "utf8"]).optional(),
+});
 export const LinkEndSchema = z.object({ t: z.literal("end"), id: Id });
 export const LinkCancelSchema = z.object({ t: z.literal("cancel"), id: Id });
 /** Additive (hub -> worker): stop / restart sending `chunk` frames for this request. Idempotent; unknown ids are ignored. */

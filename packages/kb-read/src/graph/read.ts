@@ -72,7 +72,10 @@ export interface RawRelation {
 /** Typed relations from `relations: [{kind,target}]` (current) or the older `related: [{rel,target}]` / bare ids. */
 export function readRelations(meta: Record<string, unknown>): RawRelation[] {
   const out: RawRelation[] = [];
-  for (const [key, fallback] of [["relations", "see_also"], ["related", "see_also"]] as const) {
+  for (const [key, fallback] of [
+    ["relations", "see_also"],
+    ["related", "see_also"],
+  ] as const) {
     const v = meta[key];
     if (!Array.isArray(v)) continue;
     for (const r of v) {

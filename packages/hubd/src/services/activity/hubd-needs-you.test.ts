@@ -55,11 +55,22 @@ async function machine(hostId: string, wolf: string, answer: (path: string) => u
   ws.send(JSON.stringify({ t: "hello", v: LINK_PROTOCOL_VERSION, hostId, laptop: false, wolves: [{ name: wolf, domains: [] }], kbRevisions: {} }));
   for (let i = 0; i < 400 && !welcomed; i++) await sleep(10);
 }
-const cardBody = (wolf: string, callId: string) => ({ cards: [{ callId, threadId: `${wolf}/home`, raisedAt: "2026-12-01T10:00:00.000Z", card: { tool: "ask", title: `${wolf} asks`, fields: [{ id: "q", kind: "text", label: "Q" }] } }] });
+const cardBody = (wolf: string, callId: string) => ({
+  cards: [
+    {
+      callId,
+      threadId: `${wolf}/home`,
+      raisedAt: "2026-12-01T10:00:00.000Z",
+      card: { tool: "ask", title: `${wolf} asks`, fields: [{ id: "q", kind: "text", label: "Q" }] },
+    },
+  ],
+});
 
 describe("GET /v1/needs-you", () => {
   it("lists the cards of the wolves that answer and names a wolf that stays silent in stale", async () => {
-    await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? cardBody("alpha", "c1") : { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] }));
+    await machine("h-alpha", "alpha", (p) =>
+      p.endsWith("/cards") ? cardBody("alpha", "c1") : { threads: [{ id: "alpha/home", wolf: "alpha", kind: "home", title: "Home" }] },
+    );
     await machine("h-beta", "beta", () => undefined);
     const res = await get("/v1/needs-you");
     expect(res.status).toBe(200);
@@ -71,9 +82,17 @@ describe("GET /v1/needs-you", () => {
   });
 
   it("leaves out a card whose thread is closed and keeps one on an open thread, counts matching", async () => {
-    const card = (callId: string, threadId: string) => ({ callId, threadId, raisedAt: "2026-12-01T10:00:00.000Z", card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } });
+    const card = (callId: string, threadId: string) => ({
+      callId,
+      threadId,
+      raisedAt: "2026-12-01T10:00:00.000Z",
+      card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] },
+    });
     const body = { cards: [card("c1", "alpha/old"), card("c2", "alpha/live")] };
-    const threads = [{ id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true }, { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false }];
+    const threads = [
+      { id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true },
+      { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false },
+    ];
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? body : { threads }));
     const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
     expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
@@ -81,8 +100,16 @@ describe("GET /v1/needs-you", () => {
   });
 
   it("reads a wolf's thread list in the v1 {items,next} page too: a closed thread's card is left out, an open one's titled", async () => {
-    const card = (callId: string, threadId: string) => ({ callId, threadId, raisedAt: "2026-12-01T10:00:00.000Z", card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } });
-    const items = [{ id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true }, { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false }];
+    const card = (callId: string, threadId: string) => ({
+      callId,
+      threadId,
+      raisedAt: "2026-12-01T10:00:00.000Z",
+      card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] },
+    });
+    const items = [
+      { id: "alpha/old", wolf: "alpha", kind: "feature", title: "Old", closed: true },
+      { id: "alpha/live", wolf: "alpha", kind: "feature", title: "Live", closed: false },
+    ];
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? { cards: [card("c1", "alpha/old"), card("c2", "alpha/live")] } : { items, next: null }));
     const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
     expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
@@ -98,7 +125,14 @@ describe("GET /v1/needs-you", () => {
   });
 
   it("answers in the v1 page shape: `next` is the cursor of the following page, null on the last", async () => {
-    const two = { cards: ["c1", "c2"].map((callId, i) => ({ callId, threadId: "alpha/home", raisedAt: `2026-12-01T10:0${i}:00.000Z`, card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] } })) };
+    const two = {
+      cards: ["c1", "c2"].map((callId, i) => ({
+        callId,
+        threadId: "alpha/home",
+        raisedAt: `2026-12-01T10:0${i}:00.000Z`,
+        card: { tool: "ask", title: callId, fields: [{ id: "q", kind: "text", label: "Q" }] },
+      })),
+    };
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? two : { threads: [] }));
     const first = NeedsYouSchema.parse(await (await get("/v1/needs-you?limit=1")).json());
     expect(first.items.map((i) => i.headline)).toEqual(["c1"]);
@@ -134,10 +168,24 @@ describe("needs-you.changed", () => {
     const res = await fetch(`${hub.url}/v1/events?types=needs-you.changed`, { headers: OP, signal: ctl.signal });
     const reader = res.body!.getReader();
     let text = "";
-    void (async () => { try { for (;;) { const r = await reader.read(); if (r.done) return; text += new TextDecoder().decode(r.value); } } catch { /* aborted */ } })();
+    void (async () => {
+      try {
+        for (;;) {
+          const r = await reader.read();
+          if (r.done) return;
+          text += new TextDecoder().decode(r.value);
+        }
+      } catch {
+        /* aborted */
+      }
+    })();
     const w1 = await registerWolfOnHost(hub, OP, "w1", "h1");
     const ev = (id: string, verb: string) => ({ v: 1, id, pack: "", ts: 1_700_000_000_000, ttlMs: 60_000, actor: { kind: "wolf", wolf: "w1" }, verb });
-    await fetch(`${hub.url}/v1/activity`, { method: "POST", headers: { ...w1, "Content-Type": "application/json" }, body: JSON.stringify({ v: 1, events: [...Array.from({ length: 10 }, (_, i) => ev(`n${i}`, i % 2 ? "answered" : "needs-you")), ev("e3", "shipped")] }) });
+    await fetch(`${hub.url}/v1/activity`, {
+      method: "POST",
+      headers: { ...w1, "Content-Type": "application/json" },
+      body: JSON.stringify({ v: 1, events: [...Array.from({ length: 10 }, (_, i) => ev(`n${i}`, i % 2 ? "answered" : "needs-you")), ev("e3", "shipped")] }),
+    });
     await sleep(900);
     ctl.abort();
     const frames = [...text.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).filter((f) => f.type === "needs-you.changed");

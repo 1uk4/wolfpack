@@ -37,7 +37,11 @@ export function scanImports(root, layers = PACKAGE_LAYERS) {
   const devDepsOf = (pkg) => {
     if (!devDeps.has(pkg)) {
       let d = {};
-      try { d = JSON.parse(readFileSync(`${root}/packages/${pkg}/package.json`, "utf8")).devDependencies ?? {}; } catch { /* no package.json */ }
+      try {
+        d = JSON.parse(readFileSync(`${root}/packages/${pkg}/package.json`, "utf8")).devDependencies ?? {};
+      } catch {
+        /* no package.json */
+      }
       devDeps.set(pkg, d);
     }
     return devDeps.get(pkg);

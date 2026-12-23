@@ -14,8 +14,20 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const row = (ts: string, session: string, over: Partial<UsageEvent> = {}): UsageEvent => ({
-  ts, wolf: "howler", source: "durable", session, use: "main", provider: "anthropic", billing: "api",
-  model: "m", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costSource: "unknown", ...over,
+  ts,
+  wolf: "howler",
+  source: "durable",
+  session,
+  use: "main",
+  provider: "anthropic",
+  billing: "api",
+  model: "m",
+  input: 1,
+  output: 1,
+  cacheRead: 0,
+  cacheWrite: 0,
+  costSource: "unknown",
+  ...over,
 });
 
 describe("machineId", () => {
@@ -86,7 +98,11 @@ describe("stamp registry", () => {
   it("stamps a subagent's rows with the parent's item, surviving a restart", () => {
     createStampRegistry({ file: file() }).pin({ session: "conv-8", machine: "mac-1", workspace: "/w/wt", item: "work-x-PAR" });
     const reg = createStampRegistry({ file: file() });
-    expect(reg.apply(row("2026-12-01T10:00:05Z", "conv-8", { use: "subagent:worker" }))).toMatchObject({ item: "work-x-PAR", workspace: "/w/wt", machine: "mac-1" });
+    expect(reg.apply(row("2026-12-01T10:00:05Z", "conv-8", { use: "subagent:worker" }))).toMatchObject({
+      item: "work-x-PAR",
+      workspace: "/w/wt",
+      machine: "mac-1",
+    });
   });
 
   it("keeps at most `max` snapshots, dropping the oldest", () => {
@@ -121,6 +137,9 @@ describe("ingest with a stamp", () => {
     reg.snapshot({ session: "conv-3", machine: "mac-1", item: "work-x-BBB", at: "2026-12-01T10:06:00Z" });
     fs.appendFileSync(log, line("2026-12-01T10:05:00Z", 2) + "\n");
     await ingestUsage(opts);
-    expect(readLedger(ledgerDir).map((r) => [r.output, r.item])).toEqual([[1, "work-x-AAA"], [2, "work-x-BBB"]]);
+    expect(readLedger(ledgerDir).map((r) => [r.output, r.item])).toEqual([
+      [1, "work-x-AAA"],
+      [2, "work-x-BBB"],
+    ]);
   });
 });

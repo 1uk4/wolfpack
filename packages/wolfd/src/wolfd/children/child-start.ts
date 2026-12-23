@@ -31,7 +31,13 @@ const PARENT_AGENT = { origin: "agent", viaManager: true } as const;
 const SYSTEM = { origin: "system", viaManager: true } as const;
 
 /** The operator types into a child (steers it if running, resumes it otherwise). */
-export async function submitFromOwner(ctx: ChildCtx, threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {
+export async function submitFromOwner(
+  ctx: ChildCtx,
+  threadId: string,
+  text: string,
+  whenBusy: WhenBusy,
+  refs: Parameters<ThreadRuntime["submit"]>[2],
+): Promise<SubmitAck> {
   const rec = ctx.records.find((r) => r.id === threadId);
   if (!rec) throw new HttpError("not_found", `thread ${threadId}`);
   return ctx.send(rec, text, "owner", whenBusy, refs);
@@ -42,7 +48,14 @@ export async function abortFromOwner(ctx: ChildCtx, threadId: string): Promise<v
   await stop(ctx, threadId, "owner");
 }
 
-export async function send(ctx: ChildCtx, rec: ChildRecord, text: string, from: "parent" | "owner", whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2] = []): Promise<SubmitAck> {
+export async function send(
+  ctx: ChildCtx,
+  rec: ChildRecord,
+  text: string,
+  from: "parent" | "owner",
+  whenBusy: WhenBusy,
+  refs: Parameters<ThreadRuntime["submit"]>[2] = [],
+): Promise<SubmitAck> {
   if (rec.isolation !== "worktree") return sendNow(ctx, rec, text, from, whenBusy, refs);
   // The intent tells a settle cleanup that is still deciding to leave the worktree alone; the lock then waits for one that
   // is already removing it, and recreates the worktree (once, however many sends are waiting).
@@ -73,19 +86,36 @@ async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
     ctx.persist();
     throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
   }
-  const ws = await recreateWorktree(rec, feature?.branch).catch((e) => { throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree could not be recreated (${e instanceof Error ? e.message : String(e)}).`); });
+  const ws = await recreateWorktree(rec, feature?.branch).catch((e) => {
+    throw new HttpError(
+      "invalid_request",
+      `"${rec.name}" cannot be resumed: its worktree could not be recreated (${e instanceof Error ? e.message : String(e)}).`,
+    );
+  });
   if (!ws) return;
   fenceRoot(ws.path, offLimitsOf(ctx, rec));
   ctx.persist();
   ensureInstall(ctx, rec);
 }
 
-async function sendNow(ctx: ChildCtx, rec: ChildRecord, text: string, from: "parent" | "owner", whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck> {
+async function sendNow(
+  ctx: ChildCtx,
+  rec: ChildRecord,
+  text: string,
+  from: "parent" | "owner",
+  whenBusy: WhenBusy,
+  refs: Parameters<ThreadRuntime["submit"]>[2],
+): Promise<SubmitAck> {
   if (!ctx.port.thread(rec.id)?.isRunning || ctx.resultDelivered.has(rec.id)) ctx.resultDelivered.delete(rec.id); // new input from outside
   const thread = ctx.port.thread(rec.id);
   if (!thread) throw new HttpError("not_found", `thread ${rec.id}`);
-  if (rec.resolves && !existsSync(rec.cwd)) throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: the worktree it worked in (${rec.cwd}) was merged or abandoned. Spawn a new sub-agent.`);
-  if (rec.isolation === "worktree" && !rec.workspace) throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
+  if (rec.resolves && !existsSync(rec.cwd))
+    throw new HttpError(
+      "invalid_request",
+      `"${rec.name}" cannot be resumed: the worktree it worked in (${rec.cwd}) was merged or abandoned. Spawn a new sub-agent.`,
+    );
+  if (rec.isolation === "worktree" && !rec.workspace)
+    throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
   const live = thread.isRunning;
   if (rec.state === "queued" || ctx.starting.has(rec.id)) {
     // Not briefed yet (waiting for a slot, for its dependency install, or for the brief submit to land): the message
@@ -101,7 +131,11 @@ async function sendNow(ctx: ChildCtx, rec: ChildRecord, text: string, from: "par
   if (!live && rec.guardDir) {
     // A resumed writer is a running writer again: it needs its working dir free.
     const held = ctx.guard.acquire(rec.guardDir, rec.id);
-    if (!held.ok) throw new HttpError("invalid_request", `cannot resume "${rec.name}": ${holderName(ctx.records, held.owner)} is working in ${rec.guardDir}. ${WORKTREE_HINT}`);
+    if (!held.ok)
+      throw new HttpError(
+        "invalid_request",
+        `cannot resume "${rec.name}": ${holderName(ctx.records, held.owner)} is working in ${rec.guardDir}. ${WORKTREE_HINT}`,
+      );
   }
   if (!live && !ctx.held.has(rec.id)) {
     // A finished child needs a slot to run again; with none free the resume queues.
@@ -193,7 +227,10 @@ export async function attach(ctx: ChildCtx, rec: ChildRecord, conv: EngineConver
   markSubagentConversation(conv.id); // (its bash is held to the git/GitHub lockdown, also after a restart)
   if (rec.workspace) fenceRoot(rec.workspace.path, offLimitsOf(ctx, rec)); // (write and edit stay inside it, bash is checked; also after a restart)
   const thread = await ctx.port.attachChild(summaryOf(ctx.env, rec), conv);
-  ctx.unobserve.set(rec.id, thread.observe((ev) => onChildEvent(ctx, rec, thread, ev)));
+  ctx.unobserve.set(
+    rec.id,
+    thread.observe((ev) => onChildEvent(ctx, rec, thread, ev)),
+  );
   watchParent(ctx, rec.parentThreadId);
   return thread;
 }

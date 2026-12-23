@@ -13,16 +13,16 @@ const FG = "#e6edf3"; // mark colour
 /** scale = the mark's width as a fraction of the canvas. radius = corner radius as a fraction of the canvas (0 = full-bleed square).
  *  Maskable: Android crops to a circle of 40% radius; the farthest vertex of the path from its centre must stay inside that circle, so 0.5 stays well inside. */
 export const TARGETS = [
-	{ out: "apps/console/static-shell/public/icons/icon-192.png", size: 192, scale: 0.62, radius: 0 },
-	{ out: "apps/console/static-shell/public/icons/icon-512.png", size: 512, scale: 0.62, radius: 0 },
-	{ out: "apps/console/static-shell/public/icons/icon-maskable-512.png", size: 512, scale: 0.5, radius: 0 },
-	{ out: "apps/console/static-shell/public/icons/apple-touch-icon.png", size: 180, scale: 0.62, radius: 0 },
+  { out: "apps/console/static-shell/public/icons/icon-192.png", size: 192, scale: 0.62, radius: 0 },
+  { out: "apps/console/static-shell/public/icons/icon-512.png", size: 512, scale: 0.62, radius: 0 },
+  { out: "apps/console/static-shell/public/icons/icon-maskable-512.png", size: 512, scale: 0.5, radius: 0 },
+  { out: "apps/console/static-shell/public/icons/apple-touch-icon.png", size: 180, scale: 0.62, radius: 0 },
 ];
 
 /** A square canvas with the wolf head centred; bg null = transparent. */
 export function markSvg({ size, scale, bg = BG, fg = FG, radius = 0 }) {
-	const unit = (size * scale) / 64;
-	const off = (size - 64 * unit) / 2;
-	const rect = bg ? `<rect width="${size}" height="${size}" rx="${radius * size}" fill="${bg}"/>` : "";
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rect}<path transform="translate(${off} ${off}) scale(${unit})" fill="${fg}" fill-rule="evenodd" d="${WOLF_PATH}"/></svg>`;
+  const unit = (size * scale) / 64;
+  const off = (size - 64 * unit) / 2;
+  const rect = bg ? `<rect width="${size}" height="${size}" rx="${radius * size}" fill="${bg}"/>` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${rect}<path transform="translate(${off} ${off}) scale(${unit})" fill="${fg}" fill-rule="evenodd" d="${WOLF_PATH}"/></svg>`;
 }

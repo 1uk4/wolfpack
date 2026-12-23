@@ -78,7 +78,6 @@ import { createKbManage } from "./services/kb/kb-manage.js";
 import { createRelay, type Relay } from "./services/relay/index.js";
 import { createStaticHost, type StaticHost } from "./server/static-host.js";
 
-
 export interface HubOptions {
   /** Test seam: replaces the archive write of a graduation (to force a failure). */
   archiveItem?: (roots: KbRoots, id: string) => void;
@@ -250,8 +249,6 @@ export interface HubServer {
 
 export { HubError };
 
-
-
 export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   if (opts.socketPath !== undefined && (opts.port !== undefined || opts.host !== undefined)) throw new Error("socketPath cannot be combined with port/host");
   const consoleUrl = opts.consoleUrl ? normalizeConsoleUrl(opts.consoleUrl) : undefined; // throws on a bad URL before anything starts
@@ -262,10 +259,21 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // dataDir throws here (SandboxError, with a clear message).
   const heldLock = opts.writerLock;
   const ownLock = heldLock ?? acquireWorkWriterLock(opts.dataDir);
-  const writerLock = { release: () => { if (!heldLock) ownLock.release(); } };
+  const writerLock = {
+    release: () => {
+      if (!heldLock) ownLock.release();
+    },
+  };
   // The write probe never climbs above <kb>/domains, so a fresh hub needs it to exist. Best effort (a read-only store already has it).
-  try { mkdirSync(`${roots.kbBase}/domains`, { recursive: true }); } catch { /* read-only: nothing to create */ }
-  { const n = sweepProbeFiles(roots); if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`); } // stale .probe-* files of a crashed write probe
+  try {
+    mkdirSync(`${roots.kbBase}/domains`, { recursive: true });
+  } catch {
+    /* read-only: nothing to create */
+  }
+  {
+    const n = sweepProbeFiles(roots);
+    if (n > 0) console.error(`hubd: removed ${n} stale .probe-* file(s) from the work dirs`);
+  } // stale .probe-* files of a crashed write probe
   const revisions = createHubRevisions(opts, { roots, kbWriter: () => kbWriter, link: () => linkRef });
   let linkRef: Link | undefined; // set once the link exists; revisions recorded before that have no one to notify
   let curator: Curator | undefined;
@@ -292,10 +300,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   // Live pack map. One pack per hub today: `packOf` is the single place that maps a caller to its pack (multi-pack = change it here).
   const packId = opts.packId || "default"; // empty counts as unset: an empty `iss` fails the claims schema and would 500 every signed pairing
   const packOf = (_identity: AuthIdentity): string => packId;
-  const { activityBus, actorPresence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity } = wireActivity(opts, { roots, packId, writer, domainCache, writerActor, registry: () => registry });
+  const { activityBus, actorPresence, activityStats, activityStore, activityHistory, derive, bus, workRev, recorded, threadActivity } = wireActivity(opts, {
+    roots,
+    packId,
+    writer,
+    domainCache,
+    writerActor,
+    registry: () => registry,
+  });
   let registry: ReturnType<typeof createRegistry>;
   let wolfActorLate: ((actor: Actor, named?: string) => Actor) | undefined; // set once the request handler (and its wolfActorFor) exists
-  const { readBody, writeWork, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor } = wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
+  const { readBody, writeWork, keyedWrite, workObservations, knownWolfOrThrow, approvals, sweepOrphanRequests, itemDomain, mismatchAnswer, filingFor } =
+    wireWork(opts, { roots, writer, domainCache, derive, bus, registry: () => registry, wolfActor: () => wolfActorLate });
   try {
     registry = createHubRegistry(opts, { packId, bus, writerActor, writeWork, roots });
   } catch (e) {
@@ -305,7 +321,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   onPresenceChange = createMachinePresenceEvents(machinePresence, bus);
   const liveState = createLiveState(machinePresence); // the only liveness the machine and wolf routes read
   const packRoutes = createPackRoutes(registry, opts.dataDir, liveState);
-  const workspaceRoutes = createWorkspaceRoutes({ dataDir: opts.dataDir, registry, wolves: async () => (await registry.readPack())?.wolves ?? {}, onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace) });
+  const workspaceRoutes = createWorkspaceRoutes({
+    dataDir: opts.dataDir,
+    registry,
+    wolves: async () => (await registry.readPack())?.wolves ?? {},
+    onShapeChanged: (e) => bus.emitV1("workspace.shape-changed", e, writerActor.getStore()?.actor ?? { kind: "system", id: "hub" }, e.workspace),
+  });
   await registry.idle(); // the one-shot seed into pack.yaml is done before serving
   let server!: Server;
   let port = 0;
@@ -329,7 +350,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   };
   /** The contribute role check over the live registry; shared by the route, the link frames and the curator's intake re-check. */
   const roleRefusal = (wolf: string, domain: string): string | undefined =>
-    contributeRefusal((n) => { try { return { ...(registry.get("wolves", n) as RegistryWolf), roles: registry.rolesOf(n) }; } catch { return undefined; } }, wolf, domain);
+    contributeRefusal(
+      (n) => {
+        try {
+          return { ...(registry.get("wolves", n) as RegistryWolf), roles: registry.rolesOf(n) };
+        } catch {
+          return undefined;
+        }
+      },
+      wolf,
+      domain,
+    );
   const receiptsRoot = opts.receiptsRoot ?? join(roots.opsRoot, "receipts");
   let relay!: Relay;
   const staticHost: StaticHost | undefined = opts.staticDir ? createStaticHost(opts.staticDir) : undefined;
@@ -340,7 +371,17 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   try {
     let packSummary: PackSummary | undefined; // built once the link exists (below)
     health = createHubHealth(() => packSummary?.hosts() ?? []);
-    kbWriter = createKbWriter({ dataDir: opts.dataDir, roots, onChanged: (ids, domain) => { bus.emitKbChanged(ids, domain); bus.graphChanged(["kb-domain", "kb-entry"]); derive.onKb(ids, domain); }, faults: opts.kbFaults, onCommitted: (out) => revisions.record(out) });
+    kbWriter = createKbWriter({
+      dataDir: opts.dataDir,
+      roots,
+      onChanged: (ids, domain) => {
+        bus.emitKbChanged(ids, domain);
+        bus.graphChanged(["kb-domain", "kb-entry"]);
+        derive.onKb(ids, domain);
+      },
+      faults: opts.kbFaults,
+      onCommitted: (out) => revisions.record(out),
+    });
     kbManage = createKbManage({ dataDir: opts.dataDir, roots, commit: (a, r) => kbWriter!.commit(a, r) });
     // Startup scan after KB recovery, before listening: records edits made while the hub was down (and the first-ever baseline).
     await kbWriter.exclusive(() => revisions.init());
@@ -350,7 +391,34 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     tokensFlush = auth.tokensFlush;
     authenticateFn = authenticate;
     onRevokeFn = auth.onRevoke;
-    const wiredPack = await wirePack(opts, { packId, registry, tokens, authenticate, fireRevoked, kbSettings, machineKeys, machinePresence, actorPresence, activityStats, activityStore, activityBus, bus, threadActivity, recorded, domainsOf, roleRefusal, inboxRoot, receiptsRoot, relay: () => relay, onLink: (l) => { linkRef = l; }, onPackSummary: (p) => { packSummary = p; } });
+    const wiredPack = await wirePack(opts, {
+      packId,
+      registry,
+      tokens,
+      authenticate,
+      fireRevoked,
+      kbSettings,
+      machineKeys,
+      machinePresence,
+      actorPresence,
+      activityStats,
+      activityStore,
+      activityBus,
+      bus,
+      threadActivity,
+      recorded,
+      domainsOf,
+      roleRefusal,
+      inboxRoot,
+      receiptsRoot,
+      relay: () => relay,
+      onLink: (l) => {
+        linkRef = l;
+      },
+      onPackSummary: (p) => {
+        packSummary = p;
+      },
+    });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
     activityIngestFn = wiredPack.activityIngest.ingest;
@@ -358,33 +426,146 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     link = wiredPack.link;
     commandHub = wiredPack.commandHub;
     pendingPromotes = wiredPack.pendingPromotes;
-    relay = createRelay({ onThreadEvent: (wolf, threadId, type) => { if (type === "turn-start" || type === "turn-end" || type === "message") bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" }); }, link, registry, bodyTimeoutMs: opts.bodyTimeoutMs, thread: opts.threadRelay });
+    relay = createRelay({
+      onThreadEvent: (wolf, threadId, type) => {
+        if (type === "turn-start" || type === "turn-end" || type === "message")
+          bus.emitV1("thread.changed", { wolf, threadId, kind: type === "message" ? "message" : "turn" }, { kind: "system", id: "hub" });
+      },
+      link,
+      registry,
+      bodyTimeoutMs: opts.bodyTimeoutMs,
+      thread: opts.threadRelay,
+    });
     revokeListeners.add((id) => link.closeByToken(id));
-    const { announceGraduated, needsYou, flushObservations, graduationJobs, readableDomains, requireKbDomain, readableKbDomains, decideRequestOnce, announceRequestDecided } = wireGraduation(opts, { roots, kbSettings, workObservations, approvals, bus, itemDomain, workRev, registry: () => registry, relay: () => relay, commandHub: () => commandHub, curator: () => curator, pendingPromotes: () => pendingPromotes });
+    const {
+      announceGraduated,
+      needsYou,
+      flushObservations,
+      graduationJobs,
+      readableDomains,
+      requireKbDomain,
+      readableKbDomains,
+      decideRequestOnce,
+      announceRequestDecided,
+    } = wireGraduation(opts, {
+      roots,
+      kbSettings,
+      workObservations,
+      approvals,
+      bus,
+      itemDomain,
+      workRev,
+      registry: () => registry,
+      relay: () => relay,
+      commandHub: () => commandHub,
+      curator: () => curator,
+      pendingPromotes: () => pendingPromotes,
+    });
     const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {
-      dataDir: opts.dataDir, tokens, gates, authLimits, consoleUrl, readBody, now: () => (opts.now ?? Date.now)(),
-      roots, keyedWrite, writeWork, filingFor, mismatchAnswer, knownWolfOrThrow, sweepOrphanRequests, itemDomain, approvals, workObservations, flushObservations, requireKbDomain, readableKbDomains, requireKnowledge, workRev,
-      graduationJobs, announceGraduated, announceRequestDecided, decideRequestOnce,
-      packRoutes, workspaceRoutes, writerActor, fireRevoked, activityBus, packOf, streams, readableDomains, machinePresence, machineKeys, bus, bodyTimeoutMs: opts.bodyTimeoutMs,
-      kbSettings, opts, inboxRoot, kbMatchCache, revisions, domainsOf, roleRefusal, graphPositions, usage, activityHistory, activityStore, actorPresence, activityStats, host, needsYou, prefs, stt, receiptsRoot, updateManifests, releaseNotes, liveState, hostOf,
-      get health() { return health; },
-      get registry() { return registry; },
-      get link() { return link; },
-      get relay() { return relay; },
-      get port() { return port; },
-      get activityIngestFn() { return activityIngestFn; },
-      get rebuild() { return rebuild; },
-      get kbActivity() { return kbActivity; },
-      get kbUsageRef() { return kbUsageRef; },
-      get kbWriter() { return kbWriter; },
-      get curator() { return curator; },
-      get kbManage() { return kbManage; },
-      get commandHub() { return commandHub; },
+      dataDir: opts.dataDir,
+      tokens,
+      gates,
+      authLimits,
+      consoleUrl,
+      readBody,
+      now: () => (opts.now ?? Date.now)(),
+      roots,
+      keyedWrite,
+      writeWork,
+      filingFor,
+      mismatchAnswer,
+      knownWolfOrThrow,
+      sweepOrphanRequests,
+      itemDomain,
+      approvals,
+      workObservations,
+      flushObservations,
+      requireKbDomain,
+      readableKbDomains,
+      requireKnowledge,
+      workRev,
+      graduationJobs,
+      announceGraduated,
+      announceRequestDecided,
+      decideRequestOnce,
+      packRoutes,
+      workspaceRoutes,
+      writerActor,
+      fireRevoked,
+      activityBus,
+      packOf,
+      streams,
+      readableDomains,
+      machinePresence,
+      machineKeys,
+      bus,
+      bodyTimeoutMs: opts.bodyTimeoutMs,
+      kbSettings,
+      opts,
+      inboxRoot,
+      kbMatchCache,
+      revisions,
+      domainsOf,
+      roleRefusal,
+      graphPositions,
+      usage,
+      activityHistory,
+      activityStore,
+      actorPresence,
+      activityStats,
+      host,
+      needsYou,
+      prefs,
+      stt,
+      receiptsRoot,
+      updateManifests,
+      releaseNotes,
+      liveState,
+      hostOf,
+      get health() {
+        return health;
+      },
+      get registry() {
+        return registry;
+      },
+      get link() {
+        return link;
+      },
+      get relay() {
+        return relay;
+      },
+      get port() {
+        return port;
+      },
+      get activityIngestFn() {
+        return activityIngestFn;
+      },
+      get rebuild() {
+        return rebuild;
+      },
+      get kbActivity() {
+        return kbActivity;
+      },
+      get kbUsageRef() {
+        return kbUsageRef;
+      },
+      get kbWriter() {
+        return kbWriter;
+      },
+      get curator() {
+        return curator;
+      },
+      get kbManage() {
+        return kbManage;
+      },
+      get commandHub() {
+        return commandHub;
+      },
     };
     const router = createRouter<HubCtx>();
     router.register(createAuthRoutes());
@@ -420,7 +601,21 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     // After the KB writer, the bus and the link exist: a refused start (wolf lease, foreign lane) throws here and releases everything.
     // Default ON (F8). An implicit default never throws: with a custom lane or a fresh wolf-side sweep lease it stays off (an explicit
     // enabled:true still refuses to start, as before).
-    const wiredKb = wireCurator(opts, { roots, inboxRoot, receiptsRoot, kbSettings, revisions, bus, derive, roleRefusal, rebuildRequester, kbWriter: () => kbWriter, onCurator: (c) => { curator = c; } });
+    const wiredKb = wireCurator(opts, {
+      roots,
+      inboxRoot,
+      receiptsRoot,
+      kbSettings,
+      revisions,
+      bus,
+      derive,
+      roleRefusal,
+      rebuildRequester,
+      kbWriter: () => kbWriter,
+      onCurator: (c) => {
+        curator = c;
+      },
+    });
     kbActivity = wiredKb.kbActivity;
     rebuild = wiredKb.rebuild;
   } catch (e) {
@@ -456,14 +651,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     close: () =>
       new Promise<void>((resolve) => {
         hubClosing = true;
-        const at = <T>(name: string, v: T): T => { opts.__onCloseStep?.(name); return v; };
+        const at = <T>(name: string, v: T): T => {
+          opts.__onCloseStep?.(name);
+          return v;
+        };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
         at("health", health?.stop());
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         at("revisions", revisions.stop()); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = (at("curator", curator?.close() ?? Promise.resolve())).then(() => Promise.all([at("writer", writer.close()), at("kbWriter", kbWriter!.close()), at("pendingPromotes", pendingPromotes?.drain()), at("kbUsage", kbUsageRef?.close())])).then(() => undefined); // drain: announceGraduated fires a record nobody awaits
+        const drained = at("curator", curator?.close() ?? Promise.resolve())
+          .then(() =>
+            Promise.all([
+              at("writer", writer.close()),
+              at("kbWriter", kbWriter!.close()),
+              at("pendingPromotes", pendingPromotes?.drain()),
+              at("kbUsage", kbUsageRef?.close()),
+            ]),
+          )
+          .then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         at("watcher", stopWatcher());
         at("tokens", tokensFlush());
         at("bus", bus.closeAll());

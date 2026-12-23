@@ -145,7 +145,10 @@ describe("isTrivialChange", () => {
     const base = lines(40);
     expect(isTrivialChange(base, base.replace("Fact number 3 ", "Fact number three "))).toBe(true);
     expect(isTrivialChange(base, base + "\nAnother new fact")).toBe(true);
-    const changed = base.split("\n").map((l, i) => (i % 5 === 0 ? l + " changed" : l)).join("\n");
+    const changed = base
+      .split("\n")
+      .map((l, i) => (i % 5 === 0 ? l + " changed" : l))
+      .join("\n");
     expect(isTrivialChange(base, changed)).toBe(false);
   });
 });
@@ -159,8 +162,7 @@ describe("isTrivialRepromote", () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  const emit = (body: string) =>
-    emitDelta({ roots, wolf: "w1", denTopicId: "t1", change: "create", domainHint: "wolfpack", summary: "s", body });
+  const emit = (body: string) => emitDelta({ roots, wolf: "w1", denTopicId: "t1", change: "create", domainHint: "wolfpack", summary: "s", body });
 
   it("is false before anything was emitted", () => {
     expect(isTrivialRepromote(roots, "t1", "body")).toBe(false);

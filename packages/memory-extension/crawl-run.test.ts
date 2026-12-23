@@ -47,7 +47,10 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
   const crawlHome = join(tmp("home"), "crawls");
   mkdirSync(crawlHome, { recursive: true });
   const ops = opts.opsRoot === null ? undefined : (opts.opsRoot ?? tmp("ops"));
-  const calls = { run: [] as { planFile: string; opts: Parameters<CrawlRunner["run"]>[1] }[], emit: [] as { runDir: string; dryRun?: boolean; roots?: unknown }[] };
+  const calls = {
+    run: [] as { planFile: string; opts: Parameters<CrawlRunner["run"]>[1] }[],
+    emit: [] as { runDir: string; dryRun?: boolean; roots?: unknown }[],
+  };
   const gates: { release: (r: { ok: boolean; dir: string; cancelled?: boolean }) => void }[] = [];
   const behavior = { mode: "hold" as "hold" | "reject" | "throw" };
   const runner: CrawlRunner = {
@@ -75,7 +78,16 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
         delta: [],
         contributions: [
           { kind: "topic", topic: "docs", denTopicId: "crawl-wolfpack-docs", title: "Docs", summary: "s", bodyChars: 100, currency: "current", status: "emit" },
-          { kind: "history", topic: "history", denTopicId: "crawl-wolfpack-history", title: "History", summary: "s", bodyChars: 50, currency: "archived", status: "emit" },
+          {
+            kind: "history",
+            topic: "history",
+            denTopicId: "crawl-wolfpack-history",
+            title: "History",
+            summary: "s",
+            bodyChars: 50,
+            currency: "archived",
+            status: "emit",
+          },
         ],
       };
     },
@@ -84,7 +96,14 @@ function setup(opts: { cards?: boolean; opsRoot?: string | null; env?: Record<st
   const kbBase = tmp("kbbase");
   writeFileSync(join(kbBase, "workspaces.json"), JSON.stringify({ workspaces: [{ name: "wolfpack" }] }));
   const env: NodeJS.ProcessEnv = { WOLFPACK_CRAWL_HOME: crawlHome, KB_BASE: kbBase, KB_OPS: ops ?? "", ...opts.env };
-  const ext = createCrawlExtension({ runner }, { wolfDen: den, wolfName: "w", domains: ["wolfpack"], wolfConfig: {}, env, ...(opts.cards === false ? {} : { capabilities: { askCards: true } }) } as never);
+  const ext = createCrawlExtension({ runner }, {
+    wolfDen: den,
+    wolfName: "w",
+    domains: ["wolfpack"],
+    wolfConfig: {},
+    env,
+    ...(opts.cards === false ? {} : { capabilities: { askCards: true } }),
+  } as never);
   const cardLog: FakeCard[] = [];
   const conv = fakeConversation(cardLog);
   let convId = 1;
@@ -124,7 +143,9 @@ beforeEach(() => {
   vi.stubEnv("KB_BASE", "");
   vi.stubEnv("KB_OPS", "");
   // a hub target must never reach the network: the workspace page lists the test domain; the receipts / check routes do not exist yet (404)
-  vi.stubGlobal("fetch", async (u: string) => (new URL(u).pathname.endsWith("/v1/workspaces") ? Response.json({ items: [{ name: "wolfpack" }], next: null }) : Response.json({}, { status: 404 })));
+  vi.stubGlobal("fetch", async (u: string) =>
+    new URL(u).pathname.endsWith("/v1/workspaces") ? Response.json({ items: [{ name: "wolfpack" }], next: null }) : Response.json({}, { status: 404 }),
+  );
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -329,7 +350,11 @@ describe("crawl_release", () => {
     const planPath = await t.plan();
     const dir = complete(t.crawlHome, planPath, "run-a");
     const first = await t.call("crawl_release", { runDir: dir });
-    expect(first.card?.fields[0]).toMatchObject({ kind: "confirm", label: expect.stringMatching(/^Release crawl run-a to the librarian\? \([0-9a-f]{8}\)$/), confirmLabel: "Release" });
+    expect(first.card?.fields[0]).toMatchObject({
+      kind: "confirm",
+      label: expect.stringMatching(/^Release crawl run-a to the librarian\? \([0-9a-f]{8}\)$/),
+      confirmLabel: "Release",
+    });
     expect(first.card!.fields[0].description).toContain("**2** contribution(s)");
     expect(first.card).toMatchObject({ paged: true, steps: [{ fields: ["confirm"] }] });
     expect(first.card!.brief).toBeUndefined();
@@ -398,8 +423,28 @@ describe("crawl_release", () => {
     const planPath = await t.plan();
     const good = complete(t.crawlHome, planPath, "run-ok");
     const bad = complete(t.crawlHome, planPath, "run-bad");
-    const rec = (state: string, pid = 424242) => JSON.stringify({ version: 1, state, pid, host: "elsewhere", boot: "x", runDir: bad, planFile: planPath, source: "s", domain: "wolfpack", startedAt: 1, concurrency: 5, resumed: false, progress: { total: 0, rows: [], journey: "pending", startedAt: 1 } });
-    for (const [state, text] of [["running", /interrupted/], ["failed", /failed/], ["cancelled", /cancelled/], ["gate-failed", /gate/]] as const) {
+    const rec = (state: string, pid = 424242) =>
+      JSON.stringify({
+        version: 1,
+        state,
+        pid,
+        host: "elsewhere",
+        boot: "x",
+        runDir: bad,
+        planFile: planPath,
+        source: "s",
+        domain: "wolfpack",
+        startedAt: 1,
+        concurrency: 5,
+        resumed: false,
+        progress: { total: 0, rows: [], journey: "pending", startedAt: 1 },
+      });
+    for (const [state, text] of [
+      ["running", /interrupted/],
+      ["failed", /failed/],
+      ["cancelled", /cancelled/],
+      ["gate-failed", /gate/],
+    ] as const) {
       writeFileSync(join(bad, "run.json"), rec(state));
       const r = await t.call("crawl_release", { runDir: bad });
       expect(r.isError, state).toBe(true);

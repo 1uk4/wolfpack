@@ -22,8 +22,19 @@ const DEFAULT_MAX_LINE = 1024 * 1024;
 const HEAD = 128;
 
 /** ino/dev are bigint: a 64-bit inode loses precision as a number. Where the platform reports ino 0 the head check is the only replacement test. */
-interface FileInfo { name: string; size: number; ino: bigint; dev: bigint; mtime: bigint }
-interface Ident { ino: bigint; dev: bigint; mtime: bigint; head: Buffer }
+interface FileInfo {
+  name: string;
+  size: number;
+  ino: bigint;
+  dev: bigint;
+  mtime: bigint;
+}
+interface Ident {
+  ino: bigint;
+  dev: bigint;
+  mtime: bigint;
+  head: Buffer;
+}
 
 interface Acc {
   input: number;
@@ -62,7 +73,10 @@ export class ThreadCosts implements ThreadCostSource {
   private readonly discardOpen = new Set<string>();
 
   /** `maxBytes` caps the seed read; `maxLineBytes` drops longer lines (usage rows are small); `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
-  constructor(private readonly dir: string, opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open } = {}) {
+  constructor(
+    private readonly dir: string,
+    opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open } = {},
+  ) {
     this.openFile = opts.open ?? open;
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.chunkBytes = opts.chunkBytes ?? CHUNK;
@@ -73,8 +87,15 @@ export class ThreadCosts implements ThreadCostSource {
     await this.run(() => (this.seeded ? Promise.resolve() : this.seed()));
     const a = this.totals.get(threadId);
     return {
-      input: a?.input ?? 0, output: a?.output ?? 0, cacheRead: a?.cacheRead ?? 0, cacheWrite: a?.cacheWrite ?? 0, calls: a?.calls ?? 0,
-      usd: a?.usd ?? null, ...(a && !a.untagged ? { apiUsd: a.apiUsd, notionalUsd: a.notionalUsd, otherUsd: a.otherUsd } : {}), partial: this.partial, ...(a?.since ? { since: a.since } : {}),
+      input: a?.input ?? 0,
+      output: a?.output ?? 0,
+      cacheRead: a?.cacheRead ?? 0,
+      cacheWrite: a?.cacheWrite ?? 0,
+      calls: a?.calls ?? 0,
+      usd: a?.usd ?? null,
+      ...(a && !a.untagged ? { apiUsd: a.apiUsd, notionalUsd: a.notionalUsd, otherUsd: a.otherUsd } : {}),
+      partial: this.partial,
+      ...(a?.since ? { since: a.since } : {}),
     };
   }
 
@@ -96,14 +117,16 @@ export class ThreadCosts implements ThreadCostSource {
     } catch {
       return [];
     }
-    const all = await Promise.all(names.map(async (name): Promise<FileInfo | null> => {
-      try {
-        const st = await stat(join(this.dir, name), { bigint: true });
-        return { name, size: Number(st.size), ino: st.ino, dev: st.dev, mtime: st.mtimeNs };
-      } catch {
-        return null; // removed meanwhile
-      }
-    }));
+    const all = await Promise.all(
+      names.map(async (name): Promise<FileInfo | null> => {
+        try {
+          const st = await stat(join(this.dir, name), { bigint: true });
+          return { name, size: Number(st.size), ino: st.ino, dev: st.dev, mtime: st.mtimeNs };
+        } catch {
+          return null; // removed meanwhile
+        }
+      }),
+    );
     return all.filter((f): f is FileInfo => f !== null);
   }
 
@@ -157,7 +180,10 @@ export class ThreadCosts implements ThreadCostSource {
     const files = await this.files();
     if ((await Promise.all(files.map((f) => this.replaced(f)))).some(Boolean)) {
       // Replaced, truncated or rewritten: the totals include rows of the old content, so drop them all and seed again (still on the run chain).
-      this.totals.clear(); this.offsets.clear(); this.idents.clear(); this.discardOpen.clear();
+      this.totals.clear();
+      this.offsets.clear();
+      this.idents.clear();
+      this.discardOpen.clear();
       this.partial = false;
       await this.seed();
       return;
@@ -215,7 +241,10 @@ export class ThreadCosts implements ThreadCostSource {
         carry = Buffer.alloc(0);
         if (discarding) {
           const idx = buf.indexOf(10);
-          if (idx < 0) { discarded += buf.length; continue; }
+          if (idx < 0) {
+            discarded += buf.length;
+            continue;
+          }
           consumed += discarded + idx + 1;
           discarded = 0;
           discarding = false;
@@ -223,16 +252,26 @@ export class ThreadCosts implements ThreadCostSource {
         }
         const nl = buf.lastIndexOf(10);
         if (nl < 0) {
-          if (buf.length > this.maxLine) { discarding = true; discarded = buf.length; first = false; } else carry = buf;
+          if (buf.length > this.maxLine) {
+            discarding = true;
+            discarded = buf.length;
+            first = false;
+          } else carry = buf;
           continue;
         }
         let start = 0;
-        if (first) { start = buf.indexOf(10) + 1; first = false; }
+        if (first) {
+          start = buf.indexOf(10) + 1;
+          first = false;
+        }
         if (start < nl) this.addLines(buf.subarray(start, nl).toString("utf8"));
         consumed += nl + 1;
         carry = buf.subarray(nl + 1);
       }
-      if (discarding) { consumed += discarded; this.discardOpen.add(name); } // never reread the dropped bytes
+      if (discarding) {
+        consumed += discarded;
+        this.discardOpen.add(name);
+      } // never reread the dropped bytes
       else if (first) this.discardOpen.add(name);
       else this.discardOpen.delete(name);
       await this.stampHead(fh, f, Math.min(from + consumed, HEAD));
@@ -267,7 +306,18 @@ export class ThreadCosts implements ThreadCostSource {
 
   private add(e: UsageEvent): void {
     if (!e.thread) return;
-    const a = this.totals.get(e.thread) ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, calls: 0, usd: null, apiUsd: 0, notionalUsd: 0, otherUsd: 0, untagged: false };
+    const a = this.totals.get(e.thread) ?? {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      calls: 0,
+      usd: null,
+      apiUsd: 0,
+      notionalUsd: 0,
+      otherUsd: 0,
+      untagged: false,
+    };
     a.input += e.input;
     a.output += e.output;
     a.cacheRead += e.cacheRead;

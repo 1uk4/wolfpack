@@ -9,9 +9,28 @@ import { hubRoots } from "../../ports/layout.js";
 import { writeTestPack } from "../../testing/fixture.js";
 
 const dirs: string[] = [];
-afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
 
-const sec = (id: string) => ({ id, domain: "alpha", parent: null, depth: 0, label: id, title: id, centroid: [], memberCount: 0, childIds: [], summary: "s", summaryHash: "", dirty: false, memberCountAtLastLabel: 0, created: "2026-11-01", updated: "2026-11-01" }) as never;
+const sec = (id: string) =>
+  ({
+    id,
+    domain: "alpha",
+    parent: null,
+    depth: 0,
+    label: id,
+    title: id,
+    centroid: [],
+    memberCount: 0,
+    childIds: [],
+    summary: "s",
+    summaryHash: "",
+    dirty: false,
+    memberCountAtLastLabel: 0,
+    created: "2026-11-01",
+    updated: "2026-11-01",
+  }) as never;
 const entry = `---\nid: kb-alpha-aaaaaaa\ntitle: "T"\ndomain: alpha\nsection: sec-alpha-real001\n---\n\n# T\n\nBody.\n`;
 const digestSec = (sectionId: string, entryIds: string[]) => ({ sectionId, title: sectionId, summary: "s", currency: "live", entryIds, children: [] });
 
@@ -54,7 +73,10 @@ describe("refreshStaleDigests", () => {
 
   it("re-renders a digest when an entry moved between two sections that both still exist", async () => {
     const s = setup([digestSec("sec-alpha-real001", ["kb-alpha-aaaaaaa"]), digestSec("sec-alpha-real002", [])]);
-    writeSections(s.roots, [{ ...sec("sec-alpha-real001"), entryIds: [] }, { ...sec("sec-alpha-real002"), entryIds: ["kb-alpha-aaaaaaa"] }] as never);
+    writeSections(s.roots, [
+      { ...sec("sec-alpha-real001"), entryIds: [] },
+      { ...sec("sec-alpha-real002"), entryIds: ["kb-alpha-aaaaaaa"] },
+    ] as never);
     expect(await refreshStaleDigests(s.roots, (fn) => Promise.resolve(fn()))).toBe(1);
     const secs = JSON.parse(readFileSync(s.file, "utf-8")).sections as { sectionId: string; entryIds: string[] }[];
     expect(secs.find((x) => x.entryIds.includes("kb-alpha-aaaaaaa"))?.sectionId).toBe("sec-alpha-real002");

@@ -34,7 +34,11 @@ beforeAll(async () => {
     seenKeys.push(String(req.headers["x-api-key"] ?? ""));
     const ok = req.headers["x-api-key"] === "sk-ok";
     const forbidden = req.headers["x-api-key"] === "sk-forbidden";
-    const body = ok ? { data: [] } : forbidden ? { error: { type: "permission_error", message: "API access is disabled" } } : { error: { type: "authentication_error", message: "invalid x-api-key" } };
+    const body = ok
+      ? { data: [] }
+      : forbidden
+        ? { error: { type: "permission_error", message: "API access is disabled" } }
+        : { error: { type: "authentication_error", message: "invalid x-api-key" } };
     res.writeHead(ok ? 200 : forbidden ? 403 : 401, { "content-type": "application/json" }).end(JSON.stringify(body));
   });
   await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
@@ -117,10 +121,10 @@ describe("setup answers", () => {
     const wolvesDir = join(root, "validate-wolves");
     const opts = { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl };
     const rejects: [string, object][] = [
-      ["Domain \"my recipes\": Use 1-32 lower-case letters and digits.", { ...base, domains: [{ name: "my recipes", description: "" }] }],
-      ["Domain \"registry\": \"registry\" is reserved.", { ...base, domains: [{ name: "registry", description: "" }] }],
+      ['Domain "my recipes": Use 1-32 lower-case letters and digits.', { ...base, domains: [{ name: "my recipes", description: "" }] }],
+      ['Domain "registry": "registry" is reserved.', { ...base, domains: [{ name: "registry", description: "" }] }],
       ["Give your wolf a name with at least one letter or digit.", { ...base, wolfName: "🐺", domains: [] }],
-      ["Domain \"long\": keep the description to 140 characters.", { ...base, domains: [{ name: "long", description: "x".repeat(141) }] }],
+      ['Domain "long": keep the description to 140 characters.', { ...base, domains: [{ name: "long", description: "x".repeat(141) }] }],
     ];
     for (const [message, answers] of rejects) await expect(runSetup(answers, opts)).rejects.toThrow(message);
     expect(existsSync(stateDir)).toBe(false);
@@ -132,20 +136,43 @@ describe("first-run setup", () => {
   it("a start that fails leaves setup undone; a retry then succeeds, drops the duplicate domain, adds personal and seeds the chosen domains", async () => {
     const stateDir = join(root, "retry-state");
     const wolvesDir = join(root, "retry-wolves");
-    const answers = { apiKey: "sk-ok", wolfName: "Retry", domains: [{ name: "recipes", description: "Dinners" }, { name: "recipes", description: "again" }] };
+    const answers = {
+      apiKey: "sk-ok",
+      wolfName: "Retry",
+      domains: [
+        { name: "recipes", description: "Dinners" },
+        { name: "recipes", description: "again" },
+      ],
+    };
     await expect(runSetup(answers, { stateDir, wolvesDir, runtimeDir: join(root, "no-such-runtime"), nodeBin, modelBaseUrl: fakeUrl })).rejects.toThrow();
     expect(needsSetup(stateDir)).toBe(true);
 
     const sup = await runSetup(answers, { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl });
     try {
       expect(needsSetup(stateDir)).toBe(false);
-      expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8"))).toEqual({ complete: true, wolf: "retry", wolfName: "Retry", domains: [{ name: "personal", description: "" }, { name: "recipes", description: "Dinners" }], wolvesDir });
+      expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8"))).toEqual({
+        complete: true,
+        wolf: "retry",
+        wolfName: "Retry",
+        domains: [
+          { name: "personal", description: "" },
+          { name: "recipes", description: "Dinners" },
+        ],
+        wolvesDir,
+      });
       // See below: the hub API needs a token the test does not have before pairing.
       // The wolf-named default domain ("retry") is created on the hub after the start, for its work items.
       expect(domainNames(stateDir)).toEqual(["personal", "recipes", "retry"]);
       // The app is its own hub's owner: the hub token (creates that domain) and the console token (key acks, approvals) are owner devices.
-      const listed = spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), "tokens", "list", "--data-dir", join(stateDir, "hub")], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout; // without ELECTRON_RUN_AS_NODE the Electron binary opens the app instead of running hubd, and never exits
-      const ownerLabels = listed.split("\n").filter((l) => /isOwner=true/.test(l)).map((l) => l.split(/\s+/)[2]);
+      const listed = spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), "tokens", "list", "--data-dir", join(stateDir, "hub")], {
+        encoding: "utf8",
+        timeout: 30_000,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      }).stdout; // without ELECTRON_RUN_AS_NODE the Electron binary opens the app instead of running hubd, and never exits
+      const ownerLabels = listed
+        .split("\n")
+        .filter((l) => /isOwner=true/.test(l))
+        .map((l) => l.split(/\s+/)[2]);
       expect(ownerLabels).toEqual(["wolf", "console"]);
     } finally {
       await sup.stop();
@@ -157,11 +184,19 @@ describe("first-run setup", () => {
     const wolvesDir = join(root, "upgrade-wolves");
     const opts = { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl };
     const hubDir = join(stateDir, "hub");
-    const hubd = (...args: string[]) => spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout;
+    const hubd = (...args: string[]) =>
+      spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], {
+        encoding: "utf8",
+        timeout: 30_000,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      }).stdout;
     const first = await runSetup({ apiKey: "sk-ok", wolfName: "Upgrade", domains: [] }, opts);
     await first.stop();
     // What 0.4.0 left behind: tokens that are not owners (hubd answers 403 to a domain create), and no wolf-named domain. Hubd keeps that in pack.yaml now (it imports a 0.4.0 registry.json once at startup, until 1.0.0), so the fixture removes it there.
-    for (const l of hubd("tokens", "list").split("\n").filter((x) => /isOwner=true/.test(x))) hubd("tokens", "owner", l.split(/\s+/)[0], "--unset");
+    for (const l of hubd("tokens", "list")
+      .split("\n")
+      .filter((x) => /isOwner=true/.test(x)))
+      hubd("tokens", "owner", l.split(/\s+/)[0], "--unset");
     expect(hubd("tokens", "list")).not.toContain("isOwner=true");
     const pack = readPackFile(stateDir);
     delete pack.workspaces!.upgrade;
@@ -181,27 +216,44 @@ describe("first-run setup", () => {
     }
   }, 120_000);
 
-  it("the upgrade repair promotes only the app's own tokens: a paired device labelled \"wolf phone\" or exactly \"wolf\" stays a plain console token", async () => {
+  it('the upgrade repair promotes only the app\'s own tokens: a paired device labelled "wolf phone" or exactly "wolf" stays a plain console token', async () => {
     const stateDir = join(root, "strangers-state");
     const wolvesDir = join(root, "strangers-wolves");
     const opts = { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl };
     const hubDir = join(stateDir, "hub");
-    const hubd = (...args: string[]) => spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], { encoding: "utf8", timeout: 30_000, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).stdout;
-    const rows = () => hubd("tokens", "list").split("\n").filter(Boolean).map((l) => ({ id: l.split(/\s+/)[0], label: /^\S+\s+\S+\s+(.*?)(?:\s{2}|$)/.exec(l)?.[1] ?? "", owner: /isOwner=true/.test(l) }));
+    const hubd = (...args: string[]) =>
+      spawnSync(nodeBin, [join(runtimeDir, "hubd.mjs"), ...args, "--data-dir", hubDir], {
+        encoding: "utf8",
+        timeout: 30_000,
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      }).stdout;
+    const rows = () =>
+      hubd("tokens", "list")
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => ({ id: l.split(/\s+/)[0], label: /^\S+\s+\S+\s+(.*?)(?:\s{2}|$)/.exec(l)?.[1] ?? "", owner: /isOwner=true/.test(l) }));
     const first = await runSetup({ apiKey: "sk-ok", wolfName: "Strangers", domains: [] }, opts);
     try {
       for (const label of ["wolf phone", "wolf"]) {
         const code = /pairing code: (\S+)/.exec(hubd("pair", "--kind", "console", "--label", label))![1];
-        const res = await fetch(`${first.urls.hubd}/v1/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, label }) });
+        const res = await fetch(`${first.urls.hubd}/v1/pair`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code, label }),
+        });
         expect(res.status).toBe(200);
       }
     } finally {
       await first.stop();
     }
-    const own = rows().filter((r) => r.owner).map((r) => r.id);
+    const own = rows()
+      .filter((r) => r.owner)
+      .map((r) => r.id);
     expect(own).toHaveLength(2);
     for (const id of own) hubd("tokens", "owner", id, "--unset"); // as 0.4.0 left them
-    const strangers = rows().filter((r) => ["wolf phone", "wolf"].includes(r.label) && !own.includes(r.id)).map((r) => r.id);
+    const strangers = rows()
+      .filter((r) => ["wolf phone", "wolf"].includes(r.label) && !own.includes(r.id))
+      .map((r) => r.id);
     expect(strangers).toHaveLength(2);
 
     const sup = createSupervisor({ ...opts, wolfName: "strangers", domains: [{ name: "personal", description: "" }] });
@@ -211,7 +263,12 @@ describe("first-run setup", () => {
       await sup.stop();
     }
     const after = rows();
-    expect(after.filter((r) => r.owner).map((r) => r.id).sort()).toEqual([...own].sort());
+    expect(
+      after
+        .filter((r) => r.owner)
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual([...own].sort());
     for (const id of strangers) expect(after.find((r) => r.id === id)?.owner).toBe(false);
   }, 120_000);
 
@@ -220,15 +277,39 @@ describe("first-run setup", () => {
     const wolvesDir = join(root, "reuse-wolves");
     mkdirSync(join(wolvesDir, "mayas-wolf"), { recursive: true });
     const yamlPath = join(wolvesDir, "mayas-wolf", "wolf.yaml");
-    writeFileSync(yamlPath, ["id: mayas-wolf", "name: mayas-wolf", `workspaces: [personal, "recipes"]`, `cwd: ${join(wolvesDir, "mayas-wolf", "workspace")}`, "extensions: [memory]", "memory:", "  live: true", "  defaultDomain: personal", ""].join("\n"));
+    writeFileSync(
+      yamlPath,
+      [
+        "id: mayas-wolf",
+        "name: mayas-wolf",
+        `workspaces: [personal, "recipes"]`,
+        `cwd: ${join(wolvesDir, "mayas-wolf", "workspace")}`,
+        "extensions: [memory]",
+        "memory:",
+        "  live: true",
+        "  defaultDomain: personal",
+        "",
+      ].join("\n"),
+    );
     const sup = await runSetup(
-      { apiKey: "sk-ok", wolfName: "Maya's Wolf", domains: [{ name: "personal", description: "" }, { name: "garden", description: "Beds" }] },
+      {
+        apiKey: "sk-ok",
+        wolfName: "Maya's Wolf",
+        domains: [
+          { name: "personal", description: "" },
+          { name: "garden", description: "Beds" },
+        ],
+      },
       { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
     );
     try {
       expect(readFileSync(yamlPath, "utf8")).toContain("workspaces: [personal, recipes, garden]");
       expect(domainNames(stateDir)).toEqual(["personal", "recipes", "garden"]);
-      expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual(["personal", "recipes", "garden"]);
+      expect(JSON.parse(readFileSync(join(stateDir, "setup.json"), "utf8")).domains.map((d: { name: string }) => d.name)).toEqual([
+        "personal",
+        "recipes",
+        "garden",
+      ]);
     } finally {
       await sup.stop();
     }
@@ -247,7 +328,10 @@ describe("first-run setup", () => {
     expect(existsSync(packPath(stateDir))).toBe(false);
     expect(readdirSync(stateDir).some((n) => n.startsWith("failed-setup-"))).toBe(true);
 
-    const sup = await runSetup({ ...first, domains: [{ name: "garden", description: "" }] }, { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl });
+    const sup = await runSetup(
+      { ...first, domains: [{ name: "garden", description: "" }] },
+      { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
+    );
     try {
       // Setup made the folder on attempt 1, so the retry's domains replace recipes everywhere.
       expect(domainNames(stateDir)).toEqual(["personal", "garden", "late"]); // plus the wolf-named default domain
@@ -264,7 +348,10 @@ describe("first-run setup", () => {
     mkdirSync(join(wolvesDir, "blocky"), { recursive: true });
     writeFileSync(join(wolvesDir, "blocky", "wolf.yaml"), ["id: blocky", "workspaces:", "  - personal", ""].join("\n"));
     await expect(
-      runSetup({ apiKey: "sk-ok", wolfName: "Blocky", domains: [{ name: "garden", description: "" }] }, { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl }),
+      runSetup(
+        { apiKey: "sk-ok", wolfName: "Blocky", domains: [{ name: "garden", description: "" }] },
+        { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
+      ),
     ).rejects.toThrow("has a domains list the app can't update");
     expect(existsSync(join(stateDir, "keys.env"))).toBe(false);
     expect(existsSync(join(stateDir, "hub"))).toBe(false);
@@ -281,7 +368,14 @@ describe("first-run setup", () => {
     utimesSync(join(stateDir, "credentials.json"), 1_700_000_000, 1_700_000_000);
 
     const sup = await runSetup(
-      { apiKey: "sk-ok", wolfName: "Maya's Wolf", domains: [{ name: "personal", description: "" }, { name: "recipes", description: "Family dinners" }] },
+      {
+        apiKey: "sk-ok",
+        wolfName: "Maya's Wolf",
+        domains: [
+          { name: "personal", description: "" },
+          { name: "recipes", description: "Family dinners" },
+        ],
+      },
       { stateDir, wolvesDir, runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
     );
     try {
@@ -298,7 +392,10 @@ describe("first-run setup", () => {
       expect(yaml).toContain("workspaces: [personal, recipes]");
       // Side-channel read: the hub API needs a token this test does not have (the supervisor keeps its own), so read the seeded pack file.
       const pack = readPackFile(stateDir);
-      expect(Object.entries(pack.workspaces ?? {}).map(([n, d]) => [n, d.description])).toEqual([["personal", undefined], ["recipes", "Family dinners"]]);
+      expect(Object.entries(pack.workspaces ?? {}).map(([n, d]) => [n, d.description])).toEqual([
+        ["personal", undefined],
+        ["recipes", "Family dinners"],
+      ]);
       expect(Object.keys(pack.wolves["mayas-wolf"].roles ?? {}).sort()).toEqual(["personal", "recipes"]);
     } finally {
       await sup.stop();
@@ -307,7 +404,10 @@ describe("first-run setup", () => {
 
   it("finishes setup with the key skipped: complete, and no key file is written", async () => {
     const stateDir = join(root, "state-skip");
-    const sup = await runSetup({ apiKey: "", wolfName: "No Key", domains: [] }, { stateDir, wolvesDir: join(root, "Wolves-skip"), runtimeDir, nodeBin, modelBaseUrl: fakeUrl });
+    const sup = await runSetup(
+      { apiKey: "", wolfName: "No Key", domains: [] },
+      { stateDir, wolvesDir: join(root, "Wolves-skip"), runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
+    );
     try {
       expect(needsSetup(stateDir)).toBe(false);
       expect(existsSync(join(stateDir, "keys.env"))).toBe(false);
@@ -328,7 +428,10 @@ describe("first-run setup", () => {
     const k = await resolveFinishKey({ skipKey: true, apiKey: "" }, { stateDir, fetchImpl });
     expect(k).toEqual({ ok: true, key: "" });
     expect(checks).toBe(0);
-    const sup = await runSetup({ apiKey: k.key, wolfName: "Dead Key", domains: [] }, { stateDir, wolvesDir: join(root, "Wolves-skip-dead"), runtimeDir, nodeBin, modelBaseUrl: fakeUrl });
+    const sup = await runSetup(
+      { apiKey: k.key, wolfName: "Dead Key", domains: [] },
+      { stateDir, wolvesDir: join(root, "Wolves-skip-dead"), runtimeDir, nodeBin, modelBaseUrl: fakeUrl },
+    );
     try {
       expect(needsSetup(stateDir)).toBe(false);
       expect(readFileSync(join(stateDir, "keys.env"), "utf8")).toBe("ANTHROPIC_API_KEY=sk-dead\n");

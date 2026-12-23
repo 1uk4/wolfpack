@@ -80,7 +80,15 @@ describe("takeSnapshot (local sources)", () => {
     for (const gone of ["factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks"]) {
       expect(existsSync(join(dev, "den", gone)), gone).toBe(false);
     }
-    for (const kept of ["tasks/t-keep.md", ".memory/sessions/alpha/topic.md", "memory/t1.md", "memory/topics/k.md", "archive/old.md", "JOURNEY.md", "kb/entry.md"]) {
+    for (const kept of [
+      "tasks/t-keep.md",
+      ".memory/sessions/alpha/topic.md",
+      "memory/t1.md",
+      "memory/topics/k.md",
+      "archive/old.md",
+      "JOURNEY.md",
+      "kb/entry.md",
+    ]) {
       expect(existsSync(join(dev, "den", kept)), kept).toBe(true);
     }
     expect(m.excluded).toEqual(expect.arrayContaining(["session.sqlite*", ...DEN_STATE_EXCLUDES]));
@@ -213,9 +221,16 @@ describe("remote rsync (argv + filters)", () => {
   it("builds the exact argv: ssh -e with a quoted identity, rules, -- before the paths", () => {
     expect(sshCommand("/k/my key")).toBe("ssh -o BatchMode=yes -o ConnectTimeout=5 -i '/k/my key' -o IdentitiesOnly=yes -o IdentityAgent=none");
     expect(rsyncArgv("root@h:/var/wolfpack/kb/work", "/dev/snap", [...RSYNC_RULES.ledger], "/k/id")).toEqual([
-      "-a", "--no-links", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=5 -i '/k/id' -o IdentitiesOnly=yes -o IdentityAgent=none",
-      "--include=/ledger/", "--include=/ledger/work-events.jsonl", "--exclude=*",
-      "--", "root@h:/var/wolfpack/kb/work/", "/dev/snap/",
+      "-a",
+      "--no-links",
+      "-e",
+      "ssh -o BatchMode=yes -o ConnectTimeout=5 -i '/k/id' -o IdentitiesOnly=yes -o IdentityAgent=none",
+      "--include=/ledger/",
+      "--include=/ledger/work-events.jsonl",
+      "--exclude=*",
+      "--",
+      "root@h:/var/wolfpack/kb/work/",
+      "/dev/snap/",
     ]);
   });
 
@@ -241,7 +256,11 @@ describe("remote rsync (argv + filters)", () => {
 
   it("den state rules are anchored excludes and strip the same paths as the local copy", () => {
     expect(RSYNC_RULES.denState).toEqual([
-      "--exclude=/factory/conversations", "--exclude=/tasks/active.json*", "--exclude=/.memory/pool", "--exclude=/.memory/watermarks", "--exclude=/extensions",
+      "--exclude=/factory/conversations",
+      "--exclude=/tasks/active.json*",
+      "--exclude=/.memory/pool",
+      "--exclude=/.memory/watermarks",
+      "--exclude=/extensions",
     ]);
     const { source } = liveFixture();
     put(join(source.denDir, "nested/factory/conversations/x.md"), "deeper, not the root path\n");
@@ -249,7 +268,15 @@ describe("remote rsync (argv + filters)", () => {
     const rules = [...RSYNC_RULES.denState, "--exclude=session.sqlite*"];
     const r = spawnSync("rsync", rsyncArgv(source.denDir, dest, rules, undefined, { local: true }), { encoding: "utf8" });
     expect(r.status).toBe(0);
-    for (const gone of ["factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks", "session.sqlite", "extensions"]) {
+    for (const gone of [
+      "factory/conversations",
+      "tasks/active.json",
+      "tasks/active.json.migrated",
+      ".memory/pool",
+      ".memory/watermarks",
+      "session.sqlite",
+      "extensions",
+    ]) {
       expect(existsSync(join(dest, gone)), gone).toBe(false);
     }
     for (const kept of ["tasks/t-keep.md", ".memory/sessions/alpha/topic.md", "memory/topics/k.md", "JOURNEY.md", "nested/factory/conversations/x.md"]) {

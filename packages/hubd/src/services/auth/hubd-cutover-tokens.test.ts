@@ -39,11 +39,23 @@ describe("legacy host-scoped worker tokens", () => {
   it("are refused on the link upgrade with the re-pair reason when the switch is on", async () => {
     const r = await rig({ refuseLegacyTokens: true });
     const out = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-      const q = request(`${r.hub.url}/v1/link`, { headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==", ...bearer(r.legacy) } }, (res) => {
-        let body = "";
-        res.on("data", (d) => (body += d));
-        res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
-      });
+      const q = request(
+        `${r.hub.url}/v1/link`,
+        {
+          headers: {
+            Connection: "Upgrade",
+            Upgrade: "websocket",
+            "Sec-WebSocket-Version": "13",
+            "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
+            ...bearer(r.legacy),
+          },
+        },
+        (res) => {
+          let body = "";
+          res.on("data", (d) => (body += d));
+          res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+        },
+      );
       q.on("error", reject);
       q.end();
     });

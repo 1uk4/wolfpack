@@ -1,9 +1,9 @@
 /**
  * Unified Extension API for Wolfpack.
- * 
+ *
  * Extensions implement this interface once, and the harness adapts it
  * to the appropriate runtime (pi or pi-durable).
- * 
+ *
  * This provides:
  * - Single source of truth per extension
  * - Runtime-agnostic extension development
@@ -89,11 +89,7 @@ export interface SectionContext {
 // ─── Hook Types ────────────────────────────────────────────────────────────
 
 export interface AssistantMessage {
-  content: Array<
-    | { type: "text"; text: string }
-    | { type: "toolCall"; name: string; arguments: unknown }
-    | { type: "thinking"; thinking: string }
-  >;
+  content: Array<{ type: "text"; text: string } | { type: "toolCall"; name: string; arguments: unknown } | { type: "thinking"; thinking: string }>;
 }
 
 /**
@@ -309,16 +305,16 @@ export interface EngineReadyInfo {
 export interface Extension {
   /** Unique extension name */
   name: string;
-  
+
   /** Which runtimes this extension supports. Omit for both. */
   runtimes?: Runtime[];
-  
+
   /** Tools provided by this extension */
   tools?: Tool<any>[];
-  
+
   /** System prompt sections */
   sections?: Section[];
-  
+
   /** Lifecycle hooks */
   hooks?: Hooks;
 
@@ -333,10 +329,7 @@ export interface Extension {
 }
 
 /** Extension factory function signature */
-export type ExtensionFactory<TConfig = unknown> = (
-  config: TConfig,
-  context: ExtensionContext
-) => Extension;
+export type ExtensionFactory<TConfig = unknown> = (config: TConfig, context: ExtensionContext) => Extension;
 
 // ─── Builder Functions ─────────────────────────────────────────────────────
 
@@ -360,7 +353,7 @@ export function defineTool<A = unknown>(tool: Tool<A>): Tool<A> {
 export function section(
   name: string,
   render: (context: SectionContext) => string | undefined | Promise<string | undefined>,
-  opts: { frozen?: boolean; peek?: Section["peek"] } = {}
+  opts: { frozen?: boolean; peek?: Section["peek"] } = {},
 ): Section {
   return { name, render, ...(opts.frozen ? { frozen: true } : {}), ...(opts.peek ? { peek: opts.peek } : {}) };
 }

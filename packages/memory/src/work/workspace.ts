@@ -21,9 +21,7 @@ export function workspaceHeader(featureId: string | null | undefined, all: WorkI
   const { done, total } = progress(feature, all);
   const initiative = feature.partOf ? all.find((i) => i.id === feature.partOf) : undefined;
   const lines = ["## Workspace (read-only)"];
-  lines.push(
-    `Feature: ${feature.title} [${feature.stage}] · ${done}/${total} tasks done · id ${feature.id}`
-  );
+  lines.push(`Feature: ${feature.title} [${feature.stage}] · ${done}/${total} tasks done · id ${feature.id}`);
   if (initiative) lines.push(`Initiative: ${initiative.title}`);
   if (feature.successCriteria) lines.push(`Feature done when: ${clip(feature.successCriteria, 300)}`);
   const open = rightRows(all, feature.id as string).filter((t) => !isComplete(t));

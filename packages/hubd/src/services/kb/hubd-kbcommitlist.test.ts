@@ -47,7 +47,17 @@ async function start() {
   const commit = async (...changes: unknown[]) => expect((await call("POST", "/v1/kb/commits", owner, { changes })).status).toBe(200);
   return { hub, dir, owner, call, commit, mk };
 }
-type Ref = { commit: string; domain: string; at: string; message: string; revisions: { from: number; to: number }; files: { path: string; op: string }[]; action?: string; actor?: string; reason?: string };
+type Ref = {
+  commit: string;
+  domain: string;
+  at: string;
+  message: string;
+  revisions: { from: number; to: number };
+  files: { path: string; op: string }[];
+  action?: string;
+  actor?: string;
+  reason?: string;
+};
 const list = async (t: Awaited<ReturnType<typeof start>>, q = "", headers = t.owner) => {
   const r = await t.call("GET", `/v1/kb/commits${q}`, headers);
   return { status: r.status, body: (await r.json()) as { items: Ref[]; next: string | null } };
@@ -61,7 +71,10 @@ describe("GET /v1/kb/commits", () => {
     const { status, body } = await list(t);
     expect(status).toBe(200);
     expect(body.next).toBeNull();
-    expect(body.items.map((c) => [c.domain, c.files.length, c.revisions])).toEqual([["beta", 1, { from: 1, to: 1 }], ["alpha", 2, { from: 1, to: 2 }]]);
+    expect(body.items.map((c) => [c.domain, c.files.length, c.revisions])).toEqual([
+      ["beta", 1, { from: 1, to: 1 }],
+      ["alpha", 2, { from: 1, to: 2 }],
+    ]);
     expect(body.items[1]!.files.map((f) => f.path).sort()).toEqual([`entries/${A}.md`, `entries/${B}.md`]);
   });
 
@@ -86,7 +99,10 @@ describe("GET /v1/kb/commits", () => {
     await t.commit(create("alpha", A));
     const body = { ids: [A], reason: "stale" };
     const pv = (await (await t.call("POST", "/v1/kb/entries/retire", t.owner, body)).json()) as { entries: { id: string; hash: string }[] };
-    expect((await t.call("POST", "/v1/kb/entries/retire", t.owner, { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) })).status).toBe(200);
+    expect(
+      (await t.call("POST", "/v1/kb/entries/retire", t.owner, { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) }))
+        .status,
+    ).toBe(200);
     const [newest, oldest] = (await list(t)).body.items;
     expect(newest!.action).toBe("retire");
     expect(newest!.reason).toBe("stale");
@@ -100,7 +116,10 @@ describe("GET /v1/kb/commits", () => {
     await t.commit(create("alpha", A));
     const body = { ids: [A], reason: "private note" };
     const pv = (await (await t.call("POST", "/v1/kb/entries/retire", t.owner, body)).json()) as { entries: { id: string; hash: string }[] };
-    expect((await t.call("POST", "/v1/kb/entries/retire", t.owner, { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) })).status).toBe(200);
+    expect(
+      (await t.call("POST", "/v1/kb/entries/retire", t.owner, { ...body, confirm: true, expect: Object.fromEntries(pv.entries.map((e) => [e.id, e.hash])) }))
+        .status,
+    ).toBe(200);
     expect((await packSeeder(t.hub.url, t.owner).machine("h1")).status).toBe(201);
     expect((await packSeeder(t.hub.url, t.owner).wolf("w1", { host: "h1", domains: ["alpha"] })).status).toBe(201);
     const seen = (await list(t, "", t.mk("worker", false, "h1"))).body.items[0]!;

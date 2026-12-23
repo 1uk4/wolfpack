@@ -11,7 +11,16 @@ import type { Handler } from "../router.js";
 const auditLabel = (l: string) => JSON.stringify(l.slice(0, 40));
 
 /** The route names this module registers (ctx-free, for the route-table guard). */
-export const AUTH_ROUTE_NAMES = ["hubPairPage", "hubInstall", "hubPair", "hubListDevices", "hubRevokeDevice", "hubMintPairingCode", "hubIssueToken", "hubGateToken"] as const;
+export const AUTH_ROUTE_NAMES = [
+  "hubPairPage",
+  "hubInstall",
+  "hubPair",
+  "hubListDevices",
+  "hubRevokeDevice",
+  "hubMintPairingCode",
+  "hubIssueToken",
+  "hubGateToken",
+] as const;
 type AuthRouteName = (typeof AUTH_ROUTE_NAMES)[number];
 
 const routes: Record<AuthRouteName, Handler> = {
@@ -23,13 +32,19 @@ const routes: Record<AuthRouteName, Handler> = {
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy":
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       "X-Frame-Options": "DENY",
     });
     return void res.end(html);
   },
   hubInstall: async (_ctx, { res }) => {
-    res.writeHead(200, { "Content-Type": "text/x-shellscript; charset=utf-8", "Content-Length": Buffer.byteLength(INSTALL_SCRIPT), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    res.writeHead(200, {
+      "Content-Type": "text/x-shellscript; charset=utf-8",
+      "Content-Length": Buffer.byteLength(INSTALL_SCRIPT),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
     return void res.end(INSTALL_SCRIPT);
   },
   hubPair: async (ctx, { req, res }) => {
@@ -45,7 +60,12 @@ const routes: Record<AuthRouteName, Handler> = {
     try {
       const out = ctx.tokens.redeem(body.code, body.label, body.kind, body.hostId);
       console.log(`hubd: paired token ${out.tokenId} kind=${out.kind} label=${JSON.stringify(out.label)}${out.hostId ? ` hostId=${out.hostId}` : ""}`);
-      return send(res, 200, { token: out.token, tokenId: out.tokenId, ...(out.hostId ? { hostId: out.hostId } : {}), ...(out.signedToken ? { signedToken: out.signedToken, publicKey: ctx.tokens.publicKey() } : {}) });
+      return send(res, 200, {
+        token: out.token,
+        tokenId: out.tokenId,
+        ...(out.hostId ? { hostId: out.hostId } : {}),
+        ...(out.signedToken ? { signedToken: out.signedToken, publicKey: ctx.tokens.publicKey() } : {}),
+      });
     } catch (e) {
       if (e instanceof HubError && e.code === "unauthenticated") ctx.authLimits.recordPairFailure(addr, t);
       if (e instanceof HubError) console.log(`hubd: pairing redeem refused reason=${e.message} kind=${body.kind ?? "console"} remote=${addr}`); // never the code
@@ -56,7 +76,20 @@ const routes: Record<AuthRouteName, Handler> = {
     const caller = ctx.gates.deviceCaller(identity);
     const all = ctx.tokens.list();
     const labelOf = new Map(all.map((t) => [t.id, t.label]));
-    const devices = all.filter((t) => t.kind !== "worker" || t.scope).map((t) => ({ id: t.id, label: t.label, kind: t.kind, scope: scopeOfRecord(t), createdAt: t.createdAt, lastUsedAt: t.lastUsedAt, self: t.id === caller.tokenId, addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null, addedById: t.mintedBy ?? null, isOwner: !!t.isOwner }));
+    const devices = all
+      .filter((t) => t.kind !== "worker" || t.scope)
+      .map((t) => ({
+        id: t.id,
+        label: t.label,
+        kind: t.kind,
+        scope: scopeOfRecord(t),
+        createdAt: t.createdAt,
+        lastUsedAt: t.lastUsedAt,
+        self: t.id === caller.tokenId,
+        addedBy: (t.mintedBy && labelOf.get(t.mintedBy)) || null,
+        addedById: t.mintedBy ?? null,
+        isOwner: !!t.isOwner,
+      }));
     return send(res, 200, { items: devices, next: null });
   },
   hubRevokeDevice: async (ctx, { res, url, params, identity }) => {
@@ -69,22 +102,33 @@ const routes: Record<AuthRouteName, Handler> = {
     if (!callerIsOwner(all, caller.tokenId)) {
       // not an owner: only itself and the devices descended from it through mintedBy
       const mine = new Set([caller.tokenId]);
-      for (let grew = true; grew; ) {
+      for (let grew = true; grew;) {
         grew = false;
-        for (const t of all) if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) (mine.add(t.id), (grew = true));
+        for (const t of all)
+          if (t.mintedBy && mine.has(t.mintedBy) && !mine.has(t.id)) {
+            mine.add(t.id);
+            grew = true;
+          }
       }
       if (!mine.has(target.id)) throw new HubError("forbidden", "you can revoke only this device and the devices it added; only an owner device can revoke it");
       // what the revoke would remove (the target, plus its descendants on a cascade) must hold no owner
       const doomed = new Set([target.id]);
-      if (cascade) for (let grew = true; grew; ) {
-        grew = false;
-        for (const t of all) if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") (doomed.add(t.id), (grew = true));
-      }
+      if (cascade)
+        for (let grew = true; grew;) {
+          grew = false;
+          for (const t of all)
+            if (t.mintedBy && doomed.has(t.mintedBy) && !doomed.has(t.id) && t.kind !== "worker") {
+              doomed.add(t.id);
+              grew = true;
+            }
+        }
       if (all.some((t) => doomed.has(t.id) && t.isOwner)) throw new HubError("forbidden", "only an owner device can revoke an owner device");
     }
     const gone = ctx.tokens.revokeDevice(target.id, cascade); // 409 conflict when it would remove the last console token
     const ids = gone.map((t) => t.id);
-    console.log(`hubd: token ${caller.tokenId} revoked ${ids.length} device(s) ${ids.join(",")} label=${auditLabel(target.label)}${cascade ? " (cascade)" : ""}${ids.includes(caller.tokenId) ? " (incl. itself)" : ""}`);
+    console.log(
+      `hubd: token ${caller.tokenId} revoked ${ids.length} device(s) ${ids.join(",")} label=${auditLabel(target.label)}${cascade ? " (cascade)" : ""}${ids.includes(caller.tokenId) ? " (incl. itself)" : ""}`,
+    );
     return send(res, 200, { revoked: target.id, self: ids.includes(caller.tokenId), cascaded: ids.filter((i) => i !== target.id) });
   },
   hubMintPairingCode: async (ctx, { req, res, identity }) => {

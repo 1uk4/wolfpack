@@ -17,7 +17,12 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
   const registry = (topics: Record<string, { entries: string[]; aliases: string[] }>) =>
     writeFileSync(
       dom("_registry.md"),
-      Object.entries(topics).map(([id, t]) => `## ${id}\n\n- domain: —\n- entries: ${t.entries.join(", ")}\n- subscribers: howler\n- aliases:\n${t.aliases.map((a) => `  - howler:${a} (2026-10-23 01:24)`).join("\n")}\n`).join("\n"),
+      Object.entries(topics)
+        .map(
+          ([id, t]) =>
+            `## ${id}\n\n- domain: —\n- entries: ${t.entries.join(", ")}\n- subscribers: howler\n- aliases:\n${t.aliases.map((a) => `  - howler:${a} (2026-10-23 01:24)`).join("\n")}\n`,
+        )
+        .join("\n"),
     );
 
   beforeEach(() => {
@@ -57,7 +62,10 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
     // the notes: created Tz00010 (later retired), created Tz00012
     expect(resolveRetiredIds(roots, ["kb-wp-Tz00010", "kb-wp-Tz00012"], { workId: "work-wp-Tz00013" })).toEqual(["kb-wp-Tz00011", "kb-wp-Tz00012"]);
     // the correction note names the survivor: no duplicate
-    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010", "kb-wp-Tz00012", "kb-wp-Tz00011"], { workId: "work-wp-Tz00013" })).toEqual(["kb-wp-Tz00012", "kb-wp-Tz00011"]);
+    expect(resolveRetiredIds(roots, ["kb-wp-Tz00010", "kb-wp-Tz00012", "kb-wp-Tz00011"], { workId: "work-wp-Tz00013" })).toEqual([
+      "kb-wp-Tz00012",
+      "kb-wp-Tz00011",
+    ]);
   });
 
   it("is dropped when the registry fallback is ambiguous or the work item has no topic", () => {
@@ -75,8 +83,11 @@ describe("resolveRetiredIds (what a wolf can know: the mirror)", () => {
 
 describe("mapDeliveredLinks", () => {
   it("rewrites only the links of Delivered bullets", () => {
-    const body = "Intro [[kb-wp-Old2222]].\n\n## Delivered\n\n- Feature A: [[kb-wp-Old2222]], [[kb-wp-Live111]]\n- Feature B: [[kb-wp-Gone444]]\n- Feature C\n\n## Other\n\n- [[kb-wp-Old2222]]\n";
+    const body =
+      "Intro [[kb-wp-Old2222]].\n\n## Delivered\n\n- Feature A: [[kb-wp-Old2222]], [[kb-wp-Live111]]\n- Feature B: [[kb-wp-Gone444]]\n- Feature C\n\n## Other\n\n- [[kb-wp-Old2222]]\n";
     const out = mapDeliveredLinks(body, (ls) => ls.flatMap((l) => (l === "kb-wp-Old2222" ? ["kb-wp-Live111"] : l === "kb-wp-Gone444" ? [] : [l])));
-    expect(out).toBe("Intro [[kb-wp-Old2222]].\n\n## Delivered\n\n- Feature A: [[kb-wp-Live111]]\n- Feature B\n- Feature C\n\n## Other\n\n- [[kb-wp-Old2222]]\n");
+    expect(out).toBe(
+      "Intro [[kb-wp-Old2222]].\n\n## Delivered\n\n- Feature A: [[kb-wp-Live111]]\n- Feature B\n- Feature C\n\n## Other\n\n- [[kb-wp-Old2222]]\n",
+    );
   });
 });

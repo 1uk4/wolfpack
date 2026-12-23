@@ -3,7 +3,17 @@ import type { ActivityDraft } from "../activity/activity-publisher.js";
 import { makeKillNotifier } from "./kill-notice.js";
 import type { KillRecord } from "./runaway-watchdog.js";
 
-const kill = (o: Partial<KillRecord> = {}): KillRecord => ({ at: 0, thread: "t1", agent: "", command: "node -e loop", runtimeS: 4800, cpu: 99, reason: "orphan", action: "killed", ...o });
+const kill = (o: Partial<KillRecord> = {}): KillRecord => ({
+  at: 0,
+  thread: "t1",
+  agent: "",
+  command: "node -e loop",
+  runtimeS: 4800,
+  cpu: 99,
+  reason: "orphan",
+  action: "killed",
+  ...o,
+});
 function setup(minTurnEnd?: number) {
   const out: ActivityDraft[] = [];
   let t = 1_000_000;

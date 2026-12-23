@@ -230,5 +230,9 @@ export function matchV1Route(method: string, pathname: string): HubRouteMatch | 
 }
 
 /** True when the hub itself serves the named route (not a relay to the wolf host). */
-const HUB_NAMES = new Set(Object.values(HUB_ROUTE_NAMES).filter((v) => v.hub).map((v) => v.name));
+const HUB_NAMES = new Set(
+  Object.values(HUB_ROUTE_NAMES)
+    .filter((v) => v.hub)
+    .map((v) => v.name),
+);
 export const hubServes = (name: string): boolean => HUB_NAMES.has(name);

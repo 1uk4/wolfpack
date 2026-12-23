@@ -23,7 +23,14 @@ describe("text reconciliation", () => {
   });
 
   it("emits only the unstreamed tail at message_end", () => {
-    const out = map(start(), asstStart([{ type: "text", text: "Hel" }]), delta("lo, wo"), asstEnd([{ type: "text", text: "Hello, world" }]), end(), sub(1, "done"));
+    const out = map(
+      start(),
+      asstStart([{ type: "text", text: "Hel" }]),
+      delta("lo, wo"),
+      asstEnd([{ type: "text", text: "Hello, world" }]),
+      end(),
+      sub(1, "done"),
+    );
     expect(out.filter((e) => e.type === "text-delta").map((e: any) => e.text)).toEqual(["Hel", "lo, wo", "rld"]);
   });
 
@@ -34,16 +41,28 @@ describe("text reconciliation", () => {
 
   it("resets per assistant message (second round starts fresh)", () => {
     const out = map(
-      start(), asstStart([{ type: "text", text: "one" }]), asstEnd([{ type: "text", text: "one" }]),
-      asstStart([{ type: "text", text: "two" }]), asstEnd([{ type: "text", text: "two" }]), end(), sub(1, "done"),
+      start(),
+      asstStart([{ type: "text", text: "one" }]),
+      asstEnd([{ type: "text", text: "one" }]),
+      asstStart([{ type: "text", text: "two" }]),
+      asstEnd([{ type: "text", text: "two" }]),
+      end(),
+      sub(1, "done"),
     );
     expect(out.filter((e) => e.type === "text-delta").map((e: any) => e.text)).toEqual(["one", "two"]);
   });
 
   it("maps thinking deltas and reconciles thinking tail", () => {
     const out = map(
-      start(), asstStart([{ type: "thinking", thinking: "hm" }]), delta("m, ", "thinking_delta"),
-      asstEnd([{ type: "thinking", thinking: "hmm, ok" }, { type: "text", text: "x" }]), end(), sub(1, "done"),
+      start(),
+      asstStart([{ type: "thinking", thinking: "hm" }]),
+      delta("m, ", "thinking_delta"),
+      asstEnd([
+        { type: "thinking", thinking: "hmm, ok" },
+        { type: "text", text: "x" },
+      ]),
+      end(),
+      sub(1, "done"),
     );
     expect(out.filter((e) => e.type === "thinking-delta").map((e: any) => e.text)).toEqual(["hm", "m, ", "ok"]);
   });
@@ -65,9 +84,18 @@ describe("text reconciliation", () => {
 
   it("a diverged thinking block corrects too; the next message starts clean", () => {
     const out = map(
-      start(), asstStart([]), delta("old thought", "thinking_delta"), delta("same", "text_delta"),
-      asstEnd([{ type: "thinking", thinking: "new thought" }, { type: "text", text: "same" }]),
-      asstStart([{ type: "text", text: "next" }]), asstEnd([{ type: "text", text: "next" }]), end(), sub(1, "done"),
+      start(),
+      asstStart([]),
+      delta("old thought", "thinking_delta"),
+      delta("same", "text_delta"),
+      asstEnd([
+        { type: "thinking", thinking: "new thought" },
+        { type: "text", text: "same" },
+      ]),
+      asstStart([{ type: "text", text: "next" }]),
+      asstEnd([{ type: "text", text: "next" }]),
+      end(),
+      sub(1, "done"),
     );
     const r = out.filter((e) => e.type === "resync") as any[];
     expect(r).toHaveLength(1);
@@ -80,7 +108,13 @@ describe("text reconciliation", () => {
   });
 
   it("ignores user/system/tool-result messages", () => {
-    const out = map(start(), ev({ type: "message_start", message: { role: "user", content: "hi" } }), ev({ type: "message_start", message: { role: "toolResult", content: [{ type: "text", text: "x" }] } }), end(), sub(1, "done"));
+    const out = map(
+      start(),
+      ev({ type: "message_start", message: { role: "user", content: "hi" } }),
+      ev({ type: "message_start", message: { role: "toolResult", content: [{ type: "text", text: "x" }] } }),
+      end(),
+      sub(1, "done"),
+    );
     expect(out.map((e) => e.type)).toEqual(["turn-start", "turn-end"]);
   });
 });
@@ -145,20 +179,42 @@ describe("tools", () => {
     expect(map(start(), tstart("c"), tend("c", entry)).at(-1)).toMatchObject({ result: "nope", isError: true });
   });
   it("does not surface nested tool calls", () => {
-    const out = map(start(), tstart("p/1", { parentToolCallId: "p" }), tupd("p/1", { set: "x" }, { parentToolCallId: "p" }), tend("p/1", undefined, { parentToolCallId: "p" }));
+    const out = map(
+      start(),
+      tstart("p/1", { parentToolCallId: "p" }),
+      tupd("p/1", { set: "x" }, { parentToolCallId: "p" }),
+      tend("p/1", undefined, { parentToolCallId: "p" }),
+    );
     expect(out.map((e) => e.type)).toEqual(["turn-start"]);
   });
 });
 
 describe("snapshots", () => {
   const snap = (extra: object = {}): EngineSnapshot =>
-    ({ type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} }, ...extra }) as EngineSnapshot;
+    ({
+      type: "snapshot",
+      entries: [],
+      tools: [],
+      nestedTools: [],
+      compactions: [],
+      inbox: [],
+      agent: {},
+      usage: { models: {}, tools: {} },
+      ...extra,
+    }) as EngineSnapshot;
 
   it("a mid-stream engine snapshot becomes a resync and reseeds turn state", () => {
     const m = createEventMapper();
-    const out = m.push([ev(snap({ run: { inputs: [9] }, generation: { attempt: 1, message: { role: "assistant", content: [{ type: "text", text: "so far" }] } } })), delta(" more"), asstEnd([{ type: "text", text: "so far more!" }])]);
+    const out = m.push([
+      ev(snap({ run: { inputs: [9] }, generation: { attempt: 1, message: { role: "assistant", content: [{ type: "text", text: "so far" }] } } })),
+      delta(" more"),
+      asstEnd([{ type: "text", text: "so far more!" }]),
+    ]);
     expect(out.map((e) => e.type)).toEqual(["resync", "text-delta", "text-delta"]);
-    expect(out.slice(1).map((e: any) => [e.turnId, e.text])).toEqual([["turn-9", " more"], ["turn-9", "!"]]);
+    expect(out.slice(1).map((e: any) => [e.turnId, e.text])).toEqual([
+      ["turn-9", " more"],
+      ["turn-9", "!"],
+    ]);
   });
 
   it("seeding from an attach snapshot joins a run in progress without a turn-start", () => {
@@ -178,15 +234,22 @@ describe("snapshots", () => {
 
 describe("restreamed blocks (text_start / block / message)", () => {
   const upd = (...changes: object[]) => ev({ type: "message_update", changes });
-  const textOf = (out: any[]) => out.filter((e) => e.type === "text-delta").map((e) => e.text).join("");
+  const textOf = (out: any[]) =>
+    out
+      .filter((e) => e.type === "text-delta")
+      .map((e) => e.text)
+      .join("");
 
   it("text_start head + delta + block replace + final: nothing is lost, no resync", () => {
     const out = map(
-      start(), asstStart([]),
+      start(),
+      asstStart([]),
       upd({ type: "text_start", contentIndex: 0, block: { type: "text", text: "HEAD-" } }),
       upd({ type: "text_delta", contentIndex: 0, delta: "MIDDLE-" }),
       upd({ type: "block", contentIndex: 0, block: { type: "text", text: "HEAD-MIDDLE-MORE-" } }),
-      asstEnd([{ type: "text", text: "HEAD-MIDDLE-MORE-TAIL" }]), end(), sub(1, "done"),
+      asstEnd([{ type: "text", text: "HEAD-MIDDLE-MORE-TAIL" }]),
+      end(),
+      sub(1, "done"),
     );
     expect(out.some((e) => e.type === "resync")).toBe(false);
     expect(textOf(out)).toBe("HEAD-MIDDLE-MORE-TAIL");
@@ -194,10 +257,13 @@ describe("restreamed blocks (text_start / block / message)", () => {
 
   it("a block replace that does not extend what streamed yields a correction carrying the block text", () => {
     const out = map(
-      start(), asstStart([]),
+      start(),
+      asstStart([]),
       upd({ type: "text_delta", contentIndex: 0, delta: "old" }),
       upd({ type: "block", contentIndex: 0, block: { type: "text", text: "new text" } }),
-      asstEnd([{ type: "text", text: "new text!" }]), end(), sub(1, "done"),
+      asstEnd([{ type: "text", text: "new text!" }]),
+      end(),
+      sub(1, "done"),
     );
     const r = out.filter((e) => e.type === "resync") as any[];
     expect(r).toHaveLength(1);
@@ -207,50 +273,139 @@ describe("restreamed blocks (text_start / block / message)", () => {
 
   it("a whole `message` change reseeds from its blocks", () => {
     const out = map(
-      start(), asstStart([]),
-      upd({ type: "message", message: { role: "assistant", content: [{ type: "thinking", thinking: "hm" }, { type: "text", text: "HEAD-" }] } }),
+      start(),
+      asstStart([]),
+      upd({
+        type: "message",
+        message: {
+          role: "assistant",
+          content: [
+            { type: "thinking", thinking: "hm" },
+            { type: "text", text: "HEAD-" },
+          ],
+        },
+      }),
       upd({ type: "text_delta", contentIndex: 1, delta: "x" }),
-      asstEnd([{ type: "thinking", thinking: "hm" }, { type: "text", text: "HEAD-x-TAIL" }]), end(), sub(1, "done"),
+      asstEnd([
+        { type: "thinking", thinking: "hm" },
+        { type: "text", text: "HEAD-x-TAIL" },
+      ]),
+      end(),
+      sub(1, "done"),
     );
     expect(out.some((e) => e.type === "resync")).toBe(false);
     expect(textOf(out)).toBe("HEAD-x-TAIL");
-    expect(out.filter((e) => e.type === "thinking-delta").map((e: any) => e.text).join("")).toBe("hm");
+    expect(
+      out
+        .filter((e) => e.type === "thinking-delta")
+        .map((e: any) => e.text)
+        .join(""),
+    ).toBe("hm");
   });
 
   it("a thinking_start head is emitted", () => {
     const out = map(
-      start(), asstStart([]),
+      start(),
+      asstStart([]),
       upd({ type: "thinking_start", contentIndex: 0, block: { type: "thinking", thinking: "head " } }),
       upd({ type: "thinking_delta", contentIndex: 0, delta: "rest" }),
-      asstEnd([{ type: "thinking", thinking: "head rest" }]), end(), sub(1, "done"),
+      asstEnd([{ type: "thinking", thinking: "head rest" }]),
+      end(),
+      sub(1, "done"),
     );
-    expect(out.filter((e) => e.type === "thinking-delta").map((e: any) => e.text).join("")).toBe("head rest");
+    expect(
+      out
+        .filter((e) => e.type === "thinking-delta")
+        .map((e: any) => e.text)
+        .join(""),
+    ).toBe("head rest");
   });
 });
 
 describe("object-upsert (show_decision)", () => {
-  const dec = (chosen = "a", objectId = "d1") => ({ objectId, options: [{ id: "a", label: "A" }, { id: "b", label: "B" }], chosen, rationale: "r" });
+  const dec = (chosen = "a", objectId = "d1") => ({
+    objectId,
+    options: [
+      { id: "a", label: "A" },
+      { id: "b", label: "B" },
+    ],
+    chosen,
+    rationale: "r",
+  });
   const call = (id: string, args: unknown) => ({ type: "toolCall", id, name: "show_decision", arguments: args });
   const toolStart = (id: string, args: unknown) => ev({ type: "tool_execution_start", toolCallId: id, toolName: "show_decision", args });
   const toolEnd = (id: string, isError = false) =>
-    ev({ type: "tool_execution_end", toolCallId: id, toolName: "show_decision", entry: { kind: "pi.tool_result", id: 9, conversationId: 1, model: [{ role: "toolResult", toolCallId: id, content: [{ type: "text", text: "ok" }], isError }] } });
+    ev({
+      type: "tool_execution_end",
+      toolCallId: id,
+      toolName: "show_decision",
+      entry: {
+        kind: "pi.tool_result",
+        id: 9,
+        conversationId: 1,
+        model: [{ role: "toolResult", toolCallId: id, content: [{ type: "text", text: "ok" }], isError }],
+      },
+    });
   const snap = (entries: unknown[], extra: object = {}) =>
-    ({ type: "snapshot", entries, tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} }, ...extra }) as unknown as EngineSnapshot;
-  const asstEntry = (calls: unknown[]) => ({ kind: "pi.assistant", id: 3, conversationId: 1, model: [{ role: "assistant", content: calls, stopReason: "toolUse" }] });
-  const resultEntry = (id: string, isError = false) => ({ kind: "pi.tool_result", id: 4, conversationId: 1, model: [{ role: "toolResult", toolCallId: id, content: [], isError }] });
-  const upserts = (out: Array<{ type: string }>) => out.filter((e) => e.type === "object-upsert") as unknown as Array<{ rev: number; objectId: string; textOffset?: number }>;
+    ({
+      type: "snapshot",
+      entries,
+      tools: [],
+      nestedTools: [],
+      compactions: [],
+      inbox: [],
+      agent: {},
+      usage: { models: {}, tools: {} },
+      ...extra,
+    }) as unknown as EngineSnapshot;
+  const asstEntry = (calls: unknown[]) => ({
+    kind: "pi.assistant",
+    id: 3,
+    conversationId: 1,
+    model: [{ role: "assistant", content: calls, stopReason: "toolUse" }],
+  });
+  const resultEntry = (id: string, isError = false) => ({
+    kind: "pi.tool_result",
+    id: 4,
+    conversationId: 1,
+    model: [{ role: "toolResult", toolCallId: id, content: [], isError }],
+  });
+  const upserts = (out: Array<{ type: string }>) =>
+    out.filter((e) => e.type === "object-upsert") as unknown as Array<{ rev: number; objectId: string; textOffset?: number }>;
 
   it("upserts just before tool-end, with the merged text length as textOffset", () => {
     const out = map(
-      start(), asstStart([]), asstEnd([{ type: "text", text: "Weighing" }]), toolStart("c1", dec()), toolEnd("c1"),
-      asstStart([]), asstEnd([{ type: "text", text: "More" }]), toolStart("c2", dec("b")), toolEnd("c2"), end(), sub(1, "done"),
+      start(),
+      asstStart([]),
+      asstEnd([{ type: "text", text: "Weighing" }]),
+      toolStart("c1", dec()),
+      toolEnd("c1"),
+      asstStart([]),
+      asstEnd([{ type: "text", text: "More" }]),
+      toolStart("c2", dec("b")),
+      toolEnd("c2"),
+      end(),
+      sub(1, "done"),
     );
     expect(out.map((e) => e.type).filter((t) => t === "object-upsert" || t === "tool-end")).toEqual(["object-upsert", "tool-end", "object-upsert", "tool-end"]);
-    expect(upserts(out).map((u) => [u.rev, u.textOffset])).toEqual([[1, 8], [2, 8 + 2 + 4]]);
+    expect(upserts(out).map((u) => [u.rev, u.textOffset])).toEqual([
+      [1, 8],
+      [2, 8 + 2 + 4],
+    ]);
   });
 
   it("failed calls and invalid args (unknown chosen) yield nothing and do not count", () => {
-    const out = map(start(), toolStart("c1", dec()), toolEnd("c1", true), toolStart("c2", dec("zzz")), toolEnd("c2"), toolStart("c3", dec()), toolEnd("c3"), end(), sub(1, "done"));
+    const out = map(
+      start(),
+      toolStart("c1", dec()),
+      toolEnd("c1", true),
+      toolStart("c2", dec("zzz")),
+      toolEnd("c2"),
+      toolStart("c3", dec()),
+      toolEnd("c3"),
+      end(),
+      sub(1, "done"),
+    );
     expect(upserts(out).map((u) => u.rev)).toEqual([1]);
   });
 
@@ -262,19 +417,29 @@ describe("object-upsert (show_decision)", () => {
   });
 
   it("seedObjects: an errored earlier call does not count; an in-flight call (no result yet) upserts at its end as the next rev", () => {
-    const m = createEventMapper(
-      snap([asstEntry([call("c0", dec()), call("c1", dec("b"))]), resultEntry("c0", true)], { run: { inputs: [1] } }),
-    );
+    const m = createEventMapper(snap([asstEntry([call("c0", dec()), call("c1", dec("b"))]), resultEntry("c0", true)], { run: { inputs: [1] } }));
     // c1 has no result entry: still in flight; it completes now.
     expect(upserts(m.push([toolEnd("c1")])).map((u) => u.rev)).toEqual([1]);
   });
 
   it("seedObjects: a mid-turn joiner's next pin continues the pinRev counted in the snapshot", () => {
     const pinCall = (id: string, pinned: boolean) => ({ type: "toolCall", id, name: "pin", arguments: { objectId: "d1", pinned } });
-    const m = createEventMapper(snap([asstEntry([call("c0", { ...dec(), pinned: true }), pinCall("p0", false)]), resultEntry("c0"), resultEntry("p0")], { run: { inputs: [1] } }));
+    const m = createEventMapper(
+      snap([asstEntry([call("c0", { ...dec(), pinned: true }), pinCall("p0", false)]), resultEntry("c0"), resultEntry("p0")], { run: { inputs: [1] } }),
+    );
     const out = m.push([
       ev({ type: "tool_execution_start", toolCallId: "p1", toolName: "pin", args: { objectId: "d1", pinned: true } }),
-      ev({ type: "tool_execution_end", toolCallId: "p1", toolName: "pin", entry: { kind: "pi.tool_result", id: 9, conversationId: 1, model: [{ role: "toolResult", toolCallId: "p1", content: [{ type: "text", text: "ok" }], isError: false }] } }),
+      ev({
+        type: "tool_execution_end",
+        toolCallId: "p1",
+        toolName: "pin",
+        entry: {
+          kind: "pi.tool_result",
+          id: 9,
+          conversationId: 1,
+          model: [{ role: "toolResult", toolCallId: "p1", content: [{ type: "text", text: "ok" }], isError: false }],
+        },
+      }),
     ]);
     expect(out.filter((e) => e.type === "object-pin")).toEqual([expect.objectContaining({ objectId: "d1", pinned: true, pinRev: 3 })]);
   });
@@ -282,7 +447,10 @@ describe("object-upsert (show_decision)", () => {
   it("a revision that omits `pinned` after `pinned: false` carries no pin state (the object stays unpinned)", () => {
     const out = map(start(), toolStart("c1", { ...dec(), pinned: false }), toolEnd("c1"), toolStart("c2", dec("b")), toolEnd("c2"), end(), sub(1, "done"));
     const ups = out.filter((e) => e.type === "object-upsert") as unknown as Array<{ pinned?: boolean; pinRev?: number }>;
-    expect(ups.map((u) => [u.pinned, u.pinRev])).toEqual([[false, 1], [undefined, undefined]]);
+    expect(ups.map((u) => [u.pinned, u.pinRev])).toEqual([
+      [false, 1],
+      [undefined, undefined],
+    ]);
   });
 
   it("the resync path (mid-stream engine snapshot) re-seeds revs from the snapshot", () => {

@@ -14,9 +14,14 @@ export interface ChangeHook {
 
 let hook: ChangeHook | undefined;
 let timeoutMs = 1500;
-export function setChangeHook(h: ChangeHook | undefined, opts?: { timeoutMs?: number }): void { hook = h; timeoutMs = opts?.timeoutMs ?? HOOK_TIMEOUT_MS; }
+export function setChangeHook(h: ChangeHook | undefined, opts?: { timeoutMs?: number }): void {
+  hook = h;
+  timeoutMs = opts?.timeoutMs ?? HOOK_TIMEOUT_MS;
+}
 /** Removes the hook only if it is still `h`, so closing one server never unhooks another. */
-export function clearChangeHook(h: ChangeHook): void { if (hook === h) hook = undefined; }
+export function clearChangeHook(h: ChangeHook): void {
+  if (hook === h) hook = undefined;
+}
 
 /** The tracker may never delay a tool call by more than this; after it the call goes ahead and the slow work finishes unobserved. */
 export const HOOK_TIMEOUT_MS = 1500;
@@ -24,7 +29,11 @@ const bounded = (run: ((signal: { aborted: boolean }) => Promise<void>) | undefi
   const signal = { aborted: false };
   let timer: NodeJS.Timeout;
   const slow = new Promise<void>((resolve) => {
-    timer = setTimeout(() => { signal.aborted = true; console.warn(`[wolfd] change tracker hook exceeded ${timeoutMs} ms; continuing`); resolve(); }, timeoutMs);
+    timer = setTimeout(() => {
+      signal.aborted = true;
+      console.warn(`[wolfd] change tracker hook exceeded ${timeoutMs} ms; continuing`);
+      resolve();
+    }, timeoutMs);
     timer.unref?.();
   });
   const p = run ? run(signal).catch(() => undefined) : Promise.resolve();
@@ -32,7 +41,9 @@ const bounded = (run: ((signal: { aborted: boolean }) => Promise<void>) | undefi
 };
 
 type Exec = (args: { path?: unknown }, api: { env?: { cwd?: string }; conversationId?: unknown }, context: unknown) => unknown;
-interface Executable { execute?: unknown }
+interface Executable {
+  execute?: unknown;
+}
 const quiet = (p: Promise<void> | undefined) => (p ?? Promise.resolve()).catch(() => undefined);
 
 export function trackWriteTool<T extends Executable>(tool: T): T {
@@ -58,8 +69,11 @@ export function trackBashTool<T extends Executable>(tool: T): T {
       if (!hook || !threadId) return inner(args, api, context);
       const h = hook;
       return bounded(() => h.bash(threadId, "before")).then(async () => {
-        try { return await inner(args, api, context); }
-        finally { void quiet(h.bash(threadId, "after")); }
+        try {
+          return await inner(args, api, context);
+        } finally {
+          void quiet(h.bash(threadId, "after"));
+        }
       });
     },
   } as unknown as T;

@@ -22,7 +22,12 @@ function den(lines: object[]): string {
   writeFileSync(join(d, ".memory", "pool", "observations.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
   return d;
 }
-const line = (content: string, work?: string) => ({ timestamp: "2026-12-01T10:00:00.000Z", recordedAt: "2026-12-01T10:00:01.000Z", content, ...(work ? { work } : {}) });
+const line = (content: string, work?: string) => ({
+  timestamp: "2026-12-01T10:00:00.000Z",
+  recordedAt: "2026-12-01T10:00:01.000Z",
+  content,
+  ...(work ? { work } : {}),
+});
 
 async function hub(status = 200) {
   const seen: { url: string; auth: string; body: { observations: { id: string; content: string; work: string }[]; pending?: number } }[] = [];
@@ -48,7 +53,10 @@ describe("flushWorkObservations", () => {
     expect(h.seen).toHaveLength(1);
     expect(h.seen[0]!.url).toBe("/v1/work/work-demo-aaaa111/observations?wolf=alpha");
     expect(h.seen[0]!.auth).toBe("Bearer tok");
-    expect(h.seen[0]!.body.observations.map((o) => [o.content, o.work])).toEqual([["saw a", "work-demo-aaaa111"], ["saw c", "work-demo-aaaa111"]]);
+    expect(h.seen[0]!.body.observations.map((o) => [o.content, o.work])).toEqual([
+      ["saw a", "work-demo-aaaa111"],
+      ["saw c", "work-demo-aaaa111"],
+    ]);
     expect(new Set(h.seen[0]!.body.observations.map((o) => o.id)).size).toBe(2);
   });
 
@@ -61,6 +69,8 @@ describe("flushWorkObservations", () => {
 
   it("fails when the hub refuses, so the command answers a failure and nothing is reported pushed", async () => {
     const h = await hub(403);
-    await expect(flushWorkObservations({ den: den([line("saw a", "work-demo-aaaa111")]), workId: "work-demo-aaaa111", wolf: "alpha", target: h.target })).rejects.toThrow();
+    await expect(
+      flushWorkObservations({ den: den([line("saw a", "work-demo-aaaa111")]), workId: "work-demo-aaaa111", wolf: "alpha", target: h.target }),
+    ).rejects.toThrow();
   });
 });

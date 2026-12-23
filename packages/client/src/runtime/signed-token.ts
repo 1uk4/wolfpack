@@ -37,7 +37,11 @@ export function parseEd25519PublicKey(pem: string): KeyObject | undefined {
 }
 
 /** The key id as the hub derives it: first 16 hex chars of sha256 over the SPKI DER. */
-export const kidOfPublicKey = (k: KeyObject): string => createHash("sha256").update(k.export({ type: "spki", format: "der" })).digest("hex").slice(0, 16);
+export const kidOfPublicKey = (k: KeyObject): string =>
+  createHash("sha256")
+    .update(k.export({ type: "spki", format: "der" }))
+    .digest("hex")
+    .slice(0, 16);
 
 /** Decode a base64url segment only when it is canonical (re-encodes to the same text). */
 export function decodeCanonicalBase64url(seg: string): Buffer | undefined {

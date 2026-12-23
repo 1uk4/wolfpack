@@ -40,7 +40,8 @@ function stubEngine(): Engine {
         const marks = [...new Set(args.prompt.match(/MARK_[A-Z0-9]+/g) ?? [])];
         return schema.parse({ observations: [{ timestamp: "2026-10-25 10:00", content: `Obs ${marks.join(",") || "none"}` }] });
       }
-      if (step === "workRecord") return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
+      if (step === "workRecord")
+        return schema.parse({ decisions: [{ decision: "Cache five minutes", why: "hot path" }], changes: [], findings: [], problems: [] });
       throw new Error(`unexpected step ${step}`);
     },
   } as unknown as Engine;
@@ -51,8 +52,10 @@ function hashTree(dir: string): Record<string, string> {
   const walk = (d: string) => {
     for (const e of readdirSync(d, { withFileTypes: true })) {
       const p = join(d, e.name);
-      if (e.isDirectory()) { out[p + "/"] = "dir"; walk(p); }
-      else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
+      if (e.isDirectory()) {
+        out[p + "/"] = "dir";
+        walk(p);
+      } else out[p] = createHash("sha256").update(readFileSync(p)).digest("hex") + ":" + statSync(p).size;
     }
   };
   walk(dir);
@@ -119,21 +122,37 @@ async function setup(script = 8): Promise<Setup> {
   });
   const sb = tw.wolf.sandbox!;
   const http = async (method: string, path: string, body?: unknown) =>
-    (await fetch(`${sb.resolved.workEndpoint}/v1/work${path}`, {
-      method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })).json() as Promise<any>;
+    (
+      await fetch(`${sb.resolved.workEndpoint}/v1/work${path}`, {
+        method,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sb.env.WORK_TOKEN}` },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    ).json() as Promise<any>;
   const feature = await http("POST", "", { kind: "feature", domain: "wolfpack", title: "rec feature", assignee: "owner" });
-  const mk = async (title: string) => (await http("POST", "", { kind: "task", domain: "wolfpack", title, assignee: "testwolf", successCriteria: "ok", partOf: feature.id })).id as string;
-  return { live, dev, den: tw.wolf.config.den, featureId: feature.id, taskA: await mk("task A"), taskB: await mk("task B"), tasks, memory, call: (p) => http("GET", p) };
+  const mk = async (title: string) =>
+    (await http("POST", "", { kind: "task", domain: "wolfpack", title, assignee: "testwolf", successCriteria: "ok", partOf: feature.id })).id as string;
+  return {
+    live,
+    dev,
+    den: tw.wolf.config.den,
+    featureId: feature.id,
+    taskA: await mk("task A"),
+    taskB: await mk("task B"),
+    tasks,
+    memory,
+    call: (p) => http("GET", p),
+  };
 }
 
 /** The tool context the durable adapter builds for a call made in conversation `cid`. */
 function toolCtx(s: Setup, cid: number): ToolContext {
   const reader = conversationReaderFor(s.den)!;
   return {
-    cwd: s.den, wolfDen: s.den, wolfName: "testwolf", conversationId: cid,
+    cwd: s.den,
+    wolfDen: s.den,
+    wolfName: "testwolf",
+    conversationId: cid,
     conversation: { classify: () => reader.classify(cid), classifyOther: (id) => reader.classify(id), messagesSince: (a) => reader.messagesSince(cid, a) },
   };
 }
@@ -143,7 +162,13 @@ const tool = async (s: Setup, cid: number, name: string, args: Record<string, un
 };
 const pool = (den: string): Array<{ content: string; work?: string; feature?: string }> => {
   const f = join(den, ".memory", "pool", "observations.jsonl");
-  return existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return existsSync(f)
+    ? readFileSync(f, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
 };
 
 describe("per-conversation binding", { timeout: 20_000 }, () => {
@@ -211,7 +236,10 @@ describe("per-conversation binding", { timeout: 20_000 }, () => {
     const sub = await h.createConversation({ ownership: { kind: "task", taskId }, agent }, ctx);
     const sid = Number(sub.id);
     expect((await tool(s, sid, "task_query", { current: true })).text).toContain(s.taskA);
-    for (const [name, args] of [["task_bind", { id: s.taskB }], ["task_unbind", {}]] as const) {
+    for (const [name, args] of [
+      ["task_bind", { id: s.taskB }],
+      ["task_unbind", {}],
+    ] as const) {
       const r = await tool(s, sid, name, args);
       expect(r.isError).toBe(true);
       expect(r.text).toMatch(/Task conversations don't bind/);
@@ -257,14 +285,24 @@ describe("per-conversation binding", { timeout: 20_000 }, () => {
     await tool(s, 1, "task_bind", { id: s.taskA });
     await tool(s, root2, "task_bind", { id: s.taskB });
     // Render exactly as the adapter does: sections get the prompted conversation's id and reader.
-    const section = (cid: number) => s.tasks.sections!.find((x) => x.name === "active_task")!.render({
-      wolfDen: den, wolfName: "testwolf", conversationId: cid, conversation: toolCtx(s, cid).conversation,
-    }) as Promise<string>;
+    const section = (cid: number) =>
+      s.tasks
+        .sections!.find((x) => x.name === "active_task")!
+        .render({
+          wolfDen: den,
+          wolfName: "testwolf",
+          conversationId: cid,
+          conversation: toolCtx(s, cid).conversation,
+        }) as Promise<string>;
     // The item a section presents as active: the "← active" line, or "Bound to X (loading...)" when the per-wolf
     // cache holds another conversation's item.
     const activeOf = async (cid: number) => {
       const t = await section(cid);
-      return t.match(/\*\*(?:Task|Feature):\*\* \[(work-[^\]]+)\]/)?.[1] ?? t.match(/Bound to (\S+) \(loading/)?.[1] ?? (t.includes("No work item bound") ? "none" : t);
+      return (
+        t.match(/\*\*(?:Task|Feature):\*\* \[(work-[^\]]+)\]/)?.[1] ??
+        t.match(/Bound to (\S+) \(loading/)?.[1] ??
+        (t.includes("No work item bound") ? "none" : t)
+      );
     };
     expect(await activeOf(1)).toBe(s.taskA);
     expect(await activeOf(fork)).toBe(s.taskA); // fork: lineage binding

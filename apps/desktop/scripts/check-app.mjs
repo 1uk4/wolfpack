@@ -84,8 +84,6 @@ for (const bundle of bundles) {
   }
 }
 
-// The app is API-key only: the subscription bridge and the Agent SDK must not be in the packaged runtime.
-if (fs.existsSync(path.join(runtime, "node_modules/@anthropic-ai/claude-agent-sdk"))) bad("runtime ships the Claude Agent SDK (the app is API-key only)");
 // Provider plug-ins are installed into the user's state (<state>/plugins), never shipped inside the app: no directory under
 // Resources/runtime/plugins, and no package in node_modules whose package.json carries a `wolfpack` plug-in manifest.
 const dirsIn = (d) => {
@@ -108,16 +106,6 @@ for (const e of dirsIn(path.join(runtime, "node_modules"))) {
   for (const p of pkgs) if (hasManifest(path.join(runtime, "node_modules", p))) shippedPlugins.push(`node_modules/${p}`);
 }
 if (shippedPlugins.length) bad(`runtime ships a plug-in package (${shippedPlugins.join(", ")}); plug-ins live in the user's state, not in the app`);
-// BRIDGE_MARKER is a string literal from the bridge's own code (stateless/errors.ts); minifiers keep string literals, and the build stub never contains it.
-const BRIDGE_MARKER = "Claude request failed (fatal, do not retry)";
-const SDK_IMPORT = /(?:from|import)\s*["']@anthropic-ai\/claude-agent-sdk["']/;
-for (const bundle of bundles) {
-  const text = fs.readFileSync(bundle, "utf8");
-  const rel = path.relative(runtime, bundle);
-  if (text.includes(BRIDGE_MARKER)) bad(`${rel} contains the Claude subscription bridge (the app is API-key only)`);
-  // A static import of the SDK makes the bundle die at start when the SDK is not shipped.
-  if (SDK_IMPORT.test(text)) bad(`${rel} has a static import of @anthropic-ai/claude-agent-sdk, which the app does not ship`);
-}
 
 // The onnx native must load under the app's own binary: proves library validation and @loader_path work (signed mode).
 {

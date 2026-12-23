@@ -11,7 +11,7 @@ id "$u" >/dev/null 2>&1 || useradd --create-home --home-dir "$h" --shell /usr/sb
 id workerd-wolves >/dev/null 2>&1 || useradd --system --home-dir /var/lib/workerd-wolves --shell /usr/sbin/nologin workerd-wolves
 usermod -aG "$u" workerd-wolves
 chown "$u:$u" "$h"; chmod 0750 "$h"
-install -d -o "$u" -g "$u" -m 0750 "$h/release" "$h/den" "$h/claude-stateless" "$h/work"
+install -d -o "$u" -g "$u" -m 0750 "$h/release" "$h/den" "$h/work"
 install -d -m 0755 /etc/wolfpack /etc/wolfpack/wolves "/etc/wolfpack/wolves/$name"
 # The registry stub: workerd reads only name + serve.socket. The wolf's own config is $h/wolf.yaml (read by wolfd, invisible to workerd).
 printf 'name: %s\nserve:\n  socket: /run/wolfd-%s/serve.sock\n' "$name" "$name" > "/etc/wolfpack/wolves/$name/wolf.yaml"

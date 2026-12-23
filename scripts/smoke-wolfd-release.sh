@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packaging smoke: unpack a wolfd release tarball into a CLEAN plain-node container (no repo, no npm: npm/npx are replaced by
 # tripwires that fail the run if called) and start it with launch.sh. Asserts: guards refuse, wolfd serves GET /v1/wolves,
-# the SDK native dep + pinned claude CLI are present, no .env in the tarball. The .env used is a throwaway dummy token.
+# no .env in the tarball. The .env used is a throwaway dummy file.
 #   scripts/smoke-wolfd-release.sh <wolfd-*-linux-x64.tar.gz>
 set -euo pipefail
 TGZ=${1:?usage: smoke-wolfd-release.sh <tarball>}
@@ -15,20 +15,13 @@ install -d -o wolf-smoke -g wolf-smoke /opt/wolfd
 tar -xzf /in/release.tgz -C /opt/wolfd
 test -z "$(tar -tzf /in/release.tgz | grep -E "(^|/)\.env$" || true)" || { echo "FAIL .env in tarball"; exit 1; }
 echo "== unpacked: $(cat /opt/wolfd/VERSION), $(du -sh /opt/wolfd | cut -f1)"
-ls -d /opt/wolfd/node_modules/@anthropic-ai/claude-agent-sdk-linux-* && echo "claude cli: $(/opt/wolfd/tools/bin/claude --version)"
 echo "== roster: bundled agent profiles present"
 node --input-type=module -e "const m=await import(\"/opt/wolfd/packages/agents/dist/index.js\");const a=m.discoverAgents({cwd:\"/tmp\",agentDir:\"/tmp/none\"}).map(x=>x.name);console.log(\"roster:\",a.join(\",\"));if(!a.includes(\"worker\")){console.error(\"FAIL roster empty or worker missing\");process.exit(1)}"
 H=/home/wolf-smoke
 cp /opt/wolfd/templates/models.json $H/models.json
 printf "name: smoke\ncwd: $H/work\n" > $H/wolf.yaml; mkdir -p $H/work
-printf "CLAUDE_CODE_OAUTH_TOKEN=smoke-dummy-not-a-secret\n" > $H/.env; chmod 600 $H/.env; chown -R wolf-smoke:wolf-smoke $H
+printf "WOLF_SMOKE=1\n" > $H/.env; chmod 600 $H/.env; chown -R wolf-smoke:wolf-smoke $H
 L="runuser -u wolf-smoke -- env HOME=$H /opt/wolfd/launch.sh"
-echo "== guard: ANTHROPIC_API_KEY refuses"
-set +e; runuser -u wolf-smoke -- env HOME=$H ANTHROPIC_API_KEY=x /opt/wolfd/launch.sh --port 0 2>&1 | tail -1; rc=${PIPESTATUS[0]}; set -e; [ $rc = 78 ] || { echo "FAIL guard rc=$rc"; exit 1; }
-echo "== guard: subscription without token refuses"
-mv $H/.env $H/.env.bak
-set +e; $L --port 0 2>&1 | tail -1; rc=${PIPESTATUS[0]}; set -e; [ $rc = 78 ] || { echo "FAIL guard rc=$rc"; exit 1; }
-mv $H/.env.bak $H/.env
 echo "== start wolfd via launch.sh"
 ( $L --port 7711 > /tmp/wolfd.log 2>&1 & )
 for i in $(seq 1 40); do

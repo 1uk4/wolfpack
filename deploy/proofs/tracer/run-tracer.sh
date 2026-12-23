@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tracer runner (local Docker). Foreground, bounded, one result file. NEVER poll it: run it in the foreground and read deploy/proofs/tracer/out/result.txt.
 #   deploy/proofs/tracer/run-tracer.sh [MODE] [--ref <branch|sha>]     (default ref HEAD)
-#   MODE: (none)=stub scripted model, --kb, --ro-work (kb + read-only work dirs), --max (real wolfd + claude, Max token)
+#   MODE: (none)=stub scripted model, --kb, --ro-work (kb + read-only work dirs)
 #   --build-only   ensure the base, build the per-run image and keep it tagged $TRACER_IMAGE (default wolfpack-tracer) for durability.sh / sim scripts.
 # Steps: lock -> preflight -> [base-build, only if wolfpack-tracer-base:<hash> is missing] -> build (git archive export, never the working tree) -> run-<mode>.
 # Env: TRACER_TIMEOUT_{PREFLIGHT,BASE,BUILD,RUN} (seconds; defaults 60/1800/900/mode-specific), TRACER_MIN_FREE_GB (10), TRACER_OUT (result dir),
@@ -14,7 +14,7 @@ MODE=stub; MODEFLAG=""; REF=HEAD; BUILD_ONLY=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --ref) REF="${2:?--ref needs a value}"; shift;;
-    --kb) MODE=kb; MODEFLAG=--kb;; --ro-work) MODE=ro-work; MODEFLAG=--ro-work;; --max) MODE=max; MODEFLAG=--max;;
+    --kb) MODE=kb; MODEFLAG=--kb;; --ro-work) MODE=ro-work; MODEFLAG=--ro-work;;
     --build-only) BUILD_ONLY=1;;
     *) echo "run-tracer: unknown argument $1" >&2; exit 2;;
   esac; shift
@@ -125,13 +125,6 @@ args=(--rm --name "$CNAME" --tmpfs /data:exec,mode=755)
 case "$MODE" in
   kb) args+=(-e TRACER_KB=1); LIMIT=300;;
   ro-work) args+=(-e TRACER_KB=1 -e TRACER_RO_WORK=1 --cap-add SYS_ADMIN); LIMIT=300;;
-  max)
-    f="${CLAUDE_CODE_OAUTH_TOKEN_FILE:-$HOME/.wolfpack/secrets/claude-oauth-token}"; LIMIT=420
-    if [ ! -s "$f" ]; then
-      [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || fail "--max: no token. Create $f (output of 'claude setup-token', chmod 600) or set CLAUDE_CODE_OAUTH_TOKEN." 2
-      TOK_TMP="$(mktemp)"; chmod 600 "$TOK_TMP"; printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "$TOK_TMP"; f="$TOK_TMP"
-    fi
-    args+=(--mount "type=bind,src=$f,dst=/run/secrets/claude-oauth-token,readonly" -e TRACER_MODE=max);;
   *) LIMIT=240;;
 esac
 LIMIT="${TRACER_TIMEOUT_RUN:-$LIMIT}"

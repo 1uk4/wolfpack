@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkerdServer } from "../router/proxy.js";
@@ -467,11 +467,17 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     expect(readFileSync(dumpOf("on"), "utf8")).toMatch(/ops[\\/]activity[\\/]alpha$/);
   });
 
-  it("never hands the Pack's Anthropic key to a plug-in wolf, nor to one whose transport is unknown", async () => {
-    const m = makeWolves("sub", "unknown", "api");
+  it("withholds the Pack's Anthropic key only from a wolf whose every tier is on an ownCredentials plug-in; built-in tiers get it whatever transport is stored", async () => {
+    const m = makeWolves("plug", "unknown", "legacy");
     root = m.root;
-    writeFileSync(join(root, "sub", "models.json"), '{"transport": "plugin"}');
-    writeFileSync(join(root, "api", "models.json"), '{"transport": "api"}');
+    const plugins = join(root, "plugins");
+    mkdirSync(join(plugins, "acme"), { recursive: true });
+    writeFileSync(join(plugins, "acme", "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-llm"], ownCredentials: true } }));
+    const tiers = (p: string) => ({ main: { piProvider: p }, smart: { piProvider: p }, fast: { piProvider: p } });
+    writeFileSync(join(root, "plug", "models.json"), JSON.stringify({ transport: "plugin", tiers: tiers("acme-llm") }));
+    writeFileSync(join(root, "legacy", "models.json"), JSON.stringify({ transport: "subscription", tiers: tiers("anthropic") }));
+    writeFileSync(join(root, "unknown", "models.json"), JSON.stringify({ tiers: tiers("anthropic") }));
+    for (const w of m.wolves) if (w.identity.name === "plug") (w as { plugins?: string[] }).plugins = ["acme"];
     const keyFile = join(root, "keys.env");
     writeFileSync(keyFile, "ANTHROPIC_API_KEY=pack-one\n");
     const seen: Record<string, string> = {};
@@ -481,7 +487,7 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
         wolves: [w],
         command: FAKE_COMMAND,
         keyFile,
-        env: { ...process.env, ANTHROPIC_API_KEY: "", FAKE_DUMP_ENV_FILE: dump, FAKE_DUMP_ENV_NAME: "ANTHROPIC_API_KEY" },
+        env: { ...process.env, ANTHROPIC_API_KEY: "", WOLFPACK_PLUGINS_DIR: plugins, FAKE_DUMP_ENV_FILE: dump, FAKE_DUMP_ENV_NAME: "ANTHROPIC_API_KEY" },
         log: () => {},
       });
       s2.start();
@@ -489,7 +495,7 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
       seen[w.identity.name] = readFileSync(dump, "utf8");
       await s2.stop();
     }
-    expect(seen).toEqual({ sub: "", unknown: "", api: "pack-one" });
+    expect(seen).toEqual({ plug: "", unknown: "pack-one", legacy: "pack-one" });
   });
 
   it("falls back to the inherited env when the key file is missing or lacks the key", async () => {

@@ -18,6 +18,8 @@ export const BIG_GLUE = {
   "scripts/auto-update-mac.mjs": "release: the Mac auto-updater",
   "scripts/merge-green.mjs": "CI: merges a green PR",
   "scripts/check-deps.mjs": "CI check: dependency guard",
+  "scripts/affected.mjs": "CI: selects the affected workspaces",
+  "scripts/stable-manifest.mjs": "release: builds the stable update manifest",
 };
 
 const lineCount = (t) => (t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0));

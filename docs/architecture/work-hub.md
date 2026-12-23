@@ -2,12 +2,11 @@
 
 Status: as built (F7, `work-wolfpack-Z03fPDO`). The task sections below were written task by task; the "Final state" section at the end is the hub as it ships.
 
-The hub is the only writer of work items and serves one `/v1/work` group. This page is the as-built view of that group. The design lives in the restructure docs, which are frozen:
-
+The hub is the only writer of work items and serves one `/v1/work` group. This page is the as-built view of that group.
 
 Related as-built pages: [work.md](work.md) (vocabulary, phases, roles), [reliability.md](reliability.md) (idempotency store, revision and `If-Match`, conflict cards, outbox), [contract.md](contract.md) (the `/v1` route table).
 
-Where the code deviates from the design, the reason is a decision record in `docs/architecture/decisions/` (F7 uses 0065 to 0069).
+Where the code deviates from the design decisions below, the reason is a decision record in `docs/architecture/decisions/` (F7 uses 0065 to 0069).
 
 ## Tasks
 

@@ -68,13 +68,13 @@ The v1 client watch (`threadId`, `opts`) works against a machine or the hub (sam
 - `packages/client/src/glue/hub-events.ts` and the `packages/client/src/mock/conformance.*` suites cover the client side (cursor resume, pings, snapshot).
 - `packages/protocol`: frame parsing and the `machine_timeout` 504 / `request_timeout` 408 wire mapping.
 
-## Where this departs from the design docs
+## Where this departs from the design decisions
 
-The design docs are frozen; each departure has a record in `docs/architecture/decisions/`:
+Each departure has a record in `docs/architecture/decisions/`:
 
-- [0045](decisions/0045-hub-ring-supersedes-stateless-hub.md): the hub keeps a ring; 06-contract section 5 said it stores nothing.
+- [0045](decisions/0045-hub-ring-supersedes-stateless-hub.md): the hub keeps a ring; the first design said it stores nothing.
 - [0046](decisions/0046-only-thread-traffic-moves-to-link-frames.md): only thread traffic moves to link frames; the outbox lanes stay on HTTP.
 - [0047](decisions/0047-attachment-upload-streaming.md): streamed uploads and the `relayBody` capability.
 - [0048](decisions/0048-cross-wolf-list-unavailable-and-thread-scopes.md): the `unavailable` field, thread scopes, and offline staying a 503.
 
-Design: 13. Console, section 5, 04. Thread, section 8, 06. Contract, section 5. Related: [reliability.md](reliability.md), [thread.md](thread.md), [sdk.md](sdk.md).
+Design: the console, thread and contract Design decisions sections. Related: [reliability.md](reliability.md), [thread.md](thread.md), [sdk.md](sdk.md).

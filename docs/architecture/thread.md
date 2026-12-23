@@ -51,16 +51,18 @@ wolfd keeps `<den>/factory/conv-threads.json`. `resolveThreads` in `@wolfpack/us
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Thread
 
-1. Session merges into thread. Home never idle-closes.
-2. Retention defaults to never delete. Settings show sizes per thread type and offer per-type retention.
-3. Core principle: visibility first. No default hides or deletes. Show sizes and costs, and offer the action.
-4. The classifier is the fast model, editable.
-5. The scope rule stays. New work always gets a card. Every auto option is off by default.
-6. (Superseded: the mid-build card and its auto-file and auto-detour settings were removed, ADR 0038.)
-7. The default templates are approved, and are editable files.
-8. Feature threads open for any deliverable-role item.
-9. Held notes on Stay go to the old focus.
+- Session merges into thread. Home never idle-closes.
+- Core principle: visibility first. No default hides or deletes.
+- The classifier is the fast model, editable.
+- The scope rule stays. New work always gets a card. Every auto option is off by default.
+- The default templates are approved, and are editable files.
+- Feature threads open for any deliverable-role item.
+- Held notes on Stay go to the old focus.
+
+### Planned
+
+- Retention defaults to never delete; settings will show sizes per thread type and offer per-type retention (no retention setting exists yet).

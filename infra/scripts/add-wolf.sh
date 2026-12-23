@@ -510,7 +510,7 @@ fi
 ###############################################################################
 # What is left
 ###############################################################################
-# Dashes are legal in a wolf name but not in a shell/ansible env var name,
+# Dashes are legal in a wolf name but not in a shell env var name,
 # so 'snapjack-bi' has to become TELEGRAM_BOT_TOKEN_SNAPJACK_BI.
 UPPER=$(printf '%s' "$NAME" | tr 'a-z-' 'A-Z_')
 cat <<DONE

@@ -2,10 +2,9 @@
 
 Status: as built after F1a (`work-wolfpack-ILn3G2a`). Later features (F6, F7) update it.
 
-This page describes how work vocabulary is defined in code: kinds, stages, roles, phases, and the one helper that decides whether an item is done. It is the as-built view. The design lives in the restructure docs, which are frozen:
+This page describes how work vocabulary is defined in code: kinds, stages, roles, phases, and the one helper that decides whether an item is done. It is the as-built view.
 
-
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
+Where the code deviates from the design decisions below, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md` (none yet).
 
 ## Vocabulary
 
@@ -68,16 +67,13 @@ The hub emits typed v1 work.* and request.* events (payloads: decision 0069, pac
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Work item
 
-1. Intended wolf (assignee) and live wolf (from focus) are separate. Holder and boundBy are dropped.
-2. One Record replaces log and note. Old notes are migrated.
-3. The Inbox is a workspace setting. `partOf` null means Inbox. container is dropped.
-   Kinds and stages come from roles and phases. Graduated and archived are flags. No kind needs a parent (step 5).
-4. Mixed content and field batch edits are allowed.
-5. Gates for assign, archive and graduate are owner-only.
-6. Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.
-
-Code that deletes with this step: `@wolfpack/work-server` and `packages/agent` go in F18, after the extension test fixture moves (owner decision; `06-contract.md` §7).
+- Intended wolf (assignee) and live wolf (from focus) are separate. Holder and boundBy are dropped.
+- One Record replaces log and note. Old notes are migrated.
+- The Inbox is a workspace setting. `partOf` null means Inbox. Kinds and stages come from roles and phases. Graduated and archived are flags. No kind needs a parent.
+- Mixed content and field batch edits are allowed.
+- Gates for assign, archive and graduate are owner by default (workspace setting).
+- Record caps are editable workspace settings with a per-kind override. Today's numbers are only defaults.

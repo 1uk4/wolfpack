@@ -2,8 +2,7 @@
 
 Status: as built after F14 (`work-wolfpack-UzlnjqV`).
 
-This page describes how a wolf's tools reach the hub: the `task_*` tools and the memory tools go through the `/v1` SDK (`@wolfpack/client`), under the wolf's own Bearer token. It is the as-built view. The design lives in the restructure docs, which are frozen:
-
+This page describes how a wolf's tools reach the hub: the `task_*` tools and the memory tools go through the `/v1` SDK (`@wolfpack/client`), under the wolf's own Bearer token. It is the as-built view.
 
 The decisions F7 made that the wrappers sit on: [0065](decisions/0065-work-batch-in-memory-and-keyed-writes.md), [0067](decisions/0067-drop-bound-log-container-md-derived.md), [0068](decisions/0068-hold-is-assignee-start-and-record-caps-are-settings.md) and [0069](decisions/0069-typed-work-events-and-phase-rules.md).
 

@@ -2,8 +2,7 @@
 
 Status: as built after F2 (`work-wolfpack-1Y9tNLQ`). Later features update it: F4 (server-side event filter), F12 (logs move to the channel), F16 (`./browser`), F18 (shim deleted).
 
-`@wolfpack/client` (`packages/client`) is the one way anything reaches the hub: one typed method per `/v1` route, the `/v1` headers, typed errors and a mock client with the same interface. The design lives in the restructure docs, which are frozen:
-
+`@wolfpack/client` (`packages/client`) is the one way anything reaches the hub: one typed method per `/v1` route, the `/v1` headers, typed errors and a mock client with the same interface.
 
 The wire contract is in [contract.md](contract.md) (F1b, `packages/protocol/src/v1`). Where the code deviates from the design, the reason is in `docs/architecture/decisions/`: [0001 sdk-transition-shim](decisions/0001-sdk-transition-shim.md) (superseded in F18).
 

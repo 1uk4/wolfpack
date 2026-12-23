@@ -2,10 +2,9 @@
 
 Status: as built after F10 (`work-wolfpack-rmNUyKf`). F10-11 and F17 update it.
 
-This page describes how usage recording is built: the usage event, turn-boundary stamping, prices, ingest, the hub summaries and the `/v1/usage` routes. It is the as-built view. The design lives in the restructure docs, which are frozen:
+This page describes how usage recording is built: the usage event, turn-boundary stamping, prices, ingest, the hub summaries and the `/v1/usage` routes. It is the as-built view.
 
-
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/`: [0018](decisions/0018-usage-machine-stamp.md) (turn-boundary stamping, machine id) and [0019](decisions/0019-usage-summary-poster.md) (the summary is posted by workerd, not wolfd).
+Where the code deviates from the design decisions below, the reason is recorded in `docs/architecture/decisions/`: [0018](decisions/0018-usage-machine-stamp.md) (turn-boundary stamping, machine id) and [0019](decisions/0019-usage-summary-poster.md) (the summary is posted by workerd, not wolfd).
 
 ## Event
 
@@ -92,13 +91,15 @@ The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a 
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Usage
 
-1. Groundwork now, the full feature later (sections 5 and 6).
-2. The item is recorded at call time. The feature is resolved at read time.
-3. A hard budget refuses new calls and lets the turn finish.
-4. Budgets count notional cost, with an API-billed-only toggle.
-5. Hub totals are on, and can be switched off per machine.
-6. The price override is pack-level.
+- The item is recorded at call time. The feature is resolved at read time.
+- A hard budget refuses new calls and lets the turn finish.
+- The price override is pack-level.
+
+### Planned
+
+- An API-billed-only toggle for budgets (budgets count notional cost today).
+- Hub totals switched off per machine.

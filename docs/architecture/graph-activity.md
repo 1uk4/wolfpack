@@ -2,8 +2,7 @@
 
 Status: as built by F11 (`work-wolfpack-wj8jsEO`), one section per task. Known gaps are listed at the end.
 
-This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/protocol/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page). The design lives in the restructure docs, which are frozen:
-
+This page describes, as built, the live systems graph (`GET /v1/graph`, `@wolfpack/protocol/graph`, `wolfpack graph`) and the persisted Activity history (`ledger/activity.jsonl`, `GET /v1/activity/history`, `wolfpack activity`, the console history page).
 
 Related as-built pages: [contract.md](contract.md) (routes, errors, events), [pack.md](pack.md) (presence, link frames), [workerd.md](workerd.md) (outbox), [sdk.md](sdk.md). Decisions: 0050 to 0054 in [decisions/](decisions/).
 
@@ -129,20 +128,22 @@ The seams, one behaviour each (`work-wolfpack-ezgDD3m`):
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Graph
 
-1. The graph is live; Activity is history. Both are draft settled.
-2. Thread nodes show messages waiting, the current step and the bound task.
-3. The snapshot is built on request and cached 5 seconds, keyed on revisions.
-4. The map shows only what is open or touched now.
-5. Cost on every node waits for the post-cutover usage-views feature (reworded in the 2026-12-01 fold-in; F11 has no usage dependency).
+- The graph is live; Activity is history.
+- Thread nodes show messages waiting, the current step and the bound task.
+- The snapshot is built on request and cached 5 seconds, keyed on revisions.
+- The map shows only what is open or touched now.
 
 ### Activity
 
-1. Persist only what no ledger covers, and read it together with the work and KB ledgers.
-2. State changes only. No active/idle flips and no KB reads.
-3. The owner sees everything. A wolf sees only the workspaces it works in.
-4. Keep forever, in monthly files. Show the size in Pack health. Archive is manual.
-5. Graph is live; Activity is history.
+- Persist only what no ledger covers, and read it together with the work and KB ledgers.
+- State changes only. No active/idle flips and no KB reads.
+- The owner sees everything. A wolf sees only the workspaces it works in.
+- Keep forever, in monthly files. Show the size in Pack health. Archive is manual.
+
+### Planned
+
+- Cost on every node waits for the post-cutover usage-views feature.

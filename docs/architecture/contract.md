@@ -152,11 +152,11 @@ Batch PATCH: the v1 batch op enforces exactly one field per op (`op`, `lines` an
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Contract
 
-1. The console becomes static, as in section 6.
-2. The contract is draft settled. The defaults stand: the hub relays thread streams, idempotency keys last 7 days (editable), events are filtered by token scope, and wolf tokens are per wolf and machine.
-3. Names are resolved as in section 2. Batch PATCH keeps the workspace decision of 50 ops, all or nothing.
-4. `holder_busy` becomes `assignee_busy`. `work.bound` and `work.unbound` become `thread.focus-changed`.
+- The console is static.
+- The hub relays thread streams, idempotency keys last 7 days (editable), events are filtered by token scope, and wolf tokens are per wolf and machine.
+- Batch PATCH is 50 ops, all or nothing.
+- `holder_busy` is `assignee_busy`. `work.bound` and `work.unbound` are `thread.focus-changed`.

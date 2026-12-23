@@ -2,10 +2,9 @@
 
 Status: stub, opened by F8 (`work-wolfpack-5GG324z`). F8 fills this page in as it builds; later features (F9a to F9d, F10) update it.
 
-This page will describe the knowledge system as built: the `@wolfpack/kb-store`, `kb-curate` and `kb-read` packages (over `kb-core`), the writer queue, the entry schema, the hub KB routes (search, settings, curation plan, owner management) and the audit. It is the as-built view. The design lives in the restructure docs, which are frozen:
+This page will describe the knowledge system as built: the `@wolfpack/kb-store`, `kb-curate` and `kb-read` packages (over `kb-core`), the writer queue, the entry schema, the hub KB routes (search, settings, curation plan, owner management) and the audit. It is the as-built view.
 
-
-Where the code deviates from those docs, the reason is recorded in `docs/architecture/decisions/NNNN-short-title.md`.
+Where the code deviates from the reason is recorded in a decision record in `docs/architecture/decisions/`.
 
 ## Settings
 
@@ -82,16 +81,15 @@ Hub routes the CLI kb verbs use, all present: search `POST /v1/kb/search`, setti
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Knowledge
 
-1. Search goes to the hub first, and falls back to the mirror when offline.
-2. The curator is on by default everywhere, with a settings toggle.
-3. `merge.withinBatch` is on. (Superseded 2026-12-01: dropped, see section 7.)
-4. The KB is a core system with `knowledge.enabled` (on), plugin-shaped.
-5. Retired entries are kept forever. Purge is manual.
-6. Management is owner-only, with an audit (new work).
-7. All KB writes go through the store's writer queue.
-8. The settings defaults are today's tuning values.
-9. `nearest` is the hub KB search, with the mirror as the offline fallback (section 8).
+- Search goes to the hub first, and falls back to the mirror when offline.
+- The curator is on by default everywhere, with a settings toggle.
+- The KB is a core system with `knowledge.enabled` (on), plugin-shaped.
+- Retired entries are kept forever. Purge is manual (owner-only `entries/delete`).
+- Management is owner-only, with an audit.
+- All KB writes go through the store's writer queue.
+- The settings defaults are today's tuning values.
+- `nearest` is the hub KB search, with the mirror as the offline fallback.

@@ -184,7 +184,7 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 - [0112](decisions/0112-panes-are-registered-by-route-and-width-follows-a-fixed-order.md): a route declares icon, pane size, link target and header slots; width order drag, Settings override, manifest, 50%.
 - [0113](decisions/0113-one-standard-pane-header-with-slots.md): one pane header (back, icon, title; swap, full, close); status, actions and second-row slots; phone collapse.
 - [0114](decisions/0114-frame-data-seam-one-thread-stream-and-one-source-per-css-token.md): frame data only through `shell/frame-data.ts`; one ref-counted session per thread; one source per CSS token.
-- 0060 and 0063 are unused. No other F16 deviation from 13-console.md needed a record.
+- 0060 and 0063 are unused. No other F16 deviation from the console design decisions needed a record.
 
 ## Deferred
 
@@ -195,18 +195,17 @@ Order (13 §5): hub routes, then the SDK browser entry, then read-only views wit
 
 ## Design decisions
 
-Settled by the owner during the restructure design; they hold unless a decision record above says otherwise.
+These are the design decisions as built. Where a decision record in [decisions](decisions/) says otherwise, the record wins.
 
 ### Console
 
-1. Phone bar: Threads, Work, Graph, More.
-2. The hub serves the static build at `/`. The desktop app bundles the same files.
-3. Usage, Activity, Graph, Memory, Knowledge and Workspace can be switched off (a device preference, all on by default).
-4. Folders in `apps/console` plus a lint rule. No package per system yet.
-5. Hash routes, with old paths redirected.
-6. All settings on the hub, with a device cache.
-7. Offline console: read-only, drafts kept, no queue.
-8. Chats and jobs code is removed, with a one-time export.
-9. The speech-to-text key lives on the hub. The mic is hidden until it is set.
-10. Resume uses a hub ring buffer of 200 frames per live thread.
-11. The hub is preferred, not required (section 6).
+- Phone bar: Threads, Work, Graph, More.
+- The hub serves the static build at `/`. The desktop app bundles the same files.
+- Usage, Activity, Graph, Memory, Knowledge and Workspace can be switched off (a device preference, all on by default).
+- Folders in `apps/console` plus a lint rule. No package per system yet.
+- Hash routes, with old paths redirected.
+- All settings on the hub, with a device cache.
+- Offline console: read-only, drafts kept, no queue.
+- The speech-to-text key lives on the hub. The mic is hidden until it is set.
+- Resume uses a hub ring buffer of frames per live thread.
+- The hub is preferred, not required.

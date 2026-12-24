@@ -26,6 +26,8 @@ export interface LoadMachine {
   /** The machine name as presence reports it (no display fallback); `presence.load` events carry this, not `id`. */
   machine?: string;
   online: boolean;
+  /** True when the hub runs on this machine (presence names the hub's machine by id or name). */
+  hostsHub?: boolean;
   /** When workerd made this report (ms); the same value means the same report. */
   at?: number;
   cpuPct?: number;
@@ -74,6 +76,7 @@ export function packLoad(p: PresenceView): LoadMachine[] {
           name: m.machine ?? m.id,
           ...(typeof m.machine === "string" ? { machine: m.machine } : {}),
           online,
+          ...(m.id === p.hub.machine || m.machine === p.hub.machine ? { hostsHub: true } : {}),
           at: m.at,
           ...(live
             ? {

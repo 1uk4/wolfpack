@@ -45,11 +45,6 @@ export function releaseVersion(rows: readonly UpdateRow[]): string | null {
   return versions.size === 1 ? [...versions][0]! : null;
 }
 
-/** One dismissal key per release: the sorted set of target versions. A new release changes it. */
-export function releaseKey(rows: readonly UpdateRow[]): string {
-  return [...new Set(rows.filter((r) => r.available !== null).map((r) => `${r.name}@${r.available}`))].sort().join(",");
-}
-
 /** What "Update all" does: rows it can start now, and rows it skips with the reason shown on that row. */
 export function planUpdateAll(rows: readonly UpdateRow[]): { run: UpdateRow[]; skipped: { row: UpdateRow; why: string }[] } {
   const run: UpdateRow[] = [];

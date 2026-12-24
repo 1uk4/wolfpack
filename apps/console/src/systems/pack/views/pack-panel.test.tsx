@@ -31,6 +31,7 @@ beforeEach(() => {
   resetHistoryForTests();
 });
 
+beforeEach(() => mem.set("wolfpack:sidebar-pack-open", "1"));
 afterEach(() => {
   mock.timers.reset();
   resetOldHub();
@@ -120,6 +121,29 @@ describe("sidebar Pack panel", () => {
     assert.match(text(host), /vps/);
     assert.doesNotMatch(text(host), /CPU|RAM|offline/);
     assert.equal(q(host, '[role="meter"]').length, 0);
+  });
+
+  it("starts closed until the owner opens it", async () => {
+    mem.clear();
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 0);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+    assert.equal(mem.get("wolfpack:sidebar-pack-open"), "1");
+  });
+
+  it("counts the machines online in the header, even while folded", async () => {
+    mem.clear();
+    const down = { ...presence, machines: [presence.machines[0]!, { ...presence.machines[1]!, link: "offline" }] };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => down) });
+    await tick();
+    assert.equal(text(q(host, '[data-testid="pack-live"]')[0]!), "1 live");
+    assert.match(text(button(host, /Pack/)!), /24h/);
+    assert.doesNotMatch(text(host), /mem · tok/);
   });
 
   it("folds from the header, hides the rows, and remembers it", async () => {

@@ -5,7 +5,7 @@
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
-import { PackPanel } from "../../systems/pack/views/pack-panel";
+import { PackPanel, usePackOpen } from "../../systems/pack/views/pack-panel";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -47,7 +47,7 @@ import {
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
-import { UpdateNotice } from "./update-notice";
+import { AppUpdateRow } from "../../systems/pack/views/pack-update";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
 export interface SidebarNavItem extends NavEntry {
@@ -308,6 +308,8 @@ export function Sidebar({
   const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
+  const packState = usePackOpen();
+  const packOpen = packState[0] && (!page || !wide);
   const [denShown, setDenShown] = useState(false);
   const [denOver, setDenOver] = useState(false);
   const [sheetWolf, setSheetWolf] = useState<string | null>(null);
@@ -621,7 +623,7 @@ export function Sidebar({
           ))}
         </nav>
       )}
-      <div className="mx-3 mb-2 mt-2 flex items-center gap-2 text-xs">
+      <div className={cn("mx-3 mb-2 mt-2 items-center gap-2 text-xs", packOpen ? "hidden" : "flex")}>
         <span className="uppercase tracking-widest text-muted-foreground/70">Sessions</span>
         <label className="relative min-w-0 grow">
           <input
@@ -644,7 +646,7 @@ export function Sidebar({
       <div
         ref={listBox}
         id="session-list"
-        className={page ? "p-2" : "grow overflow-y-auto p-2"}
+        className={packOpen ? "hidden" : page ? "p-2" : "grow overflow-y-auto p-2"}
         onDragOver={(e) => {
           if (dragsWolf(e)) e.preventDefault();
         }}
@@ -742,12 +744,12 @@ export function Sidebar({
             ) : null}
           </div>
         ) : null}
-        {page && !wide ? (
-          <div className="mt-2 pb-24">
-            <PackPanel />
-          </div>
-        ) : null}
       </div>
+      {page && !wide ? (
+        <div className={packOpen ? "flex min-h-0 grow flex-col p-2" : "p-2 pb-24"}>
+          <PackPanel state={packState} fill />
+        </div>
+      ) : null}
       {sheetWolf !== null ? (
         <WolfSheet
           wolf={sheetWolf}
@@ -781,10 +783,10 @@ export function Sidebar({
         </div>
       ) : null}
       {page ? null : (
-        <div className="shrink-0 px-3 pb-3 pt-2">
-          <UpdateNotice />
+        <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
+          <AppUpdateRow />
           <NotifyToggle />
-          <PackPanel />
+          <PackPanel state={packState} fill />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
               <a

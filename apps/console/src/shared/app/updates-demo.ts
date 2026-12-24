@@ -16,7 +16,7 @@ export function updatesDemoOn(): boolean {
   }
 }
 
-const row = (name: string, machine: string, o: Partial<UpdatesView["components"][number]>): UpdatesView["components"][number] => ({
+const row = (name: string, machine: string | null, o: Partial<UpdatesView["components"][number]>): UpdatesView["components"][number] => ({
   name,
   machine,
   channel: "stable",
@@ -33,5 +33,5 @@ export const UPDATES_DEMO: UpdatesView = {
   channel: "stable",
   checkedAt: null,
   outdated: true,
-  components: [row("console", "hub", {}), row("hubd", "hub", {}), row("wolfd", "mac", { state: "failed" }), row("workerd", "mac", { online: false })],
+  components: [row("console", null, {}), row("hubd", null, {}), row("wolfd", "mac-a", { state: "failed" }), row("workerd", "mac-a", { online: false })],
 } as UpdatesView;

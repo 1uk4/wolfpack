@@ -139,7 +139,7 @@ async function consolidatePoolInner(config0: ConsolidationConfig): Promise<Conso
   const domainCtx = config.domains && config.domains.length > 1 ? buildDomainContext(config.domains, config.kbRoots?.kbBase) : "";
 
   // Read pool
-  const pool = await readPool(wolfDen);
+  const pool = await readPool(wolfDen, onProgress);
   const idList = observationIds(pool);
   const poolIds = new Map(pool.map((o, i) => [o, idList[i]!] as const));
   // Tagged observations are offered to the Record step every run (its backoff paces retries); only untagged ones

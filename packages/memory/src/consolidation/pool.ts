@@ -30,22 +30,40 @@ export function safely(fn: () => void): void {
   }
 }
 
+/** Parse one pool line leniently: torn writes leave NUL bytes, so strip them first. Null when still unparseable. */
+function parsePoolLine(line: string): { clean: string; obs: PoolObservation | null } {
+  const clean = line.replace(/\u0000/g, "").trim();
+  try {
+    const o = JSON.parse(clean) as PoolObservation;
+    return { clean, obs: o && typeof o.content === "string" ? o : null };
+  } catch {
+    return { clean, obs: null };
+  }
+}
+
 /**
- * Read observations from the pool file.
+ * Read observations from the pool file. A damaged line is skipped (one warning via `onWarn`), never fatal.
  */
-export async function readPool(wolfDen: string): Promise<PoolObservation[]> {
+export async function readPool(wolfDen: string, onWarn?: (msg: string) => void): Promise<PoolObservation[]> {
   const poolFile = join(wolfDen, ".memory", "pool", "observations.jsonl");
   if (!existsSync(poolFile)) return [];
 
+  let content: string;
   try {
-    const content = await readFile(poolFile, "utf-8");
-    return content
-      .split("\n")
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line) as PoolObservation);
+    content = await readFile(poolFile, "utf-8");
   } catch {
     return [];
   }
+  const out: PoolObservation[] = [];
+  const bad: number[] = [];
+  content.split("\n").forEach((line, i) => {
+    if (!line.replace(/\u0000/g, "").trim()) return;
+    const { obs } = parsePoolLine(line);
+    if (obs) out.push(obs);
+    else bad.push(i + 1);
+  });
+  if (bad.length > 0) onWarn?.(`Skipped ${bad.length} unreadable pool line(s) (line ${bad.join(", ")}); they move to corrupt.jsonl on the next pool rewrite`);
+  return out;
 }
 
 /**
@@ -98,14 +116,19 @@ async function settlePoolLocked(wolfDen: string, handled: Handled[], onError?: (
   if (!existsSync(poolFile) || handled.length === 0) return;
 
   const done = new Map(handled.map((h) => [poolKey(h.obs), h] as const));
-  const lines = (await readFile(poolFile, "utf-8")).split("\n").filter((l) => l.trim());
-  const parsed = lines.map((line) => {
-    try {
-      return JSON.parse(line) as PoolObservation;
-    } catch {
-      return null;
+  const lines: string[] = [];
+  const parsed: (PoolObservation | null)[] = [];
+  const corrupt: string[] = [];
+  for (const raw of (await readFile(poolFile, "utf-8")).split("\n")) {
+    if (!raw.replace(/\u0000/g, "").trim()) continue;
+    const { clean, obs } = parsePoolLine(raw);
+    if (!obs) {
+      corrupt.push(raw);
+      continue;
     }
-  });
+    lines.push(clean);
+    parsed.push(obs);
+  }
   // Ids over the whole pool in order: the same ones the route shows and the Records cite.
   const ids = observationIds(parsed.map((o) => o ?? { content: "" }));
   const archived: string[] = [];
@@ -113,13 +136,19 @@ async function settlePoolLocked(wolfDen: string, handled: Handled[], onError?: (
   const items: ArchiveItem[] = [];
   lines.forEach((line, i) => {
     const o = parsed[i];
-    const h = o ? done.get(poolKey(o)) : undefined; // unparsable lines are kept
+    const h = o ? done.get(poolKey(o)) : undefined;
     if (o && h) {
       archived.push(line);
       items.push({ obs: o, id: ids[i], outcome: h.outcome, target: h.target });
     } else kept.push(line);
   });
 
+  if (corrupt.length > 0) {
+    // Never drop a damaged line silently: quarantine it next to the pool, then it leaves the pool.
+    const quarantine = join(wolfDen, ".memory", "pool", "corrupt.jsonl");
+    const prior = existsSync(quarantine) ? await readFile(quarantine, "utf-8") : "";
+    await writeFileAtomic(quarantine, prior + corrupt.map((l) => l.replace(/\u0000/g, "\\u0000") + "\n").join(""));
+  }
   appendArchive(wolfDen, items, onError);
   const archiveDir = join(wolfDen, ".memory", "archive");
   await mkdir(archiveDir, { recursive: true });

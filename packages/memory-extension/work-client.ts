@@ -861,3 +861,102 @@ export async function shipAndRollup(
   }
   return item;
 }
+
+// ─── task_create dependsOn ───
+/**
+ * `earlier` holds the ids of the batch items created before this one (undefined for a single create);
+ * "$n" resolves only against it. Repeated deps are linked once. Returns one reply fragment per dep.
+ */
+export async function linkDeps(
+  client: { link(id: string, rel: string, target: string): Promise<unknown> },
+  id: string,
+  deps: string[] | undefined,
+  earlier: Array<string | undefined> | undefined,
+): Promise<string[]> {
+  const out: string[] = [];
+  for (const dep of new Set(deps ?? [])) {
+    const ref = dep.match(/^\$(\d+)$/);
+    let target: string | undefined = dep;
+    if (ref) {
+      const n = Number(ref[1]);
+      const why = !earlier ? "$n refs work only in items" : n >= earlier.length ? "not an earlier item" : !earlier[n] ? "that item failed to create" : "";
+      if (why) {
+        out.push(`Error: depends on ${dep} not linked (${why})`);
+        continue;
+      }
+      target = earlier![n];
+    }
+    if (!target) continue;
+    try {
+      await client.link(id, "depends_on", target);
+      out.push(`depends on ${target}`);
+    } catch (err) {
+      out.push(`Error: depends on ${target} not linked: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+  return out;
+}
+
+/** The reply fragment for a created item's dependsOn: "" when it has none, else " (depends on …; Error: …)". */
+export async function depsSuffix(
+  client: Parameters<typeof linkDeps>[0],
+  id: string,
+  deps: string[] | undefined,
+  earlier: Array<string | undefined> | undefined,
+): Promise<string> {
+  return deps?.length ? ` (${(await linkDeps(client, id, deps, earlier)).join("; ")})` : "";
+}
+
+/** A single create's reply with its dependsOn link lines appended (the reply as is when there is nothing to link). */
+export async function withDeps<R extends { content: Array<{ text?: unknown }>; isError?: boolean }>(
+  client: Parameters<typeof linkDeps>[0],
+  res: R,
+  deps: string[] | undefined,
+): Promise<R | { content: Array<{ type: "text"; text: string }> }> {
+  const text = res.content[0].text as string;
+  const id = text.match(/^Created: \[([^\]]+)\]/)?.[1];
+  if (!id || res.isError || !deps?.length) return res;
+  return { content: [{ type: "text", text: `${text}\n${(await linkDeps(client, id, deps, undefined)).join("\n")}` }] };
+}
+
+/** One task_create batch entry. */
+export type CreateItemArgs = {
+  kind: string;
+  domain: string;
+  title: string;
+  assignee?: string;
+  partOf?: string;
+  dependsOn?: string[];
+  successCriteria?: string;
+  standing?: boolean;
+};
+
+type BatchReply = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
+
+/** task_create items: create in order (a "$n" partOf names an earlier item), one reply line each, linking each item's dependsOn; a failure keeps the earlier items. */
+export async function runCreateBatch(
+  client: Parameters<typeof linkDeps>[0],
+  items: CreateItemArgs[],
+  createOne: (raw: CreateItemArgs) => Promise<{ content: Array<{ text?: unknown }>; isError?: boolean }>,
+): Promise<BatchReply> {
+  const ids: Array<string | undefined> = [];
+  const lines: string[] = [];
+  for (const [i, raw] of items.entries()) {
+    const ref = raw.partOf?.match(/^\$(\d+)$/);
+    const parent = ref ? ids[Number(ref[1])] : raw.partOf;
+    if (ref && !parent) {
+      ids.push(undefined);
+      lines.push(`${i + 1}. Error: partOf ${raw.partOf} was not created`);
+      continue;
+    }
+    const res = await createOne({ ...raw, partOf: parent });
+    const text = res.content[0].text as string;
+    const made = text.match(/^Created: \[([^\]]+)\] (.*)/);
+    const earlier = ids.slice();
+    ids.push(made?.[1]);
+    const ok = made && !res.isError;
+    const head = ok ? `${i + 1}. Created ${made[1]} ${made[2]}` : `${i + 1}. ${res.isError ? "Error: " : ""}${text.split("\n")[0]}`;
+    lines.push(head + (ok ? await depsSuffix(client, made[1], raw.dependsOn, earlier) : ""));
+  }
+  return { content: [{ type: "text", text: lines.join("\n") }], isError: lines.every((l) => l.includes(". Error: ")) || undefined };
+}

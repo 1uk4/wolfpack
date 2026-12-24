@@ -81,6 +81,9 @@ import {
   GRADUATION_TIMEOUT_MS,
   WORK_TIMEOUT_MS,
   shipAndRollup,
+  runCreateBatch,
+  withDeps,
+  type CreateItemArgs,
 } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
@@ -1745,16 +1748,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             standing?: boolean;
             bind?: boolean;
             assignee?: string;
-            items?: Array<{
-              kind: string;
-              domain: string;
-              title: string;
-              assignee?: string;
-              partOf?: string;
-              dependsOn?: string[];
-              successCriteria?: string;
-              standing?: boolean;
-            }>;
+            items?: CreateItemArgs[];
           },
           ctx: ToolContext,
         ): Promise<ToolResult> {
@@ -1852,66 +1846,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             }
           };
 
-          // Link a new item to its blockers; a failed link is reported, never fatal.
-          const linkDeps = async (id: string, deps: string[] | undefined, earlier: Array<string | undefined> | undefined): Promise<string[]> => {
-            const out: string[] = [];
-            for (const dep of new Set(deps ?? [])) {
-              const ref = dep.match(/^\$(\d+)$/);
-              let target: string | undefined = dep;
-              if (ref) {
-                const n = Number(ref[1]);
-                const why = !earlier
-                  ? "$n refs work only in items"
-                  : n >= earlier.length
-                    ? "not an earlier item"
-                    : !earlier[n]
-                      ? "that item failed to create"
-                      : "";
-                if (why) {
-                  out.push(`Error: depends on ${dep} not linked (${why})`);
-                  continue;
-                }
-                target = earlier![n];
-              }
-              if (!target) continue;
-              try {
-                await client.link(id, "depends_on", target);
-                out.push(`depends on ${target}`);
-              } catch (err) {
-                out.push(`Error: depends on ${target} not linked: ${err instanceof Error ? err.message : err}`);
-              }
-            }
-            return out;
-          };
           if (!args.items) {
             if (!args.kind || !args.domain || !args.title)
               return { content: [{ type: "text", text: "kind, domain and title are required (or pass items)." }], isError: true };
-            const res = await createOne(args as One, false);
-            const id = (res.content[0].text as string).match(/^Created: \[([^\]]+)\]/)?.[1];
-            if (!id || res.isError || !args.dependsOn?.length) return res;
-            const extra = await linkDeps(id, args.dependsOn, undefined);
-            return { content: [{ type: "text", text: `${res.content[0].text}\n${extra.join("\n")}` }] };
+            return withDeps(client, await createOne(args as One, false), args.dependsOn);
           }
-          const ids: Array<string | undefined> = [];
-          const lines: string[] = [];
-          for (const [i, raw] of args.items.entries()) {
-            const ref = raw.partOf?.match(/^\$(\d+)$/);
-            const parent = ref ? ids[Number(ref[1])] : raw.partOf;
-            if (ref && !parent) {
-              ids.push(undefined);
-              lines.push(`${i + 1}. Error: partOf ${raw.partOf} was not created`);
-              continue;
-            }
-            const res = await createOne({ ...raw, partOf: parent }, true);
-            const text = res.content[0].text as string;
-            const made = text.match(/^Created: \[([^\]]+)\] (.*)/);
-            const earlier = ids.slice();
-            ids.push(made?.[1]);
-            let line = made && !res.isError ? `${i + 1}. Created ${made[1]} ${made[2]}` : `${i + 1}. ${res.isError ? "Error: " : ""}${text.split("\n")[0]}`;
-            if (made && !res.isError && raw.dependsOn?.length) line += ` (${(await linkDeps(made[1], raw.dependsOn, earlier)).join("; ")})`;
-            lines.push(line);
-          }
-          return { content: [{ type: "text", text: lines.join("\n") }], isError: lines.every((l) => l.includes(". Error: ")) || undefined };
+          return runCreateBatch(client, args.items, (raw) => createOne(raw, true));
         },
       }),
 

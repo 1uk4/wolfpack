@@ -55,6 +55,7 @@ export function cronWords(cron: string): string {
   if (isNum(min) && dow === "*") {
     const hs = /^\*\/(\d+)$/.exec(hour);
     if (hour === "*") return min === "0" ? "Every hour" : cron;
+    if (min !== "0" && (hs || /^\d+-\d+\/\d+$/.test(hour))) return cron;
     if (hs) return `Every ${hs[1]}h`;
     const range = /^(\d+)-(\d+)\/(\d+)$/.exec(hour);
     if (range) return `Every ${range[3]}h, ${pad(+range[1]!)}–${pad(+range[2]!)}`;
@@ -119,8 +120,10 @@ export function formatWhen(iso: string, nowMs: number, timeZone?: string): strin
   return `${d.toLocaleDateString("en-GB", { ...tz, weekday: "short", day: "numeric", month: "short" })} ${time}`;
 }
 
-export function runDuration(r: Run): string {
-  if (!r.startedAt || !r.endedAt) return "—";
+/** "3m 05s" for a finished run, "4m so far" while running, "—" for skipped, waiting or missing times. */
+export function runDuration(r: Run, nowMs: number = Date.now()): string {
+  if (r.status === "running") return r.startedAt ? `${Math.max(0, Math.round((nowMs - Date.parse(r.startedAt)) / 60000))}m so far` : "—";
+  if (r.status === "skipped" || r.status === "waiting" || !r.startedAt || !r.endedAt) return "—";
   const s = Math.max(0, Math.round((Date.parse(r.endedAt) - Date.parse(r.startedAt)) / 1000));
   return `${Math.floor(s / 60)}m ${pad(s % 60)}s`;
 }

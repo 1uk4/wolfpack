@@ -7,9 +7,9 @@ import { queries } from "./service";
 export function useLoops(): QueryShape<LoopItem[]> {
   return useServiceQuery(queries.list());
 }
-/** Recent runs of one loop; `null` loads nothing (row closed). */
-export function useLoopRuns(id: string | null): QueryShape<Run[]> {
-  return useServiceQuery(id === null ? null : queries.runs(id));
+/** Recent runs of one loop. */
+export function useLoopRuns(id: string): QueryShape<Run[]> {
+  return useServiceQuery(queries.runs(id));
 }
 export function useLoopDomains(): QueryShape<string[]> {
   return useServiceQuery(queries.domains(useRuntime().client.api));

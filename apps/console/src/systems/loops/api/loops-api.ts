@@ -2,13 +2,8 @@
 import { fixtureLoops, fixtureRuns } from "../__fixtures__/loops";
 import type { LoopItem, Run } from "../model";
 
-export interface LoopsQuery {
-  domain?: string;
-  enabled?: boolean;
-}
-
-export async function listLoops(q: LoopsQuery = {}, now: number = Date.now()): Promise<LoopItem[]> {
-  return fixtureLoops(now).filter((l) => (q.domain === undefined || l.domain === q.domain) && (q.enabled === undefined || l.loop.enabled === q.enabled));
+export async function listLoops(now: number = Date.now()): Promise<LoopItem[]> {
+  return fixtureLoops(now);
 }
 
 /** Newest first. */

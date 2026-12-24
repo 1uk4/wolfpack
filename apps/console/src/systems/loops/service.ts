@@ -6,7 +6,6 @@ import { listLoops, listRuns } from "./api";
 import { subscribedDomains, type LoopItem, type Run } from "./model";
 
 export const keys = {
-  all: ["loops"] as const,
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
   domains: (): QueryKey => ["loops", "domains"],

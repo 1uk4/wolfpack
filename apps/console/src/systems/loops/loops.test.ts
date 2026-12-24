@@ -1,21 +1,42 @@
-/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text) and the api's fixture-backed list. */
+/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text, run times) plus one fixture sanity check. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { listLoops, listRuns } from "./api/loops-api.ts";
-import { countdown, cronWords, filterLoops, historyRuns, runsText, statusLine, subscribedDomains } from "./model/loops-model.ts";
+import { listRuns } from "./api/loops-api.ts";
+import {
+  countdown,
+  cronWords,
+  filterLoops,
+  formatWhen,
+  historyRuns,
+  runDuration,
+  runsText,
+  statusLine,
+  subscribedDomains,
+  type LoopItem,
+  type Run,
+} from "./model/loops-model.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
+const run = (o: Partial<Run> & Pick<Run, "runId" | "status">): Run => ({ wolf: "atlas", ...o });
+const loop = (id: string, o: { domain?: string; title?: string; assignee?: string; inMin?: number; enabled?: boolean; current?: Run }): LoopItem => ({
+  id,
+  domain: o.domain ?? "work",
+  title: o.title ?? id,
+  assignee: o.assignee ?? "atlas",
+  scheduledFor: new Date(NOW + (o.inMin ?? 60) * 60_000).toISOString(),
+  durationMinutes: 15,
+  loop: { repeat: "0 8 * * *", whenBusy: "parallel", ifOffline: "retry", enabled: o.enabled ?? true },
+  ...(o.current ? { current: o.current } : {}),
+  runs7d: { ok: 0, failed: 0, skipped: 0 },
+});
+
 describe("loops model", () => {
   it("writes cron in words and falls back to the raw cron", () => {
-    assert.deepEqual(["0 8 * * 1-5", "0 2 * * *", "0 7-19/2 * * *", "0 9 * * 1", "*/15 * * * *", "5 4 1 * *"].map(cronWords), [
-      "Weekdays 08:00",
-      "Daily 02:00",
-      "Every 2h, 07–19",
-      "Mon 09:00",
-      "Every 15m",
-      "5 4 1 * *",
-    ]);
+    assert.deepEqual(
+      ["0 8 * * 1-5", "0 2 * * *", "0 7-19/2 * * *", "0 */3 * * *", "0 9 * * 1", "*/15 * * * *", "5 4 1 * *", "30 */2 * * *", "15 7-19/2 * * *"].map(cronWords),
+      ["Weekdays 08:00", "Daily 02:00", "Every 2h, 07–19", "Every 3h", "Mon 09:00", "Every 15m", "5 4 1 * *", "30 */2 * * *", "15 7-19/2 * * *"],
+    );
   });
 
   it("counts down in the two largest units", () => {
@@ -23,24 +44,26 @@ describe("loops model", () => {
     assert.deepEqual([at(245), at(3 * 3600 + 12 * 60 + 9), at(2 * 86400 + 4 * 3600 + 5), at(0)], ["in 4m 05s", "in 3h 12m", "in 2d 4h", "now"]);
   });
 
-  it("derives the status line from running, waiting and the next enabled loop", async () => {
-    const loops = await listLoops({}, NOW);
-    assert.equal(statusLine(loops, NOW), "1 running · 1 waiting · next: Morning job boards in 4m");
+  it("derives the status line from running, waiting and the next enabled loop", () => {
+    const loops = [
+      loop("a", { title: "Paused soon", inMin: 1, enabled: false }),
+      loop("b", { title: "Inbox", inMin: 4, current: run({ runId: "r1", status: "running" }) }),
+      loop("c", { inMin: 90, current: run({ runId: "r2", status: "waiting" }) }),
+    ];
+    assert.equal(statusLine(loops, NOW), "1 running · 1 waiting · next: Inbox in 4m");
     assert.equal(statusLine([], NOW), "Nothing scheduled");
   });
 
-  it("filters by domain, enabled and search over title and wolf", async () => {
-    const loops = await listLoops({}, NOW);
-    const f = (o: Partial<Parameters<typeof filterLoops>[1]>) =>
-      filterLoops(loops, {
-        domain: null,
-        enabledOnly: false,
-        search: "",
-        ...o,
-      }).map((l) => l.id);
+  it("filters by domain, enabled and search over title and wolf", () => {
+    const loops = [
+      loop("l-jobs", { domain: "personal", title: "Morning job boards", assignee: "atlas" }),
+      loop("l-inbox", { domain: "personal", title: "Inbox triage", assignee: "atlas", enabled: false }),
+      loop("l-users", { domain: "work", title: "User digest", assignee: "nova" }),
+    ];
+    const f = (o: Partial<Parameters<typeof filterLoops>[1]>) => filterLoops(loops, { domain: null, enabledOnly: false, search: "", ...o }).map((l) => l.id);
     assert.deepEqual(f({ domain: "personal" }), ["l-jobs", "l-inbox"]);
-    assert.equal(f({ enabledOnly: true }).includes("l-users"), false);
-    assert.deepEqual(f({ search: "NOVA" }), ["l-users", "l-deps"]);
+    assert.deepEqual(f({ enabledOnly: true }), ["l-jobs", "l-users"]);
+    assert.deepEqual(f({ search: "NOVA" }), ["l-users"]);
     assert.deepEqual(f({ search: "inbox" }), ["l-inbox"]);
   });
 
@@ -48,24 +71,46 @@ describe("loops model", () => {
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 0 }), "12 ok · 1 failed");
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 2 }), "12 ok · 1 failed · 2 skipped");
   });
+
+  it("times a run: finished duration, elapsed while running, a dash otherwise", () => {
+    const started = "2026-12-24T07:55:00Z";
+    assert.equal(runDuration(run({ runId: "a", status: "ok", startedAt: started, endedAt: "2026-12-24T07:58:05Z" }), NOW), "3m 05s");
+    assert.equal(runDuration(run({ runId: "b", status: "running", startedAt: started }), NOW), "5m so far");
+    assert.equal(runDuration(run({ runId: "c", status: "skipped", startedAt: started, endedAt: started }), NOW), "—");
+    assert.equal(runDuration(run({ runId: "d", status: "waiting", startedAt: started }), NOW), "—");
+    assert.equal(runDuration(run({ runId: "e", status: "failed" }), NOW), "—");
+  });
+
+  it("formats a time as Today or a day label in the given time zone", () => {
+    assert.equal(formatWhen("2026-12-24T06:30:00Z", NOW, "UTC"), "Today 06:30");
+    assert.equal(formatWhen("2026-12-23T06:30:00Z", NOW, "UTC"), "Wed 23 Dec 06:30");
+    // 23:30Z the day before is already "today" in Tokyo, and the wall time moves with the zone.
+    assert.equal(formatWhen("2026-12-23T23:30:00Z", NOW, "Asia/Tokyo"), "Today 08:30");
+  });
+
+  it("puts the running run on top of the finished ones without duplicating it", () => {
+    const done = [run({ runId: "r2", status: "ok" }), run({ runId: "r1", status: "failed" })];
+    const running = run({ runId: "r3", status: "running" });
+    assert.deepEqual(
+      historyRuns(running, done).map((r) => r.runId),
+      ["r3", "r2", "r1"],
+    );
+    assert.deepEqual(
+      historyRuns(run({ runId: "r2", status: "running" }), done).map((r) => r.runId),
+      ["r2", "r1"],
+    );
+    assert.deepEqual(
+      historyRuns(run({ runId: "w", status: "waiting" }), done).map((r) => r.runId),
+      ["r2", "r1"],
+    );
+  });
 });
 
-describe("loop runs", () => {
-  it("keeps the last finished run apart from the current one and puts the running run on top of 5 finished", async () => {
-    const loops = await listLoops({}, NOW);
-    const inbox = loops.find((l) => l.id === "l-inbox")!;
-    assert.equal(inbox.current?.status, "running");
-    assert.equal(inbox.loop.lastRun?.status, "ok");
-    const finished = await listRuns("l-inbox", 5, NOW);
-    const h = historyRuns(inbox.current, finished);
-    assert.deepEqual(
-      h.map((r) => r.status),
-      ["running", ...finished.map((r) => r.status)],
-    );
-    assert.equal(finished.length, 5);
-    const early = await listRuns("l-inbox", 5, Date.parse("2026-12-24T03:00:00"));
-    assert.equal(new Set(early.map((r) => r.startedAt)).size, 5);
-    assert.equal(historyRuns(loops.find((l) => l.id === "l-db")!.current, finished).length, 5);
+describe("fixture check", () => {
+  it("mock history has 5 distinct past runs per loop", async () => {
+    const runs = await listRuns("l-inbox", 5, NOW);
+    assert.equal(new Set(runs.map((r) => r.runId)).size, 5);
+    assert.ok(runs.every((r) => !r.startedAt || Date.parse(r.startedAt) < NOW));
   });
 });
 
@@ -74,10 +119,7 @@ describe("subscribedDomains", () => {
     assert.deepEqual(
       subscribedDomains({
         wolves: {
-          a: {
-            status: "active",
-            roles: { work: "contributor", personal: "librarian" },
-          },
+          a: { status: "active", roles: { work: "contributor", personal: "librarian" } },
           b: { status: "active", domains: ["work", "ops"] },
           c: { status: "retired", roles: { gone: "contributor" } },
         },

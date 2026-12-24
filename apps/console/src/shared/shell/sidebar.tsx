@@ -646,7 +646,7 @@ export function Sidebar({
       <div
         ref={listBox}
         id="session-list"
-        className={packOpen ? "hidden" : page ? "p-2" : "grow overflow-y-auto p-2"}
+        className={packOpen ? "hidden" : page ? "p-2" : "flex grow flex-col overflow-y-auto p-2"}
         onDragOver={(e) => {
           if (dragsWolf(e)) e.preventDefault();
         }}
@@ -707,7 +707,8 @@ export function Sidebar({
               save(hideWolf(prefs, w));
             }}
             className={cn(
-              "mt-2 rounded-xl border border-border/60 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none",
+              page ? "mt-2" : "sticky bottom-0 mt-auto shrink-0 bg-background",
+              "rounded-xl border border-border/60 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none",
               denOver && "bg-accent ring-2 ring-ring",
             )}
           >

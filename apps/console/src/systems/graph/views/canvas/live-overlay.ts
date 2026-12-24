@@ -318,6 +318,8 @@ export class LiveOverlay {
   private ringCount = 1;
   private ringKey = "";
   private restTmp = new Map<string, Pt>();
+  /** Each wolf's last home-ring slot: where a pull-less wolf stays once Home is off (never drifts away). */
+  private ringAnchor = new Map<string, Pt>();
   /** The last Home centre that was finite and sane (see centreOf). */
   private goodCentre: Pt = { x: 0, y: 0 };
   /** Where the owner dropped the den (pinned there until released, saved as `homeden:den` + `homedenpin:den`); null = its computed centre. `denKnown`: a pin flag was saved, so a release is saved too. */
@@ -785,7 +787,8 @@ export class LiveOverlay {
         this.bodies.set(w.name, b);
       }
       bodies.push(b);
-      this.restTmp.set(w.name, restPoint(this.settings.home, slot, { x: b.mot.x, y: b.mot.y }));
+      if (this.settings.home || !this.ringAnchor.has(w.name)) this.ringAnchor.set(w.name, { x: slot.x, y: slot.y });
+      this.restTmp.set(w.name, restPoint(this.settings.home, slot, this.ringAnchor.get(w.name)!));
     }
     // Groups and sub-agents first (they exist before this frame's events pull them), then the events of new trails.
     this.stepGroups(host, m, dt, reduced, wall);

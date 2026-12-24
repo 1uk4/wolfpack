@@ -307,6 +307,7 @@ export function SimpleControls({
               />
             </div>
           )}
+          {settings.live.enabled && <Switch row label="Home" Icon={Home} checked={settings.live.home} onChange={(on) => setLive({ home: on })} />}
         </div>
       </Section>
       <Section title="Labels">
@@ -454,9 +455,8 @@ export function SimpleControls({
           <SecondsSlider label="Trails" value={settings.live.trailSec} onChange={(sec) => setLive({ trailSec: sec })} />
           <IntensityControl value={settings.live.intensity} onChange={(n) => setLive({ intensity: n })} />
           <MotionControl value={settings.live.motion} onChange={(m) => setLive({ motion: m })} />
-          <PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => setLive({ homeSpring: v })} />
+          {settings.live.home && <PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => setLive({ homeSpring: v })} />}
           <PlainSlider label="Subagent pull" value={settings.live.subPull} onChange={(v) => setLive({ subPull: v })} />
-          <Switch row label="Home" Icon={Home} checked={settings.live.home} onChange={(on) => setLive({ home: on })} />
           <Switch row label="Topic nodes" Icon={Box} checked={settings.live.topics} onChange={(on) => setLive({ topics: on })} />
           <Switch row label="Memory" Icon={Brain} checked={settings.live.memory} onChange={(on) => setLive({ memory: on })} />
         </Section>

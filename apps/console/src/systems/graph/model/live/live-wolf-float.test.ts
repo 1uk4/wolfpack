@@ -91,8 +91,9 @@ describe("wolf float: drag and saved ids", () => {
 });
 
 describe("with Home off nothing anchors to the hidden home", () => {
-  it("with Home off a pull-less wolf rests where it is, not on the home ring", () => {
+  it("with Home off a pull-less wolf rests at its last ring slot, never drifting with its current spot", () => {
     assert.deepEqual(restPoint(false, { x: 100, y: 0 }, { x: 7, y: 9 }), { x: 7, y: 9 });
+    assert.ok(Number.isFinite(restPoint(false, { x: 100, y: 0 }, { x: 100, y: 0 }).x));
     assert.deepEqual(restPoint(true, { x: 100, y: 0 }, { x: 7, y: 9 }), { x: 100, y: 0 });
   });
 

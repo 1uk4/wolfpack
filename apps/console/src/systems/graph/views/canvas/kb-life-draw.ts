@@ -176,7 +176,7 @@ export function drawKbLife(
       const p = shown >= LIVE_TUNING.kbMaxItems ? beside(b, i, k) : itemPos(b, t.slot, t.born, wall, k, reduced);
       if (shown < LIVE_TUNING.kbMaxItems) shown++;
       const grow = reduced ? smooth((wall - t.born) / 400) : 1;
-      ctx.fillStyle = rgba(b.color, 0.85 * b.alpha);
+      ctx.fillStyle = rgba(b.color, b.alpha);
       ctx.beginPath();
       ctx.arc(p.x, p.y, memoryDotRadius(b.r, k) * grow, 0, Math.PI * 2);
       ctx.fill();

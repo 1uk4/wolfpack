@@ -331,3 +331,14 @@ describe("v1 route table", () => {
     expect(V1_ROUTES.filter((r) => r.permission).length).toBe(Object.keys(WORK_ROUTE_PERMISSIONS).length);
   });
 });
+
+describe("list responses", () => {
+  it("every GET route answering {items} also declares next, since the client adds next: null to one-page lists", () => {
+    const missing = V1_ROUTES.filter((r) => {
+      if (r.method !== "GET" || !r.response) return false;
+      const shape = (r.response as { shape?: Record<string, unknown> }).shape;
+      return shape !== undefined && "items" in shape && !("next" in shape);
+    }).map((r) => `${r.method} ${r.path}`);
+    expect(missing).toEqual([]);
+  });
+});

@@ -898,7 +898,7 @@ export async function linkDeps(
 }
 
 /** The reply fragment for a created item's dependsOn: "" when it has none, else " (depends on …; Error: …)". */
-export async function depsSuffix(
+async function depsSuffix(
   client: Parameters<typeof linkDeps>[0],
   id: string,
   deps: string[] | undefined,

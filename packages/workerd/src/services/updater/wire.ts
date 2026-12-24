@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { workerdPort } from "@wolfpack/client/node";
 import { createUpdater, type Channel, type Subscription, type Updater } from "./updater.js";
-import { installRoot, pickAdapter } from "./adapters.js";
-import { allowedManifestOverride } from "./bundle.js";
+import { installRoot, pickAdapter, type ServiceAdapter } from "./adapters.js";
+import { allowedManifestOverride, type Fetch } from "./bundle.js";
 
 /** release-channel.json: channel (default stable), mode (default button), runtime (default bundle). A missing or corrupt file means the defaults. */
 export function readUpdaterSubscription(file: string): Subscription {
@@ -45,11 +45,16 @@ export function createMachineUpdater(o: {
   ownDir: string;
   wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
   log?: (m: string) => void;
+  /** Test seams: the service adapter and fetch (default: picked from the environment, global fetch). */
+  adapter?: ServiceAdapter;
+  fetch?: Fetch;
 }): Updater | undefined {
-  const adapter = pickAdapter(o.env);
-  const override = manifestOverride(o.env, o.log);
+  const adapter = o.adapter ?? pickAdapter(o.env);
   if (!adapter || adapter.kind === "systemd-system") return undefined;
+  const override = manifestOverride(o.env, o.log);
+  if (override) o.log?.(`updater: manifest override active: ${override} (channel ${readUpdaterSubscription(o.subscriptionFile).channel}; applies to both channels)`);
   return createUpdater({
+    ...(o.fetch ? { fetch: o.fetch } : {}),
     host: o.env.WORKERD_HOST || "127.0.0.1",
     port: workerdPort(o.env),
     root: installRoot(o.env),

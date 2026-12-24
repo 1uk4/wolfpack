@@ -110,7 +110,7 @@ const sameSettings = (a: LoopSettings, b: LoopSettings) =>
   a.dropAfterMinutes === b.dropAfterMinutes &&
   a.durationMinutes === b.durationMinutes;
 
-export function validateSettings(s: LoopSettings, original?: LoopSettings, _nowMs: number = Date.now()): Validation {
+export function validateSettings(s: LoopSettings, original?: LoopSettings): Validation {
   const problems: Problems = {};
   if (s.repeat.trim().split(/\s+/).length !== 5) problems.cron = "A cron has 5 fields: minute hour day month weekday";
   else if (!validateCron(s.repeat)) problems.cron = "Not a valid cron: check the ranges and steps";

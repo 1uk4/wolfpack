@@ -15,6 +15,7 @@ import { Countdown, History } from "./run-history";
 import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
+import { useWritesEnabled } from "../../../shared/app/app";
 import { useLoops, useSetEnabled } from "../hooks";
 import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
@@ -49,6 +50,7 @@ const LoopRow = memo(function LoopRow({
   register: (id: string, el: HTMLButtonElement | null) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  const writes = useWritesEnabled();
   const enabled = loop.loop.enabled;
   const last = loop.loop.lastRun; // the last finished run; the current one shows in the history
   const historyId = `loop-history-${loop.id}`;
@@ -59,7 +61,7 @@ const LoopRow = memo(function LoopRow({
       aria-current={selected || undefined}
     >
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(10rem,2fr)_8rem_minmax(0,3fr)] @3xl:grid-cols-[3rem_minmax(10rem,2fr)_9rem_8rem_minmax(0,3fr)] @5xl:grid-cols-[3rem_minmax(12rem,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
-        <Switch checked={enabled} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
+        <Switch checked={enabled} disabled={!writes} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
         <button
           type="button"
           ref={(el) => register(loop.id, el)}

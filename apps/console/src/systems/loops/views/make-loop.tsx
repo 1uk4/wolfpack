@@ -29,6 +29,7 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }
       </Button>
       <Sheet open={open} onClose={close} title="Make it a loop">
         <div className="overflow-y-auto p-4 @container">
+          {/* Remounts the editor so the draft resets on each open. */}
           <LoopEditor
             key={String(open)}
             value={draft}

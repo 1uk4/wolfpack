@@ -233,7 +233,7 @@ export interface LoopEditorProps {
 export function LoopEditor({ value, onChange, original, wolf, tz, nowMs, onSave, onCancel, busy = false, saveLabel = "Save" }: LoopEditorProps): ReactNode {
   const [now] = useState(() => nowMs ?? Date.now());
   const [sched, setSched] = useState<Schedule>(() => parseCron(value.repeat));
-  const v = validateSettings(value, original, now);
+  const v = validateSettings(value, original);
   const setSchedule = (s: Schedule) => {
     setSched(s);
     onChange({ ...value, repeat: scheduleToCron(s) });

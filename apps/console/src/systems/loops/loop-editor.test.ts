@@ -33,18 +33,18 @@ describe("loop editor model", () => {
   });
 
   it("validates cron, cap and drop bounds, and disables save when unchanged", () => {
-    assert.equal(validateSettings(base, base, NOW).valid, true);
-    assert.equal(validateSettings(base, base, NOW).changed, false);
-    assert.equal(validateSettings({ ...base, durationMinutes: 5 }, base, NOW).changed, true);
-    assert.equal(validateSettings({ ...base, repeat: "0 9 1 * *" }, base, NOW).problems.cron, undefined);
+    assert.equal(validateSettings(base, base).valid, true);
+    assert.equal(validateSettings(base, base).changed, false);
+    assert.equal(validateSettings({ ...base, durationMinutes: 5 }, base).changed, true);
+    assert.equal(validateSettings({ ...base, repeat: "0 9 1 * *" }, base).problems.cron, undefined);
     assert.equal(validateCron("0 9 1 * *"), true);
     assert.equal(validateCron("*/0 * * * *"), false);
     assert.equal(validateCron("0 25 * * *"), false);
     assert.equal(validateCron("0 9 5-2 * *"), false);
-    assert.ok(validateSettings({ ...base, repeat: "nonsense" }, base, NOW).problems.cron);
-    assert.ok(validateSettings({ ...base, durationMinutes: 0 }, base, NOW).problems.cap);
-    assert.ok(validateSettings({ ...base, durationMinutes: 241 }, base, NOW).problems.cap);
-    assert.ok(validateSettings({ ...base, dropAfterMinutes: 0 }, base, NOW).problems.drop);
+    assert.ok(validateSettings({ ...base, repeat: "nonsense" }, base).problems.cron);
+    assert.ok(validateSettings({ ...base, durationMinutes: 0 }, base).problems.cap);
+    assert.ok(validateSettings({ ...base, durationMinutes: 241 }, base).problems.cap);
+    assert.ok(validateSettings({ ...base, dropAfterMinutes: 0 }, base).problems.drop);
   });
 
   it("writes one plain sentence and the settings chips", () => {

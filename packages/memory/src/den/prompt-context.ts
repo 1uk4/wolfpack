@@ -106,7 +106,12 @@ function renderSectionTree(secs: DigestNode[], depth: number): string {
  * @param kbBase - Path to knowledge base root
  * @param subscribedDomains - Domain names the wolf is subscribed to (empty = show all)
  */
-export function renderKbAccess(kbBase: string | undefined, subscribedDomains: string[]): string | null {
+export function renderKbAccess(
+  kbBase: string | undefined,
+  subscribedDomains: string[],
+  /** Per-session key-entry lines by domain: the first render fills it, later renders reuse it so the block stays byte-stable. */
+  keyFreeze?: Map<string, string[]>,
+): string | null {
   if (!kbBase) return null;
 
   try {
@@ -153,7 +158,11 @@ export function renderKbAccess(kbBase: string | undefined, subscribedDomains: st
       }
 
       const sectionStr = sectionTree ? ":" + sectionTree : "";
-      const key = keyEntryLines(join(domainDir, "entries"));
+      let key = keyFreeze?.get(name);
+      if (!key) {
+        key = keyEntryLines(join(domainDir, "entries"));
+        keyFreeze?.set(name, key);
+      }
       const keyStr = key.length ? `\n  Key entries:\n${key.map((l) => "  " + l).join("\n")}` : "";
       return `- ${name} (${entries} entries)${sectionStr}${keyStr}`;
     });

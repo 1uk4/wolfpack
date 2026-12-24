@@ -6,7 +6,7 @@
 // GAPS (F17f): no assignee-wolf check (the hub job has no wolf), no 6 h token or
 // approve-as-owner fallback (the hub confirm answers for itself).
 import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
-import { Hourglass } from "lucide-react";
+import { GraduationCap, Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -90,7 +90,7 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
             onClick={click}
             className={PILL}
           >
-            {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : null}
+            {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : <GraduationCap aria-hidden="true" className="size-3.5" />}
             {label}
           </button>
         </PopoverAnchor>

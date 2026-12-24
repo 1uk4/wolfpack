@@ -82,6 +82,7 @@ describe("live settings", () => {
       home: true,
       homeSpring: 1,
       subPull: 1,
+      topics: false,
     });
     assert.deepEqual(sanitizeRenderSettings({ live: { enabled: false, intensity: 9, trailSec: -3 } }).live, {
       enabled: false,
@@ -93,6 +94,7 @@ describe("live settings", () => {
       home: true,
       homeSpring: 1,
       subPull: 1,
+      topics: false,
     });
   });
 });

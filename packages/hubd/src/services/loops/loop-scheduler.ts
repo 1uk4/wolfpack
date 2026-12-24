@@ -66,16 +66,19 @@ const MINUTE = 60_000;
 const MISSED_AFTER_MS = 2 * MINUTE;
 const NO_RESULT_GRACE_MS = 2 * MINUTE;
 /** Time cap assumed for a running run whose item has no durationMinutes (enabled loops must have one; this is the safety net's default). */
-const DEFAULT_CAP_MINUTES = 60;
+export const DEFAULT_CAP_MINUTES = 60;
 /** A waiting run with neither dropAfterMinutes nor a next occurrence is dropped this long after its occurrence. */
 const WAIT_FALLBACK_MS = 24 * 60 * MINUTE;
 const DEFAULT_TICK_MS = 15_000;
+
+/** The time cap of a run of this loop, in minutes. */
+export const capMinutes = (item: { durationMinutes?: number | null }): number => item.durationMinutes ?? DEFAULT_CAP_MINUTES;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const clip = (s: string) => (s.length > 140 ? `${s.slice(0, 139)}…` : s);
 
 /** The first occurrence of `cron` strictly after `fromMs` in `tz`, as epoch ms; undefined when it never fires again. */
-function nextOccurrence(cron: string, tz: string, fromMs: number): number | undefined {
+export function nextOccurrence(cron: string, tz: string, fromMs: number): number | undefined {
   const next = new Cron(cron.trim(), { timezone: tz, paused: true }).nextRun(new Date(fromMs));
   return next ? next.getTime() : undefined;
 }
@@ -181,7 +184,7 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     let handled = false; // a waiting run was retried or closed in this step
     if (cur?.status === "running") {
       // Also covers a run left `running` over a hub restart: its result may never come.
-      const cap = item.durationMinutes ?? DEFAULT_CAP_MINUTES;
+      const cap = capMinutes(item);
       const startedAt = cur.startedAt ? Date.parse(cur.startedAt) : now;
       if (now >= startedAt + cap * MINUTE + NO_RESULT_GRACE_MS) {
         await finish(item, cur, "failed", "no result");

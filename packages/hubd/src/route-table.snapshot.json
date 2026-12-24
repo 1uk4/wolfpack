@@ -265,6 +265,13 @@
     "wolfScoped": "404 not_found",
     "owner": "404 not_found"
   },
+  "GET /v1/loops": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
   "GET /v1/machines": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -770,6 +777,13 @@
     "owner": "handler"
   },
   "GET /v1/work/:id/graduation/observations": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/work/:id/loop/runs": {
     "none": "401 unauthenticated",
     "browser": "handler",
     "worker": "handler",

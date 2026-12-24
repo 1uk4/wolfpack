@@ -52,6 +52,8 @@ export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
     return { kind: "unavailable", reason: out.body.message ?? "refused" };
   };
   const tzWarned = { done: false };
+  const store = createLoopRunStore(join(opts.dataDir, "loops"));
+  const timezone = () => packTimezone(opts.dataDir, undefined, tzWarned);
   const scheduler = createLoopScheduler({
     now: () => (opts.now ?? Date.now)(),
     listLoopItems: () => [...loadWorkState(d.roots).values()].map(toItem).filter((i): i is LoopItem => i !== undefined),
@@ -70,10 +72,10 @@ export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
         if (cur?.enabled) applyOps(d.roots, item.id, [{ op: "loop", loop: { ...cur, enabled: false } }]);
       }),
     dispatch,
-    timezone: () => packTimezone(opts.dataDir, undefined, tzWarned),
-    store: createLoopRunStore(join(opts.dataDir, "loops")),
+    timezone,
+    store,
     emit: (type, item, run) => d.bus.emitV1(type, { workId: item.id, run }, { kind: "system", id: "hub" }, item.domain),
     tickMs: opts.loopTickMs,
   });
-  return { scheduler };
+  return { scheduler, store, timezone };
 }

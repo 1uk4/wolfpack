@@ -70,6 +70,9 @@ export interface HubCtx {
   readonly machinePresence: MachinePresence;
   /** The loop scheduler (work-wolfpack-lTlf2Is): loop run results land here. */
   readonly loopScheduler: import("../services/loops/loop-scheduler.js").LoopScheduler;
+  /** Loop run history and the owner time zone, for the Loops read routes. */
+  readonly loopRuns: import("../ports/loop-runs.js").LoopRunStore;
+  readonly loopTimezone: () => string;
   readonly machineKeys: MachineKeys;
   readonly bus: ReturnType<typeof createEventBus>;
   /** The guarded activity bus (a reference). */

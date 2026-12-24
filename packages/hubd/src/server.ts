@@ -469,7 +469,11 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       curator: () => curator,
       pendingPromotes: () => pendingPromotes,
     });
-    const { scheduler: loopScheduler } = wireLoops(opts, {
+    const {
+      scheduler: loopScheduler,
+      store: loopRuns,
+      timezone: loopTimezone,
+    } = wireLoops(opts, {
       roots,
       bus,
       writeWork,
@@ -520,6 +524,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableDomains,
       machinePresence,
       loopScheduler,
+      loopRuns,
+      loopTimezone,
       machineKeys,
       bus,
       bodyTimeoutMs: opts.bodyTimeoutMs,

@@ -106,7 +106,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LoopRunResultBodySchema } from "../schema/work/loop-run.js";
+import { LoopRunResultBodySchema, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -663,6 +663,12 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: PostWorkObservationsResponseSchema,
   }),
   r("POST", "/v1/work/:id/loop/runs/:runId/result", { body: LoopRunResultBodySchema, response: z.object({ ok: z.literal(true) }) }),
+  r("GET", "/v1/loops", { query: z.object({ domain: z.string().optional(), enabled: z.enum(["0", "1"]).optional() }), response: LoopsResponseSchema }),
+  r("GET", "/v1/work/:id/loop/runs", {
+    query: z.object({ limit: z.coerce.number().int().min(1).max(60).optional() }),
+    response: Items(LoopRunSchema),
+    extra: ["not_found"],
+  }),
   r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/graduation", {
     response: GraduationStatusSchema,

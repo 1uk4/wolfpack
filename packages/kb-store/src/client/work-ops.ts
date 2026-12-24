@@ -504,7 +504,7 @@ export function scheduleWork(
 // ── loop ────────────────────────────────────────────────────────────────────
 
 /** The text of the body's `## Prompt` section (to the next H1/H2), trimmed; "" when absent. */
-function promptSectionText(body: string): string {
+export function promptSectionText(body: string): string {
   const m = /^##[ \t]+Prompt[ \t]*\r?\n([\s\S]*?)(?=^#{1,2}[ \t]|$(?![\s\S]))/m.exec(body.replace(/\r\n?/g, "\n"));
   return m ? m[1]!.trim() : "";
 }

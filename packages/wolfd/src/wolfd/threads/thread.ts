@@ -111,6 +111,9 @@ export class ThreadRuntime {
   readonly cards: CardTracker;
   private readonly replay: ThreadReplay;
   private readonly compaction: ThreadCompaction;
+  private manualCompacting = false;
+  private autoCompacting = false;
+  private announcedCompacting = false;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
   private messages: ThreadMessage[] = [];
@@ -254,6 +257,9 @@ export class ThreadRuntime {
     const w = await this.conv.watch();
     this.watch = w;
     this.rebase(w.snapshot, true);
+    // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
+    this.autoCompacting = w.snapshot.compactions.length > 0;
+    this.syncCompacting();
     this.attached = true;
     this.held.load();
     this.lastStatus = this.status();
@@ -269,6 +275,10 @@ export class ThreadRuntime {
     this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
+    // No compaction is tracked past close; tell a consumer still on the stream that it ended.
+    this.manualCompacting = false;
+    this.autoCompacting = false;
+    this.syncCompacting();
     // The conversation is gone (deleted, closed or shutting down): free its frozen-section memory.
     if (this.host.den) forgetContext(this.host.den, this.conv.id);
   }
@@ -278,7 +288,27 @@ export class ThreadRuntime {
   }
 
   compact(instructions: string | undefined, onDone: (r: { status: "ok" | "failed"; error?: string }) => void): Promise<void> {
-    return this.compaction.compact(instructions, onDone);
+    let finished = false;
+    return this.compaction
+      .compact(instructions, (r) => {
+        finished = true;
+        this.manualCompacting = false;
+        this.syncCompacting();
+        onDone(r);
+      })
+      .then(() => {
+        if (finished) return;
+        this.manualCompacting = true;
+        this.syncCompacting();
+      });
+  }
+
+  /** Announce `context-changed` once per change of "is the context compacting" (automatic from the snapshot, or manual). */
+  private syncCompacting(): void {
+    const now = this.manualCompacting || this.autoCompacting;
+    if (now === this.announcedCompacting) return;
+    this.announcedCompacting = now;
+    this.emit({ type: "context-changed", compacting: now });
   }
 
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
@@ -389,7 +419,11 @@ export class ThreadRuntime {
           }
         }
       }
-      if (ev.type === "snapshot") this.resetMessages(ev.entries);
+      if (ev.type === "snapshot") {
+        this.resetMessages(ev.entries);
+        this.autoCompacting = ev.compactions.length > 0;
+        this.syncCompacting();
+      }
       else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&

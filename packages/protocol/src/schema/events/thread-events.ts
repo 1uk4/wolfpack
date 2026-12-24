@@ -131,6 +131,11 @@ export const CardSettledEventSchema = base.extend({
 
 /** A message entry was stored (the owner's text, a steer, a report or sub-agent message): fold by `message.id`. Assistant text still streams as deltas. */
 export const MessageEventSchema = base.extend({ type: z.literal("message"), message: ThreadMessageSchema });
+/**
+ * The context is compacting or has stopped (automatic or manual). Additive: older clients skip it and read
+ * `GET .../context` (`compacting`) instead. Sent once per transition.
+ */
+export const ContextChangedEventSchema = base.extend({ type: z.literal("context-changed"), compacting: z.boolean() });
 export const ThreadEventSchema = z.discriminatedUnion("type", [
   TurnStartEventSchema,
   TextDeltaEventSchema,
@@ -146,6 +151,7 @@ export const ThreadEventSchema = z.discriminatedUnion("type", [
   CardPendingEventSchema,
   CardSettledEventSchema,
   MessageEventSchema,
+  ContextChangedEventSchema,
   SnapshotEventSchema,
 ]);
 export type ThreadEvent = z.infer<typeof ThreadEventSchema>;

@@ -96,7 +96,7 @@ export const DEFAULT_SUBSCRIPTION_FILE = "/var/lib/wolfpack-subscription/subscri
  * (scripts/auto-update-mac.mjs), else the default path. Platform and home are injectable for tests.
  */
 export function subscriptionFile(env: Record<string, string | undefined> = process.env, platform: string = process.platform, home: string = homedir()): string {
-  return env.WOLFPACK_SUBSCRIPTION_FILE?.trim() || (platform === "darwin" ? join(home, ".wolfpack", "release-channel.json") : DEFAULT_SUBSCRIPTION_FILE);
+  return env.WOLFPACK_SUBSCRIPTION_FILE?.trim() || (platform === "darwin" ? join(env.WOLFPACK_HOME?.trim() || join(home, ".wolfpack"), "release-channel.json") : DEFAULT_SUBSCRIPTION_FILE);
 }
 
 /**

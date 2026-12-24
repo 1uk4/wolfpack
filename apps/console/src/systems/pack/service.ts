@@ -3,7 +3,6 @@
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
 import { resetWatchState, watchState } from "./watch-state";
-import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import { markPendingUpdate } from "./pending-update";
@@ -350,7 +349,6 @@ export const machineQueries = {
   subscription: (api: Api, machine: string): QueryDef<SubscriptionView> => ({
     queryKey: keys.subscription(machine),
     queryFn: async () => {
-      if (subscriptionDemoOn()) return { managed: true, exists: true, ...demoSubscription(machine) };
       const r = (await api.machines.command({ path: { id: machine }, body: { kind: "subscription.get", args: {} } as Command })) as CommandResult & {
         data?: SubscriptionData;
       };
@@ -376,7 +374,6 @@ export const machineMutations = {
     SubscriptionData
   > => ({
     mutationFn: async (v) => {
-      if (subscriptionDemoOn()) return saveDemoSubscription(v.machine, v);
       const r = (await ranCommand(
         api.machines.command({
           path: { id: v.machine },

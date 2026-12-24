@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { workerdPort } from "@wolfpack/client/node";
+import { writeSubscriptionFile } from "../subscription.js";
 import { createUpdater, type Channel, type Subscription, type Updater } from "./updater.js";
 import { installRoot, pickAdapter, type ServiceAdapter } from "./adapters.js";
 import { allowedManifestOverride, type Fetch } from "./bundle.js";
@@ -63,6 +64,8 @@ export function createMachineUpdater(o: {
     adapter,
     manifestUrl: override ? () => override : manifestUrlFor,
     subscription: () => readUpdaterSubscription(o.subscriptionFile),
+    // Omitted mode keeps the stored one.
+    saveChannel: (channel) => void writeSubscriptionFile(o.subscriptionFile, { channel }),
     ownDir: o.ownDir,
     ...(o.wolves ? { wolves: o.wolves } : {}),
     ...(o.log ? { log: o.log } : {}),

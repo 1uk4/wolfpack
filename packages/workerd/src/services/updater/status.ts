@@ -126,7 +126,7 @@ export function acquireLock(root: string, now: number = Date.now()): (() => void
 }
 
 /** The status as the console's one UpdateState (presence `updateState`). `phase`/`pendingIdle` let the console say "waiting for idle", "restarting" and "checking health". */
-export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean }): UpdateState | undefined {
+export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean; previous?: string | null }): UpdateState | undefined {
   if (!s) return undefined;
   const stage =
     s.state === "idle" ? "idle"
@@ -149,8 +149,9 @@ export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; 
     auto: ctx.auto ? "on" : "off",
     ...(phase ? { phase } : {}),
     ...(s.pendingIdle ? { pendingIdle: true } : {}),
+    previous: ctx.previous ?? null,
     ...(stage === "failed"
-      ? { error: { code, message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."), retryable: code !== "rollback-unhealthy" } }
+      ? { error: { code, message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."), retryable: code !== "rollback-unhealthy" && code !== "downgrade-refused" } }
       : {}),
   };
 }

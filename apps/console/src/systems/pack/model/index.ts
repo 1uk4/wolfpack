@@ -1,5 +1,6 @@
 // Types and pure state of the Pack system: the sections, the rows the views draw, and how wire answers become rows.
 import type { MachineListView, PackHealthView, PresenceView, WolfListView } from "../../../shared/sdk";
+import type { UpdateState } from "@wolfpack/client/runtime";
 import type { Tone } from "../../../shared/ui/types";
 
 export const SECTIONS = [
@@ -27,6 +28,9 @@ export interface MachineRow {
   /** The workerd version the machine reported, when presence has it. */ workerd: string | null;
   /** Every version the machine reported: workerd, console, hubd, `wolfd/<wolf>`. */ versions: Record<string, string>;
   ageS: number | null;
+  /** The machine's updater state from its workerd report. */ updateState?: UpdateState;
+  /** Its bundle carries versions.json (false: source install or an older workerd). */ bundle: boolean;
+  /** Wolves running a turn right now (an update's wolfd restart waits for them). */ busyWolves: number;
 }
 export interface WolfRowView {
   name: string;
@@ -62,6 +66,9 @@ export function machineRows(machines: MachineListView["machines"], presence: Pre
       workerd: p?.versions.workerd ?? null,
       versions: p?.versions ?? {},
       ageS: p ? p.ageS : null,
+      ...(p?.entries.find((e) => e.kind === "workerd")?.updateState ? { updateState: p.entries.find((e) => e.kind === "workerd")!.updateState as UpdateState } : {}),
+      bundle: !!p?.entries.find((e) => e.kind === "workerd")?.components,
+      busyWolves: p?.entries.filter((e) => e.kind === "wolfd" && e.busy).length ?? 0,
     };
   });
 }

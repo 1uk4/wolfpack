@@ -37,4 +37,8 @@ describe("toUpdateState", () => {
     expect(toUpdateState({ ...idleStatus(0), state: "failed", errorCode: "rollback-unhealthy", error: "x" }, ctx)?.error).toMatchObject({ code: "rollback-unhealthy", retryable: false });
     expect(toUpdateState({ ...idleStatus(0), state: "failed", errorCode: "checksum", error: "x" }, ctx)?.error?.retryable).toBe(true);
   });
+  it("carries the version a rollback would restore, or null when there is none", () => {
+    expect(toUpdateState(idleStatus(0), { ...ctx, previous: "0.9.0" })?.previous).toBe("0.9.0");
+    expect(toUpdateState(idleStatus(0), ctx)?.previous).toBeNull();
+  });
 });

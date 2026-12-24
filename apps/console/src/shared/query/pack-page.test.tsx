@@ -342,24 +342,10 @@ describe("Pack Domains are the hub's workspaces (work-wolfpack-6HekjhV)", () => 
 });
 
 describe("Pack arrival from the update notice (work-wolfpack-6HekjhV)", () => {
-  it("starts update.run once per named component on an online machine, and clears the parameter", async () => {
+  it("runs nothing on arrival and replaces the history entry with the machine, so its update area is scrolled to", async () => {
     const f = fakeApi();
-    await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:console,hubd", api: f.api });
-    await act(async () => {
-      await tick();
-      await tick();
-    });
-    assert.deepEqual(f.calls.command, [
-      { path: { id: "acme" }, body: { kind: "update.run", args: { component: "console" } } },
-      { path: { id: "acme" }, body: { kind: "update.run", args: { component: "hubd" } } },
-    ]);
-    assert.doesNotMatch(location.hash, /update=/);
-  });
-  it("starts nothing on a machine with nothing behind, and replaces the history entry", async () => {
-    const f = fakeApi();
-    f.state.behind = false;
     replaces.length = 0;
-    await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme:workerd", api: f.api });
+    await mountView(<PackPage />, { hash: "#/pack?section=machines&update=acme", api: f.api });
     await act(async () => {
       await tick();
       await tick();

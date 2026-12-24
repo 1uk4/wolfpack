@@ -25,6 +25,8 @@ export interface UpdaterDeps {
   adapter: ServiceAdapter;
   manifestUrl: (channel: Channel) => string;
   subscription: () => Subscription;
+  /** Stores the channel an explicit channel switch moved to, once the new bundle is healthy. Absent: the switch installs but the stored channel is left alone. */
+  saveChannel?: (channel: Channel) => void;
   /** The directory this process runs from (decides source vs bundle, and which version is running). */
   ownDir: string;
   /** Name used for the converted first-run version when the plain dir carries no stamp. */
@@ -60,7 +62,7 @@ export type RunResult = { ok: true; started: boolean; message?: string } | { ok:
 
 export const SOURCE_MESSAGE = "This machine runs from source. Update it with `wolfpack runtime update`.";
 /** Failure codes that say nothing about the bundle (the network or the manifest): auto-update retries after them. */
-const TRANSIENT = new Set(["manifest", "network"]);
+const TRANSIENT = new Set(["manifest", "network", "downgrade-refused"]);
 
 export interface Updater {
   /** Starts an update job and answers at once; await `done()` for the end of it. */
@@ -75,6 +77,8 @@ export interface Updater {
   status(): UpdateStatus | undefined;
   /** The version running in this process's install dir, or null (source mode / plain dir). */
   runningVersion(): string | null;
+  /** The version `update.rollback` would go back to; null when there is none. */
+  previous(): string | null;
   isSource(): boolean;
 }
 
@@ -121,6 +125,18 @@ export function createUpdater(d: UpdaterDeps): Updater {
   const isSource = (): boolean => d.subscription().runtime === "source" || installKind(d.root, d.ownDir) === "source";
   const runningVersion = (): string | null => ownVersionOf(d.root, d.ownDir);
   const set = (patch: Partial<UpdateStatus>) => writeStatus(d.root, patch, now());
+
+  /** A channel switch that came up healthy stores its channel (once: the trigger is cleared after). A rollback or failure never reaches here, so the old channel stays. */
+  function applyChannelSwitch(): void {
+    const st = readStatus(d.root);
+    if (!d.saveChannel || !st || st.state !== "healthy" || st.trigger !== "channel" || !st.channel) return;
+    try {
+      if (d.subscription().channel !== st.channel) d.saveChannel(st.channel);
+      set({ trigger: null });
+    } catch (e) {
+      log(`updater: could not store the channel ${st.channel}: ${(e as Error).message}`);
+    }
+  }
 
   function init(): string | null {
     if (!laidOut) {
@@ -231,7 +247,9 @@ export function createUpdater(d: UpdaterDeps): Updater {
 
   async function runJob(a: RunArgs, restart: Cmd[], release: () => void): Promise<void> {
     const trigger: UpdateTrigger = a.trigger ?? (a.channel ? "channel" : "button");
-    const channel = a.channel ?? d.subscription().channel;
+    const stored = d.subscription().channel; // read before anything saves a new channel (runJob starts synchronously from run)
+    const channel = a.channel ?? stored;
+    const switching = a.channel !== undefined && a.channel !== stored; // only a real channel switch may go to a lower version
     try {
       const from = init();
       const startedAt = new Date(now()).toISOString();
@@ -244,9 +262,12 @@ export function createUpdater(d: UpdaterDeps): Updater {
           set({ state: "idle", to: entry.version, step: null, pendingIdle: false });
           return;
         }
-        if (cmp !== null && cmp > 0 && !a.channel) {
-          set({ state: "idle", to: entry.version, step: null, error: null, pendingIdle: false });
+        if (cmp !== null && cmp > 0 && !switching) {
           log(`updater: ${entry.version} is older than ${from}; not going down without a channel switch`);
+          // An auto run stays quiet; a button or channel run says why nothing happened.
+          if (trigger === "auto") set({ state: "idle", to: entry.version, step: null, error: null, errorCode: null, pendingIdle: false });
+          else
+            set({ state: "failed", to: entry.version, step: null, errorCode: "downgrade-refused", pendingIdle: false, error: `${entry.version} on ${channel} is older than the running ${from}. Switch channel to go down.` });
           return;
         }
         set({ to: entry.version });
@@ -344,10 +365,18 @@ export function createUpdater(d: UpdaterDeps): Updater {
     },
     done: () => job,
     init,
-    status: () => readStatus(d.root),
+    status: () => {
+      applyChannelSwitch();
+      return readStatus(d.root);
+    },
     runningVersion,
+    previous: () => {
+      const p = previousVersion(d.root);
+      return p && existsSync(versionDir(d.root, p)) ? p : null;
+    },
     isSource,
     async resume() {
+      applyChannelSwitch();
       const st = readStatus(d.root);
       if (busy || !st || (st.state !== "restarting" && st.state !== "checking-health")) return;
       if (now() - Date.parse(st.updatedAt) < WATCHDOG_STALE_MS) return; // the watchdog is alive and judging: never in parallel
@@ -361,6 +390,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
       if (own && own === st.to && (await d.adapter.isActive(d.adapter.unitsFor(d.root)).catch(() => false))) {
         set({ state: "healthy", step: null, error: null, errorCode: null });
         prune(d.root);
+        applyChannelSwitch();
         return;
       }
       // The watchdog died mid-check and this is not a healthy new version: go back with a fresh watchdog.

@@ -1,21 +1,20 @@
 "use client";
-// A machine's update channel and auto switch (work-wolfpack-j5cXJoQ), ported from the old console's own-machine card: one subscription state,
+// A machine's update channel and one machine-level mode (Off / Ask / Auto) (work-wolfpack-j5cXJoQ), ported from the old console's own-machine card: one subscription state,
 // one save of channel and mode together. The machine's workerd reads and writes the file its updater reads (subscription.get / .set).
-import { effectiveUpdateMode, UPDATE_COMPONENTS } from "@wolfpack/protocol";
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useNoticed } from "../../../shared/query/hooks";
-import { useSetSubscription, useSubscription } from "../hooks";
+import { useRunMachineUpdate, useSetSubscription, useSubscription } from "../hooks";
+import { isDowngradeSwitch } from "../model/machine-update";
+import { Button } from "../../../shared/ui/page";
 import { Notice } from "./notice";
 
 type Mode = "off" | "button" | "auto";
-type Sub = { channel: "stable" | "main"; mode: Mode; components?: Record<string, Mode> };
+type Sub = { channel: "stable" | "main"; mode: Mode };
 const MODE_LABELS: [Mode, string][] = [
   ["off", "Off"],
   ["button", "Ask"],
   ["auto", "Auto"],
 ];
-/** wolfd restarts running wolves, so it is never auto: its Auto tab is not offered. */
-const WOLFD_NOTE = "Never auto-updated: restarts running wolves";
 
 const modeText = (m: Sub["mode"]): string => (m === "auto" ? "update automatically" : m === "off" ? "updates off" : "update on request");
 
@@ -25,19 +24,31 @@ export function SubscriptionControl({
   canAsk,
   writes,
   reported,
-  components = [],
+  legacy = false,
+  healthy = false,
 }: {
   machine: string;
   canAsk: boolean;
   writes: boolean;
   reported: string;
-  components?: string[];
+  /** An older worker (no bundle updater): its update.run ignores a channel, so a switch is only subscription.set. */
+  legacy?: boolean;
+  /** The machine's presence reports the update healthy: the stored channel may have changed, so it is read again. */
+  healthy?: boolean;
 }): ReactNode {
   const q = useSubscription(canAsk ? machine : null);
   const save = useNoticed(useSetSubscription());
+  const install = useNoticed(useRunMachineUpdate());
   // What this card saved last wins over the read, so a second change builds on the first.
   const [saved, setSaved] = useState<Sub | null>(null);
   const inFlight = useRef(false);
+  const [downgrade, setDowngrade] = useState<Sub | null>(null);
+  // The machine stores a switched channel itself once healthy: read it again then, and drop what this card saved.
+  useEffect(() => {
+    if (!healthy) return;
+    setSaved(null);
+    q.refresh();
+  }, [healthy]); // eslint-disable-line react-hooks/exhaustive-deps
   const row = "flex min-h-9 flex-1 items-center justify-between gap-2";
   if (!canAsk) return <span className={`${row} text-muted-foreground`}>Update channel: {reported}</span>;
   const d = q.data;
@@ -48,26 +59,35 @@ export function SubscriptionControl({
       </span>
     );
   if (!d.managed) return <span className={`${row} text-muted-foreground`}>Updates are not managed on this machine.</span>;
-  const cur: Sub = saved ?? { channel: d.channel, mode: d.mode, components: d.components };
-  const modeOf = (c: string): Mode => effectiveUpdateMode(cur, c);
+  // The channel the machine reports it runs wins over what its file answered; a disagreement is said, never hidden.
+  const running = reported === "main" || reported === "stable" ? reported : null;
+  const disagree = !saved && running !== null && running !== d.channel;
+  const cur: Sub = saved ?? { channel: running ?? d.channel, mode: d.mode };
   // A second save waits out the first: the group stays live while one is in flight, but a click during it is ignored.
   const run = (next: Sub) => {
     if (inFlight.current) return;
     inFlight.current = true;
     void save
       .run({ machine, ...next }, `Saved: ${next.channel}, ${modeText(next.mode)}.`, (r) =>
-        setSaved({ channel: r.channel, mode: r.mode, components: r.components ?? next.components }),
+        setSaved({ channel: r.channel, mode: r.mode }),
       )
       .finally(() => {
         inFlight.current = false;
       });
   };
-  // Rows: what the machine runs (passed in: its own workerd and wolfd, what the updates view attributes to it, console and hubd on the hub host) plus any key saved in its subscription.
-  const rows = UPDATE_COMPONENTS.filter((c) => components.includes(c) || (cur.components && Object.hasOwn(cur.components, c)));
-  const mixed = new Set(rows.map(modeOf)).size > 1;
-  const setAll = (m: Mode) =>
-    run({ ...cur, components: Object.fromEntries(rows.map((c) => [c, c === "wolfd" && m === "auto" ? "button" : m])) as Record<string, Mode> });
-  const setOne = (c: string, m: Mode) => run({ ...cur, components: { ...cur.components, [c]: m } });
+  // An explicit channel switch is the one act allowed to go to a lower version.
+  const switchNow = (next: Sub) => {
+    setDowngrade(null);
+    if (legacy) return run(next); // an older worker: subscription.set as before, never update.run {channel}
+    if (inFlight.current) return;
+    inFlight.current = true;
+    // A switch is only update.run {channel}: the machine stores the new channel itself once the new bundle is healthy (and keeps the old one on a rollback).
+    void install
+      .run({ machine, channel: next.channel }, `Installing the ${next.channel} version on ${machine}.`)
+      .finally(() => {
+        inFlight.current = false;
+      });
+  };
   const off = !writes;
   return (
     <>
@@ -76,71 +96,57 @@ export function SubscriptionControl({
         <select
           aria-label={`Update channel for ${machine}`}
           className="min-h-11 rounded-md border border-border bg-transparent px-2 sm:min-h-9"
-          value={cur.channel}
+          value={downgrade?.channel ?? cur.channel}
           disabled={off}
-          onChange={(e) => run({ ...cur, channel: e.target.value === "main" ? "main" : "stable" })}
+          onChange={(e) => {
+            const next: Sub = { ...cur, channel: e.target.value === "main" ? "main" : "stable" };
+            setDowngrade(next.channel === cur.channel ? null : next); // choosing the original channel back cancels the confirm
+          }}
         >
           <option value="stable">stable</option>
           <option value="main">main (testing)</option>
         </select>
       </label>
-      {rows.length && !d.components && !saved ? (
-        <span data-testid="update-modes-old" className="basis-full text-xs text-muted-foreground">
-          Per-part modes need a newer worker on this machine
-        </span>
-      ) : null}
-      {rows.length && (d.components || saved) ? (
-        <div className="flex basis-full flex-col gap-1" data-testid="update-modes">
-          <ModeRow label="Set all" aria={mixed ? "Set all (mixed)" : "Set all"} value={null} disabled={off} onPick={setAll} />
-          {rows.map((c) => (
-            <ModeRow
-              key={c}
-              label={c}
-              value={modeOf(c)}
-              disabled={off}
-              noAuto={c === "wolfd"}
-              note={c === "wolfd" ? WOLFD_NOTE : undefined}
-              onPick={(m) => setOne(c, m)}
-            />
-          ))}
+      {disagree ? <span className="basis-full text-xs text-muted-foreground">{`This machine reports ${running}, its update file says ${d.channel}.`}</span> : null}
+      {downgrade ? (
+        <div role="alert" className="flex basis-full flex-wrap items-center gap-2 text-sm">
+          {isDowngradeSwitch(cur.channel, downgrade.channel) ? (
+            <span className="text-status-attention">Switching to stable is usually a downgrade: this machine will go back to an older version.</span>
+          ) : null}
+          <Button onClick={() => switchNow(downgrade)}>{`Switch to ${downgrade.channel}${legacy ? "" : " and install it now"}`}</Button>
+          <Button onClick={() => setDowngrade(null)}>Cancel</Button>
         </div>
       ) : null}
+      <ModeRow label="Updates" value={cur.mode} disabled={off} onPick={(m) => run({ ...cur, mode: m })} />
       {!saved && !d.exists ? <span className="text-xs text-muted-foreground">not set (defaults)</span> : null}
-      {save.notice ? (
+      {save.notice ?? install.notice ? (
         <div className="order-last basis-full">
-          <Notice notice={save.notice} />
+          <Notice notice={save.notice ?? install.notice} />
         </div>
       ) : null}
     </>
   );
 }
 
-/** Off / Ask / Auto for one component: one tab stop per group (roving), arrow keys move focus, Space/Enter pick, 44px tabs on the phone. */
+/** Off / Ask / Auto for the machine: one tab stop per group (roving), arrow keys move focus, Space/Enter pick, 44px tabs on the phone. */
 function ModeRow({
   label,
-  aria,
   value,
   disabled,
-  noAuto,
-  note,
   onPick,
 }: {
   label: string;
-  aria?: string;
-  value: Mode | null;
+  value: Mode;
   disabled: boolean;
-  noAuto?: boolean;
-  note?: string;
   onPick: (m: Mode) => void;
 }): ReactNode {
-  const tabs = MODE_LABELS.filter(([m]) => !(noAuto && m === "auto"));
   // Arrows only move focus (from the group itself, the first right-arrow lands on Off); Space / Enter on a tab select it.
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!dir) return;
     e.preventDefault();
-    const at = tabs.findIndex(([m]) => m === (e.target as HTMLElement).dataset.mode);
-    const next = tabs[at < 0 ? (dir > 0 ? 0 : tabs.length - 1) : (at + dir + tabs.length) % tabs.length]![0];
+    const at = MODE_LABELS.findIndex(([m]) => m === (e.target as HTMLElement).dataset.mode);
+    const next = MODE_LABELS[at < 0 ? (dir > 0 ? 0 : MODE_LABELS.length - 1) : (at + dir + MODE_LABELS.length) % MODE_LABELS.length]![0];
     (e.currentTarget.querySelector(`[data-mode="${next}"]`) as HTMLElement | null)?.focus();
   };
   return (
@@ -149,18 +155,18 @@ function ModeRow({
       <div
         role="radiogroup"
         tabIndex={-1}
-        aria-label={aria ? `Update mode for ${aria}` : `Update mode for ${label}`}
+        aria-label={`Update mode for ${label}`}
         onKeyDown={key}
         className="grid grid-flow-col rounded-lg bg-muted/70 p-0.5 ring-1 ring-border/60"
       >
-        {tabs.map(([m, text]) => (
+        {MODE_LABELS.map(([m, text]) => (
           <button
             key={m}
             type="button"
             role="radio"
             data-mode={m}
             aria-checked={value === m}
-            tabIndex={m === value || (value === null && m === tabs[0]![0]) ? 0 : -1}
+            tabIndex={m === value || false ? 0 : -1}
             disabled={disabled}
             onClick={() => onPick(m)}
             className={`min-h-11 rounded-md px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 sm:min-h-8 ${value === m ? "bg-background text-foreground shadow-sm ring-1 ring-border/60" : "text-muted-foreground hover:text-foreground"}`}
@@ -169,7 +175,6 @@ function ModeRow({
           </button>
         ))}
       </div>
-      {note ? <span className="text-xs text-muted-foreground">{note}</span> : null}
     </div>
   );
 }

@@ -144,13 +144,27 @@ describe("updater install", () => {
     const a = mk();
     a.u.run();
     await a.u.done();
-    expect(readStatus(a.root)?.state).toBe("idle");
+    // refused loudly: the console shows the code and message instead of a silent idle
+    expect(readStatus(a.root)).toMatchObject({ state: "failed", errorCode: "downgrade-refused", error: expect.stringContaining("0.9.0") });
     expect(launched).toHaveLength(0);
+    // an auto run stays quiet
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const q = mk();
+    q.u.run({ trigger: "auto" });
+    await q.u.done();
+    expect(readStatus(q.root)?.state).toBe("idle");
     rmSync(path.join(dir, "root"), { recursive: true });
     const b = mk();
     b.u.run({ channel: "main" });
     await b.u.done();
     expect(cur(b.root)).toBe("0.9.0");
+    // the same channel as the stored one is not a switch: still refused
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const c = mk();
+    c.u.run({ channel: "stable" });
+    await c.u.done();
+    expect(cur(c.root)).toBe("1.0.0");
+    expect(readStatus(c.root)).toMatchObject({ state: "failed", errorCode: "downgrade-refused" });
   });
 
   it("waits for idle (pending), restarts at once with force, and re-checks idle right before the switch", async () => {
@@ -353,5 +367,34 @@ describe("bundle safety", () => {
     u.run();
     await u.done();
     expect(cur(root)).toBe("1.1.0");
+  });
+
+  it("a channel switch stores the new channel once the bundle is healthy, and keeps the old one on rollback", async () => {
+    publish("0.9.0");
+    let stored: "stable" | "main" = "stable";
+    const saved: string[] = [];
+    const opts = { subscription: () => ({ channel: stored, mode: "button" as const, runtime: "bundle" as const }), saveChannel: (c: "stable" | "main") => void (saved.push(c), (stored = c)) };
+    const a = mk(opts);
+    a.u.run({ channel: "main" });
+    await a.u.done();
+    expect(stored).toBe("stable"); // installed and restarting, not yet healthy: nothing stored
+    writeStatus(a.root, { state: "rolled-back", rolledBack: true });
+    a.u.status();
+    expect(saved).toEqual([]); // rolled back: the old channel stays
+    writeStatus(a.root, { state: "healthy" });
+    a.u.status();
+    expect(saved).toEqual(["main"]);
+    a.u.status();
+    expect(saved).toEqual(["main"]); // stored once
+  });
+
+  it("previous() is null when the previous link points at a version that is gone", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(u.previous()).toBe("1.0.0");
+    rmSync(path.join(root, "versions", "1.0.0"), { recursive: true });
+    expect(u.previous()).toBeNull();
   });
 });

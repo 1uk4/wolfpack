@@ -6,11 +6,13 @@ A loop is a work item with a `loop` block. On its schedule the hub starts a run:
 
 | Field | Meaning |
 |---|---|
-| `repeat` | 5-field cron, evaluated in the `timezone` of `pack.yaml` (an IANA name such as `Europe/London`; missing: the hub host zone) |
+| `repeat` | 5-field cron, evaluated in the `timezone` of `pack.yaml` (an IANA name such as `Europe/London`; missing or not a valid IANA name: the hub host zone, with one log line) |
 | `whenBusy` | `wait` (run when the wolf is idle) or `parallel` |
 | `ifOffline` | `skip` or `retry` while the wolf's machine is offline |
 | `enabled` | on or off |
-| `dropAfterMinutes` | optional: a waiting or retrying run gives up after this long, else at the next occurrence (recorded as skipped) |
+| `dropAfterMinutes` | optional: a waiting or retrying run gives up after this long or at the next occurrence, whichever comes first (recorded as skipped); without it, only the next occurrence applies |
+
+Editing `repeat` to fire sooner pulls `scheduledFor` forward, so a later manual `schedule.at` on a loop is overridden; use `enabled: false` to pause.
 
 Other item fields: `assignee` is the wolf, `durationMinutes` the time cap per run, `title` the loop's name. Only the owner writes the loop block.
 
@@ -40,4 +42,8 @@ E2E_PLUGIN_ENV=<env file with CLAUDE_CODE_OAUTH_TOKEN> \
 - `GH_TOKEN` is optional. Without it the wolf must report that it could not reach GitHub.
 - The plug-in gives the test wolf the same transport as a real wolf (`claude-subscription`, haiku). Only the token line is read from the env file; it is never printed.
 - One bounded wait (10 minutes, `LOOP_E2E_WAIT_SECONDS`). `--cron` also runs an every-minute schedule once, then disables it and checks that nothing else runs.
+- `LOOP_E2E_REPO` (default `1uk4/wolfpack`) replaces `<owner>/<repo>` in the example prompt.
+- The script refuses to start if either port is already bound, and warns if anything still matches `/tmp/loop-e2e` when it exits.
+- `CLAUDE_CONFIG_DIR` is your real Claude config dir (the subscription login); the test wolf can write session files there.
+- The test wolf is idle, so `whenBusy: wait` against a busy home turn is covered by the unit tests, not this script. The home-thread check compares thread and message counts before and after, and fails if either snapshot is empty or malformed.
 - The script stops everything it started when it exits.

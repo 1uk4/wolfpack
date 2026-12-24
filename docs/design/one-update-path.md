@@ -6,9 +6,9 @@ Status: approved by the owner on 24 Dec 2026. Decisions: wolfd restarts wait for
 
 | # | Path | Where | Still used by |
 |---|---|---|---|
-| 1 | Root server auto-updater | `scripts/auto-update.mjs` (runAutoUpdate l.256, verifier l.512): reads the stable/main manifest, checks the GitHub digest and .sha256, spawns `deploy-release.sh --sha256` (l.669) | sfo-01 timer and run-now/retry units; copied into the hubd/workerd tarballs by `scripts/release-build.sh:23` |
+| 1 | Root server auto-updater | `scripts/auto-update.mjs` (runAutoUpdate l.256, verifier l.512): reads the stable/main manifest, checks the GitHub digest and .sha256, spawns `deploy-release.sh --sha256` (l.669) | the production server timer and run-now/retry units; copied into the hubd/workerd tarballs by `scripts/release-build.sh:23` |
 | 2 | Server deploy script | `deploy/release/deploy-release.sh` (751 l.): download, sha256, tar inspect, `releases/<ts>-<ver>` with current/previous (wolfd: release/release.prev), restart, health (active, serving line, no err, InvocationID stable, /healthz), rollback exit 3/4, prune | path 1, `deploy/console/wolfpack-rollback@.service`, `deploy/release/deploy-set.sh`, runbooks, `scripts/deploy-release.integration.test.ts` |
-| 3 | Server updater install | `deploy/auto-update/setup.sh`, `install-updater.sh`, `updater-lib.sh`: /opt/wolfpack-auto-update, units `wolfpack-auto-update{.service,.timer,-now,-now@,-retry,-retry@}`, polkit rule, `/var/lib/wolfpack-auto-update/status.json` | sfo-01; `scripts/updater-install.integration.test.ts` |
+| 3 | Server updater install | `deploy/auto-update/setup.sh`, `install-updater.sh`, `updater-lib.sh`: /opt/wolfpack-auto-update, units `wolfpack-auto-update{.service,.timer,-now,-now@,-retry,-retry@}`, polkit rule, `/var/lib/wolfpack-auto-update/status.json` | the production server; `scripts/updater-install.integration.test.ts` |
 | 4 | Mac auto-updater | `scripts/auto-update-mac.mjs` (buildPlist l.191, main l.239): launchd `com.wolfpack.auto-update` runs from the source checkout, pulls and builds; own status.json/run.lock under `$WOLFPACK_HOME/auto-update`; reads `release-channel.json {channel, mode: off/button/auto}` | owner's Mac |
 | 5 | Dev runtime update | `packages/devtools/src/preview/runtime-update.mjs` (pnpm install, turbo build, worktree switch) via `scripts/runtime-update.mjs` and `scripts/runtime-preview.mjs` | development on the Mac; stays as the explicit source-mode tool |
 | 6 | workerd command side | `packages/workerd/src/router/commands.ts:89-105,321,417-419`: `update.run` and `update.apply` on systemd hosts (canRestartSelf), only `update.run` on a Mac; `services/mac-update.ts`; `services/host-update.ts` reads the /var/lib status; `update.rollback` answers unsupported | console; CLI `machine update apply/rollback/status` (`packages/cli/src/commands/machine-update.ts`) |
@@ -63,7 +63,7 @@ Before the Sun 27 Dec freeze (all phases, owner chose servers before the freeze)
 5. Delete: `scripts/auto-update-mac.mjs`, `services/mac-update.ts`, the `com.wolfpack.auto-update` plist (removed by migrate), the `?update=` auto-run.
 
 After the freeze:
-6. systemd system adapter on root hosts; hubd and console move into the bundle; sfo-01 switched and verified with a forced rollback.
+6. systemd system adapter on root hosts; hubd and console move into the bundle; the production server switched and verified with a forced rollback.
 7. Delete: `scripts/auto-update.mjs`, `deploy/auto-update/*`, `deploy/release/deploy-release.sh` (with `deploy-set.sh` and `wolfpack-rollback@.service`), the per-component tarballs in `release-components.json`/`release-build.sh`, `services/host-update.ts`, `/var/lib/wolfpack-auto-update`, `update.apply`. Runbooks and integration tests are rewritten.
 
 Stays: devtools runtime-update (development), the desktop electron-updater (its own feed), install-script (bootstrap into the shared layout).

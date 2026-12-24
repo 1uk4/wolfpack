@@ -29,17 +29,17 @@ Companion to `one-update-path.md`. Status: planned on 24 Dec 2026. The host step
   - hubd: active, `/healthz` returns 200, and the console index is served.
   - workerd: `/healthz` reports `bundle == to`.
   - wolfd@*: active, and its serve socket exists.
-- Unpack, restarts and health probes run one after another, never in parallel, because sfo-01 has one CPU.
+- Unpack, restarts and health probes run one after another, never in parallel, because the production server has one CPU.
 
 ## Proof before the host
 Extend the systemd proof harness (`deploy/proofs/release/deploy-proof-systemd.sh`, `deploy/proofs/wolves/`) to run the oneshot, the polkit rule, a normal update and a forced rollback. `rollback-unhealthy` is tested only there.
 
-## Cutover on sfo-01, one confirmed step at a time
+## Cutover on the production server, one confirmed step at a time
 Before starting, back up the units and `/etc/wolfpack`, record the current symlink targets, and disable the old auto-update timer if a run is due.
 1. Prepare: install `/opt/wolfpack`, the oneshot and the polkit rule. Nothing live changes. Rollback: remove them.
 2. Dry run of the oneshot (everything except restarts).
 3. Switch hubd to the bundle path. Check `/healthz` and the console. Rollback: restore the saved unit and restart.
-4. Switch `wolfd@hal` while hal is idle. Rollback: restore the unit and restart.
+4. Switch each `wolfd@<name>` while its wolf is idle. Rollback: restore the unit and restart.
 5. Switch workerd-wolves last. Its link to the hub reconnects on its own. Rollback: restore the unit and restart.
 6. Forced rollback: a bundle whose hubd exits at start, served from loopback through the root env override. Expect `rolled-back`, the symlink back on the previous version and every service healthy. Then remove the override.
 7. A real update from the console's Update button reaches `healthy`.

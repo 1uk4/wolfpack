@@ -15,9 +15,9 @@ const OPEN_KEY = "wolfpack:sidebar-pack-open";
 
 function readOpen(): boolean {
   try {
-    return window.localStorage.getItem(OPEN_KEY) !== "0";
+    return window.localStorage.getItem(OPEN_KEY) === "1";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -97,7 +97,7 @@ function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
   );
 }
 
-function PackBody(): ReactNode {
+function PackBody({ fill }: { fill: boolean }): ReactNode {
   const q = usePackLoad();
   const history = usePackHistory(q.data);
   if (q.data === undefined && q.error) {
@@ -114,7 +114,7 @@ function PackBody(): ReactNode {
   if (q.data.length === 0) return <p className="px-3 py-1 text-xs text-muted-foreground">No machines reporting.</p>;
   const maxTok = maxTokens(q.data);
   return (
-    <div data-testid="pack-panel-body" className="flex max-h-vp-40 flex-col gap-1 overflow-y-auto overflow-x-hidden pb-1">
+    <div data-testid="pack-panel-body" className={cn("flex flex-col gap-1 overflow-y-auto overflow-x-hidden pb-1", fill ? "min-h-0 grow" : "max-h-vp-40")}>
       {q.error ? (
         <div role="alert" className="flex items-center gap-2 px-3 text-xs text-muted-foreground">
           <span className="grow">Couldn't refresh</span>
@@ -135,8 +135,9 @@ function PackBody(): ReactNode {
   );
 }
 
-export function PackPanel(): ReactNode {
-  const [open, setOpen] = useState(true);
+/** The Pack fold state, remembered per browser. Closed until the owner opens it. */
+export function usePackOpen(): [boolean, () => void] {
+  const [open, setOpen] = useState(false);
   useEffect(() => setOpen(readOpen()), []);
   const toggle = () => {
     const next = !open;
@@ -147,8 +148,16 @@ export function PackPanel(): ReactNode {
       /* private mode: the fold lasts this page only */
     }
   };
+  return [open, toggle];
+}
+
+/** `state` lets the sidebar own the fold; `fill` makes the open body take the height its parent gives instead of a capped box. */
+export function PackPanel({ state, fill = false }: { state?: [boolean, () => void]; fill?: boolean }): ReactNode {
+  const own = usePackOpen();
+  const [open, toggle] = state ?? own;
+  const grow = fill && open;
   return (
-    <section aria-label="Pack" data-testid="pack-panel" className="mb-1">
+    <section aria-label="Pack" data-testid="pack-panel" className={cn("mb-1", grow && "flex min-h-0 grow flex-col")}>
       <button
         type="button"
         aria-expanded={open}
@@ -159,7 +168,7 @@ export function PackPanel(): ReactNode {
         <span className="grow text-left">Pack</span>
         <span className="normal-case tracking-normal">mem · tok 24h</span>
       </button>
-      {open ? <PackBody /> : null}
+      {open ? <PackBody fill={grow} /> : null}
     </section>
   );
 }

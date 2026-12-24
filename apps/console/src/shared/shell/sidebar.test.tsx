@@ -374,6 +374,26 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
   });
 
+  it("opening Pack replaces the sessions section and closing it brings sessions back", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const shown = (id: string) => m.host.querySelector(`[data-testid=${id}]`) !== null && m.host.querySelector("#session-list")?.className.includes("hidden") === false;
+    assert.equal(shown("session-search"), true, "closed by default: sessions show");
+    assert.equal(m.host.querySelector("[data-testid=pack-panel-body]"), null);
+    const toggle = () => m.host.querySelector('[data-testid=pack-panel] button[aria-expanded]') as HTMLElement;
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.equal(toggle().getAttribute("aria-expanded"), "true");
+    assert.match(m.host.querySelector("#session-list")?.className ?? "", /\bhidden\b/, "the list and Den are hidden");
+    assert.match(m.host.querySelector("[data-testid=session-search]")?.closest("div.mx-3")?.className ?? "", /\bhidden\b/, "the sessions header is hidden");
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.doesNotMatch(m.host.querySelector("#session-list")?.className ?? "", /\bhidden\b/);
+  });
+
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (

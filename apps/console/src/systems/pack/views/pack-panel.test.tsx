@@ -2,7 +2,7 @@
 import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
 
 const mem = new Map<string, string>();
@@ -15,6 +15,7 @@ Object.assign(window, {
 });
 const { PackPanel } = await import("./pack-panel.tsx");
 
+beforeEach(() => mem.set("wolfpack:sidebar-pack-open", "1"));
 afterEach(() => {
   unmountView();
   mem.clear();
@@ -85,6 +86,19 @@ describe("sidebar Pack panel", () => {
     assert.match(text(host), /vps/);
     assert.doesNotMatch(text(host), /CPU|RAM|offline/);
     assert.equal(q(host, '[role="meter"]').length, 0);
+  });
+
+  it("starts closed until the owner opens it", async () => {
+    mem.clear();
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 0);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+    assert.equal(mem.get("wolfpack:sidebar-pack-open"), "1");
   });
 
   it("folds from the header, hides the rows, and remembers it", async () => {

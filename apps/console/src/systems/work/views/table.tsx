@@ -3,7 +3,7 @@
 // with. Dependencies among siblings are lanes in a narrow left gutter (core/work/work-connectors); a dependency outside the parent is a "↖ title"
 // note on the row. Rows have a fixed height so the lanes line up. Columns: Name, Assignee, Status (stage + progress), Created, Open.
 // Ported from components/work/work-view.tsx (class c: imports changed). Data comes from the work service's list query, not a loader of its own.
-import { ChevronDown, ChevronRight, ChevronUp, Clock, PanelRightOpen, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, Clock, PanelRightOpen, Repeat, Search } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf } from "../../../shared/query/hooks";
@@ -54,6 +54,16 @@ function RowTitle({ row }: { row: TableRow }): ReactNode {
       <span data-testid={`work-chip-${row.id}`} data-chip-state={chip.state} className={`rounded border bg-muted/30 px-1.5 py-0.5 ${CHIP_CLASS[chip.state]}`}>
         {chip.title}
       </span>
+      {row.loop ? (
+        <span
+          data-testid={`work-loop-${row.id}`}
+          className={`ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground ${row.loop.enabled ? "" : "opacity-60"}`}
+        >
+          <Repeat aria-hidden="true" className="size-3" />
+          {row.loop.when}
+          {row.loop.enabled ? "" : " · paused"}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -147,7 +157,23 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
             <AssignError row={row} ctx={mv} />
             <MoveMessage row={row} ctx={mv} />
             {row.kind === "initiative" ? (
-              <span className={`block truncate text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>{row.title}</span>
+              <span className={`flex items-center gap-2 truncate text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
+                <span className="truncate">{row.title}</span>
+                {row.loopsGroup ? (
+                  <>
+                    <span data-testid="work-loops-count" className="shrink-0 text-xs font-normal text-muted-foreground">
+                      {row.loopsGroup.count} {row.loopsGroup.count === 1 ? "loop" : "loops"}
+                    </span>
+                    <a
+                      href="#/loops"
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex min-h-11 shrink-0 items-center text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline md:min-h-0"
+                    >
+                      Open in Loops
+                    </a>
+                  </>
+                ) : null}
+              </span>
             ) : (
               <RowTitle row={row} />
             )}

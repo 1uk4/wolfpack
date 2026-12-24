@@ -374,6 +374,7 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
                   domain={it.domain}
                   {...(it.assignee ? { assignee: it.assignee } : {})}
                   {...(d.body ? { prompt: d.body } : {})}
+                  {...((it as { loop?: unknown }).loop ? { isLoop: true } : {})}
                   disabled={off}
                 />
               ))

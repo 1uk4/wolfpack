@@ -7,6 +7,7 @@ import { useWritesEnabled } from "../../../shared/app/app";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
+import { refusalText } from "../../../shared/app/refusal";
 import { useLoopDetail, useRunNow, useSaveLoop } from "../hooks";
 import { describeLoop, loopChips, settingsOf, type LoopItem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
@@ -113,6 +114,7 @@ export function LoopPanel({
           wolf={loop.assignee}
           tz={tz}
           busy={save.busy || !writes}
+          {...(save.error ? { error: refusalText(save.error) } : {})}
           onCancel={() => setEditing(false)}
           onSave={() =>
             void save

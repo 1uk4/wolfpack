@@ -6,6 +6,7 @@
  * draws. Stage text comes from the graph pane's `stageLabel`, so both surfaces say "shipped · ready to graduate" alike.
  */
 
+import { cronWords } from "../../../shared/cron-words";
 import { fuzzyScore } from "./fuzzy";
 import { isCompleteStage, isDoneStage, stageLabel } from "./index";
 import { isActiveStage, isContainerKind, isDeliverableKind, isUnitKind, kindOfRole, stageRank } from "./roles";
@@ -93,6 +94,10 @@ export interface TableRow {
   archived: boolean;
   /** The Graduate button: shown on live features, enabled when ready (judged on ALL its tasks, whatever the search kept). */
   graduate: GraduateState;
+  /** A loop item: its schedule in words and whether it is on. Null for any other row. */
+  loop: { when: string; enabled: boolean } | null;
+  /** The domain's "Loops" initiative: the loop count (folded by default, an "Open in Loops" link beside it). Null for other rows. */
+  loopsGroup: { count: number } | null;
   children: TableRow[];
   /** Searching: a descendant matched, so this row opens by itself. */
   autoExpand: boolean;
@@ -252,6 +257,8 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
         kind === DELIVERABLE_ROW ? tasks.map((t) => ({ stage: t.stage, archived: t.archived })) : null,
         it.partOf ? (byId.get(it.partOf) ?? null) : null,
       ),
+      loop: loopOf(it),
+      loopsGroup: null,
       children: kids,
       autoExpand: false,
     };
@@ -279,6 +286,13 @@ export function buildWorkTable(items: readonly WorkListItem[], opts: WorkTableOp
   sortRows(filtered, sort);
   const count = filtered.reduce((n, g) => n + countRows(g.children), 0);
   return { groups: filtered, count, searching };
+}
+
+const LOOPS_TITLE = "Loops";
+/** The loop block a list row may carry (the list schema passes unknown fields through). */
+function loopOf(it: WorkListItem): TableRow["loop"] {
+  const l = (it as { loop?: { repeat?: unknown; enabled?: unknown } }).loop;
+  return l && typeof l.repeat === "string" ? { when: cronWords(l.repeat), enabled: l.enabled !== false } : null;
 }
 
 function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, rows: TableRow[], title: string, id: string, key: string): TableRow {
@@ -312,6 +326,8 @@ function groupOf(allItems: readonly WorkListItem[], init: WorkListItem | null, r
     graduated: init ? isGraduated(init) : false,
     archived: init ? isArchived(init) : false,
     graduate,
+    loop: null,
+    loopsGroup: init && init.title === LOOPS_TITLE ? { count: rows.length } : null,
     children: rows,
     autoExpand: false,
   };

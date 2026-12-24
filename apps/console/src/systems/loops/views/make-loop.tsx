@@ -6,11 +6,12 @@ import { useState, type ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
 import { Button } from "../../../shared/ui/button";
 import { Sheet } from "../../../shared/ui/sheet";
+import { refusalText } from "../../../shared/app/refusal";
 import { useSaveLoop } from "../hooks";
 import { DEFAULT_SETTINGS, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
 
-export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }: SlotProps["work.actions"]): ReactNode {
+export function MakeLoopAction({ id, title, domain, assignee, prompt, isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
@@ -19,6 +20,7 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
   };
+  if (isLoop) return null;
   if (made) return <span className="text-xs text-muted-foreground">Now a loop</span>;
   return (
     <>
@@ -35,6 +37,7 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }
             {...(assignee ? { wolf: assignee } : {})}
             saveLabel="Make loop"
             busy={save.busy}
+            {...(save.error ? { error: refusalText(save.error) } : {})}
             onCancel={close}
             onSave={() => {
               const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = draft;

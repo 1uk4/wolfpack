@@ -231,6 +231,8 @@ export interface LoopEditorProps {
   cancelLabel?: string;
   /** Keeps Save disabled for a reason outside the settings (the host has its own required fields). */
   saveDisabled?: boolean;
+  /** The hub's refusal of the last save (403 owner-only, 422 validation), shown above the buttons. */
+  error?: string;
 }
 
 export function LoopEditor({
@@ -246,6 +248,7 @@ export function LoopEditor({
   saveLabel = "Save",
   cancelLabel = "Cancel",
   saveDisabled = false,
+  error,
 }: LoopEditorProps): ReactNode {
   const [now] = useState(() => nowMs ?? Date.now());
   const [sched, setSched] = useState<Schedule>(() => parseCron(value.repeat));
@@ -341,6 +344,11 @@ export function LoopEditor({
       {v.valid ? (
         <p data-testid="loop-summary" className="text-sm text-muted-foreground">
           {describeLoop(value, wolf)}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" data-testid="loop-save-error" className="text-sm text-red-600 dark:text-red-400">
+          {error}
         </p>
       ) : null}
       <div className="flex justify-end gap-2">

@@ -6,11 +6,11 @@ import { pageSchema } from "../../v1/pagination.js";
  * GET /v1/needs-you (decision 0072): what waits for the owner, answered by the hub on read. Pending cards of every wolf, pending owner
  * approvals and conflict cards. `counts` covers everything the caller may see; `items` is one page, oldest first, `key` as the tie-break.
  */
-export const NeedsYouKindSchema = z.enum(["card", "approval", "conflict"]);
+export const NeedsYouKindSchema = z.enum(["card", "approval", "conflict", "loop"]);
 export type NeedsYouKind = z.infer<typeof NeedsYouKindSchema>;
 
 export const NeedsYouItemSchema = z.strictObject({
-  /** `card:<wolf>:<threadId>:<callId>`, `approval:<rid>` or `conflict:<id>`. Stable across refetches. */
+  /** `card:<wolf>:<threadId>:<callId>`, `approval:<rid>`, `conflict:<id>` or `loop:<workId>`. Stable across refetches. */
   key: z.string().min(1),
   kind: NeedsYouKindSchema,
   /** ms since epoch is avoided on purpose: an ISO time, the same as every other raisedAt. */
@@ -50,6 +50,7 @@ export const NeedsYouSchema = pageSchema(NeedsYouItemSchema).extend({
     card: z.number().int().nonnegative(),
     approval: z.number().int().nonnegative(),
     conflict: z.number().int().nonnegative(),
+    loop: z.number().int().nonnegative(),
   }),
   /** Wolves the hub could not read just now (offline, asleep, slow, bad answer). Their cards come from the last good answer, up to 60 s old. */
   stale: z.array(z.string()),

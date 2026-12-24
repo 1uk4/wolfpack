@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ScriptStep } from "@wolfpack/protocol/testing";
 import { ScriptedEngine } from "../testing/scripted-engine.js";
 import { WolfServer } from "../server.js";
-import { loopSummary } from "./loop-thread.js";
+import { loopNeedsYou, loopSummary } from "./loop-thread.js";
 
 const ID = "work-wolfpack-loop0001";
 const BODY = "# Loop\n\n## Prompt\n\nCheck the build and tidy the notes.\n\n## Plan\n\nignored\n";
@@ -163,5 +163,13 @@ describe("loopSummary", () => {
     expect(loopSummary("Did stuff\nSUMMARY: one\nmore\nSUMMARY: two")).toBe("two");
     expect(loopSummary("\n\n## Result\nfirst line\nsecond")).toBe("Result");
     expect(loopSummary(`SUMMARY: ${"x".repeat(200)}`)).toHaveLength(140);
+  });
+});
+
+describe("loopNeedsYou", () => {
+  it("takes the last NEEDS-YOU: line at most 140 characters, and nothing when absent", () => {
+    expect(loopNeedsYou("x\nNEEDS-YOU: first\nSUMMARY: s\n**NEEDS-YOU: approve the PR**")).toBe("approve the PR");
+    expect(loopNeedsYou("all fine\nSUMMARY: s")).toBeUndefined();
+    expect(loopNeedsYou(`NEEDS-YOU: ${"y".repeat(200)}`)).toHaveLength(140);
   });
 });

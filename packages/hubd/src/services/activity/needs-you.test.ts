@@ -72,7 +72,7 @@ describe("needs-you aggregate", () => {
     });
     const out = await ny.read(owner, {});
     expect(out.items.map((i) => i.key)).toEqual(["approval:r1", "card:luna:t1:c1", "card:luna:t1:c2", "conflict:r2"]);
-    expect(out.counts).toEqual({ total: 4, card: 2, approval: 1, conflict: 1 });
+    expect(out.counts).toEqual({ total: 4, card: 2, approval: 1, conflict: 1, loop: 0 });
     expect(out.items[1]).toMatchObject({ kind: "card", headline: "Pick a name", wolf: "luna", threadTitle: "Naming" });
     expect(out.items[2]!.headline).toBe("Which one?");
     expect(out.items[0]).toMatchObject({ kind: "approval", workId: "work-wolfpack-AAA", requestId: "r1" });
@@ -164,7 +164,22 @@ describe("needs-you aggregate", () => {
     });
     const out = await ny.read({ all: false, wolf: (n) => n === "luna", domain: (d) => d === "docs" }, {});
     expect(out.items.map((i) => i.key)).toEqual(["approval:r2", "card:luna:t1:c1"]);
-    expect(out.counts).toEqual({ total: 2, card: 1, approval: 1, conflict: 0 });
+    expect(out.counts).toEqual({ total: 2, card: 1, approval: 1, conflict: 0, loop: 0 });
+  });
+
+  it("shows a loop item only to callers who may see its domain", async () => {
+    const mk = () =>
+      createNeedsYou({
+        readWolves: async () => ({ answers: new Map(), unavailable: [], wolves: [] }),
+        pendingRequests: () => [],
+        titleOf: () => new Map([["work-docs-L1", "digest"]]),
+        loopAttention: () => [{ workId: "work-docs-L1", runId: "r1", raisedAt: "2026-12-01T09:00:00Z", text: "approve it" }],
+      });
+    const seen = await mk().read({ all: false, domain: (d) => d === "docs" }, {});
+    expect(seen.items.map((i) => i.key)).toEqual(["loop:work-docs-L1"]);
+    const hidden = await mk().read({ all: false, domain: (d) => d === "other" }, {});
+    expect(hidden.items).toEqual([]);
+    expect(hidden.counts.loop).toBe(0);
   });
 
   it("pages over the sorted order with a cursor while counts cover everything", async () => {

@@ -78,7 +78,7 @@ describe("GET /v1/needs-you", () => {
     expect(body.items.map((i) => i.key)).toEqual(["card:alpha:alpha/home:c1"]);
     expect(body.items[0]).toMatchObject({ headline: "alpha asks", threadTitle: "Home" });
     expect(body.stale).toEqual(["beta"]);
-    expect(body.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0 });
+    expect(body.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0, loop: 0 });
   });
 
   it("leaves out a card whose thread is closed and keeps one on an open thread, counts matching", async () => {
@@ -96,7 +96,7 @@ describe("GET /v1/needs-you", () => {
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? body : { threads }));
     const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
     expect(res.items.map((i) => i.key)).toEqual(["card:alpha:alpha/live:c2"]);
-    expect(res.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0 });
+    expect(res.counts).toEqual({ total: 1, card: 1, approval: 0, conflict: 0, loop: 0 });
   });
 
   it("reads a wolf's thread list in the v1 {items,next} page too: a closed thread's card is left out, an open one's titled", async () => {

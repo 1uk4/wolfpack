@@ -64,6 +64,8 @@ const EXPECTED = [
   "POST /v1/work/:id/observations",
   "POST /v1/work/:id/observations/flush", // F7-8, decision 0069
   "POST /v1/work/:id/loop/runs/:runId/result", // loops: the wolf reports a run (work-wolfpack-lTlf2Is)
+  "POST /v1/work/:id/loop/run",
+  "POST /v1/work/:id/loop/attention/clear",
   "POST /v1/work/:id/graduation",
   "GET /v1/work/:id/graduation",
   "POST /v1/work/:id/graduation/confirm",

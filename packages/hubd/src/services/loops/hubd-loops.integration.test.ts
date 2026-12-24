@@ -51,7 +51,7 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
     const p = parseLinkFrame(d.toString());
     if (p.ok && p.frame.t === "cmd") {
       cmds.push(p.frame);
-      ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { status: "started", threadId: "t-loop-1" } }));
+      ws.send(JSON.stringify({ t: "cmd.result", id: p.frame.id, ok: true, data: { status: "started", threadId: `t-loop-${cmds.length}` } }));
     }
   });
   await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
@@ -93,4 +93,56 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
   expect((await post(cast.wolves.alpha!, runId)).status).toBe(200);
   expect((await read()).loop.lastRun).toMatchObject({ status: "ok", summary: "digest posted" });
   expect((await post(cast.wolves.alpha!, runId)).status).toBe(404); // a result lands once
+
+  // Run now (owner only), a result that needs the owner, and its dismissal (work-wolfpack-kb6NIjj).
+  const act = (who: Record<string, string>, path: string) => fetch(`${hub.url}/v1/work/${id}/loop/${path}`, { method: "POST", headers: { ...json, ...who } });
+  expect((await act(cast.wolves.alpha!, "run")).status).toBe(403);
+  const now = await act(cast.operator, "run");
+  expect(now.status).toBe(200);
+  const run2 = (await now.json()) as { runId: string; status: string; threadId: string };
+  expect(run2).toMatchObject({ status: "running", threadId: "t-loop-2" });
+  expect((await act(cast.operator, "run")).status).toBe(409);
+  const needs = async () =>
+    (
+      (await (await fetch(`${hub.url}/v1/needs-you`, { headers: cast.operator })).json()) as { items: { key: string; kind: string; headline: string }[] }
+    ).items.filter((i) => i.kind === "loop");
+  expect(
+    (
+      await fetch(`${hub.url}/v1/work/${id}/loop/runs/${run2.runId}/result`, {
+        method: "POST",
+        headers: { ...json, ...cast.wolves.alpha! },
+        body: JSON.stringify({ status: "ok", summary: "needs a look", needsYou: "approve the digest PR" }),
+      })
+    ).status,
+  ).toBe(200);
+  expect(await needs()).toMatchObject([{ key: `loop:${id}`, headline: "digest: approve the digest PR" }]);
+  const record = await (await fetch(`${hub.url}/v1/work/${id}/record`, { headers: cast.operator })).text();
+  expect(record).toContain("ok · ");
+  expect(record).toContain("needs a look");
+  expect(record).toContain("src:t-loop-2");
+  expect(((await (await act(cast.operator, "attention/clear")).json()) as { cleared: boolean }).cleared).toBe(true);
+  expect(await needs()).toEqual([]);
+
+  expect((await act(cast.wolves.ranger!, "run")).status).toBe(403);
+
+  // Clearing rule: a failed run leaves the entry, a clean ok run clears it; the clear route is owner only.
+  const finish = async (body: unknown) => {
+    const r = (await (await act(cast.operator, "run")).json()) as { runId: string };
+    await fetch(`${hub.url}/v1/work/${id}/loop/runs/${r.runId}/result`, {
+      method: "POST",
+      headers: { ...json, ...cast.wolves.alpha! },
+      body: JSON.stringify(body),
+    });
+  };
+  await finish({ status: "ok", summary: "again", needsYou: "still stuck" });
+  expect(await needs()).toHaveLength(1);
+  await finish({ status: "failed", summary: "boom" });
+  expect(await needs()).toHaveLength(1);
+  expect((await act(cast.wolves.alpha!, "attention/clear")).status).toBe(403);
+  await finish({ status: "ok", summary: "fine" });
+  expect(await needs()).toEqual([]);
+
+  // Run now on a disabled loop still starts a run.
+  expect((await patch({ loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } })).status).toBe(200);
+  expect((await act(cast.operator, "run")).status).toBe(200);
 });

@@ -1315,6 +1315,20 @@
     "wolfScoped": "handler",
     "owner": "handler"
   },
+  "POST /v1/work/:id/loop/attention/clear": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/work/:id/loop/run": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "POST /v1/work/:id/loop/runs/:runId/result": {
     "none": "401 unauthenticated",
     "browser": "handler",

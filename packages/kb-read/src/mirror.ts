@@ -9,10 +9,12 @@ import { isSafeKbId } from "@wolfpack/kb-core";
 
 /**
  * KB_BASE is the mirror BASE (entries live under `<base>/domains/<domain>`). Returns the domains root KbMirror reads.
- * A value already ending in `/domains` is kept, for tolerance.
+ * A value already ending in `/domains` is kept, for tolerance (edge case: a base that is itself a dir named "domains"
+ * is misread as the domains root). An empty base returns "" (never a relative "domains").
  */
 export function kbDomainsRoot(kbBase: string): string {
   const b = kbBase.replace(/[\\/]+$/, "");
+  if (!b) return "";
   return basename(b) === "domains" ? b : join(b, "domains");
 }
 

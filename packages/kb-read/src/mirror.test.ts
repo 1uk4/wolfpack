@@ -115,6 +115,7 @@ describe("kbDomainsRoot", () => {
     expect(kbDomainsRoot("/m/kb-mirror")).toBe("/m/kb-mirror/domains");
     expect(kbDomainsRoot("/m/kb-mirror/")).toBe("/m/kb-mirror/domains");
     expect(kbDomainsRoot("/m/kb-mirror/domains")).toBe("/m/kb-mirror/domains");
+    expect(kbDomainsRoot("")).toBe("");
   });
   it("lists only real domains when the base has stale sibling copies", async () => {
     const base = mkdtempSync(join(tmpdir(), "kbb-"));

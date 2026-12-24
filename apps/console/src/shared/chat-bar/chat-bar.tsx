@@ -378,6 +378,7 @@ export function ChatBar() {
   // Scroll room: while the full bar floats, --chat-bar-reserve is its height (the old bar's variable). The scrolling element is each pane's body, so the bar marks
   // (data-bar-reserve) the scrolling panes it floats over and pane-host pads those by the variable; a pane it does not cover, or a full-height one (graph, a thread page), is left alone.
   const area = usePaneAreaRect();
+  const keyboardInset = useKeyboardInset(!wide); // the bar rides up with the keyboard: re-measure the reserve
   useLayoutEffect(() => {
     const root = document.documentElement;
     const sections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-pane]"));
@@ -391,8 +392,9 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      // Phone: the bar floats above the tab bar, so reserve from its top edge to the viewport bottom (its height alone leaves page ends under it).
-      const reserve = wide ? Math.ceil(r.height) + 32 : Math.ceil(Math.max(r.height, window.innerHeight - r.top));
+      // Phone: the bar floats above the tab bar; <main> already pads for the tab bar, so reserve only the part above it (bar height plus its gap).
+      const tabBar = wide ? 0 : (document.querySelector('nav[aria-label="Phone"]')?.getBoundingClientRect().height ?? 0);
+      const reserve = wide ? Math.ceil(r.height) + 32 : Math.ceil(Math.max(r.height, window.innerHeight - r.top - tabBar));
       root.style.setProperty("--chat-bar-reserve", `${reserve}px`);
       const secs = sections();
       const panes = secs.map((s) => {
@@ -416,7 +418,7 @@ export function ChatBar() {
       window.removeEventListener("resize", set);
       clear();
     };
-  }, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick]);
+  }, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick, keyboardInset]);
 
   // Over another thread's pane: its dock (sub-agent strip, status panel) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
   // peeks out under or behind the bar.

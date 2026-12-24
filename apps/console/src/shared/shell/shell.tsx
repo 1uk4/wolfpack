@@ -60,7 +60,7 @@ function ShellFrame({
   return (
     <div data-wp-shell className="flex h-app flex-col overflow-clip md:flex-row">
       {desktop && resolved.kind !== "pair" ? <Sidebar systems={systems} /> : null}
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "calc(4rem + var(--safe-bottom))" }}>
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col md:pb-0!" style={{ paddingBottom: "var(--tab-bar-h)" }}>
         {banner}
         <PaneHost systems={systems} pair={pair} />
       </main>
@@ -91,7 +91,7 @@ function ShellFrame({
       <nav
         aria-label="Phone"
         style={{
-          height: "calc(3.5rem + var(--safe-bottom))",
+          height: "var(--tab-bar-h)",
           paddingBottom: "var(--safe-bottom)",
           paddingLeft: "var(--safe-left)",
           paddingRight: "var(--safe-right)",

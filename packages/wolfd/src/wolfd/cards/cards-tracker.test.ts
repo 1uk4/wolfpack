@@ -33,6 +33,15 @@ describe("CardTracker", () => {
     expect(t.get("a")).toBeUndefined();
   });
 
+  it("a plain user entry leaves a hand-off confirmation pending, and it can still be answered after", () => {
+    const t = new CardTracker("w/home");
+    const handoff: Card = { tool: "thread_open", fields: [{ id: "confirm", kind: "confirm", label: "Hand off?" }] };
+    t.reset([toolEntry(1, "h", handoff), toolEntry(2, "b", card("B"))]);
+    expect([...t.apply(userEntry(3))]).toEqual([["b", "superseded"]]);
+    expect(t.pending().map((p) => p.callId)).toEqual(["h"]);
+    expect(t.answer("h", { confirm: { value: true } })).toHaveLength(1);
+  });
+
   it("holds answers until the last sibling, surfaces them, returns them in raise order", () => {
     const t = new CardTracker("w/home");
     t.reset([toolEntry(1, "a", card("A")), toolEntry(2, "b", card("B"))]);

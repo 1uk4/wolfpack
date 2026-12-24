@@ -405,7 +405,7 @@ export class ThreadCardOps {
   }
 
   /** Close every pending card as superseded, now (the later pi.user entry then finds nothing to dismiss). */
-  supersedePending(): void {
+  supersedePending(includeSurvivors = false): void {
     // Claimed cards (an answer is mid-submit) are not touched: they end answered/skipped, exactly once.
     // Read the paged cards' progress first: the dismissal drops them, and the settle event carries it to the console.
     const progress = new Map<string, SettledProgress>();
@@ -413,7 +413,7 @@ export class ThreadCardOps {
       if (!p.card.paged) continue;
       progress.set(p.callId, { ...(p.pageAnswers ? { pageAnswers: p.pageAnswers } : {}), pagesDone: p.reached ?? 0, ...(p.draft ? { draft: p.draft } : {}) });
     }
-    const { ids, heldDiscarded } = this.cards.dismissUnclaimed();
+    const { ids, heldDiscarded } = this.cards.dismissUnclaimed(includeSurvivors);
     if (ids.length === 0) return;
     if (heldDiscarded.length > 0) {
       const turnId = this.port.running()?.turnId;

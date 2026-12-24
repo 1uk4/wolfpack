@@ -48,6 +48,7 @@ import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
+import { handoffRows, withoutHandoffs } from "../../systems/thread/model/handoff";
 import { useAskDemo } from "./ask-demo";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
 import { Hint } from "../ui/hint";
@@ -701,12 +702,8 @@ function Bar({
   const api = useAttachedThread()!;
   const [, redrawDemo] = useState(0);
   // A dev demo row is dropped locally; any other row is withdrawn on the wolf.
-  const removeQueued = (id: string) => {
-    if (id.startsWith("demo-")) {
-      dismissQueuedDemo(id);
-      redrawDemo((n) => n + 1);
-    } else void session.withdraw(id);
-  };
+  const dropDemo = (id: string) => (dismissQueuedDemo(id), redrawDemo((n) => n + 1));
+  const removeQueued = (id: string) => (id.startsWith("demo-") ? dropDemo(id) : void session.withdraw(id));
   // The pencil: withdraw, then the text goes back in the field (the composer when mounted, else straight into the thread's draft). Taken or gone: say so, touch nothing.
   const [editNotice, setEditNotice] = useState<string | null>(null);
   useEffect(() => {
@@ -724,8 +721,7 @@ function Bar({
   const editQueued = (id: string) => {
     if (id.startsWith("demo-")) {
       const row = queuedDemoRows().find((r) => r.id === id);
-      dismissQueuedDemo(id);
-      redrawDemo((n) => n + 1);
+      dropDemo(id);
       if (row) putBack(row.text);
       return;
     }
@@ -751,7 +747,13 @@ function Bar({
   const openThread = useOpenThread();
   const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
   const demoAsk = useAskDemo(target.threadId);
-  const rawCards = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
+  const { cards: rawCards, handoffs } = withoutHandoffs(demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards);
+  const queueRows = [...handoffRows(handoffs), ...snapshot.queuedRows, ...queuedDemoRows()];
+  const queueProps = {
+    rows: queueRows,
+    onHandoff: (callId: string, yes: boolean) =>
+      queueRows.some((r) => r.demo && r.callId === callId) ? dropDemo(callId) : void session.answerCard(callId, { confirm: { value: yes } }),
+  };
   const cards: BarCards = {
     ...rawCards,
     pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],
@@ -1052,14 +1054,7 @@ function Bar({
               {editNotice}
             </div>
           )}
-          {!phoneTree && (
-            <QueuedStack
-              rows={[...snapshot.queuedRows, ...queuedDemoRows()]}
-              onRemove={removeQueued}
-              onEdit={editQueued}
-              className={cn("mt-2 mb-0", docked && "mx-2")}
-            />
-          )}
+          {!phoneTree && <QueuedStack {...queueProps} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
           {!sheet && phoneTree}
           <div data-testid="chat-bar-card" className={barCardClass(sheet, docked, dropping)}>
             {!sheet && hasPaged && (
@@ -1242,7 +1237,7 @@ function Bar({
           {editNotice}
         </div>
       )}
-      {deskTree ?? <QueuedStack rows={[...snapshot.queuedRows, ...queuedDemoRows()]} onRemove={removeQueued} onEdit={editQueued} />}
+      {deskTree ?? <QueuedStack {...queueProps} onRemove={removeQueued} onEdit={editQueued} />}
       {/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
       {/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
       <div

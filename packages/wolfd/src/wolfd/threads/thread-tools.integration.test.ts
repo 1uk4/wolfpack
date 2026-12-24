@@ -275,4 +275,40 @@ describe("thread_open on a real wolf", () => {
       `You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`,
     );
   });
+
+  it("a message between the card and the yes does not lose it: the next call opens, and a later call asks a fresh card", async () => {
+    const FEATURE = "work-wolfpack-feat0001";
+    work = createServer((req, res) => {
+      const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ item: { id, kind: "feature", stage: "build", domain: "wolfpack", title: "Plan it" }, body: "" }));
+    });
+    await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
+    repo = makeTempRepo("demo");
+    tw = await startTestWolf({
+      script: [
+        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
+        fauxAssistantMessage("noted"),
+        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
+        fauxAssistantMessage("done"),
+        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
+        fauxAssistantMessage("spare"),
+      ],
+      workspace: repo.dir,
+      yaml: `worktree:\n  root: ${repo.root}\n`,
+      env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
+    });
+    await tw.submit("hand it off");
+    const card = (await tw.client.getThread(tw.home)).pendingCards![0];
+    await tw.submit("one more thing");
+    const kept = (await tw.client.getThread(tw.home)).pendingCards ?? [];
+    expect(kept.map((c) => c.callId)).toEqual([card.callId]); // the message did not close it
+    await tw.client.cards.submit(tw.home, card.callId, { answers: { confirm: { value: true } } });
+    await drain(tw, tw.home);
+    expect((await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature")).toHaveLength(1);
+    await tw.submit("again");
+    const fresh = (await tw.client.getThread(tw.home)).pendingCards ?? [];
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0].callId).not.toBe(card.callId); // the spent yes is not reused
+  });
 });

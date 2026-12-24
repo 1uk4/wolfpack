@@ -11,10 +11,11 @@ import { useSharedThreadSession } from "../../model/session";
 import { AskSheet, type KeptAsk } from "./ask-sheet";
 import { setAskOpened, useAskOpened, useSupersededAsks } from "../../../../shared/chat-bar/ask-note";
 import { dockIndex } from "../../model/ask-dock";
+import { isHandoff } from "../../model/handoff";
 import { useAskDemo } from "../../../../shared/chat-bar/ask-demo";
 
 /** The oldest paged card waiting on the thread (wolfd order); the cursor is the call id, so a refetch never jumps to another card. */
-export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged);
+export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefined => cards.find((c) => c.card.paged && !isHandoff(c));
 
 /**
  * The paged cards that can still be answered. The wolf asks one questionnaire at a time, so when it sends a new one on this thread
@@ -22,7 +23,7 @@ export const firstPaged = (cards: readonly PendingCard[]): PendingCard | undefin
  * Cards of a subagent or another thread are separate queues and stay.
  */
 export function livePaged(cards: readonly PendingCard[], threadId: string): PendingCard[] {
-  const paged = cards.filter((c) => c.card.paged);
+  const paged = cards.filter((c) => c.card.paged && !isHandoff(c));
   const own = (c: PendingCard) => (!c.threadId || c.threadId === threadId) && c.source?.kind !== "subagent";
   const newest = paged.filter(own).at(-1);
   return paged.filter((c) => !own(c) || c === newest);

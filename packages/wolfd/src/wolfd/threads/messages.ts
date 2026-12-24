@@ -28,7 +28,7 @@ import {
   type CardAnswerData,
   type EngineEvent,
 } from "@wolfpack/engine/turn";
-import { answerValue } from "../cards/cards.js";
+import { answerValue, survivesMessage } from "../cards/cards.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
@@ -288,7 +288,7 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       const replaced: SupersededCard[] = [];
       for (let i = list.length - 1; i >= 0 && list[i].role !== "user"; i--) {
         for (const call of list[i].tools ?? []) {
-          if (!call.card || call.answer || call.closed) continue;
+          if (!call.card || call.answer || call.closed || survivesMessage(call.card)) continue;
           Object.assign(call, { dismissed: true, closed: "superseded" });
           replaced.push({ tool: call.card.tool, callId: call.callId, ...(call.card.paged ? { paged: true as const } : {}) });
         }

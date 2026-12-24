@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Card, PendingCard } from "@wolfpack/protocol";
 import type { ViewMessage } from "../../systems/thread/model/view-types";
+import { isHandoff } from "../../systems/thread/model/handoff";
 
 /** A card the owner's free text just closed: shown as superseded for a moment. */
 interface SupersededCard {
@@ -31,8 +32,9 @@ export interface BarCards {
   replied: () => void;
 }
 
-/** A subagent's questionnaire is not closed by the owner's plain message; the thread's own cards are. */
-export const isSupersedable = (p: Pick<PendingCard, "source">): boolean => p.source?.kind !== "subagent";
+/** A subagent's questionnaire and a hand-off confirmation are not closed by the owner's plain message; the thread's own cards are. */
+export const isSupersedable = (p: Pick<PendingCard, "source"> & { card?: { tool: string } }): boolean =>
+  p.source?.kind !== "subagent" && !(p.card && isHandoff({ card: p.card }));
 
 const textOf = (m: ViewMessage): string =>
   m.parts

@@ -4,6 +4,7 @@ import { parseThreadEvent, type ThreadEvent } from "@wolfpack/protocol";
 import { applyEntry, messagesFromEntries } from "./threads/messages.js";
 import { ScriptedEngine } from "./testing/scripted-engine.js";
 import { WolfServer } from "./server.js";
+import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
 
 const THREAD = `/v1/threads/${encodeURIComponent("w/home")}`;
 const SUBMIT = `${THREAD}/submit`;
@@ -169,6 +170,31 @@ describe("object seq", () => {
     const list: any[] = [];
     for (const e of [assistant(1, 100, cl("a", "A")), result(2, "a"), result(3, "a")]) applyEntry(list, e);
     expect(objects(list)).toEqual([["A", 1, 1]]);
+  });
+});
+
+describe("a user message and a hand-off card", () => {
+  const raise = (id: number, callId: string, tool: string) => [
+    entry(id, "pi.assistant", { role: "assistant", timestamp: id * 100, content: [{ type: "toolCall", id: callId, name: tool, arguments: {} }] }),
+    entry(id + 1, "pi.tool_result", {
+      role: "toolResult",
+      toolCallId: callId,
+      toolName: tool,
+      content: [],
+      timestamp: id * 100 + 1,
+      details: { [CARD_DETAILS_KEY]: { tool, fields: [{ id: "confirm", kind: "confirm", label: "Hand off?" }] } },
+    }),
+  ];
+
+  it("supersedes a pending ask but leaves a pending thread_open call open", () => {
+    const list: any[] = [];
+    for (const e of [...raise(1, "ask1", "ask"), ...raise(3, "h1", "thread_open"), entry(5, "pi.user", { role: "user", timestamp: 900, content: "hi" })])
+      applyEntry(list, e);
+    const calls = list.flatMap((m) => m.tools ?? []);
+    expect(calls.map((c: any) => [c.callId, c.closed ?? null])).toEqual([
+      ["ask1", "superseded"],
+      ["h1", null],
+    ]);
   });
 });
 

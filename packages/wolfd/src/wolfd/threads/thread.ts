@@ -57,7 +57,7 @@ import {
   type SubmitCardBody,
 } from "@wolfpack/protocol";
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
-import { CardTracker, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
+import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./held-queue.js";
 import type { HeldOrigin } from "./held-store.js";
@@ -946,7 +946,7 @@ export class ThreadRuntime {
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
     // A non-owner message never supersedes an open card: it is held (on disk too) and delivered, in order, once the cards settle.
-    if (!fromOwner && !opts.resubmit && this.cards.pending().length > 0) {
+    if (!fromOwner && !opts.resubmit && this.cards.pending().some((p) => !survivesMessage(p.card))) {
       if (whenBusy === "reject") throw new HttpError("busy", `thread ${this.summary.id} has an open question`);
       const id = this.held.add({
         text,
@@ -982,28 +982,20 @@ export class ThreadRuntime {
     // (Only when idle, re-checked after the await: a turn may have started. A steer/followUp during a run finds nothing
     // pending, the run's first message superseded them, and carries no notice.)
     // A superseded questionnaire (paged ask) always says how far it got, even mid-turn: the owner's partial answers travel with the message.
-    const pagedNotes = supersededNotes(
-      this.cards
-        .pending()
-        .filter((p) => p.card.paged)
-        .map((p) => this.cardOps.supersededOf(p)),
-    );
+    const open = this.cards.pending().filter((p) => !survivesMessage(p.card)); // a hand-off confirmation is not superseded
+    const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
     if (this.running) {
       notice = undefined;
       text = pagedNotes + text;
     } else {
       // Order: superseded notes, then the notice, then the text (stripSupersededNotes / stripTaskNotice peel them in that order).
-      text = supersededNotes(this.cards.pending().map((p) => this.cardOps.supersededOf(p))) + withTaskNotice(notice?.text ?? "", text);
+      text = supersededNotes(open.map((p) => this.cardOps.supersededOf(p))) + withTaskNotice(notice?.text ?? "", text);
     }
     let input: SubmitOptions["input"] = text;
     // The questionnaires this message supersedes: their drafted images ride along (the note only says they are below).
     // The message's own images come first and are never repeated as drafts; together they stay within one turn's cap.
     const ownIds = new Set(refs.map((r) => r.id));
-    const draftParts = this.cardOps.draftImages(
-      this.running ? this.cards.pending().filter((p) => p.card.paged) : this.cards.pending(),
-      ownIds,
-      ATTACHMENT_MAX_PER_SUBMIT - ownIds.size,
-    );
+    const draftParts = this.cardOps.draftImages(this.running ? open.filter((p) => p.card.paged) : open, ownIds, ATTACHMENT_MAX_PER_SUBMIT - ownIds.size);
     if (draftParts.length) input = [{ type: "text", text }, ...draftParts];
     if (refs.length > 0) {
       if (!this.host.den) throw new HttpError("invalid_request", "this wolf has no den to read attachments from");
@@ -1074,7 +1066,7 @@ export class ThreadRuntime {
 
   /** The child is closed: its pending cards are superseded. Only close/discard does this; a child that stops, fails or finishes keeps them (answering one resumes it). */
   closeAsChild(): void {
-    this.cardOps.supersedePending();
+    this.cardOps.supersedePending(true); // a closed thread keeps no hand-off row either
   }
 
   /** The question text of this thread's pending cards (oldest first, joined), or undefined when none is open. A synchronous read of the card tracker. */

@@ -47,6 +47,22 @@ describe("QueuedStack", () => {
     assert.equal(host.querySelector("[data-testid=queued-more]"), null);
   });
 
+  it("lists hand-offs above queued messages outside the three-row limit, with Hand off and decline answering by call id", async () => {
+    const answers: Array<[string, boolean]> = [];
+    const h = (n: number) => ({ id: `handoff-c${n}`, kind: "handoff" as const, text: `work-x-${n} Title ${n}`, callId: `c${n}` });
+    const rows = [row("a", "one"), row("b", "two"), row("c", "three"), h(1), h(2), h(3), h(4)];
+    await mount(rows, { onHandoff: (id: string, yes: boolean) => answers.push([id, yes]) });
+    assert.deepEqual(shown().slice(0, 4), ["work-x-1 Title 1Hand off", "work-x-2 Title 2Hand off", "work-x-3 Title 3Hand off", "work-x-4 Title 4Hand off"]);
+    assert.equal(shown().length, 7);
+    assert.equal(host.querySelector("[data-testid=queued-more]"), null);
+    await act(async () => (host.querySelectorAll("[data-testid=handoff-confirm]")[1] as HTMLElement).click());
+    await act(async () => (host.querySelectorAll("[aria-label='Decline hand-off']")[2] as HTMLElement).click());
+    assert.deepEqual(answers, [
+      ["c2", true],
+      ["c3", false],
+    ]);
+  });
+
   it("labels a questionnaire row with the pages answered", async () => {
     await mount([{ id: "q", kind: "answers", text: "Questionnaire answers", pages: 3 }]);
     assert.deepEqual(shown(), ["Questionnaire answers · 3 pagesQueued"]);

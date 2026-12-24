@@ -74,6 +74,20 @@ describe("useBarCards", () => {
     return null;
   }
 
+  it("a plain reply leaves a hand-off confirmation pending", async () => {
+    const handoff = card("h1", { card: { tool: "thread_open", fields: [] } });
+    await mountTree(<Probe session={{ cards: [handoff, card("c1")] as never, messages: [] }} working={false} />);
+    await act(async () => cards.replied());
+    assert.deepEqual(
+      cards.pending.map((p) => p.callId),
+      ["h1"],
+    );
+    assert.deepEqual(
+      cards.superseded.map((s) => s.callId),
+      ["c1"],
+    );
+  });
+
   it("a plain reply closes the thread's own cards as superseded but keeps a subagent's", async () => {
     const own = card("c1");
     const sub = card("c2", { source: { kind: "subagent", label: "worker" } });

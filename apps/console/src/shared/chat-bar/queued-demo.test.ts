@@ -46,4 +46,22 @@ describe("queuedDemoRows", () => {
       ["demo-2", "demo-3"],
     );
   });
+
+  it("hand-off samples come first, are separate from the message count (demo-1 was dismissed by the test above), and a dismissed one stays gone", () => {
+    mem.set("wolfpack.dev.handoffDemo", "2");
+    mem.set("wolfpack.dev.queuedDemo", "2");
+    assert.deepEqual(
+      queuedDemoRows().map((r) => [r.id, r.kind]),
+      [
+        ["demo-handoff-1", "handoff"],
+        ["demo-handoff-2", "handoff"],
+        ["demo-2", "answers"],
+      ],
+    );
+    dismissQueuedDemo("demo-handoff-1");
+    assert.deepEqual(
+      queuedDemoRows().map((r) => r.id),
+      ["demo-handoff-2", "demo-2"],
+    );
+  });
 });

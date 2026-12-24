@@ -34,8 +34,7 @@ describe("systemdSystemAdapter", () => {
       "--no-ask-password restart workerd-wolves.service",
     ]);
   });
-  it("starts only the run instance of the root oneshot, and probes the system manager", () => {
-    expect(a.launchOutside("wolfpack-update-1", ["x"])).toEqual({ cmd: "systemctl", args: ["--no-ask-password", "--no-block", "start", "wolfpack-update@run.service"] });
+  it("probes the system manager (no --user) for the watchdog", () => {
     expect(a.probe.kind).toBe("systemd-system");
   });
 });

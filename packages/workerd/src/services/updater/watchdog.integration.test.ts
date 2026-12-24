@@ -134,19 +134,66 @@ describe("update watchdog (the real script, outside workerd)", () => {
     expect(readFileSync(path.join(root, "update", "status.json"), "utf8")).toContain("rolled-back");
   });
 
-  it("on a root host probes the SYSTEM manager (no --user) and a missing wolfd socket fails the new version", async () => {
-    healthy = new Set(["1.1.0", "1.0.0"]);
+  /** A systemctl that, like a root host with no user manager, refuses --user. */
+  function systemOnlySystemctl(): string {
     const f = path.join(dir, "systemctl-sys");
-    // Refuses --user like a root host with no user manager would.
     writeFileSync(f, `#!/bin/sh\n[ "$1" = "--user" ] && exit 1\necho ActiveState=active\necho InvocationID=stable\necho NRestarts=0\n`);
     chmodSync(f, 0o755);
-    const sock = path.join(dir, "serve.sock");
-    writeFileSync(sock, "");
-    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: f }, extra: { sockets: [sock] } });
+    return f;
+  }
+
+  /** A journalctl that finds no errors (a root host's journal for a clean invocation). */
+  function quietJournalctl(code = 0): string {
+    const f = path.join(dir, `journalctl-quiet${code}`);
+    writeFileSync(f, `#!/bin/sh\nexit ${code}\n`);
+    chmodSync(f, 0o755);
+    return f;
+  }
+
+  it("a journalctl that fails (or is missing) cannot clear the new version: fail closed", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl(1) }, healthTimeoutMs: 800 });
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "rollback-unhealthy" }); // the old version cannot be cleared either
+  });
+
+  it("on a root host probes the SYSTEM manager (no --user)", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() } });
     expect(readStatus(root)).toMatchObject({ state: "healthy" });
+  });
+
+  it("a missing wolfd serve socket fails the new version", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    const sock = path.join(dir, "serve.sock");
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() }, extra: { sockets: [sock] }, healthTimeoutMs: 500 });
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "rollback-unhealthy" }); // missing on the old version too
+    writeFileSync(sock, "");
+    rmSync(path.join(root, "wolfpack"));
+    symlinkSync(path.join("versions", "1.1.0"), path.join(root, "wolfpack")); // the first run rolled the link back
     writeStatus(root, { state: "restarting", from: "1.0.0", to: "1.1.0" });
-    rmSync(sock);
-    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: f }, extra: { sockets: [sock] }, healthTimeoutMs: 500 });
-    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "rollback-unhealthy" }); // the socket is missing on the old version too
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() }, extra: { sockets: [sock] } });
+    expect(readStatus(root)).toMatchObject({ state: "healthy" });
+  });
+
+  it("on a root host an error-priority journal line for a unit's new invocation fails the version even though it is healthy", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    const sc = path.join(dir, "systemctl-sys2");
+    writeFileSync(sc, `#!/bin/sh\necho ActiveState=active\necho InvocationID=inv-$(basename "$(readlink ${root}/wolfpack)")\necho NRestarts=0\n`);
+    chmodSync(sc, 0o755);
+    const jc = path.join(dir, "journalctl");
+    // Errors are logged only for the 1.1.0 invocation.
+    writeFileSync(jc, `#!/bin/sh\ncase "$*" in *inv-1.1.0*) echo "boom: cannot open db";; esac\n`);
+    chmodSync(jc, 0o755);
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: sc, journalctl: jc }, healthTimeoutMs: 800 });
+    expect(readStatus(root)).toMatchObject({ state: "rolled-back" });
+    expect(cur()).toBe("1.0.0");
+  });
+
+  it("does not count an answer from the old version as healthy (the bundle must be the new one)", async () => {
+    healthy = new Set(["1.0.0"]);
+    // /healthz reports whatever the link points at; point the status at a version the server never serves
+    await runWatchdog({ to: "1.1.0", healthTimeoutMs: 400 });
+    expect(readStatus(root)?.state).not.toBe("healthy");
+    expect(readFileSync(path.join(root, "update", "status.json"), "utf8")).toContain("rolled-back");
   });
 });

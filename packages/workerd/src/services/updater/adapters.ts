@@ -96,7 +96,7 @@ export function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
 /**
  * Root hosts: hubd, every wolfd@<name>, then workerd-wolves LAST (its restart ends the workerd that asked; the oneshot is outside it). Restarts run
  * one after another (blocking `systemctl restart`, never --no-block): the production server has one CPU. launchOutside starts the root oneshot
- * through polkit; the watchdog then runs INSIDE that oneshot (root-oneshot.ts), so `argv` is not used.
+ * through polkit (router/commands.ts); the watchdog runs INSIDE that oneshot (root-oneshot.ts), so launchOutside is never used.
  */
 export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = () => listRootWolves()): ServiceAdapter {
   return {
@@ -106,7 +106,9 @@ export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = (
     async isActive(units) {
       return (await Promise.all(units.map(async (u) => (await run("systemctl", ["is-active", u])).stdout.trim() === "active"))).every(Boolean);
     },
-    launchOutside: () => ({ cmd: "systemctl", args: ["--no-ask-password", "--no-block", "start", rootUpdateUnit("run")] }),
+    launchOutside: () => {
+      throw new Error("a root host's update runs in the root oneshot that workerd starts through polkit (services/updater/request.ts), not from here");
+    },
     probe: { kind: "systemd-system" },
   };
 }

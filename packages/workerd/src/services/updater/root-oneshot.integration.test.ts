@@ -1,6 +1,6 @@
 // wolfpack-test: no-cache
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,7 +8,9 @@ import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServiceAdapter } from "./adapters.js";
 import { runRootUpdate, seedRoot } from "./root-oneshot.js";
-import { readStatus } from "./status.js";
+import { markVerified } from "./layout.js";
+import { readStatus, writeStatus } from "./status.js";
+import type { WatchdogConfig } from "./watchdog.js";
 
 let dir = "";
 let server: Server;
@@ -112,5 +114,70 @@ describe("root oneshot", () => {
     expect(existsSync(path.join(fromFile, "wolfpack"))).toBe(false);
     expect(await seedRoot({ ...opts(fromFile, dir, false), file: { path: file, sha256: sha() } })).toBe(0);
     expect(path.basename(readlinkSync(path.join(fromFile, "wolfpack")))).toBe("1.1.0");
+  });
+
+  const req = '{"channel":"stable","force":false,"clearFailed":false}';
+  const multi: ServiceAdapter = {
+    ...adapter,
+    unitsFor: () => ["hubd.service", "wolfd@alpha.service", "wolfd@beta.service", "workerd-wolves.service"],
+    restartCommands: (units) => units.map((u) => ({ cmd: "true", args: ["restart", u] })),
+  };
+  const verdict = (state: "healthy" | "rolled-back") => async (cfg: WatchdogConfig) => {
+    writeStatus(cfg.root, { state });
+    return { code: 0, signal: null };
+  };
+
+  it("exits 2 when the watchdog's verdict is rolled-back, and only restarts wolves that were running", async () => {
+    const { root, stateDir } = setup(req);
+    let seen: WatchdogConfig | undefined;
+    const code = await runRootUpdate({
+      ...opts(root, stateDir, false),
+      adapter: multi,
+      unitWasActive: async (u) => u === "wolfd@alpha.service",
+      watchdog: async (cfg) => ((seen = cfg), verdict("rolled-back")(cfg)),
+    });
+    expect(code).toBe(2);
+    expect(seen?.units).toEqual(["hubd.service", "wolfd@alpha.service", "workerd-wolves.service"]); // beta is stopped: never started
+    expect(seen?.restart.map((c) => c.args[1])).toEqual(["hubd.service", "wolfd@alpha.service", "workerd-wolves.service"]);
+  });
+
+  it("the rollback instance switches to the previous version and exits 0 when that is healthy", async () => {
+    const root = path.join(dir, "opt");
+    for (const v of ["1.0.0", "1.1.0"]) {
+      mkdirSync(path.join(root, "versions", v), { recursive: true });
+      writeFileSync(path.join(root, "versions", v, "versions.json"), JSON.stringify({ schema: 1, version: v }));
+      markVerified(path.join(root, "versions", v));
+    }
+    symlinkSync(path.join("versions", "1.1.0"), path.join(root, "wolfpack"));
+    symlinkSync(path.join("versions", "1.0.0"), path.join(root, "previous"));
+    let to = "";
+    const code = await runRootUpdate({ ...opts(root, dir, false), instance: "rollback", watchdog: async (cfg) => ((to = cfg.to), verdict("healthy")(cfg)) });
+    expect(code).toBe(0);
+    expect(to).toBe("1.0.0");
+  });
+
+  it("a watchdog that dies with a non-zero exit is reconciled by going back through the same path, and the oneshot fails", async () => {
+    const { root, stateDir } = setup(req);
+    const calls: string[] = [];
+    const code = await runRootUpdate({
+      ...opts(root, stateDir, false),
+      watchdog: async (cfg) => {
+        calls.push(cfg.to);
+        if (calls.length === 1) return { code: 1, signal: null }; // died mid-check; status still says restarting
+        return verdict("healthy")(cfg);
+      },
+    });
+    expect(calls).toEqual(["1.1.0", "1.0.0"]);
+    expect(code).toBe(2);
+    expect(readStatus(root)).toMatchObject({ state: "rolled-back", errorCode: "watchdog-lost" });
+    expect(path.basename(readlinkSync(path.join(root, "wolfpack")))).toBe("1.0.0");
+  });
+
+  it("refuses at once while another update holds the lock", async () => {
+    const { root, stateDir } = setup(req);
+    mkdirSync(path.join(root, "update"), { recursive: true });
+    writeFileSync(path.join(root, "update", "lock"), JSON.stringify({ pid: process.pid, at: Date.now(), token: "other" }));
+    expect(await runRootUpdate(opts(root, stateDir, false))).toBe(1);
+    expect(existsSync(path.join(root, "versions", "1.1.0"))).toBe(false);
   });
 });

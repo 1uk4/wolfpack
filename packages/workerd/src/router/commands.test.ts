@@ -779,4 +779,3 @@ describe("update.run / update.rollback with the bundle updater", () => {
     expect(ok("wolfpack-update@evil.service") || ok("wolfpack-update@.service") || ok("wolfpack-update@run.service", "stop") || ok("wolfpack-update@run.service", "start", "someone")).toBe(false);
   });
 });
-

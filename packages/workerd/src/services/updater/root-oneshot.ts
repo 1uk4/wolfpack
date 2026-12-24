@@ -12,8 +12,8 @@ import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/clien
 import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
 import { UpdateError, inspectTar, sha256File, unpack } from "./bundle.js";
 import { bundleVersionOf, safeVersion, switchTo, versionsDir } from "./layout.js";
-import { parseUpdateRequest, REQUEST_FILE } from "./request.js";
-import { readStatus } from "./status.js";
+import { takeUpdateRequest } from "./request.js";
+import { readStatus, writeStatus } from "./status.js";
 import { createUpdater, type Channel } from "./updater.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 
@@ -31,10 +31,22 @@ export interface RootUpdateOptions {
   adapter?: ServiceAdapter;
   /** Seed only: stands in for the request file. */
   requestOverride?: { channel: Channel; force: boolean; clearFailed: boolean };
+  /** Whether a wolfd unit runs (or is enabled) now. Default: systemctl is-active / is-enabled. */
+  unitWasActive?: (unit: string) => Promise<boolean>;
+  /** Runs the watchdog (tests). Default: the watchdog script as a child of this oneshot. */
+  watchdog?: (cfg: WatchdogConfig) => Promise<{ code: number | null; signal: string | null; error?: string }>;
   settleMs?: number;
   healthTimeoutMs?: number;
   log?: (m: string) => void;
 }
+
+const defaultWasActive = (unit: string): Promise<boolean> =>
+  new Promise((resolve) =>
+    execFile("systemctl", ["is-active", unit], { timeout: 10_000 }, (e, out) => {
+      if (!e && String(out).trim() === "active") return resolve(true);
+      execFile("systemctl", ["is-enabled", unit], { timeout: 10_000 }, (e2) => resolve(!e2));
+    }),
+  );
 
 /** 0 = healthy (or a finished dry run), 2 = rolled back, 1 = anything else. */
 export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
@@ -45,24 +57,45 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   let clearFailed = false;
   if (o.requestOverride) ({ channel, force, clearFailed } = o.requestOverride);
   else if (o.instance === "run") {
-    let text = "";
+    // workerd's request: read once, never followed through a link, unlinked at once. No file = a replayed start = a plain run.
+    let uid: number | undefined;
     try {
-      text = readFileSync(path.join(o.stateDir, REQUEST_FILE), "utf8");
+      uid = statSync(o.stateDir).uid;
     } catch {
-      log(`no update request at ${path.join(o.stateDir, REQUEST_FILE)}`);
-      return 1;
+      /* no state dir: nothing to check against */
     }
-    const r = parseUpdateRequest(text);
+    const r = takeUpdateRequest(o.stateDir, uid);
     if (!r.ok) {
       log(`refusing the update request: ${r.error}`);
       return 1;
     }
+    if (r.missing) log("no update request: a plain run (no force, no clear-failed)");
     ({ channel, force, clearFailed } = r.request);
   }
-  const launch = (cfg: WatchdogConfig): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const units = cfg.units;
+  const wasActive = o.unitWasActive ?? defaultWasActive;
+  const spawnWatchdog = (full: WatchdogConfig): Promise<{ code: number | null; signal: string | null; error?: string }> => {
+    let argv: string[];
+    try {
+      argv = writeWatchdog(full, String(Date.now()));
+    } catch (e) {
+      return Promise.resolve({ code: null, signal: null, error: `could not write the watchdog (${(e as Error).message})` });
+    }
+    return new Promise((resolve) => {
+      const child = spawn(argv[0]!, argv.slice(1), { stdio: "inherit" });
+      child.on("error", (e) => resolve({ code: null, signal: null, error: `could not start the watchdog: ${e.message}` }));
+      child.on("exit", (code, signal) => resolve({ code, signal }));
+    });
+  };
+  const launch = async (cfg: WatchdogConfig): Promise<{ ok: true } | { ok: false; error: string }> => {
+    // Only wolves that run now (or are enabled) are restarted; a stopped wolfd is never started by an update.
+    const keep = new Set<string>();
+    for (const u of cfg.units) if (!u.startsWith("wolfd@") || (await wasActive(u))) keep.add(u);
+    const units = cfg.units.filter((u) => keep.has(u));
+    const restart = cfg.restart.filter((c) => keep.has(c.args[c.args.length - 1]!));
     const full: WatchdogConfig = {
       ...cfg,
+      units,
+      restart,
       extra: {
         http: [
           { host: o.hubd.host, port: o.hubd.port, path: "/healthz" },
@@ -71,17 +104,26 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
         sockets: units.filter((u) => u.startsWith("wolfd@")).map((u) => `/run/wolfd-${u.slice(6, -".service".length)}/serve.sock`),
       },
     };
-    let argv: string[];
-    try {
-      argv = writeWatchdog(full, String(Date.now()));
-    } catch (e) {
-      return Promise.resolve({ ok: false, error: `could not write the watchdog (${(e as Error).message})` });
+    const res = o.watchdog ? await o.watchdog(full) : await spawnWatchdog(full);
+    if (res.error) return { ok: false, error: res.error };
+    const st = readStatus(o.root);
+    const terminal = st?.state === "healthy" || st?.state === "rolled-back" || st?.state === "failed";
+    if (res.code === 0 && !res.signal && terminal) return { ok: true };
+    // A watchdog that died, was killed or exited non-zero: the verdict is unknown. Go back to the old version through the same watchdog, then fail.
+    log(`the update watchdog ended abnormally (exit ${res.code}, signal ${res.signal}); going back to ${cfg.from ?? "nothing"}`);
+    if (!cfg.from) {
+      writeStatus(o.root, { state: "failed", step: null, errorCode: "watchdog-lost", error: "the update watchdog ended abnormally and there is no previous version" });
+      return { ok: true };
     }
-    return new Promise((resolve) => {
-      const child = spawn(argv[0]!, argv.slice(1), { stdio: "inherit" });
-      child.on("error", (e) => resolve({ ok: false, error: `could not start the watchdog: ${e.message}` }));
-      child.on("exit", () => resolve({ ok: true })); // the verdict is in status.json
-    });
+    switchTo(o.root, cfg.from);
+    writeStatus(o.root, { state: "restarting", to: cfg.from, from: cfg.to, step: "going back after the watchdog ended abnormally" });
+    const back = o.watchdog ? await o.watchdog({ ...full, to: cfg.from, from: null }) : await spawnWatchdog({ ...full, to: cfg.from, from: null });
+    const st2 = readStatus(o.root);
+    if (st2?.state === "healthy")
+      writeStatus(o.root, { state: "rolled-back", rolledBack: true, step: null, errorCode: "watchdog-lost", error: `the update watchdog ended abnormally; went back to ${cfg.from}` });
+    else if (back.error || st2?.state !== "failed")
+      writeStatus(o.root, { state: "failed", rolledBack: true, step: null, errorCode: "rollback-unhealthy", error: "the update watchdog ended abnormally and the previous version is not confirmed healthy" });
+    return { ok: true };
   };
   const updater = createUpdater({
     root: o.root,
@@ -100,7 +142,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   });
   mkdirSync(versionsDir(o.root), { recursive: true });
   updater.init();
-  const r = o.instance === "rollback" ? updater.rollback() : updater.run({ channel, force: true, clearFailed, trigger: "button" });
+  const r = o.instance === "rollback" ? updater.rollback() : updater.run({ force, clearFailed, trigger: "button" }) // no channel arg: the oneshot never takes an explicit channel switch (a downgrade);
   if (!r.ok) {
     log(`${rootUpdateUnit(o.instance)}: ${r.message}`);
     return 1;
@@ -200,7 +242,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     instance: instance === "seed" ? "run" : instance,
     dryRun: argv.includes("--dry-run"),
     root: env.WOLFPACK_HOME || "/opt/wolfpack",
-    stateDir: env.WORKERD_STATE_DIR || "/var/lib/workerd-wolves",
+    stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
     workerdPort: wdPort,
     hubd: { host: hub.HUBD_HOST || "127.0.0.1", port: hubPort },
     ...(env.WOLFPACK_UPDATE_MANIFEST_URL ? { manifestUrlOverride: env.WOLFPACK_UPDATE_MANIFEST_URL } : {}),

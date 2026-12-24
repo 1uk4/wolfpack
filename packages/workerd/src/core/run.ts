@@ -495,8 +495,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // Root hosts keep the auto-update units (update.run/update.apply) until the systemd-system adapter lands; a systemd --user workerd uses the bundle updater.
       ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
       ...(updater ? { updater } : {}),
-      // Root host past the cutover (/opt/wolfpack/update exists): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
-      ...(hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update"))
+      // Root host past the cutover (setup.sh writes update/cutover-complete once hubd, every wolfd and workerd run from the bundle path): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
+      ...(hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update", "cutover-complete"))
         ? {
             rootUpdate: {
               systemctl: execSystemctl,

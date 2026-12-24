@@ -196,7 +196,7 @@ export function LoopsView(): ReactNode {
             className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
           />
           <span className="hidden flex-1 @5xl:block" />
-          {notServed ? (
+          {empty ? null : notServed ? (
             <Hint label="This hub doesn't serve loops yet">
               <span className="shrink-0">
                 <Button disabled>
@@ -204,7 +204,7 @@ export function LoopsView(): ReactNode {
                 </Button>
               </span>
             </Hint>
-          ) : empty ? null : (
+          ) : (
             <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
               <Plus className="size-4" aria-hidden /> New loop
             </Button>
@@ -226,7 +226,7 @@ export function LoopsView(): ReactNode {
           <StateBlock kind="loading" text="Loading loops" />
         ) : rows.length === 0 ? (
           empty ? (
-            <NoLoops disabled={!writes || notServed} onNew={() => setWizard(true)} />
+            <NoLoops disabled={!writes} onNew={() => setWizard(true)} />
           ) : (
             <NoMatches onClear={clearFilters} />
           )

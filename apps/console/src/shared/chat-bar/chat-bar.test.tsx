@@ -302,7 +302,7 @@ describe("the floating chat bar in the shell", () => {
     };
     try {
       await mount("#/work");
-      assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "188px"); // 844 - 600 - 56
+      assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "244px"); // 844 - 600: from the bar's top edge to the viewport bottom, tab bar included
     } finally {
       nav.remove();
       Object.defineProperty(window, "innerHeight", { value: wasH, configurable: true });

@@ -392,9 +392,9 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      // Phone: the bar floats above the tab bar; <main> already pads for the tab bar, so reserve only the part above it (bar height plus its gap).
-      const tabBar = wide ? 0 : (document.querySelector('nav[aria-label="Phone"]')?.getBoundingClientRect().height ?? 0);
-      const reserve = wide ? Math.ceil(r.height) + 32 : Math.ceil(Math.max(r.height, window.innerHeight - r.top - tabBar));
+      // Phone: the bar floats above the tab bar, so reserve from its top edge to the viewport bottom. <main>'s tab-bar padding does not help here:
+      // a long page overflows its min-h-full pane, and main pads after the pane box, not after the overflow (seen on Loops at 390).
+      const reserve = wide ? Math.ceil(r.height) + 32 : Math.ceil(Math.max(r.height, window.innerHeight - r.top));
       root.style.setProperty("--chat-bar-reserve", `${reserve}px`);
       const secs = sections();
       const panes = secs.map((s) => {

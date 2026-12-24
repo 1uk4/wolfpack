@@ -4,7 +4,16 @@ import { createFocusStore } from "../adapters/focus-store.js";
 import { ThreadRuntime } from "./thread.js";
 
 const host = () =>
-  ({ name: "w", focus: createFocusStore(undefined), settleMs: 10, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0, den: undefined }) as never;
+  ({
+    name: "w",
+    focus: createFocusStore(undefined),
+    settleMs: 10,
+    closing: () => false,
+    emitWolf() {},
+    onError() {},
+    stallTimeoutMs: 0,
+    den: undefined,
+  }) as never;
 
 const snap = (compactions: unknown[]) => ({
   type: "snapshot",

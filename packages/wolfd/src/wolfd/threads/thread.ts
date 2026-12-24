@@ -394,8 +394,7 @@ export class ThreadRuntime {
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
         this.compaction.setAuto(ev.compactions.length > 0);
-      }
-      else if (
+      } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
         !this.seenEntries.has((ev as Extract<typeof ev, { type: "message_end" }>).entry.id)

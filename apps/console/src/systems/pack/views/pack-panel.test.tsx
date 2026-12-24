@@ -101,6 +101,16 @@ describe("sidebar Pack panel", () => {
     assert.equal(mem.get("wolfpack:sidebar-pack-open"), "1");
   });
 
+  it("counts the machines online in the header, even while folded", async () => {
+    mem.clear();
+    const down = { ...presence, machines: [presence.machines[0]!, { ...presence.machines[1]!, link: "offline" }] };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => down) });
+    await tick();
+    assert.equal(text(q(host, '[data-testid="pack-live"]')[0]!), "1 live");
+    assert.match(text(button(host, /Pack/)!), /24h/);
+    assert.doesNotMatch(text(host), /mem · tok/);
+  });
+
   it("folds from the header, hides the rows, and remembers it", async () => {
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
     await tick();

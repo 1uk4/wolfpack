@@ -152,6 +152,18 @@ export function usePackOpen(): [boolean, () => void] {
 }
 
 /** `state` lets the sidebar own the fold; `fill` makes the open body take the height its parent gives instead of a capped box. */
+/** Machines connected to the hub right now, from the same presence read as the rows. */
+function LiveCount(): ReactNode {
+  const q = usePackLoad();
+  const n = (q.data ?? []).filter((m) => m.online).length;
+  return (
+    <span data-testid="pack-live" className="mr-1 flex items-center gap-1 normal-case tracking-normal">
+      <span aria-hidden="true" className={cn("size-1.5 rounded-full", n > 0 ? "bg-teal-400 motion-safe:animate-pulse" : "bg-muted-foreground/40")} />
+      {n} live
+    </span>
+  );
+}
+
 export function PackPanel({ state, fill = false }: { state?: [boolean, () => void]; fill?: boolean }): ReactNode {
   const own = usePackOpen();
   const [open, toggle] = state ?? own;
@@ -166,7 +178,8 @@ export function PackPanel({ state, fill = false }: { state?: [boolean, () => voi
       >
         {open ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
         <span className="grow text-left">Pack</span>
-        <span className="normal-case tracking-normal">mem · tok 24h</span>
+        <LiveCount />
+        <span className="normal-case tracking-normal">24h</span>
       </button>
       {open ? <PackBody fill={grow} /> : null}
     </section>

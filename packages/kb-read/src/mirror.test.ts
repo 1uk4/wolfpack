@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { KbMirror, formatKbSearchLines, parseKbSearchHits } from "./mirror.js";
+import { KbMirror, kbDomainsRoot, formatKbSearchLines, parseKbSearchHits } from "./mirror.js";
 
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "kbm-"));
@@ -107,5 +107,21 @@ describe("kb_search result text", () => {
     ];
     expect(parseKbSearchHits(formatKbSearchLines(r))).toEqual(["kb-wolfpack-Ab12", "kb-personal-Z9"]);
     expect(parseKbSearchHits(formatKbSearchLines([]))).toEqual([]);
+  });
+});
+
+describe("kbDomainsRoot", () => {
+  it("resolves both KB_BASE forms to the domains dir", () => {
+    expect(kbDomainsRoot("/m/kb-mirror")).toBe("/m/kb-mirror/domains");
+    expect(kbDomainsRoot("/m/kb-mirror/")).toBe("/m/kb-mirror/domains");
+    expect(kbDomainsRoot("/m/kb-mirror/domains")).toBe("/m/kb-mirror/domains");
+    expect(kbDomainsRoot("")).toBe("");
+  });
+  it("lists only real domains when the base has stale sibling copies", async () => {
+    const base = mkdtempSync(join(tmpdir(), "kbb-"));
+    mkdirSync(join(base, "domains", "wolfpack", "entries"), { recursive: true });
+    mkdirSync(join(base, "wolfpack", "entries"), { recursive: true });
+    mkdirSync(join(base, "personal", "entries"), { recursive: true });
+    expect(await new KbMirror(kbDomainsRoot(base), []).domains()).toEqual(["wolfpack"]);
   });
 });

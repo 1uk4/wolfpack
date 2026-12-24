@@ -536,6 +536,9 @@ export class BrowserSession {
         //    mode, and a same-origin hop stays same-origin.
         // NOT covered: a named host (localhost, DNS names) doing fetch SSE still gets the refusal, and so does POST.
         // The Accept header is forgeable, which is why the rules above do not rely on it.
+        // Checked once, when the request is routed: a native stream already open keeps running if the page navigates
+        // away (same as EventSource always did; it stays same-origin to the old page). A fetch fired by the old document
+        // during a navigation is judged against the new page and refused: that race fails closed.
         const rt: string = req.resourceType();
         const sameOriginMain = !!tab && tab.pageOrigin() === parsed.origin && tab.isMainFrame(req.frame());
         const sseFetch =
@@ -769,15 +772,6 @@ export class Tab {
 
   isMainFrame(frame: any): boolean {
     return !!this.page && frame === this.page.mainFrame();
-  }
-
-  /** Hostname of the tab's current URL, or undefined. */
-  pageHost(): string | undefined {
-    try {
-      return new URL(this.page?.url() ?? "").hostname;
-    } catch {
-      return undefined;
-    }
   }
 
   /** The whole browser is closing: calls still queued on this tab fail with "tab closed", and its state is dropped. */

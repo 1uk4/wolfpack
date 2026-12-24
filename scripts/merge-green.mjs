@@ -118,6 +118,11 @@ export async function main(argv, deps = realDeps()) {
       return 0;
     }
     const c = gh(["pr", "checks", pr, ...r, "--json", "name,state,link"]);
+    // gh older than 2.50 has no --json on `pr checks`: it exits 1 with an empty stdout, which would read as "no checks" forever.
+    if (c.status !== 0 && c.stdout.trim() === "" && /unknown flag: --json/.test(c.stderr))
+      return refuse(
+        "this gh is too old for `gh pr checks --json` (needs gh 2.50 or newer; Debian ships 2.46). Upgrade gh, e.g. the release binary from github.com/cli/cli/releases into ~/.local/bin",
+      );
     // Exit 0 (all green), 1 (failing or none) and 8 (pending) come with usable output; anything else is an auth or network error.
     if (![0, 1, 8].includes(c.status)) return refuse(`could not read the checks (exit ${c.status}: ${c.stderr.trim() || "command failed"})`);
     const checks = parseJson(c.stdout, []);

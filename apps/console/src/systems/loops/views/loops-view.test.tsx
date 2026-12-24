@@ -56,6 +56,19 @@ describe("Loops empty state", () => {
     assert.ok(document.body.querySelector("select"));
   });
 
+  it("shows exactly one disabled New loop when there are no loops and writes are off", async () => {
+    const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) } };
+    const m = await mountView(<LoopsView />, { hash: "#/loops", api });
+    await act(async () => {
+      m.connection.report("fail");
+      await tick();
+    });
+    const btns = [...m.host.querySelectorAll("button")].filter((b) => /New loop/.test(b.textContent ?? ""));
+    assert.equal(btns.length, 1);
+    assert.equal(btns[0]!.disabled, true);
+    assert.match(text(m.host), /unavailable while the hub is offline/);
+  });
+
   it("says No loops match when the filters hide every loop and Clear filters brings the rows back", async () => {
     const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [{ ...loop("a", "Review sweep"), loop: { ...loop("a", "").loop, enabled: false } }], next: null }) } };
     const m = await mountView(<LoopsView />, { hash: "#/loops", api });

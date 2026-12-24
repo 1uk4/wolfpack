@@ -14,6 +14,7 @@ export function NoLoops({ disabled, onNew }: { disabled: boolean; onNew: () => v
       <Button disabled={disabled} onClick={onNew}>
         <Plus className="size-4" aria-hidden /> New loop
       </Button>
+      {disabled ? <p className="text-xs text-muted-foreground">New loop is unavailable while the hub is offline.</p> : null}
     </section>
   );
 }

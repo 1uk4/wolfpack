@@ -5,6 +5,7 @@ import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js"
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { createLoadSampler } from "../services/machine-load.js";
+import { createLiveLoad } from "../services/live-load.js";
 import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
@@ -389,7 +390,14 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       });
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
+    let liveLoadOk = false;
     const loadSampler = createLoadSampler();
+    // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
+    const liveSampler = createLoadSampler({ minWindowMs: 900 });
+    const liveLoad = createLiveLoad({
+      sample: () => liveSampler.sampleMachine(),
+      send: (load) => liveLoadOk && link!.sendFrame({ t: "load", load }),
+    });
     // The same ledger the usage poster reads, and only when it runs: a test that injects a hub never reads the real ledger.
     const wolfTokens = usageOpts ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir() }) : undefined;
     presence = createPresenceReporter({
@@ -492,6 +500,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       onWelcome: (w) => {
         kbSync!.applyWelcome(w.grantedDomains);
         presenceOn = w.inventory === true;
+        liveLoadOk = w.liveLoad === true;
         void presence?.report();
       },
       onGrants: (d) => kbSync!.setGranted(d),
@@ -513,8 +522,10 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             : f.t === "chunk" || f.t === "end"
               ? relay.body(f)
               : relay.hubPause(f.id, f.t === "pause"),
+      onWatch: (on) => (on && liveLoadOk ? liveLoad.on() : liveLoad.off()),
       onLinkDown: () => {
         presenceOn = false;
+        liveLoadOk = false;
         relay.abortAll();
       },
       // A link-only machine runs no wolves of its own, so it reports [] ON PURPOSE: that clears any rows an earlier run of this host left at the hub.

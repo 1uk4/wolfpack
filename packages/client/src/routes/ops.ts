@@ -571,6 +571,9 @@ export const ops = {
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),
     setConsole: op<{ path: Id; body?: ConsolePresenceBody }, Ok>("PUT", "/v1/presence/consoles/:id"),
+    /** Renews this console's live-load watch lease (204). Pass `watchId` in the call options for a lease per tab. 404/405: an old hub. */
+    watch: op<void, undefined>("PUT", "/v1/presence/watch"),
+    unwatch: op<void, undefined>("DELETE", "/v1/presence/watch"),
   },
   graph: {
     get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),

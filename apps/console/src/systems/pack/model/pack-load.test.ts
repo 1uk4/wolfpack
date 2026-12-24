@@ -40,6 +40,7 @@ describe("pack load rows", () => {
     assert.deepEqual(rows[0], {
       id: "lap",
       name: "laptop",
+      machine: "laptop",
       online: true,
       at: 0,
       cpuPct: 35,
@@ -55,7 +56,16 @@ describe("pack load rows", () => {
       ],
     });
     // An offline machine keeps its name and wolves but shows no stale load.
-    assert.deepEqual(rows[1], { id: "old-host", name: "zeta", online: false, at: 0, heat: "ok", diskHeat: "ok", wolves: [{ name: "ghost", online: false }] });
+    assert.deepEqual(rows[1], {
+      id: "old-host",
+      name: "zeta",
+      machine: "zeta",
+      online: false,
+      at: 0,
+      heat: "ok",
+      diskHeat: "ok",
+      wolves: [{ name: "ghost", online: false }],
+    });
   });
 
   it("a machine from an older workerd (no load) is a row without figures", () => {

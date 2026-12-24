@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
+import { useTopic } from "../../shared/events/use-topic";
+import { WATCH_RENEW_MS } from "@wolfpack/protocol";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { getHistory, recordHistory, subscribeHistory, type LoadHistory } from "./model/load-history";
+import { getHistory, recordHistory, recordLive, subscribeHistory, type LoadHistory } from "./model/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -33,6 +35,8 @@ import {
   type SubscriptionView,
   type WolfEntry,
   type WorkspaceRow,
+  unwatchPack,
+  watchPack,
 } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
@@ -69,7 +73,50 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
     if (!machines || packSampleOn()) return;
     recordHistory(machines, Date.now());
   }, [machines]);
+  // presence.load: about one point a second per machine while a console watches; the event's `machine` is the machine name, mapped to the row id.
+  const rows = useRef(machines);
+  rows.current = machines;
+  useTopic("pack.load", (e) => {
+    if (e.type !== "presence.load" || packSampleOn()) return;
+    const load = e.load as { cpuPct: number; memPct: number } | undefined;
+    if (typeof e.machine !== "string" || typeof e.at !== "number" || !load) return;
+    const point = { at: e.at, pct: Math.max(load.cpuPct, load.memPct) };
+    // The event names the machine (presence `machine`); the history is keyed by the row id. No matching row: drop it.
+    const row = rows.current?.find((m) => m.machine === e.machine);
+    if (row) recordLive(row.id, point);
+  });
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
+}
+/** Asks the hub for 1 s machine load while this tab shows the Pack panel: a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
+export function usePackWatch(): void {
+  const api = useApi();
+  useEffect(() => {
+    const id = `w${Math.random().toString(36).slice(2, 12)}`;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    };
+    const start = () => {
+      if (timer !== undefined) return;
+      void watchPack(api, id);
+      timer = setInterval(() => void watchPack(api, id), WATCH_RENEW_MS);
+    };
+    const onVis = () => {
+      if (document.visibilityState !== "hidden") return start();
+      const wasOn = timer !== undefined;
+      stop();
+      if (wasOn) void unwatchPack(api, id); // paused: drop the lease now so the hub stops asking workers for 1 s load
+    };
+    if (document.visibilityState !== "hidden") start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      const wasOn = timer !== undefined;
+      stop();
+      if (wasOn) void unwatchPack(api, id);
+    };
+  }, [api]);
 }
 export function useHealth(): QueryShape<HealthView> {
   return useServiceQuery(queries.health(useApi()));

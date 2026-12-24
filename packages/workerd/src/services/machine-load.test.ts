@@ -154,4 +154,22 @@ describe("machine load sampler", () => {
     expect(state.calls).toEqual(["ps"]);
     expect(b).toBe(a);
   });
+
+  it("with a 900 ms window the machine CPU is fresh at 1 s apart (machine-only mode runs no ps)", async () => {
+    const { state, sampler } = fake({ minWindowMs: 900 });
+    await sampler.sampleMachine();
+    state.t += 1000;
+    state.ticks = [
+      { idle: 1100, total: 2200 },
+      { idle: 1100, total: 2200 },
+    ];
+    expect((await sampler.sampleMachine())?.cpuPct).toBe(50);
+    state.t += 1000;
+    state.ticks = [
+      { idle: 1300, total: 2400 },
+      { idle: 1300, total: 2400 },
+    ];
+    expect((await sampler.sampleMachine())?.cpuPct).toBe(0);
+    expect(state.calls).not.toContain("ps");
+  });
 });

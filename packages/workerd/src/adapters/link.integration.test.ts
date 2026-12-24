@@ -417,6 +417,44 @@ describe("worker link (hubd + workerd + fake wolf)", () => {
     expect(hellos).toEqual([["logs.fetch", "update.run"], ["logs.fetch"]]);
   });
 
+  it("hello carries liveLoad and a watch frame calls onWatch; link down calls onWatch(false)", async () => {
+    const srv = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await new Promise((res) => srv.once("listening", res));
+    cleanup.push(() => new Promise<void>((res) => (srv.clients.forEach((c) => c.terminate()), srv.close(() => res()))));
+    const hellos: Array<{ liveLoad?: boolean }> = [];
+    srv.on("connection", (sock) =>
+      sock.on("message", (data) => {
+        const f = JSON.parse(String(data)) as { t: string; liveLoad?: boolean };
+        if (f.t !== "hello") return;
+        hellos.push(f);
+        sock.send(JSON.stringify({ t: "welcome", v: 1, heartbeatMs: 5000, deadAfterMs: 20000, liveLoad: true }));
+        sock.send(JSON.stringify({ t: "watch", on: true }));
+        setTimeout(() => sock.close(1000), 200);
+      }),
+    );
+    const seen: boolean[] = [];
+    const link = new HubLink({
+      hubUrl: `http://127.0.0.1:${(srv.address() as any).port}`,
+      token: "x",
+      hostId: "box",
+      wolves: () => [],
+      onWatch: (on) => seen.push(on),
+      baseMs: 10,
+      capMs: 20,
+    });
+    cleanup.push(() => link.stop());
+    link.start();
+    await until(() => seen.length >= 2, 5000, "watch then link down");
+    expect(hellos[0]!.liveLoad).toBe(true);
+    expect(seen.slice(0, 2)).toEqual([true, false]);
+  });
+
+  it("an old hello without liveLoad is still accepted by the hub schema", async () => {
+    const { LinkHelloSchema } = await import("@wolfpack/protocol");
+    const r = LinkHelloSchema.safeParse({ t: "hello", v: 1, hostId: "box", laptop: false, wolves: [], kbRevisions: {} });
+    expect(r.success).toBe(true);
+  });
+
   it("pair: trades a code for a worker token, stores hub.json 0600 with the host id", async () => {
     const r = await rig({ noHub: true });
     const dir = mkdtempSync(join(tmpdir(), "workerd-pair-"));

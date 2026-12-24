@@ -39,7 +39,7 @@ export const InventoryUpdateStateSchema = z.object({
 
 const Pct = z.number().min(0).max(100);
 /** A machine's load at report time (work-wolfpack-3NmKPJh). CPU is all cores together over the last report interval; memory is used = total - available; disk is the volume that holds the home directory. */
-const MachineLoadSchema = z.object({
+export const MachineLoadSchema = z.object({
   cores: z.number().int().positive().max(4096),
   cpuPct: Pct,
   memPct: Pct,

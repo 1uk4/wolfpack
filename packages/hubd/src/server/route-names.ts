@@ -135,6 +135,8 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/updates": { name: "hubUpdates", hub: true },
   "GET /v1/updates/notes": { name: "hubUpdateNotes", hub: true },
   "PUT /v1/presence/consoles/:id": { name: "hubPutConsolePresence", hub: true },
+  "PUT /v1/presence/watch": { name: "hubPutPresenceWatch", hub: true },
+  "DELETE /v1/presence/watch": { name: "hubDeletePresenceWatch", hub: true },
   "GET /v1/needs-you": { name: "hubNeedsYou", hub: true },
   "GET /v1/models": { name: "hubModels", hub: true },
   "POST /v1/machines/:id/commands": { name: "hubMachineCommand", hub: true },

@@ -4,31 +4,45 @@ import type { LoadMachine } from "./pack-load";
 export interface LoadPoint {
   at: number;
   pct: number;
+  /** A 1 s stream point: kept in memory only, never written to sessionStorage. */
+  live?: true;
 }
 export type LoadHistory = Record<string, LoadPoint[]>;
-/** workerd reports every 30 s: 60 points are 30 min. */
-export const HISTORY_MAX = 60;
+/** The line shows the last 30 min (`at` in ms); live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
+export const HISTORY_MS = 30 * 60_000;
+export const HISTORY_MAX = 300;
+const trim = (pts: LoadPoint[]): LoadPoint[] => {
+  const from = pts[pts.length - 1]!.at - HISTORY_MS;
+  return pts.filter((p) => p.at >= from).slice(-HISTORY_MAX);
+};
 
 /** Add each online machine's load (the higher of CPU and RAM) once per report (same `at` = same report); drop machines no longer listed. Returns a new object. */
 export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadHistory {
   const next: LoadHistory = {};
   for (const m of machines) {
     const old = prev[m.id] ?? [];
-    const last = old[old.length - 1];
-    if (!m.online || m.loadPct === undefined || m.at === undefined || last?.at === m.at) {
+    // Same `at` as any point (polled or live) = same report. Live points can sit last, so compare with all of them and keep the order by `at`.
+    if (!m.online || m.loadPct === undefined || m.at === undefined || old.some((p) => p.at === m.at)) {
       next[m.id] = old;
       continue;
     }
-    next[m.id] = [...old, { at: m.at, pct: m.loadPct }].slice(-HISTORY_MAX);
+    const pt: LoadPoint = { at: m.at, pct: m.loadPct };
+    const i = old.findIndex((p) => p.at > pt.at);
+    next[m.id] = trim(i < 0 ? [...old, pt] : [...old.slice(0, i), pt, ...old.slice(i)]);
   }
   return next;
 }
 
-/** The line shows the last 30 min; older points are dropped. `at` is in ms. */
-export const HISTORY_WINDOW_MS = 30 * 60_000;
+/** One live `presence.load` point (about 1 s apart) for a machine: skipped when it is not newer than the last point, so the 30 s poll and the stream never double up or go back. */
+export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoint): LoadHistory {
+  const old = prev[machineId] ?? [];
+  if (old.length && point.at <= old[old.length - 1]!.at) return prev;
+  return { ...prev, [machineId]: trim([...old, point]) };
+}
+
 export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
   const out: LoadHistory = {};
-  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_WINDOW_MS);
+  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_MS);
   return out;
 }
 
@@ -73,11 +87,25 @@ export function recordHistory(machines: LoadMachine[], now: number): void {
   if (!changed) return;
   const data = pruneHistory(appended, now);
   cache = { key: hubOrigin(), data };
+  persist(data);
+  for (const l of listeners) l();
+}
+/** Only polled points are written to sessionStorage; the 1 s live points (marked `live`) stay in memory, so storage stays small. */
+function persist(data: LoadHistory): void {
+  const polled: LoadHistory = {};
+  for (const [id, pts] of Object.entries(data)) polled[id] = pts.filter((p) => !p.live);
   try {
-    window.sessionStorage.setItem(storageKey(cache.key), JSON.stringify(data));
+    window.sessionStorage.setItem(storageKey(cache?.key ?? hubOrigin()), JSON.stringify(polled));
   } catch {
     /* private mode or full: the line lasts this page only */
   }
+}
+/** Add one live `presence.load` point to the shared store (memory only). Stale points (not newer than the last) are skipped; announces only when one was added. */
+export function recordLive(machineId: string, point: LoadPoint): void {
+  const prev = getHistory();
+  const next = appendLive(prev, machineId, { ...point, live: true });
+  if (next === prev) return;
+  cache = { key: hubOrigin(), data: next };
   for (const l of listeners) l();
 }
 /** Test only: forget the in-memory copy, as a page reload does. */

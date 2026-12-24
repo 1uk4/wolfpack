@@ -11,7 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
-import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
+import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
@@ -35,11 +35,11 @@ import {
   useWorkWolves,
   type WorkDetail,
 } from "../api";
+import { useWorkActionSlots } from "../hooks";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
 import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
-import { useSlotViews } from "../../../shared/slots";
 import { GraduationPanel } from "./graduation";
 import { GraduateButton } from "./graduate-button";
 import { graduateState } from "../model/graduate";
@@ -310,8 +310,7 @@ function Dropdown({
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
 function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
-  const rt = useRuntime();
-  const actionViews = useSlotViews(rt.client.prefs, "work.actions");
+  const actionViews = useWorkActionSlots();
   const update = useNoticed(useUpdateWork(), explainWorkError);
   const hold = useNoticed(useHoldWork(), explainWorkError);
   const unhold = useNoticed(useUnholdWork(), explainWorkError);

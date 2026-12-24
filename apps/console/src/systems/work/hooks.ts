@@ -4,6 +4,7 @@
 import type { V1ClientError } from "@wolfpack/client";
 import { useRuntime } from "../../shared/app/app";
 import { refusalText } from "../../shared/app/refusal";
+import { useSlotViews } from "../../shared/slots";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ApprovalRow, DirectGraduateBody, DirectGraduateView, GraduationView } from "../../shared/sdk";
 import { useWolfThreads } from "../../shared/query/frame-hooks";
@@ -27,6 +28,11 @@ export type { DecideManyResult, WorkDetail, WorkList, WorkspaceOption, UpdateVar
 
 function useApi() {
   return useRuntime().client.api;
+}
+
+/** The views plugged into Work's actions row (`work.actions` slot). */
+export function useWorkActionSlots() {
+  return useSlotViews(useRuntime().client.prefs, "work.actions");
 }
 
 export function useWorkspaces(): QueryShape<WorkspaceOption[]> {

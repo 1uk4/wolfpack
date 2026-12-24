@@ -292,6 +292,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let presence: PresenceReporter | undefined;
   let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
+  let stopAutoUpdate: (() => void) | undefined;
+  let bundleVersionNow: () => string | null = () => null;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
   let feed: ReturnType<typeof setInterval> | undefined;
@@ -402,8 +404,10 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log,
     });
     if (updater) {
+      updater.init();
+      bundleVersionNow = () => updater.runningVersion();
       void updater.resume().catch((e) => log(`[workerd] update resume failed: ${(e as Error).message}`));
-      startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
+      stopAutoUpdate = startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
     }
     const loadSampler = createLoadSampler();
     // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
@@ -440,7 +444,11 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           }
         : {}),
       components: () => bundleComponents,
-      updateState: () => (updater ? toUpdateState(updater.status(), { host: machineName(), current: updater.runningVersion(), channel: readMachineChannel() ?? null, auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto" }) : undefined) ?? readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
+      // A machine with the bundle updater reports only its state (never the old host-update file: a converted Mac would show a stale launchd updater).
+      updateState: () =>
+        updater
+          ? toUpdateState(updater.status(), { host: machineName(), current: updater.runningVersion(), channel: readMachineChannel() ?? null, auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto" })
+          : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
     const cfgDir = opts.configDir ?? workerdConfigDir();
@@ -627,6 +635,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   }
   const server = new WorkerdServer({
     registry: supervisor,
+    bundle: () => bundleVersionNow(),
     ...(directToken ? { directToken } : {}),
     ...(hubCfg ? { signedAuth: { key: () => signingKey.get(), machine: hubCfg.hostId } } : {}),
     log,
@@ -665,6 +674,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const shutdown = (): Promise<void> => (stopping ??= doShutdown());
   async function doShutdown(): Promise<void> {
     wake?.stop();
+    stopAutoUpdate?.();
     presence?.stop();
     packRuntime?.stop();
     kbSync?.stop();

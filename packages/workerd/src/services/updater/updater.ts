@@ -1,16 +1,17 @@
 /**
- * The one bundle updater (docs/design/one-update-path.md): check the channel manifest, download, verify, unpack to `<root>/versions/<v>`,
- * switch the `<root>/wolfpack` symlink, restart from a detached process, then (in the NEW process, `resume`) check health and roll back on failure.
- * Phases that outlive workerd's own restart are driven by `<root>/update/status.json`, not by memory.
+ * The one bundle updater (docs/design/one-update-path.md): check the channel manifest, download, verify, unpack to `<root>/versions/<v>`, switch the
+ * `<root>/wolfpack` symlink, then hand the restart AND the health check to the watchdog (watchdog.ts), which runs outside workerd. `resume()` in the
+ * new process only reconciles: it acts only when the watchdog died. Phases that outlive workerd's restart are driven by `<root>/update/status.json`.
  */
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { compareVersions } from "@wolfpack/client/runtime";
 import type { Cmd, ServiceAdapter } from "./adapters.js";
 import { UpdateError, download, fetchBundleEntry, inspectTar, unpack, verifyBundle, type Fetch, type ManifestBundle } from "./bundle.js";
-import { bundleVersionOf, convertIfPlain, currentVersion, installKind, ownVersionOf, previousVersion, prune, safeVersion, switchTo, switchToPrevious, versionDir, versionsDir } from "./layout.js";
-import { acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger } from "./status.js";
+import { convertIfPlain, currentVersion, installKind, isVerified, ownVersionOf, previousVersion, prune, repairLayout, safeVersion, switchTo, switchToPrevious, versionDir, versionsDir } from "./layout.js";
+import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger } from "./status.js";
+import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 
 export type Channel = "stable" | "main";
 export interface Subscription {
@@ -32,12 +33,16 @@ export interface UpdaterDeps {
   wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
   fetch?: Fetch;
   digest?: (url: string) => Promise<string | undefined>;
-  /** Runs these argv lists in a detached process that outlives this one; `watchdog` rolls the symlink back if the new version never reports healthy. */
-  spawnDetached?: (cmds: Cmd[], watchdog: { prev: string | null; afterMs: number }) => void;
-  idleTimeoutMs?: number;
-  idlePollMs?: number;
+  /** Starts the restart+watchdog outside this process. Default: the adapter's launchOutside (transient systemd unit / one-shot launchd job). */
+  launch?: (cfg: WatchdogConfig) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** workerd's own HTTP face, for the watchdog's health check. */
+  host?: string;
+  port?: number;
+  settleMs?: number;
   healthTimeoutMs?: number;
   healthPollMs?: number;
+  idleTimeoutMs?: number;
+  idlePollMs?: number;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   log?: (m: string) => void;
@@ -52,6 +57,8 @@ export interface RunArgs {
 export type RunResult = { ok: true; started: boolean; message?: string } | { ok: false; code: "update_busy" | "update_failed" | "unsupported"; message: string };
 
 export const SOURCE_MESSAGE = "This machine runs from source. Update it with `wolfpack runtime update`.";
+/** Failure codes that say nothing about the bundle (the network or the manifest): auto-update retries after them. */
+const TRANSIENT = new Set(["manifest", "network"]);
 
 export interface Updater {
   /** Starts an update job and answers at once; await `done()` for the end of it. */
@@ -59,30 +66,14 @@ export interface Updater {
   rollback(): RunResult;
   /** Resolves when the job in flight (if any) has ended. */
   done(): Promise<void>;
-  /** Called once at start-up: finishes an update that restarted this process (health check, or the record of a rollback). */
+  /** Start-up: repairs a broken `wolfpack` link and converts a plain install dir (once). Returns the current version. */
+  init(): string | null;
+  /** Start-up: reconciles an update whose watchdog died. Never acts while the watchdog is alive. */
   resume(): Promise<void>;
   status(): UpdateStatus | undefined;
   /** The version running in this process's install dir, or null (source mode / plain dir). */
   runningVersion(): string | null;
   isSource(): boolean;
-}
-
-const detachedSpawn: NonNullable<UpdaterDeps["spawnDetached"]> = (cmds, wd) => {
-  // Own session: the restart keeps running when workerd is stopped by it.
-  const q = (x: string) => `'${x.replace(/'/g, `'\\''`)}'`;
-  const restart = cmds.map((c) => [c.cmd, ...c.args].map(q).join(" ")).join("; ");
-  const child = spawn("sh", ["-c", restart], { detached: true, stdio: "ignore" });
-  child.on("error", () => {});
-  child.unref();
-  void wd;
-};
-
-/** The sh snippet the watchdog runs: only when the status still says restarting/checking-health, point the symlink back and restart. */
-export function watchdogScript(root: string, prev: string, restart: Cmd[], afterMs: number): string {
-  const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-  const status = path.join(root, "update", "status.json");
-  const r = restart.map((c) => [c.cmd, ...c.args].map(q).join(" ")).join("; ");
-  return `sleep ${Math.ceil(afterMs / 1000)}; if grep -Eq '"state": "(restarting|checking-health)"' ${q(status)} 2>/dev/null; then ln -sfn ${q(path.join("versions", prev))} ${q(path.join(root, "wolfpack"))}; ${r}; fi`;
 }
 
 export function createUpdater(d: UpdaterDeps): Updater {
@@ -92,24 +83,34 @@ export function createUpdater(d: UpdaterDeps): Updater {
   const log = d.log ?? (() => {});
   const idleTimeout = d.idleTimeoutMs ?? 30 * 60_000;
   const idlePoll = d.idlePollMs ?? 10_000;
-  const healthTimeout = d.healthTimeoutMs ?? 120_000;
-  const healthPoll = d.healthPollMs ?? 2_000;
-  const spawnDetached =
-    d.spawnDetached ??
-    ((cmds, wd) => {
-      detachedSpawn(cmds, wd);
-      if (wd.prev) {
-        const child = spawn("sh", ["-c", watchdogScript(d.root, wd.prev, cmds, wd.afterMs)], { detached: true, stdio: "ignore" });
-        child.on("error", () => {});
-        child.unref();
-      }
-    });
+  const settleMs = d.settleMs ?? 6_000;
+  const healthTimeoutMs = d.healthTimeoutMs ?? 60_000;
+  const healthPollMs = d.healthPollMs ?? 2_000;
   let job: Promise<void> = Promise.resolve();
   let busy = false;
+  let laidOut = false;
 
   const isSource = (): boolean => d.subscription().runtime === "source" || installKind(d.root, d.ownDir) === "source";
   const runningVersion = (): string | null => ownVersionOf(d.root, d.ownDir);
   const set = (patch: Partial<UpdateStatus>) => writeStatus(d.root, patch, now());
+
+  function init(): string | null {
+    if (!laidOut) {
+      laidOut = true;
+      try {
+        const fixed = repairLayout(d.root);
+        if (fixed) log(`updater: the wolfpack link was missing or broken; repaired to ${fixed}`);
+      } catch (e) {
+        log(`updater: could not repair the install layout: ${(e as Error).message}`);
+      }
+      try {
+        convertIfPlain(d.root, d.fallbackVersion ?? "initial");
+      } catch (e) {
+        log(`updater: could not convert the install dir: ${(e as Error).message}`);
+      }
+    }
+    return currentVersion(d.root);
+  }
 
   async function allIdle(): Promise<boolean> {
     if (!d.wolves) return true;
@@ -117,156 +118,246 @@ export function createUpdater(d: UpdaterDeps): Updater {
     return !(await Promise.all(names.map((n) => d.wolves!.busy(n).catch(() => false)))).some(Boolean);
   }
 
-  function restartAndWatch(prev: string | null): void {
+  /** The restart commands, resolved BEFORE anything is switched. A stub or unknown adapter throws here. */
+  function restartCmds(): Cmd[] {
+    if (d.adapter.kind === "systemd-system") throw new Error("root hosts update through update.apply until the systemd-system adapter lands");
     const units = d.adapter.unitsFor(d.root);
-    spawnDetached(d.adapter.restartCommands(units), { prev, afterMs: healthTimeout + 30_000 });
+    if (units.length === 0) throw new Error("this machine has no service to restart");
+    return d.adapter.restartCommands(units);
   }
 
-  async function waitIdle(force: boolean): Promise<boolean> {
-    if (force || (await allIdle())) return true;
+  /** Version dirs the watchdog's prune keeps: both ends of this change plus the newest other. */
+  function keepList(a: string, b: string | null): string[] {
+    const keep = new Set([a, ...(b ? [b] : [])]);
+    let others: string[] = [];
+    try {
+      others = readdirSync(versionsDir(d.root)).filter((n) => !n.startsWith(".") && !keep.has(n));
+    } catch {
+      /* none */
+    }
+    others.sort((x, y) => compareVersions(y, x) ?? (x < y ? 1 : -1));
+    if (others[0]) keep.add(others[0]);
+    return [...keep];
+  }
+
+  /** Starts the restart + watchdog outside this process. */
+  async function launchWatchdog(to: string, from: string | null, restart: Cmd[]): Promise<{ ok: true } | { ok: false; error: string }> {
+    const cfg: WatchdogConfig = {
+      root: d.root,
+      to,
+      from,
+      units: d.adapter.unitsFor(d.root),
+      restart,
+      probe: d.adapter.probe,
+      host: d.host ?? "127.0.0.1",
+      port: d.port ?? 7141,
+      settleMs,
+      healthTimeoutMs,
+      pollMs: healthPollMs,
+      keep: keepList(to, from),
+    };
+    if (d.launch) return d.launch(cfg);
+    const tag = String(now());
+    const unit = `wolfpack-update-${tag}`;
+    let argv: string[];
+    try {
+      argv = writeWatchdog(d.adapter.probe.kind === "launchd" ? { ...cfg, jobLabel: unit } : cfg, tag);
+    } catch (e) {
+      return { ok: false, error: `could not write the watchdog (${(e as Error).message})` };
+    }
+    const c = d.adapter.launchOutside(unit, argv);
+    return new Promise((resolve) =>
+      execFile(c.cmd, c.args, { timeout: 15_000 }, (err, _out, stderr) =>
+        resolve(err ? { ok: false, error: `could not start the update watchdog: ${String(stderr || err.message).trim().slice(0, 200)}` } : { ok: true }),
+      ),
+    );
+  }
+
+  /** Points the link at `to`, marks restarting, launches the watchdog; undoes the switch and records the error when the launch fails. */
+  async function switchAndRestart(to: string, from: string | null, restart: Cmd[], trigger: UpdateTrigger, startedAt: string): Promise<void> {
+    switchTo(d.root, to);
+    set({ state: "restarting", trigger, from, to, step: "restarting services", error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt });
+    const r = await launchWatchdog(to, from, restart);
+    if (!r.ok) {
+      if (from) switchTo(d.root, from);
+      log(`updater: ${r.error}`);
+      set({ state: "failed", step: null, errorCode: "spawn", error: r.error.slice(0, 500) });
+    }
+  }
+
+  async function waitIdle(force: boolean): Promise<{ ready: boolean; waited: boolean }> {
+    if (force || (await allIdle())) return { ready: true, waited: false };
     set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
     const until = now() + idleTimeout;
     while (now() < until) {
       await sleep(idlePoll);
-      if (await allIdle()) return true;
+      if (await allIdle()) return { ready: true, waited: true };
     }
-    return false;
+    return { ready: false, waited: true };
   }
 
-  async function runJob(a: RunArgs, release: () => void): Promise<void> {
-    const trigger: UpdateTrigger = a.trigger ?? (a.channel ? "channel" : "button");
-    const sub = d.subscription();
-    const channel = a.channel ?? sub.channel;
+  async function install(entry: ManifestBundle): Promise<void> {
+    if (isVerified(d.root, entry.version)) return;
+    rmSync(versionDir(d.root, entry.version), { recursive: true, force: true }); // unverified leftovers are never switched to
+    set({ state: "downloading", step: "downloading the bundle" });
+    const stage = path.join(updateDir(d.root), "download");
+    rmSync(stage, { recursive: true, force: true });
+    mkdirSync(stage, { recursive: true, mode: 0o700 });
+    const file = path.join(stage, "wolfpack-bundle.tar.gz");
     try {
-      const from = convertIfPlain(d.root, d.fallbackVersion ?? "initial") ?? currentVersion(d.root);
-      set({ state: "checking", trigger, channel, from, to: null, step: "checking the release manifest", error: null, rolledBack: false, pendingIdle: false, startedAt: new Date(now()).toISOString() });
-      const entry: ManifestBundle = await fetchBundleEntry(d.manifestUrl(channel), f);
-      if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
-      const cmp = from ? compareVersions(from, entry.version) : -1;
-      if (from === entry.version || cmp === 0) {
-        set({ state: "idle", to: entry.version, step: null, pendingIdle: false });
+      await download(entry.url, file, f);
+      set({ state: "verifying", step: "checking the bundle" });
+      await verifyBundle(file, entry, f, d.digest, log);
+      await inspectTar(file);
+      set({ state: "installing", step: "unpacking" });
+      await unpack(file, versionsDir(d.root), entry.version, entry.version, statSync(file).size);
+    } finally {
+      rmSync(stage, { recursive: true, force: true });
+    }
+  }
+
+  async function runJob(a: RunArgs, restart: Cmd[], release: () => void): Promise<void> {
+    const trigger: UpdateTrigger = a.trigger ?? (a.channel ? "channel" : "button");
+    const channel = a.channel ?? d.subscription().channel;
+    try {
+      const from = init();
+      const startedAt = new Date(now()).toISOString();
+      set({ state: "checking", trigger, channel, from, to: null, step: "checking the release manifest", error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt });
+      let entry: ManifestBundle = await fetchBundleEntry(d.manifestUrl(channel), f);
+      for (let round = 0; round < 3; round++) {
+        if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
+        const cmp = from ? compareVersions(from, entry.version) : -1;
+        if (from === entry.version || cmp === 0) {
+          set({ state: "idle", to: entry.version, step: null, pendingIdle: false });
+          return;
+        }
+        if (cmp !== null && cmp > 0 && !a.channel) {
+          set({ state: "idle", to: entry.version, step: null, error: null, pendingIdle: false });
+          log(`updater: ${entry.version} is older than ${from}; not going down without a channel switch`);
+          return;
+        }
+        set({ to: entry.version });
+        await install(entry);
+        const idle = await waitIdle(a.force === true);
+        if (!idle.ready) {
+          log("updater: wolves stayed busy; the update stays pending");
+          return; // waiting-idle with pendingIdle: the next run finishes it
+        }
+        if (idle.waited) {
+          const fresh = await fetchBundleEntry(d.manifestUrl(channel), f);
+          if (fresh.version !== entry.version) {
+            log(`updater: a newer release (${fresh.version}) appeared while waiting; using it`);
+            entry = fresh;
+            continue;
+          }
+        }
+        if (a.force !== true && !(await allIdle())) {
+          // Busy again at the last moment: keep waiting rather than restart under a running wolf.
+          set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
+          return;
+        }
+        await switchAndRestart(entry.version, from, restart, trigger, startedAt);
         return;
       }
-      if (cmp !== null && cmp > 0 && !a.channel) {
-        set({ state: "idle", to: entry.version, step: null, error: null });
-        log(`updater: ${entry.version} is older than ${from}; not going down without a channel switch`);
-        return;
-      }
-      set({ to: entry.version });
-      if (!existsSync(path.join(versionDir(d.root, entry.version), "versions.json")) && !existsSync(versionDir(d.root, entry.version))) {
-        set({ state: "downloading", step: "downloading the bundle" });
-        const stage = path.join(updateDir(d.root), "download");
-        rmSync(stage, { recursive: true, force: true });
-        mkdirSync(stage, { recursive: true, mode: 0o700 });
-        const file = path.join(stage, "wolfpack-bundle.tar.gz");
-        try {
-          await download(entry.url, file, f);
-          set({ state: "verifying", step: "checking the bundle" });
-          await verifyBundle(file, entry, f, d.digest);
-          await inspectTar(file);
-          set({ state: "installing", step: "unpacking" });
-          await unpack(file, versionsDir(d.root), entry.version);
-        } finally {
-          rmSync(stage, { recursive: true, force: true });
-        }
-        const stamped = bundleVersionOf(versionDir(d.root, entry.version));
-        if (stamped && stamped !== entry.version) {
-          rmSync(versionDir(d.root, entry.version), { recursive: true, force: true });
-          throw new UpdateError("version", "the bundle's own version does not match the manifest");
-        }
-      }
-      if (!(await waitIdle(a.force === true))) {
-        log("updater: wolves stayed busy; the update stays pending");
-        return; // state stays waiting-idle, pendingIdle true: the next run (button, auto) finishes it
-      }
-      set({ state: "installing", pendingIdle: false, step: "switching" });
-      switchTo(d.root, entry.version);
-      set({ state: "restarting", step: "restarting services" });
-      restartAndWatch(from);
+      throw new UpdateError("manifest", "the release kept changing while waiting; try again");
     } catch (e) {
       const err = e as Error;
       log(`updater: failed: ${err.message}`);
-      set({ state: "failed", step: null, error: err.message.slice(0, 500), pendingIdle: false });
+      set({ state: "failed", step: null, error: err.message.slice(0, 500), errorCode: e instanceof UpdateError ? e.code : "install", pendingIdle: false });
     } finally {
       release();
       busy = false;
     }
   }
 
-  function start(a: RunArgs): RunResult {
+  /** Common refusals; undefined when a job may start. */
+  function refuse(): RunResult | undefined {
     if (isSource()) return { ok: false, code: "unsupported", message: SOURCE_MESSAGE };
     if (busy) return { ok: false, code: "update_busy", message: "an update is already running" };
+    const st = readStatus(d.root);
+    if (st && (st.state === "restarting" || st.state === "checking-health") && now() - Date.parse(st.updatedAt) < WATCHDOG_STALE_MS)
+      return { ok: false, code: "update_busy", message: "an update is restarting this machine and checking its health; wait for it to finish" };
+    return undefined;
+  }
+
+  function start(a: RunArgs): RunResult {
+    const no = refuse();
+    if (no) return no;
+    let restart: Cmd[];
+    try {
+      restart = restartCmds();
+    } catch (e) {
+      return { ok: false, code: "unsupported", message: (e as Error).message };
+    }
+    const st = readStatus(d.root);
+    if (a.trigger === "auto" && st && !a.clearFailed && (st.state === "rolled-back" || (st.state === "failed" && !TRANSIENT.has(st.errorCode ?? ""))))
+      return { ok: true, started: false, message: "the last update failed and has not been acknowledged" };
     const release = acquireLock(d.root, now());
     if (!release) return { ok: false, code: "update_busy", message: "an update is already running" };
-    const st = readStatus(d.root);
-    if (a.trigger === "auto" && st && (st.state === "failed" || st.state === "rolled-back") && !a.clearFailed)
-      {
-        release();
-        return { ok: true, started: false, message: "the last update failed and has not been acknowledged" };
-      }
     busy = true;
-    job = runJob(a, release);
+    job = runJob(a, restart, release);
     return { ok: true, started: true };
   }
 
   return {
     run: (a = {}) => start(a),
     rollback() {
-      if (isSource()) return { ok: false, code: "unsupported", message: SOURCE_MESSAGE };
-      if (busy) return { ok: false, code: "update_busy", message: "an update is already running" };
+      const no = refuse();
+      if (no) return no;
+      let restart: Cmd[];
+      try {
+        restart = restartCmds();
+      } catch (e) {
+        return { ok: false, code: "unsupported", message: (e as Error).message };
+      }
+      const from = init();
+      const to = previousVersion(d.root);
+      if (!from || !to || !existsSync(versionDir(d.root, to)) || !isVerified(d.root, to)) return { ok: false, code: "update_failed", message: "there is no previous version to go back to" };
       const release = acquireLock(d.root, now());
       if (!release) return { ok: false, code: "update_busy", message: "an update is already running" };
-      try {
-        const from = currentVersion(d.root);
-        const to = previousVersion(d.root);
-        if (!to || !existsSync(versionDir(d.root, to))) {
-          return { ok: false, code: "update_failed", message: "there is no previous version to go back to" };
-        }
-        switchToPrevious(d.root);
-        set({ state: "restarting", trigger: "rollback", from, to, step: "restarting services", error: null, rolledBack: false, pendingIdle: false, startedAt: new Date(now()).toISOString() });
-        restartAndWatch(from);
-        return { ok: true, started: true };
-      } finally {
-        release();
-      }
+      busy = true;
+      job = switchAndRestart(to, from, restart, "rollback", new Date(now()).toISOString())
+        .catch((e: Error) => void set({ state: "failed", step: null, errorCode: "install", error: e.message.slice(0, 500) }))
+        .finally(() => {
+          release();
+          busy = false;
+        });
+      return { ok: true, started: true };
     },
     done: () => job,
+    init,
     status: () => readStatus(d.root),
     runningVersion,
     isSource,
     async resume() {
       const st = readStatus(d.root);
       if (!st || (st.state !== "restarting" && st.state !== "checking-health")) return;
+      if (now() - Date.parse(st.updatedAt) < WATCHDOG_STALE_MS) return; // the watchdog is alive and judging: never in parallel
       const own = runningVersion();
-      if (own && st.from && own === st.from && own !== st.to) {
-        // The watchdog (or a crash-restart) put the old version back: record it.
-        set({ state: "rolled-back", rolledBack: true, step: null, error: st.error ?? "the new version did not come up healthy" });
+      if (own && own === st.from && own !== st.to) {
+        set({ state: "rolled-back", rolledBack: true, step: null, errorCode: "unhealthy", error: st.error ?? "the new version did not come up healthy; the previous one is running" });
         return;
       }
-      if (!own || own !== st.to) return;
-      set({ state: "checking-health", step: "checking the new version" });
-      const until = now() + healthTimeout;
-      let healthy = false;
-      while (true) {
-        if (await d.adapter.isActive(d.adapter.unitsFor(d.root)).catch(() => false)) {
-          healthy = true;
-          break;
-        }
-        if (now() >= until) break;
-        await sleep(healthPoll);
-      }
-      if (healthy) {
-        set({ state: "healthy", step: null, error: null });
+      if (own && own === st.to && (await d.adapter.isActive(d.adapter.unitsFor(d.root)).catch(() => false))) {
+        set({ state: "healthy", step: null, error: null, errorCode: null });
         prune(d.root);
         return;
       }
-      if (st.trigger === "rollback") {
-        set({ state: "failed", step: null, error: "the previous version did not come up healthy" });
+      // The watchdog died mid-check and this is not a healthy new version: go back with a fresh watchdog.
+      let restart: Cmd[] | undefined;
+      try {
+        restart = restartCmds();
+      } catch {
+        /* no adapter */
+      }
+      const back = restart ? switchToPrevious(d.root) : null;
+      if (!restart || !back) {
+        set({ state: "failed", step: null, errorCode: "watchdog-lost", error: "the update watchdog stopped before the new version was confirmed healthy" });
         return;
       }
-      const back = switchToPrevious(d.root);
-      set({ state: "rolled-back", rolledBack: true, step: null, error: "the new version did not come up healthy; going back" });
-      if (back) restartAndWatch(null);
+      set({ state: "restarting", trigger: "rollback", from: st.to, to: back, step: "going back after a lost watchdog", rolledBack: false });
+      const r = await launchWatchdog(back, st.to, restart);
+      if (!r.ok) set({ state: "failed", step: null, errorCode: "spawn", error: r.error.slice(0, 500) });
     },
   };
 }

@@ -25,6 +25,8 @@ export interface WorkerdServerOptions {
   registry: WolfRegistry;
   /** Extra JSON for GET /healthz (children + restart counts). */
   health?: () => unknown;
+  /** The install-bundle version this process runs from, shown as `bundle` in /healthz (the update watchdog checks it). */
+  bundle?: () => string | null;
   /** Timeout for the per-wolf /v1/wolves probe during aggregation. Default 1000. */
   probeTimeoutMs?: number;
   /**
@@ -183,6 +185,7 @@ export class WorkerdServer {
       const extra = this.opts.health?.();
       const body = JSON.stringify({
         ...baseHealth("workerd", (this.lag ??= createLagMonitor()), VERSION),
+        ...(this.opts.bundle?.() ? { bundle: this.opts.bundle() } : {}),
         ...(extra && typeof extra === "object" ? publicHealth(extra as Record<string, unknown>) : {}),
       }); // base fields first: an existing `ok`/`wolves` body keeps winning
       res.writeHead(200, { "content-type": "application/json" });

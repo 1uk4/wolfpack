@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
 import type { KeyHandler } from "../ports/key-handler.js";
+import type { Updater } from "../services/updater/updater.js";
 import { canRestartSelf, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
@@ -700,6 +701,15 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     expect(await r.handle(get)).toMatchObject({ ok: true, data: { components: {} } });
   });
 
+  it("keeps the stored mode when a save omits it (a channel-only save must not turn auto off)", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    writeFileSync(file, `${JSON.stringify({ schema: 1, channel: "stable", mode: "auto" })}\n`);
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "main" }))).toMatchObject({ ok: true, data: { channel: "main", mode: "auto" } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { channel: "main", mode: "auto" } });
+  });
+
   it("rejects a bad channel or mode without touching the file", async () => {
     const d = tmp();
     const file = join(d, "subscription.json");
@@ -722,5 +732,24 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     expect(await r.handle(get)).toMatchObject({ ok: false, code: "not_managed" });
     expect(readdirSync(d)).toEqual([]);
     expect(createCommandRunner({}).supported()).not.toContain("subscription.set");
+  });
+});
+
+describe("update.run / update.rollback with the bundle updater", () => {
+  const upd = (over: Partial<Updater> = {}): Updater =>
+    ({ run: () => ({ ok: true, started: true }), rollback: () => ({ ok: true, started: true }), done: async () => {}, init: () => null, resume: async () => {}, status: () => undefined, runningVersion: () => null, isSource: () => false, ...over }) as Updater;
+  const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-90", kind, args }) as LinkCmd;
+
+  it("advertises update.run and update.rollback (not update.apply) and answers update_busy while a job runs", async () => {
+    const r = createCommandRunner({ updater: upd({ run: () => ({ ok: false, code: "update_busy", message: "an update is already running" }) }) });
+    expect(r.supported()).toEqual(expect.arrayContaining(["update.run", "update.rollback"]));
+    expect(r.supported()).not.toContain("update.apply");
+    expect(await r.handle(cmd("update.run"))).toMatchObject({ ok: false, code: "update_busy" });
+  });
+
+  it("the root-unit path rejects channel and force instead of ignoring them", async () => {
+    const r = createCommandRunner({ update: { systemctl: async () => ({ code: 0, stdout: "" }) } });
+    expect(await r.handle(cmd("update.run", { channel: "main" }))).toMatchObject({ ok: false, code: "unsupported" });
+    expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: false, code: "unsupported" });
   });
 });

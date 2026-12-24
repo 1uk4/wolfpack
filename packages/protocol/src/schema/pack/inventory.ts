@@ -35,6 +35,8 @@ export const InventoryUpdateStateSchema = z.object({
   channel: z.enum(UPDATE_CHANNELS).nullable(),
   auto: z.enum(UPDATE_AUTO),
   error: z.object({ code: z.string().max(64), message: z.string().max(400), retryable: z.boolean(), quiet: z.boolean().optional() }).optional(),
+  phase: z.enum(["waiting-idle", "restarting", "checking-health"]).optional(),
+  pendingIdle: z.boolean().optional(),
 });
 
 const Pct = z.number().min(0).max(100);

@@ -1,10 +1,11 @@
 /** Fetch, verify and unpack a bundle. Ported from deploy/release/deploy-release.sh and scripts/auto-update.mjs (createReleaseVerifier). */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, createReadStream, createWriteStream, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, createReadStream, createWriteStream, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, renameSync, rmSync, statfsSync } from "node:fs";
 import { pipeline } from "node:stream/promises";
-import { Readable } from "node:stream";
+import { Readable, Transform } from "node:stream";
 import path from "node:path";
+import { bundleVersionOf, markVerified } from "./layout.js";
 
 export interface ManifestBundle {
   version: string;
@@ -14,6 +15,10 @@ export interface ManifestBundle {
 }
 export type Fetch = typeof fetch;
 const SHA = /^[0-9a-f]{64}$/;
+/** A bundle is a few tens of MB; anything past this is refused. */
+export const MAX_BUNDLE_BYTES = 200 * 1024 * 1024;
+/** Hosts a release download may be redirected to (GitHub serves assets from its own CDN hosts). */
+export const REDIRECT_HOSTS = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
 
 export class UpdateError extends Error {
   constructor(
@@ -24,8 +29,36 @@ export class UpdateError extends Error {
   }
 }
 
+/** The one loopback test: the parsed hostname is exactly 127.0.0.1, localhost or [::1] (so `127.0.0.1.evil.com` is not loopback). */
+export function isLoopback(u: URL): boolean {
+  return u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]";
+}
+/** https always; http only for loopback (tests and local mirrors). Returns the parsed URL. */
+export function assertHttps(url: string, code: string, what: string): URL {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new UpdateError(code, `the ${what} url is not a url`);
+  }
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && isLoopback(u))) throw new UpdateError(code, `the ${what} url is not https`);
+  return u;
+}
+
+/** Fails when the volume holding `dir` has less than `need` bytes free. */
+export function assertFreeSpace(dir: string, need: number): void {
+  mkdirSync(dir, { recursive: true });
+  try {
+    const s = statfsSync(dir);
+    if (s.bavail * s.bsize < need) throw new UpdateError("disk", "not enough free disk space for the update");
+  } catch (e) {
+    if (e instanceof UpdateError) throw e; // statfs unsupported: carry on
+  }
+}
+
 /** The channel manifest's `bundle` entry (manifest schema 2). */
 export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs = 15_000): Promise<ManifestBundle> {
+  assertHttps(manifestUrl, "manifest", "release manifest");
   let res: Response;
   try {
     res = await f(manifestUrl, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: "application/json" } });
@@ -39,19 +72,46 @@ export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs 
   return { version: b.version, url: b.url, sha256: b.sha256, ...(typeof b.publishedAt === "string" ? { publishedAt: b.publishedAt } : {}) };
 }
 
-/** Download to `dest` over https (http only for loopback, which tests and local mirrors use). Returns the sha256 of what was written. */
+/**
+ * Download to `dest` over https (http only for loopback). Redirects are followed by hand: each hop must be https and on the original host or a
+ * GitHub asset host. Capped at MAX_BUNDLE_BYTES. Returns the sha256 of what was written.
+ */
 export async function download(url: string, dest: string, f: Fetch, timeoutMs = 10 * 60_000): Promise<string> {
-  const u = new URL(url);
-  const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
-  if (u.protocol !== "https:" && !(loopback && u.protocol === "http:")) throw new UpdateError("download", "the bundle url is not https");
-  const res = await f(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow" }).catch(() => {
-    throw new UpdateError("download", "could not download the bundle");
-  });
+  let u = assertHttps(url, "download", "bundle");
+  const origin = u.hostname;
+  const signal = AbortSignal.timeout(timeoutMs);
+  let res: Response | undefined;
+  for (let hop = 0; hop < 5; hop++) {
+    const r: Response = await f(u.toString(), { signal, redirect: "manual" }).catch(() => {
+      throw new UpdateError("network", "could not download the bundle");
+    });
+    if (r.status >= 300 && r.status < 400) {
+      const loc = r.headers.get("location");
+      if (!loc) throw new UpdateError("download", "the bundle download redirected nowhere");
+      const next = assertHttps(new URL(loc, u).toString(), "download", "redirected bundle");
+      if (next.hostname !== origin && !REDIRECT_HOSTS.includes(next.hostname)) throw new UpdateError("download", `the bundle download was redirected to an unexpected host (${next.hostname.slice(0, 60)})`);
+      u = next;
+      continue;
+    }
+    res = r;
+    break;
+  }
+  if (!res) throw new UpdateError("download", "too many redirects downloading the bundle");
   if (!res.ok || !res.body) throw new UpdateError("download", `the bundle download answered HTTP ${res.status}`);
+  const len = Number(res.headers.get("content-length") ?? "0");
+  if (len > MAX_BUNDLE_BYTES) throw new UpdateError("download", "the bundle is larger than the 200 MB limit");
+  assertFreeSpace(path.dirname(dest), (len || MAX_BUNDLE_BYTES / 2) + 64 * 1024 * 1024);
   const hash = createHash("sha256");
-  const tee = Readable.fromWeb(res.body as never);
-  tee.on("data", (c: Buffer) => hash.update(c));
-  await pipeline(tee, createWriteStream(dest, { mode: 0o600 }));
+  let size = 0;
+  const cap = new Transform({
+    transform(chunk: Buffer, _enc, cb) {
+      size += chunk.length;
+      if (size > MAX_BUNDLE_BYTES) return cb(new UpdateError("download", "the bundle is larger than the 200 MB limit"));
+      hash.update(chunk);
+      cb(null, chunk);
+    },
+  });
+  await pipeline(Readable.fromWeb(res.body as never), cap, createWriteStream(dest, { mode: 0o600 }));
   return hash.digest("hex");
 }
 
@@ -75,50 +135,80 @@ export async function githubDigest(url: string, f: Fetch): Promise<string | unde
 }
 
 /** The three sources must agree with the downloaded bytes: manifest, the `.sha256` asset, and (github) the release digest. */
-export async function verifyBundle(file: string, entry: ManifestBundle, f: Fetch, digest: (url: string) => Promise<string | undefined> = (u) => githubDigest(u, f)): Promise<void> {
+export async function verifyBundle(
+  file: string,
+  entry: ManifestBundle,
+  f: Fetch,
+  digest: (url: string) => Promise<string | undefined> = (u) => githubDigest(u, f),
+  log: (m: string) => void = () => {},
+): Promise<void> {
   const actual = await sha256File(file);
   if (actual !== entry.sha256) throw new UpdateError("checksum", "the bundle does not match the sha256 in the release manifest");
   const res = await f(`${entry.url}.sha256`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (res?.ok) {
     const text = (await res.text()).trim().split(/\s+/)[0]?.toLowerCase();
     if (text !== actual) throw new UpdateError("checksum", "the bundle does not match its .sha256 file");
-  } else if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/.test(entry.url)) throw new UpdateError("checksum", "the bundle's .sha256 file could not be read");
+  } else if (!isLoopback(new URL(entry.url))) throw new UpdateError("checksum", "the bundle's .sha256 file could not be read");
   const g = await digest(entry.url);
-  if (g !== undefined && g !== actual) throw new UpdateError("checksum", "the bundle does not match GitHub's digest");
+  if (g === undefined) log("updater: GitHub digest check skipped (the bundle url is not a github.com release asset)");
+  else if (g !== actual) throw new UpdateError("checksum", "the bundle does not match GitHub's digest");
 }
 
 const run = (cmd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => execFile(cmd, args, { maxBuffer: 32 * 1024 * 1024, timeout: 5 * 60_000 }, (e, out) => (e ? reject(e) : resolve(String(out)))));
 
-/** Refuse a tarball with absolute or `..` paths, or link members that point outside. Checked before anything is unpacked. */
+/** Cheap pre-check on member NAMES only (no listing text is interpreted): absolute or `..` paths. The unpacked tree is checked again entry by entry. */
 export async function inspectTar(file: string): Promise<void> {
-  const lines = (await run("tar", ["-tvzf", file]).catch(() => {
+  const names = (await run("tar", ["-tzf", file]).catch(() => {
     throw new UpdateError("tar", "the bundle is not a readable tar.gz");
   })).split("\n").filter(Boolean);
-  const names = (await run("tar", ["-tzf", file])).split("\n").filter(Boolean);
-  for (const n of names) {
-    if (n.startsWith("/") || n.split("/").includes("..")) throw new UpdateError("tar", `the bundle contains an unsafe path: ${n.slice(0, 80)}`);
-  }
-  for (const l of lines) {
-    if (/^[lh]/.test(l)) {
-      const target = / (?:->|link to) (.+)$/.exec(l)?.[1] ?? "";
-      if (target.startsWith("/") || target.split("/").includes("..")) throw new UpdateError("tar", "the bundle contains a link that points outside it");
-    } else if (!/^[-d]/.test(l)) throw new UpdateError("tar", "the bundle contains a special file");
-  }
+  for (const n of names) if (n.startsWith("/") || n.split("/").includes("..")) throw new UpdateError("tar", `the bundle contains an unsafe path: ${n.slice(0, 80)}`);
 }
 
-/** Unpack into `<versions>/<name>.partial` (0700) and rename to `<name>`. A single top-level directory is unwrapped. */
-export async function unpack(file: string, versions: string, name: string): Promise<string> {
+const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir + path.sep);
+
+/** Walks an unpacked tree with lstat: only files, directories and symlinks that stay inside `root`; setuid/setgid stripped, modes normalised. */
+export function checkTree(root: string): void {
+  const walk = (dir: string): void => {
+    for (const name of readdirSync(dir)) {
+      const p = path.join(dir, name);
+      const st = lstatSync(p);
+      if (st.isSymbolicLink()) {
+        const t = readlinkSync(p);
+        if (path.isAbsolute(t) || !within(root, path.resolve(dir, t))) throw new UpdateError("tar", "the bundle contains a link that points outside it");
+      } else if (st.isDirectory()) {
+        chmodSync(p, 0o755);
+        walk(p);
+      } else if (st.isFile()) {
+        if (st.nlink > 1) throw new UpdateError("tar", "the bundle contains a hard link");
+        chmodSync(p, st.mode & 0o111 ? 0o755 : 0o644); // drops setuid/setgid/sticky and group/world write
+      } else throw new UpdateError("tar", "the bundle contains a special file");
+    }
+  };
+  walk(root);
+}
+
+/**
+ * Unpack into a fresh `.stage-*` dir under `versions` (never as another owner or with the archive's permissions), check every entry, make sure the
+ * bundle's own version is `expected`, then rename to `<name>` and mark it verified. A single top-level directory is unwrapped.
+ */
+export async function unpack(file: string, versions: string, name: string, expected: string, archiveBytes = 0): Promise<string> {
   mkdirSync(versions, { recursive: true });
+  assertFreeSpace(versions, Math.max(archiveBytes * 4, 64 * 1024 * 1024));
   const stage = mkdtempSync(path.join(versions, `.stage-${randomBytes(3).toString("hex")}-`));
   const final = path.join(versions, name);
   try {
-    await run("tar", ["-xzf", file, "-C", stage, "--no-same-owner"]);
+    await run("tar", ["-xzf", file, "-C", stage, "--no-same-owner", "--no-same-permissions"]).catch(() => {
+      throw new UpdateError("tar", "the bundle could not be unpacked");
+    });
     const entries = readdirSync(stage, { withFileTypes: true });
     const src = entries.length === 1 && entries[0]!.isDirectory() ? path.join(stage, entries[0]!.name) : stage;
+    checkTree(src);
+    if (bundleVersionOf(src) !== expected) throw new UpdateError("version", "the bundle's own version is missing or does not match the manifest");
+    chmodSync(src, 0o755);
     rmSync(final, { recursive: true, force: true });
     renameSync(src, final);
-    chmodSync(final, 0o755);
+    markVerified(final);
     return final;
   } finally {
     rmSync(stage, { recursive: true, force: true });

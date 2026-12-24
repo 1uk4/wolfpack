@@ -3,6 +3,7 @@
  * workerd presence carries the status through `toUpdateState`.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
 
@@ -19,6 +20,8 @@ export interface UpdateStatus {
   to: string | null;
   step: string | null;
   error: string | null;
+  /** Machine-readable failure kind (manifest, network, checksum, tar, version, spawn, rollback-unhealthy...). Auto-update ignores the transient ones. */
+  errorCode?: string | null;
   rolledBack: boolean;
   pendingIdle: boolean;
   startedAt: string | null;
@@ -30,7 +33,7 @@ export const statusFile = (root: string): string => path.join(updateDir(root), "
 export const lockFile = (root: string): string => path.join(updateDir(root), "lock");
 
 export function idleStatus(now: number): UpdateStatus {
-  return { schema: 1, state: "idle", trigger: null, channel: null, from: null, to: null, step: null, error: null, rolledBack: false, pendingIdle: false, startedAt: null, updatedAt: new Date(now).toISOString() };
+  return { schema: 1, state: "idle", trigger: null, channel: null, from: null, to: null, step: null, error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt: null, updatedAt: new Date(now).toISOString() };
 }
 
 /** The saved status, or undefined when there is none or it is unreadable. */
@@ -53,7 +56,10 @@ export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: num
   return next;
 }
 
-const LOCK_STALE_MS = 30 * 60_000;
+/** Longer than the idle wait (30 min) plus a download, so a live update never loses its lock to a second one. */
+export const LOCK_STALE_MS = 3 * 60 * 60_000;
+/** The updater is watching the restart (the watchdog heartbeats every few seconds); a status older than this with no heartbeat means the watchdog died. */
+export const WATCHDOG_STALE_MS = 60_000;
 const alive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -62,33 +68,50 @@ const alive = (pid: number): boolean => {
     return (e as NodeJS.ErrnoException).code === "EPERM";
   }
 };
+const lockToken = randomBytes(6).toString("hex");
 
-/** Takes `<root>/update/lock` (exclusive create). A lock whose process is gone, or older than 30 minutes, is replaced. Returns a release function, or undefined when held. */
+/**
+ * Takes `<root>/update/lock` (exclusive create). A lock whose process is gone, or older than LOCK_STALE_MS, is taken over by renaming it to a unique
+ * name (so two contenders cannot both delete the live replacement). Returns a release function (removes the lock only if it is still ours), or undefined when held.
+ */
 export function acquireLock(root: string, now: number = Date.now()): (() => void) | undefined {
   mkdirSync(updateDir(root), { recursive: true, mode: 0o755 });
   const file = lockFile(root);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const fd = openSync(file, "wx", 0o644);
-      writeSync(fd, JSON.stringify({ pid: process.pid, at: now }));
+      writeSync(fd, JSON.stringify({ pid: process.pid, at: now, token: lockToken }));
       closeSync(fd);
-      return () => rmSync(file, { force: true });
+      return () => {
+        try {
+          const l = JSON.parse(readFileSync(file, "utf8")) as { pid?: number; token?: string };
+          if (l.pid === process.pid && l.token === lockToken) rmSync(file, { force: true });
+        } catch {
+          /* gone or replaced */
+        }
+      };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
       try {
         const l = JSON.parse(readFileSync(file, "utf8")) as { pid?: number; at?: number };
-        if (typeof l.pid === "number" && l.pid !== process.pid && alive(l.pid) && now - (l.at ?? 0) < LOCK_STALE_MS) return undefined;
-        if (l.pid === process.pid && now - (l.at ?? 0) < LOCK_STALE_MS) return undefined;
+        const fresh = now - (l.at ?? 0) < LOCK_STALE_MS;
+        if (typeof l.pid === "number" && fresh && (l.pid === process.pid || alive(l.pid))) return undefined;
       } catch {
-        /* unreadable lock: replace it */
+        /* unreadable lock: take it over */
       }
-      rmSync(file, { force: true });
+      try {
+        const gone = `${file}.stale.${process.pid}.${randomBytes(4).toString("hex")}`;
+        renameSync(file, gone);
+        rmSync(gone, { force: true });
+      } catch {
+        /* someone else took it over first: try the create again */
+      }
     }
   }
   return undefined;
 }
 
-/** The status as the console's one UpdateState (presence `updateState`). */
+/** The status as the console's one UpdateState (presence `updateState`). `phase`/`pendingIdle` let the console say "waiting for idle", "restarting" and "checking health". */
 export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean }): UpdateState | undefined {
   if (!s) return undefined;
   const stage =
@@ -98,6 +121,8 @@ export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; 
     : s.state === "healthy" ? "updated"
     : s.state === "failed" || s.state === "rolled-back" ? "failed"
     : "installing";
+  const phase = s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health" ? s.state : undefined;
+  const code = s.errorCode ?? s.state;
   return {
     target: "pack",
     host: ctx.host,
@@ -108,8 +133,10 @@ export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; 
     lastCheck: s.updatedAt,
     channel: ctx.channel,
     auto: ctx.auto ? "on" : "off",
+    ...(phase ? { phase } : {}),
+    ...(s.pendingIdle ? { pendingIdle: true } : {}),
     ...(stage === "failed"
-      ? { error: { code: s.state, message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."), retryable: true } }
+      ? { error: { code, message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."), retryable: code !== "rollback-unhealthy" } }
       : {}),
   };
 }

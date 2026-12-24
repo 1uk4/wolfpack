@@ -1,5 +1,5 @@
 /** On-disk layout of an install root: `versions/<v>/`, the `wolfpack` symlink (current), `previous`, first-run conversion, prune. */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { compareVersions } from "@wolfpack/client/runtime";
 
@@ -41,15 +41,21 @@ export function bundleVersionOf(dir: string): string | null {
 
 /** Atomically point `link` at `target` (symlink next to it, then rename over). */
 export function atomicSymlink(target: string, link: string): void {
-  const tmp = `${link}.${process.pid}.new`;
+  const tmp = `${link}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.new`;
   rmSync(tmp, { force: true });
   symlinkSync(target, tmp);
   renameSync(tmp, link);
 }
 
+/** A version dir is installable only with this marker, written after its bundle was verified (or after a plain install was converted). */
+export const VERIFIED = ".verified";
+export const markVerified = (dir: string): void => writeFileSync(path.join(dir, VERIFIED), "");
+export const isVerified = (root: string, v: string): boolean => existsSync(path.join(versionDir(root, v), VERIFIED));
+
 /**
  * First run: a plain `<root>/wolfpack` directory becomes `versions/<v>` plus the symlink. `v` is its stamped version, else `fallback`.
- * Returns the version now current, or null when there is nothing there (a fresh root).
+ * Returns the version now current, or null when there is nothing there (a fresh root). The new symlink is created under a temp name first, so the
+ * only gap is between two renames; `repairLayout` closes a crash inside it at the next start.
  */
 export function convertIfPlain(root: string, fallback: string): string | null {
   const cur = currentLink(root);
@@ -66,9 +72,46 @@ export function convertIfPlain(root: string, fallback: string): string | null {
   mkdirSync(versionsDir(root), { recursive: true });
   let dest = versionDir(root, v);
   if (existsSync(dest)) dest = `${dest}-converted`;
-  renameSync(cur, dest);
-  atomicSymlink(path.join("versions", path.basename(dest)), cur);
+  const tmp = `${cur}.${process.pid}.convert`;
+  rmSync(tmp, { force: true });
+  symlinkSync(path.join("versions", path.basename(dest)), tmp); // dangling until the dir is moved
+  try {
+    renameSync(cur, dest);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  renameSync(tmp, cur);
+  markVerified(dest);
   return path.basename(dest);
+}
+
+/**
+ * Start-up repair: when versions/ has installs and `<root>/wolfpack` is missing or dangling (a crash inside the conversion or a pruned target),
+ * point it at the newest verified version, else at `previous`. Returns the version it set, or null when nothing was wrong or nothing could be done.
+ */
+export function repairLayout(root: string): string | null {
+  const cur = currentLink(root);
+  let broken = false;
+  try {
+    const st = lstatSync(cur);
+    broken = st.isSymbolicLink() && !existsSync(cur);
+  } catch {
+    broken = true;
+  }
+  if (!broken) return null;
+  let all: string[] = [];
+  try {
+    all = readdirSync(versionsDir(root)).filter((n) => !n.startsWith(".") && isVerified(root, n));
+  } catch {
+    return null;
+  }
+  all.sort((a, b) => compareVersions(b, a) ?? (a < b ? 1 : -1));
+  const prev = previousVersion(root);
+  const pick = all[0] ?? (prev && existsSync(versionDir(root, prev)) ? prev : null);
+  if (!pick) return null;
+  atomicSymlink(path.join("versions", pick), cur);
+  return pick;
 }
 
 /** Make `v` current; the version that was current becomes `previous`. */
@@ -86,16 +129,18 @@ export function switchToPrevious(root: string): string | null {
   return prev;
 }
 
-/** Keep current, previous and one more (the newest other by version order, then by name). */
+/** Keep current, previous and one more (the newest other by version order, then by name). Dot-names are never versions; old `.stage-*` dirs are removed. */
 export function prune(root: string): string[] {
   let all: string[];
   try {
-    all = readdirSync(versionsDir(root)).filter((n) => !n.endsWith(".partial"));
+    all = readdirSync(versionsDir(root));
   } catch {
     return [];
   }
+  for (const n of all) if (n.startsWith(".stage-")) rmSync(path.join(versionsDir(root), n), { recursive: true, force: true });
+  const versions = all.filter((n) => !n.startsWith("."));
   const keep = new Set([currentVersion(root), previousVersion(root)].filter((x): x is string => !!x));
-  const others = all.filter((n) => !keep.has(n)).sort((a, b) => compareVersions(b, a) ?? (a < b ? 1 : -1));
+  const others = versions.filter((n) => !keep.has(n)).sort((a, b) => compareVersions(b, a) ?? (a < b ? 1 : -1));
   const drop = others.slice(1);
   for (const n of drop) rmSync(versionDir(root, n), { recursive: true, force: true });
   return drop;

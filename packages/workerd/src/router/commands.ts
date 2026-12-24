@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { open } from "node:fs/promises";
 import type { KeyHandler, KeyResult } from "../ports/key-handler.js";
 import type { Updater } from "../services/updater/updater.js";
+import { inUserManager } from "../services/updater/adapters.js";
 import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { providerForSlot } from "@wolfpack/client/runtime";
 import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../services/subscription.js";
@@ -94,11 +95,12 @@ export function canRestartSelf(env: NodeJS.ProcessEnv = process.env, platform: N
 }
 
 /**
- * True when this workerd should advertise the ROOT-unit update path (update.apply, wolfpack-auto-update units): a systemd workerd running as root.
- * A systemd --user workerd can restart itself but has no root units, so it uses the bundle updater (systemd-user adapter) instead.
+ * True when this workerd should advertise the ROOT-unit update path (update.apply, wolfpack-auto-update units): a systemd workerd that is NOT a
+ * user-manager unit. The servers run workerd as `User=workerd` under a system unit (deploy/workerd/workerd.service), so uid is not the test; a
+ * systemd --user workerd (XDG_RUNTIME_DIR/systemd exists) has no root units and uses the bundle updater instead.
  */
-export function hasRootUpdateUnits(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, ppid: number = process.ppid, uid: number | undefined = process.getuid?.()): boolean {
-  return canRestartSelf(env, platform, ppid) && uid === 0;
+export function hasRootUpdateUnits(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform, ppid: number = process.ppid, exists?: (p: string) => boolean): boolean {
+  return canRestartSelf(env, platform, ppid) && !inUserManager(env, exists);
 }
 
 export interface CommandRunnerOptions {
@@ -458,6 +460,10 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
         if (cmd.kind === "update.rollback" && o.updater) {
           const r = o.updater.rollback();
           return r.ok ? ok(cmd.id) : fail(cmd.id, r.code, r.message);
+        }
+        if (cmd.kind === "update.run" && o.update) {
+          const a = cmd.args as { channel?: unknown; force?: unknown };
+          if (a.channel !== undefined || a.force !== undefined) return fail(cmd.id, "unsupported", "channel and force are not supported on this host yet; it updates through the root units");
         }
         if ((cmd.kind === "update.run" || cmd.kind === "update.apply") && o.update)
           return await runUpdate(cmd.id, cmd.args as { component?: unknown; clearFailed?: boolean }, o.update);

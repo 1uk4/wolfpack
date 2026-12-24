@@ -1,0 +1,319 @@
+"use client";
+// The loop editor: schedule presets that write cron, when busy, if offline, drop after, time cap, a live sentence, Save / Cancel.
+// Controlled (value/onChange) and fetch-free: the detail panel, the Make-it-a-loop dialog and the New loop wizard all use it.
+import { useState, type ReactNode } from "react";
+import { Button } from "../../../shared/ui/button";
+import { Switch } from "../../../shared/ui/controls";
+import { cn } from "../../../shared/ui/cn";
+import {
+  CAP_RANGE,
+  DAY_NAMES,
+  DROP_RANGE,
+  describeLoop,
+  nextRunsPreview,
+  parseCron,
+  scheduleToCron,
+  validateSettings,
+  type LoopSettings,
+  type Schedule,
+} from "../model";
+
+const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
+const PRESETS: { kind: Schedule["kind"]; label: string }[] = [
+  { kind: "daily", label: "Daily" },
+  { kind: "weekdays", label: "Weekdays" },
+  { kind: "minutes", label: "Every N minutes" },
+  { kind: "hours", label: "Every N hours" },
+  { kind: "weekly", label: "Weekly" },
+  { kind: "custom", label: "Custom cron" },
+];
+
+function defaultFor(kind: Schedule["kind"], from: Schedule): Schedule {
+  const time = "time" in from ? from.time : "09:00";
+  switch (kind) {
+    case "daily":
+    case "weekdays":
+      return { kind, time };
+    case "minutes":
+      return { kind, n: 15 };
+    case "hours":
+      return { kind, n: 2 };
+    case "weekly":
+      return { kind, days: [1], time };
+    case "custom":
+      return { kind, cron: scheduleToCron(from) };
+  }
+}
+
+function Segmented<T extends string>({
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  items: { id: T; label: string }[];
+  onChange: (v: T) => void;
+}): ReactNode {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-border p-0.5">
+      {items.map((i) => (
+        <button
+          key={i.id}
+          type="button"
+          role="radio"
+          aria-checked={value === i.id}
+          onClick={() => onChange(i.id)}
+          className={cn("min-h-11 rounded px-3 text-sm @2xl:min-h-8", value === i.id ? "bg-accent text-foreground" : "text-muted-foreground")}
+        >
+          {i.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Labelled({ label, error, children }: { label: string; error?: string | undefined; children: ReactNode }): ReactNode {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-medium text-muted-foreground uppercase">{label}</span>
+      {children}
+      {error ? (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function NumberInput({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+}: {
+  label: string;
+  value: number | undefined;
+  onChange: (n: number) => void;
+  min: number;
+  max: number;
+}): ReactNode {
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      aria-label={label}
+      min={min}
+      max={max}
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value === "" ? Number.NaN : Number(e.target.value))}
+      className={cn(field, "w-24")}
+    />
+  );
+}
+
+function ScheduleFields({ s, set }: { s: Schedule; set: (s: Schedule) => void }): ReactNode {
+  const time = (t: string, on: (t: string) => void) => (
+    <input type="time" aria-label="Time" value={t} onChange={(e) => e.target.value && on(e.target.value)} className={cn(field, "w-28")} />
+  );
+  switch (s.kind) {
+    case "daily":
+    case "weekdays":
+      return <div className="flex items-center gap-2 text-sm">at {time(s.time, (t) => set({ ...s, time: t }))}</div>;
+    case "minutes":
+      return (
+        <div className="flex items-center gap-2 text-sm">
+          every <NumberInput label="Minutes" value={s.n} min={1} max={59} onChange={(n) => set({ kind: "minutes", n })} /> minutes
+        </div>
+      );
+    case "hours": {
+      const windowed = s.from !== undefined && s.to !== undefined;
+      return (
+        <div className="flex flex-col gap-2 text-sm">
+          <div className="flex items-center gap-2">
+            every <NumberInput label="Hours" value={s.n} min={1} max={23} onChange={(n) => set({ ...s, n })} /> hours
+          </div>
+          <label className="flex items-center gap-2">
+            <Switch
+              aria-label="Only between hours"
+              checked={windowed}
+              onCheckedChange={(on) => set(on ? { ...s, from: 7, to: 19 } : { kind: "hours", n: s.n })}
+            />
+            only between
+            {windowed ? (
+              <>
+                <NumberInput label="From hour" value={s.from} min={0} max={23} onChange={(n) => set({ ...s, from: n })} />
+                and
+                <NumberInput label="To hour" value={s.to} min={0} max={23} onChange={(n) => set({ ...s, to: n })} />
+              </>
+            ) : null}
+          </label>
+        </div>
+      );
+    }
+    case "weekly":
+      return (
+        <div className="flex flex-col gap-2 text-sm">
+          <div role="group" aria-label="Days" className="flex flex-wrap gap-1">
+            {DAY_NAMES.map((d, i) => {
+              const on = s.days.includes(i);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => set({ ...s, days: on ? s.days.filter((x) => x !== i) : [...s.days, i] })}
+                  className={cn(
+                    "min-h-11 min-w-11 rounded-md border border-border px-2 text-sm @2xl:min-h-8 @2xl:min-w-0",
+                    on ? "bg-accent" : "text-muted-foreground",
+                  )}
+                >
+                  {d}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2">at {time(s.time, (t) => set({ ...s, time: t }))}</div>
+        </div>
+      );
+    case "custom":
+      return (
+        <input
+          type="text"
+          aria-label="Cron expression"
+          spellCheck={false}
+          value={s.cron}
+          onChange={(e) => set({ kind: "custom", cron: e.target.value })}
+          placeholder="0 8 * * 1-5"
+          className={cn(field, "font-mono")}
+        />
+      );
+  }
+}
+
+export interface LoopEditorProps {
+  value: LoopSettings;
+  onChange: (next: LoopSettings) => void;
+  /** The saved settings; Save stays disabled while the value equals them. Omit for a new loop. */
+  original?: LoopSettings;
+  wolf?: string;
+  tz?: string;
+  /** Clock for the preview and validation; defaults to now. */
+  nowMs?: number;
+  onSave: () => void;
+  onCancel: () => void;
+  busy?: boolean;
+  saveLabel?: string;
+}
+
+export function LoopEditor({ value, onChange, original, wolf, tz, nowMs, onSave, onCancel, busy = false, saveLabel = "Save" }: LoopEditorProps): ReactNode {
+  const [now] = useState(() => nowMs ?? Date.now());
+  const [sched, setSched] = useState<Schedule>(() => parseCron(value.repeat));
+  const v = validateSettings(value, original, now);
+  const setSchedule = (s: Schedule) => {
+    setSched(s);
+    onChange({ ...value, repeat: scheduleToCron(s) });
+  };
+  const preview = v.problems.cron ? "" : nextRunsPreview(value.repeat, now, tz);
+  const drop = value.dropAfterMinutes !== undefined;
+  return (
+    <form
+      aria-label="Loop settings"
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (v.valid && v.changed && !busy) onSave();
+      }}
+    >
+      <Labelled label="Schedule" error={v.problems.cron}>
+        <select
+          aria-label="Schedule preset"
+          value={sched.kind}
+          onChange={(e) => setSchedule(defaultFor(e.target.value as Schedule["kind"], sched))}
+          className={field}
+        >
+          {PRESETS.map((p) => (
+            <option key={p.kind} value={p.kind}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+        <ScheduleFields s={sched} set={setSchedule} />
+        {preview ? <p className="text-xs text-muted-foreground">Next: {preview}</p> : null}
+      </Labelled>
+      <Labelled label="When the wolf is busy">
+        <Segmented
+          label="When busy"
+          value={value.whenBusy}
+          onChange={(whenBusy) => onChange({ ...value, whenBusy })}
+          items={[
+            { id: "parallel", label: "Run in parallel" },
+            { id: "wait", label: "Wait until idle" },
+          ]}
+        />
+      </Labelled>
+      <Labelled label="When the wolf is offline">
+        <Segmented
+          label="If offline"
+          value={value.ifOffline}
+          onChange={(ifOffline) => onChange({ ...value, ifOffline })}
+          items={[
+            { id: "skip", label: "Skip" },
+            { id: "retry", label: "Retry" },
+          ]}
+        />
+      </Labelled>
+      <Labelled label="Drop a waiting run" error={v.problems.drop}>
+        <label className="flex items-center gap-2 text-sm">
+          <Switch
+            aria-label="Drop after"
+            checked={drop}
+            onCheckedChange={(on) => {
+              const { dropAfterMinutes: _drop, ...rest } = value;
+              onChange(on ? { ...rest, dropAfterMinutes: 30 } : rest);
+            }}
+          />
+          drop after
+          {drop ? (
+            <NumberInput
+              label="Drop after minutes"
+              value={value.dropAfterMinutes}
+              min={DROP_RANGE.min}
+              max={DROP_RANGE.max}
+              onChange={(n) => onChange({ ...value, dropAfterMinutes: n })}
+            />
+          ) : null}
+          {drop ? "minutes" : null}
+        </label>
+      </Labelled>
+      <Labelled label="Time cap" error={v.problems.cap}>
+        <div className="flex items-center gap-2 text-sm">
+          <NumberInput
+            label="Time cap minutes"
+            value={value.durationMinutes}
+            min={CAP_RANGE.min}
+            max={CAP_RANGE.max}
+            onChange={(n) => onChange({ ...value, durationMinutes: n })}
+          />
+          minutes per run
+        </div>
+      </Labelled>
+      {v.valid ? (
+        <p data-testid="loop-summary" className="text-sm text-muted-foreground">
+          {describeLoop(value, wolf)}
+        </p>
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={!v.valid || !v.changed || busy}>
+          {saveLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}

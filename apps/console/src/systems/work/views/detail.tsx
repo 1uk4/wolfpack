@@ -39,6 +39,7 @@ import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
 import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
+import { MakeLoopButton } from "../../../shared/loops/make-loop";
 import { GraduationPanel } from "./graduation";
 import { GraduateButton } from "./graduate-button";
 import { graduateState } from "../model/graduate";
@@ -363,6 +364,9 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink embedded={embedded} />
         <div className="ml-auto flex items-center gap-2">
+          {(it.kind === "task" || it.kind === "feature") && !retired && !("loop" in it) ? (
+            <MakeLoopButton id={id} title={it.title} domain={it.domain} {...(it.assignee ? { assignee: it.assignee } : {})} disabled={off} />
+          ) : null}
           {grad.show && grad.ready ? <GraduateButton id={id} testid="work-detail-graduate" onDone={() => undefined} /> : null}
           <Dropdown
             id="wolf"

@@ -1,0 +1,57 @@
+"use client";
+// Shared leaves of the Loops page: leaf countdown/time text on the shared clock, and the recent-runs list (the table's expanded row and the detail panel).
+import type { ReactNode } from "react";
+import { useOpenThread } from "../../../shared/chat-bar/bar-open";
+import { Button } from "../../../shared/ui/button";
+import { StateBlock } from "../../../shared/ui/page";
+import { RunDot, useNow } from "./live";
+import { useLoopRuns } from "../hooks";
+import { countdown, formatWhen, historyRuns, runDuration, type Run } from "../model";
+
+export function Countdown({ at }: { at: string }): ReactNode {
+  return <>{countdown(Date.parse(at), useNow())}</>;
+}
+export function When({ iso, tz }: { iso: string; tz?: string }): ReactNode {
+  return <>{formatWhen(iso, useNow(), tz)}</>;
+}
+function Elapsed({ run }: { run: Run }): ReactNode {
+  return <>{runDuration(run, useNow())}</>;
+}
+function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
+  const open = useOpenThread();
+  return (
+    <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs @2xl:grid-cols-[9rem_6rem_5rem_1fr_auto]">
+      <span className="text-muted-foreground">{run.startedAt ? <When iso={run.startedAt} tz={tz} /> : "—"}</span>
+      <span className="flex items-center gap-1.5">
+        <RunDot status={run.status} />
+        {run.status}
+      </span>
+      <span className="text-muted-foreground">
+        <Elapsed run={run} />
+      </span>
+      <span className="col-span-2 min-w-0 truncate @2xl:col-span-1">{run.summary ?? ""}</span>
+      {run.threadId ? (
+        <Button variant="ghost" size="sm" className="min-h-(--hit) @2xl:min-h-0" onClick={() => open(run.threadId!)}>
+          Open thread
+        </Button>
+      ) : (
+        <span />
+      )}
+    </li>
+  );
+}
+
+export function History({ id, current, tz }: { id: string; current?: Run; tz?: string }): ReactNode {
+  const q = useLoopRuns(id);
+  if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
+  if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
+  if (q.data.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
+  const runs = historyRuns(current, q.data);
+  return (
+    <ul aria-label="Recent runs" className="px-4 @2xl:pl-14">
+      {runs.map((r) => (
+        <RunLine key={r.runId} run={r} tz={tz} />
+      ))}
+    </ul>
+  );
+}

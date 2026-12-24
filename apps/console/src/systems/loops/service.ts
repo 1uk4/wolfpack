@@ -1,16 +1,33 @@
 // Loops' service: the loop list, one loop's recent runs, and today's runs of several loops.
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
-import { listLoops, listRuns } from "./api";
+import type { MutationDef } from "../../shared/query/hooks";
+import { getLoopDetail, listLoops, listRuns, runNow, saveLoop, type LoopItemMeta, type LoopWrite } from "./api";
 import { type LoopItem, type Run } from "./model";
 
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
+  detail: (id: string): QueryKey => ["loops", "detail", id],
   today: (ids: string): QueryKey => ["loops", "today", ids],
 };
 
+const refresh = (): QueryKey[] => [["loops"]];
+
+export const mutations = {
+  /** Mock write; the real one is the work update op (see api/loops-store.ts). */
+  save: (): MutationDef<{ id: string; write: LoopWrite; meta?: LoopItemMeta }, void> => ({
+    mutationFn: (v) => saveLoop(v.id, v.write, v.meta),
+    invalidate: refresh,
+  }),
+  runNow: (): MutationDef<{ id: string; wolf: string }, void> => ({
+    mutationFn: (v) => runNow(v.id, v.wolf),
+    invalidate: refresh,
+  }),
+};
+
 export const queries = {
+  detail: (id: string): QueryDef<{ prompt: string }> => ({ queryKey: keys.detail(id), queryFn: () => getLoopDetail(id) }),
   list: (): QueryDef<LoopItem[]> => ({
     queryKey: keys.list(),
     queryFn: () => listLoops(),

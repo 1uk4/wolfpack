@@ -243,6 +243,7 @@ describe("the floating chat bar in the shell", () => {
       assert.match(card.className, /\bborder\b/);
       assert.match(card.className, /rounded-2xl/);
       assert.doesNotMatch(bar.className, /border-t/);
+      assert.match((bar as HTMLElement).style.bottom, /--tab-bar-h/, "the floating bar sits above the phone tab bar");
     } finally {
       win.matchMedia = was;
       globalThis.matchMedia = was as never;

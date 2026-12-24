@@ -1028,7 +1028,9 @@ function Bar({
           // A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
           style={
             {
-              ...(docked && !sheet ? {} : { bottom: sheet ? inset : `calc(${inset}px + var(--safe-bottom, 0px) + 0.5rem)` }),
+              ...(docked && !sheet
+                ? {}
+                : { bottom: sheet ? inset : inset > 0 ? `calc(${inset}px + 0.5rem)` : "calc(max(var(--tab-bar-h, 0px), var(--safe-bottom, 0px)) + 0.5rem)" }),
               ...(sheet
                 ? {
                     paddingBottom: bottomPad,

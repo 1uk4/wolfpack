@@ -67,6 +67,15 @@ describe("Work table", () => {
     assert.equal(q(none.host, "needs-you-section"), null);
   });
 
+  it("keeps the Loops initiative title visible beside its loop count and link", async () => {
+    const LOOPS = "work-alpha-Loops01";
+    const m = await mountView(<WorkPage />, { hash: "#/work", api: api([row({ id: LOOPS, title: "Loops", kind: "initiative", stage: "plan" })]) });
+    const title = q(m.host, "work-initiative-title")!;
+    assert.equal(title.textContent, "Loops");
+    assert.doesNotMatch(title.className, /\bhidden\b/);
+    assert.match(q(m.host, "work-loops-count")!.textContent!, /^0 loops$/);
+  });
+
   it("writes the Assignee header in title case like Name, Status and Created", async () => {
     const m = await mountView(<WorkPage />, { hash: "#/work", api: api(items()) });
     const h = q(m.host, "work-header-assignee")!;

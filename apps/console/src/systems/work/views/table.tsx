@@ -157,8 +157,10 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
             <AssignError row={row} ctx={mv} />
             <MoveMessage row={row} ctx={mv} />
             {row.kind === "initiative" ? (
-              <span className={`flex items-center gap-2 truncate text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
-                <span className="truncate">{row.title}</span>
+              <span className={`flex flex-wrap items-center gap-x-2 text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
+                <span data-testid="work-initiative-title" className="min-w-0 max-w-full truncate">
+                  {row.title}
+                </span>
                 {row.loopsGroup ? (
                   <>
                     <span data-testid="work-loops-count" className="shrink-0 text-xs font-normal text-muted-foreground">

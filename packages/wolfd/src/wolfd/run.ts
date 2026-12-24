@@ -61,6 +61,7 @@ import { createFocusStore } from "./adapters/focus-store.js";
 import { buildWolfModels, storedProviderIds } from "@wolfpack/engine/models/registry.js";
 import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
+import { buildLoopDrafter } from "./loops/loop-draft.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./threads/thread-tools.js";
 import { resolveKbDomainsRoot } from "./adapters/kb-domains-root.js";
@@ -106,6 +107,8 @@ export interface StartWolfOptions {
   modelRelease?: (sessionId: string) => void;
   /** @internal test seam: replaces the focus classifier's model call (default: the fast tier through the engine, none under a scripted `models`). */
   classifierModel?: ConstructorParameters<typeof WolfServer>[0]["classifierModel"];
+  /** @internal test seam: replaces the loop drafter's model call (default: the main tier through the engine, none under a scripted `models`). */
+  loopDraft?: ConstructorParameters<typeof WolfServer>[0]["loopDraft"];
   /**
    * @internal test seam: extra engine extensions installed beside the configured tools (e.g. generation hooks).
    * Additive, except that one named like a configured wolf.yaml extension (`wolfpack-memory`) replaces it.
@@ -515,6 +518,7 @@ async function startConfigured(
     ingester.start();
     // The classifier's fast-tier call (classifier-model.ts). A scripted `models` registry has no real provider: none then.
     const classifierModel = opts.classifierModel ?? (opts.models ? undefined : buildClassifierModel(table));
+    const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
       create: () => engine.conversations.create(desired),
@@ -542,6 +546,7 @@ async function startConfigured(
     const server = new WolfServer({
       threadCosts,
       ...(classifierModel ? { classifierModel } : {}),
+      ...(loopDraft ? { loopDraft } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
       onTurnEnd: (cid) => {
         stamper.turnEnd(cid);

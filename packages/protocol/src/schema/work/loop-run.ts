@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LoopDraftBodySchema, LoopDraftResponseSchema, WolfLoopDraftBodySchema } from "./loop-draft.js";
 
 /** One run of a loop (API contract of the loops engine; the console reads it from GET /v1/loops and the loop.run.* events). */
 export const LoopRunSchema = z
@@ -43,5 +44,17 @@ export const loopRunRoutes = <R>(
 ): R[] => [
   r("POST", "/v1/work/:id/loop/runs/:runId/result", { body: LoopRunResultBodySchema, response: z.object({ ok: z.literal(true) }) }),
   r("POST", "/v1/work/:id/loop/run", { response: LoopRunSchema, extra: ["conflict"], note: "Owner only: run the loop now; the schedule is unchanged." }),
+  r("POST", "/v1/loops/draft", {
+    body: LoopDraftBodySchema,
+    response: LoopDraftResponseSchema,
+    extra: ["conflict"],
+    note: "Owner only: the wolf drafts a loop's prompt and settings from a description; nothing is saved.",
+  }),
   r("POST", "/v1/work/:id/loop/attention/clear", { response: LoopAttentionClearResponseSchema, note: "Owner only: dismiss the loop's needs-you item." }),
 ];
+
+/** The wolfd routes workerd's loop commands land on (loose rows of the route table; the SDK has no op for them). */
+export const LOOP_WOLFD_ROUTES = [
+  { path: "/v1/wolves/:name/loops/run", body: WolfLoopRunBodySchema, response: WolfLoopRunResponseSchema },
+  { path: "/v1/wolves/:name/loops/draft", body: WolfLoopDraftBodySchema, response: LoopDraftResponseSchema },
+] as const;

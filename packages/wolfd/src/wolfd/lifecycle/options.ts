@@ -107,6 +107,13 @@ export interface WolfServerOptions {
   onError?: (error: unknown) => void;
   /** One fast-model completion for the focus classifier (classifier.ts). Unset: the classifier raises no cards. */
   classifierModel?: (req: ClassifierModelRequest) => Promise<string>;
+  /** One MAIN-tier completion that drafts a loop (loops/loop-draft.ts). Unset: POST /v1/wolves/:name/loops/draft answers engine_error. */
+  loopDraft?: (req: {
+    domain: string;
+    description: string;
+    current?: Record<string, unknown>;
+    timezone?: string;
+  }) => Promise<import("@wolfpack/protocol").LoopDraftResponse>;
   /** Called after every finished turn on any thread (wolfd uses it to feed the usage ledger). Must not throw. */
   onTurnEnd?: (conversationId: string) => void;
   /** Per-thread usage totals for the cost route (thread-cost.ts). Unset: every thread reads as zero usage. */

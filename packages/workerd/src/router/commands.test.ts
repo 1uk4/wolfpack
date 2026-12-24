@@ -539,6 +539,27 @@ describe("loop.run", () => {
   });
 });
 
+describe("loop.draft", () => {
+  it("hands the description to the wolf and relays the draft, is advertised only with a drafter, and fails (not throws) when the wolf cannot draft", async () => {
+    const draft = { title: "Digest", prompt: "Summarise.", repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", durationMinutes: 30 } as const;
+    const r = createCommandRunner({
+      loops: {
+        run: async () => ({ status: "busy" }),
+        draft: async (wolf, a) => (wolf === "alpha" && a.domain === "demo" ? draft : Promise.reject(new Error("no"))),
+      },
+    });
+    expect(r.supported()).toContain("loop.draft");
+    expect(createCommandRunner({ loops: { run: async () => ({ status: "busy" }) } }).supported()).not.toContain("loop.draft");
+    const args = { wolf: "alpha", domain: "demo", description: "a daily digest" };
+    expect(await r.handle({ t: "cmd", id: "c-60", kind: "loop.draft", args })).toEqual({ t: "cmd.result", id: "c-60", ok: true, data: draft });
+    expect(await r.handle({ t: "cmd", id: "c-61", kind: "loop.draft", args: { ...args, wolf: "beta" } })).toMatchObject({ ok: false, code: "internal" });
+    const failing = createCommandRunner({
+      loops: { run: async () => ({ status: "busy" }), draft: async () => Promise.reject(new Error("wolfd answered 502: draft failed: x")) },
+    });
+    expect(await failing.handle({ t: "cmd", id: "c-62", kind: "loop.draft", args })).toMatchObject({ ok: false, code: "internal", message: "draft failed: x" });
+  });
+});
+
 describe("graduation.promote", () => {
   it("hands the item to the wolf, is advertised only with a promoter, and answers a failure (not a throw) when the wolf cannot take it", async () => {
     const r = createCommandRunner({

@@ -158,23 +158,30 @@ const run = (cmd: string, args: string[]): Promise<string> =>
 
 /**
  * Pre-scan of the member list, BEFORE anything is written (tar -x would write through a symlink member that an earlier member planted):
- * absolute or `..` names are refused, and so is any member that sits under a symlink or hardlink member (`a -> /outside`, then `a/x`).
+ * absolute or `..` names are refused. Any symlink or hardlink member is refused outright: the bundle builder (scripts/install/build-install-bundle.mjs)
+ * copies files with cpSync, so a bundle it made has no link members (the published main bundle has 0 symlinks and 0 hardlinks).
  * Types come from the first column of `tar -tv` and names from `tar -t` (same order), so no name is ever parsed out of a listing line.
- * Real bundles do contain relative links (node_modules/.bin) and esbuild hardlinks, so links themselves are allowed; checkTree vets them after.
+ * checkTree keeps refusing symlinks and multi-linked files as a backstop after unpacking.
+ * Names with a backslash or a newline/carriage return are refused here: tar -t escapes a newline, so the listed name is ambiguous.
  */
 export async function inspectTar(file: string): Promise<void> {
   const bad = (): never => {
     throw new UpdateError("tar", "the bundle is not a readable tar.gz");
   };
   const names = (await run("tar", ["-tzf", file]).catch(bad)).split("\n").filter(Boolean);
-  const types = (await run("tar", ["-tvzf", file]).catch(bad)).split("\n").filter(Boolean).map((l) => l[0]);
+  const lines = (await run("tar", ["-tvzf", file]).catch(bad)).split("\n").filter(Boolean);
+  // A name with a newline splits into a continuation line that does not start like a listing line (type + permissions).
+  if (lines.some((l) => !/^[-dlhbcps][rwxsStT-]{9}[ @+.]/.test(l))) throw new UpdateError("tar", "the bundle member list could not be read consistently");
+  const types = lines.map((l) => l[0]);
   if (names.length !== types.length) throw new UpdateError("tar", "the bundle member list could not be read consistently");
   const links: string[] = [];
   names.forEach((raw, i) => {
+    // tar -t escapes a newline as a literal backslash-n, so a backslash or a raw CR/LF in the listed name is refused outright.
+    if (/[\\\r\n]/.test(raw)) throw new UpdateError("tar", "the bundle contains a member name with a backslash or a newline");
     if (raw.startsWith("/") || raw.split("/").includes("..")) throw new UpdateError("tar", `the bundle contains an unsafe path: ${raw.slice(0, 80)}`);
     const n = path.posix.normalize(raw).replace(/\/+$/, "");
     if (links.some((l) => n === l || n.startsWith(l + "/"))) throw new UpdateError("tar", `the bundle writes through a link: ${raw.slice(0, 80)}`);
-    if (types[i] === "l" || types[i] === "h") links.push(n);
+    if (types[i] === "l" || types[i] === "h") throw new UpdateError("tar", `the bundle contains a link: ${raw.slice(0, 80)}`);
   });
 }
 

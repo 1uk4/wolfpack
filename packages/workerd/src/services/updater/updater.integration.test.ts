@@ -338,6 +338,9 @@ describe("bundle safety", () => {
     ["an absolute symlink", [tarEntry("lib", { type: "2", link: "/etc" })]],
     ["a member written through an earlier symlink member", [tarEntry("sub/", { type: "5" }), tarEntry("lib", { type: "2", link: "sub" }), tarEntry("lib/x", { content: "x" })]],
     ["a fifo", [tarEntry("pipe", { type: "6" })]],
+    ["a relative in-tree symlink", [tarEntry("lib", { type: "2", link: "sub" })]],
+    ["a hard link to a file in the bundle", [tarEntry("bin/a", { content: "x" }), tarEntry("bin/b", { type: "1", link: "bin/a" })]],
+    ["a member name with a newline", [tarEntry("evil\nname", { content: "x" })]],
   ];
   for (const [name, extra] of hostile) {
     it(`refuses a bundle with ${name}, installing nothing`, async () => {

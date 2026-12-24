@@ -3,7 +3,7 @@ import { fixtureLoops, fixtureRuns } from "../__fixtures__/loops";
 import type { LoopItem, Run } from "../model";
 import { applyStore, storedPrompt } from "./loops-store";
 
-export { runNow, saveLoop, setEnabled, type LoopItemMeta, type LoopWrite } from "./loops-store";
+export { createLoop, runNow, saveLoop, setEnabled, type LoopItemMeta, type LoopWrite, type NewLoop } from "./loops-store";
 
 export async function listLoops(now: number = Date.now()): Promise<LoopItem[]> {
   return applyStore(fixtureLoops(now));
@@ -30,3 +30,4 @@ const PROMPTS: Record<string, string> = {
 export async function getLoopDetail(id: string): Promise<{ prompt: string }> {
   return { prompt: storedPrompt(id) ?? PROMPTS[id] ?? "Do the recurring task described in this work item." };
 }
+export { draftLoop, wizardOptions, type DraftRequest, type LoopDraft } from "./loops-draft";

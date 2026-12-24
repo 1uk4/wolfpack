@@ -1,6 +1,6 @@
 // The mock write side of Loops: an in-memory store the mock api reads through, so a save or Run now shows without a reload.
 // Real wiring: saveLoop becomes the work update (`useUpdateWork` / `api.work.update`, body {loop, durationMinutes}, If-Match etag) and runNow `POST /v1/work/:id/loop/run`; this file then goes.
-import type { LoopItem, Run } from "../model";
+import type { LoopItem, LoopSettings, Run } from "../model";
 
 export interface LoopWrite {
   loop: { repeat: string; whenBusy: "parallel" | "wait"; ifOffline: "skip" | "retry"; dropAfterMinutes?: number };
@@ -87,4 +87,31 @@ export async function runNow(id: string, wolf: string, now: number = Date.now())
 
 export function storedPrompt(id: string): string | undefined {
   return store.prompts.get(id);
+}
+
+export interface NewLoop {
+  title: string;
+  domain: string;
+  wolf: string;
+  prompt: string;
+  settings: LoopSettings;
+}
+
+/** A new enabled loop under the domain's Loops initiative. Real wiring: api.work.create under that initiative with the loop block as the owner; returns the new id. */
+export async function createLoop(n: NewLoop, now: number = Date.now()): Promise<string> {
+  const id = `l-new-${store.added.size + 1}-${now}`;
+  const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = n.settings;
+  store.added.set(id, {
+    id,
+    domain: n.domain,
+    parentId: `loops-${n.domain}`,
+    title: n.title,
+    assignee: n.wolf,
+    scheduledFor: new Date(now + 3_600_000).toISOString(),
+    durationMinutes,
+    loop: { repeat, whenBusy, ifOffline, enabled: true, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) },
+    runs7d: { ok: 0, failed: 0, skipped: 0 },
+  });
+  store.prompts.set(id, n.prompt);
+  return id;
 }

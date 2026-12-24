@@ -12,6 +12,7 @@ import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
 import { RunDot, useNow } from "./live";
 import { Countdown, History } from "./run-history";
+import { NewLoopWizard } from "./new-loop-wizard";
 import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
@@ -111,7 +112,7 @@ const LoopRow = memo(function LoopRow({
   );
 });
 
-export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => void } = {}): ReactNode {
+export function LoopsView({ tz }: { tz?: string } = {}): ReactNode {
   const loops = useLoops();
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
@@ -121,6 +122,8 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
   const run = setEnabled.run;
   const onToggle = useCallback((id: string, enabled: boolean) => void run({ id, enabled }), [run]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const writes = useWritesEnabled();
   const wide = useIsWide();
   const all = loops.data;
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
@@ -169,7 +172,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
             className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
           />
           <span className="hidden flex-1 @5xl:block" />
-          <Button className="shrink-0" onClick={() => onNewLoop?.()}>
+          <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
             <Plus className="size-4" aria-hidden /> New loop
           </Button>
         </div>
@@ -222,6 +225,17 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
           </div>
         </Sheet>
       ) : null}
+      <NewLoopWizard
+        open={wizard}
+        domains={all ? loopDomains(all) : []}
+        onClose={() => setWizard(false)}
+        onCreated={(id) => {
+          setWizard(false);
+          setDomain("all");
+          setSearch("");
+          setSelectedId(id);
+        }}
+      />
     </div>
   );
 }

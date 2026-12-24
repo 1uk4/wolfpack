@@ -16,6 +16,8 @@ export interface Run {
 export interface LoopItem {
   id: string;
   domain: string;
+  /** The domain's Loops initiative this loop sits under (set for loops made in the console). */
+  parentId?: string;
   title: string;
   assignee: string;
   /** Next run, ISO. */

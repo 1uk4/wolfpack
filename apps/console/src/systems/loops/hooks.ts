@@ -1,7 +1,7 @@
 "use client";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { LoopItem, Run } from "./model";
-import type { LoopItemMeta, LoopWrite } from "./api";
+import type { LoopItemMeta, LoopWrite, NewLoop } from "./api";
 import { mutations, queries } from "./service";
 
 export function useLoops(): QueryShape<LoopItem[]> {
@@ -27,4 +27,7 @@ export function useSetEnabled(): MutationShape<{ id: string; enabled: boolean },
 }
 export function useRunNow(): MutationShape<{ id: string; wolf: string }, void> {
   return useServiceMutation(mutations.runNow());
+}
+export function useCreateLoop(): MutationShape<NewLoop, string> {
+  return useServiceMutation(mutations.create());
 }

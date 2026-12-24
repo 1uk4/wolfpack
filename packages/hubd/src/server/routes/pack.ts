@@ -218,14 +218,18 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   return send(res, 200, { ok: true });
 };
 
-/** Live-load watch lease. No console-id header exists, so the key is the token id + ":default" (all tabs of one token share one lease). */
-const watchKey = (identity: Parameters<Handler>[1]["identity"], ctx: Parameters<Handler>[0]) => `${ctx.gates.deviceCaller(identity).tokenId}:default`;
-const putPresenceWatch: Handler = async (ctx, { res, identity }) => {
-  if (!ctx.watchLeases.renew(watchKey(identity, ctx))) throw new HubError("busy", "too many watchers");
+/** Live-load watch lease, one per tab: key = token id + ":" + the optional `x-wolfpack-watch-id` header (1-64 of [A-Za-z0-9_-], else "default"). */
+const watchKey = (identity: Parameters<Handler>[1]["identity"], ctx: Parameters<Handler>[0], req: Parameters<Handler>[1]["req"]) => {
+  const h = req.headers["x-wolfpack-watch-id"];
+  const id = typeof h === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(h) ? h : "default";
+  return `${ctx.gates.deviceCaller(identity).tokenId}:${id}`;
+};
+const putPresenceWatch: Handler = async (ctx, { req, res, identity }) => {
+  if (!ctx.watchLeases.renew(watchKey(identity, ctx, req))) throw new HubError("busy", "too many watchers");
   res.writeHead(204).end();
 };
-const deletePresenceWatch: Handler = async (ctx, { res, identity }) => {
-  ctx.watchLeases.release(watchKey(identity, ctx));
+const deletePresenceWatch: Handler = async (ctx, { req, res, identity }) => {
+  ctx.watchLeases.release(watchKey(identity, ctx, req));
   res.writeHead(204).end();
 };
 

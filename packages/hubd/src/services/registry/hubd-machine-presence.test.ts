@@ -412,6 +412,20 @@ describe("hubd presence", () => {
       expect(ev().length).toBe(changedBefore);
     });
 
+    it("leases are per watch id: dropping one tab's lease keeps watch on until the last one goes", async () => {
+      const w = await worker("acme", "acme", { liveLoad: true });
+      const auth = operator(); // operator() mints a new token per call; the lease is keyed by token id, so reuse one
+      const tab = (method: "PUT" | "DELETE", id: string) => fetch(hub.url + "/v1/presence/watch", { method, headers: { ...auth, "x-wolfpack-watch-id": id } });
+      await tab("PUT", "tab-a");
+      await tab("PUT", "tab-b");
+      await until(() => watchOf(w.frames).length === 1, "watch on");
+      expect((await tab("DELETE", "tab-a")).status).toBe(204);
+      await sleep(150);
+      expect(watchOf(w.frames)).toEqual([true]);
+      expect((await tab("DELETE", "tab-b")).status).toBe(204);
+      await until(() => watchOf(w.frames).includes(false), "watch off");
+    });
+
     it("a worker that connects while watched is told watch on", async () => {
       expect((await lease("PUT")).status).toBe(204);
       const w = await worker("acme", "acme", { liveLoad: true });

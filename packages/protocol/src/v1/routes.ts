@@ -871,12 +871,12 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/presence/watch", {
     response: z.undefined(),
     minimal: true,
-    note: "work-wolfpack-8EwE4eg: a console renews its live-load watch lease (204, no body); the hub asks workers for 1 s load while a lease is live.",
+    note: "work-wolfpack-8EwE4eg: a console renews its live-load watch lease (204, no body; optional header x-wolfpack-watch-id, 1-64 of [A-Za-z0-9_-], makes the lease per tab); the hub asks workers for 1 s load while a lease is live.",
   }),
   r("DELETE", "/v1/presence/watch", {
     response: z.undefined(),
     minimal: true,
-    note: "work-wolfpack-8EwE4eg: a console drops its live-load watch lease (204, no body).",
+    note: "work-wolfpack-8EwE4eg: a console drops its live-load watch lease (204, no body; same optional x-wolfpack-watch-id header).",
   }),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.

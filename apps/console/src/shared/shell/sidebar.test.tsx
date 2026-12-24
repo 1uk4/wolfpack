@@ -38,7 +38,6 @@ const { defineSystem } = await import("../manifest.ts");
 const { redirectRoute } = await import("./hash-redirects.ts");
 const { PaneProvider, useLayout } = await import("../panes/pane-context.tsx");
 const { ReplyNotifier } = await import("./reply-notifier.tsx");
-const { UpdateNotice } = await import("./update-notice.tsx");
 const { OpenerContext } = await import("../app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("./frame-data.ts");
 const { useSidebarShare } = await import("./sidebar-state.ts");
@@ -374,6 +373,51 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
   });
 
+  it("opening Pack replaces the sessions section and closing it brings sessions back", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const shown = (id: string) =>
+      m.host.querySelector(`[data-testid=${id}]`) !== null && m.host.querySelector("#session-list")?.className.includes("hidden") === false;
+    assert.equal(shown("session-search"), true, "closed by default: sessions show");
+    assert.equal(m.host.querySelector("[data-testid=pack-panel-body]"), null);
+    const toggle = () => m.host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.equal(toggle().getAttribute("aria-expanded"), "true");
+    assert.match(m.host.querySelector("#session-list")?.className ?? "", /\bhidden\b/, "the list and Den are hidden");
+    assert.match(m.host.querySelector("[data-testid=session-search]")?.closest("div.mx-3")?.className ?? "", /\bhidden\b/, "the sessions header is hidden");
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.doesNotMatch(m.host.querySelector("#session-list")?.className ?? "", /\bhidden\b/);
+  });
+
+  it("on the phone Threads page, opening Pack hides the session list and closing brings it back", async () => {
+    const pageView = (
+      <PaneProvider systems={systems}>
+        <Sidebar systems={systems} variant="page" />
+      </PaneProvider>
+    );
+    const m = await mountView(pageView, { hash: "#/threads", api, prefs });
+    const list = () => m.host.querySelector("#session-list")?.className ?? "";
+    const toggle = () => m.host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
+    assert.doesNotMatch(list(), /\bhidden\b/, "closed by default: the list shows");
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.match(list(), /\bhidden\b/, "open: the list is hidden");
+    assert.match(m.host.querySelector("[data-testid=session-search]")?.closest("div.mx-3")?.className ?? "", /\bhidden\b/, "and so is the Sessions header");
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.doesNotMatch(list(), /\bhidden\b/);
+  });
+
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (
@@ -672,10 +716,10 @@ describe("reply notifier delivery", () => {
   });
 });
 
-describe("update notice", () => {
-  it("shows one card and Update all sends update.run to each machine that can update", async () => {
-    const sent: unknown[] = [];
+describe("sidebar: updates", () => {
+  it("no standalone update cards render in the footer", async () => {
     const updApi = {
+      ...api,
       updates: {
         get: async () => ({
           channel: "stable",
@@ -693,24 +737,21 @@ describe("update notice", () => {
               online: true,
               commands: ["update.run"],
             },
-            { name: "hubd", machine: null, channel: "stable", current: "0.1.0", available: null, notesUrl: null, state: null, online: true, commands: [] },
           ],
         }),
       },
-      machines: {
-        command: async (a: unknown) => {
-          sent.push(a);
-          return { id: "c1", ok: true };
-        },
-      },
     };
-    const m = await mountView(<UpdateNotice />, { hash: "#/work", api: updApi });
-    assert.match(text(m.host.querySelector("[data-testid=update-card]")!), /workerd · my-mac 0\.1\.0 → 0\.1\.2/);
+    const m = await mountView(
+      <PaneProvider systems={systems}>
+        <Sidebar systems={systems} />
+      </PaneProvider>,
+      { hash: "#/work", api: updApi, prefs },
+    );
     await act(async () => {
-      (m.host.querySelector("[data-testid=update-all]") as HTMLElement).click();
       await tick();
     });
-    assert.deepEqual((sent[0] as { machine: string; body: unknown }).body, { kind: "update.run", args: { component: "workerd" } });
+    assert.equal(m.host.querySelector("[data-testid=update-card]"), null);
+    assert.equal(m.host.querySelector("[data-testid=reload-prompt]"), null);
   });
 });
 

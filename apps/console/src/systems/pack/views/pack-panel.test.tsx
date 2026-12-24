@@ -31,6 +31,7 @@ beforeEach(() => {
   resetHistoryForTests();
 });
 
+beforeEach(() => mem.set("wolfpack:sidebar-pack-open", "1"));
 afterEach(() => {
   mock.timers.reset();
   resetOldHub();
@@ -122,6 +123,29 @@ describe("sidebar Pack panel", () => {
     assert.equal(q(host, '[role="meter"]').length, 0);
   });
 
+  it("starts closed until the owner opens it", async () => {
+    mem.clear();
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 0);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+    assert.equal(mem.get("wolfpack:sidebar-pack-open"), "1");
+  });
+
+  it("counts the machines online in the header, even while folded", async () => {
+    mem.clear();
+    const down = { ...presence, machines: [presence.machines[0]!, { ...presence.machines[1]!, link: "offline" }] };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => down) });
+    await tick();
+    assert.equal(text(q(host, '[data-testid="pack-live"]')[0]!), "1 live");
+    assert.match(text(button(host, /Pack/)!), /24h/);
+    assert.doesNotMatch(text(host), /mem · tok/);
+  });
+
   it("folds from the header, hides the rows, and remembers it", async () => {
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
     await tick();
@@ -131,6 +155,36 @@ describe("sidebar Pack panel", () => {
     });
     assert.equal(q(host, '[data-testid="pack-machine"]').length, 0);
     assert.equal(mem.get("wolfpack:sidebar-pack-open"), "0");
+  });
+
+  it("opens when localStorage refuses writes (private mode)", async () => {
+    mem.clear();
+    const ls = window.localStorage;
+    Object.assign(window, {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("denied");
+        },
+        removeItem: () => undefined,
+      },
+    });
+    try {
+      const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+      await tick();
+      await act(async () => {
+        button(host, /Pack/)!.click();
+        await tick();
+      });
+      assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+      Object.assign(window, { localStorage: ls });
+      await act(async () => {
+        button(host, /Pack/)!.click(); // a write that works drops the in-memory fallback
+        await tick();
+      });
+    } finally {
+      Object.assign(window, { localStorage: ls });
+    }
   });
 
   it("shows the sample machines when wolfpack:pack-sample is 1, whatever the hub says", async () => {
@@ -265,6 +319,25 @@ describe("Pack panel live-load watch", () => {
     assert.deepEqual(calls, [`PUT ${id}`, `PUT ${id}`]);
     unmountView();
     assert.deepEqual(calls.at(-1), `DELETE ${id}`);
+  });
+
+  it("sends no watch PUT while folded, and a DELETE when an open Pack is folded", async () => {
+    mem.set("wolfpack:sidebar-pack-open", "0");
+    const calls: string[] = [];
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls) });
+    await tick();
+    assert.deepEqual(calls, []);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.equal(calls.length, 1);
+    assert.match(calls[0]!, /^PUT /);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.match(calls.at(-1)!, /^DELETE /);
   });
 
   it("asks the event stream for presence.load only after a watch PUT succeeded", async () => {

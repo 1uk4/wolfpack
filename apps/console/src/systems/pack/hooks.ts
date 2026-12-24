@@ -52,7 +52,7 @@ export function useWolves(): QueryShape<WolvesData> {
 }
 /** workerd reports load every 30 s; reading faster shows nothing new. */
 const PACK_LOAD_POLL_MS = 30_000;
-/** The sidebar Pack panel's rows, re-read through the health poll's helper at the workerd report cadence. Mounted only while the panel is open. */
+/** The sidebar Pack panel's rows, re-read through the health poll's helper at the workerd report cadence. Mounted with the panel, so it also polls while folded (the live count). */
 function packSampleOn(): boolean {
   try {
     return window.localStorage.getItem(PACK_SAMPLE_KEY) === "1";

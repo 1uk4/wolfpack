@@ -20,6 +20,12 @@ export const queries = {
 };
 
 export const mutations = {
+  /** Dismisses a loop's needs-you item (POST /v1/work/:id/loop/attention/clear). */
+  clearLoop: (api: Api): MutationDef<{ workId: string }, unknown> => ({
+    mutationFn: (v) => api.work.clearLoopAttention({ path: { id: v.workId } }),
+    invalidate: () => [keys.list()],
+    invalidateOnError: () => [keys.list()],
+  }),
   /** Approves a pending request, or rejects it with the owner's reason (optional). */
   decide: (api: Api): MutationDef<{ rid: string; decision: "approve" | "reject"; reason?: string }, unknown> => ({
     mutationFn: (v) =>

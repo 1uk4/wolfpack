@@ -1,10 +1,10 @@
 "use client";
 // One row of the needs-you list (the pinned section in the Threads list): the headline, the work item chip, and Approve / Reject for an approval.
-import { MessageCircleQuestion, ShieldCheck } from "lucide-react";
+import { MessageCircleQuestion, Repeat, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { NeedsYouItem } from "@wolfpack/protocol";
-import { useNeedsYouDecision } from "../query/needs-you-hooks";
+import { useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-hooks";
 import { WorkIdChip } from "../ui/work-id-chip";
 import { Button } from "../ui/page";
 import { ageText } from "./needs-you-model";
@@ -16,6 +16,7 @@ const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Grad
 
 export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
   const act = useNeedsYouDecision();
+  const clear = useNeedsYouClearLoop();
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [sent, setSent] = useState<"approve" | "reject" | null>(null);
@@ -27,11 +28,18 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       setSent(null);
     }
   };
-  const Icon = item.kind === "card" ? MessageCircleQuestion : ShieldCheck;
+  const Icon = item.kind === "card" ? MessageCircleQuestion : item.kind === "loop" ? Repeat : ShieldCheck;
   const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
   // An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
   const label = item.approvalKind ? (KIND_LABEL[item.approvalKind] ?? item.approvalKind) : "";
-  const headline = item.kind === "card" ? item.headline : item.title ? `${label}: ${item.title}` : item.kind === "conflict" ? "Conflict" : `${label} approval`;
+  const headline =
+    item.kind === "card" || item.kind === "loop"
+      ? item.headline
+      : item.title
+        ? `${label}: ${item.title}`
+        : item.kind === "conflict"
+          ? "Conflict"
+          : `${label} approval`;
   const body = (
     <>
       <span className="truncate text-sm font-medium">{headline}</span>
@@ -85,6 +93,18 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
             </>
           )}
         </div>
+      ) : null}
+      {item.kind === "loop" && item.workId ? (
+        <div className="flex pl-6">
+          <Button disabled={!canAct || clear.busy} busy={clear.busy} onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}>
+            Clear
+          </Button>
+        </div>
+      ) : null}
+      {clear.notice && !clear.notice.ok ? (
+        <p role="alert" className="pl-6 text-xs text-destructive">
+          {clear.notice.text}
+        </p>
       ) : null}
       {act.notice && !act.notice.ok ? (
         <p role="alert" className="pl-6 text-xs text-destructive">

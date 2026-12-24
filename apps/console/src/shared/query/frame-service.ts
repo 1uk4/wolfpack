@@ -16,6 +16,9 @@ export interface FrameWolf {
   color?: string;
 }
 
+/** A loop run is one turn in a thread of kind "loop"; the owner reaches it from the Loops page, so it is not listed. */
+const notLoopRuns = (list: AnyThreadSummary[]): AnyThreadSummary[] => list.filter((t) => t.kind !== "loop");
+
 const THREAD_PAGE = 200;
 const MAX_CHILD_PAGES = 10;
 
@@ -78,7 +81,7 @@ export const queries = {
   /** Every thread. */
   threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({
     queryKey: keys.threads(),
-    queryFn: () => createSdkThreadApi(api).listThreads(),
+    queryFn: async () => notLoopRuns(await createSdkThreadApi(api).listThreads()),
     meta: { persist: true },
   }),
   /** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
@@ -94,7 +97,7 @@ export const queries = {
         if (!page.next) break;
         cursor = page.next;
       }
-      return items;
+      return notLoopRuns(items);
     },
   }),
   /** The wolves and whether each is online. */

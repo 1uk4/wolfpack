@@ -15,3 +15,8 @@ export function useNeedsYou(): QueryShape<NeedsYouList> {
 export function useNeedsYouDecision() {
   return useNoticed(useServiceMutation(mutations.decide(useRuntime().client.api)));
 }
+
+/** Clear a loop's needs-you item; `run({ workId }, "Cleared")`. */
+export function useNeedsYouClearLoop() {
+  return useNoticed(useServiceMutation(mutations.clearLoop(useRuntime().client.api)));
+}

@@ -32,6 +32,7 @@ import {
   scheduleWork,
   setCriteria,
   setStanding,
+  setLoop,
   stageWork,
   archiveWork,
   recordWorkContent,
@@ -86,6 +87,7 @@ export type WorkOp =
   | { op: "body"; text: string }
   | { op: "section"; name: SectionName; text: string }
   | { op: "standing"; value: boolean }
+  | { op: "loop"; loop: unknown | null }
   | { op: "recordAppend"; lines: RecordLine[]; group?: string }
   | { op: "schedule"; scheduledFor: string | null; durationMinutes?: number };
 // `schedule: {at, minutes}` (ISO with zone) and `schedule: null` fold to this op. The legacy {scheduledFor, durationMinutes} body is a 400.
@@ -196,7 +198,17 @@ const RECORD_SECTION_NAME = "Record";
 
 /** Ops only an operator may issue: whole-body replace and direct assignee writes. A non-operator gets 403 `forbidden`. */
 export function isOwnerOnlyOp(op: WorkOp): boolean {
-  return op.op === "body" || op.op === "assign";
+  return op.op === "body" || op.op === "assign" || op.op === "loop";
+}
+export const LOOP_OWNER_ONLY_MESSAGE = "loop settings can only be changed by the owner from the console";
+const MIXED_OWNER_ONLY_MESSAGE = "loop settings, the body and the assignee can only be changed by the owner from the console";
+
+/** The owner-only gate for one item's ops: null when any actor may write them; else the 403 message. On a loop item a schedule edit is owner-only too. */
+export function ownerOnlyGate(ops: WorkOp[], itemHasLoop: boolean): { message?: string } | null {
+  const loopish = ops.some((o) => o.op === "loop") || (itemHasLoop && ops.some((o) => o.op === "schedule"));
+  if (!loopish && !ops.some(isOwnerOnlyOp)) return null;
+  if (!loopish) return {};
+  return { message: ops.some((o) => o.op === "body" || o.op === "assign") ? MIXED_OWNER_ONLY_MESSAGE : LOOP_OWNER_ONLY_MESSAGE };
 }
 /** The kb section helpers (shared with the sandbox Work API) with their refusals turned into the hub's `invalid_request`. */
 const asHubError = <T>(fn: () => T): T => {
@@ -250,6 +262,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (b.unlink !== undefined) ops.push({ op: "unlink", rel: b.unlink.rel, target: b.unlink.target });
   if (b.body !== undefined) ops.push({ op: "body", text: b.body });
   if (b.standing !== undefined) ops.push({ op: "standing", value: b.standing });
+  if (b.loop !== undefined) ops.push({ op: "loop", loop: b.loop });
   if (b.section !== undefined) {
     // The Record is addressed only by its exact name; "plan" / "notes" keep their forgiving match.
     const isRecord = b.section.name === RECORD_SECTION_NAME;
@@ -272,7 +285,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (ops.length === 0) {
     throw new HubError(
       "invalid_request",
-      "no recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, body, section, schedule, standing",
+      "no recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, body, section, schedule, standing, loop",
     );
   }
   if (ops.length > 1) throw new HubError("invalid_request", "one field per op");
@@ -497,6 +510,9 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "standing":
         item = setStanding(roots, id, o.value).item;
         break;
+      case "loop":
+        item = setLoop(roots, id, o.loop).item;
+        break;
       case "schedule":
         item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
         break;
@@ -638,6 +654,7 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: V1ErrorC
   { name: "placement (create/move)", re: /^Cannot (?:create|move) "[\s\S]*": [\s\S]+$/, code: "invalid_request" },
   { name: "own parent", re: /^an item cannot be its own parent$/, code: "invalid_request" },
   { name: "standing (non-initiative)", re: /^[\s\S]+ is an? \w+; only an initiative can be standing$/, code: "invalid_request" },
+  { name: "invalid loop", re: /^Invalid loop: [\s\S]+$/, code: "invalid_request" },
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
   { name: "unsupported link rel", re: /^work items only link to each other \([\s\S]*\); "[\s\S]*" is not supported$/, code: "invalid_request" },
   { name: "invalid event", re: /^Invalid work\.[a-z]+ event for \S+ \u2014 [\s\S]+$/, code: "invalid_request" },

@@ -25,7 +25,8 @@
     "@wolfpack/engine": "*",
     "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
-    "@wolfpack/work": "*"
+    "@wolfpack/work": "*",
+    "croner": "^11.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -16,7 +16,8 @@ import {
   createItem,
   deleteItem,
   applyBatch,
-  isOwnerOnlyOp,
+  ownerOnlyGate,
+  LOOP_OWNER_ONLY_MESSAGE,
   normalisePatch,
   applyOps,
   applyPatchOps,
@@ -183,6 +184,7 @@ export function createHubWorkRoutes(): Record<Name, Handler> {
         ? (checkV1Body("POST", "/v1/work", rawBody), rawBody.map((b) => parseBody(CreateWorkRequestSchema, b)))
         : [parseBody(CreateWorkRequestSchema, rawBody)];
       const gateCreate = (body: (typeof bodies)[number]) => {
+        if (body.loop !== undefined && actor.kind !== "operator") throw new HubError("forbidden", LOOP_OWNER_ONLY_MESSAGE);
         if (identity?.kind === "worker") {
           // Same as the proxy: the write-items role on the workspace; the new item is the wolf's own (or under a feature, that feature's wolf).
           const named = req.headers["x-wolf"];
@@ -240,7 +242,9 @@ export function createHubWorkRoutes(): Record<Name, Handler> {
         if (!WORK_ID.test(id)) throw new HubError("invalid_request", "malformed work item id");
         return { id, ifMatch: if_match, ops: normalisePatch(fields as never) };
       });
-      if (entries.some((e) => e.ops.some(isOwnerOnlyOp))) actor = writeActor(req, { ownerOnly: true });
+      const gateState = loadWorkState(roots);
+      const gates = entries.map((e) => ownerOnlyGate(e.ops, !!gateState.get(e.id as never)?.loop)).filter((g) => g !== null);
+      if (gates.length > 0) actor = writeActor(req, { ownerOnly: true, ...(gates.find((g) => g.message) ?? {}) });
       const out = await keyedWrite(
         req,
         url.pathname,
@@ -316,7 +320,8 @@ export function createHubWorkRoutes(): Record<Name, Handler> {
       const raw = await readBody(req);
       const isBatch = typeof raw === "object" && raw !== null && "ops" in raw;
       const ops = normalisePatch(isBatch ? parseBody(PatchWorkBatchSchema, raw) : parseBody(SinglePatchWorkOpSchema, raw));
-      if (ops.some(isOwnerOnlyOp)) actor = writeActor(req, { ownerOnly: true });
+      const gate = ownerOnlyGate(ops, !!loadWorkState(roots).get(params.id as never)?.loop);
+      if (gate) actor = writeActor(req, { ownerOnly: true, ...gate });
       const ifMatch = ifMatchOf(req.headers["if-match"]);
       const out = await keyedWrite(
         req,

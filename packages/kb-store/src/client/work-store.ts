@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 import { now } from "../shared/ids.js";
 import { atomicWrite, parseFrontmatter } from "@wolfpack/engine";
 import { type KbRoots, workDir, workLedgerFile, assertNotHubMirror } from "../shared/index.js";
-import { type WorkItem, type WorkId, WorkEvent, parseWorkEvent, doneStageName, foldWork } from "@wolfpack/kb-core/work";
+import { type WorkItem, type WorkId, type Loop, LoopSchema, WorkEvent, parseWorkEvent, doneStageName, foldWork } from "@wolfpack/kb-core/work";
 
 // ── frontmatter parsing (read) ──────────────────────────────────────────────
 
@@ -40,6 +40,19 @@ const isLegacyInboxFields = (fields: Record<string, unknown>): boolean => fields
 /** True for a work file's text that is an old Inbox container (`container: true`). Such a file is not an item any more; its children read as top level. */
 export function isLegacyInboxFile(raw: string): boolean {
   return isLegacyInboxFields(parseFrontmatter(raw).fields);
+}
+
+/** `loop:` is stored as one single-quoted JSON line (an apostrophe is \u0027). A value that does not parse is dropped: the ledger fold is the truth. */
+function parseLoopField(v: unknown): { loop?: Loop } {
+  if (typeof v !== "string" || !v) return {};
+  try {
+    const r = LoopSchema.safeParse(JSON.parse(v));
+    if (!r.success) console.warn(`work item loop block ignored (invalid): ${r.error.issues.map((i) => i.message).join("; ")}`);
+    return r.success ? { loop: r.data } : {};
+  } catch (e) {
+    console.warn(`work item loop block ignored (unparseable JSON): ${(e as Error).message}`);
+    return {};
+  }
 }
 
 function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem | null {
@@ -73,6 +86,7 @@ function parseWorkFrontmatter(raw: string, filePath: string): ResolvedWorkItem |
           ? Number(fields.durationMinutes)
           : null,
     schedule: fields.scheduledFor ? { at: String(fields.scheduledFor), minutes: scheduleMinutes(fields.durationMinutes) } : null,
+    ...parseLoopField(fields.loop),
     created: fields.created as WorkItem["created"],
     updated: fields.updated as WorkItem["updated"],
   };
@@ -146,6 +160,7 @@ export const RENDERED_KEYS = new Set([
   "revision",
   "scheduledFor",
   "durationMinutes",
+  "loop",
 ]);
 
 /** What a hand-written file holds that the render would lose: its `created` as written, and every top-level key the render does not own (with its continuation lines), in file order. */
@@ -197,6 +212,7 @@ export function renderWorkItem(item: WorkItem, body: string, revision: number, c
     for (const b of blks) lines.push(`  - ${b}`);
   }
   if (item.graduated) lines.push(`graduated: ${item.graduated}`);
+  if (item.loop) lines.push(`loop: '${JSON.stringify(item.loop).replace(/'/g, "\\u0027")}'`);
   if (item.scheduledFor) lines.push(`scheduledFor: ${yamlStr(item.scheduledFor)}`);
   if (item.durationMinutes != null) lines.push(`durationMinutes: ${item.durationMinutes}`);
 

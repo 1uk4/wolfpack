@@ -38,6 +38,7 @@ const setup = (over: {
   const notes: string[] = [];
   const dispatched: string[] = [];
   const finished: string[] = [];
+  const scheduleWrites: string[] = [];
   let outcome: DispatchOutcome = { kind: "started", threadId: "t-1" };
   const store = createLoopRunStore(dir);
   const s = createLoopScheduler({
@@ -45,7 +46,10 @@ const setup = (over: {
     listLoopItems: () => [item],
     readItem: () => item,
     recordLoopRun: (_id, p) => {
-      if (p.nextRunAt) item.scheduledFor = p.nextRunAt;
+      if (p.nextRunAt) {
+        item.scheduledFor = p.nextRunAt;
+        scheduleWrites.push(p.nextRunAt);
+      }
       if (p.lastRun !== undefined) item.loop = { ...item.loop, lastRun: p.lastRun };
     },
     dispatch: async (_i, run) => {
@@ -70,6 +74,7 @@ const setup = (over: {
     notes,
     dispatched,
     finished,
+    scheduleWrites,
     setOutcome: (o: DispatchOutcome) => (outcome = o),
     at: (t: string) => (clock = Date.parse(t)),
   };
@@ -95,6 +100,11 @@ describe("loop scheduler", () => {
     h.at("2027-07-01T10:01:05Z");
     await h.s.tick();
     expect(h.dispatched).toHaveLength(1);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:02:00.000Z");
+    const writesAfterFire = h.scheduleWrites.length;
+    h.at("2027-07-01T10:01:10Z");
+    await h.s.tick();
+    expect(h.scheduleWrites).toHaveLength(writesAfterFire);
     expect(h.item.scheduledFor).toBe("2027-07-01T10:02:00.000Z");
   });
 

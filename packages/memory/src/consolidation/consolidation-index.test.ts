@@ -272,3 +272,15 @@ describe("consolidation sends changed topics in full and the rest as index lines
     expect(readFileSync(statePath(), "utf8")).toContain('"hashes"');
   });
 });
+
+describe("a damaged pool line does not stop consolidation", () => {
+  it("processes the valid observations when one line is NUL-damaged", async () => {
+    pool(6);
+    const f = join(den, ".memory", "pool", "observations.jsonl");
+    writeFileSync(f, "\u0000".repeat(770) + "{torn" + "\n" + readFileSync(f, "utf-8"));
+    const { engine, prompts } = scripted([[]]);
+    const res = await run(engine);
+    expect(prompts).toHaveLength(1);
+    expect(res.observationsProcessed).toBeGreaterThan(0);
+  });
+});

@@ -12,6 +12,54 @@ export const keys = {
   initiative: (domain: string): QueryKey => ["loops", "initiative", domain],
 };
 
+export interface DraftRequest {
+  domain: string;
+  wolf: string;
+  description: string;
+}
+export interface LoopDraft {
+  title: string;
+  prompt: string;
+  settings: LoopSettings;
+}
+
+/** POST /v1/loops/draft: the wolf's suggestion (nothing is saved), shaped for the wizard. */
+export async function draftLoop(api: Api, req: DraftRequest): Promise<LoopDraft> {
+  const r = await api.work.postLoopDraft({ body: req });
+  return {
+    title: r.title,
+    prompt: r.prompt,
+    settings: {
+      repeat: r.repeat,
+      whenBusy: r.whenBusy,
+      ifOffline: r.ifOffline,
+      durationMinutes: r.durationMinutes,
+      ...(r.dropAfterMinutes !== undefined ? { dropAfterMinutes: r.dropAfterMinutes } : {}),
+    },
+  };
+}
+
+/** POST /v1/work/:id/loop/run; works on a paused loop. A 409 is not a failure: the loop is already running. */
+export async function runLoopNow(api: Api, id: string): Promise<{ alreadyRunning: boolean }> {
+  try {
+    await api.work.postLoopRunNow({ path: { id } });
+    return { alreadyRunning: false };
+  } catch (e) {
+    if ((e as { status?: number } | null)?.status === 409) return { alreadyRunning: true };
+    throw e;
+  }
+}
+
+/** True when the run's thread answers 404 (it was deleted). Any other failure leaves the link in place. */
+export async function isThreadRemoved(api: Api, threadId: string): Promise<boolean> {
+  try {
+    await api.threads.get({ path: { id: threadId }, query: { limit: 1 } });
+    return false;
+  } catch (e) {
+    return (e as { status?: number } | null)?.status === 404;
+  }
+}
+
 const refreshWithWork = (): QueryKey[] => [["loops"], ["work"]];
 
 /** True when the hub has no loops route yet (GET /v1/loops answers 404). */
@@ -230,6 +278,10 @@ export async function createLoopItem(api: Api, n: NewLoop): Promise<CreateResult
 }
 
 export const mutations = {
+  runNow: (api: Api): MutationDef<string, { alreadyRunning: boolean }> => ({
+    mutationFn: (id) => runLoopNow(api, id),
+    invalidate: (id) => [keys.list(), keys.runs(id), ["loops", "today"]],
+  }),
   save: (api: Api): MutationDef<SaveLoopInput, void> => ({ mutationFn: (v) => saveLoopWrites(api, v), invalidate: refreshWithWork }),
   create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
     mutationFn: async (v) => {

@@ -43,6 +43,14 @@ describe("New loop wizard", () => {
     let failPrompt = true;
     const item = { loop: { repeat: "0 9 * * 1-5", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } };
     const work = {
+      postLoopDraft: async () => ({
+        title: "Every morning, write a digest",
+        prompt: "Write a digest",
+        repeat: "0 9 * * 1-5",
+        whenBusy: "wait",
+        ifOffline: "skip",
+        durationMinutes: 15,
+      }),
       listLoops: async () => ({ timezone: "UTC", items: [] }),
       list: async () => ({ items: [{ id: "work-init", domain: "personal", kind: "initiative", title: "Loops" }], next: null }),
       get: async () => ({ item, etag: "e1" }),
@@ -70,7 +78,7 @@ describe("New loop wizard", () => {
     }
     await click(button(doc, /Next/));
     await act(async () => {
-      await tick(800, { settle: false });
+      await tick(50);
     });
     await tick();
     // The editor's Next is a submit button: linkedom's click does not submit, so submit its form.

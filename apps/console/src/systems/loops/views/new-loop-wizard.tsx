@@ -1,6 +1,6 @@
 "use client";
 // The New loop wizard: describe the job, the wolf drafts, review and create. Sheet: a side panel on desktop, full height on a phone.
-// Create is real (the work item under the domain's Loops initiative). The draft is still local: POST /v1/loops/draft is not built.
+// Create is real (the work item under the domain's Loops initiative); the draft is the wolf's, from POST /v1/loops/draft.
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -11,7 +11,7 @@ import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useWolfNames } from "../../../shared/wolf-names";
-import { previewDraftLoop, useCreateLoop, useLoopsTimezone, type LoopDraft } from "../hooks";
+import { useCreateLoop, useDraftLoop, useLoopsTimezone, type LoopDraft } from "../hooks";
 import {
   CREATE_STEP_LABEL,
   DEFAULT_SETTINGS,
@@ -76,10 +76,12 @@ export function NewLoopWizard({
   const wide = useIsWide();
   const writes = useWritesEnabled();
   const create = useCreateLoop();
+  const draftWithWolf = useDraftLoop();
   const [step, setStep] = useState<WizardStep>("describe");
   const [f, setF] = useState<WizardFields>(EMPTY);
   const [drafting, setDrafting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failMsg, setFailMsg] = useState("");
   const [round, setRound] = useState(0);
   // The item was created but a later step failed: Finish resumes on this id and never creates again.
   const [partial, setPartial] = useState<{ id: string; title: string; step: CreateStep; message: string } | null>(null);
@@ -100,6 +102,7 @@ export function NewLoopWizard({
     setF(EMPTY);
     setDrafting(false);
     setFailed(false);
+    setFailMsg("");
     setPartial(null);
   }, []);
   // A create that went through only in part keeps the sheet's state across close and reopen, so Finish resumes it and never creates twice.
@@ -129,15 +132,16 @@ export function NewLoopWizard({
     setStep("draft");
     setDrafting(true);
     setFailed(false);
-    previewDraftLoop({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
+    draftWithWolf({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
       (d: LoopDraft) => {
         if (mine !== token.current) return;
         setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: d.settings }));
         setRound((r) => r + 1);
         setDrafting(false);
       },
-      () => {
+      (e: unknown) => {
         if (mine !== token.current) return;
+        setFailMsg(refusalText(e));
         setFailed(true);
         setDrafting(false);
       },
@@ -190,7 +194,11 @@ export function NewLoopWizard({
         {step === "draft" && drafting ? <StateBlock kind="loading" text={`${f.wolf} is drafting the loop`} /> : null}
         {step === "draft" && failed ? (
           <>
-            <StateBlock kind="error" text="The wolf could not draft the loop" onRetry={() => draft(f)} />
+            <StateBlock
+              kind="error"
+              text={failMsg ? `The wolf could not draft the loop: ${failMsg}` : "The wolf could not draft the loop"}
+              onRetry={() => draft(f)}
+            />
             <div>
               <Button variant="ghost" onClick={() => setStep("describe")}>
                 Back
@@ -200,7 +208,7 @@ export function NewLoopWizard({
         ) : null}
         {step === "draft" && !drafting && !failed ? (
           <>
-            <p className="text-xs text-muted-foreground">Draft (preview: the wolf's draft is not wired yet)</p>
+            <p className="text-xs text-muted-foreground">Draft</p>
             <Label text="Title" error={f.title.trim() === "" ? "Give the loop a title" : undefined}>
               <input ref={titleRef} className={field} value={f.title} onChange={(e) => set({ title: e.target.value })} />
             </Label>

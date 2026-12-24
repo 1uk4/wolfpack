@@ -4,14 +4,14 @@
 # Without GH_TOKEN the run still proves the chain; the wolf must report that it could not reach GitHub.
 # Everything lives under /tmp/loop-e2e (private HOME, no inherited WOLF_*/WOLFPACK_* env). Never touches ~/.wolfpack, ~/wolves, the
 # machine's gh login (GH_CONFIG_DIR is an empty dir) or the live ports 7141, 3210, 3230-3234. Only GH_TOKEN is passed through, from your env.
-# Plug-in transport (same as bear: plugins [subscription-bridge], claude-subscription tiers), from YOUR env, no API key:
+# Plug-in transport (the subscription setup: plugins [subscription-bridge], claude-subscription tiers), from YOUR env, no API key:
 #   E2E_PLUGINS_DIR=<dir containing subscription-bridge/>   becomes the sandbox workerd's WOLFPACK_PLUGINS_DIR (read only)
 #   E2E_PLUGIN_ENV=<env file>   only its CLAUDE_CODE_OAUTH_TOKEN line is read, exported to the sandbox workerd, never printed
 # Needs: built wolfd/workerd/hubd (`node scripts/turbo.mjs run build --filter=@wolfpack/wolfd --filter=@wolfpack/workerd --filter=@wolfpack/hubd`),
 # the `gh` CLI on PATH, a Claude login (CLAUDE_CONFIG_DIR, default ~/.claude) and node.
 # WARNING: CLAUDE_CONFIG_DIR is your REAL Claude config dir (the subscription login), not a copy. The test wolf runs with it, so it
 # can write session files there. Secrets (GH_TOKEN, the OAuth token) ride in the child's environment only, never on any argv.
-# LOOP_E2E_REPO (default 1uk4/wolfpack) replaces <owner>/<repo> in the example prompt. The test wolf is idle, so whenBusy:wait against a busy home turn is not exercised here.
+# LOOP_E2E_REPO (required with GH_TOKEN; else a placeholder) replaces <owner>/<repo> in the example prompt. The test wolf is idle, so whenBusy:wait against a busy home turn is not exercised here.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && git rev-parse --show-toplevel)"
@@ -30,7 +30,8 @@ for a in "$@"; do
     *) echo "usage: packages/devtools/scripts/loops-e2e.sh [--cron] [--retention]" >&2; exit 2 ;;
   esac
 done
-LOOP_REPO="${LOOP_E2E_REPO:-1uk4/wolfpack}"
+if [ -n "${GH_TOKEN:-}" ] && [ -z "${LOOP_E2E_REPO:-}" ]; then echo "set LOOP_E2E_REPO=<owner>/<repo> with GH_TOKEN" >&2; exit 2; fi
+LOOP_REPO="${LOOP_E2E_REPO:-example/wolfpack}"
 for p in "$HUB_PORT" "$WORKERD_PORT"; do
   case "$p" in 7141 | 3210 | 3230 | 3231 | 3232 | 3233 | 3234) echo "refusing a live port $p" >&2; exit 2 ;; esac
   if (exec 3<>"/dev/tcp/127.0.0.1/$p") 2>/dev/null; then echo "port $p is already bound; refusing to start" >&2; exit 2; fi

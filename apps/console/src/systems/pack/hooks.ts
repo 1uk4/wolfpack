@@ -9,7 +9,7 @@ import { WATCH_RENEW_MS } from "@wolfpack/protocol";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
-import { queries as frameQueries } from "../../shared/query/frame-service";
+import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
 import { getHistory, recordHistory, recordLive, subscribeHistory, type LoadHistory } from "./model/load-history";
@@ -34,7 +34,6 @@ import {
   type PromptRow,
   type SubscriptionView,
   type WolfEntry,
-  type WorkspaceRow,
   unwatchPack,
   watchPack,
 } from "./service";
@@ -137,7 +136,7 @@ export function useMachineKeys(machine: string | null): QueryShape<MachineKeyLis
 }
 
 export function useWorkspaces(): QueryShape<WorkspaceRow[]> {
-  return useServiceQuery(queries.workspaces(useApi()));
+  return useServiceQuery(frameQueries.workspaces(useApi()));
 }
 export function useCreateWorkspace() {
   return useServiceMutation(mutations.createWorkspace(useApi()));

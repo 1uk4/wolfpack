@@ -9,6 +9,7 @@ import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
 import { Hint } from "../../../shared/ui/hint";
 import { Tabs } from "../../../shared/ui/tabs";
+import { NoLoops, NoMatches } from "./loops-empty";
 import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
 import { RunDot, useNow } from "./live";
@@ -18,6 +19,7 @@ import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { useWorkspaceIds } from "../../../shared/workspace-ids";
 import { isLoopsNotServed, useLoops, useSetEnabled } from "../hooks";
 import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
@@ -125,6 +127,7 @@ const LoopRow = memo(function LoopRow({
 
 export function LoopsView(): ReactNode {
   const loops = useLoops();
+  const workspaceIds = useWorkspaceIds().data;
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -139,6 +142,12 @@ export function LoopsView(): ReactNode {
   const loaded = loops.data;
   const all = loaded?.items;
   const notServed = isLoopsNotServed(loops.error);
+  const empty = !!loaded && loaded.items.length === 0;
+  const clearFilters = () => {
+    setDomain("all");
+    setEnabledOnly(false);
+    setSearch("");
+  };
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
@@ -155,7 +164,9 @@ export function LoopsView(): ReactNode {
     if (el) rowsRef.current.set(id, el);
     else rowsRef.current.delete(id);
   }, []);
-  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
+  // The owner's workspaces, plus any loop domain not among them, so a loop never loses its tab.
+  const domains = useMemo(() => [...new Set([...(workspaceIds ?? []), ...(all ? loopDomains(all) : [])])].sort(), [workspaceIds, all]);
+  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...domains.map((d) => ({ id: d, label: d }))], [domains]);
 
   const selected = all?.find((l) => l.id === selectedId) ?? null;
   // Closing returns focus to the row's button, the opener.
@@ -185,7 +196,7 @@ export function LoopsView(): ReactNode {
             className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
           />
           <span className="hidden flex-1 @5xl:block" />
-          {notServed ? (
+          {empty ? null : notServed ? (
             <Hint label="This hub doesn't serve loops yet">
               <span className="shrink-0">
                 <Button disabled>
@@ -199,7 +210,7 @@ export function LoopsView(): ReactNode {
             </Button>
           )}
         </div>
-        {loaded ? (
+        {loaded && !empty ? (
           <>
             <NowStrip loops={rows} tz={loaded.timezone} />
             <TodayTimeline loops={rows} tz={loaded.timezone} />
@@ -214,15 +225,10 @@ export function LoopsView(): ReactNode {
         ) : !loaded ? (
           <StateBlock kind="loading" text="Loading loops" />
         ) : rows.length === 0 ? (
-          loaded.items.length === 0 ? (
-            <div className="flex flex-col items-start">
-              <StateBlock kind="empty" text="No loops yet" />
-              <Button className="mx-4" disabled={!writes} onClick={() => setWizard(true)}>
-                <Plus className="size-4" aria-hidden /> New loop
-              </Button>
-            </div>
+          empty ? (
+            <NoLoops disabled={!writes} onNew={() => setWizard(true)} />
           ) : (
-            <StateBlock kind="empty" text="No loops match" />
+            <NoMatches onClear={clearFilters} />
           )
         ) : (
           <section aria-label="All loops" className="pt-3.5">
@@ -272,7 +278,7 @@ export function LoopsView(): ReactNode {
       ) : null}
       <NewLoopWizard
         open={wizard}
-        domains={all ? loopDomains(all) : []}
+        domains={domains}
         onClose={() => setWizard(false)}
         onCreated={(id) => {
           setWizard(false);

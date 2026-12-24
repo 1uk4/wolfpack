@@ -76,7 +76,7 @@ const routes: Record<Name, Handler> = {
   },
   hubListWorkspaceDocRevisions: async (ctx, { res, params }) => {
     await ctx.workspaceRoutes.get(params.id!);
-    return send(res, 200, { items: await listDocRevisions(ctx.dataDir, params.id!, params.name!) });
+    return send(res, 200, { items: await listDocRevisions(ctx.dataDir, params.id!, params.name!), next: null });
   },
   hubPutWorkspaceDoc: putOrDeleteDoc,
   hubDeleteWorkspaceDoc: putOrDeleteDoc,

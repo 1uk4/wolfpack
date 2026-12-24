@@ -35,7 +35,7 @@ function fakeApi(opts: { owner?: boolean; putFails?: { code: "conflict" | "engin
         return { instructions: s.doc, standards: s.standards };
       },
       instructionsGet: async () => s.doc,
-      instructionsRevisions: async () => ({ items: [meta("instructions", 1, "rules v1"), s.doc] }),
+      instructionsRevisions: async () => ({ items: [meta("instructions", 1, "rules v1"), s.doc], next: null }),
       instructionsPut: async (a: { path: { name: string }; body: { text: string; basedOnRevision: number } }) => {
         if (opts.owner === false) throw new V1ClientError("forbidden", "owner only", undefined, undefined, 403);
         if (opts.putFails) throw new V1ClientError(opts.putFails.code, "boom", undefined, undefined, opts.putFails.status);

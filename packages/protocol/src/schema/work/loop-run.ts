@@ -42,7 +42,7 @@ export const LoopListItemSchema = z
 export type LoopListItem = z.infer<typeof LoopListItemSchema>;
 
 /** GET /v1/loops: the owner's time zone (schedules are read in it) and the loops. */
-export const LoopsResponseSchema = z.object({ timezone: z.string(), items: z.array(LoopListItemSchema) }).strict();
+export const LoopsResponseSchema = z.object({ timezone: z.string(), items: z.array(LoopListItemSchema), next: z.string().nullable() }).strict();
 export type LoopsResponse = z.infer<typeof LoopsResponseSchema>;
 /** Body of the wolfd route workerd's loop.run command lands on. */
 export const WolfLoopRunBodySchema = z

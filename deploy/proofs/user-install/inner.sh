@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Runs as root inside the proof container (see proof.sh). Everything wolfpack runs as the user `proof` under its systemd user manager.
 set -euo pipefail
-useradd -m -u 1000 proof; loginctl enable-linger proof
-for i in $(seq 1 30); do [ -S /run/user/1000/bus ] && break; sleep 1; done
-[ "$(loginctl show-user proof -p Linger --value)" = yes ] || { echo "FAIL linger"; exit 1; }
+useradd -m proof; UIDN=$(id -u proof); loginctl enable-linger proof; systemctl start user@$UIDN.service
+for i in $(seq 1 30); do [ -S /run/user/$UIDN/bus ] && break; sleep 1; done
+[ -e /var/lib/systemd/linger/proof ] && [ -S /run/user/$UIDN/bus ] || { echo "FAIL linger"; exit 1; }
 nohup node /srv/work/server.mjs >/tmp/server.log 2>&1 &
-U() { runuser -u proof -- env HOME=/home/proof XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
+U() { runuser -u proof -- env HOME=/home/proof XDG_RUNTIME_DIR=/run/user/$UIDN DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UIDN/bus "$@"; }
 H=/home/proof; R=$H/.local/share/wolfpack; D=$H/.wolfpack; CFG=$D/workerd; STATUS=$R/update/status.json; UD=$H/.config/systemd/user
 ok() { echo "PASS $*"; }
 bad() { echo "FAIL $*"; U journalctl --user -u wolfpack-workerd --no-pager | tail -30; cat $STATUS 2>/dev/null || true; exit 1; }
@@ -48,4 +48,10 @@ U systemctl --user restart wolfpack-workerd.service
 waitfor "rolled back" test "$(field rolledBack 2>/dev/null)" = true
 [ "$(readlink $R/wolfpack)" = versions/0.9.2 ] && ok "rolledBack=true, B current again" || bad "rollback layout"
 waitfor "service active after rollback" U systemctl --user is-active wolfpack-workerd.service; ok "service active"
+echo "== 5. rerunning the installer over the existing layout keeps the service up"
+pid=$(U systemctl --user show -p MainPID --value wolfpack-workerd.service)
+cur=$(readlink $R/wolfpack)
+cp /srv/work/srv/manifest-0.9.2.json /srv/work/srv/stable.json
+U sh /srv/work/install.sh --no-join --bundle-file /srv/work/srv/bundle-0.9.2.tar.gz --bundle-sha256 "$(cut -d' ' -f1 /srv/work/srv/bundle-0.9.2.tar.gz.sha256)" >/dev/null
+[ "$(readlink $R/wolfpack)" = "$cur" ] && [ "$(U systemctl --user show -p MainPID --value wolfpack-workerd.service)" = "$pid" ] && U systemctl --user is-active wolfpack-workerd.service >/dev/null && ok "same-version rerun: link and service untouched" || bad "rerun"
 echo "USER-INSTALL PROOF OK"

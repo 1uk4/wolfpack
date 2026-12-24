@@ -5,10 +5,11 @@
 # lays out versions/<v> + symlink; an auto-mode update A -> B is healthy with previous=A; switching the manifest to C rolls back to B.
 # Needs docker and `pnpm build:packages` done. Prints USER-INSTALL PROOF OK. Usage: deploy/proofs/user-install/proof.sh
 set -euo pipefail
+export COPYFILE_DISABLE=1 # a macOS tar would add ._* files, and the updater wants one top-level dir
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
-W=$(mktemp -d); NAME=user-install-proof; IMG=wolfpack-user-install-proof
+W=$(mktemp -d); NAME=wp-user-install-proof-$$; IMG=wp-user-install-proof-$$
 trap 'docker rm -f $NAME >/dev/null 2>&1 || true; docker rmi $IMG >/dev/null 2>&1 || true; rm -rf "$W"' EXIT
-docker build -q -f "$ROOT/deploy/proofs/release/Dockerfile.systemd-proof" -t $IMG "$ROOT/deploy/proofs/release" >/dev/null
+docker build -q -f "$ROOT/deploy/proofs/user-install/Dockerfile" -t $IMG "$ROOT/deploy/proofs/user-install" >/dev/null
 
 mkdir -p "$W/srv"
 (cd "$ROOT" && node scripts/install/build-install-bundle.mjs --out "$W/a" --version 0.9.1 >/dev/null)

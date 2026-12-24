@@ -102,21 +102,26 @@ export async function draftLoop(call: DraftCall, req: DraftRequest, opts: { time
 
 /** The wolf's drafter: an engine on the MAIN tier's model and provider, resolved once. Throws "no main-tier model configured" when there is none. */
 export function buildLoopDrafter(table: ModelTable, opts: { apiKey?: string; timeoutMs?: number } = {}): (req: DraftRequest) => Promise<LoopDraftResponse> {
-  const main = table.tiers.main;
-  // Resolved once. Without a model the drafter rejects each call (a throw here would stop the whole wolfd).
-  if (!main?.model) return () => Promise.reject(new Error("no main-tier model configured"));
-  const model = main.model;
-  const engine: Engine = createEngine({
-    provider: main.provider,
-    ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
-    defaultModel: model,
-    // Reuses the `classify` step name: its usage is logged under the observe step until a dedicated loopDraft step exists (follow-up).
-    steps: { classify: { model, maxTokens: DRAFT_MAX_TOKENS } },
-    requestTimeoutMs: opts.timeoutMs ?? DRAFT_TIMEOUT_MS,
-  });
+  let engine: Engine | undefined;
+  // Built on the first draft, like classifier-model.ts, and memoised. An unusable tier or provider fails that draft ("draft failed: <reason>"), never wolfd's startup.
+  const engineFor = (): Engine => {
+    if (engine) return engine;
+    const main = table.tiers.main;
+    if (!main?.model) throw new Error("no main-tier model configured");
+    const model = main.model;
+    engine = createEngine({
+      provider: main.provider,
+      ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
+      defaultModel: model,
+      // Reuses the `classify` step name: its usage is logged under the observe step until a dedicated loopDraft step exists (follow-up).
+      steps: { classify: { model, maxTokens: DRAFT_MAX_TOKENS } },
+      requestTimeoutMs: opts.timeoutMs ?? DRAFT_TIMEOUT_MS,
+    });
+    return engine;
+  };
   return (req) =>
     draftLoop(
-      (o) => engine.call("classify", z.unknown(), { system: o.system, prompt: o.prompt, signal: o.signal, maxRetries: 0 }),
+      (o) => engineFor().call("classify", z.unknown(), { system: o.system, prompt: o.prompt, signal: o.signal, maxRetries: 0 }),
       req,
       opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {},
     );

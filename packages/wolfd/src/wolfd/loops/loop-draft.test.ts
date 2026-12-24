@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { draftLoop } from "./loop-draft.js";
+import type { ModelTable } from "@wolfpack/engine";
+import { buildLoopDrafter, draftLoop } from "./loop-draft.js";
 
 const good = {
   title: "Digest",
@@ -62,5 +63,13 @@ describe("draftLoop", () => {
     const s = scripted(["not json", good]);
     expect(await draftLoop(s.call, req)).toEqual(good);
     expect(s.prompts).toHaveLength(2);
+  });
+});
+
+describe("buildLoopDrafter", () => {
+  it("does not throw for an unknown main-tier provider; the draft call rejects with 'draft failed'", async () => {
+    const table = { tiers: { main: { provider: "example-provider", model: "m" } }, steps: {} } as unknown as ModelTable;
+    const drafter = buildLoopDrafter(table);
+    await expect(drafter(req)).rejects.toThrow(/draft failed: .*example-provider/);
   });
 });

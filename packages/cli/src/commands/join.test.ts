@@ -70,6 +70,14 @@ describe("wolfpack join", () => {
     expect(fs.statSync(s.cfg).mode & 0o777).toBe(0o700);
   });
 
+  it("ends a successful join with the owner-side command to add a wolf, naming the paired machine", async () => {
+    const s = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.logs.at(-1)).toContain("Next: add a wolf to this machine from an owner device: wolfpack wolf add <name> --machine h");
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps); // re-join prints it too
+    expect(s.logs.at(-1)).toContain("--machine h");
+  });
+
   it("runs workerd in hub-KB mode, and turns on wolf.yaml regeneration only on a fresh machine", async () => {
     const fresh = setup("linux");
     await join({ hub: "https://hub.ts.net", code: "c" }, fresh.deps);

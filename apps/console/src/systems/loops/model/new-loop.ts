@@ -24,3 +24,11 @@ export function canAdvance(step: WizardStep, f: WizardFields): boolean {
   if (step === "draft") return f.title.trim() !== "" && f.prompt.trim() !== "" && validateSettings(f.settings).valid;
   return false;
 }
+
+/** The inputs a draft was made from. */
+export type DraftSource = Pick<WizardFields, "domain" | "wolf" | "description">;
+
+/** Whether Next on Describe must ask the wolf again: no draft yet, or the inputs changed since it was made. */
+export function needsRedraft(f: DraftSource, drafted: DraftSource | null): boolean {
+  return !drafted || drafted.domain !== f.domain || drafted.wolf !== f.wolf || drafted.description !== f.description;
+}

@@ -2,7 +2,7 @@
 // The New loop wizard: describe the job, the wolf drafts, review and create. Sheet: a side panel on desktop, full height on a phone.
 // Real wiring: draft = POST /v1/loops/draft; create = api.work.create under the domain's Loops initiative with the loop block as the owner (see api/loops-store.ts createLoop).
 import { Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
@@ -11,7 +11,7 @@ import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { draftLoop, wizardOptions, type LoopDraft } from "../api";
 import { useCreateLoop } from "../hooks";
-import { DEFAULT_SETTINGS, WIZARD_STEPS, canAdvance, describeLoop, type WizardFields, type WizardStep } from "../model";
+import { DEFAULT_SETTINGS, WIZARD_STEPS, canAdvance, describeLoop, needsRedraft, type DraftSource, type WizardFields, type WizardStep } from "../model";
 import { LoopEditor } from "./loop-editor";
 
 const field = "min-h-11 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground";
@@ -36,11 +36,16 @@ function Steps({ step }: { step: WizardStep }): ReactNode {
   );
 }
 
-function Label({ text, children }: { text: string; children: ReactNode }): ReactNode {
+function Label({ text, error, children }: { text: string; error?: string | undefined; children: ReactNode }): ReactNode {
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="text-muted-foreground">{text}</span>
       {children}
+      {error ? (
+        <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+          {error}
+        </span>
+      ) : null}
     </label>
   );
 }
@@ -65,16 +70,21 @@ export function NewLoopWizard({
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   const token = useRef(0);
+  const drafted = useRef<DraftSource | null>(null);
+  const domainRef = useRef<HTMLSelectElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const reviewRef = useRef<HTMLHeadingElement>(null);
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
   const opts = wizardOptions(domains);
 
-  const reset = () => {
+  const reset = useCallback(() => {
     token.current++;
+    drafted.current = null;
     setStep("describe");
     setF(EMPTY);
     setDrafting(false);
     setFailed(false);
-  };
+  }, []);
   const close = () => {
     reset();
     onClose();
@@ -82,10 +92,22 @@ export function NewLoopWizard({
   // Closed from outside (or reopened): start clean.
   useEffect(() => {
     if (!open) reset();
-  }, [open]);
+  }, [open, reset]);
+  // Move focus to the new step's first field (not on first open: the Sheet does that).
+  const prevStep = useRef(step);
+  useEffect(() => {
+    if (prevStep.current === step) return;
+    prevStep.current = step;
+    if (step === "describe") domainRef.current?.focus();
+    if (step === "review") reviewRef.current?.focus();
+  }, [step]);
+  useEffect(() => {
+    if (step === "draft" && !drafting && !failed) titleRef.current?.focus();
+  }, [step, drafting, failed]);
 
   const draft = (from: WizardFields) => {
     const mine = ++token.current;
+    drafted.current = { domain: from.domain, wolf: from.wolf, description: from.description };
     setStep("draft");
     setDrafting(true);
     setFailed(false);
@@ -110,7 +132,7 @@ export function NewLoopWizard({
         {step === "describe" ? (
           <>
             <Label text="Domain">
-              <select className={field} value={f.domain} onChange={(e) => set({ domain: e.target.value })}>
+              <select ref={domainRef} className={field} value={f.domain} onChange={(e) => set({ domain: e.target.value })}>
                 <option value="">Pick a domain</option>
                 {opts.domains.map((d) => (
                   <option key={d} value={d}>
@@ -141,7 +163,7 @@ export function NewLoopWizard({
               <Button variant="ghost" onClick={close}>
                 Cancel
               </Button>
-              <Button disabled={!canAdvance("describe", f)} onClick={() => draft(f)}>
+              <Button disabled={!canAdvance("describe", f)} onClick={() => (needsRedraft(f, drafted.current) ? draft(f) : setStep("draft"))}>
                 <Sparkles className="size-4" aria-hidden /> Next
               </Button>
             </div>
@@ -160,14 +182,14 @@ export function NewLoopWizard({
         ) : null}
         {step === "draft" && !drafting && !failed ? (
           <>
-            <Label text="Title">
-              <input className={field} value={f.title} onChange={(e) => set({ title: e.target.value })} />
+            <Label text="Title" error={f.title.trim() === "" ? "Give the loop a title" : undefined}>
+              <input ref={titleRef} className={field} value={f.title} onChange={(e) => set({ title: e.target.value })} />
             </Label>
-            <Label text="Prompt">
+            <Label text="Prompt" error={f.prompt.trim() === "" ? "Write the prompt the wolf runs" : undefined}>
               <textarea className={cn(field, "min-h-32 py-2")} value={f.prompt} onChange={(e) => set({ prompt: e.target.value })} />
             </Label>
             <div>
-              <Button variant="outline" disabled={drafting} onClick={() => draft(f)}>
+              <Button variant="outline" onClick={() => draft(f)}>
                 <Sparkles className="size-4" aria-hidden /> Redraft
               </Button>
             </div>
@@ -177,6 +199,7 @@ export function NewLoopWizard({
               onChange={(settings) => set({ settings })}
               wolf={f.wolf}
               saveLabel="Next"
+              saveDisabled={f.title.trim() === "" || f.prompt.trim() === ""}
               onCancel={() => setStep("describe")}
               onSave={() => canAdvance("draft", f) && setStep("review")}
             />
@@ -184,6 +207,9 @@ export function NewLoopWizard({
         ) : null}
         {step === "review" ? (
           <>
+            <h3 ref={reviewRef} tabIndex={-1} className="sr-only outline-none">
+              Review the loop
+            </h3>
             <p className="text-sm text-muted-foreground">{describeLoop(f.settings, f.wolf)}</p>
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
               <dt className="text-muted-foreground">Title</dt>
@@ -203,13 +229,14 @@ export function NewLoopWizard({
               </Button>
               <Button
                 disabled={!writes || create.busy}
-                onClick={() =>
+                onClick={() => {
+                  const mine = token.current;
                   void create.run({ title: f.title.trim(), domain: f.domain, wolf: f.wolf, prompt: f.prompt, settings: f.settings }).then((r) => {
-                    if (!r.ok) return;
+                    if (!r.ok || mine !== token.current) return;
                     reset();
                     onCreated(r.data);
-                  })
-                }
+                  });
+                }}
               >
                 Create
               </Button>

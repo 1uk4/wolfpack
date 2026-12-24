@@ -228,9 +228,23 @@ export interface LoopEditorProps {
   onCancel: () => void;
   busy?: boolean;
   saveLabel?: string;
+  /** Keeps Save disabled for a reason outside the settings (the host has its own required fields). */
+  saveDisabled?: boolean;
 }
 
-export function LoopEditor({ value, onChange, original, wolf, tz, nowMs, onSave, onCancel, busy = false, saveLabel = "Save" }: LoopEditorProps): ReactNode {
+export function LoopEditor({
+  value,
+  onChange,
+  original,
+  wolf,
+  tz,
+  nowMs,
+  onSave,
+  onCancel,
+  busy = false,
+  saveLabel = "Save",
+  saveDisabled = false,
+}: LoopEditorProps): ReactNode {
   const [now] = useState(() => nowMs ?? Date.now());
   const [sched, setSched] = useState<Schedule>(() => parseCron(value.repeat));
   const v = validateSettings(value, original);
@@ -246,7 +260,7 @@ export function LoopEditor({ value, onChange, original, wolf, tz, nowMs, onSave,
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (v.valid && v.changed && !busy) onSave();
+        if (v.valid && v.changed && !busy && !saveDisabled) onSave();
       }}
     >
       <Labelled label="Schedule" error={v.problems.cron}>
@@ -331,7 +345,7 @@ export function LoopEditor({ value, onChange, original, wolf, tz, nowMs, onSave,
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!v.valid || !v.changed || busy}>
+        <Button type="submit" disabled={!v.valid || !v.changed || busy || saveDisabled}>
           {saveLabel}
         </Button>
       </div>

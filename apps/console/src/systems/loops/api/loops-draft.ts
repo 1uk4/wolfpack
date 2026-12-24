@@ -21,7 +21,13 @@ export function wizardOptions(extra: readonly string[] = []): { domains: string[
 function cronFor(text: string): string {
   const t = text.toLowerCase();
   const mins = /every (\d+) minutes?/.exec(t);
-  if (mins) return `*/${Math.min(59, Math.max(1, +mins[1]!))} * * * *`;
+  if (mins) {
+    const n = Math.max(1, +mins[1]!);
+    if (n < 60) return `*/${n} * * * *`;
+    const h = Math.round(n / 60); // 60 or more minutes: the hours preset, rounded (90 -> 2 hours)
+    if (h === 1) return "0 * * * *";
+    return h >= 24 ? "0 9 * * *" : `0 */${h} * * *`;
+  }
   if (/every hour|hourly/.test(t)) return "0 * * * *";
   if (/every week|weekly/.test(t)) return "0 9 * * 1";
   if (/every day|daily|every night/.test(t)) return "0 9 * * *";
@@ -30,6 +36,7 @@ function cronFor(text: string): string {
 
 export async function draftLoop(req: DraftRequest, delayMs = 600): Promise<LoopDraft> {
   await new Promise((r) => setTimeout(r, delayMs));
+  if (/fail draft/i.test(req.description)) throw new Error("draft failed"); // mock: reach the error state
   const text = req.description.trim();
   const first = (text.split(/[.\n]/)[0] ?? "").trim();
   const title = (first.charAt(0).toUpperCase() + first.slice(1)).slice(0, 60) || "New loop";

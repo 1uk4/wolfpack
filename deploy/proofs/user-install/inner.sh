@@ -8,7 +8,7 @@ nohup node /srv/work/server.mjs >/tmp/server.log 2>&1 &
 U() { runuser -u proof -- env HOME=/home/proof XDG_RUNTIME_DIR=/run/user/$UIDN DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$UIDN/bus "$@"; }
 H=/home/proof; R=$H/.local/share/wolfpack; D=$H/.wolfpack; CFG=$D/workerd; STATUS=$R/update/status.json; UD=$H/.config/systemd/user
 ok() { echo "PASS $*"; }
-bad() { echo "FAIL $*"; U journalctl --user -u wolfpack-workerd --no-pager | tail -30; cat $STATUS 2>/dev/null || true; exit 1; }
+bad() { echo "FAIL $*"; U journalctl --user -u wolfpack-workerd --no-pager | grep -iE "updater|update|listening|error|start-limit|start request" | tail -25; cat $D/release-channel.json; U systemctl --user show -p Environment wolfpack-workerd.service | cut -c1-400; ls -la $R $R/versions; cat $STATUS 2>/dev/null || true; exit 1; }
 field() { node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(String(s[process.argv[2]]))' $STATUS "$1"; }
 waitfor() { d=$1; shift; for i in $(seq 1 150); do "$@" >/dev/null 2>&1 && return 0; sleep 2; done; bad "$d"; }
 prepare() { # a clean user root, a drop-in env for the unit, a pre-made pairing so join keeps it (the loopback server answers 200 to /healthz and /v1/link)
@@ -38,14 +38,15 @@ waitfor "workerd active" U systemctl --user is-active wolfpack-workerd.service; 
 echo "== 3. update A -> B (the auto tick runs update.run 60 s after start)"
 cp /srv/work/srv/manifest-0.9.2.json /srv/work/srv/stable.json
 U systemctl --user restart wolfpack-workerd.service
-waitfor "update to B healthy" test "$(status_state 2>/dev/null)" = healthy
-[ "$(readlink $R/wolfpack)" = versions/0.9.2 ] && [ "$(readlink $R/previous)" = versions/0.9.1 ] && ok "B current, previous=A, state healthy" || bad "B layout"
+waitfor "update to B (link switched)" bash -c "[ \"\$(readlink $R/wolfpack)\" = versions/0.9.2 ]"
+waitfor "update to B settled, not rolled back" bash -c "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"$STATUS\",\"utf8\"));process.exit(!s.rolledBack&&!s.error&&[\"healthy\",\"idle\"].includes(s.state)?0:1)'"
+[ "$(readlink $R/wolfpack)" = versions/0.9.2 ] && [ "$(readlink $R/previous)" = versions/0.9.1 ] && ok "B current, previous=A, state healthy (or idle after healthy), not rolled back" || bad "B layout"
 waitfor "service active on B" U systemctl --user is-active wolfpack-workerd.service; ok "service active on B"
 
 echo "== 4. a broken bundle C rolls back to B"
 cp /srv/work/srv/manifest-0.9.3.json /srv/work/srv/stable.json
 U systemctl --user restart wolfpack-workerd.service
-waitfor "rolled back" test "$(field rolledBack 2>/dev/null)" = true
+waitfor "rolled back" bash -c "node -e 'process.exit(JSON.parse(require(\"fs\").readFileSync(\"$STATUS\",\"utf8\")).rolledBack===true?0:1)'"
 [ "$(readlink $R/wolfpack)" = versions/0.9.2 ] && ok "rolledBack=true, B current again" || bad "rollback layout"
 waitfor "service active after rollback" U systemctl --user is-active wolfpack-workerd.service; ok "service active"
 echo "== 5. rerunning the installer over the existing layout keeps the service up"

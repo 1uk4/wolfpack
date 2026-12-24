@@ -48,10 +48,6 @@
       "lines": 1086,
       "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
     },
-    "packages/browser-extension/session.ts": {
-      "lines": 1079,
-      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
-    },
     "packages/hubd/src/services/work/work-writes.ts": {
       "lines": 1004,
       "reason": "over 1000 lines since the oxfmt reformat; split when next touched"

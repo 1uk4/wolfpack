@@ -327,7 +327,10 @@ describe("Pack panel live-load watch: rollback and pause", () => {
       assert.match(calls.at(-1)!, /^DELETE /);
       await act(async () => setVis("visible"));
       await tick();
-      assert.deepEqual(calls.map((c) => c.split(" ")[0]), ["PUT", "DELETE", "PUT"]);
+      assert.deepEqual(
+        calls.map((c) => c.split(" ")[0]),
+        ["PUT", "DELETE", "PUT"],
+      );
     } finally {
       setVis("visible");
       unmountView();
@@ -338,7 +341,11 @@ describe("Pack panel live-load watch: rollback and pause", () => {
 describe("Pack panel live load points", () => {
   it("appends a presence.load point under the row whose machine name matches, and drops an unknown machine", async () => {
     const hub = fakeHub();
-    const { host } = await mountView(<PackPanel />, { hash: "#/", hub, api: { presence: { get: async () => presence, watch: async () => {}, unwatch: async () => {} } } });
+    const { host } = await mountView(<PackPanel />, {
+      hash: "#/",
+      hub,
+      api: { presence: { get: async () => presence, watch: async () => {}, unwatch: async () => {} } },
+    });
     await tick();
     const sparks = () => q(host, '[data-testid="pack-spark"]').length;
     assert.equal(sparks(), 0);

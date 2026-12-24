@@ -39,6 +39,7 @@ import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-sear
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
+import { presenceRoutes } from "./presence-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -186,7 +187,7 @@ import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
 import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
 import { NeedsYouQuerySchema, NeedsYouSchema } from "../schema/hub/needs-you.js";
 import { CommandRequestSchema, CommandResponseSchema } from "../schema/cards/command.js";
-import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
+import { PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
 import { PackGraphSchema } from "../graph/schema.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../schema/hub/hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../schema/thread/prompts.js";
@@ -860,24 +861,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     minimal: true,
     note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or plugin transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
   }),
-  r("PUT", "/v1/presence/consoles/:id", {
-    body: ConsolePresenceBodySchema,
-    response: Ok,
-    minimal: true,
-    extra: ["busy"],
-    note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full.",
-  }),
-
-  r("PUT", "/v1/presence/watch", {
-    response: z.undefined(),
-    minimal: true,
-    note: "work-wolfpack-8EwE4eg: a console renews its live-load watch lease (204, no body; optional header x-wolfpack-watch-id, 1-64 of [A-Za-z0-9_-], makes the lease per tab); the hub asks workers for 1 s load while a lease is live.",
-  }),
-  r("DELETE", "/v1/presence/watch", {
-    response: z.undefined(),
-    minimal: true,
-    note: "work-wolfpack-8EwE4eg: a console drops its live-load watch lease (204, no body; same optional x-wolfpack-watch-id header).",
-  }),
+  ...presenceRoutes(r),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", {

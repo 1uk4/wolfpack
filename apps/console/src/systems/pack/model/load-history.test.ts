@@ -32,7 +32,10 @@ describe("appendHistory", () => {
     h = appendLive(h, "a", { at: 101, pct: 11, live: true });
     h = appendHistory(h, [m("a", 101, 11)]); // same report time as a live point: no duplicate
     h = appendHistory(h, [m("a", 100.5, 50)]); // older than the last live point: placed in order
-    assert.deepEqual(h.a!.map((p) => p.at), [100, 100.5, 101]);
+    assert.deepEqual(
+      h.a!.map((p) => p.at),
+      [100, 100.5, 101],
+    );
   });
   it("keeps the last 30 minutes, so live points do not wipe the 30 s history", () => {
     let h = {};
@@ -52,7 +55,10 @@ describe("appendLive", () => {
   it("adds a live point, keeps the 300-point cap and skips a point that is not newer", () => {
     let h = appendHistory({}, [m("a", 30_000, 10)]);
     h = appendLive(h, "a", { at: 31_000, pct: 55 });
-    assert.deepEqual(h["a"], [{ at: 30_000, pct: 10 }, { at: 31_000, pct: 55 }]);
+    assert.deepEqual(h["a"], [
+      { at: 30_000, pct: 10 },
+      { at: 31_000, pct: 55 },
+    ]);
     assert.equal(appendLive(h, "a", { at: 31_000, pct: 99 }), h);
     assert.equal(appendLive(h, "a", { at: 20_000, pct: 99 }), h);
     for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, pct: i });
@@ -65,7 +71,10 @@ describe("live points and sessionStorage", () => {
   it("never writes a live point to sessionStorage", async () => {
     const store = new Map<string, string>();
     Object.assign(globalThis, {
-      window: { location: { origin: "http://x" }, sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } },
+      window: {
+        location: { origin: "http://x" },
+        sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      },
     });
     const { recordHistory, recordLive, resetHistoryForTests } = await import("./load-history.ts");
     resetHistoryForTests();

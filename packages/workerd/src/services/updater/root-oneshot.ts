@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
-import { UpdateError, inspectTar, sha256File, unpack } from "./bundle.js";
+import { UpdateError, allowedManifestOverride, inspectTar, sha256File, unpack } from "./bundle.js";
 import { bundleVersionOf, safeVersion, switchTo, versionsDir } from "./layout.js";
 import { takeUpdateRequest } from "./request.js";
 import { readStatus, writeStatus } from "./status.js";
@@ -206,16 +206,6 @@ export function readEnvFile(file: string): Record<string, string> {
     /* none */
   }
   return out;
-}
-
-/** The test override is a loopback http URL or an https github.com URL; anything else is ignored with a refusal. */
-export function allowedManifestOverride(u: string): boolean {
-  try {
-    const x = new URL(u);
-    return (x.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(x.hostname)) || (x.protocol === "https:" && x.hostname === "github.com");
-  } catch {
-    return false;
-  }
 }
 
 /** The oneshot's entry (deploy/update/updater-root.mjs calls it): `main(["run"|"rollback", "--dry-run"?], env)`. */

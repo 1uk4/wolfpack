@@ -4,6 +4,7 @@ import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/clien
 import { workerdPort } from "@wolfpack/client/node";
 import { createUpdater, type Channel, type Subscription, type Updater } from "./updater.js";
 import { installRoot, pickAdapter } from "./adapters.js";
+import { allowedManifestOverride } from "./bundle.js";
 
 /** release-channel.json: channel (default stable), mode (default button), runtime (default bundle). A missing or corrupt file means the defaults. */
 export function readUpdaterSubscription(file: string): Subscription {
@@ -21,6 +22,22 @@ export function readUpdaterSubscription(file: string): Subscription {
 
 export const manifestUrlFor = (c: Channel): string => (c === "main" ? DEFAULT_MAIN_MANIFEST_URL : DEFAULT_MANIFEST_URL);
 
+/**
+ * WOLFPACK_UPDATE_MANIFEST_URL (tests and local mirrors), read once at start-up. It replaces the manifest url for BOTH channels. Accepted only
+ * through the one shared check (`allowedManifestOverride`, bundle.ts: a loopback url or https on github.com); anything else is ignored with a log
+ * line and the channel's default manifest stays. Trust: the variable must come from an owner-controlled place (the user unit; on root hosts the
+ * oneshot reads it only from root-owned /etc/wolfpack/update.env), never from anything a wolf or a remote caller can write. A loopback manifest
+ * also supplies the bundle's sha256, so whoever controls that loopback server controls what installs; the sha256 check still ties the downloaded
+ * bytes to the manifest, and bundle urls inside a loopback manifest may be loopback too (bundle.ts).
+ */
+export function manifestOverride(env: NodeJS.ProcessEnv, log: (m: string) => void = () => {}): string | undefined {
+  const raw = env.WOLFPACK_UPDATE_MANIFEST_URL?.trim();
+  if (!raw) return undefined;
+  if (allowedManifestOverride(raw)) return raw;
+  log("updater: ignoring WOLFPACK_UPDATE_MANIFEST_URL (only a loopback url or https://github.com/... is accepted)");
+  return undefined;
+}
+
 /** The updater for this machine, or undefined where there is no adapter or it is a root host (workerd there only writes a request; see root-update.ts). */
 export function createMachineUpdater(o: {
   env: NodeJS.ProcessEnv;
@@ -30,13 +47,14 @@ export function createMachineUpdater(o: {
   log?: (m: string) => void;
 }): Updater | undefined {
   const adapter = pickAdapter(o.env);
+  const override = manifestOverride(o.env, o.log);
   if (!adapter || adapter.kind === "systemd-system") return undefined;
   return createUpdater({
     host: o.env.WORKERD_HOST || "127.0.0.1",
     port: workerdPort(o.env),
     root: installRoot(o.env),
     adapter,
-    manifestUrl: manifestUrlFor,
+    manifestUrl: override ? () => override : manifestUrlFor,
     subscription: () => readUpdaterSubscription(o.subscriptionFile),
     ownDir: o.ownDir,
     ...(o.wolves ? { wolves: o.wolves } : {}),

@@ -33,6 +33,15 @@ export class UpdateError extends Error {
 export function isLoopback(u: URL): boolean {
   return u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]";
 }
+/** The manifest override rule shared by the user updater (wire.ts) and the root oneshot: a loopback url (http or https) or https on github.com. */
+export function allowedManifestOverride(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return ((u.protocol === "http:" || u.protocol === "https:") && isLoopback(u)) || (u.protocol === "https:" && u.hostname === "github.com");
+  } catch {
+    return false;
+  }
+}
 /** https always; http only for loopback (tests and local mirrors). Returns the parsed URL. */
 export function assertHttps(url: string, code: string, what: string): URL {
   let u: URL;

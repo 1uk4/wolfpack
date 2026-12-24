@@ -307,7 +307,7 @@ function ThreadPageBody({
       e.stopPropagation();
     }
   };
-  const { context: threadContext, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}`);
+  const { context: threadContext, refresh: refreshContext } = useThreadContext(api, id, `${turnRunning ? "run" : "idle"}:${snapshot.connection}:${snapshot.contextRev}`);
   const statusPanel =
     loaded && !viz ? (
       <StatusPanel

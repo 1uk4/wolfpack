@@ -49,6 +49,8 @@ export interface SessionSnapshot {
   /** A card answer was steered into the running turn: set until turn-end, or until its card is superseded. */
   sendPending: boolean;
   connection: WatchState;
+  /** Counts the wolf's `context-changed` announcements (a compaction began or ended): read the context again when it changes. */
+  contextRev: number;
   /** The failure that ended the load or the stream, as thrown (the page tells "not found" from the rest). */
   loadError: unknown;
 }
@@ -171,6 +173,7 @@ const KNOWN_EVENTS = new Set([
   "message",
   "object-upsert",
   "object-pin",
+  "context-changed",
 ]);
 
 export class ThreadSession {
@@ -193,6 +196,7 @@ export class ThreadSession {
   private localError: string | null = null;
   private note: string | null = null;
   private connection: WatchState = "connecting";
+  private contextRev = 0;
   private loadError: unknown = null;
   private sendPending = false;
   /** Cards with an answer or skip on the wire: a second action on one is ignored. */
@@ -276,6 +280,7 @@ export class ThreadSession {
       settled: settledOf(real, this.view.cards),
       sendPending: this.sendPending,
       connection: this.connection,
+      contextRev: this.contextRev,
       loadError: this.loadError,
     };
     return this.cache;
@@ -367,6 +372,11 @@ export class ThreadSession {
       this.view = this.withoutClosed(reduceThread(this.view, event));
       this.swapBase(loaded, this.view.messages, hasMoreOf(event.thread));
       this.status = this.view.busy ? "streaming" : this.status === "submitted" ? "submitted" : "ready";
+      this.change();
+      return;
+    }
+    if (event.type === "context-changed") {
+      this.contextRev++;
       this.change();
       return;
     }

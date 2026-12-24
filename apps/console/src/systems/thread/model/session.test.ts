@@ -427,6 +427,18 @@ describe("ThreadSession status", () => {
     assert.deepEqual(texts(s), ["user:go", "assistant:ok"]);
   });
 
+  it("bumps contextRev on a context-changed event without refetching the record", async () => {
+    const f = fake();
+    const s = session(f);
+    s.applyDetail(detail([]));
+    const before = s.getSnapshot().contextRev;
+    const gets = f.gets.length;
+    s.applyEvent(ev(5, { type: "context-changed", compacting: true }));
+    assert.equal(s.getSnapshot().contextRev, before + 1);
+    await flush();
+    assert.equal(f.gets.length, gets);
+  });
+
   it("starts streaming from a busy snapshot and ignores a send while not ready", async () => {
     const f = fake();
     const s = session(f);

@@ -3,7 +3,7 @@ import type { ThreadContext } from "@wolfpack/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ThreadApi } from "../api";
 
-/** While a compaction runs, the context is read again this often (there is no event for it). */
+/** While a compaction runs, the context is read again this often: the fallback for a wolfd that does not announce `context-changed`. */
 export const COMPACT_POLL_MS = 3000;
 
 /**

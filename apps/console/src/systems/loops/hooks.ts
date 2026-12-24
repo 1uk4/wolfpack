@@ -3,16 +3,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { Run } from "./model";
-import { mutations, queries, type LoopWrite, type LoopsData, type CreateResult, type NewLoop, type SaveLoopInput } from "./service";
+import { isLoopsNotServed, mutations, queries, type LoopWrite, type LoopsData, type CreateResult, type NewLoop, type SaveLoopInput } from "./service";
 
+export { isLoopsNotServed };
 export type { CreateResult, LoopWrite, LoopsData, NewLoop, SaveLoopInput };
 
 export function useLoops(): QueryShape<LoopsData> {
   return useServiceQuery(queries.list(useRuntime().client.api));
 }
-/** The owner's time zone, once the list has loaded. */
-export function useLoopsTimezone(): string | undefined {
-  return useLoops().data?.timezone;
+/** The owner's time zone once the list has loaded; `error` when it failed, `notServed` when the hub has no loops route. */
+export function useLoopsTimezone(): { timezone?: string; error: QueryShape<LoopsData>["error"]; notServed: boolean } {
+  const { data, error } = useLoops();
+  return { ...(data ? { timezone: data.timezone } : {}), error, notServed: isLoopsNotServed(error) };
 }
 /** Recent runs of one loop. */
 export function useLoopRuns(id: string): QueryShape<Run[]> {

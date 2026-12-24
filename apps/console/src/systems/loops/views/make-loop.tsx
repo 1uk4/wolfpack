@@ -17,12 +17,12 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
   const save = useSaveLoop();
-  const tz = useLoopsTimezone();
+  const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
   const close = () => {
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
   };
-  if (isLoop) return null;
+  if (isLoop || notServed) return null;
   if (made) return <span className="text-xs text-muted-foreground">Now a loop</span>;
   return (
     <>
@@ -59,6 +59,8 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
                   });
               }}
             />
+          ) : tzError ? (
+            <StateBlock kind="error" text={`Could not load the time zone: ${tzError.message}`} />
           ) : (
             <StateBlock kind="loading" text="Loading the time zone" />
           )}

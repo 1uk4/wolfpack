@@ -14,6 +14,11 @@ export const keys = {
 
 const refreshWithWork = (): QueryKey[] => [["loops"], ["work"]];
 
+/** True when the hub has no loops route yet (GET /v1/loops answers 404). */
+export function isLoopsNotServed(error: { status?: number; code?: string } | null | undefined): boolean {
+  return error?.status === 404 || error?.code === "not_found";
+}
+
 /** The loops and the owner's time zone: every time on the page is shown in it. */
 export interface LoopsData {
   timezone: string;

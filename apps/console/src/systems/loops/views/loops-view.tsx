@@ -17,7 +17,7 @@ import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { useLoops, useSetEnabled } from "../hooks";
+import { isLoopsNotServed, useLoops, useSetEnabled } from "../hooks";
 import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
@@ -137,7 +137,7 @@ export function LoopsView(): ReactNode {
   const wide = useIsWide();
   const loaded = loops.data;
   const all = loaded?.items;
-  const notServed = loops.error?.status === 404 || loops.error?.code === "not_found";
+  const notServed = isLoopsNotServed(loops.error);
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>

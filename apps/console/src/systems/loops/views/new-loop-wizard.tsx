@@ -88,7 +88,7 @@ export function NewLoopWizard({
   const domainRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
-  const tz = useLoopsTimezone();
+  const { timezone: tz, error: tzError } = useLoopsTimezone();
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
   const opts = wizardOptions(domains);
 
@@ -223,6 +223,8 @@ export function NewLoopWizard({
                 onCancel={() => setStep("describe")}
                 onSave={() => canAdvance("draft", f) && setStep("review")}
               />
+            ) : tzError ? (
+              <StateBlock kind="error" text={`Could not load the time zone: ${tzError.message}`} />
             ) : (
               <StateBlock kind="loading" text="Loading the time zone" />
             )}

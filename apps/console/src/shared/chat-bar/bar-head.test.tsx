@@ -94,6 +94,13 @@ describe("the chat bar's name row", () => {
     assert.equal(api.attached?.threadId, "scout/home");
   });
 
+  it("each other wolf's chip tooltip names that chip's own wolf", async () => {
+    await mount(false, "Feature one", [...wolves, { name: "bear", status: "online", color: "green" }]);
+    const title = (w: string) => host.querySelector(`[data-testid="wolf-chip"][data-wolf="${w}"]`)!.getAttribute("title");
+    assert.equal(title("bear"), "bear: go to home thread");
+    assert.equal(title("scout"), "scout: go to home thread");
+  });
+
   it("on the phone the other wolves are avatar + dot only and the selected pill keeps just the thread title", async () => {
     await mount(true);
     const chip = host.querySelector('[data-testid="wolf-chip"]')!;

@@ -4,6 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { keyEntryLines } from "./key-entries.js";
 import { denTopicsDir } from "./den.js";
 import { denLayout } from "./layout.js";
 import type { KbRoots } from "@wolfpack/kb-core";
@@ -105,7 +106,12 @@ function renderSectionTree(secs: DigestNode[], depth: number): string {
  * @param kbBase - Path to knowledge base root
  * @param subscribedDomains - Domain names the wolf is subscribed to (empty = show all)
  */
-export function renderKbAccess(kbBase: string | undefined, subscribedDomains: string[]): string | null {
+export function renderKbAccess(
+  kbBase: string | undefined,
+  subscribedDomains: string[],
+  /** Per-session key-entry lines by domain: the first render fills it, later renders reuse it so the block stays byte-stable. */
+  keyFreeze?: Map<string, string[]>,
+): string | null {
   if (!kbBase) return null;
 
   try {
@@ -152,7 +158,13 @@ export function renderKbAccess(kbBase: string | undefined, subscribedDomains: st
       }
 
       const sectionStr = sectionTree ? ":" + sectionTree : "";
-      return `- ${name} (${entries} entries)${sectionStr}`;
+      let key = keyFreeze?.get(name);
+      if (!key) {
+        key = keyEntryLines(join(domainDir, "entries"));
+        keyFreeze?.set(name, key);
+      }
+      const keyStr = key.length ? `\n  Key entries:\n${key.map((l) => "  " + l).join("\n")}` : "";
+      return `- ${name} (${entries} entries)${sectionStr}${keyStr}`;
     });
 
     return [

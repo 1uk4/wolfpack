@@ -536,6 +536,7 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
 
   // KB roots from env
   const kbBase = (context.env ?? process.env).KB_BASE;
+  const keyFreezes = new Map<number, Map<string, string[]>>();
   const kbOps = (context.env ?? process.env).KB_OPS;
   const kbRoots: KbRoots | null =
     kbBase && kbOps
@@ -1473,7 +1474,13 @@ export default function createMemoryExtension(config: MemoryConfig, context: Ext
       section(
         "kb_access",
         (ctx) => {
-          const content = renderKbAccess(kbBase, domains);
+          // wolfd renders per request: freeze the key-entry lines per conversation so the block never shifts mid-session.
+          let freeze = keyFreezes.get(ctx.conversationId);
+          if (!freeze) {
+            if (keyFreezes.size >= 200) keyFreezes.delete(keyFreezes.keys().next().value as number);
+            keyFreezes.set(ctx.conversationId, (freeze = new Map()));
+          }
+          const content = renderKbAccess(kbBase, domains, freeze);
           return content ?? undefined;
         },
         { frozen: true },

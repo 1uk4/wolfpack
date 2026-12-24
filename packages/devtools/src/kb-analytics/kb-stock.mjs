@@ -10,13 +10,13 @@ const tokens = (t) =>
       .toLowerCase()
       .match(/[a-z0-9]+/g) ?? [],
   );
-export const jaccard = (a, b) => {
+const jaccard = (a, b) => {
   let i = 0;
   for (const x of a) if (b.has(x)) i++;
   return a.size + b.size - i === 0 ? 0 : i / (a.size + b.size - i);
 };
 
-export function frontmatter(text) {
+function frontmatter(text) {
   const m = /^---\n([\s\S]*?)\n---/.exec(text);
   const o = {};
   for (const l of (m?.[1] ?? "").split("\n")) {

@@ -15,6 +15,7 @@ Object.assign(window, {
   },
 });
 const { PackPanel } = await import("./pack-panel.tsx");
+import { typeSupported } from "../../../shared/events/capabilities.ts";
 const { resetOldHub } = await import("../service.ts");
 
 afterEach(() => {
@@ -156,13 +157,23 @@ describe("Pack panel live-load watch", () => {
     assert.deepEqual(calls.at(-1), `DELETE ${id}`);
   });
 
+  it("asks the event stream for presence.load only after a watch PUT succeeded", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    assert.equal(typeSupported("presence.load"), false);
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi([]) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+  });
+
   it("stops asking after an old hub answers 404", async () => {
     mock.timers.enable({ apis: ["setInterval"] });
     const calls: string[] = [];
     await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls, 404) });
     await tick();
     await act(async () => mock.timers.tick(60_000));
-    assert.equal(calls.length, 1);
+    unmountView();
+    assert.deepEqual(calls.length, 1, "one PUT, and no DELETE after the 404");
+    assert.equal(typeSupported("presence.load"), false);
   });
 });
 

@@ -88,6 +88,8 @@ export interface EventHub {
   close(): void;
 }
 
+import { onSupportChange, typeSupported } from "./capabilities";
+
 const ACTIVITY_TOPIC = "pack.activity";
 /** The `types` asked when only activity frames are wanted: absent types means every event type to the hub, so ask for the rarest cheap one. */
 const ACTIVITY_ONLY_TYPES = "pack.revision";
@@ -103,7 +105,9 @@ const isFatalError = (e: unknown): boolean => {
 const matches = (pattern: string, type: string): boolean => (pattern.endsWith(".*") ? type.startsWith(pattern.slice(0, -1)) : pattern === type);
 
 export function createEventHub(opts: EventHubOptions): EventHub {
-  const topicTypes = opts.topicTypes ?? DEFAULT_TOPIC_TYPES;
+  const allTopicTypes = opts.topicTypes ?? DEFAULT_TOPIC_TYPES;
+  /** Topic types minus the gated ones the hub is not known to support (an old hub answers 400 to an unknown type). */
+  const topicTypes: TopicTypes = new Proxy(allTopicTypes, { get: (t, k) => (typeof k === "string" ? t[k]?.filter(typeSupported) : undefined) });
   const retryBase = opts.retryBaseMs ?? 500;
   const retryMax = opts.retryMaxMs ?? 10_000;
   type Entry = { handler: (e: HubFrameEvent) => void; opts: Subscription };
@@ -222,6 +226,8 @@ export function createEventHub(opts: EventHubOptions): EventHub {
     }
   }
 
+  const offSupport = onSupportChange(reconcile);
+
   return {
     subscribe(topic, handler, o = {}) {
       const entry: Entry = { handler, opts: o };
@@ -252,6 +258,7 @@ export function createEventHub(opts: EventHubOptions): EventHub {
     activeTopics: () => (running ? [...running.topics] : []),
     close() {
       closed = true;
+      offSupport();
       running?.ctl.abort();
       running = undefined;
     },

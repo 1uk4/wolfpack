@@ -4,6 +4,7 @@
 // service only sends what the view hands over.
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
+import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
@@ -491,20 +492,36 @@ export const keyUsesMutations = {
 // --- Live load watch (work-wolfpack-HS267tK)
 
 let oldHub = false;
-/** Renews (or with `on` false drops) this tab's live-load lease. false: an old hub (404/405, remembered for the session) or an unreachable one. */
+let probe: Promise<void> | undefined;
+/** Renews (or with `on` false drops) this tab's live-load lease. false: an old hub (404/405, remembered for the session) or an unreachable one.
+ * The first PUT is the probe: calls made while it is in flight wait for it, so an old hub sees one request and no DELETE. A 2xx tells the event hub
+ * it may ask for presence.load; until then (and on an old hub) the events subscription is what it was before this feature. */
 async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolean> {
+  if (probe) await probe;
   if (oldHub) return false;
-  try {
-    await (on ? api.presence.watch(undefined, { watchId }) : api.presence.unwatch(undefined, { watchId }));
-    return true;
-  } catch (e) {
-    if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) oldHub = true;
-    return false;
-  }
+  if (!on && !typeSupported("presence.load")) return false;
+  const call = async (): Promise<boolean> => {
+    try {
+      await (on ? api.presence.watch(undefined, { watchId }) : api.presence.unwatch(undefined, { watchId }));
+      if (on) setTypeSupported("presence.load", true);
+      return true;
+    } catch (e) {
+      if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) oldHub = true;
+      return false;
+    }
+  };
+  if (!on || typeSupported("presence.load")) return call();
+  let ok = false;
+  probe = call().then((r) => void (ok = r));
+  await probe;
+  probe = undefined;
+  return ok;
 }
 export const watchPack = (api: Api, watchId: string) => watchCall(api, true, watchId);
 export const unwatchPack = (api: Api, watchId: string) => watchCall(api, false, watchId);
 /** For tests: forget that the hub is old. */
 export const resetOldHub = (): void => {
   oldHub = false;
+  probe = undefined;
+  setTypeSupported("presence.load", false);
 };

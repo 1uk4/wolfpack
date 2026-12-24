@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickAdapter, systemdSystemAdapter } from "./adapters.js";
+import { pickAdapter, systemdSystemAdapter, systemdUserAdapter } from "./adapters.js";
 
 describe("pickAdapter", () => {
   const userMgr = (p: string) => p === "/run/user/1000/systemd";
@@ -41,5 +41,16 @@ describe("systemdSystemAdapter", () => {
   });
   it("probes the system manager (no --user) for the watchdog", () => {
     expect(a.probe.kind).toBe("systemd-system");
+  });
+});
+
+describe("systemd user restart", () => {
+  it("clears a start-limit failure before restarting, so a rollback can restart a crash-looped unit", () => {
+    expect(systemdUserAdapter().restartCommands(["a.service", "b.service"]).map((c) => c.args.join(" "))).toEqual([
+      "--user reset-failed a.service",
+      "--user --no-block restart a.service",
+      "--user reset-failed b.service",
+      "--user --no-block restart b.service",
+    ]);
   });
 });

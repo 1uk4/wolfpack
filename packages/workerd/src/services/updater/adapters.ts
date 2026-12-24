@@ -67,7 +67,14 @@ export function systemdUserAdapter(run: Run = exec): ServiceAdapter {
   return {
     kind: "systemd-user",
     unitsFor: () => [SYSTEMD_USER_UNIT],
-    restartCommands: (units) => units.map((u) => ({ cmd: "systemctl", args: ["--user", "--no-block", "restart", u] })),
+    // reset-failed first: a broken new version crash-loops into the unit's start limit, and `restart` is refused on a start-limited unit, so the
+    // rollback restart would never bring the previous version back.
+    // Same shape as the system adapter: reset-failed then restart, unit by unit.
+    restartCommands: (units) =>
+      units.flatMap((u) => [
+        { cmd: "systemctl", args: ["--user", "reset-failed", u] },
+        { cmd: "systemctl", args: ["--user", "--no-block", "restart", u] },
+      ]),
     async isActive(units) {
       return (await Promise.all(units.map(async (u) => (await run("systemctl", ["--user", "is-active", u])).stdout.trim() === "active"))).every(Boolean);
     },

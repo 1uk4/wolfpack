@@ -1,3 +1,4 @@
+import type { MotionMode } from "./motion-mode";
 /**
  * THE ONE TUNING TABLE for the den, the wolf states and the feature rings (work-wolfpack-LX5JYDd, work-wolfpack-1Djd6IR).
  * Defaults are the owner's concept (frames/polish: p-den and p-rings). Lengths marked "ref px" scale with the overlay's zoom factor `m`.
@@ -151,3 +152,43 @@ export const LIVE_TUNING: LiveTuning = {
   repelSubRelax: 12,
   repelSubMaxPx: 22,
 };
+
+export interface OverlaySettings {
+  enabled: boolean;
+  intensity: number;
+  trailSec: number;
+  subagentFadeSec: number;
+  motion: MotionMode;
+  memory: boolean;
+  home: boolean;
+  homeSpring: number;
+  subPull: number;
+}
+export const LIVE_DEFAULTS: OverlaySettings = {
+  enabled: true,
+  intensity: 1,
+  trailSec: 15,
+  subagentFadeSec: 15,
+  motion: "on",
+  memory: true,
+  home: true,
+  homeSpring: 1,
+  subPull: 1,
+};
+
+/** `settings.live ?? defaults`, typed loosely so it works before and after the settings panel gains the field. */
+export function liveSettingsOf(settings: unknown): OverlaySettings {
+  const l = (settings as { live?: Partial<OverlaySettings> } | null | undefined)?.live ?? {};
+  const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  return {
+    enabled: typeof l.enabled === "boolean" ? l.enabled : LIVE_DEFAULTS.enabled,
+    intensity: num(l.intensity, LIVE_DEFAULTS.intensity, 1, 5),
+    trailSec: num(l.trailSec, LIVE_DEFAULTS.trailSec, 0, 300),
+    subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
+    motion: l.motion === "off" ? "off" : "on",
+    memory: l.memory !== false,
+    home: l.home !== false,
+    homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
+    subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
+  };
+}

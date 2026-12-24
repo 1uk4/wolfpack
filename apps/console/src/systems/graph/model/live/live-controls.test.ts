@@ -43,6 +43,7 @@ describe("live settings sanitizer", () => {
       motion: "on",
       memory: true,
       home: true,
+      topics: false,
       homeSpring: 1,
       subPull: 1,
     });
@@ -62,7 +63,6 @@ describe("live settings sanitizer", () => {
     assert.equal(sanitizeLiveSettings({ home: "no" as never }).home, true);
     assert.equal(liveSettingsOf({ live: { home: false } }).home, false);
   });
-
   it("memory defaults to on; only an explicit false turns it off", () => {
     assert.equal(sanitizeLiveSettings(undefined).memory, true);
     assert.equal(sanitizeLiveSettings({ memory: false }).memory, false);

@@ -101,6 +101,7 @@ export function GraphView(props: GraphViewProps) {
         filterEmptyFactory(filterWorkspaces(filterDenTopics(filterWorkLayer(rawGraph, settings.layers), settings.live), settings.layers), settings.layers),
         settings.domains,
       ),
+    // Only live.topics shapes the graph; the other live fields drive the overlay, so they must not rebuild it.
     [rawGraph, settings.layers, settings.live.topics, settings.domains],
   );
   // Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.

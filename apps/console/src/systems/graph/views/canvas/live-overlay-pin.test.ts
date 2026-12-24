@@ -1,7 +1,7 @@
 /** The Den (the home icon) dropped by the owner stays where it was dropped, also after a reload, until released; wolves are not pinnable. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LiveOverlay, type OverlayHost } from "./live-overlay.ts";
+import { LIVE_DEFAULTS, LiveOverlay, type OverlayHost } from "./live-overlay.ts";
 
 (globalThis as { Path2D?: unknown }).Path2D ??= class {};
 
@@ -99,4 +99,20 @@ test("a dropped wolf is not pinned: it floats on from the drop point", () =>
       Object.keys(Object.assign({}, ...batches)).some((id) => id.startsWith("homepin")),
       false,
     );
+  }));
+
+test("with Home off the den is not hittable, drags and saves no pin, and a pull-less wolf holds its place", () =>
+  withClock(() => {
+    const { o, batches, frames, wolf } = rig();
+    frames(600);
+    o.configure({ ...LIVE_DEFAULTS, home: false });
+    frames(5);
+    const at = { x: wolf().x, y: wolf().y };
+    assert.equal(o.denHitTest(0, 0, TR, 4), false);
+    o.dragDenTo(3000, 2000);
+    o.dropDen();
+    assert.equal(o.denPinned(), null);
+    frames(900);
+    assert.ok(Math.hypot(wolf().x - at.x, wolf().y - at.y) < 5, "no home pull or keep-clear moves it");
+    assert.equal(Object.keys(Object.assign({}, ...batches)).includes("homeden:den"), false);
   }));

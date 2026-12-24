@@ -110,13 +110,6 @@ function nerveIds(host: KbDrawHost, pl: KbPulse): string[] {
   return ids;
 }
 
-/** The inner ring round Home (kbRingPx, scaled by the overlay unit m): items circle Home here until the curator files them. */
-function slotPos(cur: Pt, slot: number, wall: number, reduced: boolean, m: number): Pt {
-  const a = slot * 2.4 + (reduced ? 0 : wall / 4000);
-  const r = LIVE_TUNING.kbRingPx * m;
-  return { x: cur.x + Math.cos(a) * r, y: cur.y + Math.sin(a) * r };
-}
-
 /** How long a new memory item takes to travel from its wolf out to its orbit (ms). */
 export const ITEM_TRAVEL_MS = 900;
 
@@ -464,7 +457,7 @@ export function flightPos(
   view?: WorldRect,
   body?: OrbitBody,
 ): Pt {
-  const slot = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : slotPos(cur, f.slot, wall, reduced, m);
+  const slot = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : start; // no wolf body: the flight stays at its start
   // A flight made from a topic dot carries on from the dot's place (no second trip from the wolf).
   if (f.born !== undefined && (f.stage === "queued" || f.stage === "travel")) return body ? itemPos(body, f.slot, f.born, wall, k, reduced) : slot;
   switch (f.stage) {

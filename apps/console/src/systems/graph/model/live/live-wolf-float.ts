@@ -100,3 +100,13 @@ export function keepApart(pts: Pt[], minDist: number): void {
 /** Saved-position ids: the home wolf by name, a feature wolf by its work id. */
 export const wolfSaveId = (wolf: string): string => `home:${wolf}`;
 export const featureSaveId = (workId: string): string => `feature:${workId}`;
+
+/** A wolf's rest point for the pull-less case: its slot on the home ring, or (Home off) where it already is. */
+export function restPoint(home: boolean, ringSlot: Pt, current: Pt): Pt {
+  return home ? ringSlot : current;
+}
+
+/** The layout centre: the owner's den pin only counts while Home is shown. */
+export function layoutCentre(home: boolean, pin: Pt | null, good: Pt): Pt {
+  return home && pin ? pin : good;
+}

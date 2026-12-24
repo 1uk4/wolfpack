@@ -251,6 +251,7 @@ export function SimpleControls({
   children?: ReactNode;
 }) {
   const wolfNames = wolves;
+  const setLive = (patch: Partial<GraphRenderSettings["live"]>) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, ...patch } }));
   return (
     <div className="flex flex-col gap-2">
       <Section title="Show">
@@ -292,12 +293,7 @@ export function SimpleControls({
             checked={settings.layers.workspaces}
             onChange={(on) => changeSettings((cur) => ({ ...cur, layers: { ...cur.layers, workspaces: on } }))}
           />
-          <Switch
-            row
-            label="Wolves"
-            checked={settings.live.enabled}
-            onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, enabled: on } }))}
-          />
+          <Switch row label="Wolves" checked={settings.live.enabled} onChange={(on) => setLive({ enabled: on })} />
           {settings.live.enabled && (
             <div className="mt-1 flex">
               <ChecklistMenu
@@ -454,49 +450,15 @@ export function SimpleControls({
       </Section>
       {settings.live.enabled && (
         <Section title="Live activity" Icon={Radio}>
-          <SecondsSlider
-            label="Fade-out"
-            value={settings.live.subagentFadeSec}
-            onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subagentFadeSec: sec } }))}
-          />
-          <SecondsSlider
-            label="Trails"
-            value={settings.live.trailSec}
-            onChange={(sec) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, trailSec: sec } }))}
-          />
-          <IntensityControl value={settings.live.intensity} onChange={(n) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, intensity: n } }))} />
-          <MotionControl value={settings.live.motion} onChange={(m) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, motion: m } }))} />
-          <PlainSlider
-            label="Home pull"
-            value={settings.live.homeSpring}
-            onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, homeSpring: v } }))}
-          />
-          <PlainSlider
-            label="Subagent pull"
-            value={settings.live.subPull}
-            onChange={(v) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, subPull: v } }))}
-          />
-          <Switch
-            row
-            label="Home"
-            Icon={Home}
-            checked={settings.live.home}
-            onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, home: on } }))}
-          />
-          <Switch
-            row
-            label="Topic nodes"
-            Icon={Box}
-            checked={settings.live.topics}
-            onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, topics: on } }))}
-          />
-          <Switch
-            row
-            label="Memory"
-            Icon={Brain}
-            checked={settings.live.memory}
-            onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, memory: on } }))}
-          />
+          <SecondsSlider label="Fade-out" value={settings.live.subagentFadeSec} onChange={(sec) => setLive({ subagentFadeSec: sec })} />
+          <SecondsSlider label="Trails" value={settings.live.trailSec} onChange={(sec) => setLive({ trailSec: sec })} />
+          <IntensityControl value={settings.live.intensity} onChange={(n) => setLive({ intensity: n })} />
+          <MotionControl value={settings.live.motion} onChange={(m) => setLive({ motion: m })} />
+          <PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => setLive({ homeSpring: v })} />
+          <PlainSlider label="Subagent pull" value={settings.live.subPull} onChange={(v) => setLive({ subPull: v })} />
+          <Switch row label="Home" Icon={Home} checked={settings.live.home} onChange={(on) => setLive({ home: on })} />
+          <Switch row label="Topic nodes" Icon={Box} checked={settings.live.topics} onChange={(on) => setLive({ topics: on })} />
+          <Switch row label="Memory" Icon={Brain} checked={settings.live.memory} onChange={(on) => setLive({ memory: on })} />
         </Section>
       )}
       {children}

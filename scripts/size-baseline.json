@@ -21,7 +21,7 @@
       "reason": "canvas renderer; split draw vs interaction"
     },
     "apps/console/src/systems/graph/views/canvas/live-overlay.ts": {
-      "lines": 2136,
+      "lines": 2128,
       "reason": "live overlay renderer; split by layer"
     },
     "apps/console/src/shared/chat-bar/chat-bar.tsx": {

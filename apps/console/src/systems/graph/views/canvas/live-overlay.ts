@@ -48,11 +48,11 @@ import {
   syncPendingKb,
   type KbPendingItem,
 } from "../../model/live/kb-life";
-import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode";
+import { isMotionReduced } from "../../model/live/motion-mode";
 import { WOLF_HEAD_BOX, WOLF_HEAD_PATH } from "./wolf-head-path";
 import { AMBER, EFFECTS, rgba, safeArc, safeZoom } from "../../model/live/live-effects";
 import { floatOffset, nameHash } from "../../model/live/live-float";
-import { LIVE_TUNING } from "../../model/live/live-tuning";
+import { LIVE_DEFAULTS, LIVE_TUNING, type OverlaySettings } from "../../model/live/live-tuning";
 import {
   badgeLook,
   badgeRadiusPx,
@@ -64,7 +64,8 @@ import {
   subOrbitRadiusPx,
   subRadiusPx,
 } from "../../model/live/live-badge";
-import { balancePoint, keepApart, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
+
+import { balancePoint, keepApart, layoutCentre, restPoint, keepClear, pullWeight, releaseDrag, wolfSaveId, type Pull } from "../../model/live/live-wolf-float";
 import { newMotion, restSlot, tetherStrength, wolfEvent, wolfStep, type WolfMotion } from "../../model/live/live-den";
 import type { WorkingThread } from "../../model/live/workspace-pull";
 import { subagentDotColor } from "../../model/live/subagent-color";
@@ -99,45 +100,7 @@ export interface OverlayHost {
   colors: { node: string; edge: string; label: string; hoverText: string };
   fontFamily: string;
 }
-export interface OverlaySettings {
-  enabled: boolean;
-  intensity: number;
-  trailSec: number;
-  subagentFadeSec: number;
-  motion: MotionMode;
-  memory: boolean;
-  home: boolean;
-  homeSpring: number;
-  subPull: number;
-}
-export const LIVE_DEFAULTS: OverlaySettings = {
-  enabled: true,
-  intensity: 1,
-  trailSec: 15,
-  subagentFadeSec: 15,
-  motion: "on",
-  memory: true,
-  home: true,
-  homeSpring: 1,
-  subPull: 1,
-};
-
-/** `settings.live ?? defaults`, typed loosely so it works before and after the settings panel gains the field. */
-export function liveSettingsOf(settings: unknown): OverlaySettings {
-  const l = (settings as { live?: Partial<OverlaySettings> } | null | undefined)?.live ?? {};
-  const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
-  return {
-    enabled: typeof l.enabled === "boolean" ? l.enabled : LIVE_DEFAULTS.enabled,
-    intensity: num(l.intensity, LIVE_DEFAULTS.intensity, 1, 5),
-    trailSec: num(l.trailSec, LIVE_DEFAULTS.trailSec, 0, 300),
-    subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
-    motion: l.motion === "off" ? "off" : "on",
-    memory: l.memory !== false,
-    home: l.home !== false,
-    homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
-    subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
-  };
-}
+export { LIVE_DEFAULTS, liveSettingsOf, type OverlaySettings } from "../../model/live/live-tuning";
 
 /** The main wolf is 1.4x the old icon: width in graph units before the clamps, and the screen-px clamps (it was 24 / 26 / 10). */
 const WOLF_WORLD_SIZE = 34;
@@ -815,14 +778,14 @@ export class LiveOverlay {
       }
       let b = this.bodies.get(w.name);
       // The Den's slot for this wolf: evenly round the den, still (the wolf floats off it by its other pulls; no timed orbit).
-      const rest = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, 0, w.online, den, m, T, true);
+      const slot = restSlot(this.ringIdx.get(w.name) ?? 0, this.ringCount, 0, w.online, den, m, T, true);
       if (!b) {
-        const at = this.saved.get(wolfSaveId(w.name)) ?? rest;
+        const at = this.saved.get(wolfSaveId(w.name)) ?? slot;
         b = { x: at.x, y: at.y, name: w.name, mot: newMotion(at.x, at.y), rep: newRepeller(), gid: this.nextGid++, placed: false };
         this.bodies.set(w.name, b);
       }
       bodies.push(b);
-      this.restTmp.set(w.name, rest);
+      this.restTmp.set(w.name, restPoint(this.settings.home, slot, { x: b.mot.x, y: b.mot.y }));
     }
     // Groups and sub-agents first (they exist before this frame's events pull them), then the events of new trails.
     this.stepGroups(host, m, dt, reduced, wall);
@@ -1177,7 +1140,7 @@ export class LiveOverlay {
       this.goodCentre.x = c.x;
       this.goodCentre.y = c.y;
     }
-    return this.denPin ?? this.goodCentre;
+    return layoutCentre(this.settings.home, this.denPin, this.goodCentre);
   }
 
   // ── dragging and saved positions ──
@@ -1247,17 +1210,18 @@ export class LiveOverlay {
   /** True when a screen point is on the den icon. */
   denHitTest(sx: number, sy: number, tr: { x: number; y: number; k: number }, slop: number): boolean {
     if (!this.settings.enabled || !this.settings.home) return false;
-    const c = this.denPin ?? this.goodCentre;
+    const c = layoutCentre(true, this.denPin, this.goodCentre);
     return Math.hypot(c.x * tr.k + tr.x - sx, c.y * tr.k + tr.y - sy) <= this.denR * tr.k + slop;
   }
 
   /** The pinned den point, or null when it sits at its computed centre. */
   denPinned(): Pt | null {
-    return this.denPin ? { ...this.denPin } : null;
+    return this.settings.home && this.denPin ? { ...this.denPin } : null;
   }
 
   /** Drag the den: it follows this world point. */
   dragDenTo(x: number, y: number): void {
+    if (!this.settings.home) return;
     this.denPin = { x, y };
     this.onDenMove?.();
     this.requestFrame();
@@ -1299,7 +1263,7 @@ export class LiveOverlay {
   /** The wolves' and feature wolves' positions by saved id (world). */
   private floatPositions(out: Map<string, Pt>): Map<string, Pt> {
     for (const b of this.bodies.values()) out.set(wolfSaveId(b.name), { x: b.mot.x, y: b.mot.y });
-    if (this.denPin) out.set(DEN_POS_ID, { x: this.denPin.x, y: this.denPin.y });
+    if (this.settings.home && this.denPin) out.set(DEN_POS_ID, { x: this.denPin.x, y: this.denPin.y });
     if (this.denKnown) out.set(DEN_PIN_ID, { x: this.denPin ? 1 : 0, y: 0 });
     return out;
   }
@@ -1358,7 +1322,7 @@ export class LiveOverlay {
       const tp = taskNode ? host.nodePos(taskNode) : null;
       const fc = tp ?? (b.parentKey ? this.groupCentre.get(b.parentKey) : undefined);
       const wb = this.bodies.get(b.a.wolf);
-      const c = fc ?? wb ?? this.centreOf(host);
+      const c = fc ?? wb ?? this.centreOf(host); // Home off: centreOf is the plain layout centre, never the pin
       const radius = subOrbitRadiusPx(this.mobileNow, T, fc ? "feature" : "home") * OVERLAY_UNIT;
       if (b.a.finishedAt !== undefined || wall > b.until) {
         b.gx = 0;
@@ -1761,7 +1725,19 @@ export class LiveOverlay {
     }
     if (this.settings.enabled && this.settings.memory) {
       this.kbTargets = [];
-      drawKbLife(ctx, this.kb, host, (n) => this.wolfItems.get(n), k, wall, reduced, this.kbFocus, m, this.kbTargets, this.centreOf(host));
+      drawKbLife(
+        ctx,
+        this.kb,
+        host,
+        (n) => this.wolfItems.get(n),
+        k,
+        wall,
+        reduced,
+        this.kbFocus,
+        m,
+        this.kbTargets,
+        this.settings.home ? this.centreOf(host) : undefined,
+      );
     }
     this.drawPills(ctx, host, items, k);
     const hl = this.highlight;

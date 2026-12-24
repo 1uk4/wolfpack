@@ -68,7 +68,7 @@ const MINUTE = 60_000;
 const MISSED_AFTER_MS = 2 * MINUTE;
 const NO_RESULT_GRACE_MS = 2 * MINUTE;
 /** Time cap assumed for a running run whose item has no durationMinutes (enabled loops must have one; this is the safety net's default). */
-export const DEFAULT_CAP_MINUTES = 60;
+const DEFAULT_CAP_MINUTES = 60;
 /** A waiting run with neither dropAfterMinutes nor a next occurrence is dropped this long after its occurrence. */
 const WAIT_FALLBACK_MS = 24 * 60 * MINUTE;
 const DEFAULT_TICK_MS = 15_000;

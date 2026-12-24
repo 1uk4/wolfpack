@@ -20,8 +20,10 @@ export interface LoopItem {
   parentId?: string;
   title: string;
   assignee: string;
-  /** Next run, ISO. */
-  scheduledFor: string;
+  /** Next run, ISO; absent when none is scheduled. */
+  scheduledFor?: string;
+  /** The loop's prompt (the item's ## Prompt section). */
+  prompt?: string;
   durationMinutes: number;
   loop: {
     /** Cron expression. */
@@ -65,9 +67,9 @@ export function statusLine(loops: readonly LoopItem[], nowMs: number): string {
   if (running) parts.push(`${running} running`);
   if (waiting) parts.push(`${waiting} waiting`);
   const next = loops
-    .filter((l) => l.loop.enabled && Date.parse(l.scheduledFor) > nowMs)
-    .sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor))[0];
-  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor), nowMs, { seconds: false })}`);
+    .filter((l) => l.loop.enabled && l.scheduledFor !== undefined && Date.parse(l.scheduledFor) > nowMs)
+    .sort((a, b) => Date.parse(a.scheduledFor!) - Date.parse(b.scheduledFor!))[0];
+  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor!), nowMs, { seconds: false })}`);
   return parts.length ? parts.join(" · ") : "Nothing scheduled";
 }
 
@@ -81,7 +83,7 @@ export function filterLoops(loops: readonly LoopItem[], f: LoopFilter): LoopItem
   );
 }
 
-/** "Wed 08:00" or "Today 08:00" in `timeZone` (default: the browser's). The one place times are formatted. */
+/** "Wed 08:00" or "Today 08:00" in `timeZone` (the owner's zone from GET /v1/loops). */
 export function formatWhen(iso: string, nowMs: number, timeZone?: string): string {
   const d = new Date(iso);
   const tz = timeZone ? { timeZone } : {};

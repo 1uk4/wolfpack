@@ -1,5 +1,5 @@
 "use client";
-// "Make it a loop" on a work item (the `work.actions` slot): the loop editor in a sheet with the defaults, saved through the mock saveLoop.
+// "Make it a loop" on a work item (the `work.actions` slot): the loop editor in a sheet with the defaults, saved through the Work API (Prompt, cap, loop block).
 // Owner gate: the work page's own write gate arrives as `disabled`; a paired console is the owner's (see the report), so there is no separate role check.
 import { Repeat } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -7,15 +7,16 @@ import type { SlotProps } from "../../../shared/manifest";
 import { Button } from "../../../shared/ui/button";
 import { Sheet } from "../../../shared/ui/sheet";
 import { refusalText } from "../../../shared/app/refusal";
-import { useSaveLoop } from "../hooks";
+import { useLoopsTimezone, useSaveLoop } from "../hooks";
 import { DEFAULT_SETTINGS, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
 
-export function MakeLoopAction({ id, title, domain, assignee, prompt, isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
+export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
   const save = useSaveLoop();
+  const tz = useLoopsTimezone();
   const close = () => {
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
@@ -35,6 +36,7 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, isLoop, di
             value={draft}
             onChange={setDraft}
             {...(assignee ? { wolf: assignee } : {})}
+            tz={tz}
             saveLabel="Make loop"
             busy={save.busy}
             {...(save.error ? { error: refusalText(save.error) } : {})}
@@ -45,7 +47,7 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, isLoop, di
                 .run({
                   id,
                   write: { loop: { repeat, whenBusy, ifOffline, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) }, durationMinutes },
-                  meta: { title, domain, assignee: assignee ?? "", ...(prompt ? { prompt } : {}) },
+                  ...(prompt ? { prompt, promptIfMissing: true } : {}),
                 })
                 .then((r) => {
                   if (!r.ok) return;

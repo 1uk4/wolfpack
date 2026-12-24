@@ -1,42 +1,58 @@
-// Loops' service: the loop list, one loop's recent runs, and today's runs of several loops.
+// Loops' service: the loop list (GET /v1/loops), one loop's runs, today's runs of several loops, and the writes through the Work API.
+import type { CreateWorkRequest } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
-import type { QueryDef } from "../../shared/query/hooks";
-import type { MutationDef } from "../../shared/query/hooks";
+import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
-import { createLoop, getLoopDetail, listLoops, listRuns, runNow, saveLoop, setEnabled, type LoopItemMeta, type LoopWrite, type NewLoop } from "./api";
-import { type LoopItem, type Run } from "./model";
+import { mapLoop, mapRun, type LoopItem, type LoopSettings, type Run } from "./model";
 
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
-  detail: (id: string): QueryKey => ["loops", "detail", id],
   today: (ids: string): QueryKey => ["loops", "today", ids],
 };
 
-const refresh = (): QueryKey[] => [["loops"]];
-/** Making a work item a loop changes it in the work lists too; the key prefix is the only coupling. */
 const refreshWithWork = (): QueryKey[] => [["loops"], ["work"]];
 
-/** Fixture loops have ids like `l-jobs`; a real work item id starts with `work-`. Only fixtures stay on the in-memory store. */
-export const isRealId = (id: string): boolean => id.startsWith("work-");
+/** The loops and the owner's time zone: every time on the page is shown in it. */
+export interface LoopsData {
+  timezone: string;
+  items: LoopItem[];
+}
 
-type LoopBlock = {
-  repeat: string;
-  whenBusy: "parallel" | "wait";
-  ifOffline: "skip" | "retry";
-  enabled: boolean;
-  dropAfterMinutes?: number;
-  lastRun: null | { at: string; status: "ok" | "failed" | "skipped"; summary: string };
-};
+export interface LoopWrite {
+  loop: Pick<LoopSettings, "repeat" | "whenBusy" | "ifOffline" | "dropAfterMinutes">;
+  durationMinutes: number;
+}
+export interface SaveLoopInput {
+  id: string;
+  write: LoopWrite;
+  /** The new Prompt section text; sent when it differs from `prev.prompt` (or there is no `prev`). */
+  prompt?: string;
+  /** What the editor started from: only the parts that differ are written. Absent: write everything (making an item a loop). */
+  prev?: { write: LoopWrite; prompt?: string };
+  /** Making an item a loop: write `prompt` only when the item has no `## Prompt` section yet. */
+  promptIfMissing?: boolean;
+}
+export interface NewLoop {
+  title: string;
+  domain: string;
+  wolf: string;
+  prompt: string;
+  settings: LoopSettings;
+}
 
-/** One `{loop}` PATCH: reads the item (etag and current block), builds the new block, writes with If-Match; a 412 is read again and retried once. The hub's refusal (403 owner-only, 422) rejects with its own message. */
-async function writeLoop(api: Api, id: string, build: (cur: Partial<LoopBlock> | undefined) => LoopBlock): Promise<void> {
+type LoopBlock = NonNullable<CreateWorkRequest["loop"]>;
+type PatchBody = Parameters<Api["work"]["update"]>[0]["body"];
+
+/** One single-field PATCH: reads the item (etag, current state), builds the body, writes with If-Match; a 412 is read again and retried once. The hub's refusal (403 owner-only, 400/422) rejects with its own message. */
+async function patchWork(api: Api, id: string, build: (item: Record<string, unknown>) => PatchBody | null): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const got = await api.work.get({ path: { id } });
     if (!got.etag) throw new Error("The item has no etag to write against.");
-    const cur = (got.item as { loop?: Partial<LoopBlock> }).loop;
+    const body = build(got.item as Record<string, unknown>);
+    if (!body) return;
     try {
-      await api.work.update({ path: { id }, body: { loop: build(cur) } }, { ifMatch: got.etag });
+      await api.work.update({ path: { id }, body }, { ifMatch: got.etag });
       return;
     } catch (e) {
       if (attempt === 0 && (e as { code?: string } | null)?.code === "precondition_failed") continue;
@@ -45,59 +61,121 @@ async function writeLoop(api: Api, id: string, build: (cur: Partial<LoopBlock> |
   }
 }
 
+const sameLoop = (a: LoopWrite["loop"], b: LoopWrite["loop"]): boolean =>
+  a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes;
+const hasPromptSection = (item: Record<string, unknown>): boolean => typeof item.body === "string" && /^## Prompt\s*$/m.test(item.body);
+
+/** Save = up to three sequential PATCHes, each with a fresh etag: the Prompt section, the cap (schedule minutes), then the loop block, so an enabled loop never exists without its prompt. Unchanged parts are not sent. */
+export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> {
+  const { id, write, prev } = v;
+  if (v.prompt !== undefined && v.prompt !== prev?.prompt) {
+    const text = v.prompt;
+    await patchWork(api, id, (item) => (v.promptIfMissing && hasPromptSection(item) ? null : { section: { name: "Prompt", text } }));
+  }
+  if (!prev || prev.write.durationMinutes !== write.durationMinutes) {
+    await patchWork(api, id, () => ({ schedule: { minutes: write.durationMinutes } }));
+  }
+  if (!prev || !sameLoop(prev.write.loop, write.loop)) {
+    await patchWork(api, id, (item) => {
+      const cur = (item as { loop?: { enabled?: boolean; lastRun?: LoopBlock["lastRun"] } }).loop;
+      const { repeat, whenBusy, ifOffline, dropAfterMinutes } = write.loop;
+      return {
+        loop: {
+          repeat,
+          whenBusy,
+          ifOffline,
+          enabled: cur?.enabled ?? true,
+          ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
+          lastRun: cur?.lastRun ?? null,
+        },
+      };
+    });
+  }
+}
+
+export async function setLoopEnabled(api: Api, id: string, enabled: boolean): Promise<void> {
+  await patchWork(api, id, (item) => {
+    const cur = (item as { loop?: Partial<LoopBlock> }).loop;
+    if (!cur?.repeat) throw new Error("This item is not a loop.");
+    return {
+      loop: {
+        repeat: cur.repeat,
+        whenBusy: cur.whenBusy ?? "wait",
+        ifOffline: cur.ifOffline ?? "skip",
+        ...(cur.dropAfterMinutes !== undefined ? { dropAfterMinutes: cur.dropAfterMinutes } : {}),
+        enabled,
+        lastRun: cur.lastRun ?? null,
+      },
+    };
+  });
+}
+
+const PAGE = 200;
+const MAX_PAGES = 25;
+/** The id of the domain's standing initiative titled exactly "Loops". */
+async function findLoopsInitiative(api: Api, domain: string): Promise<string | undefined> {
+  let cursor: string | undefined;
+  for (let n = 0; n < MAX_PAGES; n++) {
+    const page = await api.work.list({ query: { fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } });
+    const hit = page.items.find((i) => i.domain === domain && i.kind === "initiative" && i.title === "Loops");
+    if (hit) return hit.id;
+    if (!page.next) return undefined;
+    cursor = page.next;
+  }
+  return undefined;
+}
+
+/** A new loop: the task is created paused under the domain's "Loops" initiative (made first when missing), then Prompt, cap and the enabled loop block are written, so it never runs without its prompt. */
+export async function createLoopItem(api: Api, n: NewLoop): Promise<string> {
+  const parent =
+    (await findLoopsInitiative(api, n.domain)) ??
+    (await api.work.create({ body: { kind: "initiative", domain: n.domain, title: "Loops", assignee: n.wolf, standing: true } })).item.id;
+  const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = n.settings;
+  const madeId = (
+    await api.work.create({
+      body: {
+        kind: "task",
+        domain: n.domain,
+        title: n.title,
+        assignee: n.wolf,
+        partOf: parent,
+        loop: { repeat, whenBusy, ifOffline, enabled: false, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}), lastRun: null },
+      },
+    })
+  ).item.id;
+  await patchWork(api, madeId, () => ({ section: { name: "Prompt", text: n.prompt } }));
+  await patchWork(api, madeId, () => ({ schedule: { minutes: durationMinutes } }));
+  await setLoopEnabled(api, madeId, true);
+  return madeId;
+}
+
 export const mutations = {
-  /** Real items: the work update with the loop block (the time cap `durationMinutes` and the prompt are not patchable through the Work API yet, so they are not written). Fixtures: the in-memory store. */
-  save: (api: Api): MutationDef<{ id: string; write: LoopWrite; meta?: LoopItemMeta }, void> => ({
-    mutationFn: (v) =>
-      !isRealId(v.id)
-        ? saveLoop(v.id, v.write, v.meta)
-        : writeLoop(api, v.id, (cur) => ({
-            repeat: v.write.loop.repeat,
-            whenBusy: v.write.loop.whenBusy,
-            ifOffline: v.write.loop.ifOffline,
-            enabled: cur?.enabled ?? true,
-            ...(v.write.loop.dropAfterMinutes !== undefined ? { dropAfterMinutes: v.write.loop.dropAfterMinutes } : {}),
-            lastRun: cur?.lastRun ?? null,
-          })),
-    invalidate: refreshWithWork,
-  }),
-  create: (): MutationDef<NewLoop, string> => ({ mutationFn: (v) => createLoop(v), invalidate: refresh }),
+  save: (api: Api): MutationDef<SaveLoopInput, void> => ({ mutationFn: (v) => saveLoopWrites(api, v), invalidate: refreshWithWork }),
+  create: (api: Api): MutationDef<NewLoop, string> => ({ mutationFn: (v) => createLoopItem(api, v), invalidate: refreshWithWork }),
   setEnabled: (api: Api): MutationDef<{ id: string; enabled: boolean }, void> => ({
-    mutationFn: (v) =>
-      !isRealId(v.id)
-        ? setEnabled(v.id, v.enabled)
-        : writeLoop(api, v.id, (cur) => {
-            if (!cur?.repeat) throw new Error("This item is not a loop.");
-            return {
-              repeat: cur.repeat,
-              whenBusy: cur.whenBusy ?? "wait",
-              ifOffline: cur.ifOffline ?? "skip",
-              ...(cur.dropAfterMinutes !== undefined ? { dropAfterMinutes: cur.dropAfterMinutes } : {}),
-              enabled: v.enabled,
-              lastRun: cur.lastRun ?? null,
-            };
-          }),
-    invalidate: refresh,
-  }),
-  runNow: (): MutationDef<{ id: string; wolf: string }, void> => ({
-    mutationFn: (v) => runNow(v.id, v.wolf),
-    invalidate: refresh,
+    mutationFn: (v) => setLoopEnabled(api, v.id, v.enabled),
+    invalidate: refreshWithWork,
   }),
 };
 
 export const queries = {
-  detail: (id: string): QueryDef<{ prompt: string }> => ({ queryKey: keys.detail(id), queryFn: () => getLoopDetail(id) }),
-  list: (): QueryDef<LoopItem[]> => ({
+  list: (api: Api): QueryDef<LoopsData> => ({
     queryKey: keys.list(),
-    queryFn: () => listLoops(),
+    queryFn: async () => {
+      const r = await api.work.listLoops({});
+      return { timezone: r.timezone, items: r.items.map(mapLoop) };
+    },
   }),
-  runs: (id: string, limit = 5): QueryDef<Run[]> => ({
+  runs: (api: Api, id: string, limit = 5): QueryDef<Run[]> => ({
     queryKey: keys.runs(id),
-    queryFn: () => listRuns(id, limit),
+    queryFn: async () => (await api.work.listLoopRuns({ path: { id }, query: { limit } })).items.map(mapRun),
   }),
-  /** Recent runs of several loops at once (the timeline filters them to today). Stand-in: the real API should be one call (GET runs since the day start, all loops); work-wolfpack-o7MyQG6 wires it. The key stays the sorted ids. */
-  today: (ids: readonly string[]): QueryDef<Record<string, Run[]>> => ({
+  /** Recent runs of several loops (the timeline filters them to today): one call per loop for now. */
+  today: (api: Api, ids: readonly string[]): QueryDef<Record<string, Run[]>> => ({
     queryKey: keys.today([...ids].sort().join(",")),
-    queryFn: async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await listRuns(id, 30)] as const))),
+    queryFn: async () =>
+      Object.fromEntries(
+        await Promise.all(ids.map(async (id) => [id, (await api.work.listLoopRuns({ path: { id }, query: { limit: 30 } })).items.map(mapRun)] as const)),
+      ),
   }),
 };

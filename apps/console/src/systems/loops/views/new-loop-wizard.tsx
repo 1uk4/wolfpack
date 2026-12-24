@@ -1,16 +1,17 @@
 "use client";
 // The New loop wizard: describe the job, the wolf drafts, review and create. Sheet: a side panel on desktop, full height on a phone.
-// Real wiring: draft = POST /v1/loops/draft; create = api.work.create under the domain's Loops initiative with the loop block as the owner (see api/loops-store.ts createLoop).
+// Create is real (the work item under the domain's Loops initiative). The draft is still local: POST /v1/loops/draft is not built.
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
+import { refusalText } from "../../../shared/app/refusal";
 import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { draftLoop, wizardOptions, type LoopDraft } from "../api";
-import { useCreateLoop } from "../hooks";
+import { useCreateLoop, useLoopsTimezone } from "../hooks";
 import { DEFAULT_SETTINGS, WIZARD_STEPS, canAdvance, describeLoop, needsRedraft, type DraftSource, type WizardFields, type WizardStep } from "../model";
 import { LoopEditor } from "./loop-editor";
 
@@ -74,6 +75,7 @@ export function NewLoopWizard({
   const domainRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
+  const tz = useLoopsTimezone();
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
   const opts = wizardOptions(domains);
 
@@ -182,6 +184,7 @@ export function NewLoopWizard({
         ) : null}
         {step === "draft" && !drafting && !failed ? (
           <>
+            <p className="text-xs text-muted-foreground">Draft (preview: the wolf's draft is not wired yet)</p>
             <Label text="Title" error={f.title.trim() === "" ? "Give the loop a title" : undefined}>
               <input ref={titleRef} className={field} value={f.title} onChange={(e) => set({ title: e.target.value })} />
             </Label>
@@ -198,6 +201,7 @@ export function NewLoopWizard({
               value={f.settings}
               onChange={(settings) => set({ settings })}
               wolf={f.wolf}
+              tz={tz}
               saveLabel="Next"
               cancelLabel="Back"
               saveDisabled={f.title.trim() === "" || f.prompt.trim() === ""}
@@ -223,7 +227,7 @@ export function NewLoopWizard({
             <p aria-label="Prompt preview" className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-2 text-sm">
               {f.prompt}
             </p>
-            {create.error ? <StateBlock kind="error" text="Could not create the loop" /> : null}
+            {create.error ? <StateBlock kind="error" text={`Could not create the loop: ${refusalText(create.error)}`} /> : null}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setStep("draft")}>
                 Back

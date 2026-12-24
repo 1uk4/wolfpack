@@ -77,7 +77,9 @@ const LoopRow = memo(function LoopRow({
           {loop.title}
           {enabled ? "" : <span className="font-normal text-muted-foreground"> · paused</span>}
         </button>
-        <span className="col-start-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">{enabled ? <Countdown at={loop.scheduledFor} /> : ""}</span>
+        <span className="col-start-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">
+          {enabled && loop.scheduledFor ? <Countdown at={loop.scheduledFor} /> : ""}
+        </span>
         <div
           className={cn(
             "col-span-3 grid grid-cols-subgrid gap-y-0.5 text-xs transition-opacity duration-(--motion-base) @2xl:contents",
@@ -89,7 +91,7 @@ const LoopRow = memo(function LoopRow({
             <span className="@2xl:hidden"> · {cronWords(loop.loop.repeat)}</span>
           </span>
           <span className="hidden @3xl:block">{cronWords(loop.loop.repeat)}</span>
-          <span className="hidden tabular-nums @2xl:block">{enabled ? <Countdown at={loop.scheduledFor} /> : "—"}</span>
+          <span className="hidden tabular-nums @2xl:block">{enabled && loop.scheduledFor ? <Countdown at={loop.scheduledFor} /> : "—"}</span>
           <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {last ? (
               <>
@@ -112,12 +114,13 @@ const LoopRow = memo(function LoopRow({
   );
 });
 
-export function LoopsView({ tz }: { tz?: string } = {}): ReactNode {
+export function LoopsView(): ReactNode {
   const loops = useLoops();
+  const tz = loops.data?.timezone;
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
-  // Pause/resume goes through the store mutation (the one swap point for the engine write); the list query then carries it to the pill, rows, panel and timeline.
+  // Pause/resume writes the loop block; the list query then carries it to the pill, rows, panel and timeline.
   const setEnabled = useSetEnabled();
   const run = setEnabled.run;
   const onToggle = useCallback((id: string, enabled: boolean) => void run({ id, enabled }), [run]);
@@ -125,7 +128,7 @@ export function LoopsView({ tz }: { tz?: string } = {}): ReactNode {
   const [wizard, setWizard] = useState(false);
   const writes = useWritesEnabled();
   const wide = useIsWide();
-  const all = loops.data;
+  const all = loops.data?.items;
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
@@ -187,7 +190,16 @@ export function LoopsView({ tz }: { tz?: string } = {}): ReactNode {
         ) : !all ? (
           <StateBlock kind="loading" text="Loading loops" />
         ) : rows.length === 0 ? (
-          <StateBlock kind="empty" text={all.length === 0 ? "No loops yet" : "No loops match"} />
+          all.length === 0 ? (
+            <div className="flex flex-col items-start">
+              <StateBlock kind="empty" text="No loops yet" />
+              <Button className="mx-4" disabled={!writes} onClick={() => setWizard(true)}>
+                <Plus className="size-4" aria-hidden /> New loop
+              </Button>
+            </div>
+          ) : (
+            <StateBlock kind="empty" text="No loops match" />
+          )
         ) : (
           <section aria-label="All loops" className="pt-3.5">
             <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>

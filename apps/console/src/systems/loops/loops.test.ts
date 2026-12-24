@@ -1,7 +1,6 @@
-/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text, run times) plus one fixture sanity check. */
+/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text, run times) the wire mapping and time-zone formatting. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { listRuns } from "./api/loops-api.ts";
 import {
   countdown,
   cronWords,
@@ -15,6 +14,7 @@ import {
   type LoopItem,
   type Run,
 } from "./model/loops-model.ts";
+import { mapLoop } from "./model/loops-wire.ts";
 import { cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
@@ -104,14 +104,6 @@ describe("loops model", () => {
       historyRuns(run({ runId: "w", status: "waiting" }), done).map((r) => r.runId),
       ["r2", "r1"],
     );
-  });
-});
-
-describe("fixture check", () => {
-  it("mock history has 5 distinct past runs per loop", async () => {
-    const runs = await listRuns("l-inbox", 5, NOW);
-    assert.equal(new Set(runs.map((r) => r.runId)).size, 5);
-    assert.ok(runs.every((r) => !r.startedAt || Date.parse(r.startedAt) < NOW));
   });
 });
 
@@ -240,5 +232,67 @@ describe("loops today model", () => {
         expected,
       );
     }
+  });
+});
+
+describe("wire mapping", () => {
+  it("maps a GET /v1/loops item: cap, next run, prompt, last run as a finished run, current run", () => {
+    const item = mapLoop({
+      id: "work-x",
+      title: "Digest",
+      domain: "personal",
+      wolf: "atlas",
+      loop: {
+        repeat: "0 8 * * 1-5",
+        whenBusy: "wait",
+        ifOffline: "skip",
+        enabled: true,
+        dropAfterMinutes: 30,
+        lastRun: { at: "2026-12-24T07:00:00Z", status: "failed", summary: "boom" },
+      },
+      capMinutes: 20,
+      prompt: "Do it",
+      nextRunAt: "2026-12-25T08:00:00-08:00",
+      current: { runId: "r1", wolf: "atlas", status: "running", startedAt: "2026-12-24T08:00:00Z", threadId: "t1" },
+      runs7d: { ok: 3, failed: 1, skipped: 0 },
+    });
+    assert.equal(item.durationMinutes, 20);
+    assert.equal(item.scheduledFor, "2026-12-25T08:00:00-08:00");
+    assert.equal(item.prompt, "Do it");
+    assert.deepEqual(item.loop.lastRun, { runId: "last-work-x", wolf: "atlas", status: "failed", endedAt: "2026-12-24T07:00:00Z", summary: "boom" });
+    assert.deepEqual(item.current, { runId: "r1", wolf: "atlas", status: "running", startedAt: "2026-12-24T08:00:00Z", threadId: "t1" });
+  });
+
+  it("leaves the next run out when none is scheduled and the wolf empty when unassigned", () => {
+    const item = mapLoop({
+      id: "work-y",
+      title: "T",
+      domain: "d",
+      wolf: null,
+      loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null },
+      capMinutes: 15,
+      prompt: "",
+      nextRunAt: null,
+      runs7d: { ok: 0, failed: 0, skipped: 0 },
+    });
+    assert.equal("scheduledFor" in item, false);
+    assert.equal(item.assignee, "");
+  });
+});
+
+describe("owner's time zone", () => {
+  it("formats a time in the given zone, not the machine's", () => {
+    assert.equal(formatWhen("2026-12-24T16:30:00Z", NOW, "America/Los_Angeles"), "Today 08:30");
+    assert.equal(formatWhen("2026-12-24T16:30:00Z", NOW, "UTC"), "Today 16:30");
+  });
+
+  it("puts the day bounds and cron slots in the zone", () => {
+    const day = dayBounds(NOW, "America/Los_Angeles"); // 00:00-24:00 on 24 Dec, UTC-8
+    assert.equal(new Date(day.start).toISOString(), "2026-12-24T08:00:00.000Z");
+    assert.equal(new Date(day.end).toISOString(), "2026-12-25T08:00:00.000Z");
+    const la = cronOccurrences("0 8 * * *", NOW, NOW + 86_400_000, "America/Los_Angeles").map((t) => new Date(t).toISOString());
+    assert.deepEqual(la, ["2026-12-24T16:00:00.000Z"]);
+    const utc = cronOccurrences("0 8 * * *", NOW, NOW + 86_400_000, "UTC").map((t) => new Date(t).toISOString());
+    assert.deepEqual(utc, ["2026-12-24T08:00:00.000Z"]);
   });
 });

@@ -72,13 +72,17 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
   useEffect(() => {
     if (machines && !packSampleOn()) setHistory((h) => appendHistory(h, machines));
   }, [machines]);
-  // presence.load: about one point a second per machine while a console watches; `machine` is the machine id the history is keyed by.
+  // presence.load: about one point a second per machine while a console watches; the event's `machine` is the machine name, mapped to the row id.
+  const rows = useRef(machines);
+  rows.current = machines;
   useTopic("pack.load", (e) => {
     if (e.type !== "presence.load" || packSampleOn()) return;
     const load = e.load as { cpuPct: number; memPct: number } | undefined;
     if (typeof e.machine !== "string" || typeof e.at !== "number" || !load) return;
     const point = { at: e.at, pct: Math.max(load.cpuPct, load.memPct) };
-    setHistory((h) => appendLive(h, e.machine as string, point));
+    // The event names the machine (presence `machine`); the history is keyed by the row id. No matching row: drop it.
+    const row = rows.current?.find((m) => m.machine === e.machine);
+    if (row) setHistory((h) => appendLive(h, row.id, point));
   });
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
 }

@@ -23,6 +23,8 @@ export interface LoadWolf {
 export interface LoadMachine {
   id: string;
   name: string;
+  /** The machine name as presence reports it (no display fallback); `presence.load` events carry this, not `id`. */
+  machine?: string;
   online: boolean;
   /** When workerd made this report (ms); the same value means the same report. */
   at?: number;
@@ -70,6 +72,7 @@ export function packLoad(p: PresenceView): LoadMachine[] {
         {
           id: m.id,
           name: m.machine ?? m.id,
+          ...(typeof m.machine === "string" ? { machine: m.machine } : {}),
           online,
           at: m.at,
           ...(live

@@ -1,5 +1,5 @@
 /** Seam: the sidebar Pack panel, mounted on a fake presence answer (rows, heat, fold and its persistence, error + Retry). */
-import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { button, fakeHub, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -163,5 +163,21 @@ describe("Pack panel live-load watch", () => {
     await tick();
     await act(async () => mock.timers.tick(60_000));
     assert.equal(calls.length, 1);
+  });
+});
+
+describe("Pack panel live load points", () => {
+  it("appends a presence.load point under the row whose machine name matches, and drops an unknown machine", async () => {
+    const hub = fakeHub();
+    const { host } = await mountView(<PackPanel />, { hash: "#/", hub, api: { presence: { get: async () => presence, watch: async () => {}, unwatch: async () => {} } } });
+    await tick();
+    const sparks = () => q(host, '[data-testid="pack-spark"]').length;
+    assert.equal(sparks(), 0);
+    const at = Date.now();
+    const ev = (machine: string, t: number) => act(async () => hub.emit("pack.load", "presence.load", { machine, at: t, load: load(50, 60, 10) }));
+    await ev("nobody", at);
+    await ev("laptop", at + 1000);
+    await ev("laptop", at + 2000);
+    assert.equal(sparks(), 1);
   });
 });

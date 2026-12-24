@@ -27,13 +27,12 @@ describe("appendHistory", () => {
       ],
     });
   });
-  it("keeps the newest 60 points", () => {
+  it("keeps the last 30 minutes, so live points do not wipe the 30 s history", () => {
     let h = {};
-    for (let i = 0; i < 65; i++) h = appendHistory(h, [m("a", i, i)]);
+    for (let i = 0; i < 65; i++) h = appendHistory(h, [m("a", i * 30_000, i)]);
     const a = (h as Record<string, { at: number }[]>).a!;
-    assert.equal(HISTORY_MAX, 60);
-    assert.equal(a.length, 60);
-    assert.equal(a[0]!.at, 5);
+    assert.equal(a.length, 61);
+    assert.equal(a[0]!.at, 4 * 30_000);
   });
   it("drops a machine that disappears and adds nothing for an offline one", () => {
     const h = appendHistory({}, [m("a", 1, 10), m("b", 1, 20)]);
@@ -43,14 +42,14 @@ describe("appendHistory", () => {
 });
 
 describe("appendLive", () => {
-  it("adds a live point, keeps the cap and skips a point that is not newer", () => {
+  it("adds a live point, keeps the 300-point cap and skips a point that is not newer", () => {
     let h = appendHistory({}, [m("a", 30_000, 10)]);
     h = appendLive(h, "a", { at: 31_000, pct: 55 });
     assert.deepEqual(h["a"], [{ at: 30_000, pct: 10 }, { at: 31_000, pct: 55 }]);
     assert.equal(appendLive(h, "a", { at: 31_000, pct: 99 }), h);
     assert.equal(appendLive(h, "a", { at: 20_000, pct: 99 }), h);
-    for (let i = 0; i < HISTORY_MAX + 5; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, pct: i });
-    assert.equal(h["a"]!.length, HISTORY_MAX);
-    assert.equal(h["a"]![HISTORY_MAX - 1]!.pct, HISTORY_MAX + 4);
+    for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, pct: i });
+    assert.equal(h["a"]!.length, 300);
+    assert.equal(h["a"]![299]!.pct, 304);
   });
 });

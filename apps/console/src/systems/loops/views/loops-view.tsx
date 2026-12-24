@@ -9,6 +9,7 @@ import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
 import { Hint } from "../../../shared/ui/hint";
 import { Tabs } from "../../../shared/ui/tabs";
+import { NoLoops, NoMatches } from "./loops-empty";
 import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
 import { RunDot, useNow } from "./live";
@@ -141,6 +142,12 @@ export function LoopsView(): ReactNode {
   const loaded = loops.data;
   const all = loaded?.items;
   const notServed = isLoopsNotServed(loops.error);
+  const empty = !!loaded && loaded.items.length === 0;
+  const clearFilters = () => {
+    setDomain("all");
+    setEnabledOnly(false);
+    setSearch("");
+  };
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
@@ -197,13 +204,13 @@ export function LoopsView(): ReactNode {
                 </Button>
               </span>
             </Hint>
-          ) : (
+          ) : empty ? null : (
             <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
               <Plus className="size-4" aria-hidden /> New loop
             </Button>
           )}
         </div>
-        {loaded ? (
+        {loaded && !empty ? (
           <>
             <NowStrip loops={rows} tz={loaded.timezone} />
             <TodayTimeline loops={rows} tz={loaded.timezone} />
@@ -218,15 +225,10 @@ export function LoopsView(): ReactNode {
         ) : !loaded ? (
           <StateBlock kind="loading" text="Loading loops" />
         ) : rows.length === 0 ? (
-          loaded.items.length === 0 ? (
-            <div className="flex flex-col items-start">
-              <StateBlock kind="empty" text="No loops yet" />
-              <Button className="mx-4" disabled={!writes} onClick={() => setWizard(true)}>
-                <Plus className="size-4" aria-hidden /> New loop
-              </Button>
-            </div>
+          empty ? (
+            <NoLoops disabled={!writes || notServed} onNew={() => setWizard(true)} />
           ) : (
-            <StateBlock kind="empty" text="No loops match" />
+            <NoMatches onClear={clearFilters} />
           )
         ) : (
           <section aria-label="All loops" className="pt-3.5">

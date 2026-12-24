@@ -26,6 +26,55 @@ describe("Loops page list states", () => {
   });
 });
 
+const loop = (id: string, title: string) => ({
+  id,
+  title,
+  domain: "wolfpack",
+  assignee: "1uk4",
+  durationMinutes: 10,
+  loop: { repeat: "0 8 * * 1-5", whenBusy: "wait", ifOffline: "skip", enabled: true },
+  runs7d: { ok: 0, failed: 0, skipped: 0 },
+});
+
+describe("Loops empty state", () => {
+  it("explains loops with an example and one primary New loop that opens the wizard, without Now or Today", async () => {
+    const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) } };
+    const m = await mountView(<LoopsView />, { hash: "#/loops", api });
+    await tick();
+    const t = text(m.host);
+    assert.match(t, /No loops yet/);
+    assert.match(t, /A loop is a job a wolf runs on a schedule/);
+    assert.match(t, /Every weekday at 08:00, jack checks new App Store reviews/);
+    assert.doesNotMatch(t, /Nothing running/);
+    assert.doesNotMatch(t, /Today/);
+    const btns = [...m.host.querySelectorAll("button")].filter((b) => /New loop/.test(b.textContent ?? ""));
+    assert.equal(btns.length, 1);
+    await act(async () => {
+      btns[0]!.click();
+      await tick(15);
+    });
+    assert.ok(document.body.querySelector("select"));
+  });
+
+  it("says No loops match when the filters hide every loop and Clear filters brings the rows back", async () => {
+    const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [{ ...loop("a", "Review sweep"), loop: { ...loop("a", "").loop, enabled: false } }], next: null }) } };
+    const m = await mountView(<LoopsView />, { hash: "#/loops", api });
+    await tick();
+    await act(async () => {
+      m.host.querySelector<HTMLElement>("#loops-enabled-only")!.click();
+      await tick();
+    });
+    assert.match(text(m.host), /No loops match/);
+    assert.doesNotMatch(text(m.host), /No loops yet/);
+    const clear = [...m.host.querySelectorAll("button")].find((b) => /Clear filters/.test(b.textContent ?? ""));
+    await act(async () => {
+      clear!.click();
+      await tick();
+    });
+    assert.match(text(m.host), /Review sweep/);
+  });
+});
+
 describe("New loop wizard domains", () => {
   it("lists the owner's workspaces in Domain and the wolves in Wolf on a pack with no loops", async () => {
     const api = {

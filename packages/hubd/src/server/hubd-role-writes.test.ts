@@ -52,6 +52,11 @@ async function rig() {
   ).item.id;
   return { as, owner, setRole, id, url: hub.url, dataDir };
 }
+const ledgerEvents = (dir: string) =>
+  readFileSync(join(dir, "ledger", "work-events.jsonl"), "utf8")
+    .trim()
+    .split("\n")
+    .map((l) => JSON.parse(l) as { type: string; by: string; hostId?: string });
 const note = { note: "hello" };
 
 describe("item writes follow the wolf's role", () => {
@@ -220,15 +225,16 @@ describe("/v1/work gates a worker token by role and assignee", () => {
   it("ledger events from a machine token name the wolf in `by` and keep the machine in hostId", async () => {
     const r = await rig();
     await r.setRole("wb", "contributor");
-    const made = await r.as("wb", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wb", body: "x" });
-    expect(made.status).toBe(201);
+    expect((await r.as("wb", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wb", body: "x" })).status).toBe(201);
     expect((await r.as("wb", "PATCH", `/v1/work/${r.id}`, { note: "n" })).status).toBe(200);
-    const events = readFileSync(join(r.dataDir, "ledger", "work-events.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l) as { type: string; by: string; hostId?: string });
-    const mine = events.filter((e) => e.hostId === "hA" && e.by === "wb");
-    expect(mine.map((e) => e.type)).toContain("work.created");
-    expect(events.filter((e) => e.hostId === "hA" && e.by !== "wb" && e.by !== "wa")).toEqual([]);
+    const mine = ledgerEvents(r.dataDir).filter((e) => e.hostId === "hA");
+    expect(mine.length).toBeGreaterThan(1);
+    expect(mine.map((e) => e.by)).toEqual(mine.map(() => "wb"));
   });
+
+  it("a named wolf that is not on the token's machine is refused", async () => {
+    const r = await rig();
+    expect((await r.as("nobody", "PATCH", `/v1/work/${r.id}`, { note: "x" })).status).toBe(403);
+  });
+
 });

@@ -472,6 +472,16 @@ describe("Work detail on a fake SDK client", () => {
     assert.match(text(m.host), /The last preview failed: model down/);
   });
 
+  it("the item header shows the Graduate button only when every task has shipped", async () => {
+    const f = fakeApi();
+    const m = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+    assert.equal(m.host.querySelector('[data-testid="work-detail-graduate"]'), null);
+    unmountView();
+    f.state.items = ITEMS().map((i) => (i.id === "work-alpha-Task001" ? { ...i, stage: "shipped" } : i));
+    const m2 = await mountView(<WorkPage />, { hash: `#/work?id=${ID}`, api: f.api });
+    assert.match(m2.host.querySelector('[data-testid="work-detail-graduate"]')?.textContent ?? "", /Graduate/);
+  });
+
   it("a stored preview shows when it expires, and a confirm that filed a request says so", async () => {
     const f = fakeApi();
     f.state.stage = "shipped";

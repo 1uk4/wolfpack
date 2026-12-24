@@ -40,6 +40,8 @@ import { readerHash, workLinks } from "../links";
 import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
 import { GraduationPanel } from "./graduation";
+import { GraduateButton } from "./graduate-button";
+import { graduateState } from "../model/graduate";
 import { ProgressBar, TaskGraph } from "./task-graph";
 import { Notice } from "./notice";
 import { FeatureThreadButtons, NodeProgress } from "./feature-threads";
@@ -338,6 +340,22 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
     void p.finally(() => setPending(null));
   };
   const names = wolves.status === "ready" ? wolves.data : [];
+  // The same readiness rule as the table row (model/graduate.ts), judged on this item's children.
+  const fx = itemFields(it);
+  const grad = graduateState(
+    {
+      kind: it.kind,
+      stage: it.stage,
+      graduated: fx.graduated !== undefined,
+      archived: fx.archived,
+      container: fx.container,
+      standing: (it as { standing?: boolean }).standing,
+    },
+    d.childrenTruncated
+      ? null
+      : d.children.map((c) => ({ stage: c.stage, kind: c.kind, graduated: itemFields(c).graduated !== undefined, archived: c.archived === true })),
+    (it as { partOf?: string }).partOf ? { container: false } : null,
+  );
   const stages = STAGES.includes(it.stage) ? STAGES : [it.stage, ...STAGES];
   const pretty = (s: string) => s.replace(/_/g, " ");
   return (
@@ -345,6 +363,7 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink embedded={embedded} />
         <div className="ml-auto flex items-center gap-2">
+          {grad.show && grad.ready ? <GraduateButton id={id} testid="work-detail-graduate" onDone={() => undefined} /> : null}
           <Dropdown
             id="wolf"
             label="Wolf"

@@ -41,20 +41,6 @@ export function recordOverCap(rec: string, kind: string): boolean {
   return recordOverLimit(rec, kind === "feature" ? RECORD_CAP_FEATURE : RECORD_CAP_TASK);
 }
 
-/** The item as the write routes return it: the folded ledger state (extra fields pass through). */
-export const WorkWriteItemSchema = z
-  .object({
-    id: z.string(),
-    title: z.string(),
-    kind: z.string(),
-    stage: z.string(),
-    domain: z.string(),
-    assignee: z.string().optional(),
-    partOf: z.string().nullable().optional(),
-  })
-  .passthrough();
-export type WorkWriteItem = z.infer<typeof WorkWriteItemSchema>;
-
 /** The loop block (owner-only write). Deep validation (cron, prompt, cap) is the hub's, with clear messages. */
 export const LoopBlockSchema = z
   .object({
@@ -66,6 +52,22 @@ export const LoopBlockSchema = z
     lastRun: z.object({ at: z.string(), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) }).nullable(),
   })
   .strict();
+
+/** The item as the write routes return it: the folded ledger state (extra fields pass through). */
+export const WorkWriteItemSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    kind: z.string(),
+    stage: z.string(),
+    domain: z.string(),
+    assignee: z.string().optional(),
+    partOf: z.string().nullable().optional(),
+    loop: LoopBlockSchema.optional(),
+  })
+  .passthrough();
+export type WorkWriteItem = z.infer<typeof WorkWriteItemSchema>;
+
 export const CreateWorkRequestSchema = z.object({
   kind: z.enum(WORK_KINDS),
   domain: z.string().min(1),
@@ -99,8 +101,13 @@ const RelTarget = z.object({ rel: z.string(), target: z.string() });
  * rules still apply: only an item that may stand alone, e.g. a feature, can be un-parented); `successCriteria: ""` clears the
  * criteria. `body` and `assignee` are operator-only (provisional).
  */
-/** A calendar slot: `at` ISO 8601 with a zone offset, `minutes` the block length (default 60). */
-export const ScheduleSchema = z.object({ at: z.string().datetime({ offset: true }), minutes: z.number().int().positive().nullable().optional() }).strict();
+/** A calendar slot: `at` ISO 8601 with a zone offset, `minutes` the block length (default 60). `{minutes}` alone sets only the cap and leaves the slot as it is. */
+export const ScheduleSchema = z
+  .object({ at: z.string().datetime({ offset: true }).optional(), minutes: z.number().int().positive().nullable().optional() })
+  .strict()
+  .refine((s) => s.at !== undefined || (s.minutes !== undefined && s.minutes !== null), {
+    message: "schedule needs `at`, or `minutes` alone to set only the time cap",
+  });
 export const PatchWorkOpSchema = z
   .object({
     stage: z.string().optional(),
@@ -117,7 +124,7 @@ export const PatchWorkOpSchema = z
     loop: z.union([LoopBlockSchema, z.null()]).optional(),
     /** `{at, minutes}`: `at` is ISO 8601 with a zone offset (a value with no zone is `invalid_request`); `null` unschedules. */
     schedule: z.union([ScheduleSchema, z.null()]).optional(),
-    /** Replace the `plan`, `notes` or `Record` section of the body. `Record` is matched exactly (case and spacing); any other name (e.g. `log`) is `invalid_request`. */
+    /** Replace the `plan`, `notes`, `Prompt` (owner only) or `Record` section of the body. `Record` is matched exactly (case and spacing); any other name (e.g. `log`) is `invalid_request`. */
     section: z.object({ name: z.string(), text: z.string() }).strict().optional(),
     /** `{op:"recordAppend", lines, group?}`: atomically append lines to the `## Record` section (read-modify-write in the hub write queue). Open to any wolf like a note; 409 `log_full` over the Record cap. `group` (features): `Decisions`, `Changes`, `Findings` or `Problems & fixes`. */
     op: z.literal("recordAppend").optional(),

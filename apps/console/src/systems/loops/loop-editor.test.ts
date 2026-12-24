@@ -1,8 +1,6 @@
-/** Seams: the loop editor model (preset <-> cron, validation, summary, chips) and the mock store's saveLoop / runNow through listLoops. */
+/** Seams: the loop editor model (preset <-> cron, validation, summary, chips). */
 import assert from "node:assert/strict";
-import { beforeEach, describe, it } from "node:test";
-import { listLoops, runNow, saveLoop, setEnabled } from "./api/loops-api.ts";
-import { resetLoopStore } from "./api/loops-store.ts";
+import { describe, it } from "node:test";
 import { validateCron } from "./model/loops-today.ts";
 import { describeLoop, loopChips, nextRunsPreview, parseCron, scheduleToCron, validateSettings, type Schedule } from "./model/loop-editor.ts";
 
@@ -41,10 +39,10 @@ describe("loop editor model", () => {
     assert.equal(validateCron("*/0 * * * *"), false);
     assert.equal(validateCron("0 25 * * *"), false);
     assert.equal(validateCron("0 9 5-2 * *"), false);
-    assert.ok(validateSettings({ ...base, repeat: "nonsense" }, base).problems.cron);
-    assert.ok(validateSettings({ ...base, durationMinutes: 0 }, base).problems.cap);
-    assert.ok(validateSettings({ ...base, durationMinutes: 241 }, base).problems.cap);
-    assert.ok(validateSettings({ ...base, dropAfterMinutes: 0 }, base).problems.drop);
+    assert.equal(validateSettings({ ...base, repeat: "nonsense" }, base).problems.cron, "A cron has 5 fields: minute hour day month weekday");
+    assert.equal(validateSettings({ ...base, durationMinutes: 0 }, base).problems.cap, "Time cap is 1–240 minutes");
+    assert.equal(validateSettings({ ...base, durationMinutes: 241 }, base).problems.cap, "Time cap is 1–240 minutes");
+    assert.equal(validateSettings({ ...base, dropAfterMinutes: 0 }, base).problems.drop, "Drop after is 1–1440 minutes");
   });
 
   it("writes one plain sentence and the settings chips", () => {
@@ -67,32 +65,5 @@ describe("loop editor model", () => {
 
   it("previews the next runs in the zone", () => {
     assert.equal(nextRunsPreview("0 8 * * 1-5", NOW, "UTC"), "Thu 08:00, Fri 08:00, Mon 08:00");
-  });
-});
-
-describe("mock loop store", () => {
-  beforeEach(resetLoopStore);
-  it("saveLoop edits a loop and adds a work item as a loop; runNow marks it running", async () => {
-    await saveLoop("l-db", { loop: { repeat: "0 3 * * *", whenBusy: "wait", ifOffline: "skip", dropAfterMinutes: 20 }, durationMinutes: 30 });
-    await saveLoop(
-      "work-x",
-      { loop: { repeat: "0 9 * * 1-5", whenBusy: "wait", ifOffline: "skip" }, durationMinutes: 15 },
-      { title: "New one", domain: "personal", assignee: "wolfy" },
-    );
-    await runNow("l-jobs", "wolfy");
-    const all = await listLoops(NOW);
-    const db = all.find((l) => l.id === "l-db")!;
-    assert.deepEqual([db.loop.repeat, db.loop.dropAfterMinutes, db.durationMinutes], ["0 3 * * *", 20, 30]);
-    assert.equal(all.find((l) => l.id === "work-x")?.title, "New one");
-    assert.equal(all.find((l) => l.id === "l-jobs")?.current?.status, "running");
-  });
-
-  it("clearing drop-after removes it, and pausing reads back through the list", async () => {
-    await saveLoop("l-db", { loop: { repeat: "0 3 * * *", whenBusy: "wait", ifOffline: "skip", dropAfterMinutes: 20 }, durationMinutes: 30 });
-    await saveLoop("l-db", { loop: { repeat: "0 3 * * *", whenBusy: "wait", ifOffline: "skip" }, durationMinutes: 30 });
-    await setEnabled("l-db", false);
-    const db = (await listLoops(NOW)).find((l) => l.id === "l-db")!;
-    assert.equal(db.loop.dropAfterMinutes, undefined);
-    assert.equal(db.loop.enabled, false);
   });
 });

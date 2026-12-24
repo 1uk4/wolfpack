@@ -36,6 +36,8 @@ export interface WorkRoutePermission {
 
 export const WORK_ROUTE_PERMISSIONS = {
   "GET /v1/work": { permission: "work.read" },
+  "GET /v1/loops": { permission: "work.read" },
+  "GET /v1/work/:id/loop/runs": { permission: "work.read" },
   "POST /v1/work": { permission: "work.create" },
   "PATCH /v1/work": { permission: "work.update", fieldGates: { assignee: "work.assign", archived: "work.archive" } },
   "GET /v1/work/:id": { permission: "work.read" },

@@ -148,6 +148,7 @@ import type {
   LoopDraftBodySchema,
   LoopDraftResponseSchema,
   LoopRunSchema,
+  LoopsResponseSchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
@@ -457,6 +458,9 @@ export const ops = {
       "POST",
       "/v1/work/:id/loop/runs/:runId/result",
     ),
+    /** The Loops view's list: every readable loop with its prompt, next run, current run and 7-day counts. */
+    listLoops: op<{ query?: { domain?: string; enabled?: "0" | "1" } }, I<typeof LoopsResponseSchema>>("GET", "/v1/loops"),
+    listLoopRuns: op<{ path: Id; query?: { limit?: number } }, { items: I<typeof LoopRunSchema>[]; next: string | null }>("GET", "/v1/work/:id/loop/runs"),
     /** Run a loop now; owner only (work-wolfpack-kb6NIjj). */
     postLoopRunNow: op<{ path: Id }, I<typeof LoopRunSchema>>("POST", "/v1/work/:id/loop/run"),
     /** Draft a loop's prompt and settings with a wolf; owner only, saves nothing (work-wolfpack-z13FpiK). */

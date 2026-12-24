@@ -29,6 +29,13 @@
   --viewport-h: 100dvh;
   --dvh: var(--viewport-h);
   --radius: 10px;
+  /* Height of the fixed phone tab bar (shell.tsx nav); 0 where there is none (md and up). The floating chat bar lifts by it. */
+  --tab-bar-h: calc(3.5rem + var(--safe-bottom));
+}
+@media (min-width: 768px) {
+  :root {
+    --tab-bar-h: 0px;
+  }
 }
 @utility pt-safe {
   padding-top: var(--safe-top);

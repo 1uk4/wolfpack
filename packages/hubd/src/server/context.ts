@@ -75,6 +75,7 @@ export interface HubCtx {
   /** The loop run history (list, current, recent7d), for routes that read runs. */
   readonly loopRuns: import("../ports/loop-runs.js").LoopRunStore;
   readonly loopAttention: import("../ports/loop-attention.js").LoopAttentionStore;
+  readonly loopTimezone: () => string;
   readonly machineKeys: MachineKeys;
   readonly bus: ReturnType<typeof createEventBus>;
   /** The guarded activity bus (a reference). */

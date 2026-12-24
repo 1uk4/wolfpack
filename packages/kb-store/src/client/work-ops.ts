@@ -478,15 +478,16 @@ export function retitleWork(roots: KbRoots, id: string, title: string): { event:
 export function scheduleWork(
   roots: KbRoots,
   id: string,
-  rawInput: { scheduledFor: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
+  rawInput: { scheduledFor?: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
 ): { event: WorkEvent; item: WorkItem } {
   const input = "schedule" in rawInput ? { scheduledFor: rawInput.schedule?.at ?? null, durationMinutes: rawInput.schedule?.minutes } : rawInput;
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
 
-  const scheduledFor = input.scheduledFor;
-  const durationMinutes = scheduledFor === null ? null : (input.durationMinutes ?? 60);
+  // No `scheduledFor` at all: only the cap changes; the slot stays as it is (unset stays unset).
+  const scheduledFor = input.scheduledFor === undefined ? (item.scheduledFor ?? null) : input.scheduledFor;
+  const durationMinutes = scheduledFor === null && input.scheduledFor !== undefined ? null : (input.durationMinutes ?? 60);
 
   const event: WorkEvent = {
     type: "work.scheduled",
@@ -503,6 +504,12 @@ export function scheduleWork(
 }
 
 // ── loop ────────────────────────────────────────────────────────────────────
+
+/** The text of the body's `## Prompt` section (to the next H1/H2), trimmed; "" when absent. */
+export function promptSectionText(body: string): string {
+  const m = /^##[ \t]+Prompt[ \t]*\r?\n([\s\S]*?)(?=^#{1,2}[ \t]|$(?![\s\S]))/m.exec(body.replace(/\r\n?/g, "\n"));
+  return m ? m[1]!.trim() : "";
+}
 
 /** Validate a loop block against its item: shape, a parseable 5-field cron, and (when enabled) a prompt, an assignee and a time cap. Throws "Invalid loop: ..." */
 function assertLoopValid(raw: unknown, item: { assignee: string | null | undefined; durationMinutes: number | null | undefined; body: string }): Loop {

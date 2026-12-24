@@ -66,7 +66,7 @@ import { BarHead } from "./bar-head";
 import { BAR_ICON, BAR_ICON_BUTTON } from "./bar-icon-button";
 import { BarSettings, useThreadSteer } from "./bar-settings";
 import { ModelBadge } from "./model-badge";
-import { fullHeightRoute, reservedPanes } from "./bar-reserve";
+import { barCardClass, barReserve, floatingBottom, fullHeightRoute, reservedPanes } from "./bar-reserve";
 import { routeTranscript } from "./bar-transcript";
 import { getPageNoteAppend } from "./page-note-append";
 import { setVizMode, useVizActive } from "./viz-mode";
@@ -378,6 +378,7 @@ export function ChatBar() {
   // Scroll room: while the full bar floats, --chat-bar-reserve is its height (the old bar's variable). The scrolling element is each pane's body, so the bar marks
   // (data-bar-reserve) the scrolling panes it floats over and pane-host pads those by the variable; a pane it does not cover, or a full-height one (graph, a thread page), is left alone.
   const area = usePaneAreaRect();
+  const keyboardInset = useKeyboardInset(!wide); // the bar rides up with the keyboard: re-measure the reserve
   useLayoutEffect(() => {
     const root = document.documentElement;
     const sections = () => Array.from(document.querySelectorAll<HTMLElement>("[data-pane]"));
@@ -391,7 +392,7 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      root.style.setProperty("--chat-bar-reserve", `${Math.ceil(r.height) + (wide ? 32 : 0)}px`);
+      root.style.setProperty("--chat-bar-reserve", barReserve(r.height, r.top, wide, window.innerHeight));
       const secs = sections();
       const panes = secs.map((s) => {
         const index = Number(s.dataset.pane);
@@ -414,7 +415,7 @@ export function ChatBar() {
       window.removeEventListener("resize", set);
       clear();
     };
-  }, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick]);
+  }, [full, wide, layout, systems, area.left, area.width, attached?.wolf, attached?.threadId, barTick, keyboardInset]);
 
   // Over another thread's pane: its dock (sub-agent strip, status panel) pads its bottom by the bar's real height (--chat-bar-over, read by the page) so nothing of it
   // peeks out under or behind the bar.
@@ -1028,7 +1029,7 @@ function Bar({
           // A bottom sheet: sized to its content and capped at 70% of --dvh (long content scrolls inside), anchored above the keyboard (bottom: inset), the page dimmed behind it.
           style={
             {
-              ...(docked && !sheet ? {} : { bottom: sheet ? inset : `calc(${inset}px + var(--safe-bottom, 0px) + 0.5rem)` }),
+              ...(docked && !sheet ? {} : { bottom: floatingBottom(inset, sheet) }),
               ...(sheet
                 ? {
                     paddingBottom: bottomPad,
@@ -1060,10 +1061,7 @@ function Bar({
             />
           )}
           {!sheet && phoneTree}
-          <div
-            data-testid="chat-bar-card"
-            className={sheet ? "contents" : cn("flex min-h-0 flex-col px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")}
-          >
+          <div data-testid="chat-bar-card" className={barCardClass(sheet, docked, dropping)}>
             {!sheet && hasPaged && (
               <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 empty:hidden max-h-[calc(var(--dvh)-13rem)]">
                 <BarAsk wolf={target.wolf} threadId={target.threadId} />

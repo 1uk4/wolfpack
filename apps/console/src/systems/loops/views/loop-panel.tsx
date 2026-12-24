@@ -2,15 +2,17 @@
 // The loop detail panel: title, next run, Run now / Pause, the current run, the prompt, settings chips with one plain sentence, recent runs, Edit.
 // Editing replaces the read view. Desktop: a column of the page; phone: a bottom sheet (LoopsView decides).
 import { Pause, Play, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
-import { useLoopDetail, useRunNow, useSaveLoop } from "../hooks";
+import { refusalText } from "../../../shared/app/refusal";
+import { Hint } from "../../../shared/ui/hint";
+import { useSaveLoop, type LoopWrite } from "../hooks";
 import { describeLoop, loopChips, settingsOf, type LoopItem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
-import { RunDot, useNow } from "./live";
+import { RunDot } from "./live";
 import { Countdown, History } from "./run-history";
 
 function Chips({ loop }: { loop: LoopItem }): ReactNode {
@@ -43,21 +45,31 @@ function Current({ loop }: { loop: LoopItem }): ReactNode {
 }
 
 function NextRun({ loop }: { loop: LoopItem }): ReactNode {
-  const now = useNow();
-  void now;
   return (
     <p className="text-sm text-muted-foreground tabular-nums">
-      {loop.assignee} ·{" "}
-      {loop.loop.enabled ? (
+      {loop.assignee ?? "Unassigned"} ·{" "}
+      {!loop.loop.enabled ? (
+        "paused"
+      ) : loop.scheduledFor ? (
         <>
           next run <Countdown at={loop.scheduledFor} />
         </>
       ) : (
-        "paused"
+        "no run scheduled"
       )}
     </p>
   );
 }
+
+const writeOf = (s: LoopSettings): LoopWrite => ({
+  loop: {
+    repeat: s.repeat,
+    whenBusy: s.whenBusy,
+    ifOffline: s.ifOffline,
+    ...(s.dropAfterMinutes !== undefined ? { dropAfterMinutes: s.dropAfterMinutes } : {}),
+  },
+  durationMinutes: s.durationMinutes,
+});
 
 export function LoopPanel({
   loop,
@@ -70,16 +82,16 @@ export function LoopPanel({
   loop: LoopItem;
   onClose: () => void;
   onToggle: (id: string, enabled: boolean) => void;
-  tz?: string;
+  tz: string;
   className?: string;
   inSheet?: boolean;
 }): ReactNode {
+  const runNowHint = useId();
   const [editing, setEditing] = useState(false);
   const original = settingsOf(loop);
   const [draft, setDraft] = useState<LoopSettings>(original);
-  const detail = useLoopDetail(loop.id);
+  const [promptDraft, setPromptDraft] = useState(loop.prompt ?? "");
   const save = useSaveLoop();
-  const run = useRunNow();
   const enabled = loop.loop.enabled;
   // Owner gate: the console is the owner's (a paired browser holds the owner token), so the one gate is the hub answering, as on the work page.
   const writes = useWritesEnabled();
@@ -105,38 +117,51 @@ export function LoopPanel({
         </header>
       )}
       {editing ? (
-        <LoopEditor
-          key={loop.id}
-          value={draft}
-          onChange={setDraft}
-          original={original}
-          wolf={loop.assignee}
-          tz={tz}
-          busy={save.busy || !writes}
-          onCancel={() => setEditing(false)}
-          onSave={() =>
-            void save
-              .run({
-                id: loop.id,
-                write: {
-                  loop: {
-                    repeat: draft.repeat,
-                    whenBusy: draft.whenBusy,
-                    ifOffline: draft.ifOffline,
-                    ...(draft.dropAfterMinutes !== undefined ? { dropAfterMinutes: draft.dropAfterMinutes } : {}),
-                  },
-                  durationMinutes: draft.durationMinutes,
-                },
-              })
-              .then((r) => r.ok && setEditing(false))
-          }
-        />
+        <>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-muted-foreground">Prompt</span>
+            <textarea
+              className="min-h-32 w-full rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground"
+              value={promptDraft}
+              onChange={(e) => setPromptDraft(e.target.value)}
+            />
+          </label>
+          <LoopEditor
+            key={loop.id}
+            value={draft}
+            onChange={setDraft}
+            {...(promptDraft === (loop.prompt ?? "") ? { original } : {})}
+            {...(loop.assignee ? { wolf: loop.assignee } : {})}
+            tz={tz}
+            busy={save.busy || !writes}
+            {...(save.error ? { error: refusalText(save.error) } : {})}
+            onCancel={() => setEditing(false)}
+            onSave={() =>
+              void save
+                .run({
+                  id: loop.id,
+                  write: writeOf(draft),
+                  prompt: promptDraft,
+                  prev: { write: writeOf(original), prompt: loop.prompt ?? "" },
+                })
+                .then((r) => r.ok && setEditing(false))
+            }
+          />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void run.run({ id: loop.id, wolf: loop.assignee })} disabled={!writes || run.busy || loop.current?.status === "running"}>
-              <Play className="size-4" aria-hidden /> Run now
-            </Button>
+            <Hint label="Run now arrives with the loops engine">
+              {/* A disabled button gets no pointer events: the span is the hover target (the sr-only text carries the reason for assistive tech). */}
+              <span aria-describedby={runNowHint} className="inline-flex rounded-md">
+                <Button disabled>
+                  <Play className="size-4" aria-hidden /> Run now
+                </Button>
+                <span id={runNowHint} className="sr-only">
+                  Run now arrives with the loops engine
+                </span>
+              </span>
+            </Hint>
             <Button variant="outline" disabled={!writes} onClick={() => onToggle(loop.id, !enabled)}>
               {enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
               {enabled ? "Pause" : "Resume"}
@@ -145,29 +170,25 @@ export function LoopPanel({
               variant="outline"
               onClick={() => {
                 setDraft(original);
+                setPromptDraft(loop.prompt ?? "");
                 setEditing(true);
               }}
             >
               Edit
             </Button>
           </div>
-          {run.error ? (
-            <p role="alert" className="text-xs text-red-600 dark:text-red-400">
-              Could not start the run
-            </p>
-          ) : null}
           <Current loop={loop} />
           <section aria-label="Prompt" className="flex flex-col gap-1">
             <h3 className="text-xs font-medium text-muted-foreground uppercase">Prompt</h3>
             <pre className="max-h-48 overflow-y-auto rounded-md border border-border bg-muted/30 p-3 font-sans text-sm break-words whitespace-pre-wrap">
-              {detail.data ? detail.data.prompt : detail.error ? "Could not load the prompt" : "Loading…"}
+              {loop.prompt || "No prompt yet"}
             </pre>
           </section>
           <Chips loop={loop} />
           <p className="text-sm text-muted-foreground">{describeLoop(original, loop.assignee)}</p>
           <section aria-label="Recent runs" className="flex flex-col">
             <h3 className="text-xs font-medium text-muted-foreground uppercase">Recent runs</h3>
-            <History compact id={loop.id} {...(loop.current ? { current: loop.current } : {})} {...(tz ? { tz } : {})} />
+            <History compact id={loop.id} {...(loop.current ? { current: loop.current } : {})} tz={tz} />
           </section>
         </>
       )}

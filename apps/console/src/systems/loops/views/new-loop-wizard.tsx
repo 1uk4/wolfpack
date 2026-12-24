@@ -1,17 +1,29 @@
 "use client";
 // The New loop wizard: describe the job, the wolf drafts, review and create. Sheet: a side panel on desktop, full height on a phone.
-// Real wiring: draft = POST /v1/loops/draft; create = api.work.create under the domain's Loops initiative with the loop block as the owner (see api/loops-store.ts createLoop).
+// Create is real (the work item under the domain's Loops initiative). The draft is still local: POST /v1/loops/draft is not built.
 import { Sparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
+import { refusalText } from "../../../shared/app/refusal";
 import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { draftLoop, wizardOptions, type LoopDraft } from "../api";
-import { useCreateLoop } from "../hooks";
-import { DEFAULT_SETTINGS, WIZARD_STEPS, canAdvance, describeLoop, needsRedraft, type DraftSource, type WizardFields, type WizardStep } from "../model";
+import { useWolfNames } from "../../../shared/wolf-names";
+import { previewDraftLoop, useCreateLoop, useLoopsTimezone, type LoopDraft } from "../hooks";
+import {
+  CREATE_STEP_LABEL,
+  DEFAULT_SETTINGS,
+  WIZARD_STEPS,
+  canAdvance,
+  describeLoop,
+  needsRedraft,
+  type CreateStep,
+  type DraftSource,
+  type WizardFields,
+  type WizardStep,
+} from "../model";
 import { LoopEditor } from "./loop-editor";
 
 const field = "min-h-11 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground";
@@ -69,13 +81,17 @@ export function NewLoopWizard({
   const [drafting, setDrafting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
+  // The item was created but a later step failed: Finish resumes on this id and never creates again.
+  const [partial, setPartial] = useState<{ id: string; title: string; step: CreateStep; message: string } | null>(null);
   const token = useRef(0);
   const drafted = useRef<DraftSource | null>(null);
   const domainRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
+  const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
-  const opts = wizardOptions(domains);
+  const wolves = useWolfNames().data ?? [];
+  const domainOptions = [...domains].sort();
 
   const reset = useCallback(() => {
     token.current++;
@@ -84,15 +100,17 @@ export function NewLoopWizard({
     setF(EMPTY);
     setDrafting(false);
     setFailed(false);
+    setPartial(null);
   }, []);
+  // A create that went through only in part keeps the sheet's state across close and reopen, so Finish resumes it and never creates twice.
   const close = () => {
-    reset();
+    if (!partial) reset();
     onClose();
   };
-  // Closed from outside (or reopened): start clean.
+  // Closed from outside (or reopened): start clean, unless a half-created loop is waiting for Finish.
   useEffect(() => {
-    if (!open) reset();
-  }, [open, reset]);
+    if (!open && !partial) reset();
+  }, [open, partial, reset]);
   // Move focus to the new step's first field (not on first open: the Sheet does that).
   const prevStep = useRef(step);
   useEffect(() => {
@@ -111,7 +129,7 @@ export function NewLoopWizard({
     setStep("draft");
     setDrafting(true);
     setFailed(false);
-    draftLoop({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
+    previewDraftLoop({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
       (d: LoopDraft) => {
         if (mine !== token.current) return;
         setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: d.settings }));
@@ -134,7 +152,7 @@ export function NewLoopWizard({
             <Label text="Domain">
               <select ref={domainRef} className={field} value={f.domain} onChange={(e) => set({ domain: e.target.value })}>
                 <option value="">Pick a domain</option>
-                {opts.domains.map((d) => (
+                {domainOptions.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -144,7 +162,7 @@ export function NewLoopWizard({
             <Label text="Wolf">
               <select className={field} value={f.wolf} onChange={(e) => set({ wolf: e.target.value })}>
                 <option value="">Pick a wolf</option>
-                {opts.wolves.map((w) => (
+                {wolves.map((w) => (
                   <option key={w} value={w}>
                     {w}
                   </option>
@@ -182,6 +200,7 @@ export function NewLoopWizard({
         ) : null}
         {step === "draft" && !drafting && !failed ? (
           <>
+            <p className="text-xs text-muted-foreground">Draft (preview: the wolf's draft is not wired yet)</p>
             <Label text="Title" error={f.title.trim() === "" ? "Give the loop a title" : undefined}>
               <input ref={titleRef} className={field} value={f.title} onChange={(e) => set({ title: e.target.value })} />
             </Label>
@@ -193,17 +212,24 @@ export function NewLoopWizard({
                 <Sparkles className="size-4" aria-hidden /> Redraft
               </Button>
             </div>
-            <LoopEditor
-              key={round}
-              value={f.settings}
-              onChange={(settings) => set({ settings })}
-              wolf={f.wolf}
-              saveLabel="Next"
-              cancelLabel="Back"
-              saveDisabled={f.title.trim() === "" || f.prompt.trim() === ""}
-              onCancel={() => setStep("describe")}
-              onSave={() => canAdvance("draft", f) && setStep("review")}
-            />
+            {tz ? (
+              <LoopEditor
+                key={round}
+                value={f.settings}
+                onChange={(settings) => set({ settings })}
+                wolf={f.wolf}
+                tz={tz}
+                saveLabel="Next"
+                cancelLabel="Back"
+                saveDisabled={f.title.trim() === "" || f.prompt.trim() === ""}
+                onCancel={() => setStep("describe")}
+                onSave={() => canAdvance("draft", f) && setStep("review")}
+              />
+            ) : tzError ? (
+              <StateBlock kind="error" text={`Could not load the time zone: ${tzError.message}`} />
+            ) : (
+              <StateBlock kind="loading" text="Loading the time zone" />
+            )}
           </>
         ) : null}
         {step === "review" ? (
@@ -223,23 +249,35 @@ export function NewLoopWizard({
             <p aria-label="Prompt preview" className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-2 text-sm">
               {f.prompt}
             </p>
-            {create.error ? <StateBlock kind="error" text="Could not create the loop" /> : null}
+            {partial ? (
+              <StateBlock kind="error" text={`Created ${partial.title}, but ${CREATE_STEP_LABEL[partial.step]} failed: ${partial.message}`} />
+            ) : create.error ? (
+              <StateBlock kind="error" text={`Could not create the loop: ${refusalText(create.error)}`} />
+            ) : null}
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setStep("draft")}>
-                Back
-              </Button>
+              {partial ? null : (
+                <Button variant="ghost" onClick={() => setStep("draft")}>
+                  Back
+                </Button>
+              )}
               <Button
-                disabled={!writes || create.busy}
+                disabled={!writes || notServed || create.busy}
                 onClick={() => {
                   const mine = token.current;
-                  void create.run({ title: f.title.trim(), domain: f.domain, wolf: f.wolf, prompt: f.prompt, settings: f.settings }).then((r) => {
+                  const title = f.title.trim();
+                  const base = { title, domain: f.domain, wolf: f.wolf, prompt: f.prompt, settings: f.settings };
+                  void create.run(partial ? { ...base, resume: { id: partial.id, from: partial.step } } : base).then((r) => {
                     if (!r.ok || mine !== token.current) return;
+                    if (r.data.failed) {
+                      setPartial({ id: r.data.id, title, step: r.data.failed.step, message: r.data.failed.message });
+                      return;
+                    }
                     reset();
-                    onCreated(r.data);
+                    onCreated(r.data.id);
                   });
                 }}
               >
-                Create
+                {partial ? "Finish" : "Create"}
               </Button>
             </div>
           </>

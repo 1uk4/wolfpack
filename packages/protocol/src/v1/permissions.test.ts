@@ -7,8 +7,10 @@ describe("work route permissions", () => {
       [
         "DELETE /v1/work/:id",
         "DELETE /v1/work/:id/hold",
+        "GET /v1/loops",
         "GET /v1/work",
         "GET /v1/work/:id",
+        "GET /v1/work/:id/loop/runs",
         "GET /v1/work/:id/graduation",
         "GET /v1/work/:id/graduation/observations",
         "GET /v1/work/:id/observations",

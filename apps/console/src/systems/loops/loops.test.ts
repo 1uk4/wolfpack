@@ -1,11 +1,11 @@
-/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text, run times) plus one fixture sanity check. */
+/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text, run times) the wire mapping and time-zone formatting. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { listRuns } from "./api/loops-api.ts";
 import {
   countdown,
   cronWords,
   filterLoops,
+  dayKey,
   formatWhen,
   historyRuns,
   runDuration,
@@ -15,7 +15,8 @@ import {
   type LoopItem,
   type Run,
 } from "./model/loops-model.ts";
-import { cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
+import { mapLoop } from "./model/loops-wire.ts";
+import { axisTicks, cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -85,6 +86,7 @@ describe("loops model", () => {
   it("formats a time as Today or a day label in the given time zone", () => {
     assert.equal(formatWhen("2026-12-24T06:30:00Z", NOW, "UTC"), "Today 06:30");
     assert.equal(formatWhen("2026-12-23T06:30:00Z", NOW, "UTC"), "Wed 23 Dec 06:30");
+    assert.equal(formatWhen("2026-12-24T16:30:00Z", NOW, "America/Los_Angeles"), "Today 08:30");
     // 23:30Z the day before is already "today" in Tokyo, and the wall time moves with the zone.
     assert.equal(formatWhen("2026-12-23T23:30:00Z", NOW, "Asia/Tokyo"), "Today 08:30");
   });
@@ -107,14 +109,6 @@ describe("loops model", () => {
   });
 });
 
-describe("fixture check", () => {
-  it("mock history has 5 distinct past runs per loop", async () => {
-    const runs = await listRuns("l-inbox", 5, NOW);
-    assert.equal(new Set(runs.map((r) => r.runId)).size, 5);
-    assert.ok(runs.every((r) => !r.startedAt || Date.parse(r.startedAt) < NOW));
-  });
-});
-
 describe("loopDomains", () => {
   it("lists the distinct domains that have a loop, sorted", () => {
     assert.deepEqual(
@@ -133,6 +127,7 @@ describe("loops today model", () => {
     const at = (c: string, tz = "UTC") => cronOccurrences(c, from, to, tz).map((t) => new Date(t).toISOString().slice(11, 16));
     assert.deepEqual(at("0 7-19/2 * * *").slice(0, 3), ["07:00", "09:00", "11:00"]);
     assert.deepEqual(at("30 8,17 * * 4"), ["08:30", "17:30"]);
+    assert.deepEqual(at("0 8 * * *", "America/Los_Angeles"), ["16:00"]); // 08:00 PST, UTC-8
     assert.deepEqual(at("0 8 * * 1-5", "Asia/Tokyo"), ["23:00"]); // Thu 08:00 JST = Wed 23:00Z, inside the window
     assert.equal(at("0 8 * * 0").length, 0); // Thursday is not Sunday
     assert.equal(at("*/15 * * * *").length, 96);
@@ -178,6 +173,8 @@ describe("loops today model", () => {
     assert.deepEqual([iso(spring.start), iso(spring.end)], ["2026-03-08T08:00:00Z", "2026-03-09T07:00:00Z"]);
     assert.deepEqual(win("0 8 * * *", iso(spring.start), iso(spring.end), la), ["2026-03-08T15:00:00Z"]); // 08:00 PDT
     assert.equal(dayPercent(Date.parse("2026-03-08T19:30:00Z"), spring), 50);
+    const winter = dayBounds(Date.parse("2026-12-24T16:00:00Z"), la);
+    assert.deepEqual([iso(winter.start), iso(winter.end)], ["2026-12-24T08:00:00Z", "2026-12-25T08:00:00Z"]);
     const autumn = dayBounds(Date.parse("2026-11-01T20:00:00Z"), la);
     assert.deepEqual([iso(autumn.start), iso(autumn.end)], ["2026-11-01T07:00:00Z", "2026-11-02T08:00:00Z"]);
     assert.deepEqual(win("0 8 * * *", iso(autumn.start), iso(autumn.end), la), ["2026-11-01T16:00:00Z"]); // 08:00 PST
@@ -240,5 +237,93 @@ describe("loops today model", () => {
         expected,
       );
     }
+  });
+});
+
+describe("wire mapping", () => {
+  it("maps a GET /v1/loops item: cap, next run, prompt, last run as a finished run, current run", () => {
+    const item = mapLoop({
+      id: "work-x",
+      title: "Digest",
+      domain: "personal",
+      wolf: "atlas",
+      loop: {
+        repeat: "0 8 * * 1-5",
+        whenBusy: "wait",
+        ifOffline: "skip",
+        enabled: true,
+        dropAfterMinutes: 30,
+        lastRun: { at: "2026-12-24T07:00:00Z", status: "failed", summary: "boom" },
+      },
+      capMinutes: 20,
+      prompt: "Do it",
+      nextRunAt: "2026-12-25T08:00:00-08:00",
+      current: { runId: "r1", wolf: "atlas", status: "running", startedAt: "2026-12-24T08:00:00Z", threadId: "t1" },
+      runs7d: { ok: 3, failed: 1, skipped: 0 },
+    });
+    assert.equal(item.durationMinutes, 20);
+    assert.equal(item.scheduledFor, "2026-12-25T08:00:00-08:00");
+    assert.equal(item.prompt, "Do it");
+    assert.deepEqual(item.loop.lastRun, { runId: "~last:work-x", wolf: "atlas", status: "failed", endedAt: "2026-12-24T07:00:00Z", summary: "boom" });
+    assert.deepEqual(item.current, { runId: "r1", wolf: "atlas", status: "running", startedAt: "2026-12-24T08:00:00Z", threadId: "t1" });
+  });
+
+  it("leaves the next run out when none is scheduled and the wolf empty when unassigned", () => {
+    const item = mapLoop({
+      id: "work-y",
+      title: "T",
+      domain: "d",
+      wolf: null,
+      loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null },
+      capMinutes: 15,
+      prompt: "",
+      nextRunAt: null,
+      runs7d: { ok: 0, failed: 0, skipped: 0 },
+    });
+    assert.equal("scheduledFor" in item, false);
+    assert.equal(item.assignee, undefined);
+  });
+});
+
+describe("DST days in Europe/Berlin", () => {
+  const berlin = "Europe/Berlin";
+  it("spring-forward day has 23 hours and its axis follows the instants", () => {
+    const d = dayBounds(Date.parse("2026-03-29T12:00:00Z"), berlin);
+    assert.equal(new Date(d.start).toISOString(), "2026-03-28T23:00:00.000Z");
+    assert.equal((d.end - d.start) / 3_600_000, 23);
+    assert.deepEqual(
+      axisTicks(d, berlin).map((t) => t.label),
+      ["00", "04", "08", "12", "16", "20", "24"],
+    );
+    assert.equal(new Date(axisTicks(d, berlin)[2]!.at).toISOString(), "2026-03-29T06:00:00.000Z"); // 08:00 CEST
+  });
+  it("fall-back day has 25 hours", () => {
+    const d = dayBounds(Date.parse("2026-10-25T12:00:00Z"), berlin);
+    assert.equal(new Date(d.start).toISOString(), "2026-10-24T22:00:00.000Z");
+    assert.equal((d.end - d.start) / 3_600_000, 25);
+    assert.equal(new Date(axisTicks(d, berlin)[2]!.at).toISOString(), "2026-10-25T07:00:00.000Z"); // 08:00 CET
+  });
+  it("day key follows the zone's calendar day at local midnight and across the transition", () => {
+    assert.equal(dayKey(Date.parse("2026-03-28T22:59:00Z"), berlin), "2026-03-28");
+    assert.equal(dayKey(Date.parse("2026-03-28T23:00:00Z"), berlin), "2026-03-29"); // local midnight
+    assert.equal(dayKey(Date.parse("2026-03-29T00:59:00Z"), berlin), "2026-03-29"); // 01:59 CET
+    assert.equal(dayKey(Date.parse("2026-03-29T01:00:00Z"), berlin), "2026-03-29"); // 03:00 CEST, after the jump
+    assert.equal(dayKey(Date.parse("2026-10-24T22:00:00Z"), berlin), "2026-10-25");
+    assert.equal(dayKey(Date.parse("2026-10-25T00:30:00Z"), berlin), "2026-10-25"); // 02:30 CEST
+    assert.equal(dayKey(Date.parse("2026-10-25T01:30:00Z"), berlin), "2026-10-25"); // 02:30 CET, repeated hour
+    assert.equal(dayKey(Date.parse("2026-10-25T22:59:00Z"), berlin), "2026-10-25");
+    assert.equal(dayKey(Date.parse("2026-10-25T23:00:00Z"), berlin), "2026-10-26");
+  });
+  const fires = (cron: string, from: string, hours: number) =>
+    cronOccurrences(cron, Date.parse(from), Date.parse(from) + hours * 3_600_000, berlin).map((t) => new Date(t).toISOString().slice(5, 16));
+  it("spring-forward: a time in the skipped hour fires once when the clocks jump, like the hub's scheduler", () => {
+    assert.deepEqual(fires("30 2 * * *", "2026-03-28T12:00:00Z", 30), ["03-29T01:00"]); // 03:00 CEST
+    assert.deepEqual(fires("0,30 2 * * *", "2026-03-28T12:00:00Z", 30), []); // several slots in the hour: none fire
+    assert.deepEqual(fires("*/30 1-3 * * *", "2026-03-28T23:00:00Z", 6), ["03-29T00:00", "03-29T00:30", "03-29T01:00", "03-29T01:30"]);
+  });
+  it("fall-back: a once-a-day time in the repeated hour fires the first time only, other crons fire both passes", () => {
+    assert.deepEqual(fires("30 2 * * *", "2026-10-24T12:00:00Z", 30), ["10-25T00:30"]);
+    assert.deepEqual(fires("0,30 2 * * *", "2026-10-24T12:00:00Z", 30), ["10-25T00:00", "10-25T00:30", "10-25T01:00", "10-25T01:30"]);
+    assert.equal(fires("0 * * * *", "2026-10-25T00:00:00Z", 4).join(), "10-25T00:00,10-25T01:00,10-25T02:00,10-25T03:00");
   });
 });

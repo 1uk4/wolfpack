@@ -19,9 +19,12 @@ export interface LoopItem {
   /** The domain's Loops initiative this loop sits under (set for loops made in the console). */
   parentId?: string;
   title: string;
-  assignee: string;
-  /** Next run, ISO. */
-  scheduledFor: string;
+  /** The wolf the item is assigned to; absent when unassigned. */
+  assignee?: string;
+  /** Next run, ISO; absent when none is scheduled. */
+  scheduledFor?: string;
+  /** The loop's prompt (the item's ## Prompt section). */
+  prompt?: string;
   durationMinutes: number;
   loop: {
     /** Cron expression. */
@@ -42,35 +45,8 @@ export interface LoopFilter {
   search: string;
 }
 
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export { cronWords } from "../../../shared/cron-words";
 const pad = (n: number) => String(n).padStart(2, "0");
-const isNum = (s: string) => /^\d+$/.test(s);
-
-/** A 5-field cron in words ("Weekdays 08:00"). Shapes it does not know come back as the raw cron. */
-export function cronWords(cron: string): string {
-  const f = cron.trim().split(/\s+/);
-  if (f.length !== 5) return cron;
-  const [min, hour, dom, mon, dow] = f as [string, string, string, string, string];
-  if (dom !== "*" || mon !== "*") return cron;
-  const step = /^\*\/(\d+)$/.exec(min);
-  if (step && hour === "*" && dow === "*") return `Every ${step[1]}m`;
-  if (isNum(min) && dow === "*") {
-    const hs = /^\*\/(\d+)$/.exec(hour);
-    if (hour === "*") return min === "0" ? "Every hour" : cron;
-    if (min !== "0" && (hs || /^\d+-\d+\/\d+$/.test(hour))) return cron;
-    if (hs) return `Every ${hs[1]}h`;
-    const range = /^(\d+)-(\d+)\/(\d+)$/.exec(hour);
-    if (range) return `Every ${range[3]}h, ${pad(+range[1]!)}–${pad(+range[2]!)}`;
-    if (isNum(hour)) return `Daily ${pad(+hour)}:${pad(+min)}`;
-    return cron;
-  }
-  if (isNum(min) && isNum(hour)) {
-    const at = `${pad(+hour)}:${pad(+min)}`;
-    if (dow === "1-5") return `Weekdays ${at}`;
-    if (isNum(dow) && +dow <= 7) return `${DAYS[+dow % 7]} ${at}`;
-  }
-  return cron;
-}
 
 /** "in 4m 05s", "in 3h 12m", "in 2d 4h"; "now" when due. */
 export function countdown(targetMs: number, nowMs: number, opts: { seconds?: boolean } = {}): string {
@@ -92,9 +68,9 @@ export function statusLine(loops: readonly LoopItem[], nowMs: number): string {
   if (running) parts.push(`${running} running`);
   if (waiting) parts.push(`${waiting} waiting`);
   const next = loops
-    .filter((l) => l.loop.enabled && Date.parse(l.scheduledFor) > nowMs)
-    .sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor))[0];
-  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor), nowMs, { seconds: false })}`);
+    .filter((l) => l.loop.enabled && l.scheduledFor !== undefined && Date.parse(l.scheduledFor) > nowMs)
+    .sort((a, b) => Date.parse(a.scheduledFor!) - Date.parse(b.scheduledFor!))[0];
+  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor!), nowMs, { seconds: false })}`);
   return parts.length ? parts.join(" · ") : "Nothing scheduled";
 }
 
@@ -104,15 +80,22 @@ export function filterLoops(loops: readonly LoopItem[], f: LoopFilter): LoopItem
     (l) =>
       (f.domain === null || l.domain === f.domain) &&
       (!f.enabledOnly || l.loop.enabled) &&
-      (q === "" || l.title.toLowerCase().includes(q) || l.assignee.toLowerCase().includes(q)),
+      (q === "" || l.title.toLowerCase().includes(q) || (l.assignee ?? "").toLowerCase().includes(q)),
   );
 }
 
-/** "Wed 08:00" or "Today 08:00" in `timeZone` (default: the browser's). The one place times are formatted. */
-export function formatWhen(iso: string, nowMs: number, timeZone?: string): string {
+/** The local calendar day of an instant in `timeZone`, "2026-12-24": equal keys are the same day there. */
+export function dayKey(ms: number, timeZone: string): string {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ms));
+  const get = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** "Wed 08:00" or "Today 08:00" in `timeZone` (the owner's zone from GET /v1/loops). */
+export function formatWhen(iso: string, nowMs: number, timeZone: string): string {
   const d = new Date(iso);
-  const tz = timeZone ? { timeZone } : {};
-  const day = (x: Date) => x.toLocaleDateString("en-CA", tz);
+  const tz = { timeZone };
+  const day = (x: Date) => dayKey(x.getTime(), timeZone);
   const time = d.toLocaleTimeString("en-GB", {
     ...tz,
     hour: "2-digit",

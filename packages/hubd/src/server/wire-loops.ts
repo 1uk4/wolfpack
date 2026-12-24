@@ -56,6 +56,7 @@ export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
   const log = (m: string): void => console.log(m); // the scheduler's default sink, passed to it below too
   const tzWarned = { done: false };
   const store = createLoopRunStore(join(opts.dataDir, "loops"));
+  const timezone = () => packTimezone(opts.dataDir, undefined, tzWarned);
   const clock = (iso: string, tz: string): string =>
     new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: tz }).format(new Date(iso));
   const onFinished = async (item: LoopItem, run: LoopRun, extra?: { needsYou?: string }): Promise<void> => {
@@ -104,10 +105,10 @@ export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
         if (cur?.enabled) applyOps(d.roots, item.id, [{ op: "loop", loop: { ...cur, enabled: false } }]);
       }),
     dispatch,
-    timezone: () => packTimezone(opts.dataDir, undefined, tzWarned),
+    timezone,
     store,
     emit: (type, item, run) => d.bus.emitV1(type, { workId: item.id, run }, { kind: "system", id: "hub" }, item.domain),
     tickMs: opts.loopTickMs,
   });
-  return { scheduler, store };
+  return { scheduler, store, timezone };
 }

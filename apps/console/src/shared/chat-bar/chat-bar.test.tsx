@@ -229,17 +229,15 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(bars()[0]!.getAttribute("data-docked"), null);
   });
 
-  it("on the phone the bar floats with no panel background or border, not a full-width dock with a top border", async () => {
+  it("on the phone the bar floats, not as a full-width dock with a top border", async () => {
     setWide(false);
     const was = win.matchMedia;
     win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
     globalThis.matchMedia = win.matchMedia as never;
     try {
-      await mount(THREAD_HASH);
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
       const bar = bars()[0]!;
-      const card = bar.querySelector('[data-testid="chat-bar-card"]') ?? assert.fail(bar.outerHTML.slice(0, 300));
-      assert.doesNotMatch(card.className, /\bbg-|\bborder\b|rounded-2xl/);
-      assert.doesNotMatch((card as HTMLElement).getAttribute("style") ?? "", /border|background/);
       assert.doesNotMatch(bar.className, /border-t/);
     } finally {
       win.matchMedia = was;
@@ -280,6 +278,39 @@ describe("the floating chat bar in the shell", () => {
     } finally {
       if (was) proto.getBoundingClientRect = was;
       else delete proto.getBoundingClientRect;
+    }
+  });
+
+  it("on the phone the reserve is the bar's top edge to the viewport bottom, minus the tab bar the page already pads for", async () => {
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+    const proto = (window as unknown as { Element: { prototype: { getBoundingClientRect?: () => unknown } } }).Element.prototype;
+    const was = proto.getBoundingClientRect;
+    const wasMq = win.matchMedia;
+    const wasH = window.innerHeight;
+    setWide(false);
+    win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+    globalThis.matchMedia = win.matchMedia as never;
+    Object.defineProperty(window, "innerHeight", { value: 844, configurable: true });
+    const nav = document.createElement("nav");
+    nav.setAttribute("aria-label", "Phone");
+    document.body.appendChild(nav);
+    proto.getBoundingClientRect = function (this: Element) {
+      const box = (top: number, height: number) => ({ left: 0, width: 390, height, top, right: 390, bottom: top + height, x: 0, y: top });
+      if (this.getAttribute("data-testid") === "chat-bar") return box(600, 100);
+      if (this === nav) return box(788, 56);
+      return box(0, 0);
+    };
+    try {
+      await mount("#/work");
+      assert.equal(document.documentElement.style.getPropertyValue("--chat-bar-reserve"), "244px"); // 844 - 600: from the bar's top edge to the viewport bottom, tab bar included
+    } finally {
+      nav.remove();
+      Object.defineProperty(window, "innerHeight", { value: wasH, configurable: true });
+      if (was) proto.getBoundingClientRect = was;
+      else delete proto.getBoundingClientRect;
+      win.matchMedia = wasMq;
+      globalThis.matchMedia = wasMq as never;
+      setWide(true);
     }
   });
 

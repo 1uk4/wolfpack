@@ -365,7 +365,7 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink embedded={embedded} />
         <div className="ml-auto flex items-center gap-2">
-          {(it.kind === "task" || it.kind === "feature") && !retired && !("loop" in it)
+          {(it.kind === "task" || it.kind === "feature") && !retired
             ? actionViews.map((V, i) => (
                 <V
                   key={i}
@@ -374,6 +374,7 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
                   domain={it.domain}
                   {...(it.assignee ? { assignee: it.assignee } : {})}
                   {...(d.body ? { prompt: d.body } : {})}
+                  {...((it as { loop?: unknown }).loop ? { isLoop: true } : {})}
                   disabled={off}
                 />
               ))

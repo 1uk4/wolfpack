@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { isoWeek } from "./scan.mjs";
 
 const pct = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
-const tokens = (t) => new Set(String(t).toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const tokens = (t) =>
+  new Set(
+    String(t)
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) ?? [],
+  );
 export const jaccard = (a, b) => {
   let i = 0;
   for (const x of a) if (b.has(x)) i++;
@@ -21,15 +26,41 @@ export function frontmatter(text) {
   return o;
 }
 
+/** entry id -> top-level section title, from <domain>/_digest.json (section tree with entryIds). */
+function sectionMap(kbDir, domain) {
+  const map = new Map();
+  const p = join(kbDir, domain, "_digest.json");
+  if (!existsSync(p)) return map;
+  const walk = (nodes, top) => {
+    for (const n of nodes ?? []) {
+      const t = top ?? n.title;
+      for (const id of n.entryIds ?? []) map.set(id, `${domain}/${t}`);
+      walk(n.children, t);
+    }
+  };
+  walk(JSON.parse(readFileSync(p, "utf8")).sections, null);
+  return map;
+}
+
 export function kbStock(kbDir, readIds, usage) {
   const entries = [];
   for (const d of readdirSync(kbDir)) {
     const dir = join(kbDir, d, "entries");
     if (!existsSync(dir)) continue;
+    const secs = sectionMap(kbDir, d);
     for (const f of readdirSync(dir).filter((x) => x.endsWith(".md"))) {
       const text = readFileSync(join(dir, f), "utf8");
       const fm = frontmatter(text);
-      entries.push({ id: fm.id ?? f.slice(0, -3), domain: d, title: fm.title ?? "", kind: fm.kind ?? "?", section: fm.section ?? "(none)", created: fm.created ?? "", version: fm.version, size: statSync(join(dir, f)).size });
+      entries.push({
+        id: fm.id ?? f.slice(0, -3),
+        domain: d,
+        title: fm.title ?? "",
+        kind: fm.kind ?? "?",
+        section: secs.get(fm.id ?? f.slice(0, -3)) ?? `${d}/(unplaced)`,
+        created: fm.created ?? "",
+        version: fm.version,
+        size: statSync(join(dir, f)).size,
+      });
     }
   }
   const count = (key) => {
@@ -45,11 +76,19 @@ export function kbStock(kbDir, readIds, usage) {
   for (let i = 0; i < entries.length; i++)
     for (let k = i + 1; k < entries.length; k++) if (jaccard(tk[i], tk[k]) >= 0.6) dups.push([entries[i].id, entries[k].id]);
   const never = entries.filter((e) => !readIds[e.id] && !(usage?.entries?.[e.id]?.reads > 0));
+  const sections = {};
+  for (const e of entries) {
+    const s = (sections[e.section] ??= { entries: 0, reads: 0, neverRead: 0 });
+    s.entries++;
+    s.reads += readIds[e.id] ?? 0;
+    if (never.includes(e)) s.neverRead++;
+  }
+  for (const s of Object.values(sections)) s.neverReadShare = Math.round((s.neverRead / s.entries) * 1000) / 1000;
   return {
     total: entries.length,
+    sections,
     byDomain: count("domain"),
     byKind: count("kind"),
-    bySection: count("section"),
     sizeBytes: { p50: pct(sizes, 0.5), p90: pct(sizes, 0.9), max: sizes.at(-1) ?? 0 },
     createdByMonth,
     withVersionField: entries.filter((e) => e.version !== undefined).length,
@@ -60,7 +99,13 @@ export function kbStock(kbDir, readIds, usage) {
   };
 }
 
-const lines = (p) => (existsSync(p) ? readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (p) =>
+  existsSync(p)
+    ? readFileSync(p, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
 
 export function ledgerFunnel(ledgerDir) {
   const wk = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
@@ -103,7 +148,12 @@ const CODES = [
 ];
 
 export async function denFunnel(denDir, assessTopic) {
-  const dirs = { memory: join(denDir, "memory", "items"), archive: join(denDir, "memory", "archive"), inbox: join(denDir, "inbox"), held: join(denDir, "held") };
+  const dirs = {
+    memory: join(denDir, "memory", "items"),
+    archive: join(denDir, "memory", "archive"),
+    inbox: join(denDir, "inbox"),
+    held: join(denDir, "held"),
+  };
   const topics = {};
   const held = { notPromotable: 0, byCode: {} };
   for (const [name, dir] of Object.entries(dirs)) {

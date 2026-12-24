@@ -5,8 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 export const CORRECTION_PATTERNS = [
   ["i-told-you", /\bI told you\b/i],
   ["we-decided", /\bwe decided\b/i],
-  ["never", /\bnever /i],
-  ["dont", /\bdon'?t /i],
+  ["never", /(?:(?:^|[.!?]\s+|\n)|\b(?:you|please|I said)\s+)never\b/i],
+  ["dont", /(?:(?:^|[.!?]\s+|\n)|\b(?:you|please|I said)\s+)don'?t\b/i],
   ["again", /\bagain\b/i],
   ["not-what-i", /\bnot what I\b/i],
   ["wrong", /\bwrong\b/i],
@@ -56,6 +56,23 @@ export function classifyFileAccess(toolName, args) {
   return { kind: "read", layout: stale ? "stale" : "domains", entries: [...entries] };
 }
 
+const INJECTED_LINE =
+  /^\s*(Context update:|Task update:|\[delivery |\[thread-message|Sub-agent "|Report from work-|The user submitted your|If more work remains)/;
+
+/** Owner-authored text: harness-injected tag blocks and notice lines removed. */
+export function ownerText(text) {
+  let t = String(text);
+  for (let prev = ""; prev !== t;) {
+    prev = t;
+    t = t.replace(/<([A-Za-z_][\w-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g, "");
+  }
+  return t
+    .split("\n")
+    .filter((l) => !INJECTED_LINE.test(l))
+    .join("\n")
+    .trim();
+}
+
 /** Names of the fixed correction patterns the text matches. */
 export function matchCorrections(text) {
   return CORRECTION_PATTERNS.filter(([, re]) => re.test(text)).map(([name]) => name);
@@ -68,7 +85,10 @@ const textOf = (content) =>
   typeof content === "string"
     ? content
     : Array.isArray(content)
-      ? content.filter((p) => p?.type === "text").map((p) => p.text).join("\n")
+      ? content
+          .filter((p) => p?.type === "text")
+          .map((p) => p.text)
+          .join("\n")
       : "";
 
 export function scanSession({ label, path }) {
@@ -86,7 +106,7 @@ export function scanSession({ label, path }) {
     searches: { total: 0, zero: 0, followedByRead: 0, rankHist: {}, researchWithin5: 0, byWeek: {} },
     injected: {},
     injectedByWeek: {},
-    corrections: { byWeek: {}, byPattern: {}, ids: [], snippets: [] },
+    corrections: { rawIds: 0, rawByPattern: {}, byWeek: {}, byPattern: {}, ids: [], snippets: [] },
   };
   let conv = null;
   let calls = new Map();
@@ -132,7 +152,13 @@ export function scanSession({ label, path }) {
           w.chars += t.length;
         }
       } else if (m.role === "user" && j.kind === "pi.user" && !sub) {
-        const text = textOf(m.content);
+        const rawText = textOf(m.content);
+        const rawHit = matchCorrections(rawText);
+        if (rawHit.length) {
+          out.corrections.rawIds++;
+          for (const h of rawHit) bump(out.corrections.rawByPattern, h);
+        }
+        const text = ownerText(rawText);
         const hit = matchCorrections(text);
         if (hit.length) {
           bump(out.corrections.byWeek, week);

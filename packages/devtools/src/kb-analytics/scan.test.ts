@@ -14,14 +14,24 @@ function makeDb(rows: Array<{ conv: number; model: unknown[]; kind?: string }>, 
   dirs.push(dir);
   const path = join(dir, "s.sqlite");
   const db = new DatabaseSync(path);
-  db.exec("create table conversations(id integer primary key, owner_conversation_id integer, record text); create table entries(id integer primary key, conversation_id integer, record text)");
+  db.exec(
+    "create table conversations(id integer primary key, owner_conversation_id integer, record text); create table entries(id integer primary key, conversation_id integer, record text)",
+  );
   for (const [id, o] of Object.entries(owners)) db.prepare("insert into conversations values (?,?,?)").run(Number(id), o, "{}");
-  rows.forEach((r, i) => db.prepare("insert into entries values (?,?,?)").run(i + 1, r.conv, JSON.stringify({ model: r.model, kind: r.kind ?? "x", id: i + 1 })));
+  rows.forEach((r, i) =>
+    db.prepare("insert into entries values (?,?,?)").run(i + 1, r.conv, JSON.stringify({ model: r.model, kind: r.kind ?? "x", id: i + 1 })),
+  );
   db.close();
   return path;
 }
 const call = (id: string, name: string, args: unknown) => ({ role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] });
-const res = (id: string, toolName: string, text: string, timestamp = 1_790_000_000_000) => ({ role: "toolResult", toolCallId: id, toolName, content: [{ type: "text", text }], timestamp });
+const res = (id: string, toolName: string, text: string, timestamp = 1_790_000_000_000) => ({
+  role: "toolResult",
+  toolCallId: id,
+  toolName,
+  content: [{ type: "text", text }],
+  timestamp,
+});
 
 describe("kb analytics scan", () => {
   it("parses search results with ranks", () => {
@@ -31,13 +41,23 @@ describe("kb analytics scan", () => {
   it("counts a grep over the mirror as one search and a cat as reads, stale layout apart", () => {
     expect(mod.classifyFileAccess("grep", { pattern: "x", path: "/m/domains/wolfpack/entries" })).toEqual({ kind: "search", layout: "domains", entries: [] });
     expect(mod.classifyFileAccess("bash", { command: "rg foo /m/kb-mirror/wolfpack/" })).toEqual({ kind: "search", layout: "stale", entries: [] });
-    expect(mod.classifyFileAccess("read", { path: "/m/domains/wolfpack/entries/kb-wolfpack-AbCdEf1.md" })).toEqual({ kind: "read", layout: "domains", entries: ["kb-wolfpack-AbCdEf1"] });
+    expect(mod.classifyFileAccess("read", { path: "/m/domains/wolfpack/entries/kb-wolfpack-AbCdEf1.md" })).toEqual({
+      kind: "read",
+      layout: "domains",
+      entries: ["kb-wolfpack-AbCdEf1"],
+    });
     expect(mod.classifyFileAccess("read", { path: "/src/a.ts" })).toBeNull();
   });
 
   it("matches the fixed correction patterns", () => {
     expect(mod.matchCorrections("No, that is wrong. I told you")).toEqual(["i-told-you", "wrong", "no-comma"]);
     expect(mod.matchCorrections("looks great")).toEqual([]);
+  });
+
+  it("keeps only owner-authored text and anchors never/don't", () => {
+    const text = "<system-reminder>never do x</system-reminder>\nContext update: you never\nplease don't stop. I never knew";
+    expect(mod.ownerText(text)).toBe("please don't stop. I never knew");
+    expect(mod.matchCorrections(mod.ownerText(text))).toEqual(["dont"]);
   });
 
   it("splits main and sub-agent calls, tracks search follow-up rank, zero results and re-search", () => {

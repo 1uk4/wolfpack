@@ -47,7 +47,7 @@ import {
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
-import { UpdateNotice } from "./update-notice";
+import { AppUpdateRow } from "./pack-update";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
 export interface SidebarNavItem extends NavEntry {
@@ -784,7 +784,7 @@ export function Sidebar({
       ) : null}
       {page ? null : (
         <div className={cn("px-3 pb-3 pt-2", packOpen ? "flex min-h-0 grow flex-col" : "shrink-0")}>
-          <UpdateNotice />
+          <AppUpdateRow />
           <NotifyToggle />
           <PackPanel state={packState} fill />
           {settings && !phone ? (

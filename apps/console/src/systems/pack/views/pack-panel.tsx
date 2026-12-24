@@ -3,6 +3,7 @@
 // Read-only (owner, 23 Dec): rows do nothing on click; the header folds the panel, kept per browser. Data loads only while it is open.
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { PackUpdateButton, PackUpdateLine, machineFailed, usePackUpdate, type BuildCheck, type PackUpdate } from "../../../shared/shell/pack-update";
 import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
@@ -55,11 +56,20 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
   );
 }
 
-function MachineRow({ m, history }: { m: LoadMachine; history?: LoadPoint[] }): ReactNode {
+function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; u: PackUpdate }): ReactNode {
+  const failed = machineFailed(u, [m.id, m.machine]);
   return (
     <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
       <div className="flex min-h-9 items-center gap-2">
         <span className="min-w-0 grow truncate text-sm">{m.name}</span>
+        {failed.length > 0 ? (
+          <span data-testid="pack-machine-update-failed" className="shrink-0 text-xs text-destructive">
+            update failed
+            <button type="button" disabled={u.busy} onClick={() => failed.forEach(u.retry)} className="hit-area ml-1 min-h-11 underline">
+              Retry
+            </button>
+          </span>
+        ) : null}
         {!m.online ? (
           <span className="shrink-0 text-xs text-muted-foreground">offline</span>
         ) : m.loadPct !== undefined ? (
@@ -123,7 +133,7 @@ function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
   );
 }
 
-function PackBody({ fill }: { fill: boolean }): ReactNode {
+function PackBody({ fill, u }: { fill: boolean; u: PackUpdate }): ReactNode {
   const q = usePackLoad();
   usePackWatch();
   const history = usePackHistory(q.data);
@@ -150,9 +160,10 @@ function PackBody({ fill }: { fill: boolean }): ReactNode {
           </button>
         </div>
       ) : null}
+      <PackUpdateLine u={u} machineIds={q.data.flatMap((m) => [m.id, m.machine])} />
       {q.data.map((m) => (
         <div key={m.id}>
-          <MachineRow m={m} history={history[m.id]} />
+          <MachineRow m={m} history={history[m.id]} u={u} />
           {m.wolves.map((w) => (
             <WolfRow key={w.name} w={w} maxTok={maxTok} />
           ))}
@@ -191,29 +202,33 @@ function LiveCount(): ReactNode {
   );
 }
 
-export function PackPanel({ state, fill = false }: { state?: [boolean, () => void]; fill?: boolean }): ReactNode {
+export function PackPanel({ state, fill = false, build }: { state?: [boolean, () => void]; fill?: boolean; build?: BuildCheck }): ReactNode {
   const own = usePackOpen();
   const [open, toggle] = state ?? own;
+  const u = usePackUpdate(build);
   const grow = fill && open;
   return (
     <section aria-label="Pack" data-testid="pack-panel" className={cn("mb-1", grow && "flex min-h-0 grow flex-col")}>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={toggle}
-        className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        {open ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
-        <span className="grow text-left">Pack</span>
-        <LiveCount />
-        <span
-          title="Per wolf: memory in use · tokens used in the last 24 hours. Rings per machine: CPU, memory, and disk when it's getting full."
-          className="normal-case tracking-normal"
+      <div className="flex items-center">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={toggle}
+          className="flex min-h-11 min-w-0 grow items-center gap-1.5 rounded-md px-2 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         >
-          24h
-        </span>
-      </button>
-      {open ? <PackBody fill={grow} /> : null}
+          {open ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
+          <span className="grow text-left">Pack</span>
+          <LiveCount />
+          <span
+            title="Per wolf: memory in use · tokens used in the last 24 hours. Rings per machine: CPU, memory, and disk when it's getting full."
+            className="normal-case tracking-normal"
+          >
+            24h
+          </span>
+        </button>
+        <PackUpdateButton u={u} />
+      </div>
+      {open ? <PackBody fill={grow} u={u} /> : null}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-/** Seam: the sidebar update notice: failed/installing cards, Retry (update.run clearFailed) and the desktop app row (UP-01.1 to UP-01.4, UP-01.8, UP-01.9). */
+/** Seam: Pack update UI: header button (Update / Reload / Updating…), the quiet line, a failed machine row with Retry (update.run clearFailed) and the desktop app row. */
 import { mountView, text, tick, unmountView } from "../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
@@ -15,7 +15,8 @@ Object.assign(window, {
   },
 });
 
-const { UpdateNotice } = await import("./update-notice.tsx");
+const { AppUpdateRow } = await import("./pack-update.tsx");
+const { PackPanel } = await import("../../systems/pack/views/pack-panel.tsx");
 const { AppBridgeContext } = await import("./app-bridge.ts");
 
 afterEach(() => {
@@ -70,7 +71,7 @@ const bridge = (seed: unknown, extra: object = {}) => ({
 });
 const withBridge = (b: unknown) => (
   <AppBridgeContext.Provider value={b as never}>
-    <UpdateNotice />
+    <AppUpdateRow />
   </AppBridgeContext.Provider>
 );
 
@@ -98,78 +99,89 @@ describe("build id", () => {
     assert.equal(buildChanged("abc", "abc"), false);
     assert.equal(buildChanged("abc", null), false);
   });
-  it("shows the reload bar when the fetched id differs", async () => {
-    const { ReloadPrompt } = await import("./reload-prompt.tsx");
-    const { host } = await mountView(<ReloadPrompt loaded="abc" load={async () => "def"} />, { hash: "#/", api: api([]).api });
-    await act(async () => {
-      await tick();
-    });
-    assert.match(text(host), /New console is live/);
-    unmountView();
-    const same = await mountView(<ReloadPrompt loaded="abc" load={async () => "abc"} />, { hash: "#/", api: api([]).api });
-    await act(async () => {
-      await tick();
-    });
-    assert.equal(same.host.querySelector("[data-testid=reload-prompt]"), null);
-  });
 });
 
-describe("update notice", () => {
-  it("a failed machine shows Retry (not Update now) and Retry sends update.run with clearFailed", async () => {
-    const h = api([row({ state: "failed", available: "0.2.0" })]);
-    const { host } = await mountView(withBridge(null), { hash: "#/", api: h.api });
-    assert.match(text(host), /workerd · mac 0.1.0 → 0.2.0[\s\S]*Update failed/);
-    assert.equal(by(host, /Update all/), undefined);
+const presence = {
+  machines: [
+    {
+      id: "mac",
+      machine: "mac",
+      link: "online",
+      at: 0,
+      ageS: 0,
+      versions: {},
+      entries: [{ machine: "mac", kind: "workerd", id: "mac", load: { cpuPct: 5, memPct: 5, memTotalMb: 1000, diskPct: 5 } }],
+    },
+  ],
+  wolves: [],
+  consoles: [],
+  hub: { machine: "hub", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
+};
+const withPresence = (h: ReturnType<typeof api>) => ({ ...h.api, presence: { get: async () => presence } });
+const fold = (host: Element) => host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
+const headBtn = (host: Element) => host.querySelector("[data-testid=pack-update-button]") as HTMLButtonElement | null;
+const settle = () =>
+  act(async () => {
+    await tick();
+    await tick();
+  });
+
+describe("pack update", () => {
+  it("the header offers Update when a pack update is ready, runs it on click and does not fold Pack", async () => {
+    const h = api([row({ available: "0.5.2", current: "0.5.1" })]);
+    const { host } = await mountView(<PackPanel build={{ loaded: null, load: async () => null }} />, { hash: "#/", api: withPresence(h) });
+    await settle();
+    assert.equal(headBtn(host)!.textContent, "Update");
+    assert.equal(fold(host).getAttribute("aria-expanded"), "false");
     await act(async () => {
-      by(host, /Retry/)!.click();
+      headBtn(host)!.click();
+      await tick();
+    });
+    assert.equal(fold(host).getAttribute("aria-expanded"), "false");
+    assert.deepEqual(
+      h.sent.map((x) => (x as { body: unknown }).body),
+      [{ kind: "update.run", args: { component: "workerd" } }],
+    );
+  });
+
+  it("the header offers Reload when only the console bundle is new, and nothing when current", async () => {
+    const stale = await mountView(<PackPanel build={{ loaded: "a", load: async () => "b" }} />, { hash: "#/", api: withPresence(api([])) });
+    await settle();
+    assert.equal(headBtn(stale.host)!.textContent, "Reload");
+    unmountView();
+    const none = await mountView(<PackPanel build={{ loaded: "a", load: async () => "a" }} />, { hash: "#/", api: withPresence(api([])) });
+    await settle();
+    assert.equal(headBtn(none.host), null);
+  });
+
+  it("an installing machine turns the header button into a disabled Updating…", async () => {
+    const { host } = await mountView(<PackPanel build={{ loaded: null, load: async () => null }} />, {
+      hash: "#/",
+      api: withPresence(api([row({ state: "installing", available: "0.2.0" })])),
+    });
+    await settle();
+    assert.equal(headBtn(host)!.textContent, "Updating…");
+    assert.equal(headBtn(host)!.disabled, true);
+  });
+
+  it("an open Pack shows the quiet line and a failed machine's row says update failed with Retry (clearFailed)", async () => {
+    const h = api([row({ state: "failed", available: "0.2.0" })]);
+    const { host } = await mountView(<PackPanel build={{ loaded: null, load: async () => null }} />, { hash: "#/", api: withPresence(h) });
+    await settle();
+    assert.equal(host.querySelector("[data-testid=pack-update-line]"), null, "closed Pack has no line");
+    await act(async () => {
+      fold(host).click();
+      await tick();
+    });
+    await settle();
+    assert.match(text(host.querySelector("[data-testid=pack-update-line]")!), /0\.2\.0 ready/);
+    const failed = host.querySelector("[data-testid=pack-machine-update-failed]")!;
+    assert.match(text(failed), /update failed/);
+    await act(async () => {
+      by(failed as Element, /Retry/)!.click();
       await tick();
     });
     assert.deepEqual((h.sent[0] as { body: unknown }).body, { kind: "update.run", args: { component: "workerd", clearFailed: true } });
-  });
-
-  it("groups every machine into one card titled with the release and Update all skips machines that cannot update now", async () => {
-    const h = api([
-      row({ name: "console", machine: null, available: "0.5.2", current: "0.5.1", commands: [] }),
-      row({ available: "0.5.2", current: "0.5.1" }),
-      row({ name: "hubd", machine: "hub", available: "0.5.2", current: "0.5.1", online: false }),
-    ]);
-    const { host } = await mountView(withBridge(null), { hash: "#/", api: h.api });
-    assert.equal(host.querySelectorAll("[data-testid=update-card]").length, 1);
-    assert.match(text(host), /Wolfpack 0\.5\.2 is ready/);
-    assert.match(text(host), /console · hub 0\.5\.1 → 0\.5\.2/);
-    await act(async () => {
-      by(host, /Update all/)!.click();
-      await tick();
-    });
-    assert.deepEqual(
-      h.sent.map((x) => (x as { path: { id: string } }).path.id),
-      ["mac"],
-    );
-    assert.deepEqual(
-      [...host.querySelectorAll("[data-testid=update-skip]")].map((e) => e.textContent),
-      ["Updates from Pack > Machines", "Offline"],
-    );
-  });
-
-  it("dismissal holds for one release and a newer release shows again", async () => {
-    const first = await mountView(withBridge(null), { hash: "#/", api: api([row({ available: "0.5.2" })]).api });
-    await act(async () => {
-      (first.host.querySelector("[aria-label=Dismiss]") as HTMLElement).click();
-      await tick();
-    });
-    assert.equal(first.host.querySelector("[data-testid=update-card]"), null);
-    unmountView();
-    assert.equal(
-      (await mountView(withBridge(null), { hash: "#/", api: api([row({ available: "0.5.2" })]).api })).host.querySelector("[data-testid=update-card]"),
-      null,
-    );
-    unmountView();
-    assert.ok((await mountView(withBridge(null), { hash: "#/", api: api([row({ available: "0.5.3" })]).api })).host.querySelector("[data-testid=update-card]"));
-  });
-
-  it("an installing machine shows the installing label", async () => {
-    const { host } = await mountView(withBridge(null), { hash: "#/", api: api([row({ state: "installing" })]).api });
-    assert.match(text(host), /Installing…/);
   });
 
   it("the app row shows download percent, offers install when ready, and hides a quiet failure", async () => {

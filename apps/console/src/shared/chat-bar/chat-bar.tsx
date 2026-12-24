@@ -1062,7 +1062,15 @@ function Bar({
           {!sheet && phoneTree}
           <div
             data-testid="chat-bar-card"
-            className={sheet ? "contents" : cn("flex min-h-0 flex-col px-0.5 pt-0.5 pb-1", dropping && "ring-2 ring-(color:--thread-accent)")}
+            className={
+              sheet
+                ? "contents"
+                : cn(
+                    "flex min-h-0 flex-col px-0.5 pt-0.5 pb-1",
+                    !docked && "rounded-2xl border bg-card shadow-sm",
+                    dropping && "ring-2 ring-(color:--thread-accent)",
+                  )
+            }
           >
             {!sheet && hasPaged && (
               <div data-testid="bar-ask-inline" className="flex min-h-0 shrink flex-col overflow-y-auto pb-1 pt-2 empty:hidden max-h-[calc(var(--dvh)-13rem)]">

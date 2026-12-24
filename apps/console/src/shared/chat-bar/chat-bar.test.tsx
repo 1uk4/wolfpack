@@ -229,17 +229,19 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(bars()[0]!.getAttribute("data-docked"), null);
   });
 
-  it("on the phone the bar floats with no panel background or border, not a full-width dock with a top border", async () => {
+  it("on the phone the bar floats as a solid card (background, border, rounded), not a full-width dock with a top border", async () => {
     setWide(false);
     const was = win.matchMedia;
     win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
     globalThis.matchMedia = win.matchMedia as never;
     try {
-      await mount(THREAD_HASH);
+      mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+      await mount("#/work");
       const bar = bars()[0]!;
       const card = bar.querySelector('[data-testid="chat-bar-card"]') ?? assert.fail(bar.outerHTML.slice(0, 300));
-      assert.doesNotMatch(card.className, /\bbg-|\bborder\b|rounded-2xl/);
-      assert.doesNotMatch((card as HTMLElement).getAttribute("style") ?? "", /border|background/);
+      assert.match(card.className, /\bbg-card\b/);
+      assert.match(card.className, /\bborder\b/);
+      assert.match(card.className, /rounded-2xl/);
       assert.doesNotMatch(bar.className, /border-t/);
     } finally {
       win.matchMedia = was;

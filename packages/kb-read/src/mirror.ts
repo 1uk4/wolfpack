@@ -136,6 +136,34 @@ export class KbMirror {
     private readonly subscribed: string[],
   ) {}
 
+  /** Domains on disk (before the subscription filter), listed with a short cache. */
+  private async onDisk(): Promise<string[]> {
+    await this.domains();
+    return this.listed?.names ?? [];
+  }
+
+  /** Why a read/search came back empty: no mirror (root missing or without domains), the domain is not subscribed, or the entry is simply absent from a present mirror. */
+  async missReason(rawId = ""): Promise<{ kind: "no-mirror" | "not-subscribed" | "not-found"; message: string }> {
+    const disk = await this.onDisk();
+    if (!disk.length) {
+      return { kind: "no-mirror", message: `No KB mirror on this machine: the KB domains root ${this.domainsRoot} is missing or has no domains.` };
+    }
+    const id = normalizeKbId(rawId);
+    const hidden = disk.filter((d) => id.startsWith(`kb-${d}-`) && this.subscribed.length > 0 && !this.subscribed.includes(d));
+    if (hidden.length && !(await this.domains()).some((d) => id.startsWith(`kb-${d}-`))) {
+      return { kind: "not-subscribed", message: `Domain "${hidden[0]}" is not one of your subscribed domains (${this.subscribed.join(", ")}).` };
+    }
+    return { kind: "not-found", message: `Entry "${id}" not found in the KB mirror.` };
+  }
+
+  /** The wolf's domain that owns the id (longest subscribed prefix), or undefined; with no subscription list any well-formed id qualifies. */
+  domainOf(rawId: string): string | undefined {
+    const id = normalizeKbId(rawId);
+    if (!isSafeKbId(id) || !/^kb-[A-Za-z0-9_.-]+-[A-Za-z0-9_.]+$/.test(id)) return undefined;
+    if (!this.subscribed.length) return id.slice(3, id.lastIndexOf("-"));
+    return [...this.subscribed].sort((a, b) => b.length - a.length).find((d) => id.startsWith(`kb-${d}-`) && id.length > d.length + 4);
+  }
+
   async domains(): Promise<string[]> {
     const key = await mtime(this.domainsRoot);
     if (!this.listed || this.listed.key !== key || Date.now() - this.listed.at > 5000) {
@@ -214,10 +242,14 @@ export class KbMirror {
   async map(domain?: string, sectionId?: string): Promise<string> {
     const ds = await this.domains();
     if (!domain) {
-      if (!ds.length) return "No KB mirror on this machine (no knowledge domains are available).";
+      if (!ds.length) return (await this.missReason()).message;
       const rows: string[] = [];
       for (const d of ds) rows.push(`${d} (${(await this.load(d)).ids.length} entries)`);
       return rows.join("\n");
+    }
+    if (!(await this.dir(domain))) {
+      const why = await this.missReason(`kb-${domain}-x`);
+      if (why.kind !== "not-found") return why.message;
     }
     if (!(await this.dir(domain))) return `Unknown domain "${domain}". Available: ${ds.join(", ") || "none"}.`;
     const c = await this.load(domain);

@@ -37,9 +37,7 @@ function createKbTools(mirror: KbMirror): Tool[] {
         const id = normalizeKbId((a as { id: unknown }).id);
         try {
           const r = await mirror.read(id);
-          return r === undefined
-            ? text(`Entry "${id}" not found (or its domain is not one of yours, or there is no KB mirror on this machine).`, true)
-            : text(r);
+          return r === undefined ? text((await mirror.missReason(id)).message, true) : text(r);
         } catch (e) {
           return text(`kb_read failed: ${(e as Error).message}`, true);
         }
@@ -58,6 +56,10 @@ function createKbTools(mirror: KbMirror): Tool[] {
         const domain = normalizeKbId((a as { domain?: unknown }).domain) || undefined;
         try {
           const r = await mirror.search(query, domain, limit ?? 10);
+          if (!r.length) {
+            const why = await mirror.missReason();
+            if (why.kind === "no-mirror") return text(why.message, true);
+          }
           return text(formatKbSearchLines(r));
         } catch (e) {
           return text(`kb_search failed: ${(e as Error).message}`, true);

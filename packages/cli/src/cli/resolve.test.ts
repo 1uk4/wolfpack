@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { saveProfile, setDefaultProfile } from "./profiles.js";
 import { resolveAuth, resolveClient, type ResolveDeps } from "./resolve.js";
 
 let home: string;
@@ -35,5 +36,31 @@ describe("resolveClient", () => {
     expect(w).toHaveLength(1);
     for (const hub of ["http://127.0.0.2:1", "http://[::1]:1", "http://localhost.:1", "http://localhost:1"]) resolveAuth({ hub, token: "t" }, deps(w));
     expect(w).toHaveLength(1);
+  });
+});
+
+describe("joined hub fallback", () => {
+  const joinedHub = { hubUrl: "https://hub.joined.test", token: "worker-tok" };
+  it("uses the paired hub and its token when nothing else names a hub or token", () => {
+    const r = resolveAuth({}, { ...deps([]), joinedHub });
+    expect([r.hub, r.token]).toEqual(["https://hub.joined.test", "worker-tok"]);
+  });
+  it("never sends the paired token to a hub given with --hub", () => {
+    const r = resolveAuth({ hub: "https://other.test" }, { ...deps([]), joinedHub });
+    expect([r.hub, r.token]).toEqual(["https://other.test", undefined]);
+  });
+  it("prefers an explicit --token over the paired one", () => {
+    expect(resolveAuth({ token: "mine" }, { ...deps([]), joinedHub }).token).toBe("mine");
+  });
+  it("ignores the paired hub when --profile is given", () => {
+    const r = resolveAuth({ profile: "local" }, { ...deps([]), joinedHub });
+    expect(r.hub).not.toBe("https://hub.joined.test");
+    expect(r.token).toBeUndefined();
+  });
+  it("ignores the paired hub when a default profile exists", () => {
+    saveProfile(home, "mine", { hub: "https://mine.test" });
+    setDefaultProfile(home, "mine");
+    const r = resolveAuth({}, { ...deps([]), joinedHub });
+    expect([r.hub, r.token]).toEqual(["https://mine.test", undefined]);
   });
 });

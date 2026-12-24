@@ -1,7 +1,19 @@
 /** Fetch, verify and unpack a bundle. Ported from deploy/release/deploy-release.sh and scripts/auto-update.mjs (createReleaseVerifier). */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, createReadStream, createWriteStream, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, renameSync, rmSync, statfsSync } from "node:fs";
+import {
+  chmodSync,
+  createReadStream,
+  createWriteStream,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  statfsSync,
+} from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import path from "node:path";
@@ -93,7 +105,8 @@ async function getFollowing(url: string, f: Fetch, signal: AbortSignal, what: st
       const loc = r.headers.get("location");
       if (!loc) throw new UpdateError(code, `the ${what} redirected nowhere`);
       const next = assertHttps(new URL(loc, u).toString(), code, `redirected ${what}`);
-      if (next.hostname !== origin && !REDIRECT_HOSTS.includes(next.hostname)) throw new UpdateError(code, `the ${what} was redirected to an unexpected host (${next.hostname.slice(0, 60)})`);
+      if (next.hostname !== origin && !REDIRECT_HOSTS.includes(next.hostname))
+        throw new UpdateError(code, `the ${what} was redirected to an unexpected host (${next.hostname.slice(0, 60)})`);
       u = next;
       continue;
     }
@@ -134,7 +147,10 @@ export async function githubDigest(url: string, f: Fetch): Promise<string | unde
   const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/([^/]+)$/.exec(url);
   if (!m) return undefined;
   const [, owner, repo, tag, asset] = m;
-  const res = await f(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/vnd.github+json" } }).catch(() => null);
+  const res = await f(`https://api.github.com/repos/${owner}/${repo}/releases/tags/${tag}`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { accept: "application/vnd.github+json" },
+  }).catch(() => null);
   if (!res?.ok) throw new UpdateError("checksum", "could not read GitHub's digest of the bundle");
   const rel = (await res.json().catch(() => null)) as { draft?: boolean; assets?: { name?: string; digest?: string }[] } | null;
   const d = /^sha256:([0-9a-f]{64})$/.exec(rel?.assets?.find((a) => a?.name === asset)?.digest ?? "")?.[1];
@@ -163,7 +179,9 @@ export async function verifyBundle(
 }
 
 const run = (cmd: string, args: string[]): Promise<string> =>
-  new Promise((resolve, reject) => execFile(cmd, args, { maxBuffer: 32 * 1024 * 1024, timeout: 5 * 60_000 }, (e, out) => (e ? reject(e) : resolve(String(out)))));
+  new Promise((resolve, reject) =>
+    execFile(cmd, args, { maxBuffer: 32 * 1024 * 1024, timeout: 5 * 60_000 }, (e, out) => (e ? reject(e) : resolve(String(out)))),
+  );
 
 /**
  * Pre-scan of the member list, BEFORE anything is written (tar -x would write through a symlink member that an earlier member planted):

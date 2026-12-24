@@ -47,10 +47,7 @@ export const MAX_REQUEST_BYTES = 1024;
  * replayed start finds no file and gets the plain defaults (no force, no clearFailed). Nothing from a refused file is echoed.
  * `missing` = no request file (a replay or a hand start); that is a plain run.
  */
-export function takeUpdateRequest(
-  stateDir: string,
-  ownerUid?: number,
-): { ok: true; request: UpdateRequest; missing: boolean } | { ok: false; error: string } {
+export function takeUpdateRequest(stateDir: string, ownerUid?: number): { ok: true; request: UpdateRequest; missing: boolean } | { ok: false; error: string } {
   const file = path.join(stateDir, REQUEST_FILE);
   let fd: number;
   try {

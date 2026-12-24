@@ -16,7 +16,10 @@ export interface UpdateViewInput {
 
 /** Old workerds report the bundle's VERSION tag ("console/v0.2.0-main.4"): strip a "<component>/" prefix and a leading v. */
 export function normalizeVersion(v: string | null | undefined): string | null {
-  const t = v?.trim().replace(/^(?:cli|workerd|wolfd|hubd|console)\//, "").replace(/^v(?=\d)/, "");
+  const t = v
+    ?.trim()
+    .replace(/^(?:cli|workerd|wolfd|hubd|console)\//, "")
+    .replace(/^v(?=\d)/, "");
   return t ? t : null;
 }
 

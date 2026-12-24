@@ -450,7 +450,13 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // A machine with the bundle updater reports only its state (never the old host-update file: a converted Mac would show a stale launchd updater).
       updateState: () =>
         updater
-          ? toUpdateState(updater.status(), { host: machineName(), current: updater.runningVersion(), previous: updater.previous(), channel: readMachineChannel() ?? null, auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto" })
+          ? toUpdateState(updater.status(), {
+              host: machineName(),
+              current: updater.runningVersion(),
+              previous: updater.previous(),
+              channel: readMachineChannel() ?? null,
+              auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto",
+            })
           : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
@@ -504,7 +510,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               systemctl: execSystemctl,
               stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
               channel: () => readUpdaterSubscription(subscriptionFile(env)).channel,
-              wolvesIdle: async () => !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
+              wolvesIdle: async () =>
+                !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
             },
           }
         : {}),

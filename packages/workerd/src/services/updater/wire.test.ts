@@ -29,7 +29,12 @@ describe("createMachineUpdater with the override", () => {
     const seen: string[] = [];
     const server = createServer((req, res) => {
       seen.push(req.url ?? "");
-      if (req.url === "/m.json") return void res.end(JSON.stringify({ bundle: { version: "1.1.0", url: `http://127.0.0.1:${(server.address() as { port: number }).port}/b.tar.gz`, sha256: "a".repeat(64) } }));
+      if (req.url === "/m.json")
+        return void res.end(
+          JSON.stringify({
+            bundle: { version: "1.1.0", url: `http://127.0.0.1:${(server.address() as { port: number }).port}/b.tar.gz`, sha256: "a".repeat(64) },
+          }),
+        );
       res.end("not the bytes the manifest promised");
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -38,10 +43,23 @@ describe("createMachineUpdater with the override", () => {
       const root = path.join(dir, "root");
       mkdirSync(path.join(root, "wolfpack"), { recursive: true });
       writeFileSync(path.join(root, "wolfpack", "versions.json"), JSON.stringify({ schema: 1, version: "1.0.0" }));
-      const adapter: ServiceAdapter = { kind: "systemd-user", unitsFor: () => ["u"], restartCommands: () => [], isActive: async () => true, launchOutside: () => ({ cmd: "true", args: [] }), probe: { kind: "systemd-user" } };
+      const adapter: ServiceAdapter = {
+        kind: "systemd-user",
+        unitsFor: () => ["u"],
+        restartCommands: () => [],
+        isActive: async () => true,
+        launchOutside: () => ({ cmd: "true", args: [] }),
+        probe: { kind: "systemd-user" },
+      };
       const logs: string[] = [];
       const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/m.json`;
-      const u = createMachineUpdater({ env: { WOLFPACK_HOME: root, WOLFPACK_UPDATE_MANIFEST_URL: url }, subscriptionFile: path.join(dir, "none.json"), ownDir: path.join(root, "wolfpack"), adapter, log: (m) => logs.push(m) });
+      const u = createMachineUpdater({
+        env: { WOLFPACK_HOME: root, WOLFPACK_UPDATE_MANIFEST_URL: url },
+        subscriptionFile: path.join(dir, "none.json"),
+        ownDir: path.join(root, "wolfpack"),
+        adapter,
+        log: (m) => logs.push(m),
+      });
       u!.run({});
       await u!.done();
       expect(seen[0]).toBe("/m.json");

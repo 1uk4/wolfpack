@@ -58,7 +58,10 @@ export function launchdAdapter(uid: number | undefined = process.getuid?.(), run
       return loaded.length > 0 && loaded.every((p) => /state = running/.test(p.stdout));
     },
     // A submitted job is its own job in the gui domain: restarting the stack job does not take it down (a plain detached child stays in the stack job's process group).
-    launchOutside: (unit, argv, logFile) => ({ cmd: LAUNCHD_CTL, args: ["submit", "-l", unit, ...(logFile ? ["-o", logFile, "-e", logFile] : []), "--", ...argv] }),
+    launchOutside: (unit, argv, logFile) => ({
+      cmd: LAUNCHD_CTL,
+      args: ["submit", "-l", unit, ...(logFile ? ["-o", logFile, "-e", logFile] : []), "--", ...argv],
+    }),
     probe: { kind: "launchd", dom },
   };
 }
@@ -94,7 +97,9 @@ const WOLF_NAME = /^[a-z0-9][a-z0-9-]*$/;
 /** Wolf names on a root host: the directories under /etc/wolfpack/wolves (what workerd-wolves supervises). */
 export function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
   try {
-    return readdirSync(dir).filter((n) => WOLF_NAME.test(n)).sort();
+    return readdirSync(dir)
+      .filter((n) => WOLF_NAME.test(n))
+      .sort();
   } catch {
     return [];
   }
@@ -108,7 +113,13 @@ export function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
 export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = () => listRootWolves()): ServiceAdapter {
   return {
     kind: "systemd-system",
-    unitsFor: () => [SYSTEM_HUBD_UNIT, ...wolves().filter((n) => WOLF_NAME.test(n)).map((n) => `wolfd@${n}.service`), SYSTEM_WORKERD_UNIT],
+    unitsFor: () => [
+      SYSTEM_HUBD_UNIT,
+      ...wolves()
+        .filter((n) => WOLF_NAME.test(n))
+        .map((n) => `wolfd@${n}.service`),
+      SYSTEM_WORKERD_UNIT,
+    ],
     // reset-failed first: a new version's unit that crash-looped hits the start limit ("Start request repeated too quickly"), and without it the
     // restart back onto the old version would be refused too (found by deploy/proofs/update).
     restartCommands: (units) =>

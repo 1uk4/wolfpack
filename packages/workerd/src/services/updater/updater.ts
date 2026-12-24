@@ -9,7 +9,21 @@ import path from "node:path";
 import { compareVersions } from "@wolfpack/client/runtime";
 import type { Cmd, ServiceAdapter } from "./adapters.js";
 import { UpdateError, download, fetchBundleEntry, inspectTar, unpack, verifyBundle, type Fetch, type ManifestBundle } from "./bundle.js";
-import { convertIfPlain, currentVersion, installKind, isVerified, ownVersionOf, previousVersion, prune, repairLayout, safeVersion, switchTo, switchToPrevious, versionDir, versionsDir } from "./layout.js";
+import {
+  convertIfPlain,
+  currentVersion,
+  installKind,
+  isVerified,
+  ownVersionOf,
+  previousVersion,
+  prune,
+  repairLayout,
+  safeVersion,
+  switchTo,
+  switchToPrevious,
+  versionDir,
+  versionsDir,
+} from "./layout.js";
 import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger } from "./status.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 
@@ -58,7 +72,9 @@ export interface RunArgs {
   clearFailed?: boolean;
   trigger?: UpdateTrigger;
 }
-export type RunResult = { ok: true; started: boolean; message?: string } | { ok: false; code: "update_busy" | "update_failed" | "unsupported"; message: string };
+export type RunResult =
+  | { ok: true; started: boolean; message?: string }
+  | { ok: false; code: "update_busy" | "update_failed" | "unsupported"; message: string };
 
 export const SOURCE_MESSAGE = "This machine runs from source. Update it with `wolfpack runtime update`.";
 /** Failure codes that say nothing about the bundle (the network or the manifest): auto-update retries after them. */
@@ -86,7 +102,12 @@ export interface Updater {
 export async function installBundleEntry(
   root: string,
   entry: ManifestBundle,
-  o: { fetch?: Fetch; digest?: (url: string) => Promise<string | undefined>; log?: (m: string) => void; step?: (state: "downloading" | "verifying" | "installing", step: string) => void } = {},
+  o: {
+    fetch?: Fetch;
+    digest?: (url: string) => Promise<string | undefined>;
+    log?: (m: string) => void;
+    step?: (state: "downloading" | "verifying" | "installing", step: string) => void;
+  } = {},
 ): Promise<void> {
   const f = o.fetch ?? fetch;
   if (isVerified(root, entry.version)) return;
@@ -214,7 +235,16 @@ export function createUpdater(d: UpdaterDeps): Updater {
     const c = d.adapter.launchOutside(unit, argv, path.join(updateDir(d.root), "watchdog.log"));
     return new Promise((resolve) =>
       execFile(c.cmd, c.args, { timeout: 15_000 }, (err, _out, stderr) =>
-        resolve(err ? { ok: false, error: `could not start the update watchdog: ${String(stderr || err.message).trim().slice(0, 200)} (the watchdog logs to ${path.join(updateDir(d.root), "watchdog.log")} on a Mac, the user journal on Linux)` } : { ok: true }),
+        resolve(
+          err
+            ? {
+                ok: false,
+                error: `could not start the update watchdog: ${String(stderr || err.message)
+                  .trim()
+                  .slice(0, 200)} (the watchdog logs to ${path.join(updateDir(d.root), "watchdog.log")} on a Mac, the user journal on Linux)`,
+              }
+            : { ok: true },
+        ),
       ),
     );
   }
@@ -222,7 +252,18 @@ export function createUpdater(d: UpdaterDeps): Updater {
   /** Points the link at `to`, marks restarting, launches the watchdog; undoes the switch and records the error when the launch fails. */
   async function switchAndRestart(to: string, from: string | null, restart: Cmd[], trigger: UpdateTrigger, startedAt: string): Promise<void> {
     switchTo(d.root, to);
-    set({ state: "restarting", trigger, from, to, step: "restarting services", error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt });
+    set({
+      state: "restarting",
+      trigger,
+      from,
+      to,
+      step: "restarting services",
+      error: null,
+      errorCode: null,
+      rolledBack: false,
+      pendingIdle: false,
+      startedAt,
+    });
     const r = await launchWatchdog(to, from, restart);
     if (!r.ok) {
       if (from) switchTo(d.root, from);
@@ -253,7 +294,19 @@ export function createUpdater(d: UpdaterDeps): Updater {
     try {
       const from = init();
       const startedAt = new Date(now()).toISOString();
-      set({ state: "checking", trigger, channel, from, to: null, step: "checking the release manifest", error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt });
+      set({
+        state: "checking",
+        trigger,
+        channel,
+        from,
+        to: null,
+        step: "checking the release manifest",
+        error: null,
+        errorCode: null,
+        rolledBack: false,
+        pendingIdle: false,
+        startedAt,
+      });
       let entry: ManifestBundle = await fetchBundleEntry(d.manifestUrl(channel), f);
       for (let round = 0; round < 3; round++) {
         if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
@@ -267,7 +320,14 @@ export function createUpdater(d: UpdaterDeps): Updater {
           // An auto run stays quiet; a button or channel run says why nothing happened.
           if (trigger === "auto") set({ state: "idle", to: entry.version, step: null, error: null, errorCode: null, pendingIdle: false });
           else
-            set({ state: "failed", to: entry.version, step: null, errorCode: "downgrade-refused", pendingIdle: false, error: `${entry.version} on ${channel} is older than the running ${from}. Switch channel to go down.` });
+            set({
+              state: "failed",
+              to: entry.version,
+              step: null,
+              errorCode: "downgrade-refused",
+              pendingIdle: false,
+              error: `${entry.version} on ${channel} is older than the running ${from}. Switch channel to go down.`,
+            });
           return;
         }
         set({ to: entry.version });
@@ -351,7 +411,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
       }
       const from = init();
       const to = previousVersion(d.root);
-      if (!from || !to || !existsSync(versionDir(d.root, to)) || !isVerified(d.root, to)) return { ok: false, code: "update_failed", message: "there is no previous version to go back to" };
+      if (!from || !to || !existsSync(versionDir(d.root, to)) || !isVerified(d.root, to))
+        return { ok: false, code: "update_failed", message: "there is no previous version to go back to" };
       const release = acquireLock(d.root, now());
       if (!release) return { ok: false, code: "update_busy", message: "an update is already running" };
       busy = true;
@@ -384,7 +445,13 @@ export function createUpdater(d: UpdaterDeps): Updater {
       if (own && own === st.from && own !== st.to) {
         // The old version is running, but the link may still name the new one (a watchdog that died before switching back): make the link match before recording it.
         if (currentVersion(d.root) !== st.from) switchTo(d.root, st.from);
-        set({ state: "rolled-back", rolledBack: true, step: null, errorCode: "unhealthy", error: st.error ?? "the new version did not come up healthy; the previous one is running" });
+        set({
+          state: "rolled-back",
+          rolledBack: true,
+          step: null,
+          errorCode: "unhealthy",
+          error: st.error ?? "the new version did not come up healthy; the previous one is running",
+        });
         return;
       }
       if (own && own === st.to && (await d.adapter.isActive(d.adapter.unitsFor(d.root)).catch(() => false))) {

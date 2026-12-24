@@ -1,5 +1,17 @@
 /** On-disk layout of an install root: `versions/<v>/`, the `wolfpack` symlink (current), `previous`, first-run conversion, prune. */
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { compareVersions } from "@wolfpack/client/runtime";
 

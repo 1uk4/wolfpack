@@ -11,7 +11,17 @@ import { Notice } from "./notice";
 
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
 
-export function MachineUpdateArea({ machine, input, writes, focused }: { machine: string; input: MachineUpdateInput; writes: boolean; focused: boolean }): ReactNode {
+export function MachineUpdateArea({
+  machine,
+  input,
+  writes,
+  focused,
+}: {
+  machine: string;
+  input: MachineUpdateInput;
+  writes: boolean;
+  focused: boolean;
+}): ReactNode {
   const run = useNoticed(useRunMachineUpdate());
   const rollback = useNoticed(useRollbackMachine());
   const area = updateArea(input);
@@ -51,7 +61,9 @@ export function MachineUpdateArea({ machine, input, writes, focused }: { machine
           <Chip tone="bad">{area.rolledBack ? "Rolled back" : "Update failed"}</Chip>
           <span className="text-xs text-muted-foreground">{area.code}</span>
           <span className="text-xs text-destructive">{area.message}</span>
-          {area.retryable ? <ConfirmButton label="Retry" disabled={off || run.busy} onConfirm={() => send({ clearFailed: true }, `Retry sent to ${machine}.`)} /> : null}
+          {area.retryable ? (
+            <ConfirmButton label="Retry" disabled={off || run.busy} onConfirm={() => send({ clearFailed: true }, `Retry sent to ${machine}.`)} />
+          ) : null}
         </div>
       ) : null}
       {rollLabel ? (

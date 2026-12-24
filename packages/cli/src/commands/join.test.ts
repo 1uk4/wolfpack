@@ -195,7 +195,11 @@ describe("wolfpack join", () => {
 });
 
 describe("the unit's workerd path", () => {
-  const execStart = (home: string) => fs.readFileSync(path.join(home, UNIT), "utf8").split("\n").find((l) => l.startsWith("ExecStart=")) ?? "";
+  const execStart = (home: string) =>
+    fs
+      .readFileSync(path.join(home, UNIT), "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("ExecStart=")) ?? "";
   const fileAt = (p: string) => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, ""), p);
 
   it("runs through the wolfpack symlink when the bundle path is the active versions/<v>", async () => {

@@ -186,7 +186,10 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   let result = manifest;
   if (bundleDir) {
     const versions = JSON.parse(fs.readFileSync(path.join(bundleDir, "versions.json"), "utf8"));
-    const sha256 = fs.readFileSync(path.join(bundleDir, `${bundleFileName(versions.version)}.sha256`), "utf8").trim().split(/\s+/)[0];
+    const sha256 = fs
+      .readFileSync(path.join(bundleDir, `${bundleFileName(versions.version)}.sha256`), "utf8")
+      .trim()
+      .split(/\s+/)[0];
     // publishedAt is the bundle build time (versions.json builtAt): the asset upload time is not known before the upload.
     result = withBundle(manifest, { repo, versions, sha256, publishedAt: versions.builtAt });
     if (out) fs.writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);

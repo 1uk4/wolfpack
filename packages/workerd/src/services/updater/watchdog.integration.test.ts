@@ -43,7 +43,10 @@ afterEach(() => {
 /** A fake systemctl: active, with an InvocationID that is stable, or changes on every call while `wolfpack` points at `crashing`. */
 function fakeSystemctl(crashing?: string): string {
   const f = path.join(dir, "systemctl");
-  writeFileSync(f, `#!/bin/sh\ncur=$(basename "$(readlink ${root}/wolfpack)")\nid=stable\n${crashing ? `[ "$cur" = ${crashing} ] && id=$RANDOM$RANDOM` : ""}\necho ActiveState=active\necho InvocationID=$id\necho NRestarts=0\n`);
+  writeFileSync(
+    f,
+    `#!/bin/sh\ncur=$(basename "$(readlink ${root}/wolfpack)")\nid=stable\n${crashing ? `[ "$cur" = ${crashing} ] && id=$RANDOM$RANDOM` : ""}\necho ActiveState=active\necho InvocationID=$id\necho NRestarts=0\n`,
+  );
   chmodSync(f, 0o755);
   return f;
 }
@@ -165,13 +168,22 @@ describe("update watchdog (the real script, outside workerd)", () => {
   it("a missing wolfd serve socket fails the new version", async () => {
     healthy = new Set(["1.1.0", "1.0.0"]);
     const sock = path.join(dir, "serve.sock");
-    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() }, extra: { sockets: [sock] }, healthTimeoutMs: 500 });
+    await runWatchdog({
+      probe: { kind: "systemd-system" },
+      ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() },
+      extra: { sockets: [sock] },
+      healthTimeoutMs: 500,
+    });
     expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "rollback-unhealthy" }); // missing on the old version too
     writeFileSync(sock, "");
     rmSync(path.join(root, "wolfpack"));
     symlinkSync(path.join("versions", "1.1.0"), path.join(root, "wolfpack")); // the first run rolled the link back
     writeStatus(root, { state: "restarting", from: "1.0.0", to: "1.1.0" });
-    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() }, extra: { sockets: [sock] } });
+    await runWatchdog({
+      probe: { kind: "systemd-system" },
+      ctl: { systemctl: systemOnlySystemctl(), journalctl: quietJournalctl() },
+      extra: { sockets: [sock] },
+    });
     expect(readStatus(root)).toMatchObject({ state: "healthy" });
   });
 

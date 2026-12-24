@@ -40,7 +40,15 @@ export function versionsFromCheckout(root, { channel, version, ref }) {
     if (c !== "cli") resolved[c] = resolveVersion(c, root);
     pkg[c] = JSON.parse(readFileSync(path.join(root, pkgPaths[c], "package.json"), "utf8")).version;
   }
-  return buildVersionsJson({ channel, version, ref: ref ?? git("rev-parse", "--abbrev-ref", "HEAD"), sha: git("rev-parse", "HEAD"), builtAt: new Date().toISOString(), resolved, pkg });
+  return buildVersionsJson({
+    channel,
+    version,
+    ref: ref ?? git("rev-parse", "--abbrev-ref", "HEAD"),
+    sha: git("rev-parse", "HEAD"),
+    builtAt: new Date().toISOString(),
+    resolved,
+    pkg,
+  });
 }
 
 export function defaultBundleVersion(root, channel) {

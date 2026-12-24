@@ -103,7 +103,6 @@ describe("Mac update.run", () => {
     await mk(exec(true), 1_030_000).start();
     expect(readFileSync(file(), "utf8").trim()).toBe("1000000"); // 30 s old: still fresh
   });
-
 });
 
 describe("detachedStarter", () => {

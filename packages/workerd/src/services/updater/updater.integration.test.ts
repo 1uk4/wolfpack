@@ -342,7 +342,10 @@ describe("bundle safety", () => {
     ["an absolute path", [tarEntry("/tmp/wolfpack-evil", { content: "x" })]],
     ["a symlink escaping the stage", [tarEntry("lib", { type: "2", link: "../../../etc" })]],
     ["an absolute symlink", [tarEntry("lib", { type: "2", link: "/etc" })]],
-    ["a member written through an earlier symlink member", [tarEntry("sub/", { type: "5" }), tarEntry("lib", { type: "2", link: "sub" }), tarEntry("lib/x", { content: "x" })]],
+    [
+      "a member written through an earlier symlink member",
+      [tarEntry("sub/", { type: "5" }), tarEntry("lib", { type: "2", link: "sub" }), tarEntry("lib/x", { content: "x" })],
+    ],
     ["a fifo", [tarEntry("pipe", { type: "6" })]],
     ["a relative in-tree symlink", [tarEntry("lib", { type: "2", link: "sub" })]],
     ["a hard link to a file in the bundle", [tarEntry("bin/a", { content: "x" }), tarEntry("bin/b", { type: "1", link: "bin/a" })]],
@@ -373,7 +376,10 @@ describe("bundle safety", () => {
     publish("0.9.0");
     let stored: "stable" | "main" = "stable";
     const saved: string[] = [];
-    const opts = { subscription: () => ({ channel: stored, mode: "button" as const, runtime: "bundle" as const }), saveChannel: (c: "stable" | "main") => void (saved.push(c), (stored = c)) };
+    const opts = {
+      subscription: () => ({ channel: stored, mode: "button" as const, runtime: "bundle" as const }),
+      saveChannel: (c: "stable" | "main") => void (saved.push(c), (stored = c)),
+    };
     const a = mk(opts);
     a.u.run({ channel: "main" });
     await a.u.done();

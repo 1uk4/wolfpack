@@ -124,7 +124,17 @@ describe("createManifestFetcher", () => {
   });
 
   it("reads a schema 2 manifest with its bundle", async () => {
-    const v2 = { schema: 2, generatedAt: "2026-12-24T00:00:00Z", bundle: { version: "0.2.1500", url: "https://github.com/1uk4/wolfpack/releases/download/install-bundle-stable/b.tar.gz", sha256: "ff".repeat(32), publishedAt: "2026-12-24T00:00:00Z" }, components: { hubd: { version: "0.2.0", tag: "hubd/v0.2.0", sha: "a", publishedAt: "t", notesUrl: "https://x" } } };
+    const v2 = {
+      schema: 2,
+      generatedAt: "2026-12-24T00:00:00Z",
+      bundle: {
+        version: "0.2.1500",
+        url: "https://github.com/1uk4/wolfpack/releases/download/install-bundle-stable/b.tar.gz",
+        sha256: "ff".repeat(32),
+        publishedAt: "2026-12-24T00:00:00Z",
+      },
+      components: { hubd: { version: "0.2.0", tag: "hubd/v0.2.0", sha: "a", publishedAt: "t", notesUrl: "https://x" } },
+    };
     const srv = await serve((_n, res) => res.end(JSON.stringify(v2)));
     const r = await createManifestFetcher({ url: srv.url })();
     expect(r.manifest?.bundle?.sha256).toBe("ff".repeat(32));
@@ -168,8 +178,19 @@ describe("createManifestFetcher", () => {
 });
 
 describe("schema 2 manifest", () => {
-  const entry = { version: "0.1.18", tag: "console/v0.1.18", sha: "bfb4b5c3", publishedAt: "2026-11-09T00:00:00Z", notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18" };
-  const bundle = { version: "0.2.1500", url: "https://github.com/1uk4/wolfpack/releases/download/install-bundle-stable/wolfpack-bundle-0.2.1500.tar.gz", sha256: "ab".repeat(32), publishedAt: "2026-11-09T00:00:00Z" };
+  const entry = {
+    version: "0.1.18",
+    tag: "console/v0.1.18",
+    sha: "bfb4b5c3",
+    publishedAt: "2026-11-09T00:00:00Z",
+    notesUrl: "https://github.com/1uk4/wolfpack/releases/tag/console/v0.1.18",
+  };
+  const bundle = {
+    version: "0.2.1500",
+    url: "https://github.com/1uk4/wolfpack/releases/download/install-bundle-stable/wolfpack-bundle-0.2.1500.tar.gz",
+    sha256: "ab".repeat(32),
+    publishedAt: "2026-11-09T00:00:00Z",
+  };
   const fetchOf = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
   it("reads a schema 2 manifest, keeps the per-component entries for checkUpdates, rejects an unknown schema, and drops a non-github bundle url but keeps components", async () => {
     const good = await createManifestFetcher({ fetch: fetchOf({ schema: 2, generatedAt: "t", bundle, components: { console: entry } }) })();
@@ -177,7 +198,9 @@ describe("schema 2 manifest", () => {
     expect(checkUpdates(good.manifest, { console: "0.1.17" })[0]).toMatchObject({ latest: "0.1.18", outdated: true });
     const s3 = await createManifestFetcher({ fetch: fetchOf({ schema: 3, generatedAt: "t", components: {} }) })();
     expect(s3.manifest).toBeNull();
-    const evil = await createManifestFetcher({ fetch: fetchOf({ schema: 2, generatedAt: "t", bundle: { ...bundle, url: "https://evil.example/b.tar.gz" }, components: { console: entry } }) })();
+    const evil = await createManifestFetcher({
+      fetch: fetchOf({ schema: 2, generatedAt: "t", bundle: { ...bundle, url: "https://evil.example/b.tar.gz" }, components: { console: entry } }),
+    })();
     // a malformed bundle drops only the bundle; the component entries (update notices) survive
     expect(evil.manifest?.bundle).toBeUndefined();
     expect(checkUpdates(evil.manifest, { console: "0.1.17" })[0]).toMatchObject({ latest: "0.1.18", outdated: true });

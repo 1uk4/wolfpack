@@ -86,7 +86,9 @@ export function writeSubscriptionFile(file: string, body: unknown): Subscription
     /* none saved */
   }
   try {
-    writeFileSync(tmp, `${JSON.stringify({ schema: 1, channel, mode, ...(runtime ? { runtime } : {}), ...(components ? { components } : {}) })}\n`, { mode: 0o664 });
+    writeFileSync(tmp, `${JSON.stringify({ schema: 1, channel, mode, ...(runtime ? { runtime } : {}), ...(components ? { components } : {}) })}\n`, {
+      mode: 0o664,
+    });
     chmodSync(tmp, 0o664); // the umask may strip group write; root's updater and hubd only read it, workerd-wolves must be able to replace it again
     renameSync(tmp, file);
   } catch (e) {

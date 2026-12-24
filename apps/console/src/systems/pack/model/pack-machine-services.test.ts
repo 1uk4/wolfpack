@@ -146,10 +146,13 @@ describe("machine service rows", () => {
         { name: "wolfd/ghost", current: "0.9.0", available: null, state: null },
       ],
     });
-    assert.deepEqual(rows.filter((r) => r.wolf).map((r) => [r.wolf, r.version, r.next, r.component]), [
-      ["ada", "1.0.0", "1.1.0", null],
-      ["juno", "1.0.5", "1.1.0", null],
-    ]);
+    assert.deepEqual(
+      rows.filter((r) => r.wolf).map((r) => [r.wolf, r.version, r.next, r.component]),
+      [
+        ["ada", "1.0.0", "1.1.0", null],
+        ["juno", "1.0.5", "1.1.0", null],
+      ],
+    );
     const ghost = rows.find((r) => r.label === "wolfd/ghost")!;
     assert.deepEqual([ghost.version, ghost.component], ["0.9.0", null]);
   });

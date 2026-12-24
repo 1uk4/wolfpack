@@ -737,7 +737,17 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
 
 describe("update.run / update.rollback with the bundle updater", () => {
   const upd = (over: Partial<Updater> = {}): Updater =>
-    ({ run: () => ({ ok: true, started: true }), rollback: () => ({ ok: true, started: true }), done: async () => {}, init: () => null, resume: async () => {}, status: () => undefined, runningVersion: () => null, isSource: () => false, ...over }) as Updater;
+    ({
+      run: () => ({ ok: true, started: true }),
+      rollback: () => ({ ok: true, started: true }),
+      done: async () => {},
+      init: () => null,
+      resume: async () => {},
+      status: () => undefined,
+      runningVersion: () => null,
+      isSource: () => false,
+      ...over,
+    }) as Updater;
   const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-90", kind, args }) as LinkCmd;
 
   it("advertises update.run and update.rollback (not update.apply) and answers update_busy while a job runs", async () => {
@@ -758,7 +768,12 @@ describe("update.run / update.rollback with the bundle updater", () => {
     const calls: string[][] = [];
     let idle = false;
     const r = createCommandRunner({
-      rootUpdate: { systemctl: async (a) => (calls.push(a), { code: 0, stdout: "inactive\n" }), stateDir: dir, channel: () => "stable", wolvesIdle: async () => idle },
+      rootUpdate: {
+        systemctl: async (a) => (calls.push(a), { code: 0, stdout: "inactive\n" }),
+        stateDir: dir,
+        channel: () => "stable",
+        wolvesIdle: async () => idle,
+      },
     });
     expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: false, code: "update_busy" });
     expect(existsSync(join(dir, "update-request.json"))).toBe(false);
@@ -776,6 +791,11 @@ describe("update.run / update.rollback with the bundle updater", () => {
     const ok = (unit: string, verb = "start", user = "workerd-wolves") =>
       rules.some((f) => f({ id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : verb) }, { user }) === "yes");
     expect(ok("wolfpack-update@run.service") && ok("wolfpack-update@rollback.service")).toBe(true);
-    expect(ok("wolfpack-update@evil.service") || ok("wolfpack-update@.service") || ok("wolfpack-update@run.service", "stop") || ok("wolfpack-update@run.service", "start", "someone")).toBe(false);
+    expect(
+      ok("wolfpack-update@evil.service") ||
+        ok("wolfpack-update@.service") ||
+        ok("wolfpack-update@run.service", "stop") ||
+        ok("wolfpack-update@run.service", "start", "someone"),
+    ).toBe(false);
   });
 });

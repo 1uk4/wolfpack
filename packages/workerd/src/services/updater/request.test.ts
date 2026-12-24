@@ -3,7 +3,10 @@ import { parseUpdateRequest } from "./request.js";
 
 describe("parseUpdateRequest", () => {
   it("accepts exactly channel, force and clearFailed", () => {
-    expect(parseUpdateRequest('{"channel":"main","force":true,"clearFailed":false}')).toEqual({ ok: true, request: { channel: "main", force: true, clearFailed: false } });
+    expect(parseUpdateRequest('{"channel":"main","force":true,"clearFailed":false}')).toEqual({
+      ok: true,
+      request: { channel: "main", force: true, clearFailed: false },
+    });
   });
   it("rejects extra fields (a url or a command), bad values and non-objects", () => {
     for (const bad of [

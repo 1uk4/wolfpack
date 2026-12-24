@@ -66,7 +66,9 @@ export function machineRows(machines: MachineListView["machines"], presence: Pre
       workerd: p?.versions.workerd ?? null,
       versions: p?.versions ?? {},
       ageS: p ? p.ageS : null,
-      ...(p?.entries.find((e) => e.kind === "workerd")?.updateState ? { updateState: p.entries.find((e) => e.kind === "workerd")!.updateState as UpdateState } : {}),
+      ...(p?.entries.find((e) => e.kind === "workerd")?.updateState
+        ? { updateState: p.entries.find((e) => e.kind === "workerd")!.updateState as UpdateState }
+        : {}),
       bundle: !!p?.entries.find((e) => e.kind === "workerd")?.components,
       busyWolves: p?.entries.filter((e) => e.kind === "wolfd" && e.busy).length ?? 0,
     };

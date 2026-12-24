@@ -55,7 +55,8 @@ export function createMachineUpdater(o: {
   const adapter = o.adapter ?? pickAdapter(o.env);
   if (!adapter || adapter.kind === "systemd-system") return undefined;
   const override = manifestOverride(o.env, o.log);
-  if (override) o.log?.(`updater: manifest override active: ${override} (channel ${readUpdaterSubscription(o.subscriptionFile).channel}; applies to both channels)`);
+  if (override)
+    o.log?.(`updater: manifest override active: ${override} (channel ${readUpdaterSubscription(o.subscriptionFile).channel}; applies to both channels)`);
   return createUpdater({
     ...(o.fetch ? { fetch: o.fetch } : {}),
     host: o.env.WORKERD_HOST || "127.0.0.1",

@@ -32,9 +32,16 @@ describe("update lock", () => {
 describe("toUpdateState", () => {
   const ctx = { host: "h", current: "1.0.0", channel: "stable" as const, auto: false };
   it("shows waiting-idle and restarting phases distinctly, and rollback-unhealthy as not retryable", () => {
-    expect(toUpdateState({ ...idleStatus(0), state: "waiting-idle", pendingIdle: true }, ctx)).toMatchObject({ state: "installing", phase: "waiting-idle", pendingIdle: true });
+    expect(toUpdateState({ ...idleStatus(0), state: "waiting-idle", pendingIdle: true }, ctx)).toMatchObject({
+      state: "installing",
+      phase: "waiting-idle",
+      pendingIdle: true,
+    });
     expect(toUpdateState({ ...idleStatus(0), state: "restarting" }, ctx)).toMatchObject({ phase: "restarting" });
-    expect(toUpdateState({ ...idleStatus(0), state: "failed", errorCode: "rollback-unhealthy", error: "x" }, ctx)?.error).toMatchObject({ code: "rollback-unhealthy", retryable: false });
+    expect(toUpdateState({ ...idleStatus(0), state: "failed", errorCode: "rollback-unhealthy", error: "x" }, ctx)?.error).toMatchObject({
+      code: "rollback-unhealthy",
+      retryable: false,
+    });
     expect(toUpdateState({ ...idleStatus(0), state: "failed", errorCode: "checksum", error: "x" }, ctx)?.error?.retryable).toBe(true);
   });
   it("carries the version a rollback would restore, or null when there is none", () => {

@@ -15,7 +15,10 @@ export const updateMutations = {
       const r = await ranUpdate(
         api.machines.command({
           path: { id: v.machine },
-          body: { kind: "update.run", args: { ...(v.channel ? { channel: v.channel } : {}), ...(v.force ? { force: true } : {}), ...(v.clearFailed ? { clearFailed: true } : {}) } } as Command,
+          body: {
+            kind: "update.run",
+            args: { ...(v.channel ? { channel: v.channel } : {}), ...(v.force ? { force: true } : {}), ...(v.clearFailed ? { clearFailed: true } : {}) },
+          } as Command,
         }),
       );
       markPendingUpdate(v.machine);

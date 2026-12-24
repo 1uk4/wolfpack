@@ -101,7 +101,12 @@ export const CommandArgsSchemas = {
   "workerd.restart": z.object({}).strict(),
   // channel set = an explicit channel switch (may go to a lower version); force = restart now even if wolves are busy. `component` is the root-host path until the systemd-system adapter lands.
   "update.run": z
-    .object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional(), channel: z.enum(SUBSCRIPTION_CHANNELS).optional(), force: z.boolean().optional() })
+    .object({
+      component: z.enum(UPDATE_COMPONENTS).optional(),
+      clearFailed: z.boolean().optional(),
+      channel: z.enum(SUBSCRIPTION_CHANNELS).optional(),
+      force: z.boolean().optional(),
+    })
     .strict(),
   "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(), // no `version` until pinned versions are implemented
   "update.rollback": z.object({}).strict(),

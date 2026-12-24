@@ -114,14 +114,20 @@ describe("migrateRuntime", () => {
     expect(r.ok).toBe(true);
     const bundle = `${x.o.root}/wolfpack`;
     expect(readFileSync(x.stack, "utf8")).toBe(
-      original.replace(`${x.src}/packages/workerd/dist/bin/workerd.js`, `${bundle}/workerd.mjs`).replace(`<string>${x.src}</string>`, `<string>${bundle}</string>`),
+      original
+        .replace(`${x.src}/packages/workerd/dist/bin/workerd.js`, `${bundle}/workerd.mjs`)
+        .replace(`<string>${x.src}</string>`, `<string>${bundle}</string>`),
     );
     expect(readFileSync(`${x.stack}.bak`, "utf8")).toBe(original);
     expect(readlinkSync(path.join(x.o.root, "wolfpack"))).toBe("versions/0.2.7");
     expect(sub(x).runtime).toBe("bundle");
     expect(existsSync(x.auto)).toBe(false);
     expect(readFileSync(`${x.auto}.bak`, "utf8")).toBe("<plist>old</plist>");
-    expect(x.cfgs[0]).toMatchObject({ mode: "migrate", retire: [{ label: "com.wolfpack.auto-update", plist: x.auto, restoreFrom: `${x.auto}.bak` }], labels: [{ label: "com.wolfpack.stack", plist: x.stack, restoreFrom: `${x.stack}.bak`, verify: true }] });
+    expect(x.cfgs[0]).toMatchObject({
+      mode: "migrate",
+      retire: [{ label: "com.wolfpack.auto-update", plist: x.auto, restoreFrom: `${x.auto}.bak` }],
+      labels: [{ label: "com.wolfpack.stack", plist: x.stack, restoreFrom: `${x.stack}.bak`, verify: true }],
+    });
   });
 
   it("is a no-op the second time and starts no job", async () => {

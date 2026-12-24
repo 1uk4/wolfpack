@@ -4,7 +4,11 @@ import { buildUpdatesView, normalizeVersion } from "./update-view.js";
 
 const entry = (kind: string, id: string, extra: object = {}) => ({ machine: "m", kind, id, ...extra });
 const mf = (v: string) => ({ version: v, tag: null, sha: "a", publishedAt: "t", notesUrl: "https://x" });
-const manifest = { schema: 2 as const, generatedAt: "t", components: { hubd: mf("0.2.0-main.7"), workerd: mf("0.2.0-main.7"), wolfd: mf("0.2.0-main.7"), console: mf("0.2.0-main.7"), cli: mf("0.1.0") } };
+const manifest = {
+  schema: 2 as const,
+  generatedAt: "t",
+  components: { hubd: mf("0.2.0-main.7"), workerd: mf("0.2.0-main.7"), wolfd: mf("0.2.0-main.7"), console: mf("0.2.0-main.7"), cli: mf("0.1.0") },
+};
 
 describe("buildUpdatesView per-component rows", () => {
   it("emits workerd, wolfd per wolf, console and cli rows per machine, compared with the manifest, versions normalised", () => {
@@ -13,13 +17,27 @@ describe("buildUpdatesView per-component rows", () => {
       wolves: [],
       consoles: [],
       machines: [
-        { id: "server-1", machine: "server-1", link: "online", at: 1, ageS: 1, versions: {}, entries: [
-          entry("workerd", "server-1", { version: "0.2.0-main.7", channel: "main", components: { cli: "0.1.0", console: "0.2.0-main.7" } }),
-          entry("wolfd", "alpha", { version: "0.2.0-main.4", channel: "main" }),
-        ] },
-        { id: "thinkpad", machine: "thinkpad", link: "online", at: 1, ageS: 1, versions: {}, entries: [
-          entry("workerd", "thinkpad", { version: "console/v0.2.0-main.4", channel: "stable" }),
-        ] },
+        {
+          id: "server-1",
+          machine: "server-1",
+          link: "online",
+          at: 1,
+          ageS: 1,
+          versions: {},
+          entries: [
+            entry("workerd", "server-1", { version: "0.2.0-main.7", channel: "main", components: { cli: "0.1.0", console: "0.2.0-main.7" } }),
+            entry("wolfd", "alpha", { version: "0.2.0-main.4", channel: "main" }),
+          ],
+        },
+        {
+          id: "thinkpad",
+          machine: "thinkpad",
+          link: "online",
+          at: 1,
+          ageS: 1,
+          versions: {},
+          entries: [entry("workerd", "thinkpad", { version: "console/v0.2.0-main.4", channel: "stable" })],
+        },
       ],
     } as unknown as PresenceResponse;
     const v = buildUpdatesView({ presence, manifests: { main: { manifest }, stable: { manifest } }, commands: () => ["update.run"] });
@@ -34,7 +52,13 @@ describe("buildUpdatesView per-component rows", () => {
 
   it("handles the live main.7 shape: hubd plus 3 old workerds without components, one reporting console/v0.2.0-main.4", () => {
     const m = (id: string, version: string, channel: "main" | "stable", extra: object[] = []) => ({
-      id, machine: id, link: "online", at: 1, ageS: 1, versions: {}, entries: [entry("workerd", id, { version, channel }), ...extra],
+      id,
+      machine: id,
+      link: "online",
+      at: 1,
+      ageS: 1,
+      versions: {},
+      entries: [entry("workerd", id, { version, channel }), ...extra],
     });
     const presence = {
       hub: { machine: "server-1", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
@@ -63,11 +87,19 @@ describe("buildUpdatesView per-component rows", () => {
       wolves: [],
       consoles: [],
       machines: [
-        { id: "mac", machine: "mac", link: "online", at: 1, ageS: 1, versions: {}, entries: [
-          entry("workerd", "mac", { version: "0.1.9", channel: "stable" }),
-          entry("wolfd", "beta", { version: "0.2.0-main.4", channel: "main" }),
-          entry("wolfd", "old", { version: "0.1.0" }),
-        ] },
+        {
+          id: "mac",
+          machine: "mac",
+          link: "online",
+          at: 1,
+          ageS: 1,
+          versions: {},
+          entries: [
+            entry("workerd", "mac", { version: "0.1.9", channel: "stable" }),
+            entry("wolfd", "beta", { version: "0.2.0-main.4", channel: "main" }),
+            entry("wolfd", "old", { version: "0.1.0" }),
+          ],
+        },
       ],
     } as unknown as PresenceResponse;
     const v = buildUpdatesView({ presence, manifests: { main: { manifest }, stable: { manifest: stableManifest } }, commands: () => [] });

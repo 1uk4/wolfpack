@@ -183,7 +183,8 @@ describe("stable-manifest CLI", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "manifest-cli-"));
     fs.mkdirSync(path.join(dir, "scripts"));
     fs.mkdirSync(path.join(dir, "scripts/install"));
-    for (const f of ["stable-manifest.mjs", "release-components.json", "install/bundle-file-name.mjs"]) fs.copyFileSync(path.join(__dirname, f), path.join(dir, "scripts", f));
+    for (const f of ["stable-manifest.mjs", "release-components.json", "install/bundle-file-name.mjs"])
+      fs.copyFileSync(path.join(__dirname, f), path.join(dir, "scripts", f));
     const git = (...a: string[]) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: dir, encoding: "utf8" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "x");
@@ -203,8 +204,23 @@ describe("stable-manifest CLI", () => {
 });
 
 describe("withBundle", () => {
-  const versions = { schema: 1, channel: "main", version: "0.2.1500-main.1", ref: "wolf/1uk4", sha: "abc", builtAt: at, components: { cli: "0.1.0", hubd: "0.2.0-main.5" } };
-  const base = buildManifest([t("hubd/v0.2.0-main.5", "a1", "2026-12-02T00:00:00Z")], { repo: REPO, components: ["hubd"], now: at, channel: "main", ref: "r", sha: "s" });
+  const versions = {
+    schema: 1,
+    channel: "main",
+    version: "0.2.1500-main.1",
+    ref: "wolf/1uk4",
+    sha: "abc",
+    builtAt: at,
+    components: { cli: "0.1.0", hubd: "0.2.0-main.5" },
+  };
+  const base = buildManifest([t("hubd/v0.2.0-main.5", "a1", "2026-12-02T00:00:00Z")], {
+    repo: REPO,
+    components: ["hubd"],
+    now: at,
+    channel: "main",
+    ref: "r",
+    sha: "s",
+  });
   const sha256 = "ab".repeat(32);
 
   it("keeps the schema-1 components untouched and adds the bundle beside them", () => {

@@ -112,7 +112,12 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     // A watchdog that died, was killed or exited non-zero: the verdict is unknown. Go back to the old version through the same watchdog, then fail.
     log(`the update watchdog ended abnormally (exit ${res.code}, signal ${res.signal}); going back to ${cfg.from ?? "nothing"}`);
     if (!cfg.from) {
-      writeStatus(o.root, { state: "failed", step: null, errorCode: "watchdog-lost", error: "the update watchdog ended abnormally and there is no previous version" });
+      writeStatus(o.root, {
+        state: "failed",
+        step: null,
+        errorCode: "watchdog-lost",
+        error: "the update watchdog ended abnormally and there is no previous version",
+      });
       return { ok: true };
     }
     switchTo(o.root, cfg.from);
@@ -120,9 +125,21 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     const back = o.watchdog ? await o.watchdog({ ...full, to: cfg.from, from: null }) : await spawnWatchdog({ ...full, to: cfg.from, from: null });
     const st2 = readStatus(o.root);
     if (st2?.state === "healthy")
-      writeStatus(o.root, { state: "rolled-back", rolledBack: true, step: null, errorCode: "watchdog-lost", error: `the update watchdog ended abnormally; went back to ${cfg.from}` });
+      writeStatus(o.root, {
+        state: "rolled-back",
+        rolledBack: true,
+        step: null,
+        errorCode: "watchdog-lost",
+        error: `the update watchdog ended abnormally; went back to ${cfg.from}`,
+      });
     else if (back.error || st2?.state !== "failed")
-      writeStatus(o.root, { state: "failed", rolledBack: true, step: null, errorCode: "rollback-unhealthy", error: "the update watchdog ended abnormally and the previous version is not confirmed healthy" });
+      writeStatus(o.root, {
+        state: "failed",
+        rolledBack: true,
+        step: null,
+        errorCode: "rollback-unhealthy",
+        error: "the update watchdog ended abnormally and the previous version is not confirmed healthy",
+      });
     return { ok: true };
   };
   const updater = createUpdater({
@@ -142,7 +159,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   });
   mkdirSync(versionsDir(o.root), { recursive: true });
   updater.init();
-  const r = o.instance === "rollback" ? updater.rollback() : updater.run({ force, clearFailed, trigger: "button" }) // no channel arg: the oneshot never takes an explicit channel switch (a downgrade);
+  const r = o.instance === "rollback" ? updater.rollback() : updater.run({ force, clearFailed, trigger: "button" }); // no channel arg: the oneshot never takes an explicit channel switch (a downgrade);
   if (!r.ok) {
     log(`${rootUpdateUnit(o.instance)}: ${r.message}`);
     return 1;
@@ -161,7 +178,13 @@ export async function seedRoot(o: RootUpdateOptions & { file?: { path: string; s
   const log = o.log ?? ((m: string) => console.log(m));
   try {
     if (!o.file) {
-      const code = await runRootUpdate({ ...o, instance: "run", dryRun: true, stateDir: o.stateDir, requestOverride: { channel: "stable", force: true, clearFailed: true } });
+      const code = await runRootUpdate({
+        ...o,
+        instance: "run",
+        dryRun: true,
+        stateDir: o.stateDir,
+        requestOverride: { channel: "stable", force: true, clearFailed: true },
+      });
       if (code !== 0) return code;
       const to = readStatus(o.root)?.to;
       if (!to || !safeVersion(to)) throw new UpdateError("version", "the dry run did not name a version");

@@ -7,7 +7,19 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
 
-export const UPDATE_STATES = ["idle", "checking", "downloading", "verifying", "installing", "waiting-idle", "restarting", "checking-health", "healthy", "failed", "rolled-back"] as const;
+export const UPDATE_STATES = [
+  "idle",
+  "checking",
+  "downloading",
+  "verifying",
+  "installing",
+  "waiting-idle",
+  "restarting",
+  "checking-health",
+  "healthy",
+  "failed",
+  "rolled-back",
+] as const;
 export type UpdaterState = (typeof UPDATE_STATES)[number];
 export type UpdateTrigger = "button" | "auto" | "channel" | "rollback";
 
@@ -35,7 +47,21 @@ export const statusFile = (root: string): string => path.join(updateDir(root), "
 export const lockFile = (root: string): string => path.join(updateDir(root), "lock");
 
 export function idleStatus(now: number): UpdateStatus {
-  return { schema: 1, state: "idle", trigger: null, channel: null, from: null, to: null, step: null, error: null, errorCode: null, rolledBack: false, pendingIdle: false, startedAt: null, updatedAt: new Date(now).toISOString() };
+  return {
+    schema: 1,
+    state: "idle",
+    trigger: null,
+    channel: null,
+    from: null,
+    to: null,
+    step: null,
+    error: null,
+    errorCode: null,
+    rolledBack: false,
+    pendingIdle: false,
+    startedAt: null,
+    updatedAt: new Date(now).toISOString(),
+  };
 }
 
 /** The saved status, or undefined when there is none or it is unreadable. */
@@ -126,15 +152,23 @@ export function acquireLock(root: string, now: number = Date.now()): (() => void
 }
 
 /** The status as the console's one UpdateState (presence `updateState`). `phase`/`pendingIdle` let the console say "waiting for idle", "restarting" and "checking health". */
-export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean; previous?: string | null }): UpdateState | undefined {
+export function toUpdateState(
+  s: UpdateStatus | undefined,
+  ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean; previous?: string | null },
+): UpdateState | undefined {
   if (!s) return undefined;
   const stage =
-    s.state === "idle" ? "idle"
-    : s.state === "checking" ? "checking"
-    : s.state === "downloading" || s.state === "verifying" ? "downloading"
-    : s.state === "healthy" ? "updated"
-    : s.state === "failed" || s.state === "rolled-back" ? "failed"
-    : "installing";
+    s.state === "idle"
+      ? "idle"
+      : s.state === "checking"
+        ? "checking"
+        : s.state === "downloading" || s.state === "verifying"
+          ? "downloading"
+          : s.state === "healthy"
+            ? "updated"
+            : s.state === "failed" || s.state === "rolled-back"
+              ? "failed"
+              : "installing";
   const phase = s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health" ? s.state : undefined;
   const code = s.errorCode ?? s.state;
   return {
@@ -151,7 +185,13 @@ export function toUpdateState(s: UpdateStatus | undefined, ctx: { host: string; 
     ...(s.pendingIdle ? { pendingIdle: true } : {}),
     previous: ctx.previous ?? null,
     ...(stage === "failed"
-      ? { error: { code, message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."), retryable: code !== "rollback-unhealthy" && code !== "downgrade-refused" } }
+      ? {
+          error: {
+            code,
+            message: s.error ?? (s.rolledBack ? "The update did not come up healthy and was rolled back." : "The update failed."),
+            retryable: code !== "rollback-unhealthy" && code !== "downgrade-refused",
+          },
+        }
       : {}),
   };
 }

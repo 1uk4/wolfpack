@@ -108,7 +108,10 @@ export function rewritePlist(text: string, root: string): { text: string; warnin
     return `${a}${dir.startsWith(cur) ? dir : cur}${c}`;
   });
   for (const [k, rel] of Object.entries(ENV_ENTRY))
-    out = out.replace(new RegExp(`(<key>${k}</key>\\s*<string>)([^<]*)(</string>)`), (_m, a: string, v: string, c: string) => `${a}${v.startsWith(cur) ? v : path.join(cur, rel)}${c}`);
+    out = out.replace(
+      new RegExp(`(<key>${k}</key>\\s*<string>)([^<]*)(</string>)`),
+      (_m, a: string, v: string, c: string) => `${a}${v.startsWith(cur) ? v : path.join(cur, rel)}${c}`,
+    );
   const warnings: string[] = [];
   for (const m of out.matchAll(/(?:<key>([^<]*)<\/key>\s*)?<string>([^<]*)<\/string>/g)) {
     const v = m[2]!;
@@ -207,15 +210,16 @@ await ctl(["remove", cfg.jobLabel]);
 `;
 
 const exec = (cmd: string, args: string[]): Promise<{ code: number; out: string }> =>
-  new Promise((resolve) =>
-    execFile(cmd, args, { timeout: 30_000 }, (err, out, serr) => resolve({ code: err ? 1 : 0, out: `${out}${serr}`.slice(0, 300) })),
-  );
+  new Promise((resolve) => execFile(cmd, args, { timeout: 30_000 }, (err, out, serr) => resolve({ code: err ? 1 : 0, out: `${out}${serr}`.slice(0, 300) })));
 async function defaultSmoke(node: string, workerdJs: string): Promise<string | null> {
   const r = await exec(node, [workerdJs, "--help"]);
   return r.code === 0 && /usage: workerd/.test(r.out) ? null : `the bundle's workerd did not start under ${node}: ${r.out.trim().slice(0, 200)}`;
 }
 
-async function runHelper(o: MigrateOptions, cfgIn: Omit<HelperConfig, "ctl" | "dom" | "resultFile" | "pendingFile" | "subscriptionFile" | "jobLabel" | "verifyMs" | "pollMs" | "retryMs">): Promise<MigrateResult & { started: boolean }> {
+async function runHelper(
+  o: MigrateOptions,
+  cfgIn: Omit<HelperConfig, "ctl" | "dom" | "resultFile" | "pendingFile" | "subscriptionFile" | "jobLabel" | "verifyMs" | "pollMs" | "retryMs">,
+): Promise<MigrateResult & { started: boolean }> {
   const p = paths(o);
   const cfg: HelperConfig = {
     ...cfgIn,
@@ -244,11 +248,24 @@ async function runHelper(o: MigrateOptions, cfgIn: Omit<HelperConfig, "ctl" | "d
   const until = Date.now() + (o.waitMs ?? 0);
   do {
     if (existsSync(p.result)) {
-      const r = JSON.parse(readFileSync(p.result, "utf8")) as { ok: boolean; rolledBack?: boolean; labels: { label: string; ok: boolean; error?: string; restored?: boolean; restoreError?: string }[] };
+      const r = JSON.parse(readFileSync(p.result, "utf8")) as {
+        ok: boolean;
+        rolledBack?: boolean;
+        labels: { label: string; ok: boolean; error?: string; restored?: boolean; restoreError?: string }[];
+      };
       const bad = r.labels.filter((l) => !l.ok).map((l) => `${l.label}: ${l.error}`);
       const badRestore = r.labels.filter((l) => l.restoreError).map((l) => `${l.label}: ${l.restoreError}`);
-      const rb = r.rolledBack ? (badRestore.length ? `; the .bak plists were put back but these did not come up again: ${badRestore.join("; ")}` : "; the .bak plists were put back and verified") : "";
-      return { started: true, changed: true, ok: r.ok, message: r.ok ? `reloaded ${r.labels.map((l) => l.label).join(", ")} (${where})` : `reload failed${rb}: ${bad.join("; ")} (${where})` };
+      const rb = r.rolledBack
+        ? badRestore.length
+          ? `; the .bak plists were put back but these did not come up again: ${badRestore.join("; ")}`
+          : "; the .bak plists were put back and verified"
+        : "";
+      return {
+        started: true,
+        changed: true,
+        ok: r.ok,
+        message: r.ok ? `reloaded ${r.labels.map((l) => l.label).join(", ")} (${where})` : `reload failed${rb}: ${bad.join("; ")} (${where})`,
+      };
     }
     if (Date.now() < until) await new Promise((r) => setTimeout(r, 200));
   } while (Date.now() < until);
@@ -273,9 +290,15 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
       const f = plistOf(o, l);
       return !existsSync(bak(f)) && existsSync(f) && pointsAtBundle(readFileSync(f, "utf8"), o.root);
     });
-    if (withBak.length === 0) return { changed: false, ok: false, message: `nothing to revert: no .bak files in ${o.agentsDir}${missing.length ? `; these labels run from the bundle and have no .bak: ${missing.join(", ")}` : ""}` };
+    if (withBak.length === 0)
+      return {
+        changed: false,
+        ok: false,
+        message: `nothing to revert: no .bak files in ${o.agentsDir}${missing.length ? `; these labels run from the bundle and have no .bak: ${missing.join(", ")}` : ""}`,
+      };
     const tail = missing.length ? `; no .bak for ${missing.join(", ")} (runtime stays bundle, restore those plists by hand)` : "; runtime: source";
-    if (o.dryRun) return { changed: false, ok: missing.length === 0, message: `dry run: would restore ${withBak.join(", ")}${tail}. versions/ is left in place` };
+    if (o.dryRun)
+      return { changed: false, ok: missing.length === 0, message: `dry run: would restore ${withBak.join(", ")}${tail}. versions/ is left in place` };
     for (const l of withBak) {
       copyFileSync(bak(plistOf(o, l)), plistOf(o, l));
       rmSync(bak(plistOf(o, l)));
@@ -286,10 +309,15 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
       retire: [],
       labels: withBak.map((l) => ({ label: l, plist: plistOf(o, l), restoreFrom: null, verify: l !== LAUNCHD_AUTO_UPDATE_LABEL })),
     });
-    return { changed: true, ok: r.ok && missing.length === 0, message: `restored ${withBak.join(", ")}${tail}; ${r.message}. The installed versions/ stay in place (delete by hand if unwanted)` };
+    return {
+      changed: true,
+      ok: r.ok && missing.length === 0,
+      message: `restored ${withBak.join(", ")}${tail}; ${r.message}. The installed versions/ stay in place (delete by hand if unwanted)`,
+    };
   }
 
-  if (!known.some((f) => existsSync(f))) return { changed: false, ok: false, message: `nothing to migrate: none of these stack plists exists:\n${known.map((f) => `  - ${f}`).join("\n")}` };
+  if (!known.some((f) => existsSync(f)))
+    return { changed: false, ok: false, message: `nothing to migrate: none of these stack plists exists:\n${known.map((f) => `  - ${f}`).join("\n")}` };
   const warnings: string[] = [];
   const existing = LAUNCHD_SERVICE_LABELS.filter((l) => existsSync(plistOf(o, l)));
   const todo = existing.flatMap((l) => {
@@ -322,7 +350,11 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
   if (o.dryRun) {
     const installed = entry && isVerified(o.root, entry.version);
     const plan = [
-      entry ? (installed ? `bundle ${entry.version} (${sub.channel}) is already installed under ${o.root}` : `install bundle ${entry.version} (${sub.channel}) under ${o.root}`) : `install the ${sub.channel} bundle under ${o.root} (the manifest could not be read just now)`,
+      entry
+        ? installed
+          ? `bundle ${entry.version} (${sub.channel}) is already installed under ${o.root}`
+          : `install bundle ${entry.version} (${sub.channel}) under ${o.root}`
+        : `install the ${sub.channel} bundle under ${o.root} (the manifest could not be read just now)`,
       `check it has ${REQUIRED_PARTS.join(", ")} and that its workerd starts`,
       `set runtime: bundle in ${o.subscriptionFile}`,
       ...todo.map((t) => `rewrite ${t.file} (backup ${bak(t.file)})`),
@@ -361,8 +393,15 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
   const reloadLabels = existing.filter((l) => todo.some((t) => t.label === l) || (pending && pointsAtBundle(readFileSync(plistOf(o, l), "utf8"), o.root)));
   const r = await runHelper(o, {
     mode: "migrate",
-    retire: retire ? [{ label: LAUNCHD_AUTO_UPDATE_LABEL, plist: plistOf(o, LAUNCHD_AUTO_UPDATE_LABEL), restoreFrom: bak(plistOf(o, LAUNCHD_AUTO_UPDATE_LABEL)) }] : [],
-    labels: reloadLabels.map((l) => ({ label: l, plist: plistOf(o, l), restoreFrom: existsSync(bak(plistOf(o, l))) ? bak(plistOf(o, l)) : null, verify: true })),
+    retire: retire
+      ? [{ label: LAUNCHD_AUTO_UPDATE_LABEL, plist: plistOf(o, LAUNCHD_AUTO_UPDATE_LABEL), restoreFrom: bak(plistOf(o, LAUNCHD_AUTO_UPDATE_LABEL)) }]
+      : [],
+    labels: reloadLabels.map((l) => ({
+      label: l,
+      plist: plistOf(o, l),
+      restoreFrom: existsSync(bak(plistOf(o, l))) ? bak(plistOf(o, l)) : null,
+      verify: true,
+    })),
   });
   return { changed: true, ok: r.ok, message: `bundle ${entry!.version} installed; ${todo.length} plist(s) rewritten; ${r.message}${warn}` };
 }

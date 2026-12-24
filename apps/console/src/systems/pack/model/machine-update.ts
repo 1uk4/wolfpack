@@ -35,7 +35,8 @@ export function updateArea(i: MachineUpdateInput): UpdateArea {
   const s = i.state;
   // No update.run: nothing can be sent, whatever state the machine reported.
   if (!can) return { kind: "unsupported", why: i.online ? SOURCE_WHY : "Offline." };
-  if (i.pending && (s?.state === "failed" || !s || s.state === "idle" || s.state === "updated")) return { kind: "progress", label: "Starting the update", phase: "switching" };
+  if (i.pending && (s?.state === "failed" || !s || s.state === "idle" || s.state === "updated"))
+    return { kind: "progress", label: "Starting the update", phase: "switching" };
   if (s?.state === "failed" || (s?.state === "idle" && s.error)) {
     const code = s.error?.code ?? "failed";
     // "unhealthy" is the watchdog's went-back-to-the-previous-version code; "rollback-unhealthy" means the previous one failed too.
@@ -69,4 +70,7 @@ export function rollbackLabel(i: Pick<MachineUpdateInput, "commands" | "previous
 
 /** The machine that shows the hub's own update rows (machine null): the first hub-role machine by id. With no hub-role machine the rows are dropped. */
 export const hubHostId = (machines: readonly { id: string; roles: readonly string[] }[]): string | null =>
-  machines.filter((m) => m.roles.includes("hub")).map((m) => m.id).sort()[0] ?? null;
+  machines
+    .filter((m) => m.roles.includes("hub"))
+    .map((m) => m.id)
+    .sort()[0] ?? null;

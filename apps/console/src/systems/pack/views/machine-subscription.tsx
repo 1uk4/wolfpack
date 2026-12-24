@@ -68,9 +68,7 @@ export function SubscriptionControl({
     if (inFlight.current) return;
     inFlight.current = true;
     void save
-      .run({ machine, ...next }, `Saved: ${next.channel}, ${modeText(next.mode)}.`, (r) =>
-        setSaved({ channel: r.channel, mode: r.mode }),
-      )
+      .run({ machine, ...next }, `Saved: ${next.channel}, ${modeText(next.mode)}.`, (r) => setSaved({ channel: r.channel, mode: r.mode }))
       .finally(() => {
         inFlight.current = false;
       });
@@ -82,11 +80,9 @@ export function SubscriptionControl({
     if (inFlight.current) return;
     inFlight.current = true;
     // A switch is only update.run {channel}: the machine stores the new channel itself once the new bundle is healthy (and keeps the old one on a rollback).
-    void install
-      .run({ machine, channel: next.channel }, `Installing the ${next.channel} version on ${machine}.`)
-      .finally(() => {
-        inFlight.current = false;
-      });
+    void install.run({ machine, channel: next.channel }, `Installing the ${next.channel} version on ${machine}.`).finally(() => {
+      inFlight.current = false;
+    });
   };
   const off = !writes;
   return (
@@ -107,7 +103,9 @@ export function SubscriptionControl({
           <option value="main">main (testing)</option>
         </select>
       </label>
-      {disagree ? <span className="basis-full text-xs text-muted-foreground">{`This machine reports ${running}, its update file says ${d.channel}.`}</span> : null}
+      {disagree ? (
+        <span className="basis-full text-xs text-muted-foreground">{`This machine reports ${running}, its update file says ${d.channel}.`}</span>
+      ) : null}
       {downgrade ? (
         <div role="alert" className="flex basis-full flex-wrap items-center gap-2 text-sm">
           {isDowngradeSwitch(cur.channel, downgrade.channel) ? (
@@ -119,7 +117,7 @@ export function SubscriptionControl({
       ) : null}
       <ModeRow label="Updates" value={cur.mode} disabled={off} onPick={(m) => run({ ...cur, mode: m })} />
       {!saved && !d.exists ? <span className="text-xs text-muted-foreground">not set (defaults)</span> : null}
-      {save.notice ?? install.notice ? (
+      {(save.notice ?? install.notice) ? (
         <div className="order-last basis-full">
           <Notice notice={save.notice ?? install.notice} />
         </div>
@@ -129,17 +127,7 @@ export function SubscriptionControl({
 }
 
 /** Off / Ask / Auto for the machine: one tab stop per group (roving), arrow keys move focus, Space/Enter pick, 44px tabs on the phone. */
-function ModeRow({
-  label,
-  value,
-  disabled,
-  onPick,
-}: {
-  label: string;
-  value: Mode;
-  disabled: boolean;
-  onPick: (m: Mode) => void;
-}): ReactNode {
+function ModeRow({ label, value, disabled, onPick }: { label: string; value: Mode; disabled: boolean; onPick: (m: Mode) => void }): ReactNode {
   // Arrows only move focus (from the group itself, the first right-arrow lands on Off); Space / Enter on a tab select it.
   const key = (e: KeyboardEvent<HTMLDivElement>) => {
     const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;

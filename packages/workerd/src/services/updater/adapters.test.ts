@@ -23,7 +23,10 @@ describe("pickAdapter", () => {
 });
 
 describe("systemdSystemAdapter", () => {
-  const a = systemdSystemAdapter(async () => ({ code: 0, stdout: "active\n" }), () => ["beta", "alpha", "../x"]);
+  const a = systemdSystemAdapter(
+    async () => ({ code: 0, stdout: "active\n" }),
+    () => ["beta", "alpha", "../x"],
+  );
   it("restarts hubd first, then every wolfd@ unit, workerd-wolves last, one blocking restart after another", () => {
     const units = a.unitsFor("/opt/wolfpack");
     expect(units).toEqual(["hubd.service", "wolfd@beta.service", "wolfd@alpha.service", "workerd-wolves.service"]); // a bad wolf name is dropped
@@ -46,11 +49,10 @@ describe("systemdSystemAdapter", () => {
 
 describe("systemd user restart", () => {
   it("clears a start-limit failure before restarting, so a rollback can restart a crash-looped unit", () => {
-    expect(systemdUserAdapter().restartCommands(["a.service", "b.service"]).map((c) => c.args.join(" "))).toEqual([
-      "--user reset-failed a.service",
-      "--user --no-block restart a.service",
-      "--user reset-failed b.service",
-      "--user --no-block restart b.service",
-    ]);
+    expect(
+      systemdUserAdapter()
+        .restartCommands(["a.service", "b.service"])
+        .map((c) => c.args.join(" ")),
+    ).toEqual(["--user reset-failed a.service", "--user --no-block restart a.service", "--user reset-failed b.service", "--user --no-block restart b.service"]);
   });
 });

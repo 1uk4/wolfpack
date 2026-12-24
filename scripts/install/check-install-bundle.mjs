@@ -37,7 +37,8 @@ try {
   }
   try {
     const v = JSON.parse(readFileSync(path.join(top, "versions.json"), "utf8"));
-    const ok = v.schema === 1 && v.version && ["cli", "workerd", "wolfd", "hubd", "console"].every((c) => typeof v.components?.[c] === "string" && v.components[c]);
+    const ok =
+      v.schema === 1 && v.version && ["cli", "workerd", "wolfd", "hubd", "console"].every((c) => typeof v.components?.[c] === "string" && v.components[c]);
     if (!ok || readFileSync(path.join(top, "VERSION"), "utf8").trim() !== v.version) throw new Error("fields missing or VERSION differs");
     console.log(`ok   versions.json ${v.version}`);
   } catch (e) {

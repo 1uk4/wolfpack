@@ -259,7 +259,16 @@ export function MachineCard({
         machine={machine.id}
         writes={writes}
         focused={focused}
-        input={{ online, commands: [...commands], state: machine.updateState, bundle: machine.bundle, behind: installing ? [] : behind, previous: machine.updateState?.previous ?? null, pending: pendingEntry !== undefined && !pendingEntry.stalled, busyWolves: machine.busyWolves }}
+        input={{
+          online,
+          commands: [...commands],
+          state: machine.updateState,
+          bundle: machine.bundle,
+          behind: installing ? [] : behind,
+          previous: machine.updateState?.previous ?? null,
+          pending: pendingEntry !== undefined && !pendingEntry.stalled,
+          busyWolves: machine.busyWolves,
+        }}
       />
       {open ? (
         <div>
@@ -318,7 +327,7 @@ export function MachineCard({
             <div className="flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm">
               <SubscriptionControl
                 machine={machine.id}
-                canAsk={(commands.has("subscription.get") && commands.has("subscription.set"))}
+                canAsk={commands.has("subscription.get") && commands.has("subscription.set")}
                 writes={writes}
                 reported={machine.channel}
                 legacy={!machine.bundle}
@@ -355,7 +364,9 @@ export function MachineCard({
               <dd>Pack manifest ({machine.channel})</dd>
             </dl>
           </details>
-          <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">A wolfd restart waits until every wolf is idle; Restart now forces it.</p>
+          <p className="border-t border-border px-3.5 py-2 text-xs text-muted-foreground">
+            A wolfd restart waits until every wolf is idle; Restart now forces it.
+          </p>
         </div>
       ) : null}
     </div>

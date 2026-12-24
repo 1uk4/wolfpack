@@ -79,6 +79,20 @@ function field(spec: string, lo: number, hi: number): Set<number> | undefined {
   return out;
 }
 
+/** True when `cron` is five valid fields (ranges in bounds, steps above 0, a <= b, lists), whether or not it fires soon. */
+export function validateCron(cron: string): boolean {
+  const f = cron.trim().split(/\s+/);
+  if (f.length !== 5) return false;
+  const bounds: [number, number][] = [
+    [0, 59],
+    [0, 23],
+    [1, 31],
+    [1, 12],
+    [0, 7],
+  ];
+  return f.every((x, i) => field(x, bounds[i]![0], bounds[i]![1]) !== undefined);
+}
+
 const MAX_SPAN = 8 * DAY;
 
 /** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Invalid or unknown shapes give []. The window is clamped to 8 days; the zone offset is re-read every half hour so a DST shift inside the window is right. */

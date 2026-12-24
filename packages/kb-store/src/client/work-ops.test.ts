@@ -19,6 +19,9 @@ import {
   setStanding,
   archiveWork,
   migrateArchivedStages,
+  setLoop,
+  recordLoopRun,
+  scheduleWork,
 } from "./work-ops.js";
 import { loadWorkState, readWorkLedger, resolveWorkItem, commitWorkItem } from "./work-store.js";
 
@@ -628,6 +631,59 @@ describe("work-ops", () => {
       expect(stageOf(b.id)).toBe("shipped");
       void t1;
       void t3;
+    });
+  });
+  describe("loop block", () => {
+    const LOOP = { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null };
+    const mk = (extra: object = {}) => createWork(roots, { kind: "task", domain: "acme", title: "loopy", assignee: "owner", ...extra }).item;
+    const ready = (id: string) => {
+      commitWorkItem(roots, loadWorkState(roots).get(id as never)!, "## Prompt\n\nGo.");
+      scheduleWork(roots, id, { scheduledFor: "2026-12-25T07:00:00+00:00", durationMinutes: 20 });
+    };
+
+    it("refuses a 6-field cron", () => {
+      const t = mk();
+      expect(() => setLoop(roots, t.id, { ...LOOP, enabled: false, repeat: "0 0 7 * * *" })).toThrow(/Invalid loop: repeat/);
+    });
+
+    it("accepts a disabled loop with no prompt, assignee cap or schedule", () => {
+      const t = mk();
+      expect(setLoop(roots, t.id, { ...LOOP, enabled: false }).item.loop?.enabled).toBe(false);
+    });
+
+    it("null removes the loop and a replay of the ledger keeps it while set", () => {
+      const t = mk();
+      setLoop(roots, t.id, { ...LOOP, enabled: false });
+      expect(loadWorkState(roots).get(t.id)!.loop?.repeat).toBe("0 7 * * *");
+      setLoop(roots, t.id, null);
+      expect(loadWorkState(roots).get(t.id)!.loop).toBeUndefined();
+    });
+
+    it("createWork stores a disabled loop", () => {
+      const t = mk({ loop: { ...LOOP, enabled: false } });
+      expect(loadWorkState(roots).get(t.id)!.loop?.enabled).toBe(false);
+    });
+
+    it("an owner write cannot set lastRun; it keeps the existing one", () => {
+      const t = mk();
+      ready(t.id);
+      const run = { at: "2026-12-24T07:00:00Z", status: "ok", summary: "done" };
+      setLoop(roots, t.id, { ...LOOP, lastRun: run });
+      expect(loadWorkState(roots).get(t.id)!.loop?.lastRun).toBeNull();
+      recordLoopRun(roots, t.id, { lastRun: run as never });
+      setLoop(roots, t.id, { ...LOOP, whenBusy: "parallel", lastRun: null });
+      expect(loadWorkState(roots).get(t.id)!.loop?.lastRun).toEqual(run);
+    });
+
+    it("recordLoopRun updates lastRun and scheduledFor only", () => {
+      const t = mk();
+      ready(t.id);
+      setLoop(roots, t.id, LOOP);
+      const run = { at: "2026-12-24T07:00:00Z", status: "failed", summary: "boom" };
+      const after = recordLoopRun(roots, t.id, { lastRun: run as never, nextRunAt: "2026-12-26T07:00:00+00:00" });
+      expect(after.loop).toEqual({ ...LOOP, lastRun: run });
+      expect(after.scheduledFor).toBe("2026-12-26T07:00:00+00:00");
+      expect(after.durationMinutes).toBe(20);
     });
   });
 });

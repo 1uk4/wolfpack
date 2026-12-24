@@ -28,7 +28,10 @@ import {
   stageNameOfPhase,
   roleOfWorkKind,
   WORK_LINK_RELS,
+  LoopSchema,
+  type Loop,
 } from "@wolfpack/kb-core/work";
+import { Cron } from "croner";
 import { type DomainId, type Slug, type IsoDate } from "@wolfpack/kb-core/knowledge";
 import {
   appendWorkLedger,
@@ -98,6 +101,8 @@ export interface CreateWorkInput {
   stage?: WorkItem["stage"];
   /** Initiatives only: never completes (see WorkItem.standing). */
   standing?: boolean;
+  /** Loop block (owner-only; the hub gates the actor). Validated like setLoop, against an empty body. */
+  loop?: Loop;
 }
 
 export interface CreateWorkResult {
@@ -153,6 +158,10 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
   }
   const events: WorkEvent[] = [event];
   if (input.standing) events.push({ type: "work.standing", id, at: event.at, standing: true });
+  if (input.loop) {
+    const loop = assertLoopValid(input.loop, { assignee: input.assignee, durationMinutes: null, body: "" });
+    events.push({ type: "work.loop", id, at: event.at, loop });
+  }
 
   appendWorkLedger(roots, events);
   const items = loadWorkState(roots);
@@ -490,6 +499,69 @@ export function scheduleWork(
   const updated = loadWorkState(roots).get(id as WorkId)!;
   commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
   return { event, item: updated };
+}
+
+// ── loop ────────────────────────────────────────────────────────────────────
+
+/** The text of the body's `## Prompt` section (to the next H1/H2), trimmed; "" when absent. */
+function promptSectionText(body: string): string {
+  const m = /^##[ \t]+Prompt[ \t]*\r?\n([\s\S]*?)(?=^#{1,2}[ \t]|$(?![\s\S]))/m.exec(body.replace(/\r\n?/g, "\n"));
+  return m ? m[1]!.trim() : "";
+}
+
+/** Validate a loop block against its item: shape, a parseable 5-field cron, and (when enabled) a prompt, an assignee and a time cap. Throws "Invalid loop: ..." */
+function assertLoopValid(raw: unknown, item: { assignee: string | null | undefined; durationMinutes: number | null | undefined; body: string }): Loop {
+  const r = LoopSchema.safeParse(raw);
+  if (!r.success) throw new Error(`Invalid loop: ${r.error.issues.map((i) => `${i.path.join(".") || "loop"} ${i.message}`).join("; ")}`);
+  const loop = r.data;
+  try {
+    new Cron(loop.repeat.trim(), { paused: true });
+  } catch (e) {
+    throw new Error(`Invalid loop: repeat "${loop.repeat}" is not a valid cron expression (${(e as Error).message})`);
+  }
+  if (loop.enabled) {
+    if (!promptSectionText(item.body)) throw new Error("Invalid loop: an enabled loop needs a non-empty ## Prompt section in the item body");
+    if (!item.assignee) throw new Error("Invalid loop: an enabled loop needs an assignee (the wolf that runs it)");
+    if (!item.durationMinutes || item.durationMinutes <= 0) throw new Error("Invalid loop: an enabled loop needs durationMinutes (the time cap per run)");
+  }
+  return { ...loop, repeat: loop.repeat.trim() };
+}
+
+/** Set (a block) or remove (null) the loop block. Owner-only at the hub; this op does not know the actor. */
+export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { event: WorkEvent; item: WorkItem } {
+  const item = loadWorkState(roots).get(id as WorkId);
+  if (!item) throw new Error(`work item ${id} not found`);
+  const body = resolveWorkItem(roots, item.domain as string, id)?.body ?? "";
+  // lastRun is the scheduler's (recordLoopRun): an owner write keeps the existing one whatever the request says.
+  const loop =
+    raw === null
+      ? null
+      : {
+          ...assertLoopValid(raw, { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }),
+          lastRun: item.loop?.lastRun ?? null,
+        };
+  const event: WorkEvent = { type: "work.loop", id: id as WorkId, at: now(), loop };
+  appendWorkLedger(roots, [event]);
+  const updated = loadWorkState(roots).get(id as WorkId)!;
+  commitWorkItem(roots, updated, body);
+  return { event, item: updated };
+}
+
+/**
+ * The hub-internal path for the scheduler (no actor gate, no PATCH route): record a run's outcome and/or move the next run.
+ * Only `lastRun` of an existing loop and `scheduledFor` change; every other loop setting stays as the owner wrote it.
+ */
+export function recordLoopRun(roots: KbRoots, id: string, patch: { lastRun?: Loop["lastRun"]; nextRunAt?: string }): WorkItem {
+  const item = loadWorkState(roots).get(id as WorkId);
+  if (!item?.loop) throw new Error(`work item ${id} is not a loop`);
+  if (patch.lastRun !== undefined) {
+    const loop = LoopSchema.parse({ ...item.loop, lastRun: patch.lastRun });
+    appendWorkLedger(roots, [{ type: "work.loop", id: id as WorkId, at: now(), loop }]);
+  }
+  if (patch.nextRunAt !== undefined) scheduleWork(roots, id, { scheduledFor: patch.nextRunAt, durationMinutes: item.durationMinutes });
+  const updated = loadWorkState(roots).get(id as WorkId)!;
+  commitWorkItem(roots, updated, resolveWorkItem(roots, item.domain as string, id)?.body);
+  return updated;
 }
 
 // ── delete ─────────────────────────────────────────────────────────────────

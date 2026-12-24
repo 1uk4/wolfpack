@@ -40,11 +40,11 @@ import {
   graduateItem,
   mapWorkError,
   normalisePatch,
-  probeWorkStore,
   replaceRecordIfUnchanged,
   WORK_STORE_PERMISSION_DENIED,
   WORK_STORE_READ_ONLY,
 } from "./work-writes.js";
+import { probeWorkStore } from "./work-store-probe.js";
 import { type WorkIdempotency } from "./work-idempotency.js";
 import { workEtag } from "./work-reads.js";
 

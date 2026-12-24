@@ -40,7 +40,8 @@ import { createHubHealth, type HubHealth, type PackSummary } from "./services/he
 import { loadCuratorPlugins, type Curator, type CuratorOptions, type CuratorRun } from "./services/curator/curator.js";
 import { createEmbeddingCache, type OllamaConfig } from "@wolfpack/kb-read/kb-match";
 import { contributeRefusal, type RegistryWolf } from "./services/contributions/contribute-role.js";
-import { sweepProbeFiles, type WorkAppendedListener, setRecordLimitsProvider } from "./services/work/work-writes.js";
+import { type WorkAppendedListener, setRecordLimitsProvider } from "./services/work/work-writes.js";
+import { sweepProbeFiles } from "./services/work/work-store-probe.js";
 import { type AuthIdentity } from "./services/auth/auth.js";
 import { type ThreadRelaySettings } from "@wolfpack/protocol";
 import { type PendingPromotes } from "./services/curator/pending-promotes.js";

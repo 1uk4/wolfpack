@@ -437,6 +437,7 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
       archived: true,
       scheduledFor: "2026-11-01T09:00",
       durationMinutes: 30,
+      loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null },
     } as unknown as WorkItem;
     const fm = /^---\n([\s\S]*?)\n---/.exec(renderWorkItem(full, "b", 3))![1]!;
     const keys = fm
@@ -444,6 +445,20 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
       .map((l) => /^([A-Za-z_][\w-]*):/.exec(l)?.[1])
       .filter((k): k is string => !!k);
     expect(new Set(keys)).toEqual(RENDERED_KEYS);
+  });
+
+  it("round-trips the loop block, apostrophes, newlines and backslashes included, through render and parse", () => {
+    const r = roots();
+    const loop = {
+      repeat: "*/15 9-17 * * 1-5",
+      whenBusy: "parallel",
+      ifOffline: "retry",
+      enabled: false,
+      dropAfterMinutes: 30,
+      lastRun: { at: "2026-12-24T07:00:00Z", status: "failed", summary: "it's broken\nline two \\ back" },
+    };
+    commitWorkItem(r, { ...testItem, loop } as unknown as WorkItem);
+    expect(resolveWorkItem(r, "acme", "work-acme-Ft00001")!.item.loop).toEqual(loop);
   });
 
   it("fails closed when the existing file cannot be read", () => {

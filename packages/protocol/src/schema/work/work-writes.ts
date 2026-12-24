@@ -55,6 +55,17 @@ export const WorkWriteItemSchema = z
   .passthrough();
 export type WorkWriteItem = z.infer<typeof WorkWriteItemSchema>;
 
+/** The loop block (owner-only write). Deep validation (cron, prompt, cap) is the hub's, with clear messages. */
+export const LoopBlockSchema = z
+  .object({
+    repeat: z.string(),
+    whenBusy: z.enum(["parallel", "wait"]),
+    ifOffline: z.enum(["skip", "retry"]),
+    enabled: z.boolean(),
+    dropAfterMinutes: z.number().int().positive().optional(),
+    lastRun: z.object({ at: z.string(), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) }).nullable(),
+  })
+  .strict();
 export const CreateWorkRequestSchema = z.object({
   kind: z.enum(WORK_KINDS),
   domain: z.string().min(1),
@@ -65,6 +76,7 @@ export const CreateWorkRequestSchema = z.object({
   successCriteria: z.string().nullable().optional(),
   stage: z.string().optional(),
   standing: z.boolean().optional(),
+  loop: LoopBlockSchema.optional(),
 });
 export type CreateWorkRequest = z.infer<typeof CreateWorkRequestSchema>;
 export const CreateWorkResponseSchema = z.object({ id: z.string(), item: WorkWriteItemSchema });
@@ -101,6 +113,8 @@ export const PatchWorkOpSchema = z
     unlink: RelTarget.optional(),
     body: z.string().optional(),
     standing: z.boolean().optional(),
+    /** Set the loop block, or `null` to remove it. Owner only (a wolf gets 403). */
+    loop: z.union([LoopBlockSchema, z.null()]).optional(),
     /** `{at, minutes}`: `at` is ISO 8601 with a zone offset (a value with no zone is `invalid_request`); `null` unschedules. */
     schedule: z.union([ScheduleSchema, z.null()]).optional(),
     /** Replace the `plan`, `notes` or `Record` section of the body. `Record` is matched exactly (case and spacing); any other name (e.g. `log`) is `invalid_request`. */

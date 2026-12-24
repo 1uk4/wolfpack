@@ -10,8 +10,7 @@
  * - Guard failures thrown by work-ops are mapped to protocol error codes (`mapWorkError`); messages carry no absolute paths.
  */
 import { isCompleteStage, roleOfWorkKind } from "@wolfpack/kb-core";
-import { createHash, randomBytes } from "node:crypto";
-import { dirname, join, relative, isAbsolute } from "node:path";
+import { createHash } from "node:crypto";
 import {
   peekWorkState,
   appendWorkLedger,
@@ -32,6 +31,7 @@ import {
   scheduleWork,
   setCriteria,
   setStanding,
+  setLoop,
   stageWork,
   archiveWork,
   recordWorkContent,
@@ -41,7 +41,6 @@ import {
 import type { WorkId } from "@wolfpack/kb-core";
 import {
   now,
-  workDir,
   workLedgerFile,
   assertSectionText as assertSectionTextRaw,
   replaceSection as replaceSectionRaw,
@@ -52,6 +51,10 @@ import {
 import { HubError } from "../../server/errors.js";
 import { archiveFolded, dropRecordArchive } from "./record-archive.js";
 import { createSyncFilePort } from "../../ports/sync-files.js";
+import { probeWorkStore } from "./work-store-probe.js";
+
+/** Module-level disk port (threading it would touch every exported signature here). */
+const files = createSyncFilePort();
 import {
   DEFAULT_WORKSPACE_SHAPE,
   LOG_FULL,
@@ -86,6 +89,7 @@ export type WorkOp =
   | { op: "body"; text: string }
   | { op: "section"; name: SectionName; text: string }
   | { op: "standing"; value: boolean }
+  | { op: "loop"; loop: unknown | null }
   | { op: "recordAppend"; lines: RecordLine[]; group?: string }
   | { op: "schedule"; scheduledFor: string | null; durationMinutes?: number };
 // `schedule: {at, minutes}` (ISO with zone) and `schedule: null` fold to this op. The legacy {scheduledFor, durationMinutes} body is a 400.
@@ -194,10 +198,6 @@ export function appendRecordLines(
 /** The only section name the Record writer sends, matched exactly (case and spacing): the heading `## Record`. */
 const RECORD_SECTION_NAME = "Record";
 
-/** Ops only an operator may issue: whole-body replace and direct assignee writes. A non-operator gets 403 `forbidden`. */
-export function isOwnerOnlyOp(op: WorkOp): boolean {
-  return op.op === "body" || op.op === "assign";
-}
 /** The kb section helpers (shared with the sandbox Work API) with their refusals turned into the hub's `invalid_request`. */
 const asHubError = <T>(fn: () => T): T => {
   try {
@@ -250,6 +250,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (b.unlink !== undefined) ops.push({ op: "unlink", rel: b.unlink.rel, target: b.unlink.target });
   if (b.body !== undefined) ops.push({ op: "body", text: b.body });
   if (b.standing !== undefined) ops.push({ op: "standing", value: b.standing });
+  if (b.loop !== undefined) ops.push({ op: "loop", loop: b.loop });
   if (b.section !== undefined) {
     // The Record is addressed only by its exact name; "plan" / "notes" keep their forgiving match.
     const isRecord = b.section.name === RECORD_SECTION_NAME;
@@ -272,7 +273,7 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
   if (ops.length === 0) {
     throw new HubError(
       "invalid_request",
-      "no recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, body, section, schedule, standing",
+      "no recognized update field. Use: stage, note, title, successCriteria, assignee, moveTo, link, unlink, body, section, schedule, standing, loop",
     );
   }
   if (ops.length > 1) throw new HubError("invalid_request", "one field per op");
@@ -497,6 +498,9 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
       case "standing":
         item = setStanding(roots, id, o.value).item;
         break;
+      case "loop":
+        item = setLoop(roots, id, o.loop).item;
+        break;
       case "schedule":
         item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
         break;
@@ -638,6 +642,7 @@ export const GUARD_MESSAGES: readonly { name: string; re: RegExp; code: V1ErrorC
   { name: "placement (create/move)", re: /^Cannot (?:create|move) "[\s\S]*": [\s\S]+$/, code: "invalid_request" },
   { name: "own parent", re: /^an item cannot be its own parent$/, code: "invalid_request" },
   { name: "standing (non-initiative)", re: /^[\s\S]+ is an? \w+; only an initiative can be standing$/, code: "invalid_request" },
+  { name: "invalid loop", re: /^Invalid loop: [\s\S]+$/, code: "invalid_request" },
   { name: "dependency scope/cycle", re: /^Cannot add dependency: [\s\S]+$/, code: "invalid_request" },
   { name: "unsupported link rel", re: /^work items only link to each other \([\s\S]*\); "[\s\S]*" is not supported$/, code: "invalid_request" },
   { name: "invalid event", re: /^Invalid work\.[a-z]+ event for \S+ \u2014 [\s\S]+$/, code: "invalid_request" },
@@ -723,93 +728,6 @@ const ERRNO_TABLE: Record<string, { code: string; probe: string; post: string } 
     post: `work store write was refused with a permission error during the write: the hub ledger may hold a partial change; ${PERMISSION}, then run \`hubd work-orphans\` (hubd stopped)`,
   },
 };
-/** An error thrown by the PRE-FLIGHT probe: nothing was appended, so its message may say "nothing was changed". */
-class ProbeError extends Error {
-  readonly probe = true;
-  constructor(readonly underlying: unknown) {
-    super(underlying instanceof Error ? underlying.message : String(underlying));
-    const c = (underlying as NodeJS.ErrnoException | undefined)?.code;
-    if (typeof c === "string") (this as unknown as NodeJS.ErrnoException).code = c;
-  }
-}
-
-/**
- * PRE-FLIGHT WRITE PROBE. A work write appends its ledger event first and writes the item .md after (kb work-ops), so a store that
- * cannot be written would leave a ledger-only item. Before any op that appends and writes a .md, create and remove a temp file in
- * the target domains/<d>/work dir; if that fails nothing has been appended and the errno is mapped (above). The ledger is never
- * truncated or rewritten. A failure AFTER a passing probe (ENOSPC mid-op...) can still leave an orphan; `hubd work-orphans` covers it.
- * Tests: hubd-readonly.test.ts "probe: ...".
- */
-export type WorkStoreProbe = (dir: string, stopAt: string) => void;
-/** A valid domain name is one path segment: no separators, dots-only or traversal can ever reach the join. */
-const DOMAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-/** Module-level disk port (threading it would touch every exported signature here). */
-const files = createSyncFilePort();
-const validDomain = (d: string): boolean => DOMAIN_NAME.test(d) && !d.includes("..");
-const isDir = (p: string): boolean => files.isDirectory(p);
-const defaultProbe: WorkStoreProbe = (dir, stopAt) => {
-  // The dir may not exist yet (first item of a domain): probe the nearest existing ancestor (mkdir -p needs it writable), but
-  // never climb to the hub's own KB root or out of it.
-  let d = dir;
-  while (!isDir(d)) {
-    const up = dirname(d);
-    const rel = relative(stopAt, up);
-    if (up === d || up === stopAt || rel === "" || rel.startsWith("..") || isAbsolute(rel)) {
-      throw Object.assign(new Error(`work store directory ${relative(stopAt, dir) || dir} has no existing parent below the KB root`), { code: "ENOENT" });
-    }
-    d = up;
-  }
-  const f = join(d, `.probe-${randomBytes(8).toString("hex")}`);
-  files.writeExclusive(f, "");
-  files.unlink(f);
-};
-let probeImpl: WorkStoreProbe = defaultProbe;
-/** TEST SEAM: replace the probe (e.g. to throw an EROFS error). Returns a restore function. */
-export function setWorkStoreProbe(p: WorkStoreProbe): () => void {
-  const prev = probeImpl;
-  probeImpl = p;
-  return () => void (probeImpl = prev);
-}
-/** Probe `domains/<domain>/work` for writability. A domain name must be one plain segment (letters, digits, `.`, `_`, `-`; no leading dot, no `..`): invalid_request for a request, engine_error when it comes from ledger state. */
-export function probeWorkStore(roots: KbRoots, domain: string, source: "request" | "ledger" = "request"): void {
-  // A bad name in a REQUEST is the caller's mistake (400); a bad name already in the ledger is the hub's own state problem (engine_error).
-  if (!validDomain(domain))
-    throw new HubError(source === "ledger" ? "engine_error" : "invalid_request", source === "ledger" ? "internal hub error" : "invalid domain name");
-  try {
-    probeImpl(workDir(roots, domain), roots.kbBase);
-  } catch (e) {
-    throw new ProbeError(e);
-  }
-}
-/** Startup sweep: remove stale `.probe-*` files (a crash between create and unlink) from every domains/<d>/work dir. Best effort; returns the count. */
-export function sweepProbeFiles(roots: KbRoots): number {
-  let n = 0;
-  const base = join(roots.kbBase, "domains");
-  let domains: string[] = [];
-  try {
-    domains = files.list(base);
-  } catch {
-    return 0;
-  }
-  for (const d of domains) {
-    const dir = join(base, d, "work");
-    try {
-      if (files.kind(join(base, d)) === "symlink" || files.kind(dir) === "symlink") continue;
-      for (const f of files.list(dir)) {
-        if (!/^\.probe-[0-9a-f]+$/.test(f)) continue;
-        try {
-          files.unlink(join(dir, f));
-          n++;
-        } catch {
-          /* read-only store: leave it */
-        }
-      }
-    } catch {
-      /* no work dir */
-    }
-  }
-  return n;
-}
 /** Probe the domain of each item (and, with `descendants`, of everything under it); an unknown id is left to the op's own not-found. */
 function probeItemDomains(roots: KbRoots, ids: string[], descendants = false): void {
   const items = loadWorkState(roots);

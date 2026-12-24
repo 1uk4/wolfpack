@@ -86,6 +86,23 @@ export type WolfId = z.infer<typeof WolfId>;
 /** A stored schedule instant: ISO 8601 with a zone offset (new), or the legacy local "YYYY-MM-DD HH:MM" with no zone (still read until F18). */
 export const ScheduledForSchema = z.union([z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/), z.string().datetime({ offset: true })]);
 
+/** The loop block (work-wolfpack-5hjHbRA): the item runs its `## Prompt` on a cron schedule. Absent = not a loop. Cron parseability is checked by the write ops (kb-store). */
+export const LoopSchema = z
+  .object({
+    /** Five-field cron, owner's local time. */
+    repeat: z.string().regex(/^\s*\S+(\s+\S+){4}\s*$/, "repeat must be a 5-field cron expression"),
+    whenBusy: z.enum(["parallel", "wait"]),
+    ifOffline: z.enum(["skip", "retry"]),
+    enabled: z.boolean(),
+    dropAfterMinutes: z.number().int().positive().optional(),
+    lastRun: z
+      .object({ at: z.string().datetime({ offset: true }), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Loop = z.infer<typeof LoopSchema>;
+
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),
@@ -125,6 +142,8 @@ export const WorkItem = z.object({
   durationMinutes: z.number().int().positive().nullable().default(null),
   /** The same slot as `{at, minutes}` (derived from scheduledFor/durationMinutes; additive, read-only). */
   schedule: z.object({ at: z.string(), minutes: z.number().int().positive().nullable() }).nullable().optional(),
+  /** Optional loop block; only the owner writes it (hub-enforced). */
+  loop: LoopSchema.optional(),
   created: IsoDate,
   updated: IsoDate,
   /** Date of the last transition into `shipped` (a later move away does not clear it); absent until the item ships. */
@@ -214,6 +233,8 @@ export const WorkEvent = z.discriminatedUnion("type", [
     scheduledFor: ScheduledForSchema.nullable(),
     durationMinutes: z.number().int().positive().nullable(),
   }),
+  /** Set (a block) or remove (null) the loop block. The hub's scheduler writes lastRun/scheduledFor through the same event. */
+  z.object({ type: z.literal("work.loop"), id: WorkId, at: z.string(), ...ATTR, loop: LoopSchema.nullable() }),
   /** Mark or unmark an initiative as standing (never completes). */
   z.object({ type: z.literal("work.standing"), id: WorkId, at: z.string(), ...ATTR, standing: z.boolean() }),
 ]);
@@ -335,6 +356,10 @@ export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkIte
         next.scheduledFor = e.scheduledFor;
         next.durationMinutes = e.durationMinutes;
         next.schedule = e.scheduledFor === null ? null : { at: e.scheduledFor, minutes: e.durationMinutes };
+        break;
+      case "work.loop":
+        if (e.loop === null) delete next.loop;
+        else next.loop = e.loop;
         break;
       case "work.standing":
         next.standing = e.standing;

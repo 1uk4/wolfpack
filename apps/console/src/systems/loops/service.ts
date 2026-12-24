@@ -1,14 +1,15 @@
 // Loops' service: the loop list (GET /v1/loops), one loop's runs, today's runs of several loops, and the writes through the Work API.
 import type { CreateWorkRequest } from "@wolfpack/protocol";
-import type { QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
-import { mapLoop, mapRun, type LoopItem, type LoopSettings, type Run } from "./model";
+import { mapLoop, mapRun, type CreateStep, type LoopItem, type LoopSettings, type Run } from "./model";
 
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
   today: (ids: string): QueryKey => ["loops", "today", ids],
+  initiative: (domain: string): QueryKey => ["loops", "initiative", domain],
 };
 
 const refreshWithWork = (): QueryKey[] => [["loops"], ["work"]];
@@ -32,6 +33,8 @@ export interface SaveLoopInput {
   prev?: { write: LoopWrite; prompt?: string };
   /** Making an item a loop: write `prompt` only when the item has no `## Prompt` section yet. */
   promptIfMissing?: boolean;
+  /** The `enabled` value to write when the item has no loop block yet (making it a loop). An item that is already a loop keeps its own. */
+  enabled?: boolean;
 }
 export interface NewLoop {
   title: string;
@@ -39,6 +42,15 @@ export interface NewLoop {
   wolf: string;
   prompt: string;
   settings: LoopSettings;
+  /** The domain's Loops initiative (from `ensureLoopsInitiative`); not needed when resuming. */
+  parent?: string;
+  /** Finish a create whose later step failed: no second create, only the steps from `from` on. */
+  resume?: { id: string; from: CreateStep };
+}
+/** The item exists; `failed` names the step that did not go through (the rest were not tried). */
+export interface CreateResult {
+  id: string;
+  failed?: { step: CreateStep; message: string };
 }
 
 type LoopBlock = NonNullable<CreateWorkRequest["loop"]>;
@@ -55,7 +67,10 @@ async function patchWork(api: Api, id: string, build: (item: Record<string, unkn
       await api.work.update({ path: { id }, body }, { ifMatch: got.etag });
       return;
     } catch (e) {
-      if (attempt === 0 && (e as { code?: string } | null)?.code === "precondition_failed") continue;
+      if ((e as { code?: string } | null)?.code === "precondition_failed") {
+        if (attempt === 0) continue;
+        throw new Error("Someone else changed this loop; reload and try again");
+      }
       throw e;
     }
   }
@@ -65,31 +80,48 @@ const sameLoop = (a: LoopWrite["loop"], b: LoopWrite["loop"]): boolean =>
   a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes;
 const hasPromptSection = (item: Record<string, unknown>): boolean => typeof item.body === "string" && /^## Prompt\s*$/m.test(item.body);
 
-/** Save = up to three sequential PATCHes, each with a fresh etag: the Prompt section, the cap (schedule minutes), then the loop block, so an enabled loop never exists without its prompt. Unchanged parts are not sent. */
+const messageOf = (e: unknown): string => (e instanceof Error && e.message ? e.message : "the hub refused it");
+/** Names the failed step; a lost write race already carries its own plain sentence. */
+async function step<T>(label: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    const m = messageOf(e);
+    throw new Error(/^Someone else changed/.test(m) ? m : `${label} failed: ${m}`);
+  }
+}
+
+/** Save = up to three sequential PATCHes, each with a fresh etag: the Prompt section, the cap (schedule minutes), then the loop block, so an enabled loop never exists without its prompt. Unchanged parts are not sent. A failure names its step. */
 export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> {
   const { id, write, prev } = v;
   if (v.prompt !== undefined && v.prompt !== prev?.prompt) {
     const text = v.prompt;
-    await patchWork(api, id, (item) => (v.promptIfMissing && hasPromptSection(item) ? null : { section: { name: "Prompt", text } }));
+    await step("Saving the prompt", () =>
+      patchWork(api, id, (item) => (v.promptIfMissing && hasPromptSection(item) ? null : { section: { name: "Prompt", text } })),
+    );
   }
   if (!prev || prev.write.durationMinutes !== write.durationMinutes) {
-    await patchWork(api, id, () => ({ schedule: { minutes: write.durationMinutes } }));
+    await step("Saving the time cap", () => patchWork(api, id, () => ({ schedule: { minutes: write.durationMinutes } })));
   }
   if (!prev || !sameLoop(prev.write.loop, write.loop)) {
-    await patchWork(api, id, (item) => {
-      const cur = (item as { loop?: { enabled?: boolean; lastRun?: LoopBlock["lastRun"] } }).loop;
-      const { repeat, whenBusy, ifOffline, dropAfterMinutes } = write.loop;
-      return {
-        loop: {
-          repeat,
-          whenBusy,
-          ifOffline,
-          enabled: cur?.enabled ?? true,
-          ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
-          lastRun: cur?.lastRun ?? null,
-        },
-      };
-    });
+    await step("Saving the loop settings", () =>
+      patchWork(api, id, (item) => {
+        const cur = (item as { loop?: { enabled?: boolean; lastRun?: LoopBlock["lastRun"] } }).loop;
+        const enabled = cur ? cur.enabled : v.enabled;
+        if (enabled === undefined) throw new Error("This item is not a loop yet, and no starting state was given.");
+        const { repeat, whenBusy, ifOffline, dropAfterMinutes } = write.loop;
+        return {
+          loop: {
+            repeat,
+            whenBusy,
+            ifOffline,
+            enabled,
+            ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
+            lastRun: cur?.lastRun ?? null,
+          },
+        };
+      }),
+    );
   }
 }
 
@@ -112,46 +144,96 @@ export async function setLoopEnabled(api: Api, id: string, enabled: boolean): Pr
 
 const PAGE = 200;
 const MAX_PAGES = 25;
-/** The id of the domain's standing initiative titled exactly "Loops". */
-async function findLoopsInitiative(api: Api, domain: string): Promise<string | undefined> {
+type Found = { id: string; created?: string | undefined };
+const oldest = (hits: Found[]): string | undefined =>
+  hits.sort((a, b) => (a.created ?? "~").localeCompare(b.created ?? "~") || a.id.localeCompare(b.id))[0]?.id;
+
+/** The work list has no domain, kind or title filter (only workspace, stage, assignee, partOf), so the list is paged. Reaching the page cap is an error, never "not found". */
+async function pageForInitiative(api: Api, domain: string): Promise<string | undefined> {
+  const hits: Found[] = [];
   let cursor: string | undefined;
   for (let n = 0; n < MAX_PAGES; n++) {
     const page = await api.work.list({ query: { fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } });
-    const hit = page.items.find((i) => i.domain === domain && i.kind === "initiative" && i.title === "Loops");
-    if (hit) return hit.id;
-    if (!page.next) return undefined;
+    for (const i of page.items) if (i.domain === domain && i.kind === "initiative" && i.title === "Loops") hits.push({ id: i.id, created: i.created });
+    if (!page.next) return oldest(hits);
     cursor = page.next;
   }
-  return undefined;
+  throw new Error("Could not look up the Loops initiative: there are too many work items to search.");
 }
 
-/** A new loop: the task is created paused under the domain's "Loops" initiative (made first when missing), then Prompt, cap and the enabled loop block are written, so it never runs without its prompt. */
-export async function createLoopItem(api: Api, n: NewLoop): Promise<string> {
-  const parent =
-    (await findLoopsInitiative(api, n.domain)) ??
-    (await api.work.create({ body: { kind: "initiative", domain: n.domain, title: "Loops", assignee: n.wolf, standing: true } })).item.id;
+/** The id of the domain's standing initiative titled exactly "Loops". With a loop of the domain at hand (`hintLoopId`) it reads that loop's `partOf` (two GETs); otherwise it pages the list. */
+export async function findLoopsInitiative(api: Api, domain: string, hintLoopId?: string): Promise<string | undefined> {
+  if (hintLoopId) {
+    const parent = (await api.work.get({ path: { id: hintLoopId } })).item.partOf;
+    if (parent) {
+      const p = (await api.work.get({ path: { id: parent } })).item;
+      if (p.kind === "initiative" && p.title === "Loops" && p.domain === domain) return parent;
+    }
+  }
+  return pageForInitiative(api, domain);
+}
+
+/** The domain's Loops initiative, made when missing; after making it the list is read once more and, if a second one appeared meanwhile, the oldest wins. */
+export async function ensureLoopsInitiative(api: Api, domain: string, wolf: string, hintLoopId?: string): Promise<string> {
+  const found = await findLoopsInitiative(api, domain, hintLoopId);
+  if (found) return found;
+  const made = (await api.work.create({ body: { kind: "initiative", domain, title: "Loops", assignee: wolf, standing: true } })).item.id;
+  return (await pageForInitiative(api, domain)) ?? made;
+}
+
+/** Cached per domain for the session: the lookup runs once, and the cache answers the next create. */
+export function loopsInitiative(api: Api, qc: QueryClient, domain: string, wolf: string, hintLoopId?: string): Promise<string> {
+  return qc.fetchQuery({ queryKey: keys.initiative(domain), staleTime: Infinity, queryFn: () => ensureLoopsInitiative(api, domain, wolf, hintLoopId) });
+}
+
+const CREATE_STEPS: CreateStep[] = ["prompt", "cap", "enable"];
+
+/** A new loop: the task is created paused under the domain's "Loops" initiative (`n.parent`), then Prompt, cap and the enabled loop block are written, so it never runs without its prompt.
+ * Once the item exists a failing step does not throw: it returns the id and the failed step, and `n.resume` finishes from that step without creating again. */
+export async function createLoopItem(api: Api, n: NewLoop): Promise<CreateResult> {
   const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = n.settings;
-  const madeId = (
-    await api.work.create({
-      body: {
-        kind: "task",
-        domain: n.domain,
-        title: n.title,
-        assignee: n.wolf,
-        partOf: parent,
-        loop: { repeat, whenBusy, ifOffline, enabled: false, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}), lastRun: null },
-      },
-    })
-  ).item.id;
-  await patchWork(api, madeId, () => ({ section: { name: "Prompt", text: n.prompt } }));
-  await patchWork(api, madeId, () => ({ schedule: { minutes: durationMinutes } }));
-  await setLoopEnabled(api, madeId, true);
-  return madeId;
+  let id: string;
+  if (n.resume) id = n.resume.id;
+  else {
+    if (!n.parent) throw new Error("A new loop needs its Loops initiative.");
+    id = (
+      await api.work.create({
+        body: {
+          kind: "task",
+          domain: n.domain,
+          title: n.title,
+          assignee: n.wolf,
+          partOf: n.parent,
+          loop: { repeat, whenBusy, ifOffline, enabled: false, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}), lastRun: null },
+        },
+      })
+    ).item.id;
+  }
+  const run: Record<CreateStep, () => Promise<void>> = {
+    prompt: () => patchWork(api, id, () => ({ section: { name: "Prompt", text: n.prompt } })),
+    cap: () => patchWork(api, id, () => ({ schedule: { minutes: durationMinutes } })),
+    enable: () => setLoopEnabled(api, id, true),
+  };
+  for (const st of CREATE_STEPS.slice(CREATE_STEPS.indexOf(n.resume?.from ?? "prompt"))) {
+    try {
+      await run[st]();
+    } catch (e) {
+      return { id, failed: { step: st, message: messageOf(e) } };
+    }
+  }
+  return { id };
 }
 
 export const mutations = {
   save: (api: Api): MutationDef<SaveLoopInput, void> => ({ mutationFn: (v) => saveLoopWrites(api, v), invalidate: refreshWithWork }),
-  create: (api: Api): MutationDef<NewLoop, string> => ({ mutationFn: (v) => createLoopItem(api, v), invalidate: refreshWithWork }),
+  create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
+    mutationFn: async (v) => {
+      if (v.resume) return createLoopItem(api, v);
+      const known = qc.getQueryData<LoopsData>(keys.list())?.items.find((l) => l.domain === v.domain);
+      return createLoopItem(api, { ...v, parent: await loopsInitiative(api, qc, v.domain, v.wolf, known?.id) });
+    },
+    invalidate: refreshWithWork,
+  }),
   setEnabled: (api: Api): MutationDef<{ id: string; enabled: boolean }, void> => ({
     mutationFn: (v) => setLoopEnabled(api, v.id, v.enabled),
     invalidate: refreshWithWork,
@@ -170,12 +252,20 @@ export const queries = {
     queryKey: keys.runs(id),
     queryFn: async () => (await api.work.listLoopRuns({ path: { id }, query: { limit } })).items.map(mapRun),
   }),
-  /** Recent runs of several loops (the timeline filters them to today): one call per loop for now. */
+  /** Recent runs of several loops (the timeline filters them to today): one call per loop, four at a time.
+   * TODO(work-wolfpack-lVj6HLW): one hub endpoint for today's runs replaces these per-loop calls. */
   today: (api: Api, ids: readonly string[]): QueryDef<Record<string, Run[]>> => ({
     queryKey: keys.today([...ids].sort().join(",")),
-    queryFn: async () =>
-      Object.fromEntries(
-        await Promise.all(ids.map(async (id) => [id, (await api.work.listLoopRuns({ path: { id }, query: { limit: 30 } })).items.map(mapRun)] as const)),
-      ),
+    queryFn: async () => {
+      const out: Record<string, Run[]> = {};
+      for (let i = 0; i < ids.length; i += 4) {
+        await Promise.all(
+          ids.slice(i, i + 4).map(async (id) => {
+            out[id] = (await api.work.listLoopRuns({ path: { id }, query: { limit: 30 } })).items.map(mapRun);
+          }),
+        );
+      }
+      return out;
+    },
   }),
 };

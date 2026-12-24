@@ -22,6 +22,13 @@ import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopIte
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
 
+/** The Next column: a paused loop says so; an enabled one with nothing scheduled says that. */
+function nextText(loop: LoopItem, short: boolean): ReactNode {
+  if (!loop.loop.enabled) return "Paused";
+  if (!loop.scheduledFor) return short ? "Not scheduled" : "Nothing scheduled";
+  return <Countdown at={loop.scheduledFor} />;
+}
+
 function StatusPill({ loops }: { loops: readonly LoopItem[] }): ReactNode {
   const text = statusLine(loops, useNow());
   return (
@@ -42,13 +49,16 @@ const LoopRow = memo(function LoopRow({
   selected,
   onSelect,
   register,
+  wide,
 }: {
   loop: LoopItem;
   onToggle: (id: string, enabled: boolean) => void;
-  tz?: string;
+  tz: string;
   selected: boolean;
   onSelect: (id: string) => void;
   register: (id: string, el: HTMLButtonElement | null) => void;
+  /** Phone and narrow: rows stay collapsed, the bottom sheet shows the runs. */
+  wide: boolean;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const writes = useWritesEnabled();
@@ -66,20 +76,18 @@ const LoopRow = memo(function LoopRow({
         <button
           type="button"
           ref={(el) => register(loop.id, el)}
-          aria-expanded={open}
-          aria-controls={historyId}
+          aria-expanded={wide ? open : undefined}
+          aria-controls={wide ? historyId : undefined}
           onClick={() => {
             onSelect(loop.id);
-            setOpen((o) => !o);
+            if (wide) setOpen((o) => !o);
           }}
           className={cn("min-h-11 min-w-0 truncate text-left text-sm font-medium transition-opacity duration-(--motion-base)", !enabled && "opacity-50")}
         >
           {loop.title}
           {enabled ? "" : <span className="font-normal text-muted-foreground"> · paused</span>}
         </button>
-        <span className="col-start-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">
-          {enabled && loop.scheduledFor ? <Countdown at={loop.scheduledFor} /> : ""}
-        </span>
+        <span className="col-start-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">{nextText(loop, true)}</span>
         <div
           className={cn(
             "col-span-3 grid grid-cols-subgrid gap-y-0.5 text-xs transition-opacity duration-(--motion-base) @2xl:contents",
@@ -87,11 +95,11 @@ const LoopRow = memo(function LoopRow({
           )}
         >
           <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">
-            {loop.assignee}
+            {loop.assignee ?? "Unassigned"}
             <span className="@2xl:hidden"> · {cronWords(loop.loop.repeat)}</span>
           </span>
           <span className="hidden @3xl:block">{cronWords(loop.loop.repeat)}</span>
-          <span className="hidden tabular-nums @2xl:block">{enabled && loop.scheduledFor ? <Countdown at={loop.scheduledFor} /> : "—"}</span>
+          <span className="hidden tabular-nums @2xl:block">{nextText(loop, false)}</span>
           <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {last ? (
               <>
@@ -105,7 +113,7 @@ const LoopRow = memo(function LoopRow({
           <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">{runsText(loop.runs7d)}</span>
         </div>
       </div>
-      {open ? (
+      {open && wide ? (
         <div id={historyId} className="bg-muted/20">
           <History id={loop.id} current={loop.current} tz={tz} />
         </div>
@@ -116,7 +124,6 @@ const LoopRow = memo(function LoopRow({
 
 export function LoopsView(): ReactNode {
   const loops = useLoops();
-  const tz = loops.data?.timezone;
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -128,7 +135,9 @@ export function LoopsView(): ReactNode {
   const [wizard, setWizard] = useState(false);
   const writes = useWritesEnabled();
   const wide = useIsWide();
-  const all = loops.data?.items;
+  const loaded = loops.data;
+  const all = loaded?.items;
+  const notServed = loops.error?.status === 404 || loops.error?.code === "not_found";
   const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
@@ -155,7 +164,7 @@ export function LoopsView(): ReactNode {
     if (id) requestAnimationFrame(() => rowsRef.current.get(id)?.focus());
   };
   return (
-    <div className="flex min-w-0">
+    <div className="flex min-w-0" style={{ paddingBottom: "calc(max(var(--chat-bar-reserve, 0px), var(--chat-bar-h, 0px)) + 1rem)" }}>
       <div className="@container flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           {all ? <StatusPill loops={all} /> : null}
@@ -179,18 +188,22 @@ export function LoopsView(): ReactNode {
             <Plus className="size-4" aria-hidden /> New loop
           </Button>
         </div>
-        {all ? (
+        {loaded ? (
           <>
-            <NowStrip loops={rows} tz={tz} />
-            <TodayTimeline loops={rows} tz={tz} />
+            <NowStrip loops={rows} tz={loaded.timezone} />
+            <TodayTimeline loops={rows} tz={loaded.timezone} />
           </>
         ) : null}
         {loops.error ? (
-          <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />
-        ) : !all ? (
+          notServed ? (
+            <StateBlock kind="empty" text="This hub doesn't serve loops yet. Update hubd to use Loops." />
+          ) : (
+            <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />
+          )
+        ) : !loaded ? (
           <StateBlock kind="loading" text="Loading loops" />
         ) : rows.length === 0 ? (
-          all.length === 0 ? (
+          loaded.items.length === 0 ? (
             <div className="flex flex-col items-start">
               <StateBlock kind="empty" text="No loops yet" />
               <Button className="mx-4" disabled={!writes} onClick={() => setWizard(true)}>
@@ -214,26 +227,35 @@ export function LoopsView(): ReactNode {
             </div>
             <ul aria-label="Loops">
               {rows.map((l) => (
-                <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} selected={l.id === selectedId} onSelect={setSelectedId} register={register} />
+                <LoopRow
+                  key={l.id}
+                  loop={l}
+                  onToggle={onToggle}
+                  tz={loaded.timezone}
+                  wide={wide}
+                  selected={l.id === selectedId}
+                  onSelect={setSelectedId}
+                  register={register}
+                />
               ))}
             </ul>
           </section>
         )}
       </div>
-      {selected && wide ? (
+      {selected && loaded && wide ? (
         <LoopPanel
           key={selected.id}
           loop={selected}
           onClose={close}
           onToggle={onToggle}
-          {...(tz ? { tz } : {})}
+          tz={loaded.timezone}
           className="w-[380px] shrink-0 border-l border-border"
         />
       ) : null}
-      {selected && !wide ? (
+      {selected && loaded && !wide ? (
         <Sheet open onClose={close} title={selected.title} layout="bottom">
           <div className="overflow-y-auto">
-            <LoopPanel key={selected.id} loop={selected} inSheet onClose={close} onToggle={onToggle} {...(tz ? { tz } : {})} />
+            <LoopPanel key={selected.id} loop={selected} inSheet onClose={close} onToggle={onToggle} tz={loaded.timezone} />
           </div>
         </Sheet>
       ) : null}

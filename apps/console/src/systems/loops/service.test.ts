@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Api } from "../../shared/sdk";
-import { createLoopItem, saveLoopWrites } from "./service.ts";
+import { createLoopItem, ensureLoopsInitiative, saveLoopWrites } from "./service.ts";
 
 type Call = { op: string; body?: unknown; ifMatch?: string };
 function fakeApi(
@@ -49,20 +49,20 @@ describe("loop writes", () => {
 
   it("make-it-a-loop keeps an existing ## Prompt section", async () => {
     const { api, calls } = fakeApi({ body: "## Prompt\nold\n" });
-    await saveLoopWrites(api, { id: "work-a", write, prompt: "doc text", promptIfMissing: true });
+    await saveLoopWrites(api, { id: "work-a", write, prompt: "doc text", promptIfMissing: true, enabled: true });
     assert.deepEqual(
       calls.map((c) => Object.keys(c.body as object)),
       [["schedule"], ["loop"]],
     );
   });
 
-  it("creates a new loop paused under the domain's Loops initiative, then enables it last", async () => {
-    const { api, calls } = fakeApi({ loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } }, [
-      { id: "work-init", domain: "personal", kind: "initiative", title: "Loops" },
-      { id: "work-other", domain: "work", kind: "initiative", title: "Loops" },
-    ]);
-    const id = await createLoopItem(api, { title: "Digest", domain: "personal", wolf: "atlas", prompt: "P", settings: { ...write.loop, durationMinutes: 20 } });
-    assert.equal(id, "work-new1");
+  const newLoop = { title: "Digest", domain: "personal", wolf: "atlas", prompt: "P", settings: { ...write.loop, durationMinutes: 20 }, parent: "work-init" };
+  const loopItem = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } };
+
+  it("creates a new loop paused under the given Loops initiative, then enables it last", async () => {
+    const { api, calls } = fakeApi(loopItem);
+    const r = await createLoopItem(api, newLoop);
+    assert.deepEqual(r, { id: "work-new1" });
     const created = calls[0]!.body as { partOf: string; kind: string; loop: { enabled: boolean } };
     assert.deepEqual([calls[0]!.op, created.kind, created.partOf, created.loop.enabled], ["create", "task", "work-init", false]);
     assert.deepEqual(
@@ -72,10 +72,48 @@ describe("loop writes", () => {
     assert.equal((calls[3]!.body as { loop: { enabled: boolean } }).loop.enabled, true);
   });
 
-  it("makes the Loops initiative first when the domain has none", async () => {
-    const { api, calls } = fakeApi({ loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } });
-    await createLoopItem(api, { title: "Digest", domain: "personal", wolf: "atlas", prompt: "P", settings: { ...write.loop, durationMinutes: 20 } });
-    assert.deepEqual(calls[0]!.body, { kind: "initiative", domain: "personal", title: "Loops", assignee: "atlas", standing: true });
-    assert.equal((calls[1]!.body as { partOf: string }).partOf, "work-new1");
+  for (const failing of ["prompt", "cap", "enable"] as const) {
+    it(`a failed ${failing} step returns the created id, and resuming never creates again`, async () => {
+      const { api, calls } = fakeApi(loopItem);
+      const upd = api.work.update.bind(api.work);
+      const key = { prompt: "section", cap: "schedule", enable: "loop" }[failing];
+      let fail = true;
+      (api.work as { update: unknown }).update = (async (a: { body: object }, o: unknown) => {
+        if (fail && key in a.body) throw new Error("hub said no");
+        return upd(a as never, o as never);
+      }) as typeof upd;
+      const first = await createLoopItem(api, newLoop);
+      assert.deepEqual(first, { id: "work-new1", failed: { step: failing, message: "hub said no" } });
+      fail = false;
+      const done = await createLoopItem(api, { ...newLoop, resume: { id: first.id, from: failing } });
+      assert.deepEqual(done, { id: "work-new1" });
+      assert.equal(calls.filter((c) => c.op === "create").length, 1);
+    });
+  }
+
+  it("makes the Loops initiative when the domain has none, and keeps the oldest if two exist after", async () => {
+    const { api, calls } = fakeApi({}, [
+      { id: "work-b", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-02" } as never,
+      { id: "work-a", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-01" } as never,
+    ]);
+    // the list is read once (nothing found is simulated by another domain), so ask for a domain with none
+    const none = fakeApi();
+    assert.equal(await ensureLoopsInitiative(none.api, "personal", "atlas"), "work-new1");
+    assert.deepEqual(none.calls[0]!.body, { kind: "initiative", domain: "personal", title: "Loops", assignee: "atlas", standing: true });
+    assert.equal(await ensureLoopsInitiative(api, "personal", "atlas"), "work-a");
+    assert.equal(calls.length, 0);
+  });
+
+  it("a second precondition failure says someone else changed the loop", async () => {
+    const { api } = fakeApi({ loop: { enabled: true, lastRun: null } });
+    (api.work as { update: unknown }).update = (async () => {
+      throw Object.assign(new Error("etag"), { code: "precondition_failed" });
+    }) as never;
+    await assert.rejects(saveLoopWrites(api, { id: "work-a", write, prompt: "x" }), /Someone else changed this loop; reload and try again/);
+  });
+
+  it("names the failed step and refuses to guess enabled for a non-loop", async () => {
+    const { api } = fakeApi({});
+    await assert.rejects(saveLoopWrites(api, { id: "work-a", write }), /Saving the loop settings failed: This item is not a loop yet/);
   });
 });

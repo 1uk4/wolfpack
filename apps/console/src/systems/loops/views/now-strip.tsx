@@ -31,7 +31,7 @@ function RunningLine({ run, capMinutes }: { run: Run; capMinutes: number }): Rea
   );
 }
 
-function WaitingLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
+function WaitingLine({ run, tz }: { run: Run; tz: string }): ReactNode {
   const now = useNow();
   const drops = run.dropsAt ? Date.parse(run.dropsAt) : undefined;
   const reason = run.reason === "offline" ? "offline" : "wolf busy";
@@ -45,7 +45,7 @@ function WaitingLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
   );
 }
 
-function Card({ loop, run, tz }: { loop: LoopItem; run: Run; tz?: string }): ReactNode {
+function Card({ loop, run, tz }: { loop: LoopItem; run: Run; tz: string }): ReactNode {
   const open = useOpenThread();
   return (
     <li
@@ -69,7 +69,7 @@ function Card({ loop, run, tz }: { loop: LoopItem; run: Run; tz?: string }): Rea
   );
 }
 
-export function NowStrip({ loops, tz }: { loops: readonly LoopItem[]; tz?: string }): ReactNode {
+export function NowStrip({ loops, tz }: { loops: readonly LoopItem[]; tz: string }): ReactNode {
   const cards = nowStripLoops(loops);
   return (
     <section aria-label="Now" className="border-b border-border px-4 py-3.5">

@@ -32,3 +32,8 @@ export type DraftSource = Pick<WizardFields, "domain" | "wolf" | "description">;
 export function needsRedraft(f: DraftSource, drafted: DraftSource | null): boolean {
   return !drafted || drafted.domain !== f.domain || drafted.wolf !== f.wolf || drafted.description !== f.description;
 }
+
+/** The steps after the item exists, in order. */
+export type CreateStep = "prompt" | "cap" | "enable";
+/** Plain words for a step, for "Created X, but <label> failed: ...". */
+export const CREATE_STEP_LABEL: Record<CreateStep, string> = { prompt: "saving the prompt", cap: "saving the time cap", enable: "turning the loop on" };

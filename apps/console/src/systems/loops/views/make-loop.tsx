@@ -5,6 +5,7 @@ import { Repeat } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
 import { Button } from "../../../shared/ui/button";
+import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { refusalText } from "../../../shared/app/refusal";
 import { useLoopsTimezone, useSaveLoop } from "../hooks";
@@ -31,31 +32,36 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
       <Sheet open={open} onClose={close} title="Make it a loop">
         <div className="overflow-y-auto p-4 @container">
           {/* Remounts the editor so the draft resets on each open. */}
-          <LoopEditor
-            key={String(open)}
-            value={draft}
-            onChange={setDraft}
-            {...(assignee ? { wolf: assignee } : {})}
-            tz={tz}
-            saveLabel="Make loop"
-            busy={save.busy}
-            {...(save.error ? { error: refusalText(save.error) } : {})}
-            onCancel={close}
-            onSave={() => {
-              const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = draft;
-              void save
-                .run({
-                  id,
-                  write: { loop: { repeat, whenBusy, ifOffline, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) }, durationMinutes },
-                  ...(prompt ? { prompt, promptIfMissing: true } : {}),
-                })
-                .then((r) => {
-                  if (!r.ok) return;
-                  close();
-                  setMade(true);
-                });
-            }}
-          />
+          {tz ? (
+            <LoopEditor
+              key={String(open)}
+              value={draft}
+              onChange={setDraft}
+              {...(assignee ? { wolf: assignee } : {})}
+              tz={tz}
+              saveLabel="Make loop"
+              busy={save.busy}
+              {...(save.error ? { error: refusalText(save.error) } : {})}
+              onCancel={close}
+              onSave={() => {
+                const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = draft;
+                void save
+                  .run({
+                    id,
+                    write: { loop: { repeat, whenBusy, ifOffline, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) }, durationMinutes },
+                    enabled: true,
+                    ...(prompt ? { prompt, promptIfMissing: true } : {}),
+                  })
+                  .then((r) => {
+                    if (!r.ok) return;
+                    close();
+                    setMade(true);
+                  });
+              }}
+            />
+          ) : (
+            <StateBlock kind="loading" text="Loading the time zone" />
+          )}
         </div>
       </Sheet>
     </>

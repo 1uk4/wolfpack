@@ -19,7 +19,8 @@ export interface LoopItem {
   /** The domain's Loops initiative this loop sits under (set for loops made in the console). */
   parentId?: string;
   title: string;
-  assignee: string;
+  /** The wolf the item is assigned to; absent when unassigned. */
+  assignee?: string;
   /** Next run, ISO; absent when none is scheduled. */
   scheduledFor?: string;
   /** The loop's prompt (the item's ## Prompt section). */
@@ -79,15 +80,22 @@ export function filterLoops(loops: readonly LoopItem[], f: LoopFilter): LoopItem
     (l) =>
       (f.domain === null || l.domain === f.domain) &&
       (!f.enabledOnly || l.loop.enabled) &&
-      (q === "" || l.title.toLowerCase().includes(q) || l.assignee.toLowerCase().includes(q)),
+      (q === "" || l.title.toLowerCase().includes(q) || (l.assignee ?? "").toLowerCase().includes(q)),
   );
 }
 
+/** The local calendar day of an instant in `timeZone`, "2026-12-24": equal keys are the same day there. */
+export function dayKey(ms: number, timeZone: string): string {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(ms));
+  const get = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
 /** "Wed 08:00" or "Today 08:00" in `timeZone` (the owner's zone from GET /v1/loops). */
-export function formatWhen(iso: string, nowMs: number, timeZone?: string): string {
+export function formatWhen(iso: string, nowMs: number, timeZone: string): string {
   const d = new Date(iso);
-  const tz = timeZone ? { timeZone } : {};
-  const day = (x: Date) => x.toLocaleDateString("en-CA", tz);
+  const tz = { timeZone };
+  const day = (x: Date) => dayKey(x.getTime(), timeZone);
   const time = d.toLocaleTimeString("en-GB", {
     ...tz,
     hour: "2-digit",

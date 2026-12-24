@@ -5,6 +5,7 @@ import {
   countdown,
   cronWords,
   filterLoops,
+  dayKey,
   formatWhen,
   historyRuns,
   runDuration,
@@ -15,7 +16,7 @@ import {
   type Run,
 } from "./model/loops-model.ts";
 import { mapLoop } from "./model/loops-wire.ts";
-import { cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
+import { axisTicks, cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -259,7 +260,7 @@ describe("wire mapping", () => {
     assert.equal(item.durationMinutes, 20);
     assert.equal(item.scheduledFor, "2026-12-25T08:00:00-08:00");
     assert.equal(item.prompt, "Do it");
-    assert.deepEqual(item.loop.lastRun, { runId: "last-work-x", wolf: "atlas", status: "failed", endedAt: "2026-12-24T07:00:00Z", summary: "boom" });
+    assert.deepEqual(item.loop.lastRun, { runId: "~last:work-x", wolf: "atlas", status: "failed", endedAt: "2026-12-24T07:00:00Z", summary: "boom" });
     assert.deepEqual(item.current, { runId: "r1", wolf: "atlas", status: "running", startedAt: "2026-12-24T08:00:00Z", threadId: "t1" });
   });
 
@@ -276,7 +277,7 @@ describe("wire mapping", () => {
       runs7d: { ok: 0, failed: 0, skipped: 0 },
     });
     assert.equal("scheduledFor" in item, false);
-    assert.equal(item.assignee, "");
+    assert.equal(item.assignee, undefined);
   });
 });
 
@@ -294,5 +295,28 @@ describe("owner's time zone", () => {
     assert.deepEqual(la, ["2026-12-24T16:00:00.000Z"]);
     const utc = cronOccurrences("0 8 * * *", NOW, NOW + 86_400_000, "UTC").map((t) => new Date(t).toISOString());
     assert.deepEqual(utc, ["2026-12-24T08:00:00.000Z"]);
+  });
+});
+
+describe("DST days in Europe/Berlin", () => {
+  const berlin = "Europe/Berlin";
+  it("spring-forward day has 23 hours and its axis follows the instants", () => {
+    const d = dayBounds(Date.parse("2026-03-29T12:00:00Z"), berlin);
+    assert.equal(new Date(d.start).toISOString(), "2026-03-28T23:00:00.000Z");
+    assert.equal((d.end - d.start) / 3_600_000, 23);
+    assert.deepEqual(
+      axisTicks(d, berlin).map((t) => t.label),
+      ["00", "04", "08", "12", "16", "20", "24"],
+    );
+    assert.equal(new Date(axisTicks(d, berlin)[2]!.at).toISOString(), "2026-03-29T06:00:00.000Z"); // 08:00 CEST
+  });
+  it("fall-back day has 25 hours", () => {
+    const d = dayBounds(Date.parse("2026-10-25T12:00:00Z"), berlin);
+    assert.equal(new Date(d.start).toISOString(), "2026-10-24T22:00:00.000Z");
+    assert.equal((d.end - d.start) / 3_600_000, 25);
+    assert.equal(new Date(axisTicks(d, berlin)[2]!.at).toISOString(), "2026-10-25T07:00:00.000Z"); // 08:00 CET
+  });
+  it("day key follows the zone's calendar day", () => {
+    assert.equal(dayKey(Date.parse("2026-03-28T23:30:00Z"), berlin), "2026-03-29");
   });
 });

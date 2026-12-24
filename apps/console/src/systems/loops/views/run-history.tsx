@@ -11,13 +11,13 @@ import { countdown, formatWhen, historyRuns, runDuration, type Run } from "../mo
 export function Countdown({ at }: { at: string }): ReactNode {
   return <>{countdown(Date.parse(at), useNow())}</>;
 }
-export function When({ iso, tz }: { iso: string; tz?: string }): ReactNode {
+export function When({ iso, tz }: { iso: string; tz: string }): ReactNode {
   return <>{formatWhen(iso, useNow(), tz)}</>;
 }
 function Elapsed({ run }: { run: Run }): ReactNode {
   return <>{runDuration(run, useNow())}</>;
 }
-function CompactRunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
+function CompactRunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
   const open = useOpenThread();
   return (
     <li className="flex flex-col gap-0.5 border-b border-border/40 py-2 text-xs">
@@ -40,7 +40,7 @@ function CompactRunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
     </li>
   );
 }
-function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
+function RunLine({ run, tz }: { run: Run; tz: string }): ReactNode {
   const open = useOpenThread();
   return (
     <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs @2xl:grid-cols-[9rem_6rem_5rem_1fr_auto]">
@@ -64,7 +64,7 @@ function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
   );
 }
 
-export function History({ id, current, tz, compact }: { id: string; current?: Run; tz?: string; compact?: boolean }): ReactNode {
+export function History({ id, current, tz, compact }: { id: string; current?: Run; tz: string; compact?: boolean }): ReactNode {
   const q = useLoopRuns(id);
   if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
   if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;

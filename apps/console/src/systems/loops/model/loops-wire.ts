@@ -16,15 +16,14 @@ export function mapRun(r: LoopRun): Run {
   };
 }
 
-/** The loop block's last finished run is only `{at, status, summary}`: it becomes a run that ended at `at`. */
+/** The loop block's last finished run is only `{at, status, summary}`: it becomes a run that ended at `at`. Its id starts with "~", which no real run id does, so it never matches a loaded run. */
 export function mapLoop(w: LoopListItem): LoopItem {
-  const wolf = w.wolf ?? "";
   const last = w.loop.lastRun;
   return {
     id: w.id,
     domain: w.domain,
     title: w.title,
-    assignee: wolf,
+    ...(w.wolf ? { assignee: w.wolf } : {}),
     prompt: w.prompt,
     ...(w.nextRunAt ? { scheduledFor: w.nextRunAt } : {}),
     durationMinutes: w.capMinutes,
@@ -34,7 +33,7 @@ export function mapLoop(w: LoopListItem): LoopItem {
       ifOffline: w.loop.ifOffline,
       enabled: w.loop.enabled,
       ...(w.loop.dropAfterMinutes !== undefined ? { dropAfterMinutes: w.loop.dropAfterMinutes } : {}),
-      ...(last ? { lastRun: { runId: `last-${w.id}`, wolf, status: last.status, endedAt: last.at, summary: last.summary } } : {}),
+      ...(last ? { lastRun: { runId: `~last:${w.id}`, wolf: w.wolf ?? "", status: last.status, endedAt: last.at, summary: last.summary } } : {}),
     },
     ...(w.current ? { current: mapRun(w.current) } : {}),
     runs7d: w.runs7d,

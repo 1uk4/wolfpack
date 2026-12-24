@@ -155,7 +155,7 @@ export function describeLoop(s: LoopSettings, wolf?: string): string {
 export function loopChips(l: LoopItem): string[] {
   return [
     cronWords(l.loop.repeat),
-    l.assignee,
+    ...(l.assignee ? [l.assignee] : []),
     l.domain,
     `${l.durationMinutes} min cap`,
     l.loop.whenBusy === "wait" ? "waits if busy" : "runs in parallel",
@@ -173,8 +173,8 @@ export const settingsOf = (l: LoopItem): LoopSettings => ({
 });
 
 /** "Thu 08:00, Fri 08:00, Mon 08:00": the next `count` runs in `tz`; "" when none. */
-export function nextRunsPreview(cron: string, nowMs: number, tz?: string, count = 3): string {
-  const fmt = new Intl.DateTimeFormat("en-GB", { ...(tz ? { timeZone: tz } : {}), weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export function nextRunsPreview(cron: string, nowMs: number, tz: string, count = 3): string {
+  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return cronOccurrences(cron, nowMs, nowMs + 8 * 86_400_000, tz)
     .slice(0, count)
     .map((t) => fmt.format(new Date(t)).replace(",", ""))

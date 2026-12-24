@@ -221,7 +221,7 @@ export interface LoopEditorProps {
   /** The saved settings; Save stays disabled while the value equals them. Omit for a new loop. */
   original?: LoopSettings;
   wolf?: string;
-  tz?: string;
+  tz: string;
   /** Clock for the preview and validation; defaults to now. */
   nowMs?: number;
   onSave: () => void;

@@ -6,12 +6,11 @@ const DAY = 86_400_000;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 /** One formatter per zone: building an Intl.DateTimeFormat is the slow part of every time calculation here. */
-function zoneFormat(tz: string | undefined): Intl.DateTimeFormat {
-  const key = tz ?? "";
-  let f = formatters.get(key);
+function zoneFormat(tz: string): Intl.DateTimeFormat {
+  let f = formatters.get(tz);
   if (!f) {
     f = new Intl.DateTimeFormat("en-US", {
-      ...(tz ? { timeZone: tz } : {}),
+      timeZone: tz,
       hourCycle: "h23",
       year: "numeric",
       month: "numeric",
@@ -20,13 +19,13 @@ function zoneFormat(tz: string | undefined): Intl.DateTimeFormat {
       minute: "numeric",
       second: "numeric",
     });
-    formatters.set(key, f);
+    formatters.set(tz, f);
   }
   return f;
 }
 
-/** Offset of `tz` from UTC at `ms` (default: the browser's zone), in ms. */
-function offsetMs(ms: number, tz?: string): number {
+/** Offset of `tz` from UTC at `ms`, in ms. */
+function offsetMs(ms: number, tz: string): number {
   const p = Object.fromEntries(
     zoneFormat(tz)
       .formatToParts(new Date(ms))
@@ -36,7 +35,7 @@ function offsetMs(ms: number, tz?: string): number {
 }
 
 /** The UTC instant at which the local wall clock reads `wallMs` (as if UTC), settled across a DST shift near it. */
-function wallToInstant(wallMs: number, guessOffset: number, tz?: string): number {
+function wallToInstant(wallMs: number, guessOffset: number, tz: string): number {
   let t = wallMs - guessOffset;
   for (let i = 0; i < 2; i++) t = wallMs - offsetMs(t, tz);
   return t;
@@ -48,10 +47,22 @@ export interface Day {
 }
 
 /** Start and end (ms) of the local day containing `nowMs`: 23h or 25h on a DST day. */
-export function dayBounds(nowMs: number, tz?: string): Day {
+export function dayBounds(nowMs: number, tz: string): Day {
   const off = offsetMs(nowMs, tz);
   const wallStart = Math.floor((nowMs + off) / DAY) * DAY;
   return { start: wallToInstant(wallStart, off, tz), end: wallToInstant(wallStart + DAY, off, tz) };
+}
+
+/** The hour labels of the day's axis, one per instant: every 4th local hour, so a 23h or 25h DST day keeps its real length. The end of the day is labelled "24". */
+export function axisTicks(day: Day, tz: string): { at: number; label: string }[] {
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hourCycle: "h23" });
+  const out: { at: number; label: string }[] = [];
+  for (let t = day.start; t < day.end; t += 3_600_000) {
+    const h = hour.format(new Date(t));
+    if (+h % 4 === 0) out.push({ at: t, label: h });
+  }
+  out.push({ at: day.end, label: "24" });
+  return out;
 }
 
 /** Position of `ms` in the local `day`, 0..100. */
@@ -96,7 +107,7 @@ export function validateCron(cron: string): boolean {
 const MAX_SPAN = 8 * DAY;
 
 /** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Invalid or unknown shapes give []. The window is clamped to 8 days; the zone offset is re-read every half hour so a DST shift inside the window is right. */
-export function cronOccurrences(cron: string, fromMs: number, toMs: number, tz?: string): number[] {
+export function cronOccurrences(cron: string, fromMs: number, toMs: number, tz: string): number[] {
   const f = cron.trim().split(/\s+/);
   if (f.length !== 5) return [];
   const [min, hour, dom, mon, dow] = [field(f[0]!, 0, 59), field(f[1]!, 0, 23), field(f[2]!, 1, 31), field(f[3]!, 1, 12), field(f[4]!, 0, 7)];
@@ -139,13 +150,13 @@ export function clock(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export function hhmm(ms: number, tz?: string): string {
-  return new Date(ms).toLocaleTimeString("en-GB", { ...(tz ? { timeZone: tz } : {}), hour: "2-digit", minute: "2-digit" });
+export function hhmm(ms: number, tz: string): string {
+  return new Date(ms).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
 }
 
 /** "Thu 24 Dec". */
-export function dayLabel(nowMs: number, tz?: string): string {
-  return new Date(nowMs).toLocaleDateString("en-GB", { ...(tz ? { timeZone: tz } : {}), weekday: "short", day: "numeric", month: "short" });
+export function dayLabel(nowMs: number, tz: string): string {
+  return new Date(nowMs).toLocaleDateString("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" });
 }
 
 export interface TimelineDot {
@@ -155,8 +166,16 @@ export interface TimelineDot {
   summary?: string;
 }
 
+/** The loops whose runs the Today timeline needs: enabled ones, one with a current run, or one that last ended today. */
+export function loopsWithRunsToday(loops: readonly LoopItem[], day: Day): LoopItem[] {
+  return loops.filter((l) => {
+    const ended = l.loop.lastRun?.endedAt ? Date.parse(l.loop.lastRun.endedAt) : undefined;
+    return l.loop.enabled || l.current !== undefined || (ended !== undefined && ended >= day.start && ended < day.end);
+  });
+}
+
 /** One lane's dots in `day`: its runs started in it, plus the cron's future slots until the day ends (skipped when disabled or already covered by a run within 5 minutes). */
-export function laneDots(loop: LoopItem, runs: readonly Run[], nowMs: number, day: Day, tz?: string): TimelineDot[] {
+export function laneDots(loop: LoopItem, runs: readonly Run[], nowMs: number, day: Day, tz: string): TimelineDot[] {
   const { start, end } = day;
   const all = loop.current && !runs.some((r) => r.runId === loop.current!.runId) ? [loop.current, ...runs] : runs;
   const dots: TimelineDot[] = all

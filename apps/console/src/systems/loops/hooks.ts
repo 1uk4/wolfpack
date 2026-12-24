@@ -1,10 +1,11 @@
 "use client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { Run } from "./model";
-import { mutations, queries, type LoopWrite, type LoopsData, type NewLoop, type SaveLoopInput } from "./service";
+import { mutations, queries, type LoopWrite, type LoopsData, type CreateResult, type NewLoop, type SaveLoopInput } from "./service";
 
-export type { LoopWrite, LoopsData, NewLoop, SaveLoopInput };
+export type { CreateResult, LoopWrite, LoopsData, NewLoop, SaveLoopInput };
 
 export function useLoops(): QueryShape<LoopsData> {
   return useServiceQuery(queries.list(useRuntime().client.api));
@@ -28,6 +29,7 @@ export function useSaveLoop(): MutationShape<SaveLoopInput, void> {
 export function useSetEnabled(): MutationShape<{ id: string; enabled: boolean }, void> {
   return useServiceMutation(mutations.setEnabled(useRuntime().client.api));
 }
-export function useCreateLoop(): MutationShape<NewLoop, string> {
-  return useServiceMutation(mutations.create(useRuntime().client.api));
+export function useCreateLoop(): MutationShape<NewLoop, CreateResult> {
+  const api = useRuntime().client.api;
+  return useServiceMutation(mutations.create(api, useQueryClient()));
 }

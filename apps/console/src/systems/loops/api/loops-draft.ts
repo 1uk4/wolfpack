@@ -1,6 +1,5 @@
 // The wolf's draft for a new loop. Mock, deterministic. Real wiring: POST /v1/loops/draft {domain, wolf, description} returns this same shape.
-import { WIZARD_DOMAINS, WIZARD_WOLVES } from "../__fixtures__/wizard";
-import type { LoopSettings } from "../model";
+import { WIZARD_DOMAINS, WIZARD_WOLVES, type LoopSettings } from "../model";
 
 export interface DraftRequest {
   domain: string;

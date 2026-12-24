@@ -2,7 +2,7 @@
 // The loop detail panel: title, next run, Run now / Pause, the current run, the prompt, settings chips with one plain sentence, recent runs, Edit.
 // Editing replaces the read view. Desktop: a column of the page; phone: a bottom sheet (LoopsView decides).
 import { Pause, Play, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
 import { Button } from "../../../shared/ui/button";
@@ -49,7 +49,7 @@ function NextRun({ loop }: { loop: LoopItem }): ReactNode {
   void now;
   return (
     <p className="text-sm text-muted-foreground tabular-nums">
-      {loop.assignee} ·{" "}
+      {loop.assignee ?? "Unassigned"} ·{" "}
       {!loop.loop.enabled ? (
         "paused"
       ) : loop.scheduledFor ? (
@@ -84,10 +84,11 @@ export function LoopPanel({
   loop: LoopItem;
   onClose: () => void;
   onToggle: (id: string, enabled: boolean) => void;
-  tz?: string;
+  tz: string;
   className?: string;
   inSheet?: boolean;
 }): ReactNode {
+  const runNowHint = useId();
   const [editing, setEditing] = useState(false);
   const original = settingsOf(loop);
   const [draft, setDraft] = useState<LoopSettings>(original);
@@ -132,7 +133,7 @@ export function LoopPanel({
             value={draft}
             onChange={setDraft}
             {...(promptDraft === (loop.prompt ?? "") ? { original } : {})}
-            wolf={loop.assignee}
+            {...(loop.assignee ? { wolf: loop.assignee } : {})}
             tz={tz}
             busy={save.busy || !writes}
             {...(save.error ? { error: refusalText(save.error) } : {})}
@@ -153,9 +154,15 @@ export function LoopPanel({
         <>
           <div className="flex flex-wrap gap-2">
             <Hint label="Run now arrives with the loops engine">
-              <Button disabled>
-                <Play className="size-4" aria-hidden /> Run now
-              </Button>
+              {/* A disabled button gets no pointer events: the span is the hover target (the sr-only text carries the reason for assistive tech). */}
+              <span aria-describedby={runNowHint} className="inline-flex rounded-md">
+                <Button disabled>
+                  <Play className="size-4" aria-hidden /> Run now
+                </Button>
+                <span id={runNowHint} className="sr-only">
+                  Run now arrives with the loops engine
+                </span>
+              </span>
             </Hint>
             <Button variant="outline" disabled={!writes} onClick={() => onToggle(loop.id, !enabled)}>
               {enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
@@ -183,7 +190,7 @@ export function LoopPanel({
           <p className="text-sm text-muted-foreground">{describeLoop(original, loop.assignee)}</p>
           <section aria-label="Recent runs" className="flex flex-col">
             <h3 className="text-xs font-medium text-muted-foreground uppercase">Recent runs</h3>
-            <History compact id={loop.id} {...(loop.current ? { current: loop.current } : {})} {...(tz ? { tz } : {})} />
+            <History compact id={loop.id} {...(loop.current ? { current: loop.current } : {})} tz={tz} />
           </section>
         </>
       )}

@@ -195,11 +195,18 @@ export function laneDots(loop: LoopItem, runs: readonly Run[], nowMs: number, da
   const all = loop.current && !runs.some((r) => r.runId === loop.current!.runId) ? [loop.current, ...runs] : runs;
   const dots: TimelineDot[] = all
     .filter((r) => r.startedAt && Date.parse(r.startedAt) >= start && Date.parse(r.startedAt) < end)
-    .map((r) => ({ key: r.runId, at: Date.parse(r.startedAt!), status: r.status, ...(r.summary ? { summary: r.summary } : {}) }));
+    .map((r) => ({ key: `r${r.runId}`, at: Date.parse(r.startedAt!), status: r.status, ...(r.summary ? { summary: r.summary } : {}) }));
   if (loop.loop.enabled) {
     for (const t of cronOccurrences(loop.loop.repeat, Math.max(nowMs, start), end, tz)) {
       if (!dots.some((d) => Math.abs(d.at - t) < 5 * MIN)) dots.push({ key: `s${t}`, at: t, status: "scheduled" });
     }
+  }
+  // A key never repeats in a lane: a run with no id, or the same id twice, gets a counter.
+  const seen = new Map<string, number>();
+  for (const d of dots) {
+    const n = seen.get(d.key) ?? 0;
+    seen.set(d.key, n + 1);
+    if (n > 0) d.key = `${d.key}~${n}`;
   }
   return dots.sort((a, b) => a.at - b.at);
 }

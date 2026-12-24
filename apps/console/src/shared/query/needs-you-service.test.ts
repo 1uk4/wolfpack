@@ -4,6 +4,15 @@ import { describe, it } from "node:test";
 import { events, keys, mutations, queries } from "./needs-you-service.ts";
 
 describe("needs-you service", () => {
+  it("clearing a loop item posts its work id and rereads the list", async () => {
+    const calls: unknown[] = [];
+    const api = { work: { clearLoopAttention: async (a: unknown) => (calls.push(a), { cleared: true }) } };
+    const m = mutations.clearLoop(api as never);
+    await m.mutationFn({ workId: "work-a" });
+    assert.deepEqual(calls, [{ path: { id: "work-a" } }]);
+    assert.deepEqual(m.invalidate!({ workId: "work-a" }, {}), [keys.list()]);
+  });
+
   it("an approve sends no body, a reject sends the trimmed reason (or none), and either rereads the list", async () => {
     const calls: unknown[] = [];
     const api = {

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Api } from "../../shared/sdk";
-import { createLoopItem, ensureLoopsInitiative, saveLoopWrites } from "./service.ts";
+import { createLoopItem, draftLoop, ensureLoopsInitiative, isThreadRemoved, runLoopNow, saveLoopWrites } from "./service.ts";
 
 type Call = { op: string; body?: unknown; ifMatch?: string };
 function fakeApi(
@@ -116,5 +116,69 @@ describe("loop writes", () => {
   it("names the failed step and refuses to guess enabled for a non-loop", async () => {
     const { api } = fakeApi({});
     await assert.rejects(saveLoopWrites(api, { id: "work-a", write }), /Saving the loop settings failed: This item is not a loop yet/);
+  });
+});
+
+describe("loop engine routes", () => {
+  it("run now reports an already running loop instead of throwing on 409", async () => {
+    const api = {
+      work: {
+        postLoopRunNow: async () => {
+          throw Object.assign(new Error("busy"), { status: 409 });
+        },
+      },
+    } as unknown as Api;
+    assert.deepEqual(await runLoopNow(api, "work-a"), { alreadyRunning: true });
+  });
+
+  it("run now returns started on success and rethrows other errors", async () => {
+    const ok = { work: { postLoopRunNow: async () => ({ runId: "r1" }) } } as unknown as Api;
+    assert.deepEqual(await runLoopNow(ok, "work-a"), { alreadyRunning: false });
+    const bad = {
+      work: {
+        postLoopRunNow: async () => {
+          throw Object.assign(new Error("no"), { status: 403 });
+        },
+      },
+    } as unknown as Api;
+    await assert.rejects(runLoopNow(bad, "work-a"), /no/);
+  });
+
+  it("draft posts the description and maps the flat answer to wizard settings", async () => {
+    let sent: unknown;
+    const api = {
+      work: {
+        postLoopDraft: async (a: { body: unknown }) => {
+          sent = a.body;
+          return { title: "Digest", prompt: "P", repeat: "0 8 * * *", whenBusy: "parallel", ifOffline: "retry", durationMinutes: 20, dropAfterMinutes: 45 };
+        },
+      },
+    } as unknown as Api;
+    const d = await draftLoop(api, { domain: "personal", wolf: "atlas", description: "digest" });
+    assert.deepEqual(sent, { domain: "personal", wolf: "atlas", description: "digest" });
+    assert.deepEqual(d, {
+      title: "Digest",
+      prompt: "P",
+      settings: { repeat: "0 8 * * *", whenBusy: "parallel", ifOffline: "retry", durationMinutes: 20, dropAfterMinutes: 45 },
+    });
+  });
+
+  it("a 404 on the run's thread means it was removed; other failures do not", async () => {
+    const gone = {
+      threads: {
+        get: async () => {
+          throw Object.assign(new Error("x"), { status: 404 });
+        },
+      },
+    } as unknown as Api;
+    const down = {
+      threads: {
+        get: async () => {
+          throw Object.assign(new Error("x"), { status: 500 });
+        },
+      },
+    } as unknown as Api;
+    const here = { threads: { get: async () => ({}) } } as unknown as Api;
+    assert.deepEqual([await isThreadRemoved(gone, "a/t"), await isThreadRemoved(down, "a/t"), await isThreadRemoved(here, "a/t")], [true, false, false]);
   });
 });

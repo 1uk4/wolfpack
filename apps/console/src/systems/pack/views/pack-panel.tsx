@@ -61,15 +61,17 @@ function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; 
   return (
     <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
       <div className="flex min-h-9 items-center gap-2">
-        <span className="min-w-0 grow truncate text-sm">{m.name}</span>
-        {failed.length > 0 ? (
-          <span data-testid="pack-machine-update-failed" className="shrink-0 text-xs text-destructive">
-            update failed
-            <button type="button" disabled={u.busy} onClick={() => failed.forEach(u.retry)} className="hit-area ml-1 min-h-11 underline">
-              Retry
-            </button>
-          </span>
-        ) : null}
+        <span className="flex min-w-0 grow flex-col">
+          <span className="truncate text-sm">{m.name}</span>
+          {failed.length > 0 ? (
+            <span data-testid="pack-machine-update-failed" className="flex items-center gap-1 text-xs text-destructive">
+              update failed ·
+              <button type="button" disabled={u.busy} onClick={() => failed.forEach(u.retry)} className="hit-area min-h-11 underline">
+                Retry
+              </button>
+            </span>
+          ) : null}
+        </span>
         {!m.online ? (
           <span className="shrink-0 text-xs text-muted-foreground">offline</span>
         ) : m.loadPct !== undefined ? (

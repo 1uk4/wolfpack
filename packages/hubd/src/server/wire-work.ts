@@ -53,16 +53,18 @@ export function wireWork(opts: HubOptions, d: WireWorkDeps) {
   ): Promise<{ status: number; body: unknown }> => {
     const rawKey = idempotencyKeyOf(req.headers["idempotency-key"]);
     // A worker token acts as a wolf: the key is scoped by that wolf, not the token, so a re-paired token replays and another wolf does not.
+    // The same wolf is the ledger author (`by`); the machine stays in `hostId` (the stamp reads it from the token info the wolf actor carries).
     let scope: Actor = actor;
-    if (rawKey && TOKEN_INFO.get(actor)?.hostId) {
+    if (TOKEN_INFO.get(actor)?.hostId) {
       const named = req.headers["x-wolf"];
       scope = d.wolfActor()!(actor, typeof named === "string" ? named : undefined);
     } // a wolf that cannot be resolved refuses the write: never fall back to the token's scope
+    const author = scope;
     const key = rawKey ? JSON.stringify([scope.kind, scope.id, rawKey]) : undefined;
     const hash = requestHash(req.method ?? "", pathname, raw);
     const replayed = key !== undefined && workIdempotency.get(key) !== undefined;
     if (gate && !replayed) await gate(); // a replayed answer is returned as first given, before any gate is asked again
-    return writeWork(actor, () => {
+    return writeWork(author, () => {
       const seen = key ? workIdempotency.get(key) : undefined;
       if (seen && seen.hash !== hash) return v1Error("idempotency_mismatch", IDEMPOTENCY_MISMATCH_MESSAGE);
       if (seen) return { status: seen.status, body: seen.body };

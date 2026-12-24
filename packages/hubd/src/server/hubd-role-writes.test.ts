@@ -1,5 +1,5 @@
 /** A wolf's write access is decided by its role (work-wolfpack-5VtaFVx F6-2, decision 0027): reader reads, contributor writes items, deciding requests stays owner-only. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -50,7 +50,7 @@ async function rig() {
   const id = (
     (await (await owner("POST", "/v1/work", { kind: "feature", domain: "personal", title: "F", assignee: "wa", body: "x" })).json()) as { item: { id: string } }
   ).item.id;
-  return { as, owner, setRole, id, url: hub.url };
+  return { as, owner, setRole, id, url: hub.url, dataDir };
 }
 const note = { note: "hello" };
 
@@ -215,5 +215,20 @@ describe("/v1/work gates a worker token by role and assignee", () => {
       });
     expect((await send()).status).toBe(403);
     expect((await send()).status).toBe(403);
+  });
+
+  it("ledger events from a machine token name the wolf in `by` and keep the machine in hostId", async () => {
+    const r = await rig();
+    await r.setRole("wb", "contributor");
+    const made = await r.as("wb", "POST", "/v1/work", { kind: "feature", domain: "personal", title: "Mine", assignee: "wb", body: "x" });
+    expect(made.status).toBe(201);
+    expect((await r.as("wb", "PATCH", `/v1/work/${r.id}`, { note: "n" })).status).toBe(200);
+    const events = readFileSync(join(r.dataDir, "ledger", "work-events.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { type: string; by: string; hostId?: string });
+    const mine = events.filter((e) => e.hostId === "hA" && e.by === "wb");
+    expect(mine.map((e) => e.type)).toContain("work.created");
+    expect(events.filter((e) => e.hostId === "hA" && e.by !== "wb" && e.by !== "wa")).toEqual([]);
   });
 });

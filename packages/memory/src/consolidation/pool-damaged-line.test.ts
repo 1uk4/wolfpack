@@ -16,7 +16,10 @@ afterEach(() => rmSync(den, { recursive: true, force: true }));
 
 describe("a damaged pool line does not hide the rest of the pool", () => {
   it("recovers a NUL-prefixed valid line and skips garbage with one warning naming the line", async () => {
-    writeFileSync(poolFile(), [JSON.stringify(obs("a")), "\u0000".repeat(770) + JSON.stringify(obs("b")), "{garbage", JSON.stringify(obs("c"))].join("\n") + "\n");
+    writeFileSync(
+      poolFile(),
+      [JSON.stringify(obs("a")), "\u0000".repeat(770) + JSON.stringify(obs("b")), "{garbage", JSON.stringify(obs("c"))].join("\n") + "\n",
+    );
     const warnings: string[] = [];
     const got = await readPool(den, (m) => warnings.push(m));
     expect(got.map((o) => o.content)).toEqual(["a", "b", "c"]);

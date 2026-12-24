@@ -64,7 +64,10 @@ export async function readPool(wolfDen: string, onWarn?: (msg: string) => void):
     if (obs) out.push(obs);
     else if (i !== partialTail) bad.push(i + 1);
   });
-  if (bad.length > 0) onWarn?.(`Skipped ${bad.length} unreadable pool line(s) (line ${bad.join(", ")}); they are quarantined to corrupt.jsonl when the pool is next settled under the pool lock`);
+  if (bad.length > 0)
+    onWarn?.(
+      `Skipped ${bad.length} unreadable pool line(s) (line ${bad.join(", ")}); they are quarantined to corrupt.jsonl when the pool is next settled under the pool lock`,
+    );
   return out;
 }
 

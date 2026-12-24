@@ -106,7 +106,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LoopRunResultBodySchema, WolfLoopRunBodySchema, WolfLoopRunResponseSchema } from "../schema/work/loop-run.js";
+import { loopRunRoutes, WolfLoopRunBodySchema, WolfLoopRunResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -662,7 +662,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     body: PostWorkObservationsBodySchema,
     response: PostWorkObservationsResponseSchema,
   }),
-  r("POST", "/v1/work/:id/loop/runs/:runId/result", { body: LoopRunResultBodySchema, response: z.object({ ok: z.literal(true) }) }),
+  ...loopRunRoutes(r),
   r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/graduation", {
     response: GraduationStatusSchema,

@@ -144,6 +144,8 @@ import type {
   WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema,
   LoopRunResultBodySchema,
+  LoopAttentionClearResponseSchema,
+  LoopRunSchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
@@ -453,6 +455,10 @@ export const ops = {
       "POST",
       "/v1/work/:id/loop/runs/:runId/result",
     ),
+    /** Run a loop now; owner only (work-wolfpack-kb6NIjj). */
+    postLoopRunNow: op<{ path: Id }, I<typeof LoopRunSchema>>("POST", "/v1/work/:id/loop/run"),
+    /** Dismiss a loop's needs-you item; owner only. */
+    clearLoopAttention: op<{ path: Id }, I<typeof LoopAttentionClearResponseSchema>>("POST", "/v1/work/:id/loop/attention/clear"),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),
     unhold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("DELETE", "/v1/work/:id/hold"),

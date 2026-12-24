@@ -22,7 +22,9 @@ import type { HubCtx } from "./server/context.js";
 import { wireActivity } from "./server/wire-activity.js";
 import { createHubWriter, wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
+import { createLoopAttentionStore } from "./ports/loop-attention.js";
 import { wireLoops } from "./server/wire-loops.js";
+import { createHubLoopsRoutes, LOOPS_ROUTE_NAMES } from "./server/routes/loops.js";
 import { createHubLoopRunRoutes } from "./server/routes/loop-runs.js";
 import { wirePack } from "./server/wire-pack.js";
 import { wireStores, createHubRegistry } from "./server/wire-stores.js";
@@ -445,6 +447,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       thread: opts.threadRelay,
     });
     revokeListeners.add((id) => link.closeByToken(id));
+    const loopAttention = createLoopAttentionStore(join(opts.dataDir, "loops"));
     const {
       announceGraduated,
       needsYou,
@@ -468,8 +471,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       commandHub: () => commandHub,
       curator: () => curator,
       pendingPromotes: () => pendingPromotes,
+      loopAttention: () => loopAttention.list(),
     });
-    const { scheduler: loopScheduler } = wireLoops(opts, {
+    const { scheduler: loopScheduler, store: loopRuns } = wireLoops(opts, {
+      attention: loopAttention,
       roots,
       bus,
       writeWork,
@@ -520,6 +525,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableDomains,
       machinePresence,
       loopScheduler,
+      loopRuns,
+      loopAttention,
       machineKeys,
       bus,
       bodyTimeoutMs: opts.bodyTimeoutMs,
@@ -595,6 +602,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubLoopRunRoutes());
+    router.register(createHubLoopsRoutes());
     router.register(createHubKbRoutes());
     router.register(createHubContributionsRoutes());
     router.register(createHubKbGraphRoutes());

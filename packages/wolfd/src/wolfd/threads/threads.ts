@@ -30,6 +30,8 @@ export interface SavedThread {
   workItemId: string;
   /** Loop threads: the run this thread serves (one thread per run). */
   runId?: string;
+  /** Loop threads: when the run thread was created (ISO); retention keeps the newest. */
+  createdAt?: string;
   title: string;
   /** The thread that handed this one off (home), recorded on the first handoff. */
   openerThreadId?: string;

@@ -67,6 +67,8 @@ export function createNeedsYou(deps: {
     ids: string[],
   ) => Map<string, string>;
   /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>;
+  /** Loop runs that ask for the owner (work-wolfpack-kb6NIjj). */
+  loopAttention?: () => { workId: string; runId: string; raisedAt: string; text: string }[];
   now?: () => number;
 }) {
   const now = deps.now ?? Date.now;
@@ -196,12 +198,22 @@ export function createNeedsYou(deps: {
       const visible = alive ? pendingAll.filter((r) => alive.has(r.workId)) : pendingAll;
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
       for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
+      const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
+      const loopIds = [...new Set(loopRows.map((a) => a.workId))];
+      const loopAlive = loopIds.length ? deps.existing?.(loopIds) : undefined;
+      const loopTitles = loopIds.length ? deps.titleOf?.(loopIds) : undefined;
+      for (const a of loopRows) {
+        if (loopAlive && !loopAlive.has(a.workId)) continue;
+        const title = loopTitles?.get(a.workId) ?? a.workId;
+        items.push({ key: `loop:${a.workId}`, kind: "loop", raisedAt: a.raisedAt, headline: `${title}: ${a.text}`, workId: a.workId, title });
+      }
       items.sort(order);
       const counts = {
         total: items.length,
         card: items.filter((i) => i.kind === "card").length,
         approval: items.filter((i) => i.kind === "approval").length,
         conflict: items.filter((i) => i.kind === "conflict").length,
+        loop: items.filter((i) => i.kind === "loop").length,
       };
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;

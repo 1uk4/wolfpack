@@ -50,7 +50,13 @@ function Card({ loop, tz }: { loop: LoopItem; tz?: string }): ReactNode {
   const open = useOpenThread();
   const run = loop.current!;
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-card p-3" data-testid="now-card">
+    <li
+      className={cn(
+        "flex min-w-0 flex-col gap-1.5 rounded-md border border-l-[3px] border-border bg-card p-3",
+        run.status === "running" ? "border-l-primary" : "border-l-warning",
+      )}
+      data-testid="now-card"
+    >
       <div className="flex items-center gap-2">
         <RunDot status={run.status} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{loop.title}</span>
@@ -68,12 +74,12 @@ function Card({ loop, tz }: { loop: LoopItem; tz?: string }): ReactNode {
 export function NowStrip({ loops, tz }: { loops: readonly LoopItem[]; tz?: string }): ReactNode {
   const cards = nowStripLoops(loops);
   return (
-    <section aria-label="Now" className="px-4 pb-3">
+    <section aria-label="Now" className="border-b border-border px-4 py-3.5">
       <h2 className="mb-2 text-xs font-medium text-muted-foreground uppercase">Now · {cards.length}</h2>
       {cards.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing running</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3">
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-2">
           {cards.map((l) => (
             <Card key={l.id} loop={l} tz={tz} />
           ))}

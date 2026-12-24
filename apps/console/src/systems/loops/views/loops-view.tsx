@@ -194,7 +194,8 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
       ) : rows.length === 0 ? (
         <StateBlock kind="empty" text={all.length === 0 ? "No loops yet" : "No loops match"} />
       ) : (
-        <>
+        <section aria-label="All loops" className="pt-3.5">
+          <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>
           <div className="hidden grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem] gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid">
             <span>On</span>
             <span>Loop</span>
@@ -209,7 +210,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
               <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} />
             ))}
           </ul>
-        </>
+        </section>
       )}
     </div>
   );

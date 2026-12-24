@@ -228,6 +228,17 @@ html body {
 [data-loop-dot="waiting"] {
   animation: wp-loop-breathe var(--motion-loader) ease-in-out infinite;
 }
+.loop-now-marker {
+  transition: left 1s linear;
+}
+html[data-motion="off"] .loop-now-marker {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="on"]) .loop-now-marker {
+    transition: none;
+  }
+}
 html[data-motion="off"] [data-loop-dot] {
   animation: none;
 }

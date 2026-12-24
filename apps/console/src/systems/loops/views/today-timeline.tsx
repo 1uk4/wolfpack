@@ -59,9 +59,9 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz?: 
   if (loops.length === 0) return null;
   const pct = dayPercent(nowMs, nowMs, tz);
   return (
-    <section aria-label="Today" className="hidden px-4 pb-4 @2xl:block">
+    <section aria-label="Today" className="hidden border-b border-border px-4 py-3.5 @2xl:block">
       <h2 className="mb-2 text-xs font-medium text-muted-foreground uppercase">Today · {dayLabel(nowMs, tz)}</h2>
-      <div className="relative">
+      <div className="relative pb-5">
         <div className="grid grid-cols-[10rem_1fr] gap-3">
           <span />
           <div className="relative h-4 text-[10px] text-muted-foreground tabular-nums">
@@ -78,8 +78,10 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz?: 
           ))}
         </ul>
         <div className="pointer-events-none absolute inset-y-0 left-[calc(10rem+0.75rem)] right-0">
-          <div className="absolute inset-y-0 w-px bg-primary transition-[left] duration-1000 ease-linear" style={{ left: `${pct}%` }}>
-            <span className="absolute -top-0.5 left-1 whitespace-nowrap text-[10px] text-primary tabular-nums">now {hhmm(nowMs, tz)}</span>
+          <div className="absolute inset-y-0 w-px bg-primary loop-now-marker" style={{ left: `${pct}%` }}>
+            <span className={cn("absolute top-full mt-0.5 whitespace-nowrap text-[10px] text-primary tabular-nums", pct > 90 ? "right-1" : "left-1")}>
+              now {hhmm(nowMs, tz)}
+            </span>
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ import type { BranchTrees } from "../hooks";
 import {
   describeNode,
   filterDomain,
+  filterDenTopics,
   filterEmptyFactory,
   filterWorkLayer,
   filterWorkspaces,
@@ -95,8 +96,12 @@ export function GraphView(props: GraphViewProps) {
   };
 
   const graph = useMemo(
-    () => filterDomain(filterEmptyFactory(filterWorkspaces(filterWorkLayer(rawGraph, settings.layers), settings.layers), settings.layers), settings.domains),
-    [rawGraph, settings.layers, settings.domains],
+    () =>
+      filterDomain(
+        filterEmptyFactory(filterWorkspaces(filterDenTopics(filterWorkLayer(rawGraph, settings.layers), settings.live), settings.layers), settings.layers),
+        settings.domains,
+      ),
+    [rawGraph, settings.layers, settings.live.topics, settings.domains],
   );
   // Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
   // The Workspaces switch off: no workspace groups and no branch trees reach the canvas (the Workspace nodes, trees and glow groups are built from these).

@@ -18,6 +18,8 @@ export interface LiveSettings {
   memory: boolean;
   /** Show the home node and each wolf's link to it; off, the wolves float free among their threads. Default on. */
   home: boolean;
+  /** Show the static den-topic nodes of the knowledge graph. Default off. */
+  topics: boolean;
   /** Wolf force model: the Home spring and sub-agent pull weights, 0.1-5 (default 1). */
   homeSpring: number;
   subPull: number;
@@ -30,6 +32,7 @@ export const DEFAULT_LIVE_SETTINGS: LiveSettings = {
   motion: "on",
   memory: true,
   home: true,
+  topics: false,
   homeSpring: 1,
   subPull: 1,
 };
@@ -72,6 +75,7 @@ export function sanitizeLiveSettings(input: Partial<LiveSettings> | null | undef
     motion: sanitizeMotionMode(input?.motion),
     memory: input?.memory !== false,
     home: input?.home !== false,
+    topics: input?.topics === true,
     homeSpring: num(input?.homeSpring, d.homeSpring, 0.1, 5),
     subPull: num(input?.subPull, d.subPull, 0.1, 5),
   };

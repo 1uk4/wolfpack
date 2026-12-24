@@ -18,7 +18,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
-import { Brain, ChevronDown, Gauge, Home, Radio } from "lucide-react";
+import { Box, Brain, ChevronDown, Gauge, Home, Radio } from "lucide-react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { Slider, Switch as UiSwitch } from "../../../shared/ui/controls";
 import { Section as UiSection } from "../../../shared/ui/layout";
@@ -482,6 +482,13 @@ export function SimpleControls({
             Icon={Home}
             checked={settings.live.home}
             onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, home: on } }))}
+          />
+          <Switch
+            row
+            label="Topic nodes"
+            Icon={Box}
+            checked={settings.live.topics}
+            onChange={(on) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, topics: on } }))}
           />
           <Switch
             row

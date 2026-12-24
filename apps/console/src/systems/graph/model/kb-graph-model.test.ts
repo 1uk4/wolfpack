@@ -19,6 +19,7 @@ import {
   kbShade,
   hexToHsl,
   filterDomain,
+  filterDenTopics,
   filterEmptyFactory,
   filterWorkLayer,
   filterWorkspaces,
@@ -626,5 +627,24 @@ describe("Work items and Workspaces both off (the empty Factory)", () => {
       toCanvasData(fg, { groupBy: "domain" }).nodes.some((n) => n.id === "facw:wolfpack"),
       true,
     );
+  });
+});
+
+describe("filterDenTopics (the Topic nodes switch)", () => {
+  const g = {
+    nodes: [
+      { id: "d", kind: "domain" },
+      { id: "den:1", kind: "den-topic" },
+    ],
+    edges: [{ source: "d", target: "den:1" }],
+  } as unknown as Parameters<typeof filterDenTopics>[0];
+  it("drops den-topic nodes and their edges when off, keeps all when on", () => {
+    const out = filterDenTopics(g, { topics: false });
+    assert.deepEqual(
+      out.nodes.map((n) => n.id),
+      ["d"],
+    );
+    assert.equal(out.edges.length, 0);
+    assert.equal(filterDenTopics(g, { topics: true }), g);
   });
 });

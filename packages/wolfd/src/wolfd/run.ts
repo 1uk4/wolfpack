@@ -335,6 +335,7 @@ async function startConfigured(
       wolfName: config.identity.name,
       domains: config.identity.domains,
       onCardTool: cardGuard.register,
+      ...(env.WOLFPACK_HUB_URL && env.WOLFPACK_HUB_TOKEN ? { hub: { url: env.WOLFPACK_HUB_URL, token: env.WOLFPACK_HUB_TOKEN } } : {}),
     }),
     ...subagentExtensions,
     threadExtension,

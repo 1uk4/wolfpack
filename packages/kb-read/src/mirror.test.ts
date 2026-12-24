@@ -97,6 +97,8 @@ describe("KbMirror", () => {
     expect((await m.missReason("kb-alpha-zzz")).kind).toBe("not-found");
     expect(m.domainOf("kb-alpha-zzz")).toBe("alpha");
     expect(m.domainOf("kb-beta-b1")).toBeUndefined();
+    expect(m.domainOf("kb-alpha-x-b1")).toBeUndefined(); // domain "alpha-x" is not "alpha": exact segment, not a prefix
+    expect(new KbMirror(root, []).domainOf("kb-alpha-a1")).toBeUndefined(); // no subscription list: no hub domain
   });
   it("rebuilds its cache when the digest changes", async () => {
     const root = fixture();

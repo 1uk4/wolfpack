@@ -9,7 +9,7 @@ const { KbMirror: KbMirrorImpl, formatKbSearchLines, normalizeKbId } = kb();
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
-function createKbTools(mirror: KbMirror, hub?: { url: string; token: string }): Tool[] {
+export function createKbTools(mirror: KbMirror, hub?: { url: string; token: string; fetch?: typeof fetch }): Tool[] {
   return [
     defineTool({
       name: "kb_map",
@@ -41,7 +41,7 @@ function createKbTools(mirror: KbMirror, hub?: { url: string; token: string }): 
           if (r !== undefined) return text(r);
           const why = await mirror.missReason(id);
           if (hub && why.kind !== "not-subscribed" && mirror.domainOf(id)) {
-            const h = await fetchKbEntryFromHub(hub, id);
+            const h = await fetchKbEntryFromHub(hub, id, hub.fetch);
             return h.ok ? text(h.text) : text(`${why.message} Hub fallback failed: ${h.error}.`, true);
           }
           return text(why.message, true);

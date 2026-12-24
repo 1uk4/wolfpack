@@ -11,6 +11,7 @@
  * - Feature threads are persisted in `<den>/wolfd/threads.json` and re-attached at startup.
  * Limits: a queued follow-up cannot be dropped by abort (the engine owns the queue).
  */
+import { kbMirrorStatus } from "./adapters/kb-domains-root.js";
 import { createServer } from "node:http";
 import { pluginCatalog } from "@wolfpack/engine/plugins";
 import { allRouteDefs } from "./routes/index.js";
@@ -156,7 +157,7 @@ export class WolfServer {
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,
         postStartRejections: postStartRejectionCount(),
-        ...(opts.kbStatus ? { kb: opts.kbStatus } : {}),
+        ...(opts.kbRoot ? { kb: kbMirrorStatus(opts.kbRoot) } : {}),
         ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
         ...(pluginCatalog().length ? { providers: pluginCatalog() } : {}),
       }),

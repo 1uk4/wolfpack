@@ -156,12 +156,12 @@ export class KbMirror {
     return { kind: "not-found", message: `Entry "${id}" not found in the KB mirror.` };
   }
 
-  /** The wolf's domain that owns the id (longest subscribed prefix), or undefined; with no subscription list any well-formed id qualifies. */
+  /** The subscribed domain of an id `kb-<domain>-<id>` (domain = everything between `kb-` and the last `-`, matched exactly), or undefined: also when there is no subscription list. */
   domainOf(rawId: string): string | undefined {
     const id = normalizeKbId(rawId);
     if (!isSafeKbId(id) || !/^kb-[A-Za-z0-9_.-]+-[A-Za-z0-9_.]+$/.test(id)) return undefined;
-    if (!this.subscribed.length) return id.slice(3, id.lastIndexOf("-"));
-    return [...this.subscribed].sort((a, b) => b.length - a.length).find((d) => id.startsWith(`kb-${d}-`) && id.length > d.length + 4);
+    const d = id.slice(3, id.lastIndexOf("-"));
+    return this.subscribed.includes(d) ? d : undefined;
   }
 
   async domains(): Promise<string[]> {

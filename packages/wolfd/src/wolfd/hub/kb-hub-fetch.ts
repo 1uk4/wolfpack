@@ -1,5 +1,6 @@
 /** kb_read fallback: fetch one entry from the hub when the local mirror lacks it. */
 const TIMEOUT_MS = 5000;
+const MAX_CHARS = 20_000;
 
 type Detail = { id?: string; title?: string; frontmatter?: Record<string, unknown>; body?: unknown };
 
@@ -20,8 +21,15 @@ export async function fetchKbEntryFromHub(
     const d: Detail = typeof j.body === "object" && j.body !== null ? (j.body as Detail) : j;
     const body = typeof d.body === "string" ? d.body : undefined;
     if (body === undefined) return { ok: false, error: "the hub reply had no entry body" };
-    return { ok: true, text: `(from the hub: not in the local KB mirror)\n# ${d.title ?? id}\n\n${body}` };
+    const full = `(from the hub: not in the local KB mirror)\n# ${d.title ?? id}\n\n${body}`;
+    return { ok: true, text: full.length > MAX_CHARS ? `${full.slice(0, MAX_CHARS)}\n\n[truncated at ${MAX_CHARS} characters]` : full };
   } catch (e) {
-    return { ok: false, error: `hub unreachable: ${(e as Error).name === "TimeoutError" ? "timed out" : (e as Error).message}` };
+    // Never the error message: it can carry the hub URL or credentials.
+    const err = e as { name?: string; code?: unknown; cause?: { code?: unknown } };
+    const code = err.cause?.code ?? err.code;
+    return {
+      ok: false,
+      error: `hub unreachable (${err.name === "TimeoutError" ? "timed out" : [err.name, typeof code === "string" ? code : ""].filter(Boolean).join(" ")})`,
+    };
   }
 }

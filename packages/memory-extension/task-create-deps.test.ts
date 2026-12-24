@@ -55,7 +55,7 @@ describe("task_create dependsOn", () => {
   it("links a single created task to its blockers and says so in the reply", async () => {
     const r = await run({ kind: "task", domain: "demo", title: "b", successCriteria: "c", bind: false, dependsOn: ["work-demo-X1"] });
     expect(r.content[0].text).toContain("depends on work-demo-X1");
-    expect(links).toEqual([{ url: expect.stringContaining("work-demo-N0"), link: { rel: "depends_on", target: "work-demo-X1" } }]);
+    expect(links.map((l) => l.link)).toEqual([{ rel: "depends_on", target: "work-demo-X1" }]);
   });
 
   it('resolves "$0" in a batch to the earlier created item', async () => {
@@ -75,5 +75,28 @@ describe("task_create dependsOn", () => {
     expect(r.content[0].text).toContain("Created: [work-demo-N0]");
     expect(r.content[0].text).toContain("Error: depends on work-demo-BAD not linked");
     expect(r.content[0].text).toContain("depends on work-demo-OK");
+  });
+
+  it('refuses a "$n" that is the item itself or a later item, linking nothing', async () => {
+    const item = (title: string, dependsOn?: string[]) => ({ kind: "task", domain: "demo", title, successCriteria: "c", dependsOn });
+    const r = await run({ items: [item("a", ["$0"]), item("b", ["$2"]), item("c")] });
+    expect(r.content[0].text.match(/not an earlier item/g)).toHaveLength(2);
+    expect(links).toEqual([]);
+  });
+
+  it('reports a "$n" that points at an item which failed to create', async () => {
+    const r = await run({
+      items: [
+        { kind: "task", domain: "nowhere", title: "a", successCriteria: "c" },
+        { kind: "task", domain: "demo", title: "b", successCriteria: "c", dependsOn: ["$0"] },
+      ],
+    });
+    expect(r.content[0].text).toContain("that item failed to create");
+    expect(links).toEqual([]);
+  });
+
+  it("links a repeated blocker once", async () => {
+    await run({ kind: "task", domain: "demo", title: "b", successCriteria: "c", bind: false, dependsOn: ["work-demo-X1", "work-demo-X1"] });
+    expect(links.map((l) => l.link)).toEqual([{ rel: "depends_on", target: "work-demo-X1" }]);
   });
 });

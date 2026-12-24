@@ -1853,15 +1853,27 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           };
 
           // Link a new item to its blockers; a failed link is reported, never fatal.
-          const linkDeps = async (id: string, deps: string[] | undefined, made: Array<string | undefined>): Promise<string[]> => {
+          const linkDeps = async (id: string, deps: string[] | undefined, earlier: Array<string | undefined> | undefined): Promise<string[]> => {
             const out: string[] = [];
-            for (const dep of deps ?? []) {
+            for (const dep of new Set(deps ?? [])) {
               const ref = dep.match(/^\$(\d+)$/);
-              const target = ref ? made[Number(ref[1])] : dep;
-              if (!target) {
-                out.push(`Error: depends on ${dep} not linked (it was not created)`);
-                continue;
+              let target: string | undefined = dep;
+              if (ref) {
+                const n = Number(ref[1]);
+                const why = !earlier
+                  ? "$n refs work only in items"
+                  : n >= earlier.length
+                    ? "not an earlier item"
+                    : !earlier[n]
+                      ? "that item failed to create"
+                      : "";
+                if (why) {
+                  out.push(`Error: depends on ${dep} not linked (${why})`);
+                  continue;
+                }
+                target = earlier![n];
               }
+              if (!target) continue;
               try {
                 await client.link(id, "depends_on", target);
                 out.push(`depends on ${target}`);
@@ -1877,7 +1889,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             const res = await createOne(args as One, false);
             const id = (res.content[0].text as string).match(/^Created: \[([^\]]+)\]/)?.[1];
             if (!id || res.isError || !args.dependsOn?.length) return res;
-            const extra = await linkDeps(id, args.dependsOn, []);
+            const extra = await linkDeps(id, args.dependsOn, undefined);
             return { content: [{ type: "text", text: `${res.content[0].text}\n${extra.join("\n")}` }] };
           }
           const ids: Array<string | undefined> = [];
@@ -1893,9 +1905,10 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             const res = await createOne({ ...raw, partOf: parent }, true);
             const text = res.content[0].text as string;
             const made = text.match(/^Created: \[([^\]]+)\] (.*)/);
+            const earlier = ids.slice();
             ids.push(made?.[1]);
             let line = made && !res.isError ? `${i + 1}. Created ${made[1]} ${made[2]}` : `${i + 1}. ${res.isError ? "Error: " : ""}${text.split("\n")[0]}`;
-            if (made && !res.isError && raw.dependsOn?.length) line += ` (${(await linkDeps(made[1], raw.dependsOn, ids)).join("; ")})`;
+            if (made && !res.isError && raw.dependsOn?.length) line += ` (${(await linkDeps(made[1], raw.dependsOn, earlier)).join("; ")})`;
             lines.push(line);
           }
           return { content: [{ type: "text", text: lines.join("\n") }], isError: lines.every((l) => l.includes(". Error: ")) || undefined };

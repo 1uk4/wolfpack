@@ -15,6 +15,7 @@ import {
   type LoopItem,
   type Run,
 } from "./model/loops-model.ts";
+import { cronOccurrences, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -131,5 +132,46 @@ describe("subscribedDomains", () => {
       ["extra", "ops", "personal", "work"],
     );
     assert.deepEqual(subscribedDomains(undefined), []);
+  });
+});
+
+describe("loops today model", () => {
+  const T = "2026-12-24T00:00:00Z";
+  it("expands cron occurrences in the time zone", () => {
+    const from = Date.parse(T);
+    const to = from + 86_400_000;
+    const at = (c: string, tz = "UTC") => cronOccurrences(c, from, to, tz).map((t) => new Date(t).toISOString().slice(11, 16));
+    assert.deepEqual(at("0 7-19/2 * * *").slice(0, 3), ["07:00", "09:00", "11:00"]);
+    assert.deepEqual(at("30 8,17 * * 4"), ["08:30", "17:30"]);
+    assert.deepEqual(at("0 8 * * 1-5", "Asia/Tokyo"), ["23:00"]); // Thu 08:00 JST = Wed 23:00Z, inside the window
+    assert.equal(at("0 8 * * 0").length, 0); // Thursday is not Sunday
+    assert.equal(at("*/15 * * * *").length, 96);
+    assert.deepEqual(at("bogus"), []);
+  });
+  it("places times as a percent of the local day", () => {
+    const now = Date.parse("2026-12-24T12:00:00Z");
+    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), now, "UTC"), 25);
+    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), now, "Asia/Tokyo"), 62.5); // 15:00 JST
+  });
+  it("selects Now cards running first, then waiting, and computes progress", () => {
+    const l = (id: string, s?: Run["status"]) =>
+      loop(id, s ? { current: run({ runId: id, status: s, startedAt: new Date(NOW - 5 * 60_000).toISOString() }) } : {});
+    assert.deepEqual(
+      nowStripLoops([l("a", "waiting"), l("b"), l("c", "running"), l("d", "ok")]).map((x) => x.id),
+      ["c", "a"],
+    );
+    assert.equal(progressFraction(run({ runId: "r", status: "running", startedAt: new Date(NOW - 5 * 60_000).toISOString() }), 15, NOW), 1 / 3);
+  });
+  it("draws past runs and only upcoming cron slots as dots", () => {
+    const l = loop("x", {});
+    const past = run({ runId: "p", status: "ok", startedAt: "2026-12-24T07:00:00Z" });
+    const dots = laneDots({ ...l, loop: { ...l.loop, repeat: "0 7,9 * * *" } }, [past], Date.parse("2026-12-24T08:00:00Z"), "UTC");
+    assert.deepEqual(
+      dots.map((d) => [d.status, new Date(d.at).toISOString().slice(11, 16)]),
+      [
+        ["ok", "07:00"],
+        ["scheduled", "09:00"],
+      ],
+    );
   });
 });

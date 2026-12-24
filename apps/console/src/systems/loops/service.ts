@@ -8,6 +8,7 @@ import { subscribedDomains, type LoopItem, type Run } from "./model";
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
+  today: (ids: string): QueryKey => ["loops", "today", ids],
   domains: (): QueryKey => ["loops", "domains"],
 };
 
@@ -19,6 +20,11 @@ export const queries = {
   runs: (id: string, limit = 5): QueryDef<Run[]> => ({
     queryKey: keys.runs(id),
     queryFn: () => listRuns(id, limit),
+  }),
+  /** Recent runs of several loops at once (the timeline filters them to today). */
+  today: (ids: readonly string[]): QueryDef<Record<string, Run[]>> => ({
+    queryKey: keys.today(ids.join(",")),
+    queryFn: async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await listRuns(id, 30)] as const))),
   }),
   /** The domains the owner reads (distinct domains of the pack registry's non-retired wolves). */
   domains: (api: Api): QueryDef<string[]> => ({

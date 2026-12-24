@@ -14,3 +14,7 @@ export function useLoopRuns(id: string): QueryShape<Run[]> {
 export function useLoopDomains(): QueryShape<string[]> {
   return useServiceQuery(queries.domains(useRuntime().client.api));
 }
+/** Recent runs of the given loops, by loop id. Idle while there are none. */
+export function useTodayRuns(ids: readonly string[]): QueryShape<Record<string, Run[]>> {
+  return useServiceQuery(ids.length ? queries.today(ids) : null);
+}

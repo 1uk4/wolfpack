@@ -116,7 +116,7 @@ api POST /v1/workspaces "{\"name\":\"$DOMAIN\"}" | must workspace >/dev/null
 packw POST /v1/machines '{"name":"m1"}' | must machine >/dev/null
 packw POST /v1/wolves "{\"name\":\"$WOLF\",\"machine\":\"m1\",\"roles\":{\"$DOMAIN\":\"contributor\"}}" | must wolf >/dev/null
 
-cenv node "$WORKERD" pair "$HUB" "$(pair_code --kind worker --host-id m1)" >/dev/null
+(cenv node "$WORKERD" pair "$HUB" "$(pair_code --kind worker --host-id m1)") >/dev/null
 WOLFPACK_PLUGINS_DIR="$E2E_PLUGINS_DIR" CLAUDE_CODE_OAUTH_TOKEN="$OAUTH" cenv_plugin node "$WORKERD" --wolves "$ROOT/wolves/local" --port "$WORKERD_PORT" >"$ROOT/workerd.log" 2>&1 </dev/null &
 PIDS+=($!)
 echo "stack up: hub $HUB, workerd :$WORKERD_PORT (logs in $ROOT)"

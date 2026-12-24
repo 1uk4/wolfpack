@@ -73,6 +73,8 @@ export interface HubLinkOptions {
   onRelay?: (f: Extract<LinkFrame, { t: "req" | "cancel" | "pause" | "resume" | "chunk" | "end" }>) => void;
   /** Relay: called when the live socket closes or is retired (in-flight relayed requests must stop). */
   onLinkDown?: () => void;
+  /** Live load: the hub's `watch` frame (someone is looking at the Pack panel). Called with false whenever the link goes down. */
+  onWatch?: (on: boolean) => void;
   /** Called with the welcome's domain mismatches (informational; the hub registry decides domains). */
   onDomainMismatch?: (m: { wolf: string; reported: string[]; granted: string[] }[]) => void;
   /** Durable contribution outbox. Items are sent on every (re)connect and removed when the hub acks them. */
@@ -247,7 +249,7 @@ export class HubLink {
     this.retryAt = null;
     const ws = this.ws;
     this.ws = null;
-    this.o.onLinkDown?.();
+    this.linkDown();
     if (!ws) return;
     await new Promise<void>((resolve) => {
       const fin = setTimeout(resolve, 1000);
@@ -378,6 +380,11 @@ export class HubLink {
     }
   }
 
+  private linkDown(): void {
+    this.o.onLinkDown?.();
+    this.o.onWatch?.(false);
+  }
+
   private send(f: LinkFrame): boolean {
     if (this.st === "online" && this.ws?.readyState === WebSocket.OPEN) {
       this.ws.send(encodeLinkFrame(f));
@@ -403,7 +410,7 @@ export class HubLink {
     this.deadTimer = this.welcomeTimer = null;
     ws.removeAllListeners("message");
     ws.on("error", () => {});
-    this.o.onLinkDown?.();
+    this.linkDown();
     this.bye(ws);
   }
 
@@ -452,6 +459,7 @@ export class HubLink {
           wolves,
           kbRevisions: this.o.kbRevisions?.() ?? {},
           relayBody: true,
+          liveLoad: true,
           ...(advertised.length ? { commands: advertised } : {}),
           ...(this.o.pubkey?.() ? { pubkey: this.o.pubkey!() } : {}),
         }),
@@ -469,7 +477,7 @@ export class HubLink {
     });
     ws.on("close", (code) => {
       if (this.ws !== ws) return; // retired by kick()/stop()
-      this.o.onLinkDown?.();
+      this.linkDown();
       this.ws = null;
       this.clearTimers();
       if (this.stopped) return;
@@ -597,6 +605,8 @@ export class HubLink {
       this.o.onGrants?.(f.domains);
     } else if (f.t === "kb.changed") {
       this.o.onKbChanged?.(f.domain, f.rev, f.epoch);
+    } else if (f.t === "watch") {
+      if (this.st === "online") this.o.onWatch?.(f.on);
     } else if (f.t === "ping") {
       if (ws.readyState === WebSocket.OPEN) ws.send(encodeLinkFrame({ t: "pong", n: f.n }));
     } else if (f.t === "req" || f.t === "cancel" || f.t === "pause" || f.t === "resume" || f.t === "chunk" || f.t === "end") {

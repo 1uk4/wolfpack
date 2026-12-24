@@ -102,7 +102,13 @@ export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = (
   return {
     kind: "systemd-system",
     unitsFor: () => [SYSTEM_HUBD_UNIT, ...wolves().filter((n) => WOLF_NAME.test(n)).map((n) => `wolfd@${n}.service`), SYSTEM_WORKERD_UNIT],
-    restartCommands: (units) => units.map((u) => ({ cmd: "systemctl", args: ["--no-ask-password", "restart", u] })),
+    // reset-failed first: a new version's unit that crash-looped hits the start limit ("Start request repeated too quickly"), and without it the
+    // restart back onto the old version would be refused too (found by deploy/proofs/update).
+    restartCommands: (units) =>
+      units.flatMap((u) => [
+        { cmd: "systemctl", args: ["--no-ask-password", "reset-failed", u] },
+        { cmd: "systemctl", args: ["--no-ask-password", "restart", u] },
+      ]),
     async isActive(units) {
       return (await Promise.all(units.map(async (u) => (await run("systemctl", ["is-active", u])).stdout.trim() === "active"))).every(Boolean);
     },

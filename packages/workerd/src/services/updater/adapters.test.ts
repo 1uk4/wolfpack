@@ -27,10 +27,15 @@ describe("systemdSystemAdapter", () => {
   it("restarts hubd first, then every wolfd@ unit, workerd-wolves last, one blocking restart after another", () => {
     const units = a.unitsFor("/opt/wolfpack");
     expect(units).toEqual(["hubd.service", "wolfd@beta.service", "wolfd@alpha.service", "workerd-wolves.service"]); // a bad wolf name is dropped
+    // each restart is preceded by reset-failed: a crash-looping new version's unit would otherwise refuse the restart onto the old one (start limit)
     expect(a.restartCommands(units).map((c) => c.args.join(" "))).toEqual([
+      "--no-ask-password reset-failed hubd.service",
       "--no-ask-password restart hubd.service",
+      "--no-ask-password reset-failed wolfd@beta.service",
       "--no-ask-password restart wolfd@beta.service",
+      "--no-ask-password reset-failed wolfd@alpha.service",
       "--no-ask-password restart wolfd@alpha.service",
+      "--no-ask-password reset-failed workerd-wolves.service",
       "--no-ask-password restart workerd-wolves.service",
     ]);
   });

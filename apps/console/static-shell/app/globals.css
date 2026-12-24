@@ -463,7 +463,7 @@ html[data-motion="off"] *::after {
 /* Electron: the title bar is hidden, so the app's top bands are the drag surface. All of this keys off html.wp-electron,
    which the shell sets after mount, and is inert in a plain browser.
    .wp-drag: window-drag region. .wp-no-drag: carve-out for clickable non-native elements inside it.
-   .wp-lights-gutter / .wp-closed-toggle: room for the macOS traffic lights. */
+   .wp-lights-gutter: room for the macOS traffic lights. */
 .wp-electron .wp-drag {
   -webkit-app-region: drag;
 }
@@ -481,8 +481,12 @@ html[data-motion="off"] *::after {
 .wp-electron[data-wp-platform="darwin"] .wp-lights-gutter {
   padding-left: calc(92px / var(--wp-zoom));
 }
+/* On macOS the floating open-sidebar toggle clears the lights; it steps aside only while the first pane header hosts the toggle itself. */
 .wp-electron[data-wp-platform="darwin"] .wp-closed-toggle {
   margin-left: calc(92px / var(--wp-zoom));
+}
+.wp-electron[data-wp-platform="darwin"][data-wp-inset-toggle] .wp-closed-toggle {
+  display: none;
 }
 /* Windows and Linux window-controls overlay: reserve the native buttons' actual width on the right (zero when absent or fullscreen). */
 .wp-electron:is([data-wp-platform="win32"], [data-wp-platform="linux"]) {

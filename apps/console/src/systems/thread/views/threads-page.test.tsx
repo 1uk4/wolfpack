@@ -1,4 +1,5 @@
 /** Seam: src/systems/thread/views (ThreadsRoute) at #/threads: the page shows the sidebar's wolf-grouped thread list. */
+import { setWide } from "../../../testing/dom.ts";
 import { mountView, text, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
@@ -39,7 +40,10 @@ const api = {
   },
   needsYou: { list: async () => ({ items: [], counts: { total: 0 }, stale: [], next: null }) },
 };
-afterEach(() => unmountView());
+afterEach(() => {
+  unmountView();
+  setWide(false);
+});
 
 describe("Threads page", () => {
   it("lists active threads grouped under their wolf, like the sidebar", async () => {
@@ -54,6 +58,27 @@ describe("Threads page", () => {
     assert.match(titles[1]!, /Fix the relay/);
     assert.equal(m.host.querySelectorAll("[data-testid=wolf-badge]").length, 2, "one header per wolf");
     assert.ok(!titles.some((r) => /Old branch/.test(r)));
+  });
+
+  it("shows the Pack panel once at the end of the list", async () => {
+    const m = await mountView(
+      <PaneProvider systems={systems}>
+        <ThreadsRoute api={{} as never} hash="#/threads" />
+      </PaneProvider>,
+      { hash: "#/threads", api },
+    );
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+  });
+
+  it("leaves the Pack panel to the side sidebar at desktop width", async () => {
+    setWide(true);
+    const m = await mountView(
+      <PaneProvider systems={systems}>
+        <ThreadsRoute api={{} as never} hash="#/threads" />
+      </PaneProvider>,
+      { hash: "#/threads", api },
+    );
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 0);
   });
 
   it("fills the page width instead of a narrow centred column", async () => {

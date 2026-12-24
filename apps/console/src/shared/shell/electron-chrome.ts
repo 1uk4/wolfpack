@@ -53,3 +53,10 @@ export function useNarrowWindow(): boolean {
 
 /** Widen the desktop window to the sidebar threshold (nothing in a browser). */
 export const expandWindow = (): void => desktopBridge()?.expandWindow?.();
+
+/** True in the macOS desktop app, where the native window buttons sit over the top-left of the page. False in a browser and on other platforms. */
+export function useMacWindowButtons(): boolean {
+  const [mac, setMac] = useState(() => typeof window !== "undefined" && inElectron() && desktopBridge()?.platform === "darwin");
+  useEffect(() => setMac(inElectron() && desktopBridge()?.platform === "darwin"), []);
+  return mac;
+}

@@ -6,23 +6,24 @@ import { InventoryEntrySchema, LinkReportSchema, type InventoryEntry } from "@wo
 import type { UpdateState } from "@wolfpack/client/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPresenceReporter } from "./presence.js";
+import type { ChildStatus } from "./supervisor.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => {
   for (const c of cleanup.splice(0)) c();
 });
 const body = JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", uptimeS: 120, lag: { p99Ms: 2.4, maxMs: 9 } });
-function stub(listen: number | string): Promise<Server> {
+function stub(listen: number | string, healthz = body, pid?: number): Promise<Server> {
   const s = createServer((req, res) => {
-    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json" }).end(body);
+    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json", ...(pid ? { "x-wolfd-pid": String(pid) } : {}) }).end(healthz);
     else res.writeHead(404).end();
   });
   cleanup.push(() => s.close());
   return new Promise((r) => s.listen(listen as never, () => r(s)));
 }
-const child = (name: string, url: string | null) => ({
+const child = (name: string, url: string | null): ChildStatus => ({
   name,
-  state: "online" as const,
+  state: "online",
   pid: 1,
   url,
   adopted: false,
@@ -40,6 +41,9 @@ function reporter(
     busy?: (name: string) => Promise<boolean>;
     transport?: (name: string) => "api" | "subscription";
     updateState?: () => UpdateState | undefined;
+    load?: Parameters<typeof createPresenceReporter>[0]["load"];
+    tokens?: Parameters<typeof createPresenceReporter>[0]["tokens"];
+    loadDeadlineMs?: number;
   } = {},
 ) {
   const sent: InventoryEntry[][] = [];
@@ -55,6 +59,9 @@ function reporter(
     ...(over.busy ? { busy: over.busy } : {}),
     ...(over.updateState ? { updateState: over.updateState } : {}),
     ...(over.transport ? { transport: over.transport } : {}),
+    ...(over.load ? { load: over.load } : {}),
+    ...(over.tokens ? { tokens: over.tokens } : {}),
+    ...(over.loadDeadlineMs ? { loadDeadlineMs: over.loadDeadlineMs } : {}),
     probeTimeoutMs: 300,
     intervalMs: 3_600_000,
   });
@@ -87,6 +94,91 @@ describe("workerd presence reporter", () => {
     expect(wolfd("deadwolf").responseMs).toBeUndefined();
     expect(wolfd("nourl")).toMatchObject({ parent: "my-hub-wolves" });
     expect(wolfd("nourl").version).toBeUndefined();
+  });
+
+  it("reports machine load on the workerd entry and each online wolf's process-tree memory and CPU on its wolfd entry; the schema accepts both", async () => {
+    // An adopted wolfd: the supervisor does not know its pid, so its healthz pid finds the process tree.
+    const adopted = await stub(0, JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15" }), 4242);
+    const asked: { name: string; pid: number }[][] = [];
+    const machine = { cores: 8, cpuPct: 42.5, memPct: 81, memUsedMb: 12_000, memTotalMb: 15_000, diskPct: 50, diskUsedGb: 100, diskTotalGb: 200 };
+    const { r, sent } = reporter(
+      [
+        child("spawned", null),
+        { ...child("adopted", `http://127.0.0.1:${(adopted.address() as { port: number }).port}`), pid: null, adopted: true },
+        { ...child("down", null), state: "failed" },
+      ],
+      {
+        load: async (roots) => {
+          asked.push(roots);
+          return { machine, wolves: new Map(roots.map((x) => [x.name, { rssMb: x.pid === 4242 ? 900 : 300, cpuPct: 12.5 }])) };
+        },
+      },
+    );
+    await r.report();
+    expect(asked.at(-1)).toEqual([
+      { name: "spawned", pid: 1 },
+      { name: "adopted", pid: 4242 },
+    ]); // an offline wolf is not measured
+    const e = sent.at(-1)!;
+    expect(e[0]!.load).toEqual(machine);
+    expect(e.find((x) => x.id === "spawned")).toMatchObject({ rssMb: 300, cpuPct: 12.5 });
+    expect(e.find((x) => x.id === "adopted")).toMatchObject({ rssMb: 900, cpuPct: 12.5 });
+    expect(e.find((x) => x.id === "adopted")).not.toHaveProperty("pid"); // the pid only finds the tree; it is not reported
+    expect(e.find((x) => x.id === "down")!.rssMb).toBeUndefined();
+    expect(LinkReportSchema.parse({ t: "report", entries: e }).entries).toEqual(e);
+  });
+
+  it("a failing load measurement still sends the report, without load fields", async () => {
+    const { r, sent } = reporter([child("w", null)], { load: async () => Promise.reject(new Error("ps gone")) });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e[0]!.load).toBeUndefined();
+    expect(e[1]!.rssMb).toBeUndefined();
+  });
+
+  it("sends the report on time without load fields when the load sampler hangs", async () => {
+    const { r, sent } = reporter([child("w", null)], { load: () => new Promise(() => {}), loadDeadlineMs: 50 });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e).toHaveLength(2);
+    expect(e[0]!.load).toBeUndefined();
+    expect(e[1]!.rssMb).toBeUndefined();
+  });
+
+  it("sends the report without load when the sampler misses the deadline and then rejects, with no unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const on = (e: unknown) => unhandled.push(e);
+    process.on("unhandledRejection", on);
+    try {
+      const { r, sent } = reporter([child("w", null)], {
+        load: () => new Promise((_, rej) => setTimeout(() => rej(new Error("late")), 80)),
+        loadDeadlineMs: 20,
+      });
+      await r.report();
+      expect(sent.at(-1)![0]!.load).toBeUndefined();
+      await new Promise((r2) => setTimeout(r2, 150));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", on);
+    }
+  });
+
+  it("reports each wolf's last-24 h tokens on its wolfd entry; a wolf with none, or a failing ledger read, carries no tokens24h", async () => {
+    const { r, sent } = reporter([child("busy", null), child("quiet", null)], { tokens: () => new Map([["busy", { input: 1200, output: 300, usd: 0.42 }]]) });
+    await r.report();
+    const e = sent.at(-1)!;
+    expect(e.find((x) => x.id === "busy")!.tokens24h).toEqual({ input: 1200, output: 300, usd: 0.42 });
+    expect(e.find((x) => x.id === "quiet")!.tokens24h).toBeUndefined();
+    expect(e[0]!.tokens24h).toBeUndefined();
+    expect(InventoryEntrySchema.safeParse(e.find((x) => x.id === "busy")).success).toBe(true);
+
+    const failing = reporter([child("busy", null)], {
+      tokens: () => {
+        throw new Error("ledger gone");
+      },
+    });
+    await failing.r.report();
+    expect(failing.sent.at(-1)![1]!.tokens24h).toBeUndefined();
   });
 
   it("reports per-slot key presence on the workerd entry only, and the entry schema accepts it", async () => {

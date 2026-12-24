@@ -13,6 +13,7 @@ import { ranCommand, ranUpdate } from "../../shared/app/command-result";
 import type { Api, UpdatesView } from "../../shared/sdk";
 import { keyMachineOf, type CommandResult, type KeyMachine } from "./model/keys";
 import { machineRows, wolfRows, type DeviceRow, type HealthView, type MachinesData, type WolvesData } from "./model";
+import { packLoad, type LoadMachine } from "./model/pack-load";
 
 /** The key names a machine has and whether each is set (never the values). */
 export type MachineKeyList = { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } };
@@ -23,6 +24,7 @@ export const keys = {
   machines: (): QueryKey => ["pack", "machines"],
   wolves: (): QueryKey => ["pack", "wolves"],
   health: (): QueryKey => ["pack", "health"],
+  load: (): QueryKey => ["pack", "load"],
   kills: (): QueryKey => ["pack", "kills"],
   devices: (): QueryKey => ["pack", "devices"],
   workspaces: (): QueryKey => ["pack", "workspaces"],
@@ -93,6 +95,11 @@ export const queries = {
       return { machines: machineRows(machines.machines, presence) };
     },
     meta: { persist: true },
+  }),
+  /** The sidebar Pack panel: every machine's load and its wolves' memory and 24 h tokens, from presence (workerd reports every 30 s). */
+  load: (api: Api): QueryDef<LoadMachine[]> => ({
+    queryKey: keys.load(),
+    queryFn: async ({ signal }) => packLoad(await api.presence.get(undefined, { signal })),
   }),
   /** Wolves, with the pack etag (from the machine list) that retire sends as If-Match. */
   wolves: (api: Api): QueryDef<WolvesData> => ({
@@ -254,7 +261,7 @@ export const mutations = {
 /** `pack.machines` (the hub emits it when a machine, a wolf or the pack changes) reads the three lists again. Devices and key names change only by the owner's own writes. */
 export const events: ServiceEvents = {
   topics: {
-    "pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health()] },
+    "pack.machines": { keys: () => [keys.machines(), keys.wolves(), keys.health(), keys.load()] },
     // Any instructions change (or a resync) re-reads the manifests and revision lists that are open; closed ones are not loaded, so this is cheap.
     "workspace.instructions": { keys: () => [["pack", "instructions"]] },
   },

@@ -52,7 +52,7 @@ describe("KbMirror", () => {
     expect(await m.read("  kb-alpha-a1 ")).toContain("title: Deploy procedure");
     expect(await m.read("kb-alpha-zz")).toBeUndefined();
     expect(await m.read("kb-beta-b1")).toBeUndefined();
-    expect(await m.map("beta")).toContain("Unknown domain");
+    expect(await m.map("beta")).toContain("not one of your subscribed");
   });
   it("ranks title matches over body-only matches, honours the domain arg and never returns unsubscribed domains", async () => {
     expect((await m.search("deploy")).map((e) => e.id)).toEqual(["kb-alpha-a1", "kb-alpha-a2"]);
@@ -86,6 +86,19 @@ describe("KbMirror", () => {
     writeFileSync(join(root, "d", "_digest.json"), "{not json");
     expect(await c.map("d")).toContain("sec-d-unplaced");
     expect(await new KbMirror(join(root, "nope"), []).map()).toContain("No KB mirror");
+  });
+  it("names a distinct cause for a miss: no mirror, domain not subscribed, entry not found", async () => {
+    const root = fixture();
+    const none = await new KbMirror(join(root, "nope"), []).missReason("kb-alpha-a1");
+    expect(none.kind).toBe("no-mirror");
+    expect(none.message).toContain(join(root, "nope"));
+    const m = new KbMirror(root, ["alpha"]);
+    expect((await m.missReason("kb-beta-b1")).kind).toBe("not-subscribed");
+    expect((await m.missReason("kb-alpha-zzz")).kind).toBe("not-found");
+    expect(m.domainOf("kb-alpha-zzz")).toBe("alpha");
+    expect(m.domainOf("kb-beta-b1")).toBeUndefined();
+    expect(m.domainOf("kb-alpha-x-b1")).toBeUndefined(); // domain "alpha-x" is not "alpha": exact segment, not a prefix
+    expect(new KbMirror(root, []).domainOf("kb-alpha-a1")).toBeUndefined(); // no subscription list: no hub domain
   });
   it("rebuilds its cache when the digest changes", async () => {
     const root = fixture();

@@ -63,7 +63,7 @@ import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./threads/thread-tools.js";
-import { resolveKbDomainsRoot } from "./adapters/kb-domains-root.js";
+import { kbMirrorStatus, resolveKbDomainsRoot } from "./adapters/kb-domains-root.js";
 import { createKbToolsExtension } from "./hub/kb-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./children/child-tools.js";
 import { ThreadReviewBridge, createThreadReviewExtension } from "./threads/thread-review-tool.js";
@@ -282,6 +282,8 @@ async function startConfigured(
   // URL, so what the visualizer can read must not include keys or config. A root that would widen to the wolf home or $HOME is dropped.
   // Computed once for the read fence and the kb tools. An empty KB_BASE is treated as unset.
   const kbDomains = resolveKbDomainsRoot(env, opts.home, homedir());
+  if (kbMirrorStatus(kbDomains).domains === 0)
+    log(`warning: at start-up the KB domains root ${kbDomains} is missing or has no domains; kb tools will find no local entries`);
   const unreadable = [dirname(config.file), homedir(), join(homedir(), ".wolfpack"), ...(opts.home ? [opts.home, join(opts.home, ".wolfpack")] : [])];
   fenceRoot(framesRoot(dirname(config.file)), [], {
     rule: frameWriteProblem,
@@ -335,6 +337,7 @@ async function startConfigured(
       wolfName: config.identity.name,
       domains: config.identity.domains,
       onCardTool: cardGuard.register,
+      ...(env.WOLFPACK_HUB_URL && env.WOLFPACK_HUB_TOKEN ? { hub: { url: env.WOLFPACK_HUB_URL, token: env.WOLFPACK_HUB_TOKEN } } : {}),
     }),
     ...subagentExtensions,
     threadExtension,
@@ -569,6 +572,7 @@ async function startConfigured(
       workspaceOps: { workspacesRoot: wsSettings.root, ...readRebuildConfig(config.file) },
       tierModels: Object.fromEntries((["main", "smart", "fast"] as const).map((t) => [t, resolveWolfModel(config, t, table).modelId])),
       tierProviders,
+      kbRoot: kbDomains,
       askBridge,
       threadBridge,
       threadReviewBridge,

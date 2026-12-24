@@ -3,12 +3,13 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
 import { kb } from "../adapters/kb.js";
+import { fetchKbEntryFromHub } from "./kb-hub-fetch.js";
 import type { KbMirror } from "@wolfpack/kb-read";
 const { KbMirror: KbMirrorImpl, formatKbSearchLines, normalizeKbId } = kb();
 
 const text = (t: string, isError = false): ToolResult => ({ content: [{ type: "text", text: t }], ...(isError ? { isError } : {}) });
 
-function createKbTools(mirror: KbMirror): Tool[] {
+export function createKbTools(mirror: KbMirror, hub?: { url: string; token: string; fetch?: typeof fetch }): Tool[] {
   return [
     defineTool({
       name: "kb_map",
@@ -37,9 +38,13 @@ function createKbTools(mirror: KbMirror): Tool[] {
         const id = normalizeKbId((a as { id: unknown }).id);
         try {
           const r = await mirror.read(id);
-          return r === undefined
-            ? text(`Entry "${id}" not found (or its domain is not one of yours, or there is no KB mirror on this machine).`, true)
-            : text(r);
+          if (r !== undefined) return text(r);
+          const why = await mirror.missReason(id);
+          if (hub && why.kind !== "not-subscribed" && mirror.domainOf(id)) {
+            const h = await fetchKbEntryFromHub(hub, id, hub.fetch);
+            return h.ok ? text(h.text) : text(`${why.message} Hub fallback failed: ${h.error}.`, true);
+          }
+          return text(why.message, true);
         } catch (e) {
           return text(`kb_read failed: ${(e as Error).message}`, true);
         }
@@ -58,6 +63,10 @@ function createKbTools(mirror: KbMirror): Tool[] {
         const domain = normalizeKbId((a as { domain?: unknown }).domain) || undefined;
         try {
           const r = await mirror.search(query, domain, limit ?? 10);
+          if (!r.length) {
+            const why = await mirror.missReason();
+            if (why.kind === "no-mirror") return text(why.message, true);
+          }
           return text(formatKbSearchLines(r));
         } catch (e) {
           return text(`kb_search failed: ${(e as Error).message}`, true);
@@ -69,7 +78,7 @@ function createKbTools(mirror: KbMirror): Tool[] {
 
 export function createKbToolsExtension(
   domainsRoot: string,
-  config: { wolfDen: string; wolfName: string; domains: string[]; onCardTool?: (name: string) => void },
+  config: { wolfDen: string; wolfName: string; domains: string[]; onCardTool?: (name: string) => void; hub?: { url: string; token: string } },
 ): Extension {
-  return adaptToDurable(defineExtension({ name: "wolfd-kb", tools: createKbTools(new KbMirrorImpl(domainsRoot, config.domains)) }), config);
+  return adaptToDurable(defineExtension({ name: "wolfd-kb", tools: createKbTools(new KbMirrorImpl(domainsRoot, config.domains), config.hub) }), config);
 }

@@ -1,14 +1,13 @@
-// Loops' service: the loop list, one loop's recent runs, and the readable domains for the tabs.
+// Loops' service: the loop list, one loop's recent runs, and today's runs of several loops.
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
-import type { Api } from "../../shared/sdk";
 import { listLoops, listRuns } from "./api";
-import { subscribedDomains, type LoopItem, type Run } from "./model";
+import { type LoopItem, type Run } from "./model";
 
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
   runs: (id: string): QueryKey => ["loops", "runs", id],
-  domains: (): QueryKey => ["loops", "domains"],
+  today: (ids: string): QueryKey => ["loops", "today", ids],
 };
 
 export const queries = {
@@ -20,9 +19,9 @@ export const queries = {
     queryKey: keys.runs(id),
     queryFn: () => listRuns(id, limit),
   }),
-  /** The domains the owner reads (distinct domains of the pack registry's non-retired wolves). */
-  domains: (api: Api): QueryDef<string[]> => ({
-    queryKey: keys.domains(),
-    queryFn: async () => subscribedDomains((await api.pack.get()).pack),
+  /** Recent runs of several loops at once (the timeline filters them to today). Stand-in: the real API should be one call (GET runs since the day start, all loops); work-wolfpack-o7MyQG6 wires it. The key stays the sorted ids. */
+  today: (ids: readonly string[]): QueryDef<Record<string, Run[]>> => ({
+    queryKey: keys.today([...ids].sort().join(",")),
+    queryFn: async () => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await listRuns(id, 30)] as const))),
   }),
 };

@@ -2,72 +2,20 @@
 // The Loops page: header (live status, domain tabs, filters), then the loops table with expandable run history.
 // Room is left above the table for a Now strip and a Today timeline, and beside it for a detail panel.
 import { Plus } from "lucide-react";
-import { memo, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
-import { StatusDot, type StatusTone } from "../../../shared/ui/badge";
 import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
 import { Tabs } from "../../../shared/ui/tabs";
-import { useLoopDomains, useLoopRuns, useLoops } from "../hooks";
-import {
-  countdown,
-  cronWords,
-  filterLoops,
-  formatWhen,
-  historyRuns,
-  runDuration,
-  runsText,
-  statusLine,
-  type LoopItem,
-  type Run,
-  type RunStatus,
-} from "../model";
+import { NowStrip } from "./now-strip";
+import { TodayTimeline } from "./today-timeline";
+import { RunDot, useNow } from "./live";
+import { useLoopRuns, useLoops } from "../hooks";
+import { countdown, cronWords, filterLoops, formatWhen, historyRuns, loopDomains, runDuration, runsText, statusLine, type LoopItem, type Run } from "../model";
 
-const TONE: Record<RunStatus, StatusTone> = {
-  ok: "online",
-  running: "online", // drawn as the primary accent in RunDot
-  waiting: "attention",
-  failed: "error",
-  skipped: "offline",
-};
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
-
-/** Status dot of a run: running is a pulsing accent dot, waiting a gently breathing warning dot, the rest are still (keyframes in tokens.css). */
-function RunDot({ status }: { status: RunStatus }): ReactNode {
-  return (
-    <span data-loop-dot={status} className="inline-flex">
-      <StatusDot tone={TONE[status]} label={status} className={status === "running" ? "bg-primary" : undefined} />
-    </span>
-  );
-}
-
-// One shared 1s clock: only the leaf components below subscribe, so a tick never re-renders the table.
-const clockListeners = new Set<() => void>();
-let clockTimer: ReturnType<typeof setInterval> | undefined;
-let clockNow = Date.now();
-function subscribeClock(cb: () => void): () => void {
-  clockListeners.add(cb);
-  clockNow = Date.now();
-  clockTimer ??= setInterval(() => {
-    clockNow = Date.now();
-    clockListeners.forEach((l) => l());
-  }, 1000);
-  return () => {
-    clockListeners.delete(cb);
-    if (clockListeners.size === 0) {
-      clearInterval(clockTimer);
-      clockTimer = undefined;
-    }
-  };
-}
-const useNow = (): number =>
-  useSyncExternalStore(
-    subscribeClock,
-    () => clockNow,
-    () => clockNow,
-  );
 
 function Countdown({ at }: { at: string }): ReactNode {
   return <>{countdown(Date.parse(at), useNow())}</>;
@@ -186,7 +134,6 @@ const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; 
 
 export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => void } = {}): ReactNode {
   const loops = useLoops();
-  const domains = useLoopDomains();
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -209,7 +156,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
         : [],
     [all, domain, enabledOnly, search],
   );
-  const tabs = [{ id: "all", label: "All" }, ...(domains.data ?? []).map((d) => ({ id: d, label: d }))];
+  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
 
   return (
     <div className="@container flex min-w-0 flex-col">
@@ -233,6 +180,12 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
           <Plus className="size-4" aria-hidden /> New loop
         </Button>
       </div>
+      {all ? (
+        <>
+          <NowStrip loops={rows} tz={tz} />
+          <TodayTimeline loops={rows} tz={tz} />
+        </>
+      ) : null}
       {loops.error ? (
         <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />
       ) : !all ? (
@@ -240,7 +193,8 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
       ) : rows.length === 0 ? (
         <StateBlock kind="empty" text={all.length === 0 ? "No loops yet" : "No loops match"} />
       ) : (
-        <>
+        <section aria-label="All loops" className="pt-3.5">
+          <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>
           <div className="hidden grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem] gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid">
             <span>On</span>
             <span>Loop</span>
@@ -255,7 +209,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
               <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} />
             ))}
           </ul>
-        </>
+        </section>
       )}
     </div>
   );

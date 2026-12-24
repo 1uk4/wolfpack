@@ -42,6 +42,8 @@ export const NOT_YET_EMITTED: ReadonlySet<string> = new Set([
 export const DEFAULT_TOPIC_TYPES: TopicTypes = {
   "pack.activity": [],
   "pack.machines": ["machine.*", "presence.changed", "pack.revision"],
+  // Live machine load (about 1 s per machine while a console watches). Its own topic: pack.machines re-reads the lists on every event.
+  "pack.load": ["presence.load"],
   "workspace.instructions": ["workspace.instructions-changed"],
   "graph.changed": ["graph.changed"],
   "updates.status": ["update.*", "presence.changed"],

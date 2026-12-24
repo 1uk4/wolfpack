@@ -2,7 +2,8 @@
 import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
+import { V1ClientError } from "@wolfpack/client/browser";
 import { act } from "react";
 
 const mem = new Map<string, string>();
@@ -14,8 +15,11 @@ Object.assign(window, {
   },
 });
 const { PackPanel } = await import("./pack-panel.tsx");
+const { resetOldHub } = await import("../service.ts");
 
 afterEach(() => {
+  mock.timers.reset();
+  resetOldHub();
   unmountView();
   mem.clear();
 });
@@ -123,5 +127,41 @@ describe("sidebar Pack panel", () => {
       await tick();
     });
     assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+  });
+});
+
+describe("Pack panel live-load watch", () => {
+  const watchApi = (calls: string[], fail?: number) => ({
+    presence: {
+      get: async () => presence,
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (fail) throw new V1ClientError("not_found", "x", undefined, undefined, fail);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("PUTs on mount and every 20 s with its watch id, and DELETEs on unmount", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls) });
+    await tick();
+    assert.equal(calls.length, 1);
+    const id = calls[0]!.slice(4);
+    assert.match(id, /^[A-Za-z0-9_-]{1,64}$/);
+    await act(async () => mock.timers.tick(20_000));
+    assert.deepEqual(calls, [`PUT ${id}`, `PUT ${id}`]);
+    unmountView();
+    assert.deepEqual(calls.at(-1), `DELETE ${id}`);
+  });
+
+  it("stops asking after an old hub answers 404", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls, 404) });
+    await tick();
+    await act(async () => mock.timers.tick(60_000));
+    assert.equal(calls.length, 1);
   });
 });

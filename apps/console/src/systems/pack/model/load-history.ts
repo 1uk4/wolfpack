@@ -23,3 +23,10 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
   }
   return next;
 }
+
+/** One live `presence.load` point (about 1 s apart) for a machine: skipped when it is not newer than the last point, so the 30 s poll and the stream never double up or go back. */
+export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoint): LoadHistory {
+  const old = prev[machineId] ?? [];
+  if (old.length && point.at <= old[old.length - 1]!.at) return prev;
+  return { ...prev, [machineId]: [...old, point].slice(-HISTORY_MAX) };
+}

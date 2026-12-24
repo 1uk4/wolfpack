@@ -487,3 +487,24 @@ export const keyUsesMutations = {
     invalidateOnError: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
   }),
 };
+
+// --- Live load watch (work-wolfpack-HS267tK)
+
+let oldHub = false;
+/** Renews (or with `on` false drops) this tab's live-load lease. false: an old hub (404/405, remembered for the session) or an unreachable one. */
+async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolean> {
+  if (oldHub) return false;
+  try {
+    await (on ? api.presence.watch(undefined, { watchId }) : api.presence.unwatch(undefined, { watchId }));
+    return true;
+  } catch (e) {
+    if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) oldHub = true;
+    return false;
+  }
+}
+export const watchPack = (api: Api, watchId: string) => watchCall(api, true, watchId);
+export const unwatchPack = (api: Api, watchId: string) => watchCall(api, false, watchId);
+/** For tests: forget that the hub is old. */
+export const resetOldHub = (): void => {
+  oldHub = false;
+};

@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
-import { usePackHistory, usePackLoad } from "../hooks";
+import { usePackHistory, usePackLoad, usePackWatch } from "../hooks";
 import { MeterRing } from "./meter-ring";
 import type { LoadPoint } from "../model/load-history";
 import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
@@ -99,6 +99,7 @@ function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
 
 function PackBody(): ReactNode {
   const q = usePackLoad();
+  usePackWatch();
   const history = usePackHistory(q.data);
   if (q.data === undefined && q.error) {
     return (

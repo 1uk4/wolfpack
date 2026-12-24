@@ -4,13 +4,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
+import { useTopic } from "../../shared/events/use-topic";
+import { WATCH_RENEW_MS } from "@wolfpack/protocol";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { appendHistory, type LoadHistory } from "./model/load-history";
+import { appendHistory, appendLive, type LoadHistory } from "./model/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -33,6 +35,8 @@ import {
   type SubscriptionView,
   type WolfEntry,
   type WorkspaceRow,
+  unwatchPack,
+  watchPack,
 } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
@@ -68,7 +72,41 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
   useEffect(() => {
     if (machines && !packSampleOn()) setHistory((h) => appendHistory(h, machines));
   }, [machines]);
+  // presence.load: about one point a second per machine while a console watches; `machine` is the machine id the history is keyed by.
+  useTopic("pack.load", (e) => {
+    if (e.type !== "presence.load" || packSampleOn()) return;
+    const load = e.load as { cpuPct: number; memPct: number } | undefined;
+    if (typeof e.machine !== "string" || typeof e.at !== "number" || !load) return;
+    const point = { at: e.at, pct: Math.max(load.cpuPct, load.memPct) };
+    setHistory((h) => appendLive(h, e.machine as string, point));
+  });
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
+}
+/** Asks the hub for 1 s machine load while this tab shows the Pack panel: a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
+export function usePackWatch(): void {
+  const api = useApi();
+  useEffect(() => {
+    const id = `w${Math.random().toString(36).slice(2, 12)}`;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stop = () => {
+      if (timer !== undefined) clearInterval(timer);
+      timer = undefined;
+    };
+    const start = () => {
+      if (timer !== undefined) return;
+      void watchPack(api, id);
+      timer = setInterval(() => void watchPack(api, id), WATCH_RENEW_MS);
+    };
+    const onVis = () => (document.visibilityState === "hidden" ? stop() : start());
+    if (document.visibilityState !== "hidden") start();
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      const wasOn = timer !== undefined;
+      stop();
+      if (wasOn) void unwatchPack(api, id);
+    };
+  }, [api]);
 }
 export function useHealth(): QueryShape<HealthView> {
   return useServiceQuery(queries.health(useApi()));

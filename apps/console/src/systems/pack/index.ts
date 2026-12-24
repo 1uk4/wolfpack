@@ -28,7 +28,7 @@ export default defineSystem({
     { id: "workspace", label: "Workspace", order: 40, view: WorkspaceTab },
   ],
   palette: [{ id: "open-pack", label: "Open Pack", route: "pack" }],
-  topics: ["pack.activity", "pack.machines", "workspace.instructions"],
+  topics: ["pack.activity", "pack.machines", "pack.load", "workspace.instructions"],
   consumes: [],
   host: FirstRunGate,
 });

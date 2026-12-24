@@ -1,82 +1,86 @@
 # Cutover runbook: the production server on the one update path
 
-Plan: `docs/design/one-update-path-root-cutover.md` (work-wolfpack-KpWRQGm). Every step below needs the owner's confirmation, one at a time. `$B` is an unpacked bundle directory that carries `workerd/updater-root-core.mjs`, `hubd/`, `wolfd/`, `workerd/` and `console/` (the first bundle from the new release). `<name>` is a wolf name from `/etc/wolfpack/wolves/`.
+Plan: `docs/design/one-update-path-root-cutover.md` (work-wolfpack-KpWRQGm). Every step below needs the owner's confirmation, one at a time. `$S` is `deploy/update` of the release checkout. `$BUNDLE` and `$SHA` are the first bundle tarball and its sha256 from the release manifest. `<name>` is a wolf name from `/etc/wolfpack/wolves/`.
+
+What to know first:
+- The workerd user can start `wolfpack-update@run.service` and `@rollback.service` through polkit and nothing else. That means it can trigger an update or a rollback of the version already published. This is accepted.
+- The request file (`/var/lib/workerd-wolves/update-request.json`: channel, force, clearFailed) is parsed, never executed. It is read once, without following links, at most 1 KiB, owned by the workerd user, and deleted as it is read. A start with no request file is a plain run (no force).
+- `setup.sh install` takes the bundle TARBALL, verifies its sha256 (from the manifest, or the `--sha256` you pass), unpacks it into a root-only staging dir and only then copies `updater-root-core.mjs` out. Root never runs code that was not verified. After a release that changes the core, run `setup.sh install` again.
+- The server runs one wolf, so `wolfd@` is one shared template: `setup.sh unit wolfd` changes what every wolf runs on its next start.
+- The oneshot restarts the wolves that run now or are enabled: a wolf that is enabled but stopped IS started by an update. A wolf that is stopped and disabled is left alone.
 
 ## Before you start
 ```
-mkdir -p /root/cutover-backup && cp -a /etc/systemd/system/hubd.service /etc/systemd/system/workerd-wolves.service /etc/systemd/system/wolfd@.service /etc/wolfpack /root/cutover-backup/
-for u in hubd workerd-wolves; do readlink -f $(systemctl show -p ExecStart --value $u | sed -n 's/.*path=\([^ ;]*\).*/\1/p') ; done > /root/cutover-backup/exec-paths.txt
-readlink -f /opt/wolfpack-hubd/current /opt/wolfpack-workerd-wolves/current /opt/wolfpack-console/current >> /root/cutover-backup/exec-paths.txt
+mkdir -p /root/cutover-backup && cp -a /etc/systemd/system/hubd.service /etc/systemd/system/workerd-wolves.service /etc/systemd/system/wolfd@.service /etc/polkit-1/rules.d /etc/wolfpack /root/cutover-backup/
+readlink -f /opt/wolfpack-hubd/current /opt/wolfpack-workerd-wolves/current /opt/wolfpack-console/current > /root/cutover-backup/exec-paths.txt
 systemctl list-timers 'wolfpack-auto-update*' --no-pager
 ```
-If the old auto-update timer fires within the hour: `systemctl stop wolfpack-auto-update.timer` (undone in step 8's rollback: `systemctl start wolfpack-auto-update.timer`).
 
-## 1. Prepare (nothing live changes)
+## 1. Prepare (nothing live restarts)
+Stop the old timer first, so it cannot fire mid-cutover, and keep it stopped until step 8:
 ```
-/path/to/deploy/update/setup.sh --dry-run install --bundle $B   # read what it would do
-/path/to/deploy/update/setup.sh install --bundle $B
+systemctl disable --now wolfpack-auto-update.timer
+$S/setup.sh --dry-run install --bundle-file $BUNDLE --sha256 $SHA    # read what it would do
+$S/setup.sh install --bundle-file $BUNDLE --sha256 $SHA              # or no options: the channel manifest gives the bundle and its sha256
 ```
-Check: `systemctl cat wolfpack-update@.service`, `ls /opt/wolfpack/update`, `systemctl status hubd workerd-wolves` unchanged.
-Rollback: `/path/to/deploy/update/setup.sh uninstall` (removes the oneshot, the polkit rule and `/opt/wolfpack/update`; `rmdir /opt/wolfpack/versions /opt/wolfpack` if empty).
+Check: `systemctl cat wolfpack-update@.service`, `ls -l /opt/wolfpack /opt/wolfpack/update`, `readlink /opt/wolfpack/wolfpack` (the seeded version), and `systemctl status hubd workerd-wolves` unchanged.
+Rollback: `$S/setup.sh uninstall && systemctl enable --now wolfpack-auto-update.timer`. The saved units and the original polkit rule stay in `/opt/wolfpack/update/unit-backup/`; to put the polkit rule back, copy `unit-backup/50-workerd-wolves.rules` over `/etc/polkit-1/rules.d/50-workerd-wolves.rules`.
 
 ## 2. Dry run of the oneshot (everything but the switch and the restarts)
-The first run has no `/opt/wolfpack/wolfpack` link yet, so seed it from the bundle you will switch to: `cp -a $B /opt/wolfpack/versions/<v> && ln -sfn versions/<v> /opt/wolfpack/wolfpack` (echo the version from `$B/versions.json`).
 ```
-echo 'WOLFPACK_UPDATE_MANIFEST_URL=...' >> /etc/wolfpack/update.env   # only if the manifest is not published yet; loopback or github.com only
-printf '{"channel":"stable","force":true,"clearFailed":false}\n' > /var/lib/workerd-wolves/update-request.json
-/path/to/deploy/update/setup.sh dry-run-update
+$S/setup.sh dry-run-update
 cat /opt/wolfpack/update/status.json     # state idle, step "dry run: ..."
 ```
 Expect: the manifest read, the bundle downloaded, verified and unpacked, no restart (`systemctl show -p InvocationID --value hubd` unchanged).
-Rollback: nothing was switched. `rm -rf /opt/wolfpack/versions/<v-unpacked-by-the-dry-run>` if you want it gone.
+Rollback: nothing was switched. Be careful if you clean up: do NOT delete the seeded active version. Remove only a version dir `readlink /opt/wolfpack/wolfpack` does not name.
 
 ## 3. hubd onto the bundle path
 ```
-/path/to/deploy/update/setup.sh unit hubd
+$S/setup.sh unit hubd
 systemctl restart hubd
 curl -fsS http://$HUBD_HOST:$HUBD_PORT/healthz; curl -fsS http://$HUBD_HOST:$HUBD_PORT/ | head -c 200   # the console index is served
 journalctl -u hubd -n 30 --no-pager -p err
 ```
-Rollback: `/path/to/deploy/update/setup.sh unit hubd --revert && systemctl restart hubd` (the original unit is kept in `/opt/wolfpack/update/unit-backup/`).
+Rollback: `$S/setup.sh unit hubd --revert && systemctl restart hubd && systemctl enable --now wolfpack-auto-update.timer`.
 
-## 4. Each wolfd@<name> onto the bundle path, while its wolf is idle
-Do it once for the template, then restart wolves one at a time. The template is shared: `unit wolfd` changes what every wolf runs on its NEXT start, so change it only when you are ready to restart each of them.
+## 4. wolfd@ onto the bundle path, while the wolf is idle
+The template is shared; there is one wolf. Check in the console that it is idle.
 ```
-# check idle: the console shows the wolf idle (no running turn)
-/path/to/deploy/update/setup.sh unit wolfd
+$S/setup.sh unit wolfd
 systemctl restart wolfd@<name>
 systemctl is-active wolfd@<name>; test -S /run/wolfd-<name>/serve.sock && echo socket ok
 ```
-Repeat per wolf. Rollback: `/path/to/deploy/update/setup.sh unit wolfd --revert && systemctl restart wolfd@<name>`.
+Rollback: `$S/setup.sh unit wolfd --revert && systemctl restart wolfd@<name> && systemctl enable --now wolfpack-auto-update.timer`.
 
 ## 5. workerd-wolves last
 ```
-/path/to/deploy/update/setup.sh unit workerd
+$S/setup.sh unit workerd
 systemctl restart workerd-wolves
 curl -fsS http://127.0.0.1:$WORKERD_PORT/healthz       # bundle == the active version
+ls /opt/wolfpack/update/cutover-complete                # written now that all three units run the bundle path
 ```
-Its link to the hub reconnects on its own; check the machine shows online in the console. Rollback: `/path/to/deploy/update/setup.sh unit workerd --revert && systemctl restart workerd-wolves`.
+Its link to the hub reconnects on its own. Only now does workerd's `update.run` go through the oneshot. Rollback: `$S/setup.sh unit workerd --revert && systemctl restart workerd-wolves && systemctl enable --now wolfpack-auto-update.timer` (reverting any unit removes the marker, so update.run is back on the old path).
 
-## 6. Forced rollback test
-Publish (or serve from loopback through `WOLFPACK_UPDATE_MANIFEST_URL` in `/etc/wolfpack/update.env`) a bundle whose hubd exits at start. Then, as the owner from the console's Update button (or by hand):
+## 6. Forced rollback test (on the production server: a broken hubd only)
+The rollback-unhealthy case (both versions broken) is tested only in the Docker proof (`deploy/proofs/update/update-proof.sh`), never on the production server.
+Serve a bundle whose hubd exits at start from loopback: put `WOLFPACK_UPDATE_MANIFEST_URL=http://127.0.0.1:<port>/manifest.json` in `/etc/wolfpack/update.env` (loopback or github.com only, root-owned 0600; it is never taken from the request file). Then, as the owner from the console's Update button or by hand:
 ```
 sudo -u workerd-wolves sh -c 'printf "{\"channel\":\"stable\",\"force\":true,\"clearFailed\":false}\n" > /var/lib/workerd-wolves/update-request.json && systemctl --no-ask-password --no-block start wolfpack-update@run.service'
 journalctl -fu 'wolfpack-update@run.service'
 ```
-Expect `state: rolled-back` in `/opt/wolfpack/update/status.json`, `readlink /opt/wolfpack/wolfpack` back on the previous version, hubd, every `wolfd@*` and workerd-wolves active. Then remove the override: delete the `WOLFPACK_UPDATE_MANIFEST_URL` line from `/etc/wolfpack/update.env`.
-If it ends `failed` with `rollback-unhealthy`: `ln -sfn versions/<last-good> /opt/wolfpack/wolfpack && systemctl restart hubd; systemctl restart workerd-wolves`, then the per-step rollbacks above.
+Expect `state: rolled-back` in `/opt/wolfpack/update/status.json`, `readlink /opt/wolfpack/wolfpack` back on the previous version, hubd, every `wolfd@*` and workerd-wolves active. Then delete the override line from `/etc/wolfpack/update.env`.
+Recovery if it ends `failed` with `rollback-unhealthy` (a real failure of both versions): `ln -sfn versions/<last-good> /opt/wolfpack/wolfpack && systemctl restart hubd wolfd@<name> workerd-wolves`, then the per-step rollbacks above.
 
 ## 7. A real update from the console
-Press Update on the machine in the console. Expect `healthy` in the machine's update state. Rollback: the console's rollback (`wolfpack-update@rollback.service`), or `systemctl start wolfpack-update@rollback.service` as root.
+Press Update on the machine in the console. Expect `healthy`. Rollback: the console's rollback, or `systemctl start wolfpack-update@rollback.service` as root.
 
-## 8. After one healthy cycle: retire the old timer
+## 8. After one healthy cycle: retire the old timer for good
 ```
-systemctl disable --now wolfpack-auto-update.timer
-systemctl mask wolfpack-auto-update.service wolfpack-auto-update-now.service wolfpack-auto-update-retry.service
+systemctl mask wolfpack-auto-update.timer wolfpack-auto-update.service wolfpack-auto-update-now.service wolfpack-auto-update-retry.service
 ```
 The old directories stay until the cleanup task (work-wolfpack-JqZGgBO) removes them. Rollback: `systemctl unmask ...; systemctl enable --now wolfpack-auto-update.timer`.
 
 ## Notes
-- `update.apply` still works on the old path until the cleanup task; `update.run` and `update.rollback` use the oneshot once `/opt/wolfpack/update` exists.
-- The oneshot's core (`/opt/wolfpack/update/core.mjs`) is copied by `setup.sh install` and not replaced by updates (root does not run code an update just unpacked). After a release that changes it, run `setup.sh install --bundle <new bundle dir>` again.
-- Proof before the host: `deploy/proofs/update/update-proof.sh` (needs docker).
+- `update.apply` still works on the old path until the cleanup task. `update.run` and `update.rollback` use the oneshot once `cutover-complete` exists.
+- Only one oneshot runs at a time (`flock` plus the updater's own lock); a second start exits at once.
+- The oneshot's timeout (60 min) is the worst case of restarts, health and a second leg back; the arithmetic is in `wolfpack-update@.service`.

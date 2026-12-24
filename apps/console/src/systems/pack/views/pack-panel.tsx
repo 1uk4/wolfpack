@@ -94,7 +94,7 @@ function MachineRow({ m, history }: { m: LoadMachine; history?: LoadPoint[] }): 
 
 function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
   const usd = w.usd !== undefined ? ` ($${w.usd.toFixed(2)})` : "";
-  const exact = w.tokens !== undefined ? `${w.name}: ${w.tokens} tokens in the last 24 h${usd}` : "";
+  const exact = w.tokens !== undefined ? `${w.name}: ${w.tokens.toLocaleString("en-US")} tokens in the last 24 h${usd}` : "";
   const label = !w.online
     ? "offline"
     : [w.rssMb !== undefined ? compactMb(w.rssMb) : "", w.tokens !== undefined ? formatTokens(w.tokens) : ""].filter(Boolean).join(" · ");

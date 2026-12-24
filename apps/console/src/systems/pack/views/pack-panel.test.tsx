@@ -84,7 +84,7 @@ describe("sidebar Pack panel", () => {
     assert.deepEqual(meters(rows[1]!), ["vps CPU 10%", "vps RAM 20%"]);
     const wolf = q(host, '[data-testid="pack-wolf"]')[0]!;
     assert.match(text(wolf), /scout.*1\.6G · 1\.2k/);
-    assert.deepEqual(meters(wolf), ["scout memory, share of the machine", "scout: 1234 tokens in the last 24 h"]);
+    assert.deepEqual(meters(wolf), ["scout memory, share of the machine", "scout: 1,234 tokens in the last 24 h"]);
   });
 
   it("explains every figure with plain-language hover text", async () => {
@@ -98,7 +98,7 @@ describe("sidebar Pack panel", () => {
     assert.ok(t0.some((t) => /^Disk: 91% full \(/.test(t ?? "")));
     const tw = titles(q(host, '[data-testid="pack-wolf"]')[0]!);
     assert.ok(tw.some((t) => /^scout memory: 1\.6G, \d+% of this machine$/.test(t ?? "")));
-    assert.ok(tw.includes("scout: 1234 tokens in the last 24 h, bar relative to the busiest wolf"));
+    assert.ok(tw.includes("scout: 1,234 tokens in the last 24 h, bar relative to the busiest wolf"));
     assert.ok(tw.includes("Memory in use · tokens used in the last 24 h"));
     assert.ok(titles(host).some((t) => t?.startsWith("Per wolf: memory in use")));
   });

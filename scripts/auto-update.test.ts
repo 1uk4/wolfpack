@@ -509,6 +509,12 @@ describe("createReleaseVerifier", () => {
     expect(await bad(unit, entry("hubd", "0.1.14"))).toMatchObject({ ok: false, code: "checksum" });
   });
 
+  it("accepts a component entry of a schema 2 manifest unchanged (the bundle field is separate)", async () => {
+    const manifest = { schema: 2, generatedAt: "t", bundle: { version: "0.2.1", url: "https://github.com/1uk4/wolfpack/releases/download/install-bundle-stable/x.tar.gz", sha256: DIGEST, publishedAt: "t" }, components: { hubd: entry("hubd", "0.1.14") } };
+    const ok = createReleaseVerifier({ assets, fetch: github(`${DIGEST}  ${ASSET}\n`) as typeof fetch });
+    expect(await ok(unit, manifest.components.hubd)).toEqual({ ok: true, sha256: DIGEST });
+  });
+
   it("accepts a -main.N prerelease only on the main channel", async () => {
     const asset = ASSET.replace("0.1.14", "0.1.14-main.2");
     const fetchMain = (async (url: string) => {

@@ -61,7 +61,7 @@ const list: Handler = async (ctx, { res, url, identity }) => {
       runs7d: ctx.loopRuns.recent7d(it.id, now),
     });
   }
-  return send(res, 200, { timezone: tz, items });
+  return send(res, 200, { timezone: tz, items, next: null });
 };
 
 /** The run history of one loop, newest first. */

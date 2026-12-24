@@ -1,5 +1,5 @@
 /**
- * Agent slots for `wolfpack run preview`: an on-demand `next dev` console per worktree on ports 3231+, at most 2 at once (PREVIEW_SLOT_MAX, capped at 4).
+ * Agent slots for `wolfpack run preview`: an on-demand `next dev` console per worktree on ports 3231+, at most 3 at once (PREVIEW_SLOT_MAX, capped at 4).
  * Each slot is a detached process group (a runner plus next and its workers; own log ~/.wolfpack/preview/slots/<port>.log) recorded in
  * ~/.wolfpack/preview/slots.json under a lock file. No launchd: a detached spawn plus a pid record needs no plist per slot, and the group
  * dies with one signal. Idle slots stop themselves: the runner (runtime-preview-slot-run.mjs) checks slots.json and exits, taking next with it.
@@ -14,7 +14,7 @@ import { devConsoleApp, resolveHub } from "./runtime-preview-console.mjs";
 import { probePortFree } from "./runtime-preview-switch.mjs";
 
 const SLOT_BASE_PORT = 3231;
-const SLOT_MAX = 2;
+const SLOT_MAX = 3;
 const SLOT_MAX_CAP = 4;
 const SLOT_IDLE_MS = 20 * 60_000;
 const RUNNER = "runtime-preview-slot-run.mjs";

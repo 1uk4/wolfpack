@@ -10,7 +10,7 @@ Sub-agents have no browser, so the orchestrator or feature thread does this itse
 
 ## 2. Get a slot and pair
 1. Run `wolfpack preview slot get <worktree> --json`. It returns the port and URL (3231 or 3232).
-2. There are only two slots. If both are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
+2. There are only three slots. If all are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
 3. When a slot moves to another worktree, the browser's earlier pairing is rejected, so pair again every time:
    - run `wolfpack preview slot pair <port> --print-url`;
    - `browser_goto` the `#/pair?code=…` URL it prints.

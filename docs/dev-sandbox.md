@@ -210,8 +210,8 @@ wolfpack run preview -- slot release <worktree|port>    # stop it
 ```
 
 - `get` takes a worktree name or directory (same matching as `wolfpack run preview -- <name>`) and returns once the slot answers HTTP (the first page compiles on its first request). Asking again reuses the slot and resets its idle timer. `release` takes the port, the directory or the folder name (matched against running slots, so a slot whose worktree was deleted can still be released).
-- **Keep it alive:** a slot stops after 20 minutes without a `get` (`PREVIEW_SLOT_IDLE_MS`). A thread that keeps using its slot re-runs `slot get` now and then; there is no separate `touch`.
-- **At most 2 slots** (`PREVIEW_SLOT_MAX`, never more than 4). A third worktree is refused at once with the busy slots and the `release` command; it does not wait.
+- **Keep it alive:** a slot stops and releases its port after 20 minutes without a `get` or an HTTP request through its port (`PREVIEW_SLOT_IDLE_MS`, in ms). Opening the page counts as use.
+- **At most 3 slots** (`PREVIEW_SLOT_MAX`, never more than 4). A third worktree is refused at once with the busy slots and the `release` command; it does not wait.
 - Each slot is a detached process group (a small runner plus `next dev` and its workers), log `~/.wolfpack/preview/slots/<port>.log`, state in `~/.wolfpack/preview/slots.json` under a lock file (two simultaneous `get`s never share a port; ports something else listens on are skipped). No launchd job per slot. A dead runner is dropped, and what it left behind stopped, on the next slot command. Only a pid that `ps` shows is a slot runner is ever signalled.
 - **Idle stop:** the runner exits (stopping `next` and its workers) when its slot is idle or gone from `slots.json`, with no command needed.
 - **Hub token:** a slot gets `WOLFPACK_HUB_TOKEN` from the caller's environment, else from the file `~/.wolfpack/preview/hub-token` (trimmed), so its pages load without `/pair`. One-time setup, in two steps (the token is never typed into a chat or printed):

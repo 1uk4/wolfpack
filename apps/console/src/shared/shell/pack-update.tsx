@@ -125,17 +125,26 @@ export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
   );
 }
 
-/** Rows of this machine that failed (its row shows "update failed · Retry"). Rows with no machine match are listed in the quiet line. */
-export function machineFailed(u: PackUpdate, ids: readonly (string | undefined)[]): UpdateRow[] {
-  return u.rows.filter((r) => r.state === "failed" && r.machine !== null && ids.includes(r.machine));
+/** The machine a Pack row stands for: its host id (what /v1/updates carries in `machine`), its name, and whether the hub runs on it (hubd and console rows have no machine). */
+export interface PackHost {
+  id: string;
+  machine?: string;
+  hostsHub?: boolean;
+}
+
+const onHost = (r: UpdateRow, h: PackHost): boolean => (r.machine === null ? h.hostsHub === true : r.machine === h.id || r.machine === h.machine);
+
+/** Rows of this machine that failed (its row shows "update failed · Retry"). */
+export function machineFailed(u: PackUpdate, host: PackHost): UpdateRow[] {
+  return u.rows.filter((r) => r.state === "failed" && onHost(r, host));
 }
 
 /** One quiet line at the top of the open Pack: "0.5.2 ready · What's new", plus any problem that has no machine row. */
-export function PackUpdateLine({ u, machineIds }: { u: PackUpdate; machineIds: readonly (string | undefined)[] }): ReactNode {
+export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly PackHost[] }): ReactNode {
   if (u.rows.length === 0) return null;
-  const loose = u.rows.filter((r) => r.state === "failed" && (r.machine === null || !machineIds.includes(r.machine)));
+  const loose = u.rows.filter((r) => r.state === "failed" && !hosts.some((h) => onHost(r, h)));
   return (
-    <div data-testid="pack-update-line" className="flex flex-wrap items-center gap-x-2 px-3 text-xs text-muted-foreground">
+    <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground">
       <span>{u.version ? `${u.version} ready` : "Update ready"}</span>
       {u.notes ? (
         <button type="button" onClick={u.notes} className="min-h-11 underline hover:text-foreground">
@@ -143,7 +152,7 @@ export function PackUpdateLine({ u, machineIds }: { u: PackUpdate; machineIds: r
         </button>
       ) : null}
       {loose.map((r) => (
-        <span key={key(r)} className="text-destructive">
+        <span key={key(r)} className="min-w-0 truncate text-destructive">
           {r.name} · {r.machine ?? "hub"} update failed
           {r.machine !== null ? (
             <button type="button" disabled={u.busy} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline">

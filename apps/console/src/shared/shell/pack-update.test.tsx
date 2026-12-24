@@ -104,18 +104,18 @@ describe("build id", () => {
 const presence = {
   machines: [
     {
-      id: "mac",
-      machine: "mac",
+      id: "mac-1uk4",
+      machine: "lukas-macbook-pro",
       link: "online",
       at: 0,
       ageS: 0,
       versions: {},
-      entries: [{ machine: "mac", kind: "workerd", id: "mac", load: { cpuPct: 5, memPct: 5, memTotalMb: 1000, diskPct: 5 } }],
+      entries: [{ machine: "lukas-macbook-pro", kind: "workerd", id: "mac-1uk4", load: { cpuPct: 5, memPct: 5, memTotalMb: 1000, diskPct: 5 } }],
     },
   ],
   wolves: [],
   consoles: [],
-  hub: { machine: "hub", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
+  hub: { machine: "mac-1uk4", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
 };
 const withPresence = (h: ReturnType<typeof api>) => ({ ...h.api, presence: { get: async () => presence } });
 const fold = (host: Element) => host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
@@ -165,7 +165,7 @@ describe("pack update", () => {
   });
 
   it("an open Pack shows the quiet line and a failed machine's row says update failed with Retry (clearFailed)", async () => {
-    const h = api([row({ state: "failed", available: "0.2.0" })]);
+    const h = api([row({ state: "failed", available: "0.2.0", machine: "mac-1uk4" })]);
     const { host } = await mountView(<PackPanel build={{ loaded: null, load: async () => null }} />, { hash: "#/", api: withPresence(h) });
     await settle();
     assert.equal(host.querySelector("[data-testid=pack-update-line]"), null, "closed Pack has no line");
@@ -182,6 +182,23 @@ describe("pack update", () => {
       await tick();
     });
     assert.deepEqual((h.sent[0] as { body: unknown }).body, { kind: "update.run", args: { component: "workerd", clearFailed: true } });
+    assert.equal(
+      host.querySelector("[data-testid=pack-update-line]")!.textContent!.includes("update failed"),
+      false,
+      "a mapped failure stays off the quiet line",
+    );
+  });
+
+  it("a hubd failure (no machine) shows on the row of the machine that hosts the hub", async () => {
+    const h = api([row({ name: "hubd", machine: null, state: "failed", available: "0.2.0" })]);
+    const { host } = await mountView(<PackPanel build={{ loaded: null, load: async () => null }} />, { hash: "#/", api: withPresence(h) });
+    await settle();
+    await act(async () => {
+      fold(host).click();
+      await tick();
+    });
+    await settle();
+    assert.match(text(host.querySelector("[data-testid=pack-machine-update-failed]")!), /update failed/);
   });
 
   it("the app row shows download percent, offers install when ready, and hides a quiet failure", async () => {

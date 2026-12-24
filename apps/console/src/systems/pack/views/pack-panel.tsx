@@ -57,7 +57,7 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
 }
 
 function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; u: PackUpdate }): ReactNode {
-  const failed = machineFailed(u, [m.id, m.machine]);
+  const failed = machineFailed(u, m);
   return (
     <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
       <div className="flex min-h-9 items-center gap-2">
@@ -160,7 +160,7 @@ function PackBody({ fill, u }: { fill: boolean; u: PackUpdate }): ReactNode {
           </button>
         </div>
       ) : null}
-      <PackUpdateLine u={u} machineIds={q.data.flatMap((m) => [m.id, m.machine])} />
+      <PackUpdateLine u={u} hosts={q.data} />
       {q.data.map((m) => (
         <div key={m.id}>
           <MachineRow m={m} history={history[m.id]} u={u} />

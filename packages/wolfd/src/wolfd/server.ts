@@ -156,6 +156,7 @@ export class WolfServer {
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,
         postStartRejections: postStartRejectionCount(),
+        ...(opts.kbStatus ? { kb: opts.kbStatus } : {}),
         ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
         ...(pluginCatalog().length ? { providers: pluginCatalog() } : {}),
       }),

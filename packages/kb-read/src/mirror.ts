@@ -4,8 +4,17 @@
  * Search is local term scoring over title, summary and body; it does not use the hub or embeddings.
  */
 import { readFile, readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isSafeKbId } from "@wolfpack/kb-core";
+
+/**
+ * KB_BASE is the mirror BASE (entries live under `<base>/domains/<domain>`). Returns the domains root KbMirror reads.
+ * A value already ending in `/domains` is kept, for tolerance.
+ */
+export function kbDomainsRoot(kbBase: string): string {
+  const b = kbBase.replace(/[\\/]+$/, "");
+  return basename(b) === "domains" ? b : join(b, "domains");
+}
 
 export interface DigestSection {
   sectionId: string;

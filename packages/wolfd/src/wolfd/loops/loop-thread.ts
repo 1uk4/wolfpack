@@ -3,7 +3,7 @@
  * home thread. The first prompt is the item's `## Prompt`; the first turn's end (or the time cap) is the run's end, reported to the hub.
  */
 import { DEFAULT_THREAD_SETTINGS, type AnyThreadSummary, type LoopRunResultBody, type WolfLoopRunResponse } from "@wolfpack/protocol";
-import { promptSection } from "@wolfpack/kb-core";
+import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { memory } from "../adapters/memory.js";
 import { HttpError } from "../http-error.js";
@@ -12,6 +12,8 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import { loopThreadId, removeThread, saveThread, type SavedThread } from "../threads/threads.js";
+
+const { promptSection } = kb();
 
 const DEFAULT_CAP_MINUTES = 60;
 const SUMMARY_MAX = 140;

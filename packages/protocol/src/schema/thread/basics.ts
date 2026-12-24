@@ -18,7 +18,7 @@ export const WolfSummarySchema = z.object({
 });
 export type WolfSummary = z.infer<typeof WolfSummarySchema>;
 
-export const ThreadKindSchema = z.enum(["home", "feature", "subagent", "process"]);
+export const ThreadKindSchema = z.enum(["home", "feature", "subagent", "process", "loop"]);
 /** `needs-you`: no turn is running and at least one card waits for the operator's answer. */
 export const ThreadStatusSchema = z.enum(["idle", "busy", "needs-you"]);
 export type ThreadStatus = z.infer<typeof ThreadStatusSchema>;

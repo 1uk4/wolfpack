@@ -334,11 +334,13 @@ describe("v1 route table", () => {
 
 describe("list responses", () => {
   it("every GET route answering {items} also declares next, since the client adds next: null to one-page lists", () => {
-    const missing = V1_ROUTES.filter((r) => {
+    const lists = V1_ROUTES.filter((r) => {
       if (r.method !== "GET" || !r.response) return false;
       const shape = (r.response as { shape?: Record<string, unknown> }).shape;
-      return shape !== undefined && "items" in shape && !("next" in shape);
-    }).map((r) => `${r.method} ${r.path}`);
+      return shape !== undefined && "items" in shape;
+    });
+    expect(lists.length).toBeGreaterThan(0); // not vacuous
+    const missing = lists.filter((r) => !("next" in (r.response as unknown as { shape: object }).shape)).map((r) => `${r.method} ${r.path}`);
     expect(missing).toEqual([]);
   });
 });

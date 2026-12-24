@@ -72,10 +72,17 @@ function fill(path: string, params: Record<string, string> = {}): string {
   });
 }
 
-/** A GET list answered as a bare array or as `{items}` without `next` is one page. Anything else passes through. */
-function onePage(data: unknown): unknown {
-  if (Array.isArray(data)) return { items: data, next: null };
-  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data)) return { ...(data as object), next: null };
+/**
+ * A GET list answered as a bare array or as `{items}` without `next` is one page: `next: null` is added, but only when the route's
+ * response schema declares `next` (a strict `{items}` schema would reject the extra key). Anything else passes through.
+ */
+export function onePage(data: unknown, schema?: unknown): unknown {
+  const declaresNext = (): boolean => {
+    const shape = (schema as { shape?: Record<string, unknown> } | undefined)?.shape;
+    return shape === undefined || "next" in shape;
+  };
+  if (Array.isArray(data)) return declaresNext() ? { items: data, next: null } : { items: data };
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data) && declaresNext()) return { ...(data as object), next: null };
   return data;
 }
 
@@ -239,7 +246,7 @@ export class V1Core {
     const unavailable = decodeUnavailable(res.headers.get("x-wolfpack-unavailable"));
     const data = await this.json(res);
     const shaped = extra.shape ? extra.shape(data) : data;
-    const parsed = route.response?.safeParse(method === "GET" ? onePage(shaped) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
+    const parsed = route.response?.safeParse(method === "GET" ? onePage(shaped, route.response) : shaped); // only a GET answers a list; a create answering `{items}` is not a page
     if (!parsed?.success)
       throw new V1ClientError(
         "bad_response",

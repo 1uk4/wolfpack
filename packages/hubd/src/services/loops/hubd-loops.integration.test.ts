@@ -153,3 +153,39 @@ it("lists loops with prompt, cap, next run, current run and 7-day counts, and se
   const two = ((await (await get(`/v1/work/${on}/loop/runs?limit=2`)).json()) as any).items;
   expect(two.map((r: any) => r.runId)).toEqual(["r4", "r3"]);
 });
+
+it("lets the owner edit the Prompt and the cap alone, refuses a wolf, and returns loop on GET /v1/work/:id", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hubd-loops-"));
+  tmp.push(dir);
+  const hub = await createHubServer({ dataDir: dir, loopTickMs: 50 });
+  servers.push(hub);
+  const roots = hubRoots(dir);
+  const cast = await wolfCast(hub, ["alpha"], FIXTURE_DOMAIN);
+  const json = { "Content-Type": "application/json" };
+  const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "digest", assignee: "alpha", successCriteria: "done" } as never).id as string;
+  const patch = (who: Record<string, string>, body: unknown) =>
+    fetch(`${hub.url}/v1/work/${id}`, { method: "PATCH", headers: { ...json, ...who }, body: JSON.stringify(body) });
+  const slot = new Date(Date.now() + 3_600_000).toISOString();
+  expect((await patch(cast.operator, { body: "## Prompt\n\nold\n\n## Notes\n\nkeep" })).status).toBe(200);
+  expect((await patch(cast.operator, { schedule: { at: slot, minutes: 20 } })).status).toBe(200);
+  expect((await patch(cast.operator, { loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null } })).status).toBe(200);
+  const read = async () => ((await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).json()) as any).item;
+  const before = await read();
+  expect(before.loop).toMatchObject({ repeat: "0 7 * * *", enabled: true });
+
+  // Prompt: owner only, replaces just that section, an enabled loop keeps a non-empty one.
+  expect((await patch(cast.wolves.alpha!, { section: { name: "Prompt", text: "hijack" } })).status).toBe(403);
+  expect((await patch(cast.operator, { section: { name: "Prompt", text: "" } })).status).toBeGreaterThanOrEqual(400);
+  expect((await patch(cast.operator, { section: { name: "Prompt", text: "new prompt" } })).status).toBe(200);
+  const loops = (await (await fetch(`${hub.url}/v1/loops?domain=${FIXTURE_DOMAIN}`, { headers: cast.operator })).json()) as any;
+  expect(loops.items[0].prompt).toBe("new prompt");
+  const body = ((await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).json()) as any).item;
+  expect(body.id).toBe(id);
+
+  // Cap alone: durationMinutes changes, scheduledFor stays; a wolf is refused.
+  expect((await patch(cast.wolves.alpha!, { schedule: { minutes: 5 } })).status).toBe(403);
+  expect((await patch(cast.operator, { schedule: { minutes: 45 } })).status).toBe(200);
+  const after = await read();
+  expect(after.durationMinutes).toBe(45);
+  expect(after.scheduledFor).toBe(before.scheduledFor);
+});

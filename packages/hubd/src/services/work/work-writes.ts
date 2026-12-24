@@ -91,7 +91,7 @@ export type WorkOp =
   | { op: "standing"; value: boolean }
   | { op: "loop"; loop: unknown | null }
   | { op: "recordAppend"; lines: RecordLine[]; group?: string }
-  | { op: "schedule"; scheduledFor: string | null; durationMinutes?: number };
+  | { op: "schedule"; scheduledFor: string | null | undefined; durationMinutes?: number };
 // `schedule: {at, minutes}` (ISO with zone) and `schedule: null` fold to this op. The legacy {scheduledFor, durationMinutes} body is a 400.
 
 export interface RecordLine {
@@ -255,15 +255,15 @@ function normaliseOne(b: PatchWorkOp): WorkOp[] {
     // The Record is addressed only by its exact name; "plan" / "notes" keep their forgiving match.
     const isRecord = b.section.name === RECORD_SECTION_NAME;
     const lower = b.section.name.trim().toLowerCase();
-    const name: SectionName | undefined = isRecord ? "record" : lower === "plan" || lower === "notes" ? lower : undefined;
-    if (!name) throw new HubError("invalid_request", `section must be "plan", "notes" or "Record"`);
+    const name: SectionName | undefined = isRecord ? "record" : lower === "plan" || lower === "notes" || lower === "prompt" ? lower : undefined;
+    if (!name) throw new HubError("invalid_request", `section must be "plan", "notes", "Prompt" or "Record"`);
     assertSectionText(b.section.text); // a heading in the text would restructure the body (or forge the generated Log)
     ops.push({ op: "section", name, text: b.section.text });
   }
   if (b.schedule !== undefined) {
     const s = b.schedule;
     if (s === null) ops.push({ op: "schedule", scheduledFor: null });
-    else if ("at" in s) ops.push({ op: "schedule", scheduledFor: s.at, durationMinutes: s.minutes ?? undefined });
+    else if (s.at !== undefined || s.minutes != null) ops.push({ op: "schedule", scheduledFor: s.at, durationMinutes: s.minutes ?? undefined });
     else
       throw new HubError(
         "invalid_request",
@@ -502,7 +502,12 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         item = setLoop(roots, id, o.loop).item;
         break;
       case "schedule":
-        item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
+        if (o.scheduledFor === undefined) {
+          // `{minutes}` alone: the cap changes, the slot (the loop's next run) stays.
+          const cur = loadWorkState(roots).get(id as never);
+          if (!cur?.scheduledFor) throw new HubError("invalid_request", "schedule {minutes} alone needs an item that is already scheduled; send {at, minutes}");
+          item = scheduleWork(roots, id, { scheduledFor: cur.scheduledFor, durationMinutes: o.durationMinutes }).item;
+        } else item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
         break;
       case "body": {
         const cur = loadWorkState(roots).get(id as never);
@@ -522,6 +527,8 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         const cur = loadWorkState(roots).get(id as never);
         if (!cur) throw new HubError("not_found", `work item ${id} not found`);
         const body = resolveWorkItem(roots, cur.domain as string, id)?.body ?? "";
+        if (o.name === "prompt" && cur.loop?.enabled && !o.text.trim())
+          throw new HubError("invalid_request", "Invalid loop: an enabled loop needs a non-empty ## Prompt section in the item body");
         commitWorkItem(roots, cur, replaceSection(body, o.name, o.text));
         recordWorkContent(roots, cur.id as WorkId, "section");
         item = cur;

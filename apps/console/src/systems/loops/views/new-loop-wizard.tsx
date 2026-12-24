@@ -199,6 +199,7 @@ export function NewLoopWizard({
               onChange={(settings) => set({ settings })}
               wolf={f.wolf}
               saveLabel="Next"
+              cancelLabel="Back"
               saveDisabled={f.title.trim() === "" || f.prompt.trim() === ""}
               onCancel={() => setStep("describe")}
               onSave={() => canAdvance("draft", f) && setStep("review")}

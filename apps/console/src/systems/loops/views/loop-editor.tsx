@@ -228,6 +228,7 @@ export interface LoopEditorProps {
   onCancel: () => void;
   busy?: boolean;
   saveLabel?: string;
+  cancelLabel?: string;
   /** Keeps Save disabled for a reason outside the settings (the host has its own required fields). */
   saveDisabled?: boolean;
 }
@@ -243,6 +244,7 @@ export function LoopEditor({
   onCancel,
   busy = false,
   saveLabel = "Save",
+  cancelLabel = "Cancel",
   saveDisabled = false,
 }: LoopEditorProps): ReactNode {
   const [now] = useState(() => nowMs ?? Date.now());
@@ -343,7 +345,7 @@ export function LoopEditor({
       ) : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
+          {cancelLabel}
         </Button>
         <Button type="submit" disabled={!v.valid || !v.changed || busy || saveDisabled}>
           {saveLabel}

@@ -39,6 +39,9 @@ const exec: Run = (cmd, args) =>
 
 export const LAUNCHD_STACK_LABEL = "com.wolfpack.stack";
 export const LAUNCHD_WORKERD_LABEL = "com.wolfpack.workerd";
+export const LAUNCHD_AUTO_UPDATE_LABEL = "com.wolfpack.auto-update";
+/** The agents an update restarts, and the ones `runtime migrate` rewrites (one list for both). */
+export const LAUNCHD_SERVICE_LABELS: readonly string[] = [LAUNCHD_STACK_LABEL, LAUNCHD_WORKERD_LABEL];
 export const SYSTEMD_USER_UNIT = "wolfpack-workerd.service";
 const LAUNCHD_CTL = "launchctl";
 
@@ -47,7 +50,7 @@ export function launchdAdapter(uid: number | undefined = process.getuid?.(), run
   return {
     kind: "launchd",
     // The stack plist runs hubd/workerd/console together on the owner's Mac; a joined Mac runs only workerd. Whichever is loaded restarts.
-    unitsFor: () => [LAUNCHD_STACK_LABEL, LAUNCHD_WORKERD_LABEL],
+    unitsFor: () => [...LAUNCHD_SERVICE_LABELS],
     restartCommands: (units) => units.map((u) => ({ cmd: LAUNCHD_CTL, args: ["kickstart", "-k", `${dom}/${u}`] })),
     async isActive(units) {
       const prints = await Promise.all(units.map((u) => run(LAUNCHD_CTL, ["print", `${dom}/${u}`])));

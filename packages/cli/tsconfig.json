@@ -1,1 +1,1 @@
-{"extends":"../../tsconfig.json","compilerOptions":{"rootDir":"src","outDir":"dist"},"include":["src"],"references":[{"path":"../engine"},{"path":"../client"},{"path":"../hubd"},{"path":"../memory"},{"path":"../protocol"},{"path":"../usage"},{"path":"../workspaces"}]}
+{"extends":"../../tsconfig.json","compilerOptions":{"rootDir":"src","outDir":"dist"},"include":["src"],"references":[{"path":"../engine"},{"path":"../client"},{"path":"../hubd"},{"path":"../memory"},{"path":"../protocol"},{"path":"../usage"},{"path":"../workerd"},{"path":"../workspaces"}]}

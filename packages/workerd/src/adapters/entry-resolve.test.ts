@@ -27,6 +27,10 @@ describe("resolveHubdEntry", () => {
     ).toBe("/repo/packages/hubd/dist/cli/cli.js");
   });
 
+  it("finds hubd/hubd.mjs in the install bundle layout with no env vars", () => {
+    expect(resolveHubdEntry(undefined, { ...base, exists: has("/opt/wolfpack-workerd/current/hubd/hubd.mjs") })).toBe("/opt/wolfpack-workerd/current/hubd/hubd.mjs");
+  });
+
   it("throws naming WORKERD_HUBD_ENTRY when no hubd is installed", () => {
     expect(() => resolveHubdEntry(undefined, { ...base, exists: () => false })).toThrow(/needs hubd installed.*WORKERD_HUBD_ENTRY/);
   });

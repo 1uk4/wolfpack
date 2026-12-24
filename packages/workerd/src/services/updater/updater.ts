@@ -76,6 +76,32 @@ export interface Updater {
   isSource(): boolean;
 }
 
+/** Downloads, verifies and unpacks one manifest bundle into `<root>/versions/<v>` (no switch, no restart). Shared by the updater and `runtime migrate`. */
+export async function installBundleEntry(
+  root: string,
+  entry: ManifestBundle,
+  o: { fetch?: Fetch; digest?: (url: string) => Promise<string | undefined>; log?: (m: string) => void; step?: (state: "downloading" | "verifying" | "installing", step: string) => void } = {},
+): Promise<void> {
+  const f = o.fetch ?? fetch;
+  if (isVerified(root, entry.version)) return;
+  rmSync(versionDir(root, entry.version), { recursive: true, force: true }); // unverified leftovers are never switched to
+  o.step?.("downloading", "downloading the bundle");
+  const stage = path.join(updateDir(root), "download");
+  rmSync(stage, { recursive: true, force: true });
+  mkdirSync(stage, { recursive: true, mode: 0o700 });
+  const file = path.join(stage, "wolfpack-bundle.tar.gz");
+  try {
+    await download(entry.url, file, f);
+    o.step?.("verifying", "checking the bundle");
+    await verifyBundle(file, entry, f, o.digest, o.log);
+    await inspectTar(file);
+    o.step?.("installing", "unpacking");
+    await unpack(file, versionsDir(root), entry.version, entry.version, statSync(file).size);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
+
 export function createUpdater(d: UpdaterDeps): Updater {
   const f = d.fetch ?? fetch;
   const now = d.now ?? Date.now;
@@ -199,25 +225,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
     return { ready: false, waited: true };
   }
 
-  async function install(entry: ManifestBundle): Promise<void> {
-    if (isVerified(d.root, entry.version)) return;
-    rmSync(versionDir(d.root, entry.version), { recursive: true, force: true }); // unverified leftovers are never switched to
-    set({ state: "downloading", step: "downloading the bundle" });
-    const stage = path.join(updateDir(d.root), "download");
-    rmSync(stage, { recursive: true, force: true });
-    mkdirSync(stage, { recursive: true, mode: 0o700 });
-    const file = path.join(stage, "wolfpack-bundle.tar.gz");
-    try {
-      await download(entry.url, file, f);
-      set({ state: "verifying", step: "checking the bundle" });
-      await verifyBundle(file, entry, f, d.digest, log);
-      await inspectTar(file);
-      set({ state: "installing", step: "unpacking" });
-      await unpack(file, versionsDir(d.root), entry.version, entry.version, statSync(file).size);
-    } finally {
-      rmSync(stage, { recursive: true, force: true });
-    }
-  }
+  const install = (entry: ManifestBundle): Promise<void> =>
+    installBundleEntry(d.root, entry, { fetch: f, ...(d.digest ? { digest: d.digest } : {}), log, step: (state, step) => set({ state, step }) });
 
   async function runJob(a: RunArgs, restart: Cmd[], release: () => void): Promise<void> {
     const trigger: UpdateTrigger = a.trigger ?? (a.channel ? "channel" : "button");

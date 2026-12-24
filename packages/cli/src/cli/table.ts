@@ -945,6 +945,22 @@ export const COMMANDS: Command[] = [
     },
   })),
 
+  {
+    group: "runtime",
+    verb: "migrate",
+    summary: "Move this Mac's stack from the source checkout onto the one bundle update path (plist backups kept; --revert undoes it)",
+    args: [],
+    flags: [
+      { name: "dry-run", type: "boolean", summary: "Print the plan and change nothing" },
+      { name: "revert", type: "boolean", summary: "Restore the .bak plists and set runtime: source" },
+    ],
+    run: async ({ flags }) => {
+      const g = await import("../commands/runtime-migrate.js");
+      const c = await g.runtimeMigrate({ dryRun: b(flags["dry-run"]) === true, revert: b(flags.revert) === true }, (m) => process.stdout.write(`${m}\n`));
+      return code(c);
+    },
+  },
+
   // Legacy passthrough entries: these handlers still parse their own argv (allow-list parsers or
   // node:util). Later F3 tasks rewrite or delete them. Keep this list minimal.
   {

@@ -524,12 +524,16 @@ export class BrowserSession {
         }
         if (!/^https?:/i.test(url)) return await route.continue().catch(() => undefined);
         const parsed = new URL(url);
-        // EventSource streams cannot pass through the Node fetcher, so an EventSource to an allowlisted host that is
-        // also the page's own host is served by Chromium's own network stack. resourceType() comes from the browser
-        // and page JS cannot forge it (unlike the Accept header). Redirects on this path are NOT vetted: Playwright
-        // does not show the hop to this handler.
+        // SSE streams cannot pass through the Node fetcher, so an EventSource, or a GET fetch/xhr asking for
+        // text/event-stream, to an allowlisted host that is also the page's own host is served by Chromium's own
+        // network stack. resourceType() comes from the browser. The Accept header is forgeable, but a page can already
+        // open an EventSource to the same URL, so it only buys the passthrough EventSource already gets.
+        // Redirects on this path are NOT vetted: Playwright does not show the hop to this handler.
         // The host comparison ignores scheme and port, consistent with how allowHosts matches.
-        if (req.resourceType() === "eventsource" && hostAllowed(parsed.hostname, allowHosts) && tab?.pageHost() === parsed.hostname) {
+        const rt: string = req.resourceType();
+        const sseFetch =
+          (rt === "fetch" || rt === "xhr") && req.method().toUpperCase() === "GET" && /text\/event-stream/i.test(req.headers().accept ?? "");
+        if ((rt === "eventsource" || sseFetch) && hostAllowed(parsed.hostname, allowHosts) && tab?.pageHost() === parsed.hostname) {
           return await route.continue().catch(() => undefined);
         }
         const method: string = req.method();

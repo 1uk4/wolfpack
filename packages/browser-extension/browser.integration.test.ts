@@ -303,14 +303,16 @@ d("browser extension (live): allowlisted hosts use the browser's own network", (
     }
   }, 60000);
 
-  it("a fetch() that merely sends Accept: text/event-stream still goes through the fetcher and is refused", async () => {
-    const s = new BrowserSession(den, { allowHosts: ["127.0.0.1"], timeoutMs: 15000 });
+  it("a same-host GET fetch() asking for text/event-stream streams natively; POST and cross-host ones stay refused", async () => {
+    const s = new BrowserSession(den, { allowHosts: ["127.0.0.1", "localhost"], timeoutMs: 15000 });
+    const read = (u: string, method: string) =>
+      `fetch(${JSON.stringify(u)}, { method: ${JSON.stringify(method)}, headers: { accept: "text/event-stream" } }).then(async (r) => { const c = await r.body.getReader().read(); return new TextDecoder().decode(c.value); }).catch(() => "failed")`;
     try {
       await s.thread().run(() => s.thread().goto(`http://127.0.0.1:${port}/`));
-      const r = await s
-        .thread()
-        .run(() => s.thread().evaluate(`fetch("/events", { headers: { accept: "text/event-stream" } }).then(() => "ok").catch(() => "failed")`));
-      expect(r).toBe("failed");
+      expect(await s.thread().run(() => s.thread().evaluate(read("/events", "GET")))).toContain("hello-sse");
+      expect(s.thread().blockedRequests()).toEqual([]);
+      expect(await s.thread().run(() => s.thread().evaluate(read("/events", "POST")))).toBe("failed");
+      expect(await s.thread().run(() => s.thread().evaluate(read(`http://localhost:${port}/events`, "GET")))).toBe("failed");
       expect(s.thread().blockedRequests().join("\n")).toMatch(/event-stream/);
     } finally {
       await s.close();

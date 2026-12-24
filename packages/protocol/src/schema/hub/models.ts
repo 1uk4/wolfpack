@@ -19,7 +19,7 @@ export const ModelRowSchema = z
     kind: z.enum(["chat", "speech", "embedding", "other"]).default("chat").catch("other"),
     /** True for a chat model that can drive a coding thread. Never true for speech or embedding. */
     codingChat: z.boolean().optional(),
-    /** Whether the machine asked about (`?wolf=` or `?machine=`) can call it now: a key or a subscription transport. Absent when no machine was asked about. */
+    /** Whether the machine asked about (`?wolf=` or `?machine=`) can call it now: a key or a plugin transport. Absent when no machine was asked about. */
     reachable: z.boolean().optional(),
     /** Why `reachable` is false: no key on the machine, the engine cannot run this provider yet, or the machine is not known to the hub. */
     reason: z.enum(["no-key", "not-supported", "machine-unknown"]).optional(),

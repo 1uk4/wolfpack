@@ -12,7 +12,7 @@ export interface MachineTransports {
   hubMemory?: "plugin" | "api" | "none";
 }
 
-/** Wolves of one machine with their reported transport, and the hub's memory transport on the hub machine. If any wolf did not report one (older workerd), the wolf list is left out: unknown is never treated as subscription. */
+/** Wolves of one machine with their reported transport, and the hub's memory transport on the hub machine. If any wolf did not report one (older workerd), the wolf list is left out: unknown is never treated as plugin. */
 export function transportsOf(machine: string, presence: PresenceLike | null | undefined): MachineTransports {
   if (!presence) return {};
   const hosts = presence.machines.filter((x) => x.id === machine || x.machine === machine);

@@ -17,10 +17,10 @@
  *     main:  { model: claude-opus-5-5 }
  *     smart: { model: claude-sonnet-5-5 }
  *     fast:  { model: claude-haiku-5-5 }
- *     transport: { local: subscription, vps: api }
+ *     transport: { local: api, vps: api }
  *
  *   # wolf.yaml (all optional)
- *   transport: subscription
+ *   transport: api
  *   models:
  *     fast: { model: claude-sonnet-5-5, thinking: low }
  */
@@ -227,7 +227,7 @@ export function isThinkingLevel(value: unknown): value is ThinkingLevel {
   return typeof value === "string" && (THINKING_LEVELS as readonly string[]).includes(value);
 }
 
-/** Built-in subscription provider ids that no longer exist; a config naming one falls back to the transport default with a warning. */
+/** Removed built-in provider ids; a config naming one falls back to the transport default with a warning. */
 const REMOVED_PROVIDER = /^(pi-)?claude-(stateless|agent-sdk|bridge)$/;
 
 /** A stored "subscription" (written before the rename) reads as "plugin". */

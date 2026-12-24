@@ -52,26 +52,7 @@ import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from ".
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
-import {
-  getFactoryTuning,
-  getFactoryTuningFocus,
-  setFactoryReadoutSource,
-  subscribeFactoryTuning,
-  subscribeFactoryTuningFocus,
-} from "../../model/factory-tuning.ts";
-import { factoryDistances } from "../../model/factory-readout.ts";
-import {
-  advanceSim,
-  applyFactoryTuningLive,
-  applyPhysicsTuning,
-  buildSim,
-  commitNow,
-  createSimState,
-  destroySim,
-  moveHome,
-  reheat,
-  type SimState,
-} from "./sim-driver.ts";
+import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, moveHome, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
 const WORKSPACE_GLYPH_D = {
@@ -213,8 +194,6 @@ class GraphCanvasRenderer {
   private extentFor: Map<string, PinNode> | null = null;
   private extent = 0;
 
-  private unsubFactoryTuning: () => void = () => {}; // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-
   constructor(
     private readonly canvas: HTMLCanvasElement,
     hooks: RendererCallbacks,
@@ -223,26 +202,6 @@ class GraphCanvasRenderer {
     const context2d = canvas.getContext("2d");
     if (!context2d) throw new Error("graph canvas: no 2d context");
     this.ctx = context2d;
-    // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-    // Live, local: rewrite the running sim's forces in place (rAF-coalesced), then a gentle reheat. No rebuild, no layout reset.
-    let queued = false;
-    const offTuning = subscribeFactoryTuning(() => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        if (this.destroyed) return;
-        applyFactoryTuningLive(this.simState, getFactoryTuning());
-        this.markDirty();
-      });
-    });
-    const offFocus = subscribeFactoryTuningFocus(() => this.setHighlight(this.searchHighlight));
-    setFactoryReadoutSource(() => factoryDistances(this.data?.nodes ?? [], this.data?.edges ?? []));
-    this.unsubFactoryTuning = () => {
-      offTuning();
-      offFocus();
-      setFactoryReadoutSource(null);
-    };
     this.callbacks = hooks;
     this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
     this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });
@@ -630,9 +589,7 @@ class GraphCanvasRenderer {
 
   private applyHighlight(): void {
     const search = this.searchHighlight;
-    // TEMP factory tuning: while a tuning slider is hovered or dragged, the Factory, its children and its domain stay lit.
-    if (getFactoryTuningFocus() && this.data) this.highlight = new Set(this.data.nodes.filter((n) => /^(fac|facw|facs|dom):/.test(n.id)).map((n) => n.id));
-    else this.highlight = search;
+    this.highlight = search;
     this.bumpGeometry(); // node and edge alphas are baked into the cached geometry
     this.markDirty();
   }
@@ -744,7 +701,6 @@ class GraphCanvasRenderer {
   /** Stop the loop, send a waiting rest state, and detach every listener and observer. Afterwards nothing schedules a frame. */
   destroy(): void {
     this.destroyed = true;
-    this.unsubFactoryTuning();
     this.frame.destroy();
     this.overlay = null;
     this.baseLayer = null;

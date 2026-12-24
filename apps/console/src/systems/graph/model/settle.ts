@@ -33,8 +33,6 @@ export interface IncrementalLayoutOptions {
   depSprings?: SimOptions["depSprings"];
   /** Rest length per link (see SimOptions.linkLengths). */
   linkLengths?: SimOptions["linkLengths"];
-  /** TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz) */
-  factoryTuning?: SimOptions["factoryTuning"];
 }
 
 const ORIGIN = { x: 0, y: 0 };
@@ -164,7 +162,6 @@ export function incrementalLayout(
     homeRepel: { ...ORIGIN, radius: HOME_CLEAR_RADIUS },
     depSprings: options.depSprings,
     linkLengths: options.linkLengths,
-    factoryTuning: options.factoryTuning,
     clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },
     groupPull: options.groups && { groups: options.groups, strength: options.groupPullStrength ?? GROUP_PULL_STRENGTH },
     depthAnchor: levels,

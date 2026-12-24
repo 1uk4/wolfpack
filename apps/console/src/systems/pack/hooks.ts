@@ -10,7 +10,7 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { appendHistory, type LoadHistory } from "./model/load-history";
+import { appendHistory, pruneHistory, readHistory, writeHistory, type LoadHistory } from "./model/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -62,12 +62,16 @@ export function usePackLoad(): QueryShape<LoadMachine[]> {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Each machine's load over the last 30 min, kept in this tab only (empty after a reload). Sample mode supplies a made-up one. */
+/** Each machine's load over the last 30 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
-  const [history, setHistory] = useState<LoadHistory>({});
+  const hub = window.location?.origin ?? "";
+  const [history, setHistory] = useState<LoadHistory>(() => readHistory(hub, Date.now()));
   useEffect(() => {
-    if (machines && !packSampleOn()) setHistory((h) => appendHistory(h, machines));
-  }, [machines]);
+    if (!machines || packSampleOn()) return;
+    const next = pruneHistory(appendHistory(readHistory(hub, Date.now()), machines), Date.now());
+    writeHistory(hub, next);
+    setHistory(next);
+  }, [machines, hub]);
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
 }
 export function useHealth(): QueryShape<HealthView> {

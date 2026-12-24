@@ -1,5 +1,5 @@
 /** Seam: the sidebar Pack panel, mounted on a fake presence answer (rows, heat, fold and its persistence, error + Retry). */
-import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { button, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -13,11 +13,20 @@ Object.assign(window, {
     removeItem: (k: string) => void mem.delete(k),
   },
 });
+const ss = new Map<string, string>();
+Object.assign(window, {
+  sessionStorage: {
+    getItem: (k: string) => ss.get(k) ?? null,
+    setItem: (k: string, v: string) => void ss.set(k, v),
+    removeItem: (k: string) => void ss.delete(k),
+  },
+});
 const { PackPanel } = await import("./pack-panel.tsx");
 
 afterEach(() => {
   unmountView();
   mem.clear();
+  ss.clear();
 });
 
 const load = (cpuPct: number, memPct: number, diskPct: number) => ({
@@ -139,5 +148,37 @@ describe("sidebar Pack panel", () => {
       await tick();
     });
     assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+  });
+
+  const withAt = (at: number) => ({ ...presence, machines: presence.machines.map((m) => ({ ...m, at })) });
+  const spark = (host: Element) => q(host, '[data-testid="pack-spark"]').length;
+
+  it("keeps the load line across folding and remounting the panel", async () => {
+    const now = Date.now();
+    let at = now - 30_000;
+    const a = api(async () => withAt(at));
+    let v = await mountView(<PackPanel />, { hash: "#/", api: a });
+    await tick();
+    assert.equal(spark(v.host), 0);
+    unmountView();
+    at = now;
+    v = await mountView(<PackPanel />, { hash: "#/", api: a });
+    await tick();
+    assert.equal(spark(v.host), 2);
+  });
+
+  it("restores the load line from sessionStorage after a reload, and drops points older than 30 minutes", async () => {
+    (location as { origin: string }).origin = "https://reloaded.example";
+    const now = Date.now();
+    const pts = [
+      { at: now - 31 * 60_000, pct: 90 },
+      { at: now - 60_000, pct: 40 },
+      { at: now - 30_000, pct: 50 },
+    ];
+    ss.set("wolfpack:pack-load-history:https://reloaded.example", JSON.stringify({ lap: pts, vps: pts.slice(0, 2) }));
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => withAt(0)) });
+    await tick();
+    // lap keeps 2 recent points (line shows); vps keeps 1 (no line)
+    assert.equal(spark(host), 1);
   });
 });

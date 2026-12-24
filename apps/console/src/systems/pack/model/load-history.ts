@@ -23,3 +23,35 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
   }
   return next;
 }
+
+/** The line shows the last 30 min; older points are dropped. `at` is in ms. */
+export const HISTORY_WINDOW_MS = 30 * 60_000;
+export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
+  const out: LoadHistory = {};
+  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_WINDOW_MS);
+  return out;
+}
+
+// One store for every mount, so the line survives folding the panel and navigating; sessionStorage (per hub) carries it over a reload.
+let cache: { key: string; data: LoadHistory } | undefined;
+const storageKey = (hub: string) => `wolfpack:pack-load-history:${hub}`;
+export function readHistory(hub: string, now: number): LoadHistory {
+  if (cache?.key === hub) return pruneHistory(cache.data, now);
+  let data: LoadHistory = {};
+  try {
+    const raw = window.sessionStorage.getItem(storageKey(hub));
+    if (raw) data = JSON.parse(raw) as LoadHistory;
+  } catch {
+    /* unreadable or private mode: start empty */
+  }
+  cache = { key: hub, data };
+  return pruneHistory(data, now);
+}
+export function writeHistory(hub: string, data: LoadHistory): void {
+  cache = { key: hub, data };
+  try {
+    window.sessionStorage.setItem(storageKey(hub), JSON.stringify(data));
+  } catch {
+    /* private mode or full: the line lasts this page only */
+  }
+}

@@ -439,11 +439,11 @@ export class ThreadCardOps {
     const pending = this.cards.get(callId);
     if (!pending) throw new HttpError("not_found", `card ${callId}`);
     this.checkCardTool(pending, tool);
-    if (pending.card.paged)
-      throw new HttpError(
-        "invalid_request",
-        `card ${callId} is a paged questionnaire: save its pages as drafts (saveCardPage) and send them once (submitCard)`,
-      );
+    // A one-page paged card (a confirm raised through the questionnaire queue) is answered in one shot: same path as its submit.
+    if (pending.card.paged) {
+      if ((pending.card.steps?.length ?? 1) > 1) throw new HttpError("invalid_request", `card ${callId} has several pages: answer it from its questionnaire`);
+      return this.submitCard(callId, { answers: rawAnswers, ...(tool ? { tool } : {}) });
+    }
     const bad = validateAnswers(pending.card, rawAnswers);
     if (bad) throw new HttpError("invalid_request", bad);
     const answers = dropHiddenAnswers(pending.card, rawAnswers);
@@ -472,7 +472,8 @@ export class ThreadCardOps {
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
-    if (!pending) throw new HttpError("not_found", `card ${callId}`);
+    // Dismissing a card that is already gone (superseded, answered) is a no-op: the owner's X never fails.
+    if (!pending) return { messageId: `card-${callId}`, disposition: "queued" };
     // A repeated skip of an already held-skipped card changes nothing: no second announcement.
     if (pending.heldSkip) return { messageId: `card-${callId}`, disposition: "queued" };
     return this.resolveCard(callId, this.cards.skip(callId));

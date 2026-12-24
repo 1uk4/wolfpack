@@ -10,6 +10,7 @@ import { ReplyNotifier } from "./reply-notifier";
 import { NeedsYouNotify } from "./needs-you-notify";
 import { RunawayNotifier } from "./runaway-notifier";
 import { Sidebar, groupOfPath, isActive, sidebarNav } from "./sidebar";
+import { StaleBuildWatch } from "../../systems/pack/views/pack-update";
 import { WhatsNew } from "./whats-new";
 import { applyOldLocation, useRoute } from "./route-seam";
 import { useViewportVars } from "./use-viewport-vars";
@@ -75,7 +76,9 @@ function ShellFrame({
           data-testid="mobile-back"
           onClick={() => setSessions(true)}
           className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur"
-          style={{ top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)" }}
+          style={{
+            top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)",
+          }}
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </button>
@@ -86,6 +89,7 @@ function ShellFrame({
           <ReplyNotifier />
           <RunawayNotifier />
           <WhatsNew />
+          <StaleBuildWatch />
         </>
       ) : null}
       <nav

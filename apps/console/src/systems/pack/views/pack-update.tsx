@@ -2,16 +2,16 @@
 // Pack updates in one place (owner, 24 Dec: minimal). `usePackUpdate` reads the update data once; the Pack header shows one text button
 // (Update / Reload / Updating…), the open Pack body shows one quiet line, and a failed machine says so on its own row.
 import { ArrowUpCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { planUpdateAll, releaseVersion, buildChanged, type UpdateRow } from "../app/updates-model";
-import { updatesDemoOn } from "../app/updates-demo";
+import { planUpdateAll, releaseVersion, buildChanged, type UpdateRow } from "../../../shared/app/updates-model";
+import { updatesDemoOn } from "../../../shared/app/updates-demo";
 import { failedLine, stageLabel } from "@wolfpack/client/browser";
-import { useMachineCommand } from "../../systems/updates/hooks";
-import { useAppBridge } from "./app-bridge";
-import { useAppUpdateState } from "./app-update-state";
-import { useFrameUpdates } from "./frame-data";
-import { ReleaseNotesDialog } from "./release-notes-dialog";
+import { useRetryUpdate, useRunUpdate } from "../hooks";
+import { useAppBridge } from "../../../shared/shell/app-bridge";
+import { useAppUpdateState } from "../../../shared/shell/app-update-state";
+import { useFrameUpdates } from "../../../shared/shell/frame-data";
+import { ReleaseNotesDialog } from "../../../shared/shell/release-notes-dialog";
 
 const LOADED = process.env.NEXT_PUBLIC_BUILD_ID ?? "dev";
 const EVERY_MS = 5 * 60_000;
@@ -19,7 +19,9 @@ const EVERY_MS = 5 * 60_000;
 async function fetchBuildId(): Promise<string | null> {
   if (updatesDemoOn()) return "demo-new-build";
   try {
-    const res = await fetch(`/build.json?t=${Date.now()}`, { cache: "no-store" });
+    const res = await fetch(`/build.json?t=${Date.now()}`, {
+      cache: "no-store",
+    });
     if (!res.ok) return null;
     const body = (await res.json()) as { id?: unknown };
     return typeof body.id === "string" ? body.id : null;
@@ -33,9 +35,21 @@ export interface BuildCheck {
   load: () => Promise<string | null>;
 }
 
-/** True once the deployed build.json names another build than the loaded one. Checked on focus and every 5 minutes; never reloads by itself. */
-function useStaleBuild({ loaded, load }: BuildCheck): boolean {
-  const [stale, setStale] = useState(false);
+let staleNow = false;
+const staleSubs = new Set<() => void>();
+const setStale = (v: boolean) => {
+  if (staleNow === v) return;
+  staleNow = v;
+  staleSubs.forEach((f) => f());
+};
+const subscribeStale = (f: () => void) => {
+  staleSubs.add(f);
+  return () => void staleSubs.delete(f);
+};
+
+/** Mounted once by the shell on every paired route, whatever panels show: true once the deployed build.json names another build than the loaded one. Checked on focus and every 5 minutes; never reloads by itself. */
+export function StaleBuildWatch({ build = { loaded: LOADED, load: fetchBuildId } }: { build?: BuildCheck }): ReactNode {
+  const { loaded, load } = build;
   useEffect(() => {
     if (loaded === null) return;
     let live = true;
@@ -50,14 +64,17 @@ function useStaleBuild({ loaded, load }: BuildCheck): boolean {
       live = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", check);
+      setStale(false);
     };
   }, [loaded, load]);
-  return stale;
+  return null;
 }
 
 export interface PackUpdate {
   /** What the header button offers: a pack update, a new console bundle, a running update, or nothing. */
-  kind: "update" | "reload" | "updating" | null;
+  kind: "update" | "reload" | "updating" | "retry" | null;
+  /** Failed rows the hub itself runs (hubd, console): nothing can retry them from here. */
+  hubFailed: boolean;
   /** Rows that are behind, failed or installing. */
   rows: UpdateRow[];
   version: string | null;
@@ -71,38 +88,59 @@ export interface PackUpdate {
 
 const key = (r: UpdateRow) => `${r.machine ?? "hub"}:${r.name}`;
 
-export function usePackUpdate(build?: BuildCheck): PackUpdate {
+export function usePackUpdate(): PackUpdate {
   const { load } = useFrameUpdates();
-  const command = useMachineCommand();
-  const stale = useStaleBuild(build ?? { loaded: LOADED, load: fetchBuildId });
+  const runner = useRunUpdate();
+  const retrier = useRetryUpdate();
+  const stale = useSyncExternalStore(
+    subscribeStale,
+    () => staleNow,
+    () => false,
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notes, setNotes] = useState<{ component: string; version: string; title: string } | null>(null);
+  const [notes, setNotes] = useState<{
+    component: string;
+    version: string;
+    title: string;
+  } | null>(null);
   const all = load.status === "ready" ? load.data.components : [];
   const rows = all.filter((r) => r.available !== null || r.state === "failed" || r.state === "installing");
   const plan = planUpdateAll(rows);
   const run = (r: UpdateRow, clearFailed: boolean) => {
     if (r.machine === null) return;
     setErrors((e) => ({ ...e, [key(r)]: "" }));
-    void command
-      .run({ machine: r.machine, body: { kind: "update.run", args: clearFailed ? { component: r.name, clearFailed: true } : { component: r.name } } })
-      .then((o) => {
-        if (!o.ok) setErrors((e) => ({ ...e, [key(r)]: `Update failed: ${o.error.message}` }));
-      });
+    const sent = clearFailed ? retrier.run({ machine: r.machine, component: r.name }) : runner.run({ machine: r.machine, component: r.name });
+    void sent.then((o) => {
+      if (!o.ok)
+        setErrors((e) => ({
+          ...e,
+          [key(r)]: `Update failed: ${o.error.message}`,
+        }));
+    });
   };
+
   const version = releaseVersion(rows);
   const first = rows.find((r) => r.available !== null);
-  const installing = command.busy || rows.some((r) => r.state === "installing");
-  const kind = installing ? "updating" : plan.run.length > 0 ? "update" : stale ? "reload" : null;
+  const installing = runner.busy || retrier.busy || rows.some((r) => r.state === "installing");
+  const failedRows = rows.filter((r) => r.state === "failed");
+  const retryable = failedRows.filter((r) => r.machine !== null);
+  const kind = installing ? "updating" : plan.run.length > 0 ? "update" : retryable.length > 0 ? "retry" : stale ? "reload" : null;
   return {
     kind,
+    hubFailed: failedRows.some((r) => r.machine === null),
     rows,
     version,
-    busy: command.busy,
+    busy: runner.busy || retrier.busy,
     errors,
-    updateAll: () => plan.run.forEach((r) => run(r, false)),
+    updateAll: () => (kind === "retry" ? retryable.forEach((r) => run(r, true)) : plan.run.forEach((r) => run(r, false))),
     retry: (r) => run(r, true),
     notes: first
-      ? () => setNotes({ component: first.name, version: first.available!, title: `What's new: ${version ? `Wolfpack ${version}` : "this update"}` })
+      ? () =>
+          setNotes({
+            component: first.name,
+            version: first.available!,
+            title: `What's new: ${version ? `Wolfpack ${version}` : "this update"}`,
+          })
       : null,
     dialog: notes ? <ReleaseNotesDialog component={notes.component} version={notes.version} title={notes.title} onClose={() => setNotes(null)} /> : null,
   };
@@ -110,15 +148,21 @@ export function usePackUpdate(build?: BuildCheck): PackUpdate {
 
 /** The header's one text button. Sits beside the fold button, so a click never folds Pack. */
 export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
-  if (!u.kind) return null;
-  const label = u.kind === "update" ? "Update" : u.kind === "reload" ? "Reload" : "Updating…";
+  if (!u.kind) {
+    return u.hubFailed ? (
+      <span data-testid="pack-update-failed-dot" title="Update failed" className="mr-2 size-2 shrink-0 rounded-full bg-destructive" />
+    ) : null;
+  }
+  const label = u.kind === "update" ? "Update" : u.kind === "reload" ? "Reload" : u.kind === "retry" ? "Retry" : "Updating…";
   return (
     <button
       type="button"
       data-testid="pack-update-button"
       disabled={u.kind === "updating"}
       onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
-      className="flex min-h-11 shrink-0 items-center px-2 text-xs font-medium text-primary hover:underline disabled:pointer-events-none disabled:opacity-60"
+      className={`flex min-h-11 shrink-0 items-center px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
+        u.kind === "retry" ? "text-destructive" : "text-primary"
+      }`}
     >
       {label}
     </button>

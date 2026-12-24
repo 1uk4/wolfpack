@@ -47,7 +47,7 @@ import {
 import { threadScore } from "./sidebar-search";
 import { TURN_STATE_EVENT, withTurnState, type TurnStateDetail } from "./turn-state";
 import { NeedsYouSection } from "./needs-you-section";
-import { AppUpdateRow } from "./pack-update";
+import { AppUpdateRow } from "../../systems/pack/views/pack-update";
 import { hideWolf, partitionWolves, showWolf, togglePinned, toggleHidden } from "./wolf-prefs";
 
 export interface SidebarNavItem extends NavEntry {

@@ -706,6 +706,19 @@ const callIds = (s: ThreadSession) => s.getSnapshot().cards.map((c) => c.callId)
 const cardOf = (s: ThreadSession, id: string) => s.getSnapshot().cards.find((c) => c.callId === id)!;
 
 describe("ThreadSession cards", () => {
+  it("a task_graduate pick is the owner's approval: the picked ids go to approveGraduations once the answer is sent", async () => {
+    const f = fake();
+    const calls: string[][] = [];
+    (f.api as unknown as { approveGraduations: (ids: string[]) => Promise<void> }).approveGraduations = async (ids) => {
+      calls.push(ids);
+    };
+    const s = session(f);
+    s.applyDetail(withCards(pending("g1", { card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", options: [] }] } }), pending("c2")));
+    await s.answerCard("g1", { picked: { value: ["work-x-a"] } });
+    await s.answerCard("c2", { q: { value: "x" } });
+    assert.deepEqual(calls, [["work-x-a"]]);
+  });
+
   it("a started answer takes the card out of the stack", async () => {
     const f = fake();
     const s = session(f);

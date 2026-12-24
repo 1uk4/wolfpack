@@ -6,7 +6,7 @@ import { backoffMs, sleep as realSleep } from "./sleep";
 import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
-export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames">>;
+export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames" | "work">>;
 // `attachments.bytes` exists on the real client; a test double that lacks it simply gets no readAttachment.
 
 export interface SdkOptions {
@@ -21,6 +21,8 @@ export interface SdkOptions {
 /** A stream that closed sooner than this after opening is not a normal turn-end close: the reopen waits MIN_REOPEN_MS. */
 const SHORT_STREAM_MS = 1000;
 const MIN_REOPEN_MS = 250;
+/** How long approveGraduations keeps looking for the wolf's graduation requests. */
+const APPROVE_DEADLINE_MS = 120_000;
 
 export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}): ThreadApi {
   const base = options.reopenDelayMs ?? 1000;
@@ -53,6 +55,29 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     compact: (id) => client.threads.compact({ path: { id }, body: {} }),
     getContext: (id) => client.threads.context({ path: { id } }),
     answerCard: (id, callId, answers) => client.threads.answerCard({ path: { id, callId }, body: { answers } }),
+    approveGraduations: async (ids, signal) => {
+      const work = client.work;
+      if (!work) return;
+      const left = new Set(ids);
+      // The wolf files each request when it reconciles the answer: look for them until the deadline.
+      const deadline = now() + APPROVE_DEADLINE_MS;
+      while (left.size && !signal?.aborted && now() < deadline) {
+        try {
+          const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId));
+          if (open.length && !signal?.aborted) {
+            try {
+              await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
+              for (const r of open) left.delete(r.workId);
+            } catch {
+              console.warn("approveGraduations: deciding the graduation requests failed; retrying");
+            }
+          }
+        } catch {
+          // a failed list is retried on the next pass
+        }
+        if (left.size && !signal?.aborted) await sleep(2000, signal);
+      }
+    },
     skipCard: (id, callId) => client.threads.skipCard({ path: { id, callId } }),
     getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
     listChildren: async (id) => {

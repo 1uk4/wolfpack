@@ -309,7 +309,7 @@ export function Sidebar({
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<number | null>(null);
   const packState = usePackOpen();
-  const packOpen = packState[0] && !page;
+  const packOpen = packState[0] && (!page || !wide);
   const [denShown, setDenShown] = useState(false);
   const [denOver, setDenOver] = useState(false);
   const [sheetWolf, setSheetWolf] = useState<string | null>(null);
@@ -646,7 +646,7 @@ export function Sidebar({
       <div
         ref={listBox}
         id="session-list"
-        className={page ? "p-2" : packOpen ? "hidden" : "grow overflow-y-auto p-2"}
+        className={packOpen ? "hidden" : page ? "p-2" : "grow overflow-y-auto p-2"}
         onDragOver={(e) => {
           if (dragsWolf(e)) e.preventDefault();
         }}
@@ -744,12 +744,12 @@ export function Sidebar({
             ) : null}
           </div>
         ) : null}
-        {page && !wide ? (
-          <div className="mt-2 pb-24">
-            <PackPanel />
-          </div>
-        ) : null}
       </div>
+      {page && !wide ? (
+        <div className={packOpen ? "flex min-h-0 grow flex-col p-2" : "p-2 pb-24"}>
+          <PackPanel state={packState} fill />
+        </div>
+      ) : null}
       {sheetWolf !== null ? (
         <WolfSheet
           wolf={sheetWolf}

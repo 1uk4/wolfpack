@@ -394,6 +394,30 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.doesNotMatch(m.host.querySelector("#session-list")?.className ?? "", /\bhidden\b/);
   });
 
+  it("on the phone Threads page, opening Pack hides the session list and closing brings it back", async () => {
+    const pageView = (
+      <PaneProvider systems={systems}>
+        <Sidebar systems={systems} variant="page" />
+      </PaneProvider>
+    );
+    const m = await mountView(pageView, { hash: "#/threads", api, prefs });
+    const list = () => m.host.querySelector("#session-list")?.className ?? "";
+    const toggle = () => m.host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
+    assert.doesNotMatch(list(), /\bhidden\b/, "closed by default: the list shows");
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.match(list(), /\bhidden\b/, "open: the list is hidden");
+    assert.match(m.host.querySelector("[data-testid=session-search]")?.closest("div.mx-3")?.className ?? "", /\bhidden\b/, "and so is the Sessions header");
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+    await act(async () => {
+      toggle().click();
+      await tick();
+    });
+    assert.doesNotMatch(list(), /\bhidden\b/);
+  });
+
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (

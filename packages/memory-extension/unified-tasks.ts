@@ -1745,7 +1745,16 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             standing?: boolean;
             bind?: boolean;
             assignee?: string;
-            items?: Array<{ kind: string; domain: string; title: string; assignee?: string; partOf?: string; dependsOn?: string[]; successCriteria?: string; standing?: boolean }>;
+            items?: Array<{
+              kind: string;
+              domain: string;
+              title: string;
+              assignee?: string;
+              partOf?: string;
+              dependsOn?: string[];
+              successCriteria?: string;
+              standing?: boolean;
+            }>;
           },
           ctx: ToolContext,
         ): Promise<ToolResult> {

@@ -28,11 +28,16 @@ beforeEach(() => {
         if (body.link.target === "work-demo-BAD") return new Response(JSON.stringify({ error: "no such item" }), { status: 404 });
         links.push({ url: String(url), link: body.link });
       }
-      return new Response(JSON.stringify({ item: { id: String(url).split("/").pop(), title: "x", kind: "task", stage: "idea", domain: "demo", dependsOn: [] } }), { status: 200 });
+      return new Response(
+        JSON.stringify({ item: { id: String(url).split("/").pop(), title: "x", kind: "task", stage: "idea", domain: "demo", dependsOn: [] } }),
+        { status: 200 },
+      );
     }
     const body = JSON.parse(String(init.body ?? "{}"));
     const id = `work-demo-N${n++}`;
-    return new Response(JSON.stringify({ item: { id, title: body.title ?? "t", kind: "task", stage: "idea", domain: "demo", dependsOn: [] } }), { status: 200 });
+    return new Response(JSON.stringify({ item: { id, title: body.title ?? "t", kind: "task", stage: "idea", domain: "demo", dependsOn: [] } }), {
+      status: 200,
+    });
   });
   const engine = { call: vi.fn(), usage: { summarize: () => ({}) } } as unknown as Engine;
   ext = createTasksExtension(

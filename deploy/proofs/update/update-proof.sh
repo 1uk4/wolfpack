@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 { command -v docker >/dev/null && docker info >/dev/null 2>&1; } || { echo "docker is not available: proof NOT run" >&2; exit 2; }
 W=$(mktemp -d)
-trap 'docker rm -f update-root-proof >/dev/null 2>&1 || true; docker rmi wolfpack-update-root-proof >/dev/null 2>&1 || true; rm -rf "$W"' EXIT
+trap '[ -n "${PROOF_KEEP:-}" ] && exit 0; docker rm -f update-root-proof >/dev/null 2>&1 || true; docker rmi wolfpack-update-root-proof >/dev/null 2>&1 || true; rm -rf "$W"' EXIT
 docker build -q -t wolfpack-update-root-proof "$ROOT/deploy/proofs/update" >/dev/null
 # The real oneshot core, bundled the way deploy/workerd/build-bundle.mjs does.
 (cd "$ROOT" && node --input-type=module -e '

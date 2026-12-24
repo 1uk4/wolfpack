@@ -477,15 +477,16 @@ export function retitleWork(roots: KbRoots, id: string, title: string): { event:
 export function scheduleWork(
   roots: KbRoots,
   id: string,
-  rawInput: { scheduledFor: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
+  rawInput: { scheduledFor?: string | null; durationMinutes?: number | null } | { schedule: { at: string; minutes?: number | null } | null },
 ): { event: WorkEvent; item: WorkItem } {
   const input = "schedule" in rawInput ? { scheduledFor: rawInput.schedule?.at ?? null, durationMinutes: rawInput.schedule?.minutes } : rawInput;
   const items = loadWorkState(roots);
   const item = items.get(id as WorkId);
   if (!item) throw new Error(`work item ${id} not found`);
 
-  const scheduledFor = input.scheduledFor;
-  const durationMinutes = scheduledFor === null ? null : (input.durationMinutes ?? 60);
+  // No `scheduledFor` at all: only the cap changes; the slot stays as it is (unset stays unset).
+  const scheduledFor = input.scheduledFor === undefined ? (item.scheduledFor ?? null) : input.scheduledFor;
+  const durationMinutes = scheduledFor === null && input.scheduledFor !== undefined ? null : (input.durationMinutes ?? 60);
 
   const event: WorkEvent = {
     type: "work.scheduled",

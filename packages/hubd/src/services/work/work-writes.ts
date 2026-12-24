@@ -502,12 +502,8 @@ function applyOpsUnchecked(roots: KbRoots, id: string, ops: WorkOp[], opts: Appl
         item = setLoop(roots, id, o.loop).item;
         break;
       case "schedule":
-        if (o.scheduledFor === undefined) {
-          // `{minutes}` alone: the cap changes, the slot (the loop's next run) stays.
-          const cur = loadWorkState(roots).get(id as never);
-          if (!cur?.scheduledFor) throw new HubError("invalid_request", "schedule {minutes} alone needs an item that is already scheduled; send {at, minutes}");
-          item = scheduleWork(roots, id, { scheduledFor: cur.scheduledFor, durationMinutes: o.durationMinutes }).item;
-        } else item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
+        // `{minutes}` alone: the cap changes, the slot (the loop's next run) stays, even when unset.
+        item = scheduleWork(roots, id, { scheduledFor: o.scheduledFor, durationMinutes: o.durationMinutes }).item;
         break;
       case "body": {
         const cur = loadWorkState(roots).get(id as never);

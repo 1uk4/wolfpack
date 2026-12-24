@@ -42,8 +42,10 @@ const list: Handler = async (ctx, { res, url, identity }) => {
     if (enabled !== null && loop.enabled !== (enabled === "1")) continue;
     let next: number | undefined;
     if (loop.enabled) {
+      // The scheduler fires an enabled loop only at its item's `scheduledFor`, then advances it by the cron. A slot already past is
+      // not shown: it is either about to fire (next tick) or missed, and the next cron occurrence follows.
       const sched = it.scheduledFor ? Date.parse(it.scheduledFor) : Number.NaN;
-      next = Number.isFinite(sched) ? sched : nextOccurrence(loop.repeat, tz, now);
+      if (Number.isFinite(sched)) next = sched >= now ? sched : nextOccurrence(loop.repeat, tz, now);
     }
     const current = ctx.loopRuns.current(it.id);
     items.push({
@@ -67,7 +69,8 @@ const runs: Handler = async (ctx, { res, url, params, identity }) => {
   if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
   const item = loadWorkState(ctx.roots).get(params.id as never);
   if (!item?.loop) throw new HubError("not_found", `no loop on ${params.id}`);
-  ctx.requireKbDomain(identity, String(item.domain));
+  const readable = ctx.readableDomains(identity!);
+  if (readable && !readable.has(String(item.domain))) throw new HubError("not_found", `no loop on ${params.id}`); // same as GET /v1/work/:id: a foreign domain looks absent
   const raw = url.searchParams.get("limit");
   if (raw !== null && (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 60)) throw new HubError("invalid_request", "limit must be 1 to 60");
   return send(res, 200, { items: ctx.loopRuns.list(params.id, raw === null ? 60 : Number(raw)), next: null });

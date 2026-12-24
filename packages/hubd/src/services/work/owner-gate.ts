@@ -2,7 +2,7 @@ import type { WorkOp } from "./work-writes.js";
 
 /** Ops only an operator may issue: whole-body replace and direct assignee writes. A non-operator gets 403 `forbidden`. */
 function isOwnerOnlyOp(op: WorkOp): boolean {
-  return op.op === "body" || op.op === "assign" || op.op === "loop" || (op.op === "section" && op.name === "prompt");
+  return op.op === "body" || op.op === "assign" || op.op === "loop";
 }
 export const LOOP_OWNER_ONLY_MESSAGE = "loop settings can only be changed by the owner from the console";
 const MIXED_OWNER_ONLY_MESSAGE = "loop settings, the body and the assignee can only be changed by the owner from the console";

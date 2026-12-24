@@ -9,6 +9,7 @@ import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack
 import { createHubServer, type HubServer } from "../../server.js";
 import { hubRoots } from "../../ports/layout.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 import { wolfCast } from "../../testing/tokens.js";
 
 const tmp: string[] = [];
@@ -95,32 +96,37 @@ it("fires a due loop at the assignee's machine once, and records the wolf's resu
   expect((await post(cast.wolves.alpha!, runId)).status).toBe(404); // a result lands once
 });
 
-it("lists loops with prompt, cap, next run, current run and 7-day counts, and serves a loop's runs newest first", async () => {
+/** One hub on a huge tick (the scheduler never fires behind the test), the cast, and the PATCH/GET/create helpers the read and edit tests share. */
+async function loopHub(wolves: string[] = ["alpha"]) {
   const dir = mkdtempSync(join(tmpdir(), "hubd-loops-"));
   tmp.push(dir);
-  const hub = await createHubServer({ dataDir: dir, loopTickMs: 50 });
+  const hub = await createHubServer({ dataDir: dir, loopTickMs: 3_600_000 });
   servers.push(hub);
   const roots = hubRoots(dir);
-  const cast = await wolfCast(hub, ["alpha"], FIXTURE_DOMAIN);
+  const cast = await wolfCast(hub, wolves, FIXTURE_DOMAIN);
   const json = { "Content-Type": "application/json" };
-  const mk = (title: string) =>
-    createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title, assignee: "alpha", successCriteria: "done" } as never).id as string;
-  const patch = (id: string, body: unknown) =>
-    fetch(`${hub.url}/v1/work/${id}`, { method: "PATCH", headers: { ...json, ...cast.operator }, body: JSON.stringify(body) });
-  const get = (path: string) => fetch(`${hub.url}${path}`, { headers: cast.operator });
+  const mk = (title: string, domain = FIXTURE_DOMAIN) =>
+    createWork(roots, { kind: "task", domain, title, assignee: "alpha", successCriteria: "done" } as never).id as string;
+  const patch = (id: string, body: unknown, who: Record<string, string> = cast.operator) =>
+    fetch(`${hub.url}/v1/work/${id}`, { method: "PATCH", headers: { ...json, ...who }, body: JSON.stringify(body) });
+  const get = (path: string, who: Record<string, string> = cast.operator) => fetch(`${hub.url}${path}`, { headers: who });
+  const item = async (id: string) => (await (await get(`/v1/work/${id}`)).json()) as any;
   const block = (enabled: boolean) => ({ repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled, lastRun: null });
+  const ok = async (r: Promise<Response>) => expect((await r).status).toBe(200);
+  return { dir, hub, cast, mk, patch, get, item, block, ok };
+}
+
+it("lists loops with prompt, cap, next run, current run and 7-day counts, serves a loop's runs newest first, and hides other domains", async () => {
+  const { dir, hub, cast, mk, patch, get, block, ok } = await loopHub();
   const on = mk("digest");
   const off = mk("paused");
   const plain = mk("not a loop");
-  await patch(on, { body: "## Prompt\n\nPost the digest.\n\n## Notes\n\nx" });
-  const dur = await patch(on, { schedule: { at: new Date(Date.now() + 3_600_000).toISOString(), minutes: 20 } });
-  expect(dur.status).toBe(200);
-  const onRes = await patch(on, { loop: block(true) });
-  expect(onRes.status).toBe(200);
-  const offRes = await patch(off, { loop: block(false) });
-  expect(offRes.status).toBe(200);
+  const slot = new Date(Date.now() + 3_600_000).toISOString();
+  await ok(patch(on, { body: "## Prompt\n\nPost the digest.\n\n## Notes\n\nx" }));
+  await ok(patch(on, { schedule: { at: slot, minutes: 20 } }));
+  await ok(patch(off, { loop: block(false) }));
 
-  // Run history as the engine leaves it: a running run, then finished ones (newest first).
+  // Run history as the engine leaves it, written before the loop is enabled: nothing writes behind the store.
   const ago = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
   const run = (runId: string, status: string, h: number, extra: object = {}) => ({ runId, wolf: "alpha", status, startedAt: ago(h + 0.1), ...extra });
   mkdirSync(join(dir, "loops"), { recursive: true });
@@ -133,6 +139,7 @@ it("lists loops with prompt, cap, next run, current run and 7-day counts, and se
       run("r1", "ok", 24 * 10, { endedAt: ago(24 * 10) }),
     ]),
   );
+  await ok(patch(on, { loop: block(true) }));
 
   const all = (await (await get(`/v1/loops?domain=${FIXTURE_DOMAIN}`)).json()) as any;
   expect(typeof all.timezone).toBe("string");
@@ -140,52 +147,76 @@ it("lists loops with prompt, cap, next run, current run and 7-day counts, and se
   const row = all.items.find((i: any) => i.id === on);
   expect(row).toMatchObject({ title: "digest", wolf: "alpha", prompt: "Post the digest.", capMinutes: 20, runs7d: { ok: 1, failed: 1, skipped: 0 } });
   expect(row.current).toMatchObject({ runId: "r4", status: "running" });
-  expect(Number.isNaN(Date.parse(row.nextRunAt))).toBe(false);
-  const idle = all.items.find((i: any) => i.id === off);
-  expect(idle).toMatchObject({ nextRunAt: null, capMinutes: 60, prompt: "" });
+  expect(row.nextRunAt).toBe(slot); // the scheduler fires at the item's scheduledFor
+  expect(all.items.find((i: any) => i.id === off)).toMatchObject({ nextRunAt: null, capMinutes: 60, prompt: "" });
   const enabledOnly = (await (await get(`/v1/loops?domain=${FIXTURE_DOMAIN}&enabled=1`)).json()) as any;
   expect(enabledOnly.items.map((i: any) => i.id)).toEqual([on]);
-  expect(((await (await get("/v1/loops?domain=nosuchdomain")).json()) as any).items ?? []).toEqual([]);
 
   expect((await get(`/v1/work/${plain}/loop/runs`)).status).toBe(404);
   const runs = ((await (await get(`/v1/work/${on}/loop/runs`)).json()) as any).items;
   expect(runs.map((r: any) => r.runId)).toEqual(["r4", "r3", "r2", "r1"]);
   const two = ((await (await get(`/v1/work/${on}/loop/runs?limit=2`)).json()) as any).items;
   expect(two.map((r: any) => r.runId)).toEqual(["r4", "r3"]);
+
+  // A worker host that does not subscribe to a domain: GET /v1/work?domain= answers 403, GET /v1/work/:id 404; the loops routes match both.
+  await packSeeder(hub.url, cast.operator).workspace("other");
+  const foreign = mk("foreign digest", "other");
+  await ok(patch(foreign, { body: "## Prompt\n\nx" }));
+  await ok(patch(foreign, { schedule: { at: slot, minutes: 20 } }));
+  await ok(patch(foreign, { loop: block(true) }));
+  const wolf = cast.wolves.alpha!;
+  expect((await get("/v1/work?domain=other", wolf)).status).toBe(403);
+  const list = await get("/v1/loops?domain=other", wolf);
+  expect(list.status).toBe(403);
+  expect(((await list.json()) as any).error.code).toBe("forbidden");
+  expect((await get(`/v1/work/${foreign}`, wolf)).status).toBe(404);
+  expect((await get(`/v1/work/${foreign}/loop/runs`, wolf)).status).toBe(404);
+  const own = (await (await get("/v1/loops", wolf)).json()) as any;
+  expect(own.items.map((i: any) => i.id).sort()).toEqual([on, off].sort());
 });
 
 it("lets the owner edit the Prompt and the cap alone, refuses a wolf, and returns loop on GET /v1/work/:id", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "hubd-loops-"));
-  tmp.push(dir);
-  const hub = await createHubServer({ dataDir: dir, loopTickMs: 50 });
-  servers.push(hub);
-  const roots = hubRoots(dir);
-  const cast = await wolfCast(hub, ["alpha"], FIXTURE_DOMAIN);
-  const json = { "Content-Type": "application/json" };
-  const id = createWork(roots, { kind: "task", domain: FIXTURE_DOMAIN, title: "digest", assignee: "alpha", successCriteria: "done" } as never).id as string;
-  const patch = (who: Record<string, string>, body: unknown) =>
-    fetch(`${hub.url}/v1/work/${id}`, { method: "PATCH", headers: { ...json, ...who }, body: JSON.stringify(body) });
+  const { mk, patch, get, item, block, ok, cast } = await loopHub();
+  const id = mk("digest");
   const slot = new Date(Date.now() + 3_600_000).toISOString();
-  expect((await patch(cast.operator, { body: "## Prompt\n\nold\n\n## Notes\n\nkeep" })).status).toBe(200);
-  expect((await patch(cast.operator, { schedule: { at: slot, minutes: 20 } })).status).toBe(200);
-  expect((await patch(cast.operator, { loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null } })).status).toBe(200);
-  const read = async () => ((await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).json()) as any).item;
-  const before = await read();
+  await ok(patch(id, { body: "## Prompt\n\nold\n\n## Notes\n\nkeep" }));
+  await ok(patch(id, { schedule: { at: slot, minutes: 20 } }));
+  await ok(patch(id, { loop: block(true) }));
+  const before = (await item(id)).item;
   expect(before.loop).toMatchObject({ repeat: "0 7 * * *", enabled: true });
 
   // Prompt: owner only, replaces just that section, an enabled loop keeps a non-empty one.
-  expect((await patch(cast.wolves.alpha!, { section: { name: "Prompt", text: "hijack" } })).status).toBe(403);
-  expect((await patch(cast.operator, { section: { name: "Prompt", text: "" } })).status).toBeGreaterThanOrEqual(400);
-  expect((await patch(cast.operator, { section: { name: "Prompt", text: "new prompt" } })).status).toBe(200);
-  const loops = (await (await fetch(`${hub.url}/v1/loops?domain=${FIXTURE_DOMAIN}`, { headers: cast.operator })).json()) as any;
+  expect((await patch(id, { section: { name: "Prompt", text: "hijack" } }, cast.wolves.alpha!)).status).toBe(403);
+  const empty = await patch(id, { section: { name: "Prompt", text: "" } });
+  expect(empty.status).toBe(400);
+  expect(((await empty.json()) as any).error.code).toBe("invalid_request");
+  await ok(patch(id, { section: { name: "Prompt", text: "new prompt" } }));
+  const body = (await item(id)).body as string;
+  expect(body).toContain("new prompt");
+  expect(body).not.toContain("old");
+  expect(body).toContain("## Notes\n\nkeep");
+  const loops = (await (await get(`/v1/loops?domain=${FIXTURE_DOMAIN}`)).json()) as any;
   expect(loops.items[0].prompt).toBe("new prompt");
-  const body = ((await (await fetch(`${hub.url}/v1/work/${id}`, { headers: cast.operator })).json()) as any).item;
-  expect(body.id).toBe(id);
+
+  // A body with no ## Prompt gets one appended.
+  const bare = mk("bare");
+  await ok(patch(bare, { body: "## Notes\n\nonly notes" }));
+  await ok(patch(bare, { section: { name: "Prompt", text: "fresh" } }));
+  const bareBody = (await item(bare)).body as string;
+  expect(bareBody).toContain("## Notes\n\nonly notes");
+  expect(bareBody).toMatch(/## Prompt\s+fresh/);
 
   // Cap alone: durationMinutes changes, scheduledFor stays; a wolf is refused.
-  expect((await patch(cast.wolves.alpha!, { schedule: { minutes: 5 } })).status).toBe(403);
-  expect((await patch(cast.operator, { schedule: { minutes: 45 } })).status).toBe(200);
-  const after = await read();
+  expect((await patch(id, { schedule: { minutes: 5 } }, cast.wolves.alpha!)).status).toBe(403);
+  await ok(patch(id, { schedule: { minutes: 45 } }));
+  const after = (await item(id)).item;
   expect(after.durationMinutes).toBe(45);
   expect(after.scheduledFor).toBe(before.scheduledFor);
+
+  // Cap alone on an unscheduled item sets only the cap; scheduledFor stays unset.
+  const free = mk("unscheduled");
+  await ok(patch(free, { schedule: { minutes: 30 } }));
+  const freed = (await item(free)).item;
+  expect(freed.durationMinutes).toBe(30);
+  expect(freed.scheduledFor ?? null).toBeNull();
 });

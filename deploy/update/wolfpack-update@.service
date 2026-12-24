@@ -1,0 +1,30 @@
+# The root half of the one update path (work-wolfpack-KpWRQGm). Instances: run | rollback, nothing else (polkit allows exactly these two for the
+# workerd-wolves user; updater-root.mjs refuses any other). workerd writes /var/lib/workerd-wolves/update-request.json (channel, force, clearFailed);
+# this unit PARSES it, takes the bundle URL and sha256 from the release manifest, switches /opt/wolfpack/wolfpack, restarts hubd, every wolfd@* and
+# workerd-wolves (in that order, one at a time) and judges health itself. It is its own cgroup, so restarting workerd-wolves cannot kill it.
+# By hand: `deploy/update/setup.sh dry-run` runs everything except the switch and the restarts.
+[Unit]
+Description=Wolfpack update (%i)
+After=network-online.target
+Wants=network-online.target
+AssertPathExists=/opt/wolfpack/update/updater-root.mjs
+
+[Service]
+Type=oneshot
+# Root-owned, 600. The ONLY place a test manifest URL (WOLFPACK_UPDATE_MANIFEST_URL, loopback or github.com) is honoured.
+EnvironmentFile=-/etc/wolfpack/update.env
+ExecStart=/usr/bin/node /opt/wolfpack/update/updater-root.mjs %i
+# Unpack + restarts + health on one CPU can be slow; the watchdog's own timeouts bound each step.
+TimeoutStartSec=30min
+# Needs root (it restarts system units and writes /opt/wolfpack), so keep what hardening fits.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/wolfpack
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+UMask=0022

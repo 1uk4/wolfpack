@@ -63,7 +63,7 @@ const GROUPS: readonly { group: NavGroup; label: string; path: string }[] = [
   { group: "settings", label: "Settings", path: "/settings" },
 ];
 
-/** The sidebar's four links, one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
+/** The sidebar's links (Work, Loops, Knowledge, Settings), one per nav group, in group order. Each takes the icon of its group's entry of the same name (else the first). */
 export function sidebarNav(systems: readonly SystemManifest[]): SidebarNavItem[] {
   const all = systems.flatMap((s) => s.nav.filter((n) => n.group !== undefined && s.routes.some((r) => r.id === n.route)));
   return GROUPS.flatMap((g) => {

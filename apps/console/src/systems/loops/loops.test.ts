@@ -40,7 +40,7 @@ describe("loops model", () => {
       }).map((l) => l.id);
     assert.deepEqual(f({ domain: "personal" }), ["l-jobs", "l-inbox"]);
     assert.equal(f({ enabledOnly: true }).includes("l-users"), false);
-    assert.deepEqual(f({ search: " 1UK4 " }), ["l-users", "l-deps"]);
+    assert.deepEqual(f({ search: "NOVA" }), ["l-users", "l-deps"]);
     assert.deepEqual(f({ search: "inbox" }), ["l-inbox"]);
   });
 

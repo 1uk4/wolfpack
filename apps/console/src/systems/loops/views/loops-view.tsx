@@ -42,10 +42,12 @@ function RunLine({ run, now, tz }: { run: Run; now: number; tz?: string }): Reac
         <StatusDot tone={TONE[run.status]} label={run.status} />
         {run.status}
       </span>
-      <span className="text-muted-foreground">{runDuration(run)}</span>
+      <span className="text-muted-foreground">
+        {run.status === "running" && run.startedAt ? `${Math.max(0, Math.round((now - Date.parse(run.startedAt)) / 60000))}m so far` : runDuration(run)}
+      </span>
       <span className="col-span-2 min-w-0 truncate @2xl:col-span-1">{run.summary ?? ""}</span>
       {run.threadId ? (
-        <Button variant="outline" size="sm" onClick={() => open(run.threadId!)}>
+        <Button variant="ghost" size="sm" className="min-h-(--hit) @2xl:min-h-0" onClick={() => open(run.threadId!)}>
           Open thread
         </Button>
       ) : (
@@ -55,14 +57,15 @@ function RunLine({ run, now, tz }: { run: Run; now: number; tz?: string }): Reac
   );
 }
 
-function History({ id, now, tz }: { id: string; now: number; tz?: string }): ReactNode {
+function History({ id, current, now, tz }: { id: string; current?: Run; now: number; tz?: string }): ReactNode {
   const q = useLoopRuns(id);
   if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
   if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
   if (q.data.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
+  const runs = current?.status === "running" ? [current, ...q.data.filter((r) => r.runId !== current.runId)] : q.data;
   return (
-    <ul aria-label="Recent runs" className="px-4 pb-2 @2xl:pl-14">
-      {q.data.map((r) => (
+    <ul aria-label="Recent runs" className="px-4 @2xl:pl-14">
+      {runs.map((r) => (
         <RunLine key={r.runId} run={r} now={now} tz={tz} />
       ))}
     </ul>
@@ -77,7 +80,7 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
   const shown = live ?? last;
   return (
     <li className="border-b border-border/60" data-testid="loop-row">
-      <div className="grid grid-cols-[auto_1fr] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={`${loop.title} enabled`} />
         <button
           type="button"
@@ -88,19 +91,22 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
           {loop.title}
           {enabled ? "" : <span className="font-normal text-muted-foreground"> · paused</span>}
         </button>
+        <span className="col-start-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">
+          {enabled ? countdown(Date.parse(loop.scheduledFor), now) : ""}
+        </span>
         <div
           className={cn(
-            "col-span-2 grid grid-cols-subgrid gap-y-0.5 text-xs transition-opacity duration-(--motion-base) @2xl:contents",
+            "col-span-3 grid grid-cols-subgrid gap-y-0.5 text-xs transition-opacity duration-(--motion-base) @2xl:contents",
             !enabled && "opacity-50",
           )}
         >
-          <span className="col-span-2 text-muted-foreground @2xl:col-span-1">
+          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">
             {loop.assignee}
             <span className="@2xl:hidden"> · {cronWords(loop.loop.repeat)}</span>
           </span>
           <span className="hidden @2xl:block">{cronWords(loop.loop.repeat)}</span>
           <span className="hidden tabular-nums @2xl:block">{enabled ? countdown(Date.parse(loop.scheduledFor), now) : "—"}</span>
-          <span className="col-span-2 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
+          <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {shown ? (
               <>
                 <StatusDot tone={TONE[shown.status]} label={shown.status} />
@@ -110,7 +116,7 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
               "—"
             )}
           </span>
-          <span className="col-span-2 text-muted-foreground @2xl:col-span-1">{runsText(loop.runs7d)}</span>
+          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">{runsText(loop.runs7d)}</span>
         </div>
       </div>
       <div
@@ -120,7 +126,7 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
           transitionDuration: motionEnabled() ? undefined : "0ms",
         }}
       >
-        <div className="min-h-0 overflow-hidden bg-muted/20">{open ? <History id={loop.id} now={now} tz={tz} /> : null}</div>
+        <div className="min-h-0 overflow-hidden bg-muted/20">{open ? <History id={loop.id} current={loop.current} now={now} tz={tz} /> : null}</div>
       </div>
     </li>
   );
@@ -149,29 +155,29 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
 
   return (
     <div className="@container flex min-w-0 flex-col">
-      <header className="flex flex-wrap items-center gap-3 px-4 pt-4 pb-3">
-        <h1 className="text-lg font-medium">Loops</h1>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         {all ? (
-          <span role="status" className="rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums">
+          <span role="status" className="rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums @2xl:order-1">
             {statusLine(all, now)}
           </span>
         ) : null}
-        <span className="flex-1" />
-        <Button onClick={() => onNewLoop?.()}>
-          <Plus className="size-4" aria-hidden /> New loop
-        </Button>
-      </header>
-      <div className="flex flex-wrap items-center gap-3 px-4 pb-3">
         <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
-        <Switch row label="Enabled only" checked={enabledOnly} onCheckedChange={setEnabledOnly} />
+        <div className="flex items-center gap-1 text-sm">
+          <Switch checked={enabledOnly} onCheckedChange={setEnabledOnly} aria-label="Enabled only" />
+          <span aria-hidden>Enabled only</span>
+        </div>
         <input
           type="search"
           aria-label="Search loops"
           placeholder="Search loops…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className={cn(field, "w-full @2xl:w-60")}
+          className={cn(field, "min-w-0 flex-1 @2xl:max-w-60")}
         />
+        <span className="hidden flex-1 @2xl:block" />
+        <Button onClick={() => onNewLoop?.()}>
+          <Plus className="size-4" aria-hidden /> New loop
+        </Button>
       </div>
       {loops.error ? (
         <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />

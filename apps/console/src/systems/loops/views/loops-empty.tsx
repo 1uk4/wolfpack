@@ -9,7 +9,7 @@ export function NoLoops({ disabled, onNew }: { disabled: boolean; onNew: () => v
       <h2 className="text-lg font-medium text-foreground">No loops yet</h2>
       <p className="text-sm text-muted-foreground">A loop is a job a wolf runs on a schedule: it wakes, does the work, and reports back here.</p>
       <p className="w-full rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
-        <span className="font-medium text-foreground">Example: </span>Every weekday at 08:00, jack checks new App Store reviews and files an issue for each bug.
+        <span className="font-medium text-foreground">Example: </span>Every weekday at 08:00, a wolf checks new app reviews and files an issue for each bug.
       </p>
       <Button disabled={disabled} onClick={onNew}>
         <Plus className="size-4" aria-hidden /> New loop

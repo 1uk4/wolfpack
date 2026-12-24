@@ -82,7 +82,8 @@ export function onePage(data: unknown, schema?: unknown): unknown {
     return shape === undefined || "next" in shape;
   };
   if (Array.isArray(data)) return declaresNext() ? { items: data, next: null } : { items: data };
-  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data) && declaresNext()) return { ...(data as object), next: null };
+  if (data && typeof data === "object" && Array.isArray((data as { items?: unknown }).items) && !("next" in data) && declaresNext())
+    return { ...(data as object), next: null };
   return data;
 }
 

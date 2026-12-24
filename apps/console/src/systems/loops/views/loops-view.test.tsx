@@ -30,7 +30,7 @@ const loop = (id: string, title: string) => ({
   id,
   title,
   domain: "wolfpack",
-  assignee: "1uk4",
+  assignee: "alpha",
   durationMinutes: 10,
   loop: { repeat: "0 8 * * 1-5", whenBusy: "wait", ifOffline: "skip", enabled: true },
   runs7d: { ok: 0, failed: 0, skipped: 0 },
@@ -44,7 +44,7 @@ describe("Loops empty state", () => {
     const t = text(m.host);
     assert.match(t, /No loops yet/);
     assert.match(t, /A loop is a job a wolf runs on a schedule/);
-    assert.match(t, /Every weekday at 08:00, jack checks new App Store reviews/);
+    assert.match(t, /Every weekday at 08:00, a wolf checks new app reviews/);
     assert.doesNotMatch(t, /Nothing running/);
     assert.doesNotMatch(t, /Today/);
     const btns = [...m.host.querySelectorAll("button")].filter((b) => /New loop/.test(b.textContent ?? ""));
@@ -70,7 +70,11 @@ describe("Loops empty state", () => {
   });
 
   it("says No loops match when the filters hide every loop and Clear filters brings the rows back", async () => {
-    const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [{ ...loop("a", "Review sweep"), loop: { ...loop("a", "").loop, enabled: false } }], next: null }) } };
+    const api = {
+      work: {
+        listLoops: async () => ({ timezone: "UTC", items: [{ ...loop("a", "Review sweep"), loop: { ...loop("a", "").loop, enabled: false } }], next: null }),
+      },
+    };
     const m = await mountView(<LoopsView />, { hash: "#/loops", api });
     await tick();
     await act(async () => {
@@ -93,7 +97,14 @@ describe("New loop wizard domains", () => {
     const api = {
       work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) },
       workspaces: { list: async () => ({ items: [{ id: "wolfpack" }, { id: "personal" }], next: null }) },
-      wolves: { list: async () => ({ items: [{ name: "1uk4", status: "active" }, { name: "hal", status: "active" }] }) },
+      wolves: {
+        list: async () => ({
+          items: [
+            { name: "alpha", status: "active" },
+            { name: "beta", status: "active" },
+          ],
+        }),
+      },
     };
     const m = await mountView(<LoopsView />, { hash: "#/loops", api });
     await tick();
@@ -105,7 +116,7 @@ describe("New loop wizard domains", () => {
     const [domain, wolf] = [...document.body.querySelectorAll("select")];
     const opts = (s: Element | undefined) => [...(s?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
     assert.deepEqual(opts(domain), ["Pick a domain", "personal", "wolfpack"]);
-    assert.deepEqual(opts(wolf), ["Pick a wolf", "1uk4", "hal"]);
+    assert.deepEqual(opts(wolf), ["Pick a wolf", "alpha", "beta"]);
   });
 
   it("shows a workspace added after the first load once the workspaces cache is invalidated", async () => {

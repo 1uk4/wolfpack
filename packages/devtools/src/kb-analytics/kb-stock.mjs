@@ -1,0 +1,123 @@
+// KB stock (entries per domain/section/kind, sizes, duplicates, never-read) and ledger/den funnel.
+import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { isoWeek } from "./scan.mjs";
+
+const pct = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(p * a.length))] : 0);
+const tokens = (t) => new Set(String(t).toLowerCase().match(/[a-z0-9]+/g) ?? []);
+export const jaccard = (a, b) => {
+  let i = 0;
+  for (const x of a) if (b.has(x)) i++;
+  return a.size + b.size - i === 0 ? 0 : i / (a.size + b.size - i);
+};
+
+export function frontmatter(text) {
+  const m = /^---\n([\s\S]*?)\n---/.exec(text);
+  const o = {};
+  for (const l of (m?.[1] ?? "").split("\n")) {
+    const k = /^([a-z]+): ?(.*)$/.exec(l);
+    if (k) o[k[1]] = k[2].replace(/^"|"$/g, "");
+  }
+  return o;
+}
+
+export function kbStock(kbDir, readIds, usage) {
+  const entries = [];
+  for (const d of readdirSync(kbDir)) {
+    const dir = join(kbDir, d, "entries");
+    if (!existsSync(dir)) continue;
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".md"))) {
+      const text = readFileSync(join(dir, f), "utf8");
+      const fm = frontmatter(text);
+      entries.push({ id: fm.id ?? f.slice(0, -3), domain: d, title: fm.title ?? "", kind: fm.kind ?? "?", section: fm.section ?? "(none)", created: fm.created ?? "", version: fm.version, size: statSync(join(dir, f)).size });
+    }
+  }
+  const count = (key) => {
+    const o = {};
+    for (const e of entries) o[e[key]] = (o[e[key]] ?? 0) + 1;
+    return o;
+  };
+  const sizes = entries.map((e) => e.size).sort((a, b) => a - b);
+  const createdByMonth = {};
+  for (const e of entries) createdByMonth[e.created.slice(0, 7) || "?"] = (createdByMonth[e.created.slice(0, 7) || "?"] ?? 0) + 1;
+  const tk = entries.map((e) => tokens(e.title));
+  const dups = [];
+  for (let i = 0; i < entries.length; i++)
+    for (let k = i + 1; k < entries.length; k++) if (jaccard(tk[i], tk[k]) >= 0.6) dups.push([entries[i].id, entries[k].id]);
+  const never = entries.filter((e) => !readIds[e.id] && !(usage?.entries?.[e.id]?.reads > 0));
+  return {
+    total: entries.length,
+    byDomain: count("domain"),
+    byKind: count("kind"),
+    bySection: count("section"),
+    sizeBytes: { p50: pct(sizes, 0.5), p90: pct(sizes, 0.9), max: sizes.at(-1) ?? 0 },
+    createdByMonth,
+    withVersionField: entries.filter((e) => e.version !== undefined).length,
+    duplicateTitlePairs: dups.length,
+    duplicateTitleSample: dups.slice(0, 20),
+    neverRead: never.length,
+    neverReadByDomain: never.reduce((o, e) => ((o[e.domain] = (o[e.domain] ?? 0) + 1), o), {}),
+  };
+}
+
+const lines = (p) => (existsSync(p) ? readFileSync(p, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+export function ledgerFunnel(ledgerDir) {
+  const wk = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
+  const curator = { byWeek: {}, total: {} };
+  const retirements = { total: 0, byWeek: {} };
+  for (const e of lines(join(ledgerDir, "events.jsonl"))) {
+    const w = isoWeek(Date.parse(e.at));
+    if (e.t === "decision") {
+      wk(curator.total, e.outcome);
+      wk((curator.byWeek[w] ??= {}), e.outcome);
+    } else if (e.t === "sections_replaced") {
+      wk(curator.total, "split");
+      wk((curator.byWeek[w] ??= {}), "split");
+    } else if (e.t === "entry_retired") {
+      retirements.total++;
+      wk(retirements.byWeek, w);
+    }
+  }
+  const activity = {};
+  for (const f of readdirSync(ledgerDir).filter((x) => /^activity-.*\.jsonl$/.test(x)))
+    for (const e of lines(join(ledgerDir, f))) {
+      const key = `${e.actor?.wolf ?? e.actor?.kind ?? "?"}`;
+      const w = isoWeek(e.ts);
+      wk(((activity[e.verb] ??= {})[key] ??= {}), w);
+    }
+  const usagePath = join(ledgerDir, "kb-usage.json");
+  const usage = existsSync(usagePath) ? JSON.parse(readFileSync(usagePath, "utf8")) : null;
+  return { curator, retirements, activity, usage };
+}
+
+const CODES = [
+  ["dated-title", /dated\/log-style title/],
+  ["dated-heading", /dated heading/],
+  ["date-label", /date\/session label/],
+  ["session-heading", /session heading/],
+  ["iso-timestamp", /ISO timestamp/],
+  ["session-phrase", /session-relative/],
+  ["commit-hash", /commit-hash/],
+  ["past-bullets", /past-tense actions/],
+];
+
+export async function denFunnel(denDir, assessTopic) {
+  const dirs = { memory: join(denDir, "memory", "items"), archive: join(denDir, "memory", "archive"), inbox: join(denDir, "inbox"), held: join(denDir, "held") };
+  const topics = {};
+  const held = { notPromotable: 0, byCode: {} };
+  for (const [name, dir] of Object.entries(dirs)) {
+    const fs = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".md")) : [];
+    topics[name] = fs.length;
+    if (!assessTopic || name === "archive") continue;
+    for (const f of fs) {
+      const text = readFileSync(join(dir, f), "utf8");
+      const fm = frontmatter(text);
+      const r = assessTopic({ title: fm.title, summary: fm.summary, body: text.replace(/^---\n[\s\S]*?\n---\n?/, "") });
+      if (r.promotable) continue;
+      held.notPromotable++;
+      for (const [code, re] of CODES) if (re.test(r.reason)) held.byCode[code] = (held.byCode[code] ?? 0) + 1;
+    }
+  }
+  return { topics, held };
+}

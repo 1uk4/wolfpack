@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// KB baseline report: node kb-analytics.mjs --session label=path... --ledger dir --kb dir [--den dir] --out dir
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { scanSession } from "./scan.mjs";
+import { kbStock, ledgerFunnel, denFunnel } from "./kb-stock.mjs";
+
+export function parseArgs(argv) {
+  const a = { session: [] };
+  let key = null;
+  for (const t of argv) {
+    if (t.startsWith("--")) {
+      key = t.slice(2);
+      continue;
+    }
+    if (key === "session") a.session.push(t);
+    else if (key) a[key] = t;
+  }
+  return a;
+}
+
+async function loadAssess() {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    return (await import(pathToFileURL(join(here, "../../../kb-core/src/topic-quality.ts")).href)).assessTopic;
+  } catch {
+    return null;
+  }
+}
+
+export async function buildReport(args) {
+  const sessions = args.session.map((s) => {
+    const i = s.indexOf("=");
+    return scanSession({ label: s.slice(0, i), path: s.slice(i + 1) });
+  });
+  const ledger = ledgerFunnel(args.ledger);
+  const readIds = {};
+  for (const s of sessions) for (const [k, n] of Object.entries(s.readIds)) readIds[k] = (readIds[k] ?? 0) + n;
+  const top = Object.entries(readIds).sort((a, b) => b[1] - a[1]).slice(0, 20);
+  const { usage, ...ledgerOut } = ledger;
+  return {
+    generated: new Date().toISOString().slice(0, 10),
+    funnel: { ledger: ledgerOut, den: args.den ? await denFunnel(args.den, await loadAssess()) : null },
+    kbStock: kbStock(args.kb, readIds, usage),
+    sessions: sessions.map(({ readIds: r, ...s }) => ({ ...s, distinctEntriesRead: Object.keys(r).length })),
+    distinctEntriesReadAll: Object.keys(readIds).length,
+    topEntries: top,
+  };
+}
+
+export function toMarkdown(r) {
+  const j = (o) => "`" + JSON.stringify(o) + "`";
+  const out = [`# KB baseline ${r.generated}`, "", "## 1. Pipeline funnel", `- curator outcomes: ${j(r.funnel.ledger.curator.total)}`, `- retirements: ${r.funnel.ledger.retirements.total}`, `- activity verb totals by wolf: ${j(Object.fromEntries(Object.entries(r.funnel.ledger.activity).map(([v, w]) => [v, Object.fromEntries(Object.entries(w).map(([k, wk]) => [k, Object.values(wk).reduce((a, b) => a + b, 0)]))])))}`];
+  if (r.funnel.den) out.push(`- den topics: ${j(r.funnel.den.topics)}; failing quality lint: ${j(r.funnel.den.held)}`);
+  out.push("", "## 2. KB stock", j({ ...r.kbStock, duplicateTitleSample: undefined }), "", "## 3-6. Per wolf");
+  for (const s of r.sessions) {
+    out.push(`### ${s.label}`, `- conversations ${s.conversations} (sub-agent ${s.subConversations}); distinct entries read ${s.distinctEntriesRead}`, `- kb tool calls: ${j(s.tools)}`, `- file access: ${j(s.fileAccess)}`, `- searches: ${j({ ...s.searches, byWeek: undefined })}`, `- injected blocks (n, chars): ${j(s.injected)}`, `- correction candidates: ${s.corrections.ids.length} ${j(s.corrections.byPattern)}`);
+  }
+  out.push("", "## Top 20 entries read", ...r.topEntries.map(([id, n]) => `- ${id}: ${n}`), "", "Per-week breakdowns are in the JSON.");
+  return out.join("\n") + "\n";
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = parseArgs(process.argv.slice(2));
+  if (!args.session.length || !args.ledger || !args.kb || !args.out) {
+    console.error("usage: --session label=path... --ledger dir --kb dir [--den dir] --out dir");
+    process.exit(2);
+  }
+  const report = await buildReport(args);
+  mkdirSync(args.out, { recursive: true, mode: 0o700 });
+  const snippets = report.sessions.flatMap((s) => s.corrections.snippets.map((x) => ({ wolf: s.label, ...x })));
+  for (const s of report.sessions) s.corrections.snippets = undefined;
+  writeFileSync(join(args.out, `kb-baseline-${report.generated}.json`), JSON.stringify(report, null, 1), { mode: 0o600 });
+  writeFileSync(join(args.out, `kb-baseline-${report.generated}.md`), toMarkdown(report), { mode: 0o600 });
+  writeFileSync(join(args.out, `corrections-local-only-${report.generated}.json`), JSON.stringify(snippets, null, 1), { mode: 0o600 });
+  console.log(join(args.out, `kb-baseline-${report.generated}.md`));
+}

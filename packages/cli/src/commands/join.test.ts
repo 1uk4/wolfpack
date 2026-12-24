@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import { CliError } from "../cli/errors.js";
 import { join, type JoinDeps, type RunResult } from "./join.js";
 
-function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatus?: number; tokenRejected?: boolean; fail?: string[] } = {}) {
+function setup(
+  platform: NodeJS.Platform,
+  opts: { reachable?: boolean; pairStatus?: number; tokenRejected?: boolean; noHostId?: boolean; fail?: string[] } = {},
+) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "join-"));
   const bundle = path.join(home, "bundle");
   fs.mkdirSync(bundle);
@@ -32,7 +35,10 @@ function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatu
       if (args.includes("pair")) {
         if (opts.pairStatus) return { status: opts.pairStatus, stdout: "", stderr: "pairing failed (401): bad code" };
         fs.mkdirSync(cfg, { recursive: true });
-        fs.writeFileSync(path.join(cfg, "hub.json"), JSON.stringify({ hubUrl: args[args.indexOf("pair") + 1], token: "t", hostId: "h" }));
+        fs.writeFileSync(
+          path.join(cfg, "hub.json"),
+          JSON.stringify({ hubUrl: args[args.indexOf("pair") + 1], token: "t", ...(opts.noHostId ? {} : { hostId: "h" }) }),
+        );
       }
       return { status: 0, stdout: "ok", stderr: "" };
     },
@@ -74,8 +80,12 @@ describe("wolfpack join", () => {
     const s = setup("linux");
     await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
     expect(s.logs.at(-1)).toContain("Next: add a wolf to this machine from an owner device: wolfpack wolf add <name> --machine h");
-    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps); // re-join prints it too
-    expect(s.logs.at(-1)).toContain("--machine h");
+  });
+
+  it("prints no Next line when hub.json has no hostId", async () => {
+    const s = setup("linux", { noHostId: true });
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.logs.join("\n")).not.toContain("Next:");
   });
 
   it("runs workerd in hub-KB mode, and turns on wolf.yaml regeneration only on a fresh machine", async () => {

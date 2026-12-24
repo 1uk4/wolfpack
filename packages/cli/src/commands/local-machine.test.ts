@@ -36,6 +36,10 @@ describe("readJoinedHub", () => {
     expect(await readJoinedHub(dirWith('{"hubUrl":"https://h.test","token":"","hostId":"ranger"}'))).toEqual({ hubUrl: "https://h.test", hostId: "ranger" });
   });
   it("returns hub, token and host for a full file", async () => {
-    expect(await readJoinedHub(dirWith('{"hubUrl":"https://h.test","token":"t"}'))).toEqual({ hubUrl: "https://h.test", token: "t" });
+    expect(await readJoinedHub(dirWith('{"hubUrl":"https://h.test","token":"t","hostId":"ranger"}'))).toEqual({
+      hubUrl: "https://h.test",
+      token: "t",
+      hostId: "ranger",
+    });
   });
 });

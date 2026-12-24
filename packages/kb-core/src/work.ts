@@ -103,6 +103,28 @@ export const LoopSchema = z
   .strict();
 export type Loop = z.infer<typeof LoopSchema>;
 
+/** The text under the body's `## Prompt` heading (to the next H1/H2), trimmed; "" when absent. Headings inside code fences do not count. */
+export function promptSection(body: string): string {
+  let fence: string | undefined;
+  let inPrompt = false;
+  const out: string[] = [];
+  for (const line of body.replace(/\r\n?/g, "\n").split("\n")) {
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (f) {
+      if (!fence) fence = f[0]!.repeat(f.length);
+      else if (f[0] === fence[0] && f.length >= fence.length) fence = undefined;
+    } else if (!fence) {
+      if (inPrompt && /^#{1,2}[ \t]/.test(line)) break;
+      if (!inPrompt && /^##[ \t]+Prompt[ \t]*$/.test(line)) {
+        inPrompt = true;
+        continue;
+      }
+    }
+    if (inPrompt) out.push(line);
+  }
+  return out.join("\n").trim();
+}
+
 export const WorkItem = z.object({
   id: WorkId,
   nodeType: z.literal("work"),

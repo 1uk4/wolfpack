@@ -516,6 +516,29 @@ describe("graduation.busy", () => {
   });
 });
 
+describe("loop.run", () => {
+  it("hands the run to the wolf and relays its answer, is advertised only with a runner, and answers unavailable (not a throw) when the wolf cannot take it", async () => {
+    const r = createCommandRunner({
+      loops: {
+        run: async (wolf, a) =>
+          wolf === "alpha" && a.whenBusy === "wait" ? { status: "busy" } : { status: "started", threadId: `alpha/loop-${a.workId}-${a.runId}` },
+      },
+    });
+    expect(r.supported()).toContain("loop.run");
+    expect(createCommandRunner({}).supported()).not.toContain("loop.run");
+    const args = { workId: "work-demo-aaaa111", runId: "r1", wolf: "alpha", whenBusy: "wait" as const };
+    expect(await r.handle({ t: "cmd", id: "c-50", kind: "loop.run", args })).toEqual({ t: "cmd.result", id: "c-50", ok: true, data: { status: "busy" } });
+    const down = createCommandRunner({
+      loops: {
+        run: async () => {
+          throw new Error("wolf alpha is not online");
+        },
+      },
+    });
+    expect(await down.handle({ t: "cmd", id: "c-51", kind: "loop.run", args })).toMatchObject({ ok: true, data: { status: "unavailable" } });
+  });
+});
+
 describe("graduation.promote", () => {
   it("hands the item to the wolf, is advertised only with a promoter, and answers a failure (not a throw) when the wolf cannot take it", async () => {
     const r = createCommandRunner({

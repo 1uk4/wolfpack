@@ -21,6 +21,7 @@ import {
   type LogsData,
   type RestartData,
   type RestartedWolf,
+  type LoopRunReply,
 } from "@wolfpack/protocol";
 
 /** Where a service's log lines come from: a systemd unit (Linux) or a log file (a supervised wolf's wolfd log, on any platform). */
@@ -112,6 +113,8 @@ export interface CommandRunnerOptions {
     /** Enables graduation.promote (F9d): ask the wolf's wolfd to promote its topics for a graduated item, once. */
     promote?(wolf: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }>;
   };
+  /** Enables loop.run (work-wolfpack-uQZeXFE): ask the named wolf's wolfd to start one loop run in its own thread. Rejects when the wolf cannot answer. */
+  loops?: { run(wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply> };
   /** Enables subscription.get / subscription.set (work-wolfpack-j5cXJoQ): the update subscription file this machine's updater reads. */
   subscription?: { file: string };
   /** Enables key.uses: the pack-wide "Use for" ticks sidecar next to the key file. Unsealed; carries no key. */
@@ -322,6 +325,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.observations ? (["observations.flush"] as const) : []),
       ...(o.graduation ? (["graduation.busy"] as const) : []),
       ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
+      ...(o.loops ? (["loop.run"] as const) : []),
       ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
       ...(o.keyUses ? (["key.uses"] as const) : []),
     ],
@@ -380,6 +384,15 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           } catch (e) {
             log(`graduation.busy ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not say whether its thread is busy");
+          }
+        }
+        if (cmd.kind === "loop.run" && o.loops) {
+          const a = cmd.args as { workId: string; runId: string; wolf: string; whenBusy: "parallel" | "wait" };
+          try {
+            return ok(cmd.id, await o.loops.run(a.wolf, { workId: a.workId, runId: a.runId, whenBusy: a.whenBusy }));
+          } catch (e) {
+            log(`loop.run ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
+            return ok(cmd.id, { status: "unavailable", reason: "the wolf could not start the run" } satisfies LoopRunReply);
           }
         }
         if (cmd.kind === "graduation.promote" && o.graduation?.promote) {

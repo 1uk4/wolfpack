@@ -26,8 +26,10 @@ export type ThreadModelRef = { provider: string; id: string };
 export interface SavedThread {
   id: string;
   conversationId: string;
-  kind: "feature";
+  kind: "feature" | "loop";
   workItemId: string;
+  /** Loop threads: the run this thread serves (one thread per run). */
+  runId?: string;
   title: string;
   /** The thread that handed this one off (home), recorded on the first handoff. */
   openerThreadId?: string;
@@ -175,6 +177,8 @@ export function setThreadSettings(den: string, id: string, settings: ThreadSetti
 
 const registryFile = (den: string) => join(den, "wolfd", "threads.json");
 
+export const loopThreadId = (wolf: string, workId: string, runId: string): string => `${wolf}/loop-${workId}-${runId}`;
+
 export const featureThreadId = (wolf: string, workItemId: string): string => `${wolf}/feature-${workItemId}`;
 
 /**
@@ -195,7 +199,12 @@ export function loadThreads(den: string, onError?: (e: unknown) => void): SavedT
     const parsed = JSON.parse(raw) as { threads?: SavedThread[] };
     if (!parsed || !Array.isArray(parsed.threads)) throw new Error("threads.json has no threads array");
     return parsed.threads.filter(
-      (t) => t && t.kind === "feature" && typeof t.id === "string" && typeof t.conversationId === "string" && typeof t.workItemId === "string",
+      (t) =>
+        t &&
+        (t.kind === "feature" || t.kind === "loop") &&
+        typeof t.id === "string" &&
+        typeof t.conversationId === "string" &&
+        typeof t.workItemId === "string",
     );
   } catch (e) {
     quarantine(file, e, onError);

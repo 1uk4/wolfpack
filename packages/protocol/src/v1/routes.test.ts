@@ -178,6 +178,7 @@ const EXPECTED = [
   "GET /v1/wolves/:name/activity",
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
+  "POST /v1/wolves/:name/loops/run",
   "POST /v1/wolves/:name/work/graduation/promote",
   "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",

@@ -391,7 +391,9 @@ export function ChatBar() {
     const set = () => {
       if (el.dataset.state === "sheet") return;
       const r = el.getBoundingClientRect();
-      root.style.setProperty("--chat-bar-reserve", `${Math.ceil(r.height) + (wide ? 32 : 0)}px`);
+      // Phone: the bar floats above the tab bar, so reserve from its top edge to the viewport bottom (its height alone leaves page ends under it).
+      const reserve = wide ? Math.ceil(r.height) + 32 : Math.ceil(Math.max(r.height, window.innerHeight - r.top));
+      root.style.setProperty("--chat-bar-reserve", `${reserve}px`);
       const secs = sections();
       const panes = secs.map((s) => {
         const index = Number(s.dataset.pane);

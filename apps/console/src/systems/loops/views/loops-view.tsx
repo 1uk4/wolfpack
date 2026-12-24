@@ -18,6 +18,7 @@ import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { useWorkspaceIds } from "../../../shared/workspace-ids";
 import { isLoopsNotServed, useLoops, useSetEnabled } from "../hooks";
 import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
@@ -125,6 +126,7 @@ const LoopRow = memo(function LoopRow({
 
 export function LoopsView(): ReactNode {
   const loops = useLoops();
+  const workspaceIds = useWorkspaceIds().data;
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -155,7 +157,9 @@ export function LoopsView(): ReactNode {
     if (el) rowsRef.current.set(id, el);
     else rowsRef.current.delete(id);
   }, []);
-  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
+  // The owner's workspaces, plus any loop domain not among them, so a loop never loses its tab.
+  const domains = useMemo(() => [...new Set([...(workspaceIds ?? []), ...(all ? loopDomains(all) : [])])].sort(), [workspaceIds, all]);
+  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...domains.map((d) => ({ id: d, label: d }))], [domains]);
 
   const selected = all?.find((l) => l.id === selectedId) ?? null;
   // Closing returns focus to the row's button, the opener.
@@ -272,7 +276,7 @@ export function LoopsView(): ReactNode {
       ) : null}
       <NewLoopWizard
         open={wizard}
-        domains={all ? loopDomains(all) : []}
+        domains={domains}
         onClose={() => setWizard(false)}
         onCreated={(id) => {
           setWizard(false);

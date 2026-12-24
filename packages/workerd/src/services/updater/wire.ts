@@ -51,6 +51,7 @@ export function createMachineUpdater(o: {
  */
 export function startAutoUpdate(updater: Updater, subscription: () => Subscription, everyMs = 30 * 60_000, firstMs = 60_000): () => void {
   const tick = () => {
+    void updater.resume().catch(() => {}); // a watchdog that died after start-up is reconciled here too (resume never acts while its heartbeat is fresh)
     const sub = subscription();
     if (sub.mode === "off") return;
     const st = updater.status();

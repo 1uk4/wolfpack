@@ -268,6 +268,18 @@ describe("updater resume reconcile", () => {
     expect(launched[0]).toMatchObject({ to: "1.0.0", from: "1.1.0" });
   });
 
+  it("records rolled-back only after the link is back on the old version (the old one runs but the link still names the new one)", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(cur(root)).toBe("1.1.0");
+    writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
+    await mk({ ownDir: path.join(root, "versions", "1.0.0") }).u.resume(); // this process runs 1.0.0
+    expect(readStatus(root)?.state).toBe("rolled-back");
+    expect(cur(root)).toBe("1.0.0");
+  });
+
   it("marks the update healthy when the watchdog died but the new version is running and active", async () => {
     publish("1.1.0");
     const { u, root } = mk();
@@ -324,6 +336,7 @@ describe("bundle safety", () => {
     ["an absolute path", [tarEntry("/tmp/wolfpack-evil", { content: "x" })]],
     ["a symlink escaping the stage", [tarEntry("lib", { type: "2", link: "../../../etc" })]],
     ["an absolute symlink", [tarEntry("lib", { type: "2", link: "/etc" })]],
+    ["a member written through an earlier symlink member", [tarEntry("sub/", { type: "5" }), tarEntry("lib", { type: "2", link: "sub" }), tarEntry("lib/x", { content: "x" })]],
     ["a fifo", [tarEntry("pipe", { type: "6" })]],
   ];
   for (const [name, extra] of hostile) {

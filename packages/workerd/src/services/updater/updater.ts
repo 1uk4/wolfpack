@@ -142,33 +142,36 @@ export function createUpdater(d: UpdaterDeps): Updater {
 
   /** Starts the restart + watchdog outside this process. */
   async function launchWatchdog(to: string, from: string | null, restart: Cmd[]): Promise<{ ok: true } | { ok: false; error: string }> {
+    const tag = String(now());
+    const unit = `wolfpack-update-${tag}`;
+    const host = d.host && d.host !== "0.0.0.0" && d.host !== "::" ? d.host : "127.0.0.1"; // a wildcard bind is not an address to connect to
     const cfg: WatchdogConfig = {
+      job: unit,
       root: d.root,
       to,
       from,
       units: d.adapter.unitsFor(d.root),
       restart,
       probe: d.adapter.probe,
-      host: d.host ?? "127.0.0.1",
+      host,
       port: d.port ?? 7141,
       settleMs,
       healthTimeoutMs,
       pollMs: healthPollMs,
       keep: keepList(to, from),
     };
+    set({ job: unit }); // the watchdog acts only while the status names ITS launch (a re-run of an old job exits at once)
     if (d.launch) return d.launch(cfg);
-    const tag = String(now());
-    const unit = `wolfpack-update-${tag}`;
     let argv: string[];
     try {
       argv = writeWatchdog(d.adapter.probe.kind === "launchd" ? { ...cfg, jobLabel: unit } : cfg, tag);
     } catch (e) {
       return { ok: false, error: `could not write the watchdog (${(e as Error).message})` };
     }
-    const c = d.adapter.launchOutside(unit, argv);
+    const c = d.adapter.launchOutside(unit, argv, path.join(updateDir(d.root), "watchdog.log"));
     return new Promise((resolve) =>
       execFile(c.cmd, c.args, { timeout: 15_000 }, (err, _out, stderr) =>
-        resolve(err ? { ok: false, error: `could not start the update watchdog: ${String(stderr || err.message).trim().slice(0, 200)}` } : { ok: true }),
+        resolve(err ? { ok: false, error: `could not start the update watchdog: ${String(stderr || err.message).trim().slice(0, 200)} (the watchdog logs to ${path.join(updateDir(d.root), "watchdog.log")} on a Mac, the user journal on Linux)` } : { ok: true }),
       ),
     );
   }
@@ -331,10 +334,12 @@ export function createUpdater(d: UpdaterDeps): Updater {
     isSource,
     async resume() {
       const st = readStatus(d.root);
-      if (!st || (st.state !== "restarting" && st.state !== "checking-health")) return;
+      if (busy || !st || (st.state !== "restarting" && st.state !== "checking-health")) return;
       if (now() - Date.parse(st.updatedAt) < WATCHDOG_STALE_MS) return; // the watchdog is alive and judging: never in parallel
       const own = runningVersion();
       if (own && own === st.from && own !== st.to) {
+        // The old version is running, but the link may still name the new one (a watchdog that died before switching back): make the link match before recording it.
+        if (currentVersion(d.root) !== st.from) switchTo(d.root, st.from);
         set({ state: "rolled-back", rolledBack: true, step: null, errorCode: "unhealthy", error: st.error ?? "the new version did not come up healthy; the previous one is running" });
         return;
       }

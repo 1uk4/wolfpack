@@ -75,6 +75,7 @@ export function convertIfPlain(root: string, fallback: string): string | null {
   const tmp = `${cur}.${process.pid}.convert`;
   rmSync(tmp, { force: true });
   symlinkSync(path.join("versions", path.basename(dest)), tmp); // dangling until the dir is moved
+  markVerified(cur); // before the first rename: a crash between the renames leaves a dest that repairLayout accepts
   try {
     renameSync(cur, dest);
   } catch (e) {
@@ -82,7 +83,6 @@ export function convertIfPlain(root: string, fallback: string): string | null {
     throw e;
   }
   renameSync(tmp, cur);
-  markVerified(dest);
   return path.basename(dest);
 }
 

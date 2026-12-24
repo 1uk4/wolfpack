@@ -122,7 +122,7 @@ export const CommandArgsSchemas = {
   "subscription.set": z
     .object({
       channel: z.enum(SUBSCRIPTION_CHANNELS),
-      mode: z.enum(SUBSCRIPTION_MODES).optional(), // absent = keep the stored mode (workerd applies the default); no wire default so old workerds still accept the command
+      mode: z.enum(SUBSCRIPTION_MODES).optional(), // absent = keep the stored mode. The console always sends it (the hub forwards args as they are), so an older workerd that requires `mode` never sees it missing
       components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional(),
     })
     .strict(),

@@ -32,6 +32,8 @@ export interface WatchdogConfig {
   keep: string[];
   /** launchd one-shot job label to remove when done. */
   jobLabel?: string;
+  /** Names this launch (the transient unit / job label); status.json carries the same value, so a job that launchd runs again later finds it is stale. */
+  job?: string;
 }
 
 export const WATCHDOG_SOURCE = String.raw`import fs from "node:fs";
@@ -51,6 +53,12 @@ function setStatus(p) {
   fs.renameSync(tmp, statusFile);
 }
 const run = (cmd, args) => new Promise((res) => execFile(cmd, args, { timeout: 30000 }, (e, out, err) => res({ code: e ? (typeof e.code === "number" ? e.code : 1) : 0, out: String(out || ""), err: String(err || "") })));
+// A launchd job can be run again by launchd (login, kickstart): only act while the status still says THIS launch is restarting.
+const st0 = readStatus();
+if (st0.state !== "restarting" || st0.to !== cfg.to || (st0.job || null) !== (cfg.job || null)) {
+  if (cfg.jobLabel) await run("launchctl", ["remove", cfg.jobLabel]);
+  process.exit(0);
+}
 const beat = setInterval(() => { try { setStatus({}); } catch {} }, 5000);
 function health() {
   return new Promise((res) => {
@@ -84,6 +92,7 @@ async function snap() {
   return { active, id: ids.join("|") };
 }
 let loadedAny = false;
+// The rollback leg is lenient about a MISSING bundle field: an older version's /healthz does not report one. The new version must always report it.
 const wantBundle = (h, v, lenient) => !!h && (h.bundle === v || (lenient && h.bundle === undefined));
 async function waitHealthy(version, lenient) {
   const deadline = Date.now() + cfg.healthTimeoutMs;
@@ -140,7 +149,7 @@ async function main() {
   else setStatus({ state: "failed", rolledBack: true, step: null, errorCode: "rollback-unhealthy", error: "the new version was unhealthy and so is the previous one; manual recovery is needed" });
 }
 let code = 0;
-try { await main(); } catch (e) { code = 1; try { setStatus({ state: "failed", step: null, errorCode: "watchdog", error: "the update watchdog crashed: " + String(e && e.message || e).slice(0, 200) }); } catch {} }
+try { await main(); } catch (e) { code = 1; try { setStatus({ state: "failed", step: null, errorCode: "watchdog", error: "the update watchdog crashed: " + String(e && e.message || e).slice(0, 200) + " (log: " + path.join(upd, "watchdog.log") + " or journalctl --user)" }); } catch {} }
 clearInterval(beat);
 try { const l = JSON.parse(fs.readFileSync(lockFile, "utf8")); if (l.pid === process.pid) fs.rmSync(lockFile, { force: true }); } catch {}
 if (cfg.jobLabel) await run("launchctl", ["remove", cfg.jobLabel]);
@@ -153,7 +162,7 @@ export function writeWatchdog(cfg: WatchdogConfig, tag: string, node: string = p
   mkdirSync(dir, { recursive: true, mode: 0o755 });
   const script = path.join(dir, "watchdog.mjs");
   const conf = path.join(dir, `watchdog-${tag}.json`);
-  writeFileSync(script, WATCHDOG_SOURCE, { mode: 0o644 });
-  writeFileSync(conf, JSON.stringify(cfg), { mode: 0o644 });
+  writeFileSync(script, WATCHDOG_SOURCE, { mode: 0o600 });
+  writeFileSync(conf, JSON.stringify(cfg), { mode: 0o600 });
   return [node, script, conf];
 }

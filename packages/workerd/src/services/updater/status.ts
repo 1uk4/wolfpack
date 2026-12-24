@@ -2,7 +2,7 @@
  * The updater's state on disk (docs/design/one-update-path.md, Contract): `<root>/update/status.json` and `<root>/update/lock`.
  * workerd presence carries the status through `toUpdateState`.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
+import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
@@ -23,6 +23,8 @@ export interface UpdateStatus {
   /** Machine-readable failure kind (manifest, network, checksum, tar, version, spawn, rollback-unhealthy...). Auto-update ignores the transient ones. */
   errorCode?: string | null;
   rolledBack: boolean;
+  /** The watchdog launch that owns this restart (see WatchdogConfig.job). */
+  job?: string | null;
   pendingIdle: boolean;
   startedAt: string | null;
   updatedAt: string;
@@ -92,8 +94,10 @@ export function acquireLock(root: string, now: number = Date.now()): (() => void
       };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      let seen = "";
       try {
-        const l = JSON.parse(readFileSync(file, "utf8")) as { pid?: number; at?: number };
+        seen = readFileSync(file, "utf8");
+        const l = JSON.parse(seen) as { pid?: number; at?: number };
         const fresh = now - (l.at ?? 0) < LOCK_STALE_MS;
         if (typeof l.pid === "number" && fresh && (l.pid === process.pid || alive(l.pid))) return undefined;
       } catch {
@@ -102,6 +106,16 @@ export function acquireLock(root: string, now: number = Date.now()): (() => void
       try {
         const gone = `${file}.stale.${process.pid}.${randomBytes(4).toString("hex")}`;
         renameSync(file, gone);
+        // We may have moved a lock someone else created after the stale one went: only the stale file we read may be deleted.
+        if (readFileSync(gone, "utf8") !== seen) {
+          try {
+            linkSync(gone, file); // put it back (fails when yet another lock exists: that one stands)
+          } catch {
+            /* already replaced */
+          }
+          rmSync(gone, { force: true });
+          return undefined;
+        }
         rmSync(gone, { force: true });
       } catch {
         /* someone else took it over first: try the create again */

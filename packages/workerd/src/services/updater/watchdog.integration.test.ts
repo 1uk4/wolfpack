@@ -101,6 +101,17 @@ describe("update watchdog (the real script, outside workerd)", () => {
     expect(cur()).toBe("1.0.0");
   });
 
+  it("does nothing when the status no longer says this launch is restarting (a launchd job run again)", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    writeStatus(root, { state: "healthy", from: "1.0.0", to: "1.1.0" });
+    await runWatchdog();
+    expect(readStatus(root)).toMatchObject({ state: "healthy" });
+    expect(existsSync(path.join(root, "versions", "0.8.0"))).toBe(true); // no prune
+    writeStatus(root, { state: "restarting", to: "1.1.0", job: "other" });
+    await runWatchdog({ job: "mine" });
+    expect(readStatus(root)).toMatchObject({ state: "restarting", job: "other" });
+  });
+
   it("does not count an answer from the old version as healthy (the bundle must be the new one)", async () => {
     healthy = new Set(["1.0.0"]);
     // /healthz reports whatever the link points at; point the status at a version the server never serves

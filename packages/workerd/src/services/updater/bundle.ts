@@ -72,31 +72,30 @@ export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs 
   return { version: b.version, url: b.url, sha256: b.sha256, ...(typeof b.publishedAt === "string" ? { publishedAt: b.publishedAt } : {}) };
 }
 
-/**
- * Download to `dest` over https (http only for loopback). Redirects are followed by hand: each hop must be https and on the original host or a
- * GitHub asset host. Capped at MAX_BUNDLE_BYTES. Returns the sha256 of what was written.
- */
-export async function download(url: string, dest: string, f: Fetch, timeoutMs = 10 * 60_000): Promise<string> {
-  let u = assertHttps(url, "download", "bundle");
+/** GET with redirects followed by hand: each hop must be https (loopback http for tests) and on the original host or a GitHub asset host. */
+async function getFollowing(url: string, f: Fetch, signal: AbortSignal, what: string, code: string): Promise<Response> {
+  let u = assertHttps(url, code, what);
   const origin = u.hostname;
-  const signal = AbortSignal.timeout(timeoutMs);
-  let res: Response | undefined;
   for (let hop = 0; hop < 5; hop++) {
     const r: Response = await f(u.toString(), { signal, redirect: "manual" }).catch(() => {
-      throw new UpdateError("network", "could not download the bundle");
+      throw new UpdateError(code === "download" ? "network" : code, `could not fetch the ${what}`);
     });
     if (r.status >= 300 && r.status < 400) {
       const loc = r.headers.get("location");
-      if (!loc) throw new UpdateError("download", "the bundle download redirected nowhere");
-      const next = assertHttps(new URL(loc, u).toString(), "download", "redirected bundle");
-      if (next.hostname !== origin && !REDIRECT_HOSTS.includes(next.hostname)) throw new UpdateError("download", `the bundle download was redirected to an unexpected host (${next.hostname.slice(0, 60)})`);
+      if (!loc) throw new UpdateError(code, `the ${what} redirected nowhere`);
+      const next = assertHttps(new URL(loc, u).toString(), code, `redirected ${what}`);
+      if (next.hostname !== origin && !REDIRECT_HOSTS.includes(next.hostname)) throw new UpdateError(code, `the ${what} was redirected to an unexpected host (${next.hostname.slice(0, 60)})`);
       u = next;
       continue;
     }
-    res = r;
-    break;
+    return r;
   }
-  if (!res) throw new UpdateError("download", "too many redirects downloading the bundle");
+  throw new UpdateError(code, `too many redirects fetching the ${what}`);
+}
+
+/** Download to `dest` over https (http only for loopback), capped at MAX_BUNDLE_BYTES. Returns the sha256 of what was written. */
+export async function download(url: string, dest: string, f: Fetch, timeoutMs = 10 * 60_000): Promise<string> {
+  const res = await getFollowing(url, f, AbortSignal.timeout(timeoutMs), "bundle", "download");
   if (!res.ok || !res.body) throw new UpdateError("download", `the bundle download answered HTTP ${res.status}`);
   const len = Number(res.headers.get("content-length") ?? "0");
   if (len > MAX_BUNDLE_BYTES) throw new UpdateError("download", "the bundle is larger than the 200 MB limit");
@@ -144,7 +143,7 @@ export async function verifyBundle(
 ): Promise<void> {
   const actual = await sha256File(file);
   if (actual !== entry.sha256) throw new UpdateError("checksum", "the bundle does not match the sha256 in the release manifest");
-  const res = await f(`${entry.url}.sha256`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await getFollowing(`${entry.url}.sha256`, f, AbortSignal.timeout(15_000), ".sha256 file", "checksum").catch(() => null);
   if (res?.ok) {
     const text = (await res.text()).trim().split(/\s+/)[0]?.toLowerCase();
     if (text !== actual) throw new UpdateError("checksum", "the bundle does not match its .sha256 file");
@@ -157,12 +156,26 @@ export async function verifyBundle(
 const run = (cmd: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => execFile(cmd, args, { maxBuffer: 32 * 1024 * 1024, timeout: 5 * 60_000 }, (e, out) => (e ? reject(e) : resolve(String(out)))));
 
-/** Cheap pre-check on member NAMES only (no listing text is interpreted): absolute or `..` paths. The unpacked tree is checked again entry by entry. */
+/**
+ * Pre-scan of the member list, BEFORE anything is written (tar -x would write through a symlink member that an earlier member planted):
+ * absolute or `..` names are refused, and so is any member that sits under a symlink or hardlink member (`a -> /outside`, then `a/x`).
+ * Types come from the first column of `tar -tv` and names from `tar -t` (same order), so no name is ever parsed out of a listing line.
+ * Real bundles do contain relative links (node_modules/.bin) and esbuild hardlinks, so links themselves are allowed; checkTree vets them after.
+ */
 export async function inspectTar(file: string): Promise<void> {
-  const names = (await run("tar", ["-tzf", file]).catch(() => {
+  const bad = (): never => {
     throw new UpdateError("tar", "the bundle is not a readable tar.gz");
-  })).split("\n").filter(Boolean);
-  for (const n of names) if (n.startsWith("/") || n.split("/").includes("..")) throw new UpdateError("tar", `the bundle contains an unsafe path: ${n.slice(0, 80)}`);
+  };
+  const names = (await run("tar", ["-tzf", file]).catch(bad)).split("\n").filter(Boolean);
+  const types = (await run("tar", ["-tvzf", file]).catch(bad)).split("\n").filter(Boolean).map((l) => l[0]);
+  if (names.length !== types.length) throw new UpdateError("tar", "the bundle member list could not be read consistently");
+  const links: string[] = [];
+  names.forEach((raw, i) => {
+    if (raw.startsWith("/") || raw.split("/").includes("..")) throw new UpdateError("tar", `the bundle contains an unsafe path: ${raw.slice(0, 80)}`);
+    const n = path.posix.normalize(raw).replace(/\/+$/, "");
+    if (links.some((l) => n === l || n.startsWith(l + "/"))) throw new UpdateError("tar", `the bundle writes through a link: ${raw.slice(0, 80)}`);
+    if (types[i] === "l" || types[i] === "h") links.push(n);
+  });
 }
 
 const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir + path.sep);

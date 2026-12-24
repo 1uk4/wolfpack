@@ -2,7 +2,7 @@
  * Service adapters: how a machine restarts what an update replaced. The restart and the health watchdog run OUTSIDE workerd (`launchOutside`),
  * so they survive workerd restarting itself. A systemd --user workerd picks systemd-user and never the root units.
  */
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -24,7 +24,7 @@ export interface ServiceAdapter {
    * The command that starts `argv` outside workerd's process tree and cgroup, so it survives the restart it performs: a transient systemd --user
    * unit, or a one-shot launchd job. `unit` names it (wolfpack-update-<ts>).
    */
-  launchOutside(unit: string, argv: string[]): Cmd;
+  launchOutside(unit: string, argv: string[], logFile?: string): Cmd;
   /** What the watchdog needs to probe the units after the restart (see watchdog.ts). */
   probe: { kind: "systemd-user" | "launchd"; dom?: string };
 }
@@ -55,7 +55,7 @@ export function launchdAdapter(uid: number | undefined = process.getuid?.(), run
       return loaded.length > 0 && loaded.every((p) => /state = running/.test(p.stdout));
     },
     // A submitted job is its own job in the gui domain: restarting the stack job does not take it down (a plain detached child stays in the stack job's process group).
-    launchOutside: (unit, argv) => ({ cmd: LAUNCHD_CTL, args: ["submit", "-l", unit, "--", ...argv] }),
+    launchOutside: (unit, argv, logFile) => ({ cmd: LAUNCHD_CTL, args: ["submit", "-l", unit, ...(logFile ? ["-o", logFile, "-e", logFile] : []), "--", ...argv] }),
     probe: { kind: "launchd", dom },
   };
 }
@@ -84,11 +84,24 @@ export function systemdSystemAdapter(): ServiceAdapter {
 
 /**
  * True when this process is a unit of a systemd USER manager: that manager creates `$XDG_RUNTIME_DIR/systemd`. A system unit (the servers run workerd
- * as `User=workerd` under workerd.service) has INVOCATION_ID too but no XDG_RUNTIME_DIR, so it is never taken for a user unit.
+ * as `User=workerd` under workerd.service) has INVOCATION_ID too but no XDG_RUNTIME_DIR, so it is never taken for a user unit. It must also BE a
+ * unit (INVOCATION_ID) and the wolfpack-workerd.service user unit must exist: a hand-run workerd in a login session gets no adapter.
  */
-export function inUserManager(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): boolean {
+export function inUserManager(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (p: string) => boolean = existsSync,
+  unitExists: () => boolean = userUnitExists,
+): boolean {
   const x = env.XDG_RUNTIME_DIR;
-  return !!x && path.isAbsolute(x) && exists(path.join(x, "systemd"));
+  return !!env.INVOCATION_ID && !!x && path.isAbsolute(x) && exists(path.join(x, "systemd")) && unitExists();
+}
+function userUnitExists(): boolean {
+  try {
+    execFileSync("systemctl", ["--user", "cat", SYSTEMD_USER_UNIT], { stdio: "ignore", timeout: 5_000 });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Picks by platform and environment. On Linux: a user-manager process is systemd-user; any other systemd unit (or root) is the system adapter, never systemd-user. */
@@ -97,10 +110,11 @@ export function pickAdapter(
   platform: NodeJS.Platform = process.platform,
   uid: number | undefined = process.getuid?.(),
   exists: (p: string) => boolean = existsSync,
+  unitExists?: () => boolean,
 ): ServiceAdapter | undefined {
   if (platform === "darwin") return launchdAdapter(uid);
   if (platform !== "linux") return undefined;
-  if (inUserManager(env, exists)) return systemdUserAdapter();
+  if (inUserManager(env, exists, unitExists)) return systemdUserAdapter();
   if (env.INVOCATION_ID || uid === 0) return systemdSystemAdapter();
   return undefined;
 }

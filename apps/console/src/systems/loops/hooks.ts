@@ -22,6 +22,9 @@ export function useLoopDetail(id: string): QueryShape<{ prompt: string }> {
 export function useSaveLoop(): MutationShape<{ id: string; write: LoopWrite; meta?: LoopItemMeta }, void> {
   return useServiceMutation(mutations.save());
 }
+export function useSetEnabled(): MutationShape<{ id: string; enabled: boolean }, void> {
+  return useServiceMutation(mutations.setEnabled());
+}
 export function useRunNow(): MutationShape<{ id: string; wolf: string }, void> {
   return useServiceMutation(mutations.runNow());
 }

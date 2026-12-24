@@ -1,8 +1,9 @@
 /** Seams: the loop editor model (preset <-> cron, validation, summary, chips) and the mock store's saveLoop / runNow through listLoops. */
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { listLoops, runNow, saveLoop } from "./api/loops-api.ts";
+import { listLoops, runNow, saveLoop, setEnabled } from "./api/loops-api.ts";
 import { resetLoopStore } from "./api/loops-store.ts";
+import { validateCron } from "./model/loops-today.ts";
 import { describeLoop, loopChips, nextRunsPreview, parseCron, scheduleToCron, validateSettings, type Schedule } from "./model/loop-editor.ts";
 
 const NOW = Date.parse("2026-12-24T07:00:00Z"); // a Thursday
@@ -22,6 +23,11 @@ describe("loop editor model", () => {
       assert.equal(scheduleToCron(s), cron);
       assert.deepEqual(parseCron(cron), s);
     }
+    assert.equal(scheduleToCron({ kind: "weekly", days: [5, 1, 3], time: "09:00" }), "0 9 * * 1,3,5");
+    assert.deepEqual(parseCron("30 8 * * 1-5"), { kind: "weekdays", time: "08:30" });
+    assert.equal(scheduleToCron(parseCron("30 8 * * 1-5")), "30 8 * * 1-5");
+    assert.equal(scheduleToCron({ kind: "minutes", n: 0 }), "*/1 * * * *");
+    assert.equal(scheduleToCron({ kind: "hours", n: 30 }), "0 */23 * * *");
     assert.deepEqual(parseCron("5 4 1 * *"), { kind: "custom", cron: "5 4 1 * *" });
     assert.deepEqual(parseCron("30 */2 * * *"), { kind: "custom", cron: "30 */2 * * *" });
   });
@@ -30,6 +36,11 @@ describe("loop editor model", () => {
     assert.equal(validateSettings(base, base, NOW).valid, true);
     assert.equal(validateSettings(base, base, NOW).changed, false);
     assert.equal(validateSettings({ ...base, durationMinutes: 5 }, base, NOW).changed, true);
+    assert.equal(validateSettings({ ...base, repeat: "0 9 1 * *" }, base, NOW).problems.cron, undefined);
+    assert.equal(validateCron("0 9 1 * *"), true);
+    assert.equal(validateCron("*/0 * * * *"), false);
+    assert.equal(validateCron("0 25 * * *"), false);
+    assert.equal(validateCron("0 9 5-2 * *"), false);
     assert.ok(validateSettings({ ...base, repeat: "nonsense" }, base, NOW).problems.cron);
     assert.ok(validateSettings({ ...base, durationMinutes: 0 }, base, NOW).problems.cap);
     assert.ok(validateSettings({ ...base, durationMinutes: 241 }, base, NOW).problems.cap);
@@ -74,5 +85,14 @@ describe("mock loop store", () => {
     assert.deepEqual([db.loop.repeat, db.loop.dropAfterMinutes, db.durationMinutes], ["0 3 * * *", 20, 30]);
     assert.equal(all.find((l) => l.id === "work-x")?.title, "New one");
     assert.equal(all.find((l) => l.id === "l-jobs")?.current?.status, "running");
+  });
+
+  it("clearing drop-after removes it, and pausing reads back through the list", async () => {
+    await saveLoop("l-db", { loop: { repeat: "0 3 * * *", whenBusy: "wait", ifOffline: "skip", dropAfterMinutes: 20 }, durationMinutes: 30 });
+    await saveLoop("l-db", { loop: { repeat: "0 3 * * *", whenBusy: "wait", ifOffline: "skip" }, durationMinutes: 30 });
+    await setEnabled("l-db", false);
+    const db = (await listLoops(NOW)).find((l) => l.id === "l-db")!;
+    assert.equal(db.loop.dropAfterMinutes, undefined);
+    assert.equal(db.loop.enabled, false);
   });
 });

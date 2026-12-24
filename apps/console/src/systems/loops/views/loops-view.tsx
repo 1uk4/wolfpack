@@ -2,7 +2,7 @@
 // The Loops page: header (live status, domain tabs, filters), then the loops table with expandable run history.
 // Room is left above the table for a Now strip and a Today timeline, and beside it for a detail panel.
 import { Plus } from "lucide-react";
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Switch } from "../../../shared/ui/controls";
@@ -15,7 +15,7 @@ import { Countdown, History } from "./run-history";
 import { LoopPanel } from "./loop-panel";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { useLoops } from "../hooks";
+import { useLoops, useSetEnabled } from "../hooks";
 import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
@@ -39,12 +39,14 @@ const LoopRow = memo(function LoopRow({
   tz,
   selected,
   onSelect,
+  register,
 }: {
   loop: LoopItem;
   onToggle: (id: string, enabled: boolean) => void;
   tz?: string;
   selected: boolean;
   onSelect: (id: string) => void;
+  register: (id: string, el: HTMLButtonElement | null) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const enabled = loop.loop.enabled;
@@ -60,6 +62,7 @@ const LoopRow = memo(function LoopRow({
         <Switch checked={enabled} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
         <button
           type="button"
+          ref={(el) => register(loop.id, el)}
           aria-expanded={open}
           aria-controls={historyId}
           onClick={() => {
@@ -111,16 +114,14 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
-  // Enabled overrides, applied before the status line, the filter and the rows so all three agree. Local only until the engine write is wired: this is the single swap point.
-  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const onToggle = useCallback((id: string, enabled: boolean) => setOverrides((m) => new Map(m).set(id, enabled)), []);
+  // Pause/resume goes through the store mutation (the one swap point for the engine write); the list query then carries it to the pill, rows, panel and timeline.
+  const setEnabled = useSetEnabled();
+  const run = setEnabled.run;
+  const onToggle = useCallback((id: string, enabled: boolean) => void run({ id, enabled }), [run]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const wide = useIsWide();
-  const fetched = loops.data;
-  const all = useMemo(
-    () => fetched?.map((l) => (overrides.has(l.id) ? { ...l, loop: { ...l.loop, enabled: overrides.get(l.id)! } } : l)),
-    [fetched, overrides],
-  );
+  const all = loops.data;
+  const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
       all
@@ -132,10 +133,19 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
         : [],
     [all, domain, enabledOnly, search],
   );
+  const register = useCallback((id: string, el: HTMLButtonElement | null) => {
+    if (el) rowsRef.current.set(id, el);
+    else rowsRef.current.delete(id);
+  }, []);
   const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
 
   const selected = all?.find((l) => l.id === selectedId) ?? null;
-  const close = () => setSelectedId(null);
+  // Closing returns focus to the row's button, the opener.
+  const close = () => {
+    const id = selectedId;
+    setSelectedId(null);
+    if (id) requestAnimationFrame(() => rowsRef.current.get(id)?.focus());
+  };
   return (
     <div className="flex min-w-0">
       <div className="@container flex min-w-0 flex-1 flex-col">
@@ -187,7 +197,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
             </div>
             <ul aria-label="Loops">
               {rows.map((l) => (
-                <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} selected={l.id === selectedId} onSelect={setSelectedId} />
+                <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} selected={l.id === selectedId} onSelect={setSelectedId} register={register} />
               ))}
             </ul>
           </section>

@@ -3,7 +3,7 @@ import { fixtureLoops, fixtureRuns } from "../__fixtures__/loops";
 import type { LoopItem, Run } from "../model";
 import { applyStore, storedPrompt } from "./loops-store";
 
-export { runNow, saveLoop, type LoopItemMeta, type LoopWrite } from "./loops-store";
+export { runNow, saveLoop, setEnabled, type LoopItemMeta, type LoopWrite } from "./loops-store";
 
 export async function listLoops(now: number = Date.now()): Promise<LoopItem[]> {
   return applyStore(fixtureLoops(now));

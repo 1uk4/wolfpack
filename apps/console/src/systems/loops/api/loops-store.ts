@@ -18,14 +18,16 @@ interface Store {
   edits: Map<string, LoopWrite>;
   added: Map<string, LoopItem>;
   running: Map<string, Run>;
+  enabled: Map<string, boolean>;
   prompts: Map<string, string>;
 }
-const store: Store = { edits: new Map(), added: new Map(), running: new Map(), prompts: new Map() };
+const store: Store = { edits: new Map(), added: new Map(), running: new Map(), enabled: new Map(), prompts: new Map() };
 
 export function resetLoopStore(): void {
   store.edits.clear();
   store.added.clear();
   store.running.clear();
+  store.enabled.clear();
   store.prompts.clear();
 }
 
@@ -38,13 +40,22 @@ export function applyStore(base: readonly LoopItem[]): LoopItem[] {
     return {
       ...l,
       ...(e ? { durationMinutes: e.durationMinutes } : {}),
-      loop: { ...l.loop, ...(e ? { repeat: e.loop.repeat, whenBusy: e.loop.whenBusy, ifOffline: e.loop.ifOffline } : {}), ...(e ? dropOf(e, l) : {}) },
+      loop: {
+        ...withoutDrop(l.loop, !!e),
+        ...(e ? { repeat: e.loop.repeat, whenBusy: e.loop.whenBusy, ifOffline: e.loop.ifOffline, ...dropOf(e) } : {}),
+        ...(store.enabled.has(l.id) ? { enabled: store.enabled.get(l.id)! } : {}),
+      },
       ...(r ? { current: r } : {}),
     };
   });
 }
-function dropOf(e: LoopWrite, l: LoopItem): { dropAfterMinutes?: number } {
-  void l;
+function withoutDrop(loop: LoopItem["loop"], edited: boolean): LoopItem["loop"] {
+  if (!edited) return loop;
+  const { dropAfterMinutes: _gone, ...rest } = loop;
+  return rest;
+}
+/** The saved drop-after wins, and clearing it removes the fixture's. */
+function dropOf(e: LoopWrite): { dropAfterMinutes?: number } {
   return e.loop.dropAfterMinutes === undefined ? {} : { dropAfterMinutes: e.loop.dropAfterMinutes };
 }
 
@@ -63,6 +74,11 @@ export async function saveLoop(id: string, w: LoopWrite, meta?: LoopItemMeta, no
     });
     if (meta.prompt) store.prompts.set(id, meta.prompt);
   }
+}
+
+/** Pause or resume. Real wiring: the work update with {loop: {enabled}}. */
+export async function setEnabled(id: string, enabled: boolean): Promise<void> {
+  store.enabled.set(id, enabled);
 }
 
 export async function runNow(id: string, wolf: string, now: number = Date.now()): Promise<void> {

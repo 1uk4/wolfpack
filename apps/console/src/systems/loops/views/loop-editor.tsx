@@ -1,7 +1,7 @@
 "use client";
 // The loop editor: schedule presets that write cron, when busy, if offline, drop after, time cap, a live sentence, Save / Cancel.
 // Controlled (value/onChange) and fetch-free: the detail panel, the Make-it-a-loop dialog and the New loop wizard all use it.
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
@@ -56,14 +56,35 @@ function Segmented<T extends string>({
   items: { id: T; label: string }[];
   onChange: (v: T) => void;
 }): ReactNode {
+  const ref = useRef<HTMLDivElement>(null);
+  // Radiogroup: the checked radio is the one tab stop; arrows move and check, Home/End jump.
+  const onKey = (e: KeyboardEvent) => {
+    const at = items.findIndex((i) => i.id === value);
+    const to =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? (at + 1) % items.length
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? (at - 1 + items.length) % items.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? items.length - 1
+              : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    onChange(items[to]!.id);
+    ref.current?.querySelectorAll<HTMLElement>('[role="radio"]')[to]?.focus();
+  };
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-border p-0.5">
+    // oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the radios inside hold the roving tabindex
+    <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onKey} className="inline-flex rounded-md border border-border p-0.5">
       {items.map((i) => (
         <button
           key={i.id}
           type="button"
           role="radio"
           aria-checked={value === i.id}
+          tabIndex={value === i.id ? 0 : -1}
           onClick={() => onChange(i.id)}
           className={cn("min-h-11 rounded px-3 text-sm @2xl:min-h-8", value === i.id ? "bg-accent text-foreground" : "text-muted-foreground")}
         >

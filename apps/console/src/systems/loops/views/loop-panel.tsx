@@ -2,7 +2,8 @@
 // The loop detail panel: title, next run, Run now / Pause, the current run, the prompt, settings chips with one plain sentence, recent runs, Edit.
 // Editing replaces the read view. Desktop: a column of the page; phone: a bottom sheet (LoopsView decides).
 import { Pause, Play, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useWritesEnabled } from "../../../shared/app/app";
 import { useOpenThread } from "../../../shared/chat-bar/bar-open";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
@@ -80,6 +81,12 @@ export function LoopPanel({
   const save = useSaveLoop();
   const run = useRunNow();
   const enabled = loop.loop.enabled;
+  // Owner gate: the console is the owner's (a paired browser holds the owner token), so the one gate is the hub answering, as on the work page.
+  const writes = useWritesEnabled();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!inSheet) heading.current?.focus({ preventScroll: true });
+  }, [inSheet, loop.id]);
   return (
     <aside aria-label={`${loop.title} loop`} data-testid="loop-panel" className={cn("flex min-w-0 flex-col gap-4 p-4", className)}>
       {inSheet ? (
@@ -87,7 +94,9 @@ export function LoopPanel({
       ) : (
         <header className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-medium">{loop.title}</h2>
+            <h2 ref={heading} tabIndex={-1} className="text-base font-medium outline-none">
+              {loop.title}
+            </h2>
             <NextRun loop={loop} />
           </div>
           <Button variant="ghost" size="sm" aria-label="Close panel" onClick={onClose}>
@@ -103,7 +112,7 @@ export function LoopPanel({
           original={original}
           wolf={loop.assignee}
           tz={tz}
-          busy={save.busy}
+          busy={save.busy || !writes}
           onCancel={() => setEditing(false)}
           onSave={() =>
             void save
@@ -125,10 +134,10 @@ export function LoopPanel({
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void run.run({ id: loop.id, wolf: loop.assignee })} disabled={run.busy || loop.current?.status === "running"}>
+            <Button onClick={() => void run.run({ id: loop.id, wolf: loop.assignee })} disabled={!writes || run.busy || loop.current?.status === "running"}>
               <Play className="size-4" aria-hidden /> Run now
             </Button>
-            <Button variant="outline" onClick={() => onToggle(loop.id, !enabled)}>
+            <Button variant="outline" disabled={!writes} onClick={() => onToggle(loop.id, !enabled)}>
               {enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
               {enabled ? "Pause" : "Resume"}
             </Button>

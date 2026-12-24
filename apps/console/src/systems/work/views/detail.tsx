@@ -11,7 +11,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
-import { useWritesEnabled } from "../../../shared/app/app";
+import { useRuntime, useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
 import { useWorkFacts } from "../../../shared/app/work-facts";
@@ -39,7 +39,7 @@ import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
 import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
 import { STAGES, isRetired, itemFields, moveOptions, stageLabel, stageTone, type WorkRow } from "../model";
-import { MakeLoopButton } from "../../../shared/loops/make-loop";
+import { useSlotViews } from "../../../shared/slots";
 import { GraduationPanel } from "./graduation";
 import { GraduateButton } from "./graduate-button";
 import { graduateState } from "../model/graduate";
@@ -310,6 +310,7 @@ function Dropdown({
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
 function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
+  const actionViews = useSlotViews(useRuntime().client.prefs, "work.actions");
   const update = useNoticed(useUpdateWork(), explainWorkError);
   const hold = useNoticed(useHoldWork(), explainWorkError);
   const unhold = useNoticed(useUnholdWork(), explainWorkError);
@@ -364,9 +365,19 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink embedded={embedded} />
         <div className="ml-auto flex items-center gap-2">
-          {(it.kind === "task" || it.kind === "feature") && !retired && !("loop" in it) ? (
-            <MakeLoopButton id={id} title={it.title} domain={it.domain} {...(it.assignee ? { assignee: it.assignee } : {})} disabled={off} />
-          ) : null}
+          {(it.kind === "task" || it.kind === "feature") && !retired && !("loop" in it)
+            ? actionViews.map((V, i) => (
+                <V
+                  key={i}
+                  id={id}
+                  title={it.title}
+                  domain={it.domain}
+                  {...(it.assignee ? { assignee: it.assignee } : {})}
+                  {...(d.body ? { prompt: d.body } : {})}
+                  disabled={off}
+                />
+              ))
+            : null}
           {grad.show && grad.ready ? <GraduateButton id={id} testid="work-detail-graduate" onDone={() => undefined} /> : null}
           <Dropdown
             id="wolf"

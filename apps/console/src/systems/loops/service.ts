@@ -2,7 +2,7 @@
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { MutationDef } from "../../shared/query/hooks";
-import { getLoopDetail, listLoops, listRuns, runNow, saveLoop, type LoopItemMeta, type LoopWrite } from "./api";
+import { getLoopDetail, listLoops, listRuns, runNow, saveLoop, setEnabled, type LoopItemMeta, type LoopWrite } from "./api";
 import { type LoopItem, type Run } from "./model";
 
 export const keys = {
@@ -18,6 +18,10 @@ export const mutations = {
   /** Mock write; the real one is the work update op (see api/loops-store.ts). */
   save: (): MutationDef<{ id: string; write: LoopWrite; meta?: LoopItemMeta }, void> => ({
     mutationFn: (v) => saveLoop(v.id, v.write, v.meta),
+    invalidate: refresh,
+  }),
+  setEnabled: (): MutationDef<{ id: string; enabled: boolean }, void> => ({
+    mutationFn: (v) => setEnabled(v.id, v.enabled),
     invalidate: refresh,
   }),
   runNow: (): MutationDef<{ id: string; wolf: string }, void> => ({

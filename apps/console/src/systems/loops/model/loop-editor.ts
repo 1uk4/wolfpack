@@ -1,7 +1,7 @@
 // The loop editor's pure model: schedule presets <-> cron, validation, the plain-language summary and the settings chips.
 import type { LoopItem } from "./loops-model";
 import { cronWords } from "./loops-model";
-import { cronOccurrences } from "./loops-today";
+import { cronOccurrences, validateCron } from "./loops-today";
 
 export type Schedule =
   | { kind: "daily"; time: string }
@@ -32,6 +32,8 @@ const splitTime = (t: string): [number, number] => {
   return m ? [+m[2]!, +m[1]!] : [0, 0];
 };
 
+const clamp = (n: number, lo: number, hi: number) => (Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : lo);
+
 export function scheduleToCron(s: Schedule): string {
   switch (s.kind) {
     case "daily": {
@@ -43,9 +45,13 @@ export function scheduleToCron(s: Schedule): string {
       return `${m} ${h} * * 1-5`;
     }
     case "minutes":
-      return `*/${s.n} * * * *`;
-    case "hours":
-      return s.from !== undefined && s.to !== undefined ? `0 ${s.from}-${s.to}/${s.n} * * *` : `0 */${s.n} * * *`;
+      return `*/${clamp(s.n, 1, 59)} * * * *`;
+    case "hours": {
+      const n = clamp(s.n, 1, 23);
+      if (s.from === undefined || s.to === undefined) return `0 */${n} * * *`;
+      const from = clamp(s.from, 0, 23);
+      return `0 ${from}-${Math.max(from, clamp(s.to, 0, 23))}/${n} * * *`;
+    }
     case "weekly": {
       const [m, h] = splitTime(s.time);
       return `${m} ${h} * * ${[...new Set(s.days)].sort((a, b) => a - b).join(",")}`;
@@ -104,11 +110,10 @@ const sameSettings = (a: LoopSettings, b: LoopSettings) =>
   a.dropAfterMinutes === b.dropAfterMinutes &&
   a.durationMinutes === b.durationMinutes;
 
-export function validateSettings(s: LoopSettings, original?: LoopSettings, nowMs: number = Date.now()): Validation {
+export function validateSettings(s: LoopSettings, original?: LoopSettings, _nowMs: number = Date.now()): Validation {
   const problems: Problems = {};
   if (s.repeat.trim().split(/\s+/).length !== 5) problems.cron = "A cron has 5 fields: minute hour day month weekday";
-  else if (cronOccurrences(s.repeat, nowMs, nowMs + 8 * 86_400_000).length === 0)
-    problems.cron = "That schedule has no run in the next 8 days, or is not a valid cron";
+  else if (!validateCron(s.repeat)) problems.cron = "Not a valid cron: check the ranges and steps";
   if (!Number.isInteger(s.durationMinutes) || s.durationMinutes < CAP_RANGE.min || s.durationMinutes > CAP_RANGE.max)
     problems.cap = `Time cap is ${CAP_RANGE.min}–${CAP_RANGE.max} minutes`;
   if (s.dropAfterMinutes !== undefined && (!Number.isInteger(s.dropAfterMinutes) || s.dropAfterMinutes < DROP_RANGE.min || s.dropAfterMinutes > DROP_RANGE.max))

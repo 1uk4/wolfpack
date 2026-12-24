@@ -1,57 +1,55 @@
 "use client";
-// "Make it a loop" on a work item: the loop editor in a sheet with the defaults, saved through the mock saveLoop (the item then shows on the Loops page).
+// "Make it a loop" on a work item (the `work.actions` slot): the loop editor in a sheet with the defaults, saved through the mock saveLoop.
+// Owner gate: the work page's own write gate arrives as `disabled`; a paired console is the owner's (see the report), so there is no separate role check.
+import { useQueryClient } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button } from "../ui/button";
-import { Sheet } from "../ui/sheet";
-import { useSaveLoop } from "../../systems/loops/hooks";
-import { DEFAULT_SETTINGS, type LoopSettings } from "../../systems/loops/model";
-import { LoopEditor } from "../../systems/loops/views/loop-editor";
+import type { SlotProps } from "../../../shared/manifest";
+import { Button } from "../../../shared/ui/button";
+import { Sheet } from "../../../shared/ui/sheet";
+import { useSaveLoop } from "../hooks";
+import { DEFAULT_SETTINGS, type LoopSettings } from "../model";
+import { LoopEditor } from "./loop-editor";
 
-export function MakeLoopButton({
-  id,
-  title,
-  domain,
-  assignee,
-  disabled,
-}: {
-  id: string;
-  title: string;
-  domain: string;
-  assignee?: string;
-  disabled?: boolean;
-}): ReactNode {
+export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }: SlotProps["work.actions"]): ReactNode {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
   const save = useSaveLoop();
+  const qc = useQueryClient();
+  const close = () => {
+    setOpen(false);
+    setDraft(DEFAULT_SETTINGS);
+  };
   if (made) return <span className="text-xs text-muted-foreground">Now a loop</span>;
   return (
     <>
       <Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
         <Repeat className="size-4" aria-hidden /> Make it a loop
       </Button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Make it a loop">
+      <Sheet open={open} onClose={close} title="Make it a loop">
         <div className="overflow-y-auto p-4 @container">
           <LoopEditor
+            key={String(open)}
             value={draft}
             onChange={setDraft}
             {...(assignee ? { wolf: assignee } : {})}
             saveLabel="Make loop"
             busy={save.busy}
-            onCancel={() => setOpen(false)}
+            onCancel={close}
             onSave={() => {
               const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = draft;
               void save
                 .run({
                   id,
                   write: { loop: { repeat, whenBusy, ifOffline, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) }, durationMinutes },
-                  meta: { title, domain, assignee: assignee ?? "" },
+                  meta: { title, domain, assignee: assignee ?? "", ...(prompt ? { prompt } : {}) },
                 })
                 .then((r) => {
                   if (!r.ok) return;
-                  setOpen(false);
+                  close();
                   setMade(true);
+                  void qc.invalidateQueries({ queryKey: ["work"] });
                 });
             }}
           />

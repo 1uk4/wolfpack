@@ -157,6 +157,10 @@ describe("events", () => {
     }
     expect(ThreadEventSchema.safeParse({ ...env(9), type: "turn-end", turnId: "t1", reason: "meh" }).success).toBe(false);
   });
+  it("parses context-changed and rejects one without its flag", () => {
+    expect(parseThreadEvent({ ...env(9), type: "context-changed", compacting: true }).kind).toBe("event");
+    expect(parseThreadEvent({ ...env(9), type: "context-changed" }).kind).toBe("invalid");
+  });
   it("rejects negative / zero / fractional ids and missing actor", () => {
     const e = turn[0];
     expect(ThreadEventSchema.safeParse({ ...e, id: -1 }).success).toBe(false);

@@ -25,4 +25,17 @@ describe("stall state", () => {
   it("says nothing once the turn has ended without an error", () => {
     assert.deepEqual(stallState({ ...base, now: 900_000, running: false, connection: "offline", connectionSince: 0 }), { kind: "none", text: "" });
   });
+  it("shows Compacting… instead of a quiet or tool hint, and a lost link still wins", () => {
+    const c = { ...base, now: 130_000, compacting: true };
+    assert.deepEqual(stallState(c), { kind: "compacting", text: "Compacting…" });
+    assert.deepEqual(stallState({ ...c, inflightTool: { name: "bash", startedAt: 100_000 } }), { kind: "compacting", text: "Compacting…" });
+    assert.deepEqual(stallState({ ...c, running: false }), { kind: "compacting", text: "Compacting…" });
+    assert.equal(stallState({ ...c, connection: "offline", connectionSince: 120_000 }).kind, "link");
+    assert.equal(stallState({ ...c, compacting: false }).kind, "quiet");
+  });
+  it("never shows a stale Compacting… while the link is down, even with no turn running", () => {
+    const c = { ...base, now: 130_000, compacting: true, running: false, connection: "offline" as const };
+    assert.deepEqual(stallState({ ...c, connectionSince: 126_000 }), { kind: "link", text: "Connection to the wolf lost. Reconnecting…" });
+    assert.deepEqual(stallState({ ...c, connectionSince: 128_000 }), { kind: "none", text: "" });
+  });
 });

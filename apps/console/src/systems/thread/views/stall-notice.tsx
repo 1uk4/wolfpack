@@ -36,7 +36,7 @@ function contentSignature(messages: readonly Msg[]): string {
 
 /** `working` is the page's own working flag (the header and dock indicator): the notice never disagrees with it.
  *  Times count from when this page opened, so a page opened mid-turn starts its clock at open, not at the turn start. */
-export function StallNotice({ ctx, working }: { ctx: ThreadPageCtx; working: boolean }): ReactNode {
+export function StallNotice({ ctx, working, compacting = false }: { ctx: ThreadPageCtx; working: boolean; compacting?: boolean }): ReactNode {
   const { snapshot } = ctx;
   const messages = snapshot.messages as unknown as readonly Msg[];
   const [now, setNow] = useState(() => Date.now());
@@ -45,8 +45,8 @@ export function StallNotice({ ctx, working }: { ctx: ThreadPageCtx; working: boo
   const [connectionSince, setConnectionSince] = useState<number | null>(null);
   // An "event" is a change of content, not a re-render (the 1 s tick re-renders too).
   const sig = useMemo(
-    () => `${contentSignature(messages)}#${snapshot.status}#${snapshot.error?.message ?? ""}#${snapshot.cards.length}`,
-    [messages, snapshot.status, snapshot.error, snapshot.cards.length],
+    () => `${contentSignature(messages)}#${snapshot.status}#${snapshot.error?.message ?? ""}#${snapshot.cards.length}#${compacting}`,
+    [messages, snapshot.status, snapshot.error, snapshot.cards.length, compacting],
   );
   const tool = working ? openTool(messages) : null;
   const toolId = tool?.id ?? null;
@@ -72,6 +72,7 @@ export function StallNotice({ ctx, working }: { ctx: ThreadPageCtx; working: boo
     connection: snapshot.connection,
     connectionSince,
     running: working,
+    compacting,
   });
   if (s.kind === "none") return null;
   // aria-live off: the text ticks every second and must not be announced each time.

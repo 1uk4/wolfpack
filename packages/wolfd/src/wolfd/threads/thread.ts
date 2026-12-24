@@ -169,7 +169,7 @@ export class ThreadRuntime {
     private readonly host: ThreadHost,
   ) {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
-    this.compaction = new ThreadCompaction(conv, summary.id);
+    this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
       den: host.den,
@@ -254,6 +254,8 @@ export class ThreadRuntime {
     const w = await this.conv.watch();
     this.watch = w;
     this.rebase(w.snapshot, true);
+    // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
+    this.compaction.setAuto(w.snapshot.compactions.length > 0);
     this.attached = true;
     this.held.load();
     this.lastStatus = this.status();
@@ -269,13 +271,13 @@ export class ThreadRuntime {
     this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
+    // No compaction is tracked past close; tell a consumer still on the stream that it ended.
+    this.compaction.reset();
     // The conversation is gone (deleted, closed or shutting down): free its frozen-section memory.
     if (this.host.den) forgetContext(this.host.den, this.conv.id);
   }
 
-  contextStats(): Promise<ThreadContext> {
-    return this.compaction.contextStats();
-  }
+  contextStats = (): Promise<ThreadContext> => this.compaction.contextStats();
 
   compact(instructions: string | undefined, onDone: (r: { status: "ok" | "failed"; error?: string }) => void): Promise<void> {
     return this.compaction.compact(instructions, onDone);
@@ -389,8 +391,10 @@ export class ThreadRuntime {
           }
         }
       }
-      if (ev.type === "snapshot") this.resetMessages(ev.entries);
-      else if (
+      if (ev.type === "snapshot") {
+        this.resetMessages(ev.entries);
+        this.compaction.setAuto(ev.compactions.length > 0);
+      } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
         !this.seenEntries.has((ev as Extract<typeof ev, { type: "message_end" }>).entry.id)

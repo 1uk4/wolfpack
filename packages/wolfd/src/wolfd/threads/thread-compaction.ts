@@ -12,7 +12,33 @@ export class ThreadCompaction {
   constructor(
     private readonly conv: EngineConversation,
     private readonly threadId: string,
+    /** Called once per change of "is the context compacting". */
+    private readonly onCompacting: (compacting: boolean) => void,
   ) {}
+
+  private manual = false;
+  private auto = false;
+  private announced = false;
+
+  /** Automatic compaction state, from a snapshot. */
+  setAuto(on: boolean): void {
+    this.auto = on;
+    this.sync();
+  }
+
+  /** No compaction is tracked past close; announce the end if one was running. */
+  reset(): void {
+    this.manual = false;
+    this.auto = false;
+    this.sync();
+  }
+
+  private sync(): void {
+    const now = this.manual || this.auto;
+    if (now === this.announced) return;
+    this.announced = now;
+    this.onCompacting(now);
+  }
 
   /** Context stats for the header chip (wire shape of GET .../context). `lastAt` becomes an ISO string. */
   async contextStats(): Promise<ThreadContext> {
@@ -35,7 +61,11 @@ export class ThreadCompaction {
   async compact(instructions: string | undefined, onDone: (r: { status: "ok" | "failed"; error?: string }) => void): Promise<void> {
     const { done } = await this.conv.compact(instructions);
     this.compactError = undefined;
+    let finished = false;
     const finish = (r: { status: "ok" | "failed"; error?: string }) => {
+      finished = true;
+      this.manual = false;
+      this.sync();
       if (r.status === "failed") {
         this.compactError = r.error || "compaction failed";
         console.error(`[wolfd] compaction failed on ${this.threadId}: ${this.compactError}`);
@@ -46,6 +76,10 @@ export class ThreadCompaction {
         /* announcing must not crash the process */
       }
     };
+    if (!finished) {
+      this.manual = true;
+      this.sync();
+    }
     void done.then(finish, (e) => finish({ status: "failed", error: e instanceof Error ? e.message : String(e) }));
   }
 }

@@ -111,9 +111,6 @@ export class ThreadRuntime {
   readonly cards: CardTracker;
   private readonly replay: ThreadReplay;
   private readonly compaction: ThreadCompaction;
-  private manualCompacting = false;
-  private autoCompacting = false;
-  private announcedCompacting = false;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
   private messages: ThreadMessage[] = [];
@@ -172,7 +169,7 @@ export class ThreadRuntime {
     private readonly host: ThreadHost,
   ) {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
-    this.compaction = new ThreadCompaction(conv, summary.id);
+    this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
       den: host.den,
@@ -258,8 +255,7 @@ export class ThreadRuntime {
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
-    this.autoCompacting = w.snapshot.compactions.length > 0;
-    this.syncCompacting();
+    this.compaction.setAuto(w.snapshot.compactions.length > 0);
     this.attached = true;
     this.held.load();
     this.lastStatus = this.status();
@@ -276,39 +272,15 @@ export class ThreadRuntime {
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
     // No compaction is tracked past close; tell a consumer still on the stream that it ended.
-    this.manualCompacting = false;
-    this.autoCompacting = false;
-    this.syncCompacting();
+    this.compaction.reset();
     // The conversation is gone (deleted, closed or shutting down): free its frozen-section memory.
     if (this.host.den) forgetContext(this.host.den, this.conv.id);
   }
 
-  contextStats(): Promise<ThreadContext> {
-    return this.compaction.contextStats();
-  }
+  contextStats = (): Promise<ThreadContext> => this.compaction.contextStats();
 
   compact(instructions: string | undefined, onDone: (r: { status: "ok" | "failed"; error?: string }) => void): Promise<void> {
-    let finished = false;
-    return this.compaction
-      .compact(instructions, (r) => {
-        finished = true;
-        this.manualCompacting = false;
-        this.syncCompacting();
-        onDone(r);
-      })
-      .then(() => {
-        if (finished) return;
-        this.manualCompacting = true;
-        this.syncCompacting();
-      });
-  }
-
-  /** Announce `context-changed` once per change of "is the context compacting" (automatic from the snapshot, or manual). */
-  private syncCompacting(): void {
-    const now = this.manualCompacting || this.autoCompacting;
-    if (now === this.announcedCompacting) return;
-    this.announcedCompacting = now;
-    this.emit({ type: "context-changed", compacting: now });
+    return this.compaction.compact(instructions, onDone);
   }
 
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
@@ -421,8 +393,7 @@ export class ThreadRuntime {
       }
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
-        this.autoCompacting = ev.compactions.length > 0;
-        this.syncCompacting();
+        this.compaction.setAuto(ev.compactions.length > 0);
       }
       else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&

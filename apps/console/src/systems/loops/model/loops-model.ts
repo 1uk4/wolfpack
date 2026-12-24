@@ -128,3 +128,21 @@ export function runDuration(r: Run): string {
 export function runsText(r: LoopItem["runs7d"]): string {
   return [`${r.ok} ok`, `${r.failed} failed`, ...(r.skipped > 0 ? [`${r.skipped} skipped`] : [])].join(" · ");
 }
+
+/** The subscribed domains of a pack doc (GET /v1/pack `pack`): every domain of a non-retired wolf (its `roles` keys, or a `domains` list), plus a `subscriptions` list of {wolf, domain} when present. Sorted, unique. */
+export function subscribedDomains(pack: Record<string, unknown> | undefined): string[] {
+  const out = new Set<string>();
+  const wolves = (pack?.wolves ?? {}) as Record<string, { status?: string; roles?: Record<string, unknown>; domains?: string[] }>;
+  const retired = new Set(
+    Object.entries(wolves)
+      .filter(([, w]) => w?.status === "retired")
+      .map(([n]) => n),
+  );
+  for (const [name, w] of Object.entries(wolves)) {
+    if (!w || retired.has(name)) continue;
+    for (const d of [...Object.keys(w.roles ?? {}), ...(Array.isArray(w.domains) ? w.domains : [])]) out.add(d);
+  }
+  const subs = Array.isArray(pack?.subscriptions) ? (pack.subscriptions as { wolf?: string; domain?: string }[]) : [];
+  for (const s of subs) if (s.domain && !(s.wolf && retired.has(s.wolf))) out.add(s.domain);
+  return [...out].sort();
+}

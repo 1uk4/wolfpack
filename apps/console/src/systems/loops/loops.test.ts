@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { listLoops } from "./api/loops-api.ts";
-import { countdown, cronWords, filterLoops, runsText, statusLine } from "./model/loops-model.ts";
+import { countdown, cronWords, filterLoops, runsText, statusLine, subscribedDomains } from "./model/loops-model.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -47,5 +47,25 @@ describe("loops model", () => {
   it("shows skipped runs only when there are some", () => {
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 0 }), "12 ok · 1 failed");
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 2 }), "12 ok · 1 failed · 2 skipped");
+  });
+});
+
+describe("subscribedDomains", () => {
+  it("lists distinct sorted domains of live wolves, skipping retired ones, across shapes", () => {
+    assert.deepEqual(
+      subscribedDomains({
+        wolves: {
+          a: { status: "active", roles: { work: "contributor", personal: "librarian" } },
+          b: { status: "active", domains: ["work", "ops"] },
+          c: { status: "retired", roles: { gone: "contributor" } },
+        },
+        subscriptions: [
+          { wolf: "c", domain: "gone2" },
+          { wolf: "a", domain: "extra" },
+        ],
+      }),
+      ["extra", "ops", "personal", "work"],
+    );
+    assert.deepEqual(subscribedDomains(undefined), []);
   });
 });

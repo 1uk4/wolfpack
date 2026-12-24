@@ -3,7 +3,7 @@ import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
 import { listLoops, listRuns } from "./api";
-import type { LoopItem, Run } from "./model";
+import { subscribedDomains, type LoopItem, type Run } from "./model";
 
 export const keys = {
   all: ["loops"] as const,
@@ -21,9 +21,9 @@ export const queries = {
     queryKey: keys.runs(id),
     queryFn: () => listRuns(id, limit),
   }),
-  /** The domains the owner reads (the subscribed ones), same list the Knowledge pages use. */
+  /** The domains the owner reads (distinct domains of the pack registry's non-retired wolves). */
   domains: (api: Api): QueryDef<string[]> => ({
     queryKey: keys.domains(),
-    queryFn: async ({ signal }) => (await api.kb.listDomains(undefined, { signal })).items.map((d) => d.name ?? d.id),
+    queryFn: async () => subscribedDomains((await api.pack.get()).pack),
   }),
 };

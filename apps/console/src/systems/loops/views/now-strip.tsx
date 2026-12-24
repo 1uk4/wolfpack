@@ -1,10 +1,9 @@
 "use client";
 // The Now strip: one card per loop whose current run is running or waiting.
 import type { ReactNode } from "react";
-import { useOpenThread } from "../../../shared/chat-bar/bar-open";
-import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
 import { clock, countdown, hhmm, nowStripLoops, progressFraction, type LoopItem, type Run } from "../model";
+import { OpenThreadLink } from "./thread-link";
 import { RunDot, useNow } from "./live";
 
 function RunningLine({ run, capMinutes }: { run: Run; capMinutes: number }): ReactNode {
@@ -46,7 +45,6 @@ function WaitingLine({ run, tz }: { run: Run; tz: string }): ReactNode {
 }
 
 function Card({ loop, run, tz }: { loop: LoopItem; run: Run; tz: string }): ReactNode {
-  const open = useOpenThread();
   return (
     <li
       className={cn(
@@ -58,11 +56,7 @@ function Card({ loop, run, tz }: { loop: LoopItem; run: Run; tz: string }): Reac
       <div className="flex items-center gap-2">
         <RunDot status={run.status} />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{loop.title}</span>
-        {run.status === "running" && run.threadId ? (
-          <Button variant="ghost" size="sm" className="min-h-(--hit) @2xl:min-h-0" onClick={() => open(run.threadId!)}>
-            Open thread
-          </Button>
-        ) : null}
+        {run.status === "running" && run.threadId ? <OpenThreadLink threadId={run.threadId} className="min-h-(--hit) @2xl:min-h-0" /> : null}
       </div>
       {run.status === "running" ? <RunningLine run={run} capMinutes={loop.durationMinutes} /> : <WaitingLine run={run} tz={tz} />}
     </li>

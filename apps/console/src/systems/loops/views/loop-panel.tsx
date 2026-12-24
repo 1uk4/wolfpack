@@ -2,17 +2,16 @@
 // The loop detail panel: title, next run, Run now / Pause, the current run, the prompt, settings chips with one plain sentence, recent runs, Edit.
 // Editing replaces the read view. Desktop: a column of the page; phone: a bottom sheet (LoopsView decides).
 import { Pause, Play, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { useOpenThread } from "../../../shared/chat-bar/bar-open";
 import { Button } from "../../../shared/ui/button";
 import { cn } from "../../../shared/ui/cn";
 import { refusalText } from "../../../shared/app/refusal";
-import { Hint } from "../../../shared/ui/hint";
-import { useSaveLoop, type LoopWrite } from "../hooks";
+import { useRunNow, useSaveLoop, type LoopWrite } from "../hooks";
 import { describeLoop, loopChips, settingsOf, type LoopItem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
 import { RunDot } from "./live";
+import { OpenThreadLink } from "./thread-link";
 import { Countdown, History } from "./run-history";
 
 function Chips({ loop }: { loop: LoopItem }): ReactNode {
@@ -28,18 +27,13 @@ function Chips({ loop }: { loop: LoopItem }): ReactNode {
 }
 
 function Current({ loop }: { loop: LoopItem }): ReactNode {
-  const open = useOpenThread();
   const r = loop.current;
   if (!r) return null;
   return (
     <div className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm" data-testid="loop-current">
       <RunDot status={r.status} />
       <span className="min-w-0 flex-1 truncate">{r.status === "waiting" ? `Waiting${r.reason === "busy" ? " for the wolf" : ""}` : "Running now"}</span>
-      {r.threadId ? (
-        <Button variant="ghost" size="sm" onClick={() => open(r.threadId!)}>
-          Open thread
-        </Button>
-      ) : null}
+      {r.threadId ? <OpenThreadLink threadId={r.threadId} /> : null}
     </div>
   );
 }
@@ -86,12 +80,13 @@ export function LoopPanel({
   className?: string;
   inSheet?: boolean;
 }): ReactNode {
-  const runNowHint = useId();
+  const runNow = useRunNow();
   const [editing, setEditing] = useState(false);
   const original = settingsOf(loop);
   const [draft, setDraft] = useState<LoopSettings>(original);
   const [promptDraft, setPromptDraft] = useState(loop.prompt ?? "");
   const save = useSaveLoop();
+  const [runNote, setRunNote] = useState("");
   const enabled = loop.loop.enabled;
   // Owner gate: the console is the owner's (a paired browser holds the owner token), so the one gate is the hub answering, as on the work page.
   const writes = useWritesEnabled();
@@ -151,17 +146,12 @@ export function LoopPanel({
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
-            <Hint label="Run now arrives with the loops engine">
-              {/* A disabled button gets no pointer events: the span is the hover target (the sr-only text carries the reason for assistive tech). */}
-              <span aria-describedby={runNowHint} className="inline-flex rounded-md">
-                <Button disabled>
-                  <Play className="size-4" aria-hidden /> Run now
-                </Button>
-                <span id={runNowHint} className="sr-only">
-                  Run now arrives with the loops engine
-                </span>
-              </span>
-            </Hint>
+            <Button
+              disabled={!writes || runNow.busy}
+              onClick={() => void runNow.run(loop.id).then((r) => setRunNote(r.ok ? (r.data.alreadyRunning ? "Already running" : "") : refusalText(r.error)))}
+            >
+              <Play className="size-4" aria-hidden /> Run now
+            </Button>
             <Button variant="outline" disabled={!writes} onClick={() => onToggle(loop.id, !enabled)}>
               {enabled ? <Pause className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
               {enabled ? "Pause" : "Resume"}
@@ -177,6 +167,11 @@ export function LoopPanel({
               Edit
             </Button>
           </div>
+          {runNote ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              {runNote}
+            </p>
+          ) : null}
           <Current loop={loop} />
           <section aria-label="Prompt" className="flex flex-col gap-1">
             <h3 className="text-xs font-medium text-muted-foreground uppercase">Prompt</h3>

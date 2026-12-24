@@ -2,6 +2,7 @@ import { discoverWolves, loadWolfConfig, packConfigPath, readPackModels } from "
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
 import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
+import { readBundleComponents } from "../services/bundle-versions.js";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { createLoadSampler } from "../services/machine-load.js";
@@ -391,6 +392,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     let liveLoadOk = false;
+    const bundleComponents = readBundleComponents(new URL("./versions.json", import.meta.url), WORKERD_VERSION);
     const loadSampler = createLoadSampler();
     // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
     const liveSampler = createLoadSampler({ minWindowMs: 900 });
@@ -425,6 +427,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             },
           }
         : {}),
+      components: () => bundleComponents,
       updateState: () => readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.

@@ -17,6 +17,8 @@ interface Upd {
   current: string | null;
   available: string | null;
   state: string | null;
+  /** The machine the row belongs to; null or absent is the hub's own row. */
+  machine?: string | null;
 }
 export interface ServiceInput {
   online: boolean;
@@ -38,9 +40,11 @@ const healthy = (s: string): ServiceTone => (s === "ok" ? "ok" : s === "degraded
 
 export function serviceRows(i: ServiceInput): ServiceRow[] {
   const used = new Set<string>();
+  // On a hub machine the hub's own row (machine null) wins over the machine's own hubd component; both count as used so neither adds a second row.
   const find = (...names: string[]): Upd | undefined => {
-    const u = i.updates.find((x) => names.includes(x.name));
-    if (u) used.add(u.name);
+    const all = i.updates.filter((x) => names.includes(x.name));
+    const u = all.find((x) => x.machine == null) ?? all[0];
+    for (const x of all) used.add(x.name);
     return u;
   };
   const row = (key: string, label: string, u: Upd | undefined, known: string | null, tone: ServiceTone, extra: Partial<ServiceRow> = {}): ServiceRow => ({
@@ -48,7 +52,8 @@ export function serviceRows(i: ServiceInput): ServiceRow[] {
     label,
     version: u?.current ?? known ?? null,
     next: u?.available ?? null,
-    component: u && u.available !== null ? u.name : null,
+    // Updates are whole-machine for now: only the units the old update path understands carry a button (workerd, and the hub's own hubd row).
+    component: u && u.available !== null && (u.name === "workerd" || (u.name === "hubd" && u.machine == null)) ? u.name : null,
     tone: u?.state === "failed" ? "bad" : u?.state === "installing" ? "warn" : tone,
     installing: u?.state === "installing",
     why: "",
@@ -67,15 +72,18 @@ export function serviceRows(i: ServiceInput): ServiceRow[] {
     ),
   );
   const wolfd = find("wolfd");
+  const wolfNames = new Set(i.wolves.map((w) => `wolfd/${w.name}`));
+  for (const u of i.updates) if (wolfNames.has(u.name)) used.add(u.name); // per-wolf rows feed their wolf's row below; an orphan wolfd/<x> gets its own row at the end
   const anyWolfd = Object.entries(i.versions ?? {}).find(([k]) => k.startsWith("wolfd/"))?.[1] ?? null;
-  i.wolves.forEach((w, n) =>
+  i.wolves.forEach((w, n) => {
+    const own = i.updates.find((x) => x.name === `wolfd/${w.name}`);
     rows.push(
-      row(`wolf-${w.name}`, "wolfd", wolfd, i.versions?.[`wolfd/${w.name}`] ?? anyWolfd, w.state === "online" ? "ok" : "bad", {
+      row(`wolf-${w.name}`, "wolfd", own ?? wolfd, i.versions?.[`wolfd/${w.name}`] ?? anyWolfd, w.state === "online" ? "ok" : "bad", {
         wolf: w.name,
-        ...(n > 0 ? { next: null, component: null } : {}),
+        ...(n > 0 && !own ? { next: null } : {}),
       }),
-    ),
-  );
+    );
+  });
   // The console is its own service only where something reports it; otherwise hubd or workerd serves it and the row is dropped.
   const consoleUpd = find("console");
   const consoleVersion = i.versions?.console ?? null;

@@ -1,0 +1,84 @@
+import type { PresenceResponse } from "@wolfpack/protocol";
+import { describe, expect, it } from "vitest";
+import { buildUpdatesView, normalizeVersion } from "./update-view.js";
+
+const entry = (kind: string, id: string, extra: object = {}) => ({ machine: "m", kind, id, ...extra });
+const mf = (v: string) => ({ version: v, tag: null, sha: "a", publishedAt: "t", notesUrl: "https://x" });
+const manifest = { schema: 2 as const, generatedAt: "t", components: { hubd: mf("0.2.0-main.7"), workerd: mf("0.2.0-main.7"), wolfd: mf("0.2.0-main.7"), console: mf("0.2.0-main.7"), cli: mf("0.1.0") } };
+
+describe("buildUpdatesView per-component rows", () => {
+  it("emits workerd, wolfd per wolf, console and cli rows per machine, compared with the manifest, versions normalised", () => {
+    const presence = {
+      hub: { machine: "hub", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
+      wolves: [],
+      consoles: [],
+      machines: [
+        { id: "server-1", machine: "server-1", link: "online", at: 1, ageS: 1, versions: {}, entries: [
+          entry("workerd", "server-1", { version: "0.2.0-main.7", channel: "main", components: { cli: "0.1.0", console: "0.2.0-main.7" } }),
+          entry("wolfd", "alpha", { version: "0.2.0-main.4", channel: "main" }),
+        ] },
+        { id: "thinkpad", machine: "thinkpad", link: "online", at: 1, ageS: 1, versions: {}, entries: [
+          entry("workerd", "thinkpad", { version: "console/v0.2.0-main.4", channel: "stable" }),
+        ] },
+      ],
+    } as unknown as PresenceResponse;
+    const v = buildUpdatesView({ presence, manifests: { main: { manifest }, stable: { manifest } }, commands: () => ["update.run"] });
+    const row = (name: string, machine: string) => v.components.find((r) => r.name === name && r.machine === machine);
+    expect(row("wolfd/alpha", "server-1")).toMatchObject({ current: "0.2.0-main.4", available: "0.2.0-main.7" });
+    expect(row("workerd", "server-1")).toMatchObject({ current: "0.2.0-main.7", available: null });
+    expect(row("console", "server-1")).toMatchObject({ current: "0.2.0-main.7", available: null });
+    expect(row("cli", "server-1")).toMatchObject({ current: "0.1.0", available: null });
+    expect(row("workerd", "thinkpad")).toMatchObject({ current: "0.2.0-main.4", available: "0.2.0-main.7", commands: ["update.run"] });
+    expect(v.outdated).toBe(true);
+  });
+
+  it("handles the live main.7 shape: hubd plus 3 old workerds without components, one reporting console/v0.2.0-main.4", () => {
+    const m = (id: string, version: string, channel: "main" | "stable", extra: object[] = []) => ({
+      id, machine: id, link: "online", at: 1, ageS: 1, versions: {}, entries: [entry("workerd", id, { version, channel }), ...extra],
+    });
+    const presence = {
+      hub: { machine: "server-1", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
+      wolves: [],
+      consoles: [],
+      machines: [
+        m("server-1", "0.2.0-main.7", "main", [entry("wolfd", "alpha", { version: "0.2.0-main.4", channel: "main" })]),
+        m("mac", "0.2.0-main.7", "main"),
+        m("thinkpad", "console/v0.2.0-main.4", "stable"),
+      ],
+    } as unknown as PresenceResponse;
+    const v = buildUpdatesView({ presence, manifests: { main: { manifest }, stable: { manifest } }, commands: () => [] });
+    expect(v.components.map((r) => [r.name, r.machine, r.current, r.available])).toEqual([
+      ["hubd", null, "0.2.0-main.7", null],
+      ["workerd", "server-1", "0.2.0-main.7", null],
+      ["wolfd/alpha", "server-1", "0.2.0-main.4", "0.2.0-main.7"],
+      ["workerd", "mac", "0.2.0-main.7", null],
+      ["workerd", "thinkpad", "0.2.0-main.4", "0.2.0-main.7"],
+    ]);
+  });
+
+  it("compares a wolfd row with its own channel, not the workerd's", () => {
+    const stableManifest = { ...manifest, components: { ...manifest.components, wolfd: mf("0.1.9") } };
+    const presence = {
+      hub: { machine: "hub", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
+      wolves: [],
+      consoles: [],
+      machines: [
+        { id: "mac", machine: "mac", link: "online", at: 1, ageS: 1, versions: {}, entries: [
+          entry("workerd", "mac", { version: "0.1.9", channel: "stable" }),
+          entry("wolfd", "beta", { version: "0.2.0-main.4", channel: "main" }),
+          entry("wolfd", "old", { version: "0.1.0" }),
+        ] },
+      ],
+    } as unknown as PresenceResponse;
+    const v = buildUpdatesView({ presence, manifests: { main: { manifest }, stable: { manifest: stableManifest } }, commands: () => [] });
+    const row = (n: string) => v.components.find((r) => r.name === n);
+    expect(row("wolfd/beta")).toMatchObject({ channel: "main", available: "0.2.0-main.7" });
+    expect(row("wolfd/old")).toMatchObject({ channel: "stable", available: "0.1.9" });
+  });
+
+  it("normalises prefixes and a leading v, and keeps unknown as null", () => {
+    expect(normalizeVersion("console/v0.2.0-main.4")).toBe("0.2.0-main.4");
+    expect(normalizeVersion("v1.2.3")).toBe("1.2.3");
+    expect(normalizeVersion(undefined)).toBeNull();
+  });
+});

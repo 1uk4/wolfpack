@@ -41,6 +41,7 @@ function reporter(
     busy?: (name: string) => Promise<boolean>;
     transport?: (name: string) => "api" | "subscription";
     updateState?: () => UpdateState | undefined;
+    components?: () => Record<string, string> | undefined;
     load?: Parameters<typeof createPresenceReporter>[0]["load"];
     tokens?: Parameters<typeof createPresenceReporter>[0]["tokens"];
     loadDeadlineMs?: number;
@@ -58,6 +59,7 @@ function reporter(
     ...(over.keys ? { keys: over.keys } : {}),
     ...(over.busy ? { busy: over.busy } : {}),
     ...(over.updateState ? { updateState: over.updateState } : {}),
+    ...(over.components ? { components: over.components } : {}),
     ...(over.transport ? { transport: over.transport } : {}),
     ...(over.load ? { load: over.load } : {}),
     ...(over.tokens ? { tokens: over.tokens } : {}),
@@ -255,6 +257,13 @@ describe("workerd presence reporter", () => {
     await r.report();
     expect(sent[0]!.find((e) => e.kind === "workerd")!.updateState).toEqual(failed);
     expect(sent[0]!.find((e) => e.kind === "wolfd")!.updateState).toBeUndefined();
+  });
+
+  it("carries the bundle's per-component versions on the workerd entry only", async () => {
+    const { r, sent } = reporter([child("alpha", null)], { components: () => ({ hubd: "0.2.0", console: "0.3.4" }) });
+    await r.report();
+    expect(sent[0]!.find((e) => e.kind === "workerd")!.components).toEqual({ hubd: "0.2.0", console: "0.3.4" });
+    expect(sent[0]!.find((e) => e.kind === "wolfd")!.components).toBeUndefined();
   });
 
   it("sends nothing until the hub's welcome advertised inventory", async () => {

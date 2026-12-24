@@ -135,6 +135,8 @@ export interface PresenceReporterOptions {
   keys?: () => InventoryEntry["keys"];
   /** The host updater's failed or installing state (host-update.ts). Absent = not reported. */
   updateState?: () => InventoryEntry["updateState"];
+  /** Per-component versions of the running bundle (readBundleComponents); undefined when unknown. */
+  components?: () => InventoryEntry["components"];
   /** Whether a turn is running in the named wolf (supervisor.wolfBusy). Absent = busy is not reported. */
   busy?: (name: string) => Promise<boolean>;
   /** A wolf's transport (wolfTransport). Absent = not reported. */
@@ -170,6 +172,7 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
     const base = { machine: o.machine, ...(channel ? { channel } : {}) };
     const kids = o.children();
     const updateState = o.updateState?.();
+    const components = o.components?.();
     const [probed, busy] = await Promise.all([
       Promise.all(kids.map((c) => (c.url && c.state === "online" ? probeWolfd(c.url, timeoutMs) : Promise.resolve(undefined)))),
       Promise.all(kids.map((c) => (o.busy && c.state === "online" ? o.busy(c.name).catch(() => false) : Promise.resolve(false)))),
@@ -206,6 +209,7 @@ export function createPresenceReporter(o: PresenceReporterOptions): PresenceRepo
         ...(load?.machine ? { load: load.machine } : {}),
         ...(o.keys ? { keys: o.keys() } : {}),
         ...(updateState ? { updateState } : {}),
+        ...(components ? { components } : {}),
       },
       ...kids.map((c, i): InventoryEntry => ({
         ...base,

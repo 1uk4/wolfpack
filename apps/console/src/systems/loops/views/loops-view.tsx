@@ -12,16 +12,48 @@ import { cn } from "../../../shared/ui/cn";
 import { motionEnabled } from "../../../shared/ui/motion-flag";
 import { Tabs } from "../../../shared/ui/tabs";
 import { useLoopDomains, useLoopRuns, useLoops } from "../hooks";
-import { countdown, cronWords, filterLoops, formatWhen, runDuration, runsText, statusLine, type LoopItem, type Run, type RunStatus } from "../model";
+import {
+  countdown,
+  cronWords,
+  filterLoops,
+  formatWhen,
+  historyRuns,
+  runDuration,
+  runsText,
+  statusLine,
+  type LoopItem,
+  type Run,
+  type RunStatus,
+} from "../model";
 
 const TONE: Record<RunStatus, StatusTone> = {
   ok: "online",
-  running: "online",
+  running: "online", // drawn as the primary accent in RunDot
   waiting: "attention",
   failed: "error",
   skipped: "offline",
 };
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
+
+const DOT_CSS =
+  "@keyframes wp-loop-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(1.5)}}" +
+  "@keyframes wp-loop-breathe{0%,100%{opacity:1}50%{opacity:.4}}" +
+  "[data-loop-dot=running]{animation:wp-loop-pulse var(--motion-loader) ease-in-out infinite}" +
+  "[data-loop-dot=waiting]{animation:wp-loop-breathe var(--motion-loader) ease-in-out infinite}" +
+  "@media (prefers-reduced-motion:reduce){html:not([data-motion=on]) [data-loop-dot]{animation:none}}" +
+  "html[data-motion=off] [data-loop-dot]{animation:none}";
+
+/** Status dot of a run: running is a pulsing accent dot, waiting a gently breathing warning dot, the rest are still. */
+function RunDot({ status }: { status: RunStatus }): ReactNode {
+  return (
+    <>
+      <style>{DOT_CSS}</style>
+      <span data-loop-dot={status} className="inline-flex">
+        <StatusDot tone={TONE[status]} label={status} className={status === "running" ? "bg-primary" : undefined} />
+      </span>
+    </>
+  );
+}
 
 /** Re-renders every second so countdowns stay live. */
 function useNow(): number {
@@ -39,7 +71,7 @@ function RunLine({ run, now, tz }: { run: Run; now: number; tz?: string }): Reac
     <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs @2xl:grid-cols-[9rem_6rem_5rem_1fr_auto]">
       <span className="text-muted-foreground">{run.startedAt ? formatWhen(run.startedAt, now, tz) : "—"}</span>
       <span className="flex items-center gap-1.5">
-        <StatusDot tone={TONE[run.status]} label={run.status} />
+        <RunDot status={run.status} />
         {run.status}
       </span>
       <span className="text-muted-foreground">
@@ -62,7 +94,7 @@ function History({ id, current, now, tz }: { id: string; current?: Run; now: num
   if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
   if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
   if (q.data.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
-  const runs = current?.status === "running" ? [current, ...q.data.filter((r) => r.runId !== current.runId)] : q.data;
+  const runs = historyRuns(current, q.data);
   return (
     <ul aria-label="Recent runs" className="px-4 @2xl:pl-14">
       {runs.map((r) => (
@@ -76,8 +108,7 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(loop.loop.enabled); // local only until the engine API is wired
   const last = loop.loop.lastRun;
-  const live = loop.current;
-  const shown = live ?? last;
+  const shown = last; // the last finished run; the current one shows in the history
   return (
     <li className="border-b border-border/60" data-testid="loop-row">
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
@@ -109,7 +140,7 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
           <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {shown ? (
               <>
-                <StatusDot tone={TONE[shown.status]} label={shown.status} />
+                <RunDot status={shown.status} />
                 <span className="truncate">{shown.summary ?? shown.status}</span>
               </>
             ) : (
@@ -157,7 +188,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
     <div className="@container flex min-w-0 flex-col">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
         {all ? (
-          <span role="status" className="rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums @2xl:order-1">
+          <span role="status" className="rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums">
             {statusLine(all, now)}
           </span>
         ) : null}
@@ -172,7 +203,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
           placeholder="Search loops…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className={cn(field, "min-w-0 flex-1 @2xl:max-w-60")}
+          className={cn(field, "w-full @2xl:w-56")}
         />
         <span className="hidden flex-1 @2xl:block" />
         <Button onClick={() => onNewLoop?.()}>

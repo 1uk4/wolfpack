@@ -146,3 +146,8 @@ export function subscribedDomains(pack: Record<string, unknown> | undefined): st
   for (const s of subs) if (s.domain && !(s.wolf && retired.has(s.wolf))) out.add(s.domain);
   return [...out].sort();
 }
+
+/** Expanded history: the current running run on top, then the finished runs (never a duplicate). */
+export function historyRuns(current: Run | undefined, finished: readonly Run[]): Run[] {
+  return current?.status === "running" ? [current, ...finished.filter((r) => r.runId !== current.runId)] : [...finished];
+}

@@ -48,25 +48,7 @@ export function fixtureLoops(now: number): LoopItem[] {
     runs7d: { ok: 0, failed: 0, skipped: 0 },
     ...extra,
   });
-  const l1 = run(
-    now,
-    "r1",
-    "ok",
-    1440 - 5,
-    3.7,
-    "atlas",
-    "Reviewed 4 boards, 7 new matches",
-  );
-  const l2 = run(
-    now,
-    "r2",
-    "failed",
-    60,
-    1,
-    "atlas",
-    "Mail API timeout after 60s",
-  );
-  const l3 = run(now, "r3", "skipped", 1300, 0, "bear", "Skipped: wolf busy");
+  const last = (id: string): Run => fixtureRuns(id, now, 1)[0]!;
   return [
     base(
       "l-jobs",
@@ -81,7 +63,7 @@ export function fixtureLoops(now: number): LoopItem[] {
           whenBusy: "parallel",
           ifOffline: "retry",
           enabled: true,
-          lastRun: l1,
+          lastRun: last("l-jobs"),
         },
         runs7d: { ok: 12, failed: 1, skipped: 0 },
       },
@@ -92,7 +74,7 @@ export function fixtureLoops(now: number): LoopItem[] {
         whenBusy: "parallel",
         ifOffline: "retry",
         enabled: true,
-        lastRun: l2,
+        lastRun: last("l-inbox"),
       },
       current: run(now, "r2b", "running", 2, 0, "atlas", "Filing newsletters…"),
       runs7d: { ok: 41, failed: 3, skipped: 1 },
@@ -103,7 +85,7 @@ export function fixtureLoops(now: number): LoopItem[] {
         whenBusy: "wait",
         ifOffline: "skip",
         enabled: true,
-        lastRun: l3,
+        lastRun: last("l-db"),
       },
       current: {
         runId: "r3b",
@@ -121,15 +103,7 @@ export function fixtureLoops(now: number): LoopItem[] {
         whenBusy: "parallel",
         ifOffline: "skip",
         enabled: false,
-        lastRun: run(
-          now,
-          "r4",
-          "ok",
-          1500,
-          1.3,
-          "nova",
-          "12 signups, 0 flagged",
-        ),
+        lastRun: last("l-users"),
       },
       runs7d: { ok: 7, failed: 0, skipped: 0 },
     }),
@@ -146,15 +120,7 @@ export function fixtureLoops(now: number): LoopItem[] {
           whenBusy: "parallel",
           ifOffline: "retry",
           enabled: true,
-          lastRun: run(
-            now,
-            "r5",
-            "ok",
-            3 * 1440,
-            8.7,
-            "nova",
-            "5 outdated, 1 high-severity advisory",
-          ),
+          lastRun: last("l-deps"),
         },
         runs7d: { ok: 1, failed: 0, skipped: 0 },
       },
@@ -217,9 +183,35 @@ const OUTCOMES: Record<string, { wolf: string; list: Outcome[] }> = {
   },
 };
 
+const SCHEDULES: Record<string, { hours: number[]; days?: number[] }> = {
+  "l-jobs": { hours: [8], days: [1, 2, 3, 4, 5] },
+  "l-inbox": { hours: [7, 9, 11, 13, 15, 17, 19] },
+  "l-db": { hours: [2] },
+  "l-users": { hours: [17] },
+  "l-deps": { hours: [9], days: [1] },
+};
+
+/** Past slot times of a schedule (local time), newest first. */
+function pastSlots(id: string, now: number, count: number): number[] {
+  const { hours, days } = SCHEDULES[id] ?? { hours: [8] };
+  const out: number[] = [];
+  for (let back = 0; out.length < count && back < 60; back++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - back);
+    if (days && !days.includes(d.getDay())) continue;
+    for (const h of [...hours].reverse()) {
+      const t = new Date(d).setHours(h, 0, 0, 0);
+      if (t < now && out.length < count) out.push(t);
+    }
+  }
+  return out;
+}
+
+/** Finished runs, newest first, each started at a slot of the loop's schedule. */
 export function fixtureRuns(loopId: string, now: number, limit: number): Run[] {
   const { wolf, list } = OUTCOMES[loopId] ?? { wolf: "atlas", list: [] };
-  return list.slice(0, limit).map(([status, summary], i) =>
-    run(now, `${loopId}-${i}`, status, (i + 1) * 1440 - 5, 1 + i, wolf, summary, status !== "skipped"),
+  const slots = pastSlots(loopId, now, limit);
+  return list.slice(0, limit).flatMap(([status, summary], i) =>
+    slots[i] === undefined ? [] : [run(now, `${loopId}-${i}`, status, (now - slots[i]!) / MIN, 1 + i, wolf, summary, status !== "skipped")],
   );
 }

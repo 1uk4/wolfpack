@@ -1,8 +1,8 @@
 /** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text) and the api's fixture-backed list. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { listLoops } from "./api/loops-api.ts";
-import { countdown, cronWords, filterLoops, runsText, statusLine, subscribedDomains } from "./model/loops-model.ts";
+import { listLoops, listRuns } from "./api/loops-api.ts";
+import { countdown, cronWords, filterLoops, historyRuns, runsText, statusLine, subscribedDomains } from "./model/loops-model.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -47,6 +47,23 @@ describe("loops model", () => {
   it("shows skipped runs only when there are some", () => {
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 0 }), "12 ok · 1 failed");
     assert.equal(runsText({ ok: 12, failed: 1, skipped: 2 }), "12 ok · 1 failed · 2 skipped");
+  });
+});
+
+describe("loop runs", () => {
+  it("keeps the last finished run apart from the current one and puts the running run on top of 5 finished", async () => {
+    const loops = await listLoops({}, NOW);
+    const inbox = loops.find((l) => l.id === "l-inbox")!;
+    assert.equal(inbox.current?.status, "running");
+    assert.equal(inbox.loop.lastRun?.status, "ok");
+    const finished = await listRuns("l-inbox", 5, NOW);
+    const h = historyRuns(inbox.current, finished);
+    assert.deepEqual(
+      h.map((r) => r.status),
+      ["running", ...finished.map((r) => r.status)],
+    );
+    assert.equal(finished.length, 5);
+    assert.equal(historyRuns(loops.find((l) => l.id === "l-db")!.current, finished).length, 5);
   });
 });
 

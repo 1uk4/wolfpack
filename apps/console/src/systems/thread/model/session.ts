@@ -522,16 +522,23 @@ export class ThreadSession {
   };
 
   /** Answers a pending card. A held answer replaces a held skip. */
-  answerCard = (callId: string, answers: CardAnswers): Promise<void> =>
-    this.cardAction(
+  answerCard = (callId: string, answers: CardAnswers): Promise<void> => {
+    // A task_graduate pick is the owner's approval: the picked items graduate with this console's authority once the answer is sent.
+    const picked = this.view.cards.find((c) => c.callId === callId)?.card.tool === "task_graduate" ? pickedIds(answers) : [];
+    return this.cardAction(
       callId,
-      () => this.api.answerCard(this.id, callId, answers),
+      async () => {
+        const ack = await this.api.answerCard(this.id, callId, answers);
+        if (picked.length && this.api.approveGraduations) void this.api.approveGraduations(picked).catch(() => undefined);
+        return ack;
+      },
       (c) => {
         const { heldSkip: _s, ...rest } = c;
         return { ...rest, heldAnswer: answers };
       },
       Object.keys(answers).length,
     );
+  };
 
   /** Skips a pending card. A held skip replaces a held answer. */
   skipCard = (callId: string): Promise<void> =>
@@ -802,4 +809,10 @@ export function useSharedThreadSession(
   const session = useMemo(() => boundTo(entry.session, token), [entry, token]);
   const snapshot = useSyncExternalStore(entry.session.subscribe, entry.session.getSnapshot, entry.session.getSnapshot);
   return { session, snapshot, retry };
+}
+
+/** The ids ticked on a multi-select answer (field `picked`). */
+function pickedIds(answers: CardAnswers): string[] {
+  const v = (answers.picked as { value?: unknown } | undefined)?.value;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }

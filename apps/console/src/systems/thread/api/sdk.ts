@@ -6,7 +6,7 @@ import { backoffMs, sleep as realSleep } from "./sleep";
 import type { ResyncSignal, ThreadApi, WatchOptions } from "./types";
 
 /** The slice of the V1 client this wrapper uses. */
-export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames">>;
+export type SdkClient = Pick<V1Api, "threads"> & Partial<Pick<V1Api, "attachments" | "frames" | "work">>;
 // `attachments.bytes` exists on the real client; a test double that lacks it simply gets no readAttachment.
 
 export interface SdkOptions {
@@ -53,6 +53,20 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     compact: (id) => client.threads.compact({ path: { id }, body: {} }),
     getContext: (id) => client.threads.context({ path: { id } }),
     answerCard: (id, callId, answers) => client.threads.answerCard({ path: { id, callId }, body: { answers } }),
+    approveGraduations: async (ids) => {
+      const work = client.work;
+      if (!work) return;
+      const left = new Set(ids);
+      // The wolf files each request when it reconciles the answer: look for them for up to two minutes.
+      for (let n = 0; n < 60 && left.size; n++) {
+        const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId));
+        if (open.length) {
+          await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
+          for (const r of open) left.delete(r.workId);
+        }
+        if (left.size) await sleep(2000);
+      }
+    },
     skipCard: (id, callId) => client.threads.skipCard({ path: { id, callId } }),
     getThreadFocus: (id) => client.threads.getFocus({ path: { id } }),
     listChildren: async (id) => {

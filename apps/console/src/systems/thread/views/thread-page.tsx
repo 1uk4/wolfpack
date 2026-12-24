@@ -547,7 +547,7 @@ function ThreadPageBody({
               data-fade={askCovers ? "none" : "4rem"}
               className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
             >
-              <StallNotice ctx={ctx} working={working} />
+              <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
               <CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
               <DockStack ctx={ctx} />
               <div ref={dockRef} data-testid="thread-dock-slot" />

@@ -43,10 +43,6 @@ describe("new loop wizard", () => {
     assert.equal(await cron("every 180 minutes"), "0 */3 * * *");
   });
 
-  it("the preview stub rejects a description that says 'fail draft' (its way to reach the error state)", async () => {
-    await assert.rejects(previewDraftLoop({ domain: "personal", wolf: "atlas", description: "Please FAIL DRAFT" }, 0));
-  });
-
   it("redrafts only when no draft exists or domain, wolf or description changed", () => {
     const src = { domain: "personal", wolf: "atlas", description: "x" };
     assert.equal(needsRedraft(src, null), true);

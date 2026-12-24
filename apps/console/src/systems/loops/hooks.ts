@@ -6,7 +6,7 @@ import type { Run } from "./model";
 import { isLoopsNotServed, mutations, queries, type LoopWrite, type LoopsData, type CreateResult, type NewLoop, type SaveLoopInput } from "./service";
 
 export { isLoopsNotServed };
-export { previewDraftLoop, wizardOptions, type LoopDraft } from "./api";
+export { previewDraftLoop, type LoopDraft } from "./api";
 export type { CreateResult, LoopWrite, LoopsData, NewLoop, SaveLoopInput };
 
 export function useLoops(): QueryShape<LoopsData> {

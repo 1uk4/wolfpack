@@ -55,7 +55,7 @@ describe("New loop wizard", () => {
         return { item };
       },
     };
-    const m = await mountView(<Host />, { hash: "#/loops", api: { work } });
+    const m = await mountView(<Host />, { hash: "#/loops", api: { work, wolves: { list: async () => ({ items: [{ name: "atlas", status: "active" }] }) } } });
     const doc = document.body;
     const [domain, wolf] = [...doc.querySelectorAll("select")];
     for (const [el, v, ev] of [

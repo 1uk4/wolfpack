@@ -10,7 +10,8 @@ import { refusalText } from "../../../shared/app/refusal";
 import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { previewDraftLoop, useCreateLoop, useLoopsTimezone, wizardOptions, type LoopDraft } from "../hooks";
+import { useWolfNames } from "../../../shared/wolf-names";
+import { previewDraftLoop, useCreateLoop, useLoopsTimezone, type LoopDraft } from "../hooks";
 import {
   CREATE_STEP_LABEL,
   DEFAULT_SETTINGS,
@@ -89,7 +90,8 @@ export function NewLoopWizard({
   const reviewRef = useRef<HTMLHeadingElement>(null);
   const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
-  const opts = wizardOptions(domains);
+  const wolves = useWolfNames().data ?? [];
+  const domainOptions = [...domains].sort();
 
   const reset = useCallback(() => {
     token.current++;
@@ -150,7 +152,7 @@ export function NewLoopWizard({
             <Label text="Domain">
               <select ref={domainRef} className={field} value={f.domain} onChange={(e) => set({ domain: e.target.value })}>
                 <option value="">Pick a domain</option>
-                {opts.domains.map((d) => (
+                {domainOptions.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
@@ -160,7 +162,7 @@ export function NewLoopWizard({
             <Label text="Wolf">
               <select className={field} value={f.wolf} onChange={(e) => set({ wolf: e.target.value })}>
                 <option value="">Pick a wolf</option>
-                {opts.wolves.map((w) => (
+                {wolves.map((w) => (
                   <option key={w} value={w}>
                     {w}
                   </option>

@@ -4,11 +4,14 @@
  * bundle updater with the systemd-system adapter, and runs the watchdog inline (the oneshot is its own cgroup, so the restarts cannot kill it).
  * Order and health: adapters.ts systemdSystemAdapter, watchdog.ts. Everything is one after another (one CPU).
  */
-import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFile, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
+import { UpdateError, inspectTar, sha256File, unpack } from "./bundle.js";
+import { bundleVersionOf, safeVersion, switchTo, versionsDir } from "./layout.js";
 import { parseUpdateRequest, REQUEST_FILE } from "./request.js";
 import { readStatus } from "./status.js";
 import { createUpdater, type Channel } from "./updater.js";
@@ -26,6 +29,8 @@ export interface RootUpdateOptions {
   /** From WOLFPACK_UPDATE_MANIFEST_URL in the root-owned update env file ONLY (never from the request): a test serves manifests from loopback. */
   manifestUrlOverride?: string;
   adapter?: ServiceAdapter;
+  /** Seed only: stands in for the request file. */
+  requestOverride?: { channel: Channel; force: boolean; clearFailed: boolean };
   settleMs?: number;
   healthTimeoutMs?: number;
   log?: (m: string) => void;
@@ -38,7 +43,8 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   let channel: Channel = "stable";
   let force = false;
   let clearFailed = false;
-  if (o.instance === "run") {
+  if (o.requestOverride) ({ channel, force, clearFailed } = o.requestOverride);
+  else if (o.instance === "run") {
     let text = "";
     try {
       text = readFileSync(path.join(o.stateDir, REQUEST_FILE), "utf8");
@@ -82,7 +88,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     adapter,
     manifestUrl: (c) => o.manifestUrlOverride ?? (c === "main" ? DEFAULT_MAIN_MANIFEST_URL : DEFAULT_MANIFEST_URL),
     subscription: () => ({ channel, mode: "button", runtime: "bundle" }),
-    ownDir: path.join(o.root, "wolfpack"),
+    ownDir: existsSync(path.join(o.root, "wolfpack")) ? path.join(o.root, "wolfpack") : versionsDir(o.root), // a first install has no link yet
     host: "127.0.0.1",
     port: o.workerdPort,
     launch,
@@ -92,6 +98,7 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
     // workerd checked every wolf was idle (or force) before it wrote the request; the oneshot only switches, restarts and checks health.
     log,
   });
+  mkdirSync(versionsDir(o.root), { recursive: true });
   updater.init();
   const r = o.instance === "rollback" ? updater.rollback() : updater.run({ channel, force: true, clearFailed, trigger: "button" });
   if (!r.ok) {
@@ -102,6 +109,46 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   const st = readStatus(o.root);
   log(`update: ${st?.state ?? "unknown"}${st?.error ? ` (${st.error})` : ""}`);
   return st?.state === "healthy" || st?.state === "idle" ? 0 : st?.state === "rolled-back" ? 2 : 1;
+}
+
+/**
+ * First install on a host that has no `<root>/wolfpack` yet: puts one verified bundle in `<root>/versions/<v>` and points the link at it. Nothing is
+ * restarted. From the channel (download + verify as an update does), or from a local file whose sha256 is checked here (an offline seed).
+ */
+export async function seedRoot(o: RootUpdateOptions & { file?: { path: string; sha256: string } }): Promise<number> {
+  const log = o.log ?? ((m: string) => console.log(m));
+  try {
+    if (!o.file) {
+      const code = await runRootUpdate({ ...o, instance: "run", dryRun: true, stateDir: o.stateDir, requestOverride: { channel: "stable", force: true, clearFailed: true } });
+      if (code !== 0) return code;
+      const to = readStatus(o.root)?.to;
+      if (!to || !safeVersion(to)) throw new UpdateError("version", "the dry run did not name a version");
+      switchTo(o.root, to);
+      log(`seeded ${to} from the channel`);
+      return 0;
+    }
+    const got = await sha256File(o.file.path);
+    if (got !== o.file.sha256.toLowerCase()) throw new UpdateError("sha256", "the bundle file does not match --sha256");
+    await inspectTar(o.file.path);
+    const tmp = mkdtempSync(path.join(tmpdir(), "seed-"));
+    let version: string | null = null;
+    try {
+      await new Promise<void>((res, rej) => execFile("tar", ["-xzf", o.file!.path, "-C", tmp, "--no-same-owner"], (e) => (e ? rej(e) : res())));
+      const top = readdirSync(tmp);
+      const dir = top.length === 1 && statSync(path.join(tmp, top[0]!)).isDirectory() ? path.join(tmp, top[0]!) : tmp;
+      version = bundleVersionOf(dir);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    if (!version || !safeVersion(version)) throw new UpdateError("version", "the bundle has no usable versions.json");
+    await unpack(o.file.path, versionsDir(o.root), version, version, statSync(o.file.path).size);
+    switchTo(o.root, version);
+    log(`seeded ${version} from ${o.file.path}`);
+    return 0;
+  } catch (e) {
+    log(`seed failed: ${(e as Error).message}`);
+    return 1;
+  }
 }
 
 const WOLF_ENV_LINE = /^\s*([A-Z_][A-Z0-9_]*)=(.*)$/;
@@ -132,8 +179,8 @@ export function allowedManifestOverride(u: string): boolean {
 /** The oneshot's entry (deploy/update/updater-root.mjs calls it): `main(["run"|"rollback", "--dry-run"?], env)`. */
 export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const instance = argv[0];
-  if (instance !== "run" && instance !== "rollback") {
-    console.error("usage: updater-root run|rollback [--dry-run]");
+  if (instance !== "run" && instance !== "rollback" && instance !== "seed") {
+    console.error("usage: updater-root run|rollback [--dry-run] | seed [--file F --sha256 H]");
     return 64;
   }
   const hub = readEnvFile(env.HUBD_ENV_FILE || "/etc/wolfpack/hubd.env");
@@ -148,13 +195,22 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     console.error("WOLFPACK_UPDATE_MANIFEST_URL must be a loopback http URL or an https github.com URL");
     return 1;
   }
-  return runRootUpdate({
-    instance,
+  const arg = (k: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
+  const base: RootUpdateOptions = {
+    instance: instance === "seed" ? "run" : instance,
     dryRun: argv.includes("--dry-run"),
     root: env.WOLFPACK_HOME || "/opt/wolfpack",
     stateDir: env.WORKERD_STATE_DIR || "/var/lib/workerd-wolves",
     workerdPort: wdPort,
     hubd: { host: hub.HUBD_HOST || "127.0.0.1", port: hubPort },
     ...(env.WOLFPACK_UPDATE_MANIFEST_URL ? { manifestUrlOverride: env.WOLFPACK_UPDATE_MANIFEST_URL } : {}),
-  });
+  };
+  if (instance !== "seed") return runRootUpdate(base);
+  const f = arg("--file");
+  const h = arg("--sha256");
+  if (f && !(h && /^[0-9a-fA-F]{64}$/.test(h))) {
+    console.error("--file needs --sha256 <64 hex>");
+    return 64;
+  }
+  return seedRoot({ ...base, ...(f && h ? { file: { path: f, sha256: h } } : {}) });
 }

@@ -7,7 +7,7 @@ import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServiceAdapter } from "./adapters.js";
-import { runRootUpdate } from "./root-oneshot.js";
+import { runRootUpdate, seedRoot } from "./root-oneshot.js";
 import { readStatus } from "./status.js";
 
 let dir = "";
@@ -98,5 +98,19 @@ describe("root oneshot", () => {
     const { root, stateDir } = setup('{"channel":"stable","force":false,"clearFailed":false,"url":"http://evil.example/x"}');
     expect(await runRootUpdate(opts(root, stateDir, false))).toBe(1);
     expect(existsSync(path.join(root, "versions", "1.1.0"))).toBe(false);
+  });
+
+  it("seed lays out versions/<v>, the link and .verified on an empty root, from the channel and from a checked local file", async () => {
+    const fromChannel = path.join(dir, "seed-a");
+    expect(await seedRoot({ ...opts(fromChannel, dir, false), instance: "run" })).toBe(0);
+    expect(path.basename(readlinkSync(path.join(fromChannel, "wolfpack")))).toBe("1.1.0");
+    expect(existsSync(path.join(fromChannel, "versions", "1.1.0", ".verified"))).toBe(true);
+    const file = path.join(dir, "b.tar.gz");
+    writeFileSync(file, tarball);
+    const fromFile = path.join(dir, "seed-b");
+    expect(await seedRoot({ ...opts(fromFile, dir, false), file: { path: file, sha256: "0".repeat(64) } })).toBe(1); // wrong sha: refused
+    expect(existsSync(path.join(fromFile, "wolfpack"))).toBe(false);
+    expect(await seedRoot({ ...opts(fromFile, dir, false), file: { path: file, sha256: sha() } })).toBe(0);
+    expect(path.basename(readlinkSync(path.join(fromFile, "wolfpack")))).toBe("1.1.0");
   });
 });

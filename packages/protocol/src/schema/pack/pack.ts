@@ -124,6 +124,16 @@ export const PackWorkspaceSchema = z
   .object({ label: z.string().optional(), description: z.string().optional(), color: z.string().optional(), created: z.string().optional() })
   .strict();
 
+/** True when Intl accepts `tz` as a time zone. */
+export function isIanaTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const PackFileSchema = z
   .object({
     version: z.literal(PACK_VERSION),
@@ -147,6 +157,8 @@ export const PackFileSchema = z
     plugins: z.record(z.string(), z.object({ source: z.string().min(1) }).strict()).default({}),
     channels: z.record(z.string(), z.object({ enabled: z.boolean() }).strict()).default({}),
     workspaces: z.record(Name, PackWorkspaceSchema).optional(),
+    /** The owner's IANA time zone (e.g. Europe/London): loop cron schedules are evaluated in it. Absent = the hub host zone. */
+    timezone: z.string().min(1).refine(isIanaTimeZone, { message: "must be an IANA time zone name such as Europe/London" }).optional(),
     /** Pack-level usage settings. `prices`: the owner's price override (ADR 0017); entries replace the shipped table. */
     usage: z.object({ prices: PackPriceTableSchema.optional() }).strict().optional(),
     wolves: z.record(z.string(), PackWolfSchema).default({}),

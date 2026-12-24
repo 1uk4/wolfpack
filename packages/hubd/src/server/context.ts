@@ -68,6 +68,8 @@ export interface HubCtx {
   /** The KB domains an identity may read; undefined = all (a reference). */
   readonly readableDomains: (id: AuthIdentity) => Set<string> | undefined;
   readonly machinePresence: MachinePresence;
+  /** The loop scheduler (work-wolfpack-lTlf2Is): loop run results land here. */
+  readonly loopScheduler: import("../services/loops/loop-scheduler.js").LoopScheduler;
   readonly machineKeys: MachineKeys;
   readonly bus: ReturnType<typeof createEventBus>;
   /** The guarded activity bus (a reference). */

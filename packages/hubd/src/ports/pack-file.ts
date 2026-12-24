@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "@wolfpack/memory";
-import { PackFileSchema, PackWorkspaceSchema, type PackFile } from "@wolfpack/protocol";
+import { PackFileSchema, PackWorkspaceSchema, isIanaTimeZone, type PackFile } from "@wolfpack/protocol";
 import { parse, stringify } from "yaml";
 import { HubError } from "../server/errors.js";
 import { packFile } from "./layout.js";
@@ -60,6 +60,26 @@ export function declaredWorkspaces(dataDir: string): Record<string, DeclaredWork
     };
   }
   return out;
+}
+
+/**
+ * The owner's time zone for loop schedules: `pack.yaml` `timezone`, read on every call. Missing, unreadable or invalid: the hub host zone
+ * (Intl), logged once.
+ */
+export function packTimezone(dataDir: string, log: (m: string) => void = (m) => console.log(m), warned: { done: boolean } = { done: false }): string {
+  let tz: unknown;
+  try {
+    tz = (parse(readFileSync(packFile(dataDir), "utf8")) as { timezone?: unknown } | null)?.timezone;
+  } catch {
+    tz = undefined;
+  }
+  if (typeof tz === "string" && isIanaTimeZone(tz)) return tz;
+  const host = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!warned.done) {
+    warned.done = true;
+    log(`hubd: pack.yaml has no valid timezone; loop schedules use the host zone ${host}`);
+  }
+  return host;
 }
 
 /** The pack, or undefined when no pack file exists yet. Throws HubError when the file is unreadable or invalid. */

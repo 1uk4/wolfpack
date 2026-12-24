@@ -1,0 +1,79 @@
+/** Wiring of the loop scheduler (work-wolfpack-lTlf2Is): the hub's work state, command channel and event bus behind the scheduler's seams. */
+import { join } from "node:path";
+import type { WorkItem } from "@wolfpack/kb-core/work";
+import { loadWorkState, recordLoopRun } from "@wolfpack/kb-store/client";
+import type { KbRoots } from "@wolfpack/kb-store/shared";
+import type { Actor, LoopRunReply } from "@wolfpack/protocol";
+import { createLoopRunStore } from "../ports/loop-runs.js";
+import { packTimezone } from "../ports/pack-file.js";
+import { createLoopScheduler, type DispatchOutcome, type LoopItem } from "../services/loops/loop-scheduler.js";
+import { applyOps } from "../services/work/work-writes.js";
+import type { CommandHub } from "../services/commands/commands.js";
+import type { createEventBus } from "../services/events/events.js";
+import type { HubOptions } from "../server.js";
+import { SYSTEM_ACTOR } from "./actor.js";
+
+export interface WireLoopsDeps {
+  roots: KbRoots;
+  bus: ReturnType<typeof createEventBus>;
+  writeWork: <T>(actor: Actor, fn: () => T) => Promise<T>;
+  wolves: () => { name: string; host?: string }[];
+  commandHub: () => CommandHub;
+}
+
+export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
+  const toItem = (it: WorkItem | undefined): LoopItem | undefined =>
+    it?.loop
+      ? {
+          id: it.id,
+          domain: String(it.domain),
+          assignee: it.assignee ?? null,
+          scheduledFor: it.scheduledFor ?? undefined,
+          durationMinutes: it.durationMinutes ?? undefined,
+          loop: it.loop,
+        }
+      : undefined;
+  const dispatch = async (item: LoopItem, run: { runId: string }): Promise<DispatchOutcome> => {
+    const wolf = item.assignee;
+    const host = d.wolves().find((w) => w.name === wolf)?.host;
+    if (!wolf || !host) return { kind: "offline" };
+    const out = await d.commandHub().run(host, {
+      kind: "loop.run",
+      args: { workId: item.id, runId: run.runId, wolf, whenBusy: item.loop.whenBusy },
+    });
+    if (out.body.ok) {
+      const r = out.body.data as LoopRunReply | undefined;
+      if (r?.status === "started") return { kind: "started", threadId: r.threadId };
+      if (r?.status === "busy" || r?.status === "already_running") return { kind: r.status };
+      return { kind: "unavailable", reason: r?.status === "unavailable" ? r.reason : "unexpected answer" };
+    }
+    if (out.body.code === "not_sent_offline" || out.body.code === "not_sent_unsupported") return { kind: "offline" };
+    if (out.body.code === "timeout") return { kind: "timeout" };
+    return { kind: "unavailable", reason: out.body.message ?? "refused" };
+  };
+  const tzWarned = { done: false };
+  const scheduler = createLoopScheduler({
+    now: () => (opts.now ?? Date.now)(),
+    listLoopItems: () => [...loadWorkState(d.roots).values()].map(toItem).filter((i): i is LoopItem => i !== undefined),
+    readItem: (id) => toItem(loadWorkState(d.roots).get(id as never)),
+    recordLoopRun: (id, patch) => d.writeWork(SYSTEM_ACTOR, () => void recordLoopRun(d.roots, id, patch)),
+    note: (item, text) =>
+      d.writeWork(SYSTEM_ACTOR, () => {
+        applyOps(d.roots, item.id, [
+          { op: "recordAppend", lines: [{ at: new Date((opts.now ?? Date.now)()).toISOString(), src: "loops", kind: "note", text, ids: [] }] },
+        ]);
+      }),
+    disable: (item) =>
+      d.writeWork(SYSTEM_ACTOR, () => {
+        // Against the current loop, not the tick's snapshot: a concurrent owner edit stays. setLoop keeps lastRun.
+        const cur = loadWorkState(d.roots).get(item.id as never)?.loop;
+        if (cur?.enabled) applyOps(d.roots, item.id, [{ op: "loop", loop: { ...cur, enabled: false } }]);
+      }),
+    dispatch,
+    timezone: () => packTimezone(opts.dataDir, undefined, tzWarned),
+    store: createLoopRunStore(join(opts.dataDir, "loops")),
+    emit: (type, item, run) => d.bus.emitV1(type, { workId: item.id, run }, { kind: "system", id: "hub" }, item.domain),
+    tickMs: opts.loopTickMs,
+  });
+  return { scheduler };
+}

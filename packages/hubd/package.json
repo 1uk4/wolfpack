@@ -37,6 +37,7 @@
     "@wolfpack/protocol": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/work": "*",
+    "croner": "^11.2.0",
     "qrcode-terminal": "^0.12.0",
     "ws": "~8.22.0",
     "yaml": "^2.6.0"

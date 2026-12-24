@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { PackGraphNodeKindSchema } from "../graph/schema.js";
+import { LoopRunSchema } from "../schema/work/loop-run.js";
 
 const Id = z.string().min(1);
 
@@ -32,6 +33,10 @@ const DATA = {
   "work.done": z.object({ itemId: Id, stage: Id }).strict(),
   "work.archived": z.object({ itemId: Id }).strict(),
   "work.deleted": z.object({ itemId: Id }).strict(),
+  // loops: a run of a loop item started, is waiting (busy/offline) or finished. `workspace` is the item's domain.
+  "loop.run.started": z.object({ workId: Id, run: LoopRunSchema }).strict(),
+  "loop.run.waiting": z.object({ workId: Id, run: LoopRunSchema }).strict(),
+  "loop.run.finished": z.object({ workId: Id, run: LoopRunSchema }).strict(),
   // request
   // F7-7: `itemId` and `kind` (graduate | archive | reassign | conflict) let a consumer route without a refetch (the wolf-side graduation hook).
   "request.created": z.object({ requestId: Id, itemId: Id, kind: Id }).strict(),

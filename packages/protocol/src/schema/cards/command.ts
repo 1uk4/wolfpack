@@ -25,6 +25,7 @@ export const COMMAND_KINDS = [
   "subscription.get",
   "subscription.set",
   "key.uses",
+  "loop.run",
 ] as const;
 // Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
 /** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
@@ -80,6 +81,8 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   "subscription.set": 8_000,
   /** One small atomic file write. Unsealed: carries only on/off ticks, never a key. */
   "key.uses": 8_000,
+  /** Loops: the wolf starts (or refuses) one run and answers at once; the run itself reports back over POST /v1/work/:id/loop/runs/:runId/result. */
+  "loop.run": 15_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -123,6 +126,9 @@ export const CommandArgsSchemas = {
       uses: z.record(z.string().max(32), z.boolean()),
     })
     .strict(),
+  "loop.run": z
+    .object({ workId: z.string().min(1).max(100), runId: z.string().min(1).max(100), wolf: z.string().min(1).max(64), whenBusy: z.enum(["parallel", "wait"]) })
+    .strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
@@ -141,6 +147,7 @@ const AnyArgs = z.union([
   CommandArgsSchemas["graduation.promote"],
   CommandArgsSchemas["subscription.set"],
   CommandArgsSchemas["key.uses"],
+  CommandArgsSchemas["loop.run"],
 ]);
 
 const CmdBase = z.object({
@@ -212,3 +219,10 @@ export interface LogsData {
   lines: string[];
   truncated: boolean;
 }
+
+/** Reply data of `loop.run` (ok true): the wolf started the run, or says why not. */
+export type LoopRunReply =
+  | { status: "started"; threadId: string }
+  | { status: "busy" }
+  | { status: "already_running" }
+  | { status: "unavailable"; reason: string };

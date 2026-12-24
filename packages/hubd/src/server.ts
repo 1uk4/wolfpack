@@ -22,6 +22,8 @@ import type { HubCtx } from "./server/context.js";
 import { wireActivity } from "./server/wire-activity.js";
 import { createHubWriter, wireWork } from "./server/wire-work.js";
 import { wireGraduation } from "./server/wire-graduation.js";
+import { wireLoops } from "./server/wire-loops.js";
+import { createHubLoopRunRoutes } from "./server/routes/loop-runs.js";
 import { wirePack } from "./server/wire-pack.js";
 import { wireStores, createHubRegistry } from "./server/wire-stores.js";
 import { createHubRebuildRequester, createHubRevisions, wireCurator } from "./server/wire-kb.js";
@@ -180,6 +182,8 @@ export interface HubOptions {
   updatesFetch?: typeof fetch;
   /** @internal TEST-ONLY: how often the presence store expires stale rows and fires presence.changed (ms). Default 5000. */
   presenceSweepMs?: number;
+  /** @internal TEST-ONLY: how often the loop scheduler looks for due loops, ms (default 15000). */
+  loopTickMs?: number;
   /** Librarian inbox root the hub delivers contributions into (`<root>/<wolf>/`). Default `<dataDir>/kb/ops/contributions`; an older deployment pointed it at a librarian's `.../librarian/inbox`. Set by the `hubd` CLI from env HUBD_INBOX_ROOT (no flag). */
   inboxRoot?: string;
   /** Librarian receipts root the hub watches (`<root>/<wolf>/*.md`). Default `<dataDir>/kb/ops/receipts`. Set by the `hubd` CLI from env HUBD_RECEIPTS_ROOT (no flag). */
@@ -289,6 +293,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
   const presenceTimer = setInterval(() => machinePresence.sweep(), opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
+  let loopStop: () => Promise<void> = async () => undefined; // the loop scheduler (wireLoops) stops here at shutdown
   const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
@@ -464,6 +469,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       curator: () => curator,
       pendingPromotes: () => pendingPromotes,
     });
+    const { scheduler: loopScheduler } = wireLoops(opts, {
+      roots,
+      bus,
+      writeWork,
+      wolves: () => registry.list("wolves") as { name: string; host?: string }[],
+      commandHub: () => commandHub,
+    });
+    loopScheduler.start();
+    loopStop = () => loopScheduler.stop();
     const gates = createGates({ registry: () => registry, tokens, roots, dataDir: opts.dataDir, readBody });
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
@@ -505,6 +519,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       streams,
       readableDomains,
       machinePresence,
+      loopScheduler,
       machineKeys,
       bus,
       bodyTimeoutMs: opts.bodyTimeoutMs,
@@ -579,6 +594,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubApprovalsRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
+    router.register(createHubLoopRunRoutes());
     router.register(createHubKbRoutes());
     router.register(createHubContributionsRoutes());
     router.register(createHubKbGraphRoutes());
@@ -660,11 +676,15 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
+        const loopStopped = loopStop();
         at("health", health?.stop());
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         at("revisions", revisions.stop()); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = at("curator", curator?.close() ?? Promise.resolve())
+        const drained = at(
+          "curator",
+          Promise.all([loopStopped, curator?.close()]).then(() => undefined),
+        )
           .then(() =>
             Promise.all([
               at("writer", writer.close()),

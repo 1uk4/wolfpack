@@ -110,6 +110,15 @@ describe("pack.yaml schema", () => {
     expect(PackFileSchema.safeParse(plugin).success).toBe(false);
   });
 
+  it("accepts an IANA timezone and rejects a made-up one", () => {
+    const ok = doc();
+    ok.timezone = "Europe/London";
+    expect(PackFileSchema.parse(ok).timezone).toBe("Europe/London");
+    const bad = doc();
+    bad.timezone = "Mars/Olympus";
+    expect(PackFileSchema.safeParse(bad).success).toBe(false);
+  });
+
   it("rejects a misspelt key instead of ignoring it", () => {
     const d = doc();
     d.wolves.alpha.budjet = { mode: "hard", perDay: 5 };

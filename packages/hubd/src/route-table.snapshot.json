@@ -1308,6 +1308,13 @@
     "wolfScoped": "handler",
     "owner": "handler"
   },
+  "POST /v1/work/:id/loop/runs/:runId/result": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
   "POST /v1/work/:id/observations": {
     "none": "401 unauthenticated",
     "browser": "handler",

@@ -143,6 +143,7 @@ import type {
   WorkspaceUpdateBody,
   WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema,
+  LoopRunResultBodySchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
@@ -446,6 +447,11 @@ export const ops = {
     postObservations: op<{ path: Id; query?: { wolf?: string }; body: I<typeof PostWorkObservationsBodySchema> }, I<typeof PostWorkObservationsResponseSchema>>(
       "POST",
       "/v1/work/:id/observations",
+    ),
+    /** A wolf's loop run result to the hub (work-wolfpack-lTlf2Is); assignee wolf only. */
+    postLoopRunResult: op<{ path: Id & { runId: string }; body: I<typeof LoopRunResultBodySchema> }, { ok: true }>(
+      "POST",
+      "/v1/work/:id/loop/runs/:runId/result",
     ),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),

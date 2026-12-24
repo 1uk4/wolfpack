@@ -89,6 +89,7 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "POST /v1/work/:id/graduate": { name: "hubGraduateWork", hub: true },
   "POST /v1/work/:id/observations": { name: "hubPostWorkObservations", hub: true },
   "GET /v1/work/:id/observations": { name: "hubGetWorkObservations", hub: true },
+  "POST /v1/work/:id/loop/runs/:runId/result": { name: "hubPostLoopRunResult", hub: true },
   "POST /v1/work/:id/observations/flush": { name: "hubFlushWorkObservations", hub: true },
   "POST /v1/work/:id/graduation/preview": { name: "hubPreviewGraduation", hub: true },
   "GET /v1/work/:id/graduation": { name: "hubGraduationStatus", hub: true },

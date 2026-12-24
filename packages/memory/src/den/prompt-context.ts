@@ -4,6 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { keyEntryLines } from "./key-entries.js";
 import { denTopicsDir } from "./den.js";
 import { denLayout } from "./layout.js";
 import type { KbRoots } from "@wolfpack/kb-core";
@@ -152,7 +153,9 @@ export function renderKbAccess(kbBase: string | undefined, subscribedDomains: st
       }
 
       const sectionStr = sectionTree ? ":" + sectionTree : "";
-      return `- ${name} (${entries} entries)${sectionStr}`;
+      const key = keyEntryLines(join(domainDir, "entries"));
+      const keyStr = key.length ? `\n  Key entries:\n${key.map((l) => "  " + l).join("\n")}` : "";
+      return `- ${name} (${entries} entries)${sectionStr}${keyStr}`;
     });
 
     return [

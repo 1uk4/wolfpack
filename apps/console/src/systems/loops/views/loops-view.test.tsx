@@ -2,6 +2,7 @@ import { mountView, text, tick, unmountView } from "../../../testing/mount-view.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
+import { act } from "react";
 
 const { LoopsView } = await import("./loops-view.tsx");
 
@@ -23,5 +24,26 @@ describe("Loops page list states", () => {
     await tick();
     assert.match(text(m.host), /Could not load loops/);
     assert.match(text(m.host), /Retry/);
+  });
+});
+
+describe("New loop wizard domains", () => {
+  it("lists the owner's workspaces in Domain and the wolves in Wolf on a pack with no loops", async () => {
+    const api = {
+      work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) },
+      workspaces: { list: async () => ({ items: [{ id: "wolfpack" }, { id: "personal" }], next: null }) },
+      wolves: { list: async () => ({ items: [{ name: "1uk4", status: "active" }, { name: "hal", status: "active" }] }) },
+    };
+    const m = await mountView(<LoopsView />, { hash: "#/loops", api });
+    await tick();
+    const btn = [...m.host.querySelectorAll("button")].find((b) => /New loop/.test(b.textContent ?? ""));
+    await act(async () => {
+      btn!.click();
+      await tick(15);
+    });
+    const [domain, wolf] = [...document.body.querySelectorAll("select")];
+    const opts = (s: Element | undefined) => [...(s?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
+    assert.deepEqual(opts(domain), ["Pick a domain", "personal", "wolfpack"]);
+    assert.ok(opts(wolf).includes("1uk4") && opts(wolf).includes("hal"));
   });
 });

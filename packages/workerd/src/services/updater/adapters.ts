@@ -3,7 +3,7 @@
  * so they survive workerd restarting itself. A systemd --user workerd picks systemd-user and never the root units.
  */
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -26,7 +26,7 @@ export interface ServiceAdapter {
    */
   launchOutside(unit: string, argv: string[], logFile?: string): Cmd;
   /** What the watchdog needs to probe the units after the restart (see watchdog.ts). */
-  probe: { kind: "systemd-user" | "launchd"; dom?: string };
+  probe: { kind: "systemd-user" | "systemd-system" | "launchd"; dom?: string };
 }
 
 type Run = (cmd: string, args: string[]) => Promise<{ code: number; stdout: string }>;
@@ -77,12 +77,38 @@ export function systemdUserAdapter(run: Run = exec): ServiceAdapter {
   };
 }
 
-/** Root hosts (workerd, wolfd@*, hubd, console). Stub: the systemd-system adapter task fills it in; update.apply keeps working there meanwhile. */
-export function systemdSystemAdapter(): ServiceAdapter {
-  const no = (): never => {
-    throw new Error("the systemd-system adapter is not implemented yet; root hosts update through update.apply");
+export const SYSTEM_HUBD_UNIT = "hubd.service";
+export const SYSTEM_WORKERD_UNIT = "workerd-wolves.service";
+/** The root oneshot (deploy/update/wolfpack-update@.service). Its instances are exactly these two; polkit allows nothing else. */
+export const ROOT_UPDATE_INSTANCES = ["run", "rollback"] as const;
+export const rootUpdateUnit = (instance: (typeof ROOT_UPDATE_INSTANCES)[number]): string => `wolfpack-update@${instance}.service`;
+const WOLF_NAME = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Wolf names on a root host: the directories under /etc/wolfpack/wolves (what workerd-wolves supervises). */
+export function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
+  try {
+    return readdirSync(dir).filter((n) => WOLF_NAME.test(n)).sort();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Root hosts: hubd, every wolfd@<name>, then workerd-wolves LAST (its restart ends the workerd that asked; the oneshot is outside it). Restarts run
+ * one after another (blocking `systemctl restart`, never --no-block): the production server has one CPU. launchOutside starts the root oneshot
+ * through polkit; the watchdog then runs INSIDE that oneshot (root-oneshot.ts), so `argv` is not used.
+ */
+export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = () => listRootWolves()): ServiceAdapter {
+  return {
+    kind: "systemd-system",
+    unitsFor: () => [SYSTEM_HUBD_UNIT, ...wolves().filter((n) => WOLF_NAME.test(n)).map((n) => `wolfd@${n}.service`), SYSTEM_WORKERD_UNIT],
+    restartCommands: (units) => units.map((u) => ({ cmd: "systemctl", args: ["--no-ask-password", "restart", u] })),
+    async isActive(units) {
+      return (await Promise.all(units.map(async (u) => (await run("systemctl", ["is-active", u])).stdout.trim() === "active"))).every(Boolean);
+    },
+    launchOutside: () => ({ cmd: "systemctl", args: ["--no-ask-password", "--no-block", "start", rootUpdateUnit("run")] }),
+    probe: { kind: "systemd-system" },
   };
-  return { kind: "systemd-system", unitsFor: () => [], restartCommands: no, isActive: async () => no(), launchOutside: no, probe: { kind: "systemd-user" } };
 }
 
 /**
@@ -118,7 +144,7 @@ export function pickAdapter(
   if (platform === "darwin") return launchdAdapter(uid);
   if (platform !== "linux") return undefined;
   if (inUserManager(env, exists, unitExists)) return systemdUserAdapter();
-  if (env.INVOCATION_ID || uid === 0) return systemdSystemAdapter();
+  if (env.INVOCATION_ID || uid === 0) return systemdSystemAdapter(); // root hosts
   return undefined;
 }
 

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
+import { type ServiceAdapter } from "./adapters.js";
 import { markVerified } from "./layout.js";
 import { readStatus, writeStatus } from "./status.js";
 import { createUpdater, type Updater, type UpdaterDeps } from "./updater.js";
@@ -137,14 +137,6 @@ describe("updater install", () => {
     await u.done();
     expect(cur(root)).toBe("1.0.0");
     expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "spawn", error: expect.stringContaining("systemd-run") });
-  });
-
-  it("refuses up front on the system stub adapter, without switching or touching status", async () => {
-    publish("1.1.0");
-    const { u, root } = mk({ adapter: systemdSystemAdapter() });
-    expect(u.run()).toMatchObject({ ok: false, code: "unsupported" });
-    expect(u.rollback()).toMatchObject({ ok: false, code: "unsupported" });
-    expect(existsSync(path.join(root, "versions"))).toBe(false);
   });
 
   it("refuses a lower version unless the run is a channel switch", async () => {

@@ -28,6 +28,18 @@ await esbuild.build({
   external: ["bufferutil", "utf-8-validate", "onnxruntime-node", "@huggingface/tokenizers"], // optional: ws native addons (ws falls back to plain JS) and the ONNX embedder packages (loaded at runtime only if installed)
   logLevel: "info",
 });
+await esbuild.build({
+  entryPoints: [path.join(root, "packages/workerd/src/bin/updater-root-core.ts")],
+  outfile: path.join(out, "updater-root-core.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  // CJS deps (ws, yaml, qrcode-terminal) need require() inside an ESM bundle.
+  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
+  external: ["bufferutil", "utf-8-validate", "onnxruntime-node", "@huggingface/tokenizers"], // optional: ws native addons (ws falls back to plain JS) and the ONNX embedder packages (loaded at runtime only if installed)
+  logLevel: "info",
+});
 copyFileSync(path.join(here, "RUNBOOK.md"), path.join(out, "RUNBOOK.md"));
 const sha = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const version = resolveVersion("workerd", root) ?? `${JSON.parse(readFileSync(path.join(root, "packages/workerd/package.json"), "utf8")).version}-dev+${sha}`;

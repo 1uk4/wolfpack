@@ -21,6 +21,11 @@ export interface WatchdogConfig {
   units: string[];
   restart: Cmd[];
   probe: ServiceAdapter["probe"];
+  /**
+   * Extra health checks for a root host, run after the bundle check and part of the same settle: `http` URLs must answer 200 (and contain `contains`
+   * when given: the console index), `sockets` must exist (a wolfd's serve socket). Nothing here is executed.
+   */
+  extra?: { http?: { host: string; port: number; path: string; contains?: string }[]; sockets?: string[] };
   /** Overrides the probe binaries (tests). */
   ctl?: { systemctl?: string; launchctl?: string };
   host: string;
@@ -60,23 +65,30 @@ if (st0.state !== "restarting" || st0.to !== cfg.to || (st0.job || null) !== (cf
   process.exit(0);
 }
 const beat = setInterval(() => { try { setStatus({}); } catch {} }, 5000);
-function health() {
+function get(host, port, p, parse, contains) {
   return new Promise((res) => {
-    const req = http.get({ host: cfg.host, port: cfg.port, path: "/healthz", timeout: 3000 }, (r) => {
+    const req = http.get({ host, port, path: p, timeout: 3000 }, (r) => {
       let b = "";
       r.on("data", (c) => (b += c));
-      r.on("end", () => { try { res(r.statusCode === 200 ? JSON.parse(b) : null); } catch { res(null); } });
+      r.on("end", () => { try { res(r.statusCode === 200 && (!contains || b.includes(contains)) ? (parse ? JSON.parse(b) : true) : null); } catch { res(null); } });
     });
     req.on("error", () => res(null));
     req.on("timeout", () => { req.destroy(); res(null); });
   });
 }
+function health() { return get(cfg.host, cfg.port, "/healthz", true); }
+async function extraOk() {
+  const x = cfg.extra || {};
+  for (const h of x.http || []) if (!(await get(h.host, h.port, h.path, false, h.contains))) return false;
+  for (const p of x.sockets || []) if (!fs.existsSync(p)) return false;
+  return true;
+}
 async function snap() {
   const ids = [];
   let active = cfg.units.length > 0;
   for (const u of cfg.units) {
-    if (cfg.probe.kind === "systemd-user") {
-      const r = await run((cfg.ctl && cfg.ctl.systemctl) || "systemctl", ["--user", "show", u, "-p", "ActiveState", "-p", "InvocationID", "-p", "NRestarts"]);
+    if (cfg.probe.kind === "systemd-user" || cfg.probe.kind === "systemd-system") {
+      const r = await run((cfg.ctl && cfg.ctl.systemctl) || "systemctl", [...(cfg.probe.kind === "systemd-user" ? ["--user"] : []), "show", u, "-p", "ActiveState", "-p", "InvocationID", "-p", "NRestarts"]);
       const kv = Object.fromEntries(r.out.split("\n").filter(Boolean).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1)]; }));
       if (kv.ActiveState !== "active") active = false;
       ids.push(u + ":" + kv.InvocationID + ":" + kv.NRestarts);
@@ -100,12 +112,12 @@ async function waitHealthy(version, lenient) {
     loadedAny = false;
     const s = await snap();
     const h = await health();
-    if (s.active && wantBundle(h, version, lenient)) {
+    if (s.active && wantBundle(h, version, lenient) && (await extraOk())) {
       await sleep(cfg.settleMs);
       loadedAny = false;
       const s2 = await snap();
       const h2 = await health();
-      if (s2.active && s2.id === s.id && wantBundle(h2, version, lenient)) return true;
+      if (s2.active && s2.id === s.id && wantBundle(h2, version, lenient) && (await extraOk())) return true;
     }
     await sleep(cfg.pollMs);
   }

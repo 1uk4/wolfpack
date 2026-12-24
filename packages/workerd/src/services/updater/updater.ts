@@ -35,6 +35,8 @@ export interface UpdaterDeps {
   digest?: (url: string) => Promise<string | undefined>;
   /** Starts the restart+watchdog outside this process. Default: the adapter's launchOutside (transient systemd unit / one-shot launchd job). */
   launch?: (cfg: WatchdogConfig) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Everything but the switch and the restarts: check, download, verify, unpack, then stop with state idle. For the root oneshot's --dry-run. */
+  dryRun?: boolean;
   /** workerd's own HTTP face, for the watchdog's health check. */
   host?: string;
   port?: number;
@@ -146,7 +148,6 @@ export function createUpdater(d: UpdaterDeps): Updater {
 
   /** The restart commands, resolved BEFORE anything is switched. A stub or unknown adapter throws here. */
   function restartCmds(): Cmd[] {
-    if (d.adapter.kind === "systemd-system") throw new Error("root hosts update through update.apply until the systemd-system adapter lands");
     const units = d.adapter.unitsFor(d.root);
     if (units.length === 0) throw new Error("this machine has no service to restart");
     return d.adapter.restartCommands(units);
@@ -250,6 +251,11 @@ export function createUpdater(d: UpdaterDeps): Updater {
         }
         set({ to: entry.version });
         await install(entry);
+        if (d.dryRun) {
+          set({ state: "idle", to: entry.version, step: "dry run: unpacked and verified; not switched", pendingIdle: false });
+          log(`updater: dry run: ${entry.version} is unpacked and verified; the switch and the restarts were skipped`);
+          return;
+        }
         const idle = await waitIdle(a.force === true);
         if (!idle.ready) {
           log("updater: wolves stayed busy; the update stays pending");

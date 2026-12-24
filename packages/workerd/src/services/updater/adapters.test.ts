@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pickAdapter } from "./adapters.js";
+import { pickAdapter, systemdSystemAdapter } from "./adapters.js";
 
 describe("pickAdapter", () => {
   const userMgr = (p: string) => p === "/run/user/1000/systemd";
-  it("a system unit run as User=workerd (INVOCATION_ID, no user manager) gets the system stub, never systemd-user", () => {
+  it("a system unit run as User=workerd (INVOCATION_ID, no user manager) gets the system adapter, never systemd-user", () => {
     expect(pickAdapter({ INVOCATION_ID: "abc" }, "linux", 998, () => false)?.kind).toBe("systemd-system");
     expect(pickAdapter({ INVOCATION_ID: "abc", XDG_RUNTIME_DIR: "/run/user/998" }, "linux", 998, () => false)?.kind).toBe("systemd-system");
   });
@@ -19,5 +19,23 @@ describe("pickAdapter", () => {
   it("a Mac gets launchd and an unmanaged Linux process gets nothing", () => {
     expect(pickAdapter({}, "darwin", 501)?.kind).toBe("launchd");
     expect(pickAdapter({}, "linux", 1000, () => false)).toBeUndefined();
+  });
+});
+
+describe("systemdSystemAdapter", () => {
+  const a = systemdSystemAdapter(async () => ({ code: 0, stdout: "active\n" }), () => ["beta", "alpha", "../x"]);
+  it("restarts hubd first, then every wolfd@ unit, workerd-wolves last, one blocking restart after another", () => {
+    const units = a.unitsFor("/opt/wolfpack");
+    expect(units).toEqual(["hubd.service", "wolfd@beta.service", "wolfd@alpha.service", "workerd-wolves.service"]); // a bad wolf name is dropped
+    expect(a.restartCommands(units).map((c) => c.args.join(" "))).toEqual([
+      "--no-ask-password restart hubd.service",
+      "--no-ask-password restart wolfd@beta.service",
+      "--no-ask-password restart wolfd@alpha.service",
+      "--no-ask-password restart workerd-wolves.service",
+    ]);
+  });
+  it("starts only the run instance of the root oneshot, and probes the system manager", () => {
+    expect(a.launchOutside("wolfpack-update-1", ["x"])).toEqual({ cmd: "systemctl", args: ["--no-ask-password", "--no-block", "start", "wolfpack-update@run.service"] });
+    expect(a.probe.kind).toBe("systemd-system");
   });
 });

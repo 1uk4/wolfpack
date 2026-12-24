@@ -21,7 +21,7 @@ export function readUpdaterSubscription(file: string): Subscription {
 
 export const manifestUrlFor = (c: Channel): string => (c === "main" ? DEFAULT_MAIN_MANIFEST_URL : DEFAULT_MANIFEST_URL);
 
-/** The updater for this machine, or undefined where there is no adapter or it is a root host (update.apply covers those until systemd-system lands). */
+/** The updater for this machine, or undefined where there is no adapter or it is a root host (workerd there only writes a request; see root-update.ts). */
 export function createMachineUpdater(o: {
   env: NodeJS.ProcessEnv;
   subscriptionFile: string;

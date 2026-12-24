@@ -119,4 +119,20 @@ describe("update watchdog (the real script, outside workerd)", () => {
     expect(readStatus(root)?.state).not.toBe("healthy");
     expect(readFileSync(path.join(root, "update", "status.json"), "utf8")).toContain("rolled-back");
   });
+
+  it("on a root host probes the SYSTEM manager (no --user) and a missing wolfd socket fails the new version", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    const f = path.join(dir, "systemctl-sys");
+    // Refuses --user like a root host with no user manager would.
+    writeFileSync(f, `#!/bin/sh\n[ "$1" = "--user" ] && exit 1\necho ActiveState=active\necho InvocationID=stable\necho NRestarts=0\n`);
+    chmodSync(f, 0o755);
+    const sock = path.join(dir, "serve.sock");
+    writeFileSync(sock, "");
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: f }, extra: { sockets: [sock] } });
+    expect(readStatus(root)).toMatchObject({ state: "healthy" });
+    writeStatus(root, { state: "restarting", from: "1.0.0", to: "1.1.0" });
+    rmSync(sock);
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: f }, extra: { sockets: [sock] }, healthTimeoutMs: 500 });
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "rollback-unhealthy" }); // the socket is missing on the old version too
+  });
 });

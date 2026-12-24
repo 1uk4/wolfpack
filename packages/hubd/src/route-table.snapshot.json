@@ -13,6 +13,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "DELETE /v1/presence/watch": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "DELETE /v1/threads/:id": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -1042,6 +1049,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "POST /v1/loops/draft": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "POST /v1/machines": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
@@ -1178,6 +1192,13 @@
   "POST /v1/wolves": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/loops/draft": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
@@ -1442,6 +1463,13 @@
     "owner": "handler"
   },
   "PUT /v1/presence/consoles/:id": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/presence/watch": {
     "none": "401 unauthenticated",
     "browser": "handler",
     "worker": "403 forbidden",

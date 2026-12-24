@@ -65,6 +65,10 @@ export interface LinkOptions {
   };
   /** A `report` frame arrived from a registered host (its machine = the hello's, undefined for an older worker). Setting this makes the welcome advertise `inventory` and `presence`. */
   onReport?: (hostId: string, machine: string | undefined, entries: LinkReport["entries"], wolves?: LinkReport["wolves"]) => void;
+  /** Live load: the hub accepts `load` frames (the welcome says so) and a `load` frame arrived from a host whose hello had `liveLoad`. */
+  onLoad?: (hostId: string, load: Extract<LinkFrame, { t: "load" }>["load"]) => void;
+  /** A hello was accepted and the host is online; `liveLoad` = it can send load frames. */
+  onHostReady?: (hostId: string, liveLoad: boolean) => void;
   /** A hello was accepted from `hostId` (used to record its pubkey). */
   onHello?: (hostId: string, hello: LinkHello) => void;
   /** A host's current link closed (not a replaced one). */
@@ -108,6 +112,8 @@ export interface Link {
   relayBody(hostId: string): boolean;
   /** Bytes queued on the host's socket and not yet flushed (0 when offline): the hub holds a streamed upload while this is high. */
   buffered(hostId: string): number;
+  /** Host ids with a live link whose hello had `liveLoad`. */
+  liveLoadHosts(): string[];
   readonly relayHeadTimeoutMs: number;
 }
 
@@ -319,10 +325,16 @@ export function createLink(opts: LinkOptions): Link {
       hubRevisions: {},
       ...(granted ? { grantedDomains: granted } : {}),
       ...(opts.onReport ? { inventory: true, presence: true, instances: true } : {}),
+      ...(opts.onLoad ? { liveLoad: true } : {}),
     });
     if (granted) sentGrants.set(c.hostId, JSON.stringify(granted));
     else sentGrants.delete(c.hostId);
     setPresence(c.hostId, "online");
+    try {
+      opts.onHostReady?.(c.hostId, h.liveLoad === true);
+    } catch (e) {
+      log(`hubd: link ${c.hostId}: onHostReady failed: ${(e as Error).message}`);
+    }
     let n = 0;
     c.pingTimer = setInterval(() => send(c, { t: "ping", n: ++n }), t.heartbeatMs);
     c.pingTimer.unref();
@@ -391,6 +403,8 @@ export function createLink(opts: LinkOptions): Link {
         return opts.registry.removeWolf(c.hostId, f.name);
       case "workspace.instances":
         return opts.registry.setInstances(c.hostId, f.instances); // hostId is the link token's, never the frame's
+      case "load":
+        return c.hello.liveLoad === true ? opts.onLoad?.(c.hostId, f.load) : undefined;
       case "report":
         return opts.onReport?.(c.hostId, machines.get(c.hostId), f.entries, f.wolves);
       case "contribute":
@@ -508,6 +522,7 @@ export function createLink(opts: LinkOptions): Link {
       return () => void listeners.delete(l);
     },
     sendToHost,
+    liveLoadHosts: () => [...byHost].filter(([, c]) => c.hello?.liveLoad === true && c.ws.readyState === c.ws.OPEN).map(([h]) => h),
     epoch: (hostId) => byHost.get(hostId)?.epoch,
     machine: (hostId) => machines.get(hostId),
     commands: (hostId) => byHost.get(hostId)?.hello?.commands ?? [],

@@ -144,9 +144,11 @@ import type {
   WorkspaceViewSchema,
   FlushWorkObservationsResponseSchema,
   LoopRunResultBodySchema,
+  LoopAttentionClearResponseSchema,
+  LoopDraftBodySchema,
+  LoopDraftResponseSchema,
   LoopRunSchema,
   LoopsResponseSchema,
-  LoopAttentionClearResponseSchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
@@ -461,6 +463,8 @@ export const ops = {
     listLoopRuns: op<{ path: Id; query?: { limit?: number } }, { items: I<typeof LoopRunSchema>[]; next: string | null }>("GET", "/v1/work/:id/loop/runs"),
     /** Run a loop now; owner only (work-wolfpack-kb6NIjj). */
     postLoopRunNow: op<{ path: Id }, I<typeof LoopRunSchema>>("POST", "/v1/work/:id/loop/run"),
+    /** Draft a loop's prompt and settings with a wolf; owner only, saves nothing (work-wolfpack-z13FpiK). */
+    postLoopDraft: op<{ body: I<typeof LoopDraftBodySchema> }, I<typeof LoopDraftResponseSchema>>("POST", "/v1/loops/draft"),
     /** Dismiss a loop's needs-you item; owner only. */
     clearLoopAttention: op<{ path: Id }, I<typeof LoopAttentionClearResponseSchema>>("POST", "/v1/work/:id/loop/attention/clear"),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
@@ -575,6 +579,9 @@ export const ops = {
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),
     setConsole: op<{ path: Id; body?: ConsolePresenceBody }, Ok>("PUT", "/v1/presence/consoles/:id"),
+    /** Renews this console's live-load watch lease (204). Pass `watchId` in the call options for a lease per tab. 404/405: an old hub. */
+    watch: op<void, undefined>("PUT", "/v1/presence/watch"),
+    unwatch: op<void, undefined>("DELETE", "/v1/presence/watch"),
   },
   graph: {
     get: op<{ query?: { workspace?: string } } | void, PackGraph>("GET", "/v1/graph"),

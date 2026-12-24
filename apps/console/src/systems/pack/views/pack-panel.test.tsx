@@ -1,8 +1,9 @@
 /** Seam: the sidebar Pack panel, mounted on a fake presence answer (rows, heat, fold and its persistence, error + Retry). */
-import { button, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { button, fakeHub, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { V1ClientError } from "@wolfpack/client/browser";
 import { act } from "react";
 
 const mem = new Map<string, string>();
@@ -22,6 +23,8 @@ Object.assign(window, {
   },
 });
 const { PackPanel } = await import("./pack-panel.tsx");
+import { typeSupported } from "../../../shared/events/capabilities.ts";
+const { resetOldHub } = await import("../service.ts");
 const { resetHistoryForTests } = await import("../model/load-history.ts");
 
 beforeEach(() => {
@@ -29,6 +32,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  mock.timers.reset();
+  resetOldHub();
   unmountView();
   mem.clear();
   ss.clear();
@@ -233,5 +238,122 @@ describe("sidebar Pack panel", () => {
     await tick();
     assert.equal(spark(host), 2);
     assert.equal(JSON.parse(ss.get(histKey())!).lap.length, 2);
+  });
+});
+
+describe("Pack panel live-load watch", () => {
+  const watchApi = (calls: string[], fail?: number) => ({
+    presence: {
+      get: async () => presence,
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (fail) throw new V1ClientError("not_found", "x", undefined, undefined, fail);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("PUTs on mount and every 20 s with its watch id, and DELETEs on unmount", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls) });
+    await tick();
+    assert.equal(calls.length, 1);
+    const id = calls[0]!.slice(4);
+    assert.match(id, /^[A-Za-z0-9_-]{1,64}$/);
+    await act(async () => mock.timers.tick(20_000));
+    assert.deepEqual(calls, [`PUT ${id}`, `PUT ${id}`]);
+    unmountView();
+    assert.deepEqual(calls.at(-1), `DELETE ${id}`);
+  });
+
+  it("asks the event stream for presence.load only after a watch PUT succeeded", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    assert.equal(typeSupported("presence.load"), false);
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi([]) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+  });
+
+  it("stops asking after an old hub answers 404", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls, 404) });
+    await tick();
+    await act(async () => mock.timers.tick(60_000));
+    unmountView();
+    assert.deepEqual(calls.length, 1, "one PUT, and no DELETE after the 404");
+    assert.equal(typeSupported("presence.load"), false);
+  });
+});
+
+describe("Pack panel live-load watch: rollback and pause", () => {
+  const api = (calls: string[], failFrom = 99) => ({
+    presence: {
+      get: async () => presence,
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (calls.filter((c) => c.startsWith("PUT")).length > failFrom) throw new V1ClientError("not_found", "x", undefined, undefined, 404);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("a hub rolled back after support was known (404 on a renew) drops presence.load support", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: api(calls, 1) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+    await act(async () => mock.timers.tick(20_000));
+    assert.equal(typeSupported("presence.load"), false);
+    await act(async () => mock.timers.tick(40_000));
+    unmountView();
+    assert.equal(calls.length, 2, "no further PUT or DELETE after the rollback");
+  });
+
+  it("sends a DELETE when the tab is hidden and a PUT again when it is visible", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: api(calls) });
+    await tick();
+    const setVis = (v: string) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      await act(async () => setVis("hidden"));
+      await tick();
+      assert.match(calls.at(-1)!, /^DELETE /);
+      await act(async () => setVis("visible"));
+      await tick();
+      assert.deepEqual(
+        calls.map((c) => c.split(" ")[0]),
+        ["PUT", "DELETE", "PUT"],
+      );
+    } finally {
+      setVis("visible");
+      unmountView();
+    }
+  });
+});
+
+describe("Pack panel live load points", () => {
+  it("appends a presence.load point under the row whose machine name matches, and drops an unknown machine", async () => {
+    const hub = fakeHub();
+    const { host } = await mountView(<PackPanel />, {
+      hash: "#/",
+      hub,
+      api: { presence: { get: async () => presence, watch: async () => {}, unwatch: async () => {} } },
+    });
+    await tick();
+    const sparks = () => q(host, '[data-testid="pack-spark"]').length;
+    assert.equal(sparks(), 0);
+    const at = Date.now();
+    const ev = (machine: string, t: number) => act(async () => hub.emit("pack.load", "presence.load", { machine, at: t, load: load(50, 60, 10) }));
+    await ev("nobody", at);
+    await ev("laptop", at + 1000);
+    await ev("laptop", at + 2000);
+    assert.equal(sparks(), 1);
   });
 });

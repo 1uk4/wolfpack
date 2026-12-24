@@ -67,6 +67,7 @@ const EXPECTED = [
   "GET /v1/loops", // loops read routes (work-wolfpack-nqW4zoL)
   "GET /v1/work/:id/loop/runs",
   "POST /v1/work/:id/loop/run",
+  "POST /v1/loops/draft", // loops: the wolf drafts a loop for the wizard (work-wolfpack-z13FpiK)
   "POST /v1/work/:id/loop/attention/clear",
   "POST /v1/work/:id/graduation",
   "GET /v1/work/:id/graduation",
@@ -111,6 +112,8 @@ const EXPECTED = [
   // Presence
   "GET /v1/presence",
   "PUT /v1/presence/consoles/:id",
+  "PUT /v1/presence/watch",
+  "DELETE /v1/presence/watch",
   "GET /v1/pack/health",
   "GET /v1/models",
   "GET /v1/needs-you",
@@ -183,6 +186,7 @@ const EXPECTED = [
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
   "POST /v1/wolves/:name/loops/run",
+  "POST /v1/wolves/:name/loops/draft",
   "POST /v1/wolves/:name/work/graduation/promote",
   "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",

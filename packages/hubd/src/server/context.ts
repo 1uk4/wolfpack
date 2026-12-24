@@ -68,6 +68,8 @@ export interface HubCtx {
   /** The KB domains an identity may read; undefined = all (a reference). */
   readonly readableDomains: (id: AuthIdentity) => Set<string> | undefined;
   readonly machinePresence: MachinePresence;
+  /** Console live-load watch leases. */
+  readonly watchLeases: import("../services/registry/watch-leases.js").WatchLeases;
   /** The loop scheduler (work-wolfpack-lTlf2Is): loop run results land here. */
   readonly loopScheduler: import("../services/loops/loop-scheduler.js").LoopScheduler;
   /** The loop run history (list, current, recent7d), for routes that read runs. */

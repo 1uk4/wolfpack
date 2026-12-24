@@ -31,6 +31,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubNeedsYou: READERS, // owner check inside the handler; other scopes see only what they can read (decision 0072)
   hubPackHealth: READERS, // the same presence store graded; names and states only, no work ids
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
+  hubPutPresenceWatch: ["owner", "device"], // a console lease, keyed by its token
+  hubDeletePresenceWatch: ["owner", "device"],
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
   hubGetWorkspaceInstructions: READERS, // 0119: hub-held instructions and standards, readable like the shape
@@ -224,6 +226,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubGetKeyUses: "owner-only",
   hubPutKeyUses: "owner-only",
   hubPutConsolePresence: "owner-only",
+  hubPutPresenceWatch: "owner-only",
+  hubDeletePresenceWatch: "owner-only",
   hubActivityPresence: "owner-only",
 
   // allowed: work, contribution and graduation requests, the requests a wolf filed, reads, events, usage and activity posts
@@ -243,6 +247,7 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubListLoops: "allow",
   hubListLoopRuns: "allow",
   hubPostLoopRunNow: "allow",
+  hubPostLoopDraft: "allow",
   hubClearLoopAttention: "allow",
   hubGetWorkObservations: "allow",
   hubCreateApproval: "allow",
@@ -321,6 +326,7 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubListLoops",
   "hubListLoopRuns",
   "hubPostLoopRunNow",
+  "hubPostLoopDraft",
   "hubClearLoopAttention",
   "hubGetWorkObservations",
   "hubCreateApproval",

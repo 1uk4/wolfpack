@@ -2,8 +2,10 @@
 // the Pack page. Nothing here reads the route or the runtime. The machines, wolves and health lists are kept on the device for offline reading; the
 // devices list and the key names never are (tokens and secrets are not worth keeping). A key's value is never held here: the view seals it and the
 // service only sends what the view hands over.
+import { resetWatchState, watchState } from "./watch-state";
 import { demoSubscription, saveDemoSubscription, subscriptionDemoOn } from "../../shared/app/subscription-demo";
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
+import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
@@ -486,4 +488,42 @@ export const keyUsesMutations = {
     invalidate: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
     invalidateOnError: (v) => [v.slot !== null ? localKeysKey() : keyUsesKey()],
   }),
+};
+
+// --- Live load watch (work-wolfpack-HS267tK)
+
+/** Renews (or with `on` false drops) this tab's live-load lease. false: an old hub (404/405, remembered for the session) or an unreachable one.
+ * The first PUT is the probe: calls made while it is in flight wait for it, so an old hub sees one request and no DELETE. A 2xx tells the event hub
+ * it may ask for presence.load; until then (and on an old hub) the events subscription is what it was before this feature. */
+async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolean> {
+  const st = watchState(api);
+  if (st.probe) await st.probe;
+  if (st.oldHub) return false;
+  if (!on && !typeSupported("presence.load")) return false;
+  const call = async (): Promise<boolean> => {
+    try {
+      await (on ? api.presence.watch(undefined, { watchId }) : api.presence.unwatch(undefined, { watchId }));
+      if (on) setTypeSupported("presence.load", true);
+      return true;
+    } catch (e) {
+      if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) {
+        st.oldHub = true;
+        setTypeSupported("presence.load", false); // a hub rolled back after support was known: stop asking for the stream
+      }
+      return false;
+    }
+  };
+  if (!on || typeSupported("presence.load")) return call();
+  let ok = false;
+  st.probe = call().then((r) => void (ok = r));
+  await st.probe;
+  st.probe = undefined;
+  return ok;
+}
+export const watchPack = (api: Api, watchId: string) => watchCall(api, true, watchId);
+export const unwatchPack = (api: Api, watchId: string) => watchCall(api, false, watchId);
+/** For tests: forget that the hub is old. */
+export const resetOldHub = (): void => {
+  resetWatchState();
+  setTypeSupported("presence.load", false);
 };

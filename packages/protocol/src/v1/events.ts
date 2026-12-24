@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { PackGraphNodeKindSchema } from "../graph/schema.js";
+import { MachineLoadSchema } from "../schema/pack/inventory.js";
 import { LoopRunSchema } from "../schema/work/loop-run.js";
 
 const Id = z.string().min(1);
@@ -61,6 +62,8 @@ const DATA = {
       focus: z.object({ workspace: Id, itemId: Id.nullable() }).strict().nullable(),
     })
     .strict(),
+  // Live machine load while a console watches (work-wolfpack-8EwE4eg). `at` is the hub receive time (ms).
+  "presence.load": z.object({ machine: z.string().min(1).max(128), load: MachineLoadSchema, at: z.number().int().nonnegative() }).strict(),
   // pack and machines (pack-wide, no workspace). `previous` is null for the first revision.
   "pack.revision": z.object({ revision: z.number().int().nonnegative(), previous: z.number().int().nonnegative().nullable() }).strict(),
   "machine.online": z.object({ machineId: Id }).strict(),

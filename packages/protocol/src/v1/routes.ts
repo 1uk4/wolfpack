@@ -39,6 +39,7 @@ import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-sear
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
+import { presenceRoutes } from "./presence-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -106,7 +107,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { loopRunRoutes, LoopRunSchema, LoopsResponseSchema, WolfLoopRunBodySchema, WolfLoopRunResponseSchema } from "../schema/work/loop-run.js";
+import { LOOP_WOLFD_ROUTES, loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -186,7 +187,7 @@ import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
 import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
 import { NeedsYouQuerySchema, NeedsYouSchema } from "../schema/hub/needs-you.js";
 import { CommandRequestSchema, CommandResponseSchema } from "../schema/cards/command.js";
-import { ConsolePresenceBodySchema, PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
+import { PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
 import { PackGraphSchema } from "../graph/schema.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../schema/hub/hub-updates.js";
 import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../schema/thread/prompts.js";
@@ -866,13 +867,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     minimal: true,
     note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or plugin transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
   }),
-  r("PUT", "/v1/presence/consoles/:id", {
-    body: ConsolePresenceBodySchema,
-    response: Ok,
-    minimal: true,
-    extra: ["busy"],
-    note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full.",
-  }),
+  ...presenceRoutes(r),
 
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", {
@@ -1072,7 +1067,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
   loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
   loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
-  loose("POST", "/v1/wolves/:name/loops/run", { body: WolfLoopRunBodySchema, response: WolfLoopRunResponseSchema }),
+  ...LOOP_WOLFD_ROUTES.map((x) => loose("POST", x.path, x)),
   loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
@@ -1174,7 +1169,7 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/prompts/:id",
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
-  "POST /v1/wolves/:name/loops/run",
+  ...LOOP_WOLFD_ROUTES.map((x) => `POST ${x.path}`),
   "POST /v1/wolves/:name/work/graduation/promote",
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",

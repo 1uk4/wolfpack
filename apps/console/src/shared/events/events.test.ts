@@ -3,6 +3,7 @@ import { parseHTML } from "linkedom";
 import { describe, it } from "node:test";
 import { EventsQuerySchema, V1_EVENT_GROUPS, V1_EVENT_TYPES } from "@wolfpack/protocol";
 import { createEventHub, DEFAULT_TOPIC_TYPES, NOT_YET_EMITTED, type OpenArgs } from "./hub.ts";
+import { setTypeSupported } from "./capabilities.ts";
 import { enabledTopics, SHELL_TOPICS } from "./topics.ts";
 
 /** A stand-in for the SDK stream: every open() is one connection the test feeds, ends or fails by hand. */
@@ -58,6 +59,18 @@ describe("default topic types", () => {
     for (const t of Object.values(DEFAULT_TOPIC_TYPES).flat()) {
       assert.ok((V1_EVENT_TYPES as string[]).includes(t) || (t.endsWith(".*") && V1_EVENT_GROUPS.includes(t.slice(0, -2))), `${t} is not a v1 type or group`);
     }
+  });
+
+  it("leaves presence.load out of the types until the hub is known to support it, then re-subscribes with it", () => {
+    const s = fakeStream();
+    const hub = createEventHub({ open: s.open });
+    hub.subscribe("kb.changed", () => {});
+    hub.subscribe("pack.load", () => {});
+    assert.equal(s.opens.at(-1)!.types, "kb.*");
+    setTypeSupported("presence.load", true);
+    assert.equal(s.opens.at(-1)!.types, "kb.*,presence.load");
+    setTypeSupported("presence.load", false);
+    hub.close();
   });
 
   it("keeps a topic with no v1 event out of the query and opens no connection for it alone", () => {

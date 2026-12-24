@@ -2,6 +2,7 @@
  * Builds the WolfdContext the route modules read from the wolfd module objects.
  */
 import { type ThreadColor, type WolfSummary } from "@wolfpack/protocol";
+import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 import { graduationActionsFor } from "../../memory/actions.js";
 import { memory } from "../adapters/memory.js";
@@ -105,6 +106,10 @@ export function buildContext(m: ContextModules): WolfdContext {
       workspaceOf: (t) => registry.workspaceOf(t),
       openFeature: (id) => handoff.openFeatureThread(id),
       startLoop: (a) => loops.start(a),
+      draftLoop: (a) => {
+        if (!opts.loopDraft) throw new HttpError("engine_error", "this wolf cannot draft loops");
+        return opts.loopDraft(a);
+      },
       handoff: (open, h) => handoff.handoff(open, h),
       claimHomeCreated: () => registry.claimHomeCreated(),
       settingsResponse: (t) => settings.settingsResponse(t),

@@ -26,6 +26,7 @@ const DATA: Record<string, unknown> = {
   "thread.card-raised": { threadId: "t", cardId: "c" },
   "thread.card-answered": { threadId: "t", cardId: "c" },
   "thread.child-updated": { threadId: "t", childId: "c", change: "spawned" },
+  "presence.load": { machine: "m", load: { cores: 4, cpuPct: 10, memPct: 20, memUsedMb: 1, memTotalMb: 2 }, at: 1 },
   "presence.changed": { subject: "console-1", kind: "device", online: true, focus: { workspace: "wolfpack", itemId: "a" } },
   "pack.revision": { revision: 4, previous: 3 },
   "machine.online": { machineId: "m" },
@@ -98,6 +99,7 @@ describe("pack, machine, presence and wolf payloads", () => {
     expect(ok("wolf.state-changed", { wolf: "w", machineId: null, state: "unknown" })).toBe(true);
     expect(ok("wolf.state-changed", { wolf: "w", machineId: "m", state: "idle" })).toBe(false);
     expect(ok("presence.changed", { subject: "m", kind: "machine", online: false, focus: null })).toBe(true);
+    expect(ok("presence.load", { machine: "m", load: { cores: 4, cpuPct: 140, memPct: 20, memUsedMb: 1, memTotalMb: 2 }, at: 1 })).toBe(false);
     expect(ok("presence.changed", { subject: "m", kind: "console", online: false, focus: null })).toBe(false);
     expect(ok("presence.changed", { subject: "m", kind: "wolf", online: true, focus: { workspace: "w" } })).toBe(false);
   });

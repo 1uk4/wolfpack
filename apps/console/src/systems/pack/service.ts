@@ -9,6 +9,7 @@ import { setTypeSupported, typeSupported } from "../../shared/events/capabilitie
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
+import { keys as frameKeys, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand, ranUpdate } from "../../shared/app/command-result";
@@ -29,7 +30,7 @@ export const keys = {
   load: (): QueryKey => ["pack", "load"],
   kills: (): QueryKey => ["pack", "kills"],
   devices: (): QueryKey => ["pack", "devices"],
-  workspaces: (): QueryKey => ["pack", "workspaces"],
+  workspaces: frameKeys.workspaces,
   updates: (): QueryKey => ["pack", "updates"],
   machineKeys: (machine: string): QueryKey => ["pack", "keys", machine],
   subscription: (machine: string): QueryKey => ["pack", "subscription", machine],
@@ -44,13 +45,6 @@ export type DocRevisions = Awaited<ReturnType<Wsp["instructionsRevisions"]>>;
 export interface InstructionsData {
   manifest: InstructionsManifest;
   source: "hub" | "repo" | null;
-}
-
-export interface WorkspaceRow {
-  id: string;
-  name: string;
-  label?: string;
-  description?: string;
 }
 
 export const queries = {
@@ -72,17 +66,6 @@ export const queries = {
   }),
   /** The hub's updates view: what each machine runs, the newer release and the host updater stage. Reading it again makes the hub re-read the release manifest. */
   updates: (api: Api): QueryDef<UpdatesView> => ({ queryKey: keys.updates(), queryFn: ({ signal }) => api.updates.get(undefined, { signal }) }),
-  /** The hub's workspaces (the old domains). */
-  workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
-    queryKey: keys.workspaces(),
-    queryFn: async ({ signal }) =>
-      (await api.workspaces.list(undefined, { signal })).items.map((w) => ({
-        id: w.id,
-        name: w.name,
-        ...(w.label ? { label: w.label } : {}),
-        ...(w.description ? { description: w.description } : {}),
-      })),
-  }),
   /** Machines with their live link, and presence for the workerd version (presence is secondary: a hub without it still lists machines). */
   machines: (api: Api): QueryDef<MachinesData> => ({
     queryKey: keys.machines(),

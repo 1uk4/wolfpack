@@ -16,6 +16,13 @@ export interface FrameWolf {
   color?: string;
 }
 
+export interface WorkspaceRow {
+  id: string;
+  name: string;
+  label?: string;
+  description?: string;
+}
+
 /** A loop run is one turn in a thread of kind "loop"; the owner reaches it from the Loops page, so it is not listed. */
 const notLoopRuns = (list: AnyThreadSummary[]): AnyThreadSummary[] => list.filter((t) => t.kind !== "loop");
 
@@ -36,7 +43,8 @@ export const keys = {
   presence: (): QueryKey => ["frame", "presence"],
   featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
   wolfNames: (): QueryKey => ["frame", "wolf-names"],
-  workspaceIds: (): QueryKey => ["frame", "workspace-ids"],
+  /** The hub's workspaces. Keyed under `pack` because the Pack page's workspace writes invalidate it; every reader shares this one cache. */
+  workspaces: (): QueryKey => ["pack", "workspaces"],
   /** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
   models: (): QueryKey => ["thread", "models"],
   wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
@@ -79,10 +87,16 @@ export const queries = {
     queryKey: keys.wolfNames(),
     queryFn: async ({ signal }) => (await api.wolves.list(undefined, { signal })).items.filter((w) => w.status !== "retired").map((w) => w.name),
   }),
-  /** The ids of the owner's workspaces (GET /v1/workspaces): the domains a loop can be filed under, whether or not any loop exists yet. */
-  workspaceIds: (api: Api): QueryDef<string[]> => ({
-    queryKey: keys.workspaceIds(),
-    queryFn: async ({ signal }) => (await api.workspaces.list(undefined, { signal })).items.map((w) => w.id),
+  /** The hub's workspaces (the old domains): the Pack page, and the Loops domains (a loop can be filed under any workspace, loops or not). */
+  workspaces: (api: Api): QueryDef<WorkspaceRow[]> => ({
+    queryKey: keys.workspaces(),
+    queryFn: async ({ signal }) =>
+      (await api.workspaces.list(undefined, { signal })).items.map((w) => ({
+        id: w.id,
+        name: w.name,
+        ...(w.label ? { label: w.label } : {}),
+        ...(w.description ? { description: w.description } : {}),
+      })),
   }),
   /** Every thread. */
   threads: (api: Api): QueryDef<AnyThreadSummary[]> => ({

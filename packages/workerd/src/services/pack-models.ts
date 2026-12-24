@@ -23,7 +23,10 @@ export function isFreshMachine(o: { generateWolfYaml: boolean; wolvesAtStart: nu
 /** The starter tiers a fresh joined machine gets: API keys only (Launch E), local and VPS alike. */
 const JOINED_STARTER_MODELS: PackModels = { ...STARTER_PACK_MODELS, transport: { local: "api", vps: "api" } };
 
-const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(v ?? null)).digest("hex");
+const hash = (v: unknown): string =>
+  createHash("sha256")
+    .update(JSON.stringify(v ?? null))
+    .digest("hex");
 
 /** A pack `models:` block that counts: present and not empty (`{}` is absent). */
 function nonEmptyModels(m: unknown): PackModels | undefined {
@@ -95,7 +98,9 @@ export function syncPackModels(o: { pack: PackFile; configFile: string; stateDir
   writeAtomic(marker, JSON.stringify({ hashes: [hash(want), ...(current !== undefined ? [hash(current)] : [])] }) + "\n");
   doc.set("models", want);
   writeAtomic(o.configFile, doc.toString());
-  o.log?.(`[workerd] ${o.configFile}: models: ${fromPack ? "copied from the pack" : "seeded with the starter tiers (API keys); the pack's models: replace them once it has some"}`);
+  o.log?.(
+    `[workerd] ${o.configFile}: models: ${fromPack ? "copied from the pack" : "seeded with the starter tiers (API keys); the pack's models: replace them once it has some"}`,
+  );
   return fromPack ? "written" : "seeded";
 }
 

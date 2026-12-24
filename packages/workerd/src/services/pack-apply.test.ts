@@ -172,7 +172,11 @@ describe("applyPack", () => {
     mkdirSync(join(exts, "wolfpack-memory"), { recursive: true });
     writeFileSync(join(exts, "wolfpack-memory", "index.js"), "module.exports = {};\n");
     const pack = packWith((p) => {
-      (p as Record<string, unknown>).models = { main: { model: "claude-opus-4-5" }, smart: { model: "claude-sonnet-4-5" }, fast: { model: "claude-haiku-4-5" } };
+      (p as Record<string, unknown>).models = {
+        main: { model: "claude-opus-4-5" },
+        smart: { model: "claude-sonnet-4-5" },
+        fast: { model: "claude-haiku-4-5" },
+      };
       (p.wolves as Record<string, unknown>) = { howler: { machine: "mac", roles: { acme: "contributor" } } };
     });
     const wolvesDir = join(dir, "wolves");
@@ -205,7 +209,14 @@ describe("applyPack", () => {
     const lines: string[] = [];
     const host = { wolves: () => [], restart: async () => {} };
     const wolvesDir = join(dir, "wolves");
-    await applyPack({ host, stateDir: dir, pack, prev: undefined, log: (l) => void lines.push(l), provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    await applyPack({
+      host,
+      stateDir: dir,
+      pack,
+      prev: undefined,
+      log: (l) => void lines.push(l),
+      provision: { wolvesDir, defaultMachine: "mac", add: () => {} },
+    });
     const table = JSON.parse(readFileSync(join(wolvesDir, "howler", "models.json"), "utf8"));
     expect(table.transport).toBe("api");
     expect(table.tiers.main.model).toBeTruthy();

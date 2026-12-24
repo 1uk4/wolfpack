@@ -126,9 +126,13 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
           extensions.push(key);
         }
         mkdirSync(join(dir, "agent"), { recursive: true, mode: 0o700 });
-        writeFileSync(join(dir, "agent", "AGENTS.md"), `# ${name}\n\nA wolf in the pack, created from the pack on machine ${state.local.machine}. Edit this file to give it a role.\n`, {
-          mode: 0o600,
-        });
+        writeFileSync(
+          join(dir, "agent", "AGENTS.md"),
+          `# ${name}\n\nA wolf in the pack, created from the pack on machine ${state.local.machine}. Edit this file to give it a role.\n`,
+          {
+            mode: 0o600,
+          },
+        );
         const file = join(dir, "wolf.yaml");
         const doc = parse(gen.yaml) as Record<string, unknown>;
         if (extensions.length && doc.extensions === undefined) doc.extensions = extensions;

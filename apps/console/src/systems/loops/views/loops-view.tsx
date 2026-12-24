@@ -9,7 +9,6 @@ import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
-import { motionEnabled } from "../../../shared/ui/motion-flag";
 import { Tabs } from "../../../shared/ui/tabs";
 import { useLoopDomains, useLoopRuns, useLoops } from "../hooks";
 import {
@@ -150,15 +149,11 @@ function LoopRow({ loop, now, tz }: { loop: LoopItem; now: number; tz?: string }
           <span className="col-span-3 text-muted-foreground @2xl:col-span-1">{runsText(loop.runs7d)}</span>
         </div>
       </div>
-      <div
-        className="grid transition-[grid-template-rows] duration-(--motion-base) ease-(--ease-out)"
-        style={{
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transitionDuration: motionEnabled() ? undefined : "0ms",
-        }}
-      >
-        <div className="min-h-0 overflow-hidden bg-muted/20">{open ? <History id={loop.id} current={loop.current} now={now} tz={tz} /> : null}</div>
-      </div>
+      {open ? (
+        <div className="bg-muted/20">
+          <History id={loop.id} current={loop.current} now={now} tz={tz} />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -186,14 +181,18 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
 
   return (
     <div className="@container flex min-w-0 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 @2xl:flex-nowrap">
         {all ? (
-          <span role="status" className="rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums">
+          <span
+            role="status"
+            title={statusLine(all, now)}
+            className="min-w-0 shrink truncate rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums"
+          >
             {statusLine(all, now)}
           </span>
         ) : null}
         <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
-        <div className="flex items-center gap-1 text-sm">
+        <div className="flex shrink-0 items-center gap-1 text-sm">
           <Switch checked={enabledOnly} onCheckedChange={setEnabledOnly} aria-label="Enabled only" />
           <span aria-hidden>Enabled only</span>
         </div>
@@ -203,10 +202,10 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
           placeholder="Search loops…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className={cn(field, "w-full @2xl:w-56")}
+          className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
         />
         <span className="hidden flex-1 @2xl:block" />
-        <Button onClick={() => onNewLoop?.()}>
+        <Button className="shrink-0" onClick={() => onNewLoop?.()}>
           <Plus className="size-4" aria-hidden /> New loop
         </Button>
       </div>

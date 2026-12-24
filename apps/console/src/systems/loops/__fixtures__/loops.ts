@@ -68,17 +68,33 @@ export function fixtureLoops(now: number): LoopItem[] {
         runs7d: { ok: 12, failed: 1, skipped: 0 },
       },
     ),
-    base("l-inbox", "personal", "Inbox triage", "atlas", "0 7-19/2 * * *", 192, {
-      loop: {
-        repeat: "0 7-19/2 * * *",
-        whenBusy: "parallel",
-        ifOffline: "retry",
-        enabled: true,
-        lastRun: last("l-inbox"),
+    base(
+      "l-inbox",
+      "personal",
+      "Inbox triage",
+      "atlas",
+      "0 7-19/2 * * *",
+      192,
+      {
+        loop: {
+          repeat: "0 7-19/2 * * *",
+          whenBusy: "parallel",
+          ifOffline: "retry",
+          enabled: true,
+          lastRun: last("l-inbox"),
+        },
+        current: run(
+          now,
+          "r2b",
+          "running",
+          2,
+          0,
+          "atlas",
+          "Filing newsletters…",
+        ),
+        runs7d: { ok: 41, failed: 3, skipped: 1 },
       },
-      current: run(now, "r2b", "running", 2, 0, "atlas", "Filing newsletters…"),
-      runs7d: { ok: 41, failed: 3, skipped: 1 },
-    }),
+    ),
     base("l-db", "wolfpack", "Nightly DB check", "bear", "0 2 * * *", 1080, {
       loop: {
         repeat: "0 2 * * *",
@@ -211,7 +227,22 @@ function pastSlots(id: string, now: number, count: number): number[] {
 export function fixtureRuns(loopId: string, now: number, limit: number): Run[] {
   const { wolf, list } = OUTCOMES[loopId] ?? { wolf: "atlas", list: [] };
   const slots = pastSlots(loopId, now, limit);
-  return list.slice(0, limit).flatMap(([status, summary], i) =>
-    slots[i] === undefined ? [] : [run(now, `${loopId}-${i}`, status, (now - slots[i]!) / MIN, 1 + i, wolf, summary, status !== "skipped")],
-  );
+  return list
+    .slice(0, limit)
+    .flatMap(([status, summary], i) =>
+      slots[i] === undefined
+        ? []
+        : [
+            run(
+              now,
+              `${loopId}-${i}`,
+              status,
+              (now - slots[i]!) / MIN,
+              1 + i,
+              wolf,
+              summary,
+              status !== "skipped",
+            ),
+          ],
+    );
 }

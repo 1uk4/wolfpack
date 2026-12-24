@@ -63,6 +63,8 @@ describe("loop runs", () => {
       ["running", ...finished.map((r) => r.status)],
     );
     assert.equal(finished.length, 5);
+    const early = await listRuns("l-inbox", 5, Date.parse("2026-12-24T03:00:00"));
+    assert.equal(new Set(early.map((r) => r.startedAt)).size, 5);
     assert.equal(historyRuns(loops.find((l) => l.id === "l-db")!.current, finished).length, 5);
   });
 });
@@ -72,7 +74,10 @@ describe("subscribedDomains", () => {
     assert.deepEqual(
       subscribedDomains({
         wolves: {
-          a: { status: "active", roles: { work: "contributor", personal: "librarian" } },
+          a: {
+            status: "active",
+            roles: { work: "contributor", personal: "librarian" },
+          },
           b: { status: "active", domains: ["work", "ops"] },
           c: { status: "retired", roles: { gone: "contributor" } },
         },

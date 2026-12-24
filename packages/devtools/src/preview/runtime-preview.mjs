@@ -585,7 +585,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
       return `${base}/pair#token=${encodeURIComponent(paired.json.token)}`;
     }
     warn(
-      `preview: no token on this Mac can mint a browser pairing code (the workerd token is a worker token). Pair the tab by hand: on the hub host run \`hubd pair --kind browser --label "${label}"\` and open ${hub.publicUrl}/pair`,
+      `preview: no token on this machine can mint a browser pairing code (the workerd token is a worker token). Pair the tab by hand: on the hub host run \`hubd pair --kind browser --label "${label}"\` and open ${hub.publicUrl}/pair`,
     );
     return `${base}/pair`;
   };
@@ -890,7 +890,7 @@ export async function runPreview({ argv = [], env = {}, cwd = process.cwd(), ste
           );
         if (!paired) {
           const setup = tokenSetup();
-          return fail(`no token on this Mac can mint a browser pairing code for the slot. One-time setup:\n  ${setup[0]}\n  ${setup[1]}`);
+          return fail(`no token on this machine can mint a browser pairing code for the slot. One-time setup:\n  ${setup[0]}\n  ${setup[1]}`);
         }
         if (typeof paired.tokenId === "string" && paired.tokenId) {
           try {

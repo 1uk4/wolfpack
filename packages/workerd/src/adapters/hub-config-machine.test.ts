@@ -1,7 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { PackPriceTableSchema } from "@wolfpack/protocol";
 import { parsePriceTable } from "@wolfpack/usage";
-import { withMachineId, withUsagePrices } from "./hub-config.js";
+import { withHubEnv, withMachineId, withUsagePrices } from "./hub-config.js";
+
+describe("withHubEnv", () => {
+  const hub = { hubUrl: "https://hub.test", token: "worker-token" };
+  it("in hub-KB mode gives each wolf the hub URL and token for the KB and the Work API", () => {
+    expect(withHubEnv({ WOLFPACK_HUB_KB: "1" }, hub)).toEqual({
+      WOLFPACK_HUB_KB: "1",
+      WOLFPACK_HUB_URL: "https://hub.test",
+      WOLFPACK_HUB_TOKEN: "worker-token",
+      WORK_ENDPOINT: "https://hub.test",
+      WORK_TOKEN: "worker-token",
+    });
+  });
+  it("keeps a value already set, key by key", () => {
+    const out = withHubEnv({ WOLFPACK_HUB_KB: "1", WORK_TOKEN: "own" }, hub);
+    expect(out.WORK_TOKEN).toBe("own");
+    expect(out.WOLFPACK_HUB_TOKEN).toBe("worker-token");
+  });
+  it("outside hub-KB mode, or without a hub, changes nothing", () => {
+    expect(withHubEnv({ A: "1" }, hub)).toEqual({ A: "1" });
+    expect(withHubEnv({ WOLFPACK_HUB_KB: "1" }, undefined)).toEqual({ WOLFPACK_HUB_KB: "1" });
+  });
+});
 
 describe("withMachineId", () => {
   it("passes the hub host id as WOLFPACK_MACHINE_ID, keeps an explicit one, and adds nothing when unpaired", () => {

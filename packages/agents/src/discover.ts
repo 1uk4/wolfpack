@@ -8,7 +8,10 @@ import { parseAgentDefinition, type AgentDefinition, type AgentSource, type List
 
 /** The profiles shipped with wolfpack (`packages/agents/agents`). */
 export function bundledAgentsDir(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "agents");
+  const here = dirname(fileURLToPath(import.meta.url));
+  // In the install bundle the code sits at the bundle top, so `agents/` is beside it, not one level up.
+  const beside = join(here, "agents");
+  return existsSync(beside) ? beside : resolve(here, "..", "agents");
 }
 
 // The shipped standards folder is resolved once (it never moves); standard TEXT is not cached: an override edit applies on the next load.

@@ -201,6 +201,10 @@ export class ThreadSession {
   private closedLocal = new Set<string>();
   /** The view unmounted: late replies must not notify. */
   private disposed = false;
+  /** Aborted on dispose: stops the graduation approval pollers. */
+  private approveCtl = new AbortController();
+  /** Work ids a graduation poller is already watching: a replayed answer starts no second one. */
+  private approving = new Set<string>();
   /** The server error text the owner dismissed; hidden until the server says something else. */
   private dismissedServer: string | null = null;
   /** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
@@ -222,6 +226,8 @@ export class ThreadSession {
 
   setDisposed(v: boolean): void {
     this.disposed = v;
+    if (v) this.approveCtl.abort();
+    else if (this.approveCtl.signal.aborted) this.approveCtl = new AbortController();
   }
 
   /** A consumer of a shared session registers its refusal callback under its token; returns the removal. */
@@ -529,7 +535,16 @@ export class ThreadSession {
       callId,
       async () => {
         const ack = await this.api.answerCard(this.id, callId, answers);
-        if (picked.length && this.api.approveGraduations) void this.api.approveGraduations(picked).catch(() => undefined);
+        const fresh = picked.filter((id) => !this.approving.has(id));
+        if (fresh.length && this.api.approveGraduations) {
+          for (const id of fresh) this.approving.add(id);
+          void this.api
+            .approveGraduations(fresh, this.approveCtl.signal)
+            .catch(() => console.warn("approveGraduations failed"))
+            .finally(() => {
+              for (const id of fresh) this.approving.delete(id);
+            });
+        }
         return ack;
       },
       (c) => {

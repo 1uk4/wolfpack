@@ -64,7 +64,7 @@ export interface ThreadApi {
   /** Answers a pending card. The ack says what became of the answer; an older server may answer without one. */
   answerCard(id: string, callId: string, answers: CardAnswers): Promise<CardAck>;
   /** Approves the pending graduate requests of these work items with the owner's token (a task_graduate pick); waits a while for a wolf's request to arrive. */
-  approveGraduations?(ids: string[]): Promise<void>;
+  approveGraduations?(ids: string[], signal?: AbortSignal): Promise<void>;
   /** Skips a pending card (same ack as an answer). */
   skipCard(id: string, callId: string): Promise<CardAck>;
   watchThread(id: string, opts?: WatchOptions): AsyncIterable<ThreadEvent | ResyncSignal>;

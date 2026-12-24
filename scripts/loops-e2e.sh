@@ -47,7 +47,7 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$REAL_HOME/.claude}"
 GH_BIN="$(command -v gh || true)"
 [ -n "$GH_BIN" ] || echo "note: gh is not on PATH; the wolf will report it as failed context" >&2
 PIDS=()
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done; sleep 1; for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill -9 "$p" 2>/dev/null || true; done; pkill -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; sleep 1; pkill -9 -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -9 -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; _rest() { pgrep -f -- "$ROOT" | grep -vx -e "$" -e "$PPID" || true; } # never the script itself or its invoker
+cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done; sleep 1; for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill -9 "$p" 2>/dev/null || true; done; pkill -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; sleep 1; pkill -9 -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -9 -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; _rest() { pgrep -f -- "^[^ ]*node[^ ]* .*$ROOT/" | grep -vx -e "$$" -e "$PPID" || true; } # only node processes started in the sandbox, never a shell that merely names the path
   local p; for p in $(_rest); do kill "$p" 2>/dev/null || true; done; sleep 1; for p in $(_rest); do kill -9 "$p" 2>/dev/null || true; done
   local left; left="$(_rest)"; [ -z "$left" ] || echo "WARNING: processes still match $ROOT: $(echo $left)" >&2; }
 trap cleanup EXIT
@@ -61,8 +61,8 @@ chmod 700 "$ROOT"
 _clean() { local v; for v in $(compgen -e); do case "$v" in PATH) ;; *) unset "$v" 2>/dev/null || true ;; esac; done
   export HOME="$ROOT/home" CLAUDE_CONFIG_DIR="$CLAUDE_DIR" GH_CONFIG_DIR="$ROOT/ghcfg" GIT_TERMINAL_PROMPT=0 WORKERD_CONFIG_DIR="$ROOT/wcfg" WORKERD_KEY_FILE="$ROOT/wcfg/keys.env"; }
 cenv() { ( _clean; exec "$@" ); }
-cenv_plugin() { local gh="${GH_TOKEN:-}" oa="$OAUTH"
-  ( _clean; export WOLFPACK_HUB_KB=1 WOLFPACK_PLUGINS_DIR="$E2E_PLUGINS_DIR" CLAUDE_CODE_OAUTH_TOKEN="$oa"; [ -z "$gh" ] || export GH_TOKEN="$gh"; exec "$@" ); }
+cenv_plugin() { local gh="${GH_TOKEN:-}" oa="$OAUTH" pd="$E2E_PLUGINS_DIR"
+  ( _clean; export WOLFPACK_HUB_KB=1 WOLFPACK_PLUGINS_DIR="$pd" CLAUDE_CODE_OAUTH_TOKEN="$oa"; [ -z "$gh" ] || export GH_TOKEN="$gh"; exec "$@" ); }
 HUBD="$REPO/packages/hubd/dist/cli/cli.js"
 WORKERD="$REPO/packages/workerd/dist/bin/workerd.js"
 [ -f "$HUBD" ] && [ -f "$WORKERD" ] || { echo "build hubd and workerd first (see the header)" >&2; exit 2; }

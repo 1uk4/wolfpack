@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CliError } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
+import { readJoinedHub } from "./local-machine.js";
 
 const SERVICE_NAME = "wolfpack-workerd";
 const LAUNCHD_LABEL = "com.wolfpack.workerd";
@@ -283,6 +284,8 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   d.log(
     `joined ${hub}: worker service ${d.platform === "darwin" ? LAUNCHD_LABEL : SERVICE_NAME} ${o.noStart ? "written (not started)" : "started"}; wolves dir ${p.wolvesDir}`,
   );
+  const machine = (await readJoinedHub(p.configDir))?.hostId;
+  if (machine) d.log(`Next: add a wolf to this machine from an owner device: wolfpack wolf add <name> --machine ${machine}`);
 }
 
 export function realJoinDeps(): JoinDeps {

@@ -22,3 +22,26 @@ export async function readLocalMachine(configDir?: string, warn: (m: string) => 
     return undefined;
   }
 }
+
+export interface JoinedHub {
+  hubUrl: string;
+  /** The worker token minted at join: it can read machines and the pack but not create wolves. */
+  token?: string;
+  hostId?: string;
+}
+
+/** The paired hub from the local workerd's hub.json, or undefined when absent or unreadable. */
+export async function readJoinedHub(configDir?: string): Promise<JoinedHub | undefined> {
+  const dir = configDir ?? (await import("@wolfpack/client/node")).workerdConfigDir();
+  try {
+    const j = JSON.parse(readFileSync(join(dir, "hub.json"), "utf8")) as { hubUrl?: unknown; token?: unknown; hostId?: unknown };
+    if (typeof j.hubUrl !== "string" || !j.hubUrl) return undefined;
+    return {
+      hubUrl: j.hubUrl,
+      ...(typeof j.token === "string" && j.token ? { token: j.token } : {}),
+      ...(typeof j.hostId === "string" && j.hostId ? { hostId: j.hostId } : {}),
+    };
+  } catch {
+    return undefined;
+  }
+}

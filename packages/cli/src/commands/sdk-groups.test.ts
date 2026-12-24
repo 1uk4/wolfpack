@@ -155,6 +155,47 @@ describe("conflicts and other pack writes", () => {
     });
     expect(await exitOf(wolfAdd(deps().d, io, "howler", undefined))).toMatchObject({ code: "usage" });
   });
+  it("wolf add with a worker token (403 on create) is a usage error naming the owner-side command and this machine", async () => {
+    const { d } = deps();
+    (d.client.wolves as { create: unknown }).create = async () => {
+      throw new V1ClientError("forbidden", "forbidden", undefined, undefined, 403);
+    };
+    const r = await exitOf(wolfAdd(d, io, "howler", undefined, { localMachine: "thinkpad" }));
+    expect(r.code).toBe("usage");
+    expect(r.message).toContain("wolfpack wolf add howler --machine thinkpad");
+    expect(r.message).toContain("--hub <url> --token <owner token>");
+  });
+  it("wolf add rethrows a non-403 hub error and an unrelated TypeError from create unchanged", async () => {
+    const { d } = deps();
+    const boom = new V1ClientError("server_error", "boom", undefined, undefined, 500);
+    (d.client.wolves as { create: unknown }).create = async () => {
+      throw boom;
+    };
+    await expect(wolfAdd(d, io, "howler", "ranger")).rejects.toBe(boom);
+    const odd = new TypeError("x is not a function");
+    (d.client.wolves as { create: unknown }).create = async () => {
+      throw odd;
+    };
+    await expect(wolfAdd(d, io, "howler", "ranger")).rejects.toBe(odd);
+  });
+  it("wolf add leaves a 403 from machines.list as the hub's own error", async () => {
+    const { d } = deps();
+    const denied = new V1ClientError("forbidden", "forbidden", undefined, undefined, 403);
+    (d.client.machines as { list: unknown }).list = async () => {
+      throw denied;
+    };
+    await expect(wolfAdd(d, io, "howler", "ranger")).rejects.toBe(denied);
+  });
+  it("wolf add says which hub it tried when the connection fails", async () => {
+    const { d } = deps();
+    (d.client.machines as { list: unknown }).list = async () => {
+      throw new TypeError("fetch failed");
+    };
+    const r = await exitOf(wolfAdd(d, io, "howler", "ranger"));
+    expect(r.code).toBe("usage");
+    expect(r.message).toContain("http://hub.test");
+    expect(r.message).toContain("--hub <url>");
+  });
   it("wolf add reports a stale pack as a conflict too", async () => {
     const { d } = deps({ stale: true });
     expect((await exitOf(wolfAdd(d, io, "howler", "ranger"))).code).toBe("conflict");

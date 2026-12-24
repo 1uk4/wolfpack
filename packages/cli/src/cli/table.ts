@@ -165,13 +165,20 @@ export const COMMANDS: Command[] = [
         throw new UsageError("--profile is the CLI profile, not the wolf kind");
       }
       const g = await sdk();
-      const { readLocalMachine } = await import("../commands/local-machine.js");
+      const { readLocalMachine, readJoinedHub } = await import("../commands/local-machine.js");
       const localMachine = await readLocalMachine(undefined, (m) => process.stderr.write(m + "\n"));
-      await g.wolfAdd(g.deps(ctx), io(ctx, flags), args[0]!, s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */, {
-        domain: s(flags.domain),
-        model: s(flags.model),
-        localMachine,
-      });
+      // Only `wolf add` falls back to the paired hub: it is the one command a joined, profile-less machine is told to run.
+      await g.wolfAdd(
+        g.deps(ctx, await readJoinedHub()),
+        io(ctx, flags),
+        args[0]!,
+        s(flags.machine) ?? args[1] /* positional: deprecated alias of --machine */,
+        {
+          domain: s(flags.domain),
+          model: s(flags.model),
+          localMachine,
+        },
+      );
     },
   },
   {

@@ -148,6 +148,8 @@ Token note: in hub-KB mode (the default `wolfpack join` writes into the service)
 
 To open a dev preview slot on a machine, save a browser hub token once: `wolfpack run preview -- token`, then paste a browser pairing code at the hidden prompt (the worker token `join` saved cannot mint browser codes). See `docs/dev-sandbox.md`.
 
+To merge pull requests from a joined machine with `scripts/merge-green.mjs`, use GitHub CLI 2.50 or newer (it needs `gh pr checks --json`). Debian 13 packages 2.46, so install the release binary from github.com/cli/cli/releases into `~/.local/bin` and put that first on `PATH`.
+
 ## 5. Console
 
 The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wolfpack-console/current`). There is no console service. Install the release bundle as root:

@@ -83,6 +83,9 @@ export function listProfiles(home: string): Array<{ name: string; hub: string; w
   return Object.entries(all).map(([name, p]) => ({ name, ...p, default: name === def }));
 }
 
+/** True when cli.yaml names a default profile. */
+export const hasDefaultProfile = (home: string): boolean => loadProfiles(home).default !== undefined;
+
 /** `--hub` beats `--profile` beats the default beats local. */
 export function resolveProfile(home: string, opts: { hub?: string; profile?: string }): ResolvedProfile {
   const f = loadProfiles(home);

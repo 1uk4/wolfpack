@@ -506,7 +506,10 @@ async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolea
       if (on) setTypeSupported("presence.load", true);
       return true;
     } catch (e) {
-      if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) oldHub = true;
+      if (e instanceof V1ClientError && (e.status === 404 || e.status === 405)) {
+        oldHub = true;
+        setTypeSupported("presence.load", false); // a hub rolled back after support was known: stop asking for the stream
+      }
       return false;
     }
   };

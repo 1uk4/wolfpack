@@ -8,7 +8,7 @@ export interface LoadPoint {
   live?: true;
 }
 export type LoadHistory = Record<string, LoadPoint[]>;
-/** The line shows the last 30 min; live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
+/** The line shows the last 30 min (`at` in ms); live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
 export const HISTORY_MS = 30 * 60_000;
 export const HISTORY_MAX = 300;
 const trim = (pts: LoadPoint[]): LoadPoint[] => {
@@ -21,12 +21,14 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
   const next: LoadHistory = {};
   for (const m of machines) {
     const old = prev[m.id] ?? [];
-    const last = old[old.length - 1];
-    if (!m.online || m.loadPct === undefined || m.at === undefined || last?.at === m.at) {
+    // Same `at` as any point (polled or live) = same report. Live points can sit last, so compare with all of them and keep the order by `at`.
+    if (!m.online || m.loadPct === undefined || m.at === undefined || old.some((p) => p.at === m.at)) {
       next[m.id] = old;
       continue;
     }
-    next[m.id] = trim([...old, { at: m.at, pct: m.loadPct }]);
+    const pt: LoadPoint = { at: m.at, pct: m.loadPct };
+    const i = old.findIndex((p) => p.at > pt.at);
+    next[m.id] = trim(i < 0 ? [...old, pt] : [...old.slice(0, i), pt, ...old.slice(i)]);
   }
   return next;
 }
@@ -38,11 +40,9 @@ export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoin
   return { ...prev, [machineId]: trim([...old, point]) };
 }
 
-/** The line shows the last 30 min; older points are dropped. `at` is in ms. */
-export const HISTORY_WINDOW_MS = 30 * 60_000;
 export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
   const out: LoadHistory = {};
-  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_WINDOW_MS);
+  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_MS);
   return out;
 }
 

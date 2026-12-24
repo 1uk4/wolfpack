@@ -27,6 +27,13 @@ describe("appendHistory", () => {
       ],
     });
   });
+  it("never doubles or reorders a polled point that lands among live points", () => {
+    let h = appendLive({}, "a", { at: 100, pct: 10, live: true });
+    h = appendLive(h, "a", { at: 101, pct: 11, live: true });
+    h = appendHistory(h, [m("a", 101, 11)]); // same report time as a live point: no duplicate
+    h = appendHistory(h, [m("a", 100.5, 50)]); // older than the last live point: placed in order
+    assert.deepEqual(h.a!.map((p) => p.at), [100, 100.5, 101]);
+  });
   it("keeps the last 30 minutes, so live points do not wipe the 30 s history", () => {
     let h = {};
     for (let i = 0; i < 65; i++) h = appendHistory(h, [m("a", i * 30_000, i)]);
@@ -51,5 +58,22 @@ describe("appendLive", () => {
     for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, pct: i });
     assert.equal(h["a"]!.length, 300);
     assert.equal(h["a"]![299]!.pct, 304);
+  });
+});
+
+describe("live points and sessionStorage", () => {
+  it("never writes a live point to sessionStorage", async () => {
+    const store = new Map<string, string>();
+    Object.assign(globalThis, {
+      window: { location: { origin: "http://x" }, sessionStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } },
+    });
+    const { recordHistory, recordLive, resetHistoryForTests } = await import("./load-history.ts");
+    resetHistoryForTests();
+    recordLive("a", { at: 1000, pct: 5 });
+    recordHistory([m("a", 2000, 40)], 2000);
+    const saved = JSON.parse([...store.values()][0]!);
+    assert.deepEqual(saved, { a: [{ at: 2000, pct: 40 }] });
+    resetHistoryForTests();
+    delete (globalThis as { window?: unknown }).window;
   });
 });

@@ -102,7 +102,12 @@ export function usePackWatch(): void {
       void watchPack(api, id);
       timer = setInterval(() => void watchPack(api, id), WATCH_RENEW_MS);
     };
-    const onVis = () => (document.visibilityState === "hidden" ? stop() : start());
+    const onVis = () => {
+      if (document.visibilityState !== "hidden") return start();
+      const wasOn = timer !== undefined;
+      stop();
+      if (wasOn) void unwatchPack(api, id); // paused: drop the lease now so the hub stops asking workers for 1 s load
+    };
     if (document.visibilityState !== "hidden") start();
     document.addEventListener("visibilitychange", onVis);
     return () => {

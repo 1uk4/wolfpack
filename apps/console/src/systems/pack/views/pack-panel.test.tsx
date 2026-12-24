@@ -287,6 +287,54 @@ describe("Pack panel live-load watch", () => {
   });
 });
 
+describe("Pack panel live-load watch: rollback and pause", () => {
+  const api = (calls: string[], failFrom = 99) => ({
+    presence: {
+      get: async () => presence,
+      watch: async (_a: unknown, o: { watchId: string }) => {
+        calls.push(`PUT ${o.watchId}`);
+        if (calls.filter((c) => c.startsWith("PUT")).length > failFrom) throw new V1ClientError("not_found", "x", undefined, undefined, 404);
+      },
+      unwatch: async (_a: unknown, o: { watchId: string }) => void calls.push(`DELETE ${o.watchId}`),
+    },
+  });
+
+  it("a hub rolled back after support was known (404 on a renew) drops presence.load support", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: api(calls, 1) });
+    await tick();
+    assert.equal(typeSupported("presence.load"), true);
+    await act(async () => mock.timers.tick(20_000));
+    assert.equal(typeSupported("presence.load"), false);
+    await act(async () => mock.timers.tick(40_000));
+    unmountView();
+    assert.equal(calls.length, 2, "no further PUT or DELETE after the rollback");
+  });
+
+  it("sends a DELETE when the tab is hidden and a PUT again when it is visible", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    const calls: string[] = [];
+    await mountView(<PackPanel />, { hash: "#/", api: api(calls) });
+    await tick();
+    const setVis = (v: string) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      await act(async () => setVis("hidden"));
+      await tick();
+      assert.match(calls.at(-1)!, /^DELETE /);
+      await act(async () => setVis("visible"));
+      await tick();
+      assert.deepEqual(calls.map((c) => c.split(" ")[0]), ["PUT", "DELETE", "PUT"]);
+    } finally {
+      setVis("visible");
+      unmountView();
+    }
+  });
+});
+
 describe("Pack panel live load points", () => {
   it("appends a presence.load point under the row whose machine name matches, and drops an unknown machine", async () => {
     const hub = fakeHub();

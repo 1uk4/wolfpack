@@ -160,6 +160,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     },
     onLoad: (h, load) => {
       // 1 Hz path: memory-only. No report(), no pendingPromotes.deliver, no snapshot, no disk.
+      if (!d.watchLeases.active()) return; // nobody watches: a late or unasked frame is dropped
       const machine = link.machine(h);
       machinePresence.setLoad(h, load);
       if (machine) emitLoad(machine, load);

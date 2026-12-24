@@ -201,6 +201,9 @@ export function createEventBus(opts: EventBusOptions = {}) {
   const cap = Math.max(1, Math.floor(opts.bufferSize ?? DEFAULT_EVENT_BUFFER));
   const maxStreams = Math.max(1, Math.floor(opts.maxStreams ?? DEFAULT_MAX_EVENT_STREAMS));
   let seq = 0;
+  /** Events fanned out to live streams only: no sequence, no replay entry, no `id:` line (presence.load at 1 Hz must not evict real events). */
+  const ephemeral = new WeakSet<object>();
+  const EPHEMERAL_TYPES: ReadonlySet<string> = new Set(["presence.load"]);
   const buffer: BusEvent[] = [];
   const subs = new Set<Sub>();
   let closed = false;
@@ -239,9 +242,13 @@ export function createEventBus(opts: EventBusOptions = {}) {
         console.error(`hubd: dropped ${type} event with an invalid payload: ${probe.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
         return undefined;
       }
-      const ev: V1BusEvent = { type, id: ++seq, at, ...(workspace ? { workspace } : {}), actor, data: probe.data.data };
-      buffer.push(ev);
-      if (buffer.length > cap) buffer.shift();
+      const eph = EPHEMERAL_TYPES.has(type);
+      const ev: V1BusEvent = { type, id: eph ? seq : ++seq, at, ...(workspace ? { workspace } : {}), actor, data: probe.data.data };
+      if (eph) ephemeral.add(ev);
+      else {
+        buffer.push(ev);
+        if (buffer.length > cap) buffer.shift();
+      }
       fanOut(ev);
       return ev;
     } catch (e) {
@@ -460,8 +467,9 @@ export function createEventBus(opts: EventBusOptions = {}) {
       /** Highest seq this filtered stream skipped since its last written frame (0 = none); the keepalive tick turns it into an id-only frame. */
       let skipped = 0;
       const send = (ev: BusEvent) => {
+        const eph = ephemeral.has(ev);
         if (view && !eventPasses(view, ev)) {
-          skipped = Math.max(skipped, ev.id); // filtered out: nothing written; cursor continuity is the global seq
+          if (!eph) skipped = Math.max(skipped, ev.id); // filtered out: nothing written; cursor continuity is the global seq
           return;
         }
         if (res.destroyed || res.writableEnded) return;
@@ -469,10 +477,10 @@ export function createEventBus(opts: EventBusOptions = {}) {
         let frame = hubFrames.get(ev);
         if (frame === undefined) {
           const wire = isV1(ev) ? { ...ev, id: `${boot}:${ev.id}` } : ev; // v1 frames carry the full envelope (06 §4)
-          frame = `id: ${boot}:${ev.id}\ndata: ${JSON.stringify(wire)}\n\n`;
+          frame = `${eph ? "" : `id: ${boot}:${ev.id}\n`}data: ${JSON.stringify(wire)}\n\n`;
           hubFrames.set(ev, frame);
         }
-        skipped = 0; // this frame's id supersedes every earlier skip
+        if (!eph) skipped = 0; // this frame's id supersedes every earlier skip
         res.write(frame);
       };
       if (from !== undefined) {

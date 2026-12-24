@@ -65,4 +65,46 @@ describe("live load loop", () => {
     l.off();
     expect(sent).toEqual([]);
   });
+
+  it("off then on during an in-flight sample leaves one loop", async () => {
+    let n = 0;
+    const sent: number[] = [];
+    const l = createLiveLoad({
+      sample: async () => {
+        const k = ++n;
+        await new Promise((r) => setTimeout(r, k === 1 ? 500 : 0));
+        return load(k);
+      },
+      send: (x) => sent.push(x.cpuPct),
+    });
+    l.on();
+    await vi.advanceTimersByTimeAsync(100);
+    l.off();
+    l.on();
+    await vi.advanceTimersByTimeAsync(5000);
+    l.off();
+    expect(sent).toEqual([2, 3, 4, 5, 6]);
+  });
+
+  it("a restart after the dead-man stop leaves one loop", async () => {
+    let n = 0;
+    const sent: number[] = [];
+    const l = createLiveLoad({
+      sample: async () => {
+        const k = ++n;
+        await new Promise((r) => setTimeout(r, k === 3 ? 2000 : 0));
+        return load(k);
+      },
+      send: (x) => sent.push(x.cpuPct),
+      deadmanMs: 2500,
+    });
+    l.on();
+    await vi.advanceTimersByTimeAsync(3000); // dead-man fires while slow sample 3 is in flight
+    l.on();
+    await vi.advanceTimersByTimeAsync(2000);
+    l.off();
+    const ks = sent.slice();
+    expect(new Set(ks).size).toBe(ks.length);
+    expect(sent.filter((x) => x === 3)).toEqual([]);
+  });
 });

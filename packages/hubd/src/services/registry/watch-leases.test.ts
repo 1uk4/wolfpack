@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createWatchLeases, WATCH_LEASE_MAX } from "./watch-leases.js";
+import { createWatchLeases, WATCH_LEASE_MAX, WATCH_LEASE_PER_TOKEN_MAX } from "./watch-leases.js";
 
 const make = () => {
   let t = 0;
@@ -32,8 +32,16 @@ describe("watch leases", () => {
 
   it("refuses a new key past the cap but still renews an existing one", () => {
     const { l } = make();
-    for (let i = 0; i < WATCH_LEASE_MAX; i++) expect(l.renew(`k${i}`)).toBe(true);
-    expect(l.renew("extra")).toBe(false);
-    expect(l.renew("k0")).toBe(true);
+    for (let i = 0; i < WATCH_LEASE_MAX; i++) expect(l.renew(`t${i}:k`)).toBe(true);
+    expect(l.renew("x:extra")).toBe(false);
+    expect(l.renew("t0:k")).toBe(true);
+  });
+
+  it("one token cannot use up the global table", () => {
+    const { l } = make();
+    for (let i = 0; i < WATCH_LEASE_PER_TOKEN_MAX; i++) expect(l.renew(`tok:${i}`)).toBe(true);
+    expect(l.renew("tok:extra")).toBe(false);
+    expect(l.renew("tok:0")).toBe(true);
+    expect(l.renew("other:0")).toBe(true);
   });
 });

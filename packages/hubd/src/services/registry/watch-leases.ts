@@ -11,6 +11,9 @@ export interface WatchLeases {
 }
 
 export const WATCH_LEASE_MAX = 64;
+/** Keys are `<token>:<watch id>`: one token may hold at most this many, so it cannot use up the global table. */
+export const WATCH_LEASE_PER_TOKEN_MAX = 8;
+const tokenOf = (key: string) => key.slice(0, key.lastIndexOf(":") + 1);
 
 export function createWatchLeases(opts: { now: () => number; ttlMs?: number; onActive: (on: boolean) => void }): WatchLeases {
   const ttl = opts.ttlMs ?? WATCH_TTL_MS;
@@ -20,7 +23,13 @@ export function createWatchLeases(opts: { now: () => number; ttlMs?: number; onA
   };
   return {
     renew(key) {
-      if (!leases.has(key) && leases.size >= WATCH_LEASE_MAX) return false;
+      if (!leases.has(key)) {
+        if (leases.size >= WATCH_LEASE_MAX) return false;
+        const t = tokenOf(key);
+        let n = 0;
+        for (const k of leases.keys()) if (tokenOf(k) === t) n++;
+        if (n >= WATCH_LEASE_PER_TOKEN_MAX) return false;
+      }
       const was = leases.size > 0;
       leases.set(key, opts.now() + ttl);
       if (!was) opts.onActive(true);

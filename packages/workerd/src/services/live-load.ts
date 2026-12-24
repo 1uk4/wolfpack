@@ -21,11 +21,13 @@ export function createLiveLoad(d: LiveLoadDeps): LiveLoad {
   const interval = d.intervalMs ?? LIVE_LOAD_INTERVAL_MS;
   const deadman = d.deadmanMs ?? WATCH_DEADMAN_MS;
   let running = false;
+  let gen = 0;
   let tick: ReturnType<typeof setTimeout> | undefined;
   let dead: ReturnType<typeof setTimeout> | undefined;
 
   const stop = () => {
     running = false;
+    gen++;
     if (tick) clearTimeout(tick);
     if (dead) clearTimeout(dead);
     tick = dead = undefined;
@@ -35,16 +37,17 @@ export function createLiveLoad(d: LiveLoadDeps): LiveLoad {
     dead = setTimeout(stop, deadman);
     dead.unref();
   };
-  const loop = async () => {
+  const loop = async (mine: number) => {
     tick = undefined;
     try {
       const load = await d.sample();
-      if (running && load) d.send(load);
+      if (mine === gen && running && load) d.send(load);
     } catch {
       // a failed sample or send skips this frame
     }
-    if (running) {
-      tick = setTimeout(() => void loop(), interval);
+    // a stop (and maybe a restart) during the await bumped gen: this loop is stale and ends here
+    if (mine === gen && running) {
+      tick = setTimeout(() => void loop(mine), interval);
       tick.unref();
     }
   };
@@ -53,7 +56,7 @@ export function createLiveLoad(d: LiveLoadDeps): LiveLoad {
       arm();
       if (running) return;
       running = true;
-      void loop();
+      void loop(gen);
     },
     off: stop,
   };

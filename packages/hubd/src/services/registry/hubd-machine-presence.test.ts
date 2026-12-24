@@ -397,6 +397,7 @@ describe("hubd presence", () => {
       const w = await worker("acme", "acme", { liveLoad: true });
       w.report([workerdEntry], [wolfEntry("online")]);
       await until(async () => (await presence()).machines[0]?.entries.length === 1, "report");
+      expect((await lease("PUT")).status).toBe(204); // load frames are only taken while someone watches
       const ev = await events();
       await sleep(100);
       const changedBefore = ev().length;

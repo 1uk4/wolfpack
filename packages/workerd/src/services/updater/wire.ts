@@ -42,6 +42,8 @@ export function manifestOverride(env: NodeJS.ProcessEnv, log: (m: string) => voi
 export function createMachineUpdater(o: {
   env: NodeJS.ProcessEnv;
   subscriptionFile: string;
+  /** The port workerd listens on (the health check target); default WORKERD_PORT or 7141. */
+  port?: number;
   ownDir: string;
   wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
   log?: (m: string) => void;
@@ -56,7 +58,7 @@ export function createMachineUpdater(o: {
   return createUpdater({
     ...(o.fetch ? { fetch: o.fetch } : {}),
     host: o.env.WORKERD_HOST || "127.0.0.1",
-    port: workerdPort(o.env),
+    port: o.port ?? workerdPort(o.env),
     root: installRoot(o.env),
     adapter,
     manifestUrl: override ? () => override : manifestUrlFor,

@@ -289,7 +289,7 @@ describe("KB-graph view settings", () => {
       layers: { work: false, workspaces: false },
       domains: ["wolfpack"],
       wolves: ["alpha"],
-      live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "off", memory: false, homeSpring: 2, subPull: 0.5 },
+      live: { enabled: false, subagentFadeSec: 30, trailSec: 20, intensity: 3, motion: "off", memory: false, home: true, homeSpring: 2, subPull: 0.5 },
       privateView: true,
       depArrows: true,
     });

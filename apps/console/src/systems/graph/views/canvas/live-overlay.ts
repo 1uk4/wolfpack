@@ -106,6 +106,7 @@ export interface OverlaySettings {
   subagentFadeSec: number;
   motion: MotionMode;
   memory: boolean;
+  home: boolean;
   homeSpring: number;
   subPull: number;
 }
@@ -116,6 +117,7 @@ export const LIVE_DEFAULTS: OverlaySettings = {
   subagentFadeSec: 15,
   motion: "on",
   memory: true,
+  home: true,
   homeSpring: 1,
   subPull: 1,
 };
@@ -131,6 +133,7 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
     subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
     motion: l.motion === "off" ? "off" : "on",
     memory: l.memory !== false,
+    home: l.home !== false,
     homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
     subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
   };
@@ -829,7 +832,8 @@ export class LiveOverlay {
     const goals = this.goalsScratch;
     goals.length = 0;
     for (const b of bodies) {
-      const g = keepClear(this.forceTarget(host, wall, b.name, this.restTmp.get(b.name)!, den, m), den, T.keepDenPx * m);
+      const t = this.forceTarget(host, wall, b.name, this.restTmp.get(b.name)!, den, m);
+      const g = this.settings.home ? keepClear(t, den, T.keepDenPx * m) : t;
       goals.push(g);
     }
     keepApart(goals, T.keepApartPx * m);
@@ -1144,7 +1148,7 @@ export class LiveOverlay {
     const T = LIVE_TUNING;
     const pulls = this.pullsScratch;
     pulls.length = 0;
-    pulls.push({ x: rest.x, y: rest.y, w: this.settings.homeSpring * T.pullDen });
+    if (this.settings.home) pulls.push({ x: rest.x, y: rest.y, w: this.settings.homeSpring * T.pullDen });
     for (const f of this.featureItems.values()) if (f.wolf === name) pulls.push({ x: f.x, y: f.y, w: T.pullFeature });
     for (const b of this.subBodies.values())
       if (b.a.wolf === name && b.a.finishedAt === undefined) pulls.push({ x: b.x, y: b.y, w: this.settings.subPull * T.pullSub });
@@ -1242,7 +1246,7 @@ export class LiveOverlay {
 
   /** True when a screen point is on the den icon. */
   denHitTest(sx: number, sy: number, tr: { x: number; y: number; k: number }, slop: number): boolean {
-    if (!this.settings.enabled) return false;
+    if (!this.settings.enabled || !this.settings.home) return false;
     const c = this.denPin ?? this.goodCentre;
     return Math.hypot(c.x * tr.k + tr.x - sx, c.y * tr.k + tr.y - sy) <= this.denR * tr.k + slop;
   }
@@ -1803,6 +1807,10 @@ export class LiveOverlay {
    * line while it works, strengthening to a solid one as it lingers.
    */
   private drawDen(ctx: CanvasRenderingContext2D, host: OverlayHost, k: number, now: number, wall: number, m: number, reduced: boolean): void {
+    if (!this.settings.home) {
+      this.denR = 0;
+      return;
+    }
     const T = LIVE_TUNING;
     const den = this.centreOf(host);
     const col = host.colors.label;

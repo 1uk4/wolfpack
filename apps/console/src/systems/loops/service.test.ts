@@ -8,11 +8,12 @@ type Call = { op: string; body?: unknown; ifMatch?: string };
 function fakeApi(
   item: Record<string, unknown> = {},
   existing: { id: string; domain: string; kind: string; title: string }[] = [],
+  body?: string,
 ): { api: Api; calls: Call[] } {
   const calls: Call[] = [];
   let etag = 0;
   const work = {
-    get: async () => ({ item, etag: `e${++etag}` }),
+    get: async () => ({ item, body, etag: `e${++etag}` }),
     update: async (a: { body: unknown }, o?: { ifMatch?: string }) => {
       calls.push({ op: "update", body: a.body, ...(o?.ifMatch ? { ifMatch: o.ifMatch } : {}) });
       return { item };
@@ -48,7 +49,7 @@ describe("loop writes", () => {
   });
 
   it("make-it-a-loop keeps an existing ## Prompt section", async () => {
-    const { api, calls } = fakeApi({ body: "## Prompt\nold\n" });
+    const { api, calls } = fakeApi({}, [], "## Prompt\nkeep me\n");
     await saveLoopWrites(api, { id: "work-a", write, prompt: "doc text", promptIfMissing: true, enabled: true });
     assert.deepEqual(
       calls.map((c) => Object.keys(c.body as object)),

@@ -66,7 +66,7 @@ async function patchWork(api: Api, id: string, build: (item: Record<string, unkn
   for (let attempt = 0; ; attempt++) {
     const got = await api.work.get({ path: { id } });
     if (!got.etag) throw new Error("The item has no etag to write against.");
-    const body = build(got.item as Record<string, unknown>);
+    const body = build({ ...(got.item as Record<string, unknown>), body: (got as { body?: unknown }).body });
     if (!body) return;
     try {
       await api.work.update({ path: { id }, body }, { ifMatch: got.etag });

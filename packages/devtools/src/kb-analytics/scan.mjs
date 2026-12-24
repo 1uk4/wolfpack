@@ -1,8 +1,16 @@
 // Deterministic (no LLM) scan of one wolf session database: KB tool calls, file reads of the KB
 // mirror, search follow-up, injected context blocks and correction candidates.
+//
+// The session database is opened read-only with immutable=1 (no locking, no WAL): point it at a
+// quiesced copy, never at a live wolf's database.
+// File access: a grep/rg/find/ls over the mirror is one "search"; cat/read/sed of an entry is a "read".
+// A compound command (`grep x dir && cat entry.md`) counts each segment, so it is a search plus a read.
+// A kb_read only counts as a read when its result carries an entry (`id: kb-...`); failures are
+// counted in readsFailed. The mirror directory name is a parameter (default "kb-mirror").
 import { DatabaseSync } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 
-export const CORRECTION_PATTERNS = [
+const CORRECTION_PATTERNS = [
   ["i-told-you", /\bI told you\b/i],
   ["we-decided", /\bwe decided\b/i],
   ["never", /(?:(?:^|[.!?]\s+|\n)|\b(?:you|please|I said)\s+)never\b/i],
@@ -16,11 +24,14 @@ const SECTIONS = ["kb_access", "wolf_memory", "wolf_memory_retired"];
 const KB_TOOLS = ["kb_search", "kb_read", "kb_map"];
 const ENTRY_RE = /\/domains\/([\w-]+)\/entries\/(kb-[\w]+-[\w]+)\.md/g;
 const FLAT_RE = /(kb-[a-z]+-[A-Za-z0-9]{7})\.md/g;
-const STALE_RE = /kb-mirror\/(?!domains\/)([\w-]+)\//;
-const SEARCH_CMD = /(^|[\s|;&(])(grep|rg|egrep|ag|find)\s/;
+const SEARCH_CMD = /(^|[\s|;&(])(grep|rg|egrep|ag|find|ls)(\s|$)/;
 
-/** ISO week label (YYYY-Www) of a ms timestamp. */
-export function isoWeek(ms) {
+/** ISO week label (YYYY-Www) of a ms timestamp or ISO string. */
+export function isoWeek(v) {
+  return isoWeek0(typeof v === "string" ? Date.parse(v) : v);
+}
+
+function isoWeek0(ms) {
   if (!Number.isFinite(ms)) return "unknown";
   const d = new Date(ms);
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
@@ -32,7 +43,7 @@ export function isoWeek(ms) {
 }
 
 /** "id | title | summary" lines of a kb_search result, in rank order. */
-export function parseSearchResults(text) {
+function parseSearchResults(text) {
   const ids = [];
   for (const line of String(text).split("\n")) {
     const m = /^(kb-[\w]+-[\w]+) \| /.exec(line);
@@ -41,26 +52,35 @@ export function parseSearchResults(text) {
   return ids;
 }
 
-/** Classify a built-in tool call touching the KB mirror. A grep/rg/find is one search, not N reads. */
-export function classifyFileAccess(toolName, args) {
+/** Classify a built-in tool call touching the KB mirror: a list of {kind: search|read, layout, entries}. */
+function classifyFileAccess(toolName, args, mirror = "kb-mirror") {
+  const m = mirror.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const touchesRe = new RegExp(`${m}/|/domains/[\\w-]+/entries\\b`);
+  const staleRe = new RegExp(`${m}/(?!domains/)([\\w-]+)/`);
+  const one = (text, search) => {
+    if (!touchesRe.test(text)) return null;
+    const layout = staleRe.test(text) && !new RegExp(`${m}/domains/`).test(text) ? "stale" : "domains";
+    if (search) return { kind: "search", layout, entries: [] };
+    const entries = new Set();
+    for (const x of text.matchAll(ENTRY_RE)) entries.add(x[2]);
+    for (const x of text.matchAll(FLAT_RE)) entries.add(x[1]);
+    return { kind: "read", layout, entries: [...entries] };
+  };
+  const cmd = typeof args === "object" && args ? String(args.command ?? args.cmd ?? "") : "";
+  if (cmd)
+    return cmd
+      .split(/&&|\|\||;|\|/)
+      .map((seg) => one(seg, SEARCH_CMD.test(seg)))
+      .filter(Boolean);
   const text = typeof args === "string" ? args : JSON.stringify(args ?? {});
-  const stale = STALE_RE.test(text) && !/kb-mirror\/domains\//.test(text);
-  const entries = new Set();
-  for (const m of text.matchAll(ENTRY_RE)) entries.add(m[2]);
-  const touches = entries.size > 0 || /\/domains\/[\w-]+\/entries\b/.test(text) || /kb-mirror\//.test(text);
-  if (!touches) return null;
-  const cmd = typeof args === "object" && args ? (args.command ?? args.cmd ?? "") : "";
-  const isSearch = toolName === "grep" || toolName === "find" || toolName === "ls" || SEARCH_CMD.test(String(cmd));
-  if (isSearch) return { kind: "search", layout: stale ? "stale" : "domains", entries: [] };
-  for (const m of text.matchAll(FLAT_RE)) entries.add(m[1]);
-  return { kind: "read", layout: stale ? "stale" : "domains", entries: [...entries] };
+  return [one(text, ["grep", "find", "ls"].includes(toolName))].filter(Boolean);
 }
 
 const INJECTED_LINE =
   /^\s*(Context update:|Task update:|\[delivery |\[thread-message|Sub-agent "|Report from work-|The user submitted your|If more work remains)/;
 
 /** Owner-authored text: harness-injected tag blocks and notice lines removed. */
-export function ownerText(text) {
+function ownerText(text) {
   let t = String(text);
   for (let prev = ""; prev !== t;) {
     prev = t;
@@ -74,7 +94,7 @@ export function ownerText(text) {
 }
 
 /** Names of the fixed correction patterns the text matches. */
-export function matchCorrections(text) {
+function matchCorrections(text) {
   return CORRECTION_PATTERNS.filter(([, re]) => re.test(text)).map(([name]) => name);
 }
 
@@ -91,8 +111,11 @@ const textOf = (content) =>
           .join("\n")
       : "";
 
-export function scanSession({ label, path }) {
-  const db = new DatabaseSync(`file:${path}?mode=ro&immutable=1`, { readOnly: true });
+/**
+ * @param {{label: string, path: string, mirror?: string}} opts
+ */
+export function scanSession({ label, path, mirror = "kb-mirror" }) {
+  const db = new DatabaseSync(`${pathToFileURL(path).href}?mode=ro&immutable=1`, { readOnly: true });
   const owner = new Map();
   for (const r of db.prepare("select id, owner_conversation_id o from conversations").iterate()) owner.set(r.id, r.o);
   const out = {
@@ -103,10 +126,11 @@ export function scanSession({ label, path }) {
     toolsByWeek: {},
     fileAccess: {},
     readIds: {},
+    readsFailed: 0,
     searches: { total: 0, zero: 0, followedByRead: 0, rankHist: {}, researchWithin5: 0, byWeek: {} },
     injected: {},
     injectedByWeek: {},
-    corrections: { rawIds: 0, rawByPattern: {}, byWeek: {}, byPattern: {}, ids: [], snippets: [] },
+    corrections: { rawIds: 0, byWeek: {}, byPattern: {}, ids: [], snippets: [] },
   };
   let conv = null;
   let calls = new Map();
@@ -115,9 +139,13 @@ export function scanSession({ label, path }) {
   let pending = [];
   let prevSearchSeq = -Infinity;
   const mark = (id) => bump(out.readIds, id);
-  const sel = db.prepare("select id, conversation_id c, record from entries order by conversation_id, id");
-  for (const row of sel.iterate()) {
-    const rec = row.record;
+  // Order only the narrow (id, conversation_id) rows; fetch each record by primary key afterwards,
+  // so the sort never moves the large record blobs.
+  const sel = db.prepare("select id, conversation_id c from entries order by conversation_id, id");
+  const getRec = db.prepare("select record from entries where id = ?");
+  for (const row of sel.all()) {
+    const rec = getRec.get(row.id)?.record;
+    if (typeof rec !== "string") continue;
     if (!/"role":"toolResult"|"pi\.user"|"sections"|"type":"toolCall"/.test(rec)) continue;
     if (row.c !== conv) {
       conv = row.c;
@@ -156,7 +184,6 @@ export function scanSession({ label, path }) {
         const rawHit = matchCorrections(rawText);
         if (rawHit.length) {
           out.corrections.rawIds++;
-          for (const h of rawHit) bump(out.corrections.rawByPattern, h);
         }
         const text = ownerText(rawText);
         const hit = matchCorrections(text);
@@ -183,8 +210,9 @@ export function scanSession({ label, path }) {
             prevSearchSeq = seq;
             pending.push({ ids, opened: false });
           } else if (m.toolName === "kb_read") {
-            const id = /^id: (kb-[\w]+-[\w]+)/m.exec(text)?.[1] ?? call?.args?.id;
-            if (typeof id === "string") {
+            const id = m.isError ? undefined : /^id: (kb-[\w]+-[\w]+)/m.exec(text)?.[1];
+            if (!id) out.readsFailed++;
+            else {
               mark(id);
               for (let i = pending.length - 1; i >= 0; i--) {
                 const r = pending[i].ids.indexOf(id);
@@ -200,8 +228,7 @@ export function scanSession({ label, path }) {
             }
           }
         } else if (call) {
-          const f = classifyFileAccess(m.toolName, call.args);
-          if (f) {
+          for (const f of classifyFileAccess(m.toolName, call.args, mirror)) {
             bump(out.fileAccess, `${chan}.${f.kind}.${f.layout}`);
             for (const id of f.entries) mark(id);
           }

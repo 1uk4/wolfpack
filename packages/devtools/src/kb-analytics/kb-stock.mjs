@@ -42,6 +42,7 @@ function sectionMap(kbDir, domain) {
   return map;
 }
 
+/** @param {string} kbDir @param {Record<string, number>} readIds @param {any} usage */
 export function kbStock(kbDir, readIds, usage) {
   const entries = [];
   for (const d of readdirSync(kbDir)) {
@@ -75,13 +76,14 @@ export function kbStock(kbDir, readIds, usage) {
   const dups = [];
   for (let i = 0; i < entries.length; i++)
     for (let k = i + 1; k < entries.length; k++) if (jaccard(tk[i], tk[k]) >= 0.6) dups.push([entries[i].id, entries[k].id]);
-  const never = entries.filter((e) => !readIds[e.id] && !(usage?.entries?.[e.id]?.reads > 0));
+  const neverSet = new Set(entries.filter((e) => !readIds[e.id] && !(usage?.entries?.[e.id]?.reads > 0)));
+  const never = [...neverSet];
   const sections = {};
   for (const e of entries) {
     const s = (sections[e.section] ??= { entries: 0, reads: 0, neverRead: 0 });
     s.entries++;
     s.reads += readIds[e.id] ?? 0;
-    if (never.includes(e)) s.neverRead++;
+    if (neverSet.has(e)) s.neverRead++;
   }
   for (const s of Object.values(sections)) s.neverReadShare = Math.round((s.neverRead / s.entries) * 1000) / 1000;
   return {
@@ -99,19 +101,27 @@ export function kbStock(kbDir, readIds, usage) {
   };
 }
 
-const lines = (p) =>
-  existsSync(p)
-    ? readFileSync(p, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => JSON.parse(l))
-    : [];
+/** JSONL rows of a ledger file; unparseable lines are skipped and counted in bad.n. */
+const lines = (p, bad) => {
+  if (!existsSync(p)) return [];
+  const rows = [];
+  for (const l of readFileSync(p, "utf8").split("\n")) {
+    if (!l) continue;
+    try {
+      rows.push(JSON.parse(l));
+    } catch {
+      bad.n++;
+    }
+  }
+  return rows;
+};
 
 export function ledgerFunnel(ledgerDir) {
   const wk = (o, k, n = 1) => (o[k] = (o[k] ?? 0) + n);
+  const bad = { n: 0 };
   const curator = { byWeek: {}, total: {} };
   const retirements = { total: 0, byWeek: {} };
-  for (const e of lines(join(ledgerDir, "events.jsonl"))) {
+  for (const e of lines(join(ledgerDir, "events.jsonl"), bad)) {
     const w = isoWeek(Date.parse(e.at));
     if (e.t === "decision") {
       wk(curator.total, e.outcome);
@@ -126,16 +136,18 @@ export function ledgerFunnel(ledgerDir) {
   }
   const activity = {};
   for (const f of readdirSync(ledgerDir).filter((x) => /^activity-.*\.jsonl$/.test(x)))
-    for (const e of lines(join(ledgerDir, f))) {
+    for (const e of lines(join(ledgerDir, f), bad)) {
       const key = `${e.actor?.wolf ?? e.actor?.kind ?? "?"}`;
       const w = isoWeek(e.ts);
       wk(((activity[e.verb] ??= {})[key] ??= {}), w);
     }
   const usagePath = join(ledgerDir, "kb-usage.json");
   const usage = existsSync(usagePath) ? JSON.parse(readFileSync(usagePath, "utf8")) : null;
-  return { curator, retirements, activity, usage };
+  return { curator, retirements, activity, usage, badLines: bad.n };
 }
 
+// assessTopic returns only a free-text `reason` (no codes), so lint codes are recovered by matching
+// its wording. Coupled to packages/kb-core/src/topic-quality.ts; denFunnel's test fails if it drifts.
 const CODES = [
   ["dated-title", /dated\/log-style title/],
   ["dated-heading", /dated heading/],
@@ -147,6 +159,7 @@ const CODES = [
   ["past-bullets", /past-tense actions/],
 ];
 
+/** @param {string} denDir @param {((t: any) => {promotable: boolean, reason: string}) | null} assessTopic */
 export async function denFunnel(denDir, assessTopic) {
   const dirs = {
     memory: join(denDir, "memory", "items"),

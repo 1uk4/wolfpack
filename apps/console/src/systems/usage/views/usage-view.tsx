@@ -30,7 +30,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
   const options = useUsageOptions().data ?? NO_OPTIONS;
   const stats = statsQ.data ?? null;
   const days = daysQ.data ?? null;
-  const error = statsQ.error?.message ?? daysQ.error?.message ?? null;
+  const error = statsQ.error ?? daysQ.error ?? null;
   const loading = statsQ.isFetching || daysQ.isFetching;
   const { refresh: refreshStats } = statsQ;
   const { refresh: refreshDays } = daysQ;

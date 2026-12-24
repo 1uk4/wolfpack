@@ -78,6 +78,9 @@ Running `prepare` again updates the same PR. It **overwrites the PR body** and *
 ## One-commit fixes: the `fixes` branch
 A fix that belongs to no feature does not get its own PR. A standing `fixes` branch, cut from `stable`, collects those one-commit fixes and is opened as **one rolling PR** weekly, or when it holds 5 commits. A lone PR is only for a fix the owner calls urgent. This is a convention; there is no command for it.
 
+## Public and private repositories
+The private repo keeps full history and its working branch. The public repo has a fresh single-commit history and takes outside PRs, checked by the fork-safe CI. Merged public PRs are imported into the private repo and ship with the next release; after a release, the private tree minus `public-export.exclude` is exported to the public repo as one commit. The sync tool and its steps are private-side tooling and are not part of the public export.
+
 ## Owner actions (agents never do these)
 - On the `stable` ruleset: require a pull request and the `ci` check, allow merge commits, keep the owner as the bypass actor.
 - The `ci` check is affected-only for feature work. For a PR into `stable` (and a push to `stable`) it runs everything: full vitest default project, console tests, tracer, release-smoke and the `eval` job. Live tests are not in CI; `wolfpack run pr -- prepare` runs them. See `docs/testing.md`.

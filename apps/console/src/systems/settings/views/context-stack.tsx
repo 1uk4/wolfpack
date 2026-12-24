@@ -108,7 +108,11 @@ export function ContextStack({ map, wolf, steps }: { map: SystemMap; wolf: strin
     <div>
       <Strip classifier={classifier} />
       {load.status === "error" ? (
-        <StateBlock kind="error" text={friendlyLoadError(q.error ?? load.message, "prompt texts")} onRetry={() => void q.refresh()} />
+        <StateBlock
+          kind="error"
+          text={friendlyLoadError(q.error ?? { code: load.code, message: load.message }, "prompt texts")}
+          onRetry={() => void q.refresh()}
+        />
       ) : null}
       <div className="mb-6">
         <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">

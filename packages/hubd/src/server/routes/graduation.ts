@@ -45,8 +45,7 @@ const graduationJob: Handler = async (ctx, { req, res, url, params, identity, m 
   if (!worker && mutating) ownerCaller(identity);
   if (worker && mutating) {
     requireRole(actor.id, String(item.domain ?? ""), "write-items", "graduate");
-    if (item.assignee !== actor.id)
-      throw new HubError("forbidden", `${params.id} is assigned to ${String(item.assignee ?? "nobody")}; only that wolf or the owner can graduate it`);
+    if (item.assignee !== actor.id) throw new HubError("forbidden", "only the assigned wolf or the owner can graduate this item");
   }
   if (m.name === "hubGraduationStatus") return send(res, 200, await graduationJobs.status(params.id));
   if (m.name === "hubGraduationObservations") return send(res, 200, await graduationJobs.observations(params.id));

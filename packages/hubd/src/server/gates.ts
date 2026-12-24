@@ -71,8 +71,7 @@ export function createGates(deps: GateDeps) {
     const wolves = deps.registry().list("wolves") as { name: string; host?: string; status?: string }[];
     // A wolf-scoped token acts as its own wolf and no other (06 section 5); a machine-scoped or legacy host token as any active wolf of its machine.
     const own = info.scope?.kind === "wolf" ? info.scope.wolf : undefined;
-    if (own !== undefined && named !== undefined && named !== own)
-      throw new HubError("forbidden", `this wolf token cannot act for wolf ${JSON.stringify(String(named)).slice(0, 60)}`);
+    if (own !== undefined && named !== undefined && named !== own) throw new HubError("forbidden", "this wolf token cannot act for that wolf");
     let wolf = named ?? own;
     if (wolf === undefined) {
       const mine = wolves.filter((w) => w.host === info.hostId && w.status === "active");
@@ -81,8 +80,7 @@ export function createGates(deps: GateDeps) {
       wolf = mine[0]!.name;
     }
     const w = wolves.find((x) => x.name === wolf);
-    if (!w || w.status !== "active" || w.host !== info.hostId)
-      throw new HubError("forbidden", `this worker host cannot act for wolf ${JSON.stringify(String(wolf)).slice(0, 60)}`);
+    if (!w || w.status !== "active" || w.host !== info.hostId) throw new HubError("forbidden", "this worker host cannot act for that wolf");
     const out: Actor = { id: wolf, kind: "wolf" };
     TOKEN_INFO.set(out, info);
     return out;
@@ -127,9 +125,11 @@ export function createGates(deps: GateDeps) {
     if (!callerIsOwner(deps.tokens.list(), caller.tokenId)) throw new HubError("forbidden", "only an owner device can do this");
     return caller;
   }
-  /** Pack writes (pack, machine and wolf routes): a console token acting as the operator. Worker and browser tokens are 403. */
+  /** Pack writes (pack, machine and wolf routes): a console token, or an owner-flagged browser token (the owner's paired phone or desktop), acting as the operator. Worker and non-owner browser tokens are 403. */
   function packWriter(req: IncomingMessage, identity: AuthIdentity | undefined): Actor {
-    if (!identity || identity.kind !== "console") throw new HubError("forbidden", "only a console token can change the pack");
+    const ownerBrowser = identity?.kind === "browser" && !!identity.tokenId && callerIsOwner(deps.tokens.list(), identity.tokenId);
+    if (!identity || (identity.kind !== "console" && !ownerBrowser))
+      throw new HubError("forbidden", "only a console token or an owner device can change the pack");
     const actor = writeActor(req);
     if (actor.kind !== "operator") throw new HubError("forbidden", "pack writes need an operator actor");
     return actor;

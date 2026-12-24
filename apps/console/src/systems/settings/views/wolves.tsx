@@ -9,12 +9,13 @@ import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { StateBlock } from "../../../shared/ui/page";
 import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
-import { providerLabel } from "../../../shared/chat-bar/model-picker-rules";
+import { providerLabel, tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { useUpdateWolf, useWolfEntry, useWolfNames } from "../hooks";
 import { OfflineNote, SectionTitle, SelectBox, SettingsRow, useRowSaves } from "./controls";
 
 const TIERS = ["main", "smart", "fast"] as const;
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
 export function WolvesSection(): ReactNode {
@@ -23,7 +24,9 @@ export function WolvesSection(): ReactNode {
   const names = useWolfNames();
   const list = { load: loadOf(names), reload: names.refresh };
   if (list.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(list.load.message, "this page")} onRetry={() => void list.reload()} />;
+    return (
+      <StateBlock kind="error" text={friendlyLoadError({ code: list.load.code, message: list.load.message }, "this page")} onRetry={() => void list.reload()} />
+    );
   if (list.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolves…" />;
   const wolves = list.load.data.wolves;
   if (wolves === null) return <StateBlock kind="empty" text="Only the owner can change wolf settings." />;
@@ -53,12 +56,22 @@ function WolfModels({ name }: { name: string }): ReactNode {
   if (catalogQ.error) return <StateBlock kind="error" text={friendlyLoadError(catalogQ.error, "this page")} onRetry={() => void catalogQ.refresh()} />;
   if (!catalogQ.data) return <StateBlock kind="loading" text="Loading models…" />;
   if (entry.load.status === "error")
-    return <StateBlock kind="error" text={friendlyLoadError(entry.load.message, "this page")} onRetry={() => void entry.reload()} />;
+    return (
+      <StateBlock
+        kind="error"
+        text={friendlyLoadError({ code: entry.load.code, message: entry.load.message }, "this page")}
+        onRetry={() => void entry.reload()}
+      />
+    );
   if (entry.load.status !== "ready") return <StateBlock kind="loading" text="Loading wolf…" />;
   const { etag, wolf } = entry.load.data;
   const memory = rec(rec(wolf.runtime).memory).model;
   const save = (row: string, body: Record<string, unknown>): Promise<boolean> => saves.run(row, () => unwrap(update.run({ name, body, etag })));
-  const label = (id: unknown) => (typeof id === "string" ? (models.find((m) => m.id === id)?.label ?? id) : "Default");
+  const rowsFor = (only?: readonly string[]) => (only ? models.filter((m) => only.includes(m.provider)) : models);
+  const label = (id: unknown, provider?: unknown, only?: readonly string[]) => {
+    const i = str(id);
+    return i === undefined ? "Default" : tierLabel(rowsFor(only), i, str(provider));
+  };
   const picker = (
     row: string,
     current: unknown,
@@ -70,11 +83,7 @@ function WolfModels({ name }: { name: string }): ReactNode {
       models={models}
       includeAll
       {...(only ? { providers: only } : {})}
-      value={
-        typeof current === "string"
-          ? { provider: models.find((m) => m.id === current)?.provider ?? (typeof provider === "string" ? provider : (only?.[0] ?? "")), id: current }
-          : null
-      }
+      value={str(current) !== undefined ? tierPick(rowsFor(only), str(current)!, str(provider), only?.[0] ?? "") : null}
       onChange={(m) => (m ? onPick(m) : undefined)}
       notice={
         saves.error(row) ? (
@@ -86,7 +95,7 @@ function WolfModels({ name }: { name: string }): ReactNode {
       busy={saves.pending(row)}
       phone={phone}
       disabled={!writes}
-      trigger={({ open, toggle }) => <ModelSelectTrigger label={row} name={label(current)} open={open} toggle={toggle} disabled={!writes} />}
+      trigger={({ open, toggle }) => <ModelSelectTrigger label={row} name={label(current, provider, only)} open={open} toggle={toggle} disabled={!writes} />}
     />
   );
   return (
@@ -96,7 +105,7 @@ function WolfModels({ name }: { name: string }): ReactNode {
       </SettingsRow>
       {TIERS.map((tier) => {
         const ref = rec(rec(wolf.tiers)[tier]);
-        const provider = typeof ref.provider === "string" ? ref.provider : "anthropic";
+        const provider = str(ref.provider) ?? "anthropic";
         const row = `${tier[0]!.toUpperCase()}${tier.slice(1)} model`;
         return (
           <SettingsRow key={tier} label={row} hint={`Runs on ${providerLabel(provider)}`} pending={saves.pending(row)} error={saves.error(row)}>

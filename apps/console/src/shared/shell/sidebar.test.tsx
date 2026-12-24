@@ -3,7 +3,7 @@ import { mountView, text, tick, unmountView } from "../../testing/mount-view.tsx
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { act } from "react";
+import { act, useState } from "react";
 
 const mem = new Map<string, string>();
 const localStorage = {
@@ -41,6 +41,7 @@ const { ReplyNotifier } = await import("./reply-notifier.tsx");
 const { UpdateNotice } = await import("./update-notice.tsx");
 const { OpenerContext } = await import("../app/subagent-opener.ts");
 const { useFrameThreads, useFramePresence, useFrameNeedsYou } = await import("./frame-data.ts");
+const { useSidebarShare } = await import("./sidebar-state.ts");
 
 const icon = () => null;
 const systems = [
@@ -368,6 +369,11 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.deepEqual((store.get("console.sidebar") as { wolfPrefs: unknown }).wolfPrefs, { pinned: [], hidden: [] });
   });
 
+  it("the side sidebar shows the Pack panel once", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1);
+  });
+
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (
@@ -389,6 +395,7 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
       row.click();
       await tick();
     });
+    assert.equal(m.host.querySelectorAll("[data-testid=pack-panel]").length, 1, "the phone list carries one Pack panel");
     assert.equal(focusRoute(m.host), "/threads?id=t2");
     assert.equal(closed, 1);
   });
@@ -704,6 +711,41 @@ describe("update notice", () => {
       await tick();
     });
     assert.deepEqual((sent[0] as { machine: string; body: unknown }).body, { kind: "update.run", args: { component: "workerd" } });
+  });
+});
+
+describe("sidebar: publishing", () => {
+  it("a page or phone variant mounting and unmounting leaves the desktop's collapsed share alone", async () => {
+    mem.set("wolfpack:sidebar-open", "0");
+    let share: { shown: boolean } = { shown: true };
+    function Probe() {
+      share = useSidebarShare();
+      return null;
+    }
+    function Tree() {
+      const [page, setPage] = useState(false);
+      return (
+        <PaneProvider systems={systems}>
+          <Sidebar systems={systems} />
+          <button type="button" aria-label="toggle page" data-testid="toggle-page" onClick={() => setPage((p) => !p)} />
+          {page ? <Sidebar systems={systems} variant="page" /> : null}
+          <Probe />
+        </PaneProvider>
+      );
+    }
+    const m = await mountView(<Tree />, { hash: "#/work", api, prefs });
+    assert.equal(share.shown, false);
+    const toggle = m.host.querySelector("[data-testid=toggle-page]") as HTMLElement;
+    await act(async () => {
+      toggle.click();
+      await tick();
+    });
+    await act(async () => {
+      toggle.click();
+      await tick();
+    });
+    assert.equal(share.shown, false);
+    unmountView();
   });
 });
 

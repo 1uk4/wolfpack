@@ -3,14 +3,18 @@
  * Checks the hub is reachable, redeems the pairing code with the bundled `workerd pair` (the existing pairing logic), writes a USER service
  * (systemd --user on Linux, a launchd LaunchAgent on macOS) that runs workerd with a key file so console key.set works, and starts it.
  * Re-running is safe: an already-paired machine is not re-paired, the key file and wolves dir are kept, the service file is rewritten and restarted.
+ * The service runs workerd in hub-KB mode (WOLFPACK_HUB_KB=1: its wolves read the hub KB and the Work API with this machine's worker token).
+ * On a FRESH machine (no service file yet, empty wolves dir) it also turns on wolf.yaml regeneration from the pack
+ * (WORKERD_GENERATE_WOLF_YAML=1); a machine that already has wolves keeps whatever its service had (work-wolfpack-ZGWxUy5).
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CliError } from "../cli/errors.js";
 import { UsageError } from "../cli/parse.js";
+import { readJoinedHub } from "./local-machine.js";
 
 const SERVICE_NAME = "wolfpack-workerd";
 const LAUNCHD_LABEL = "com.wolfpack.workerd";
@@ -38,6 +42,10 @@ interface JoinPaths {
   node: string;
   port: number;
   logDir: string;
+  /** Regenerate wolf.yaml files from the pack (fresh machines only, or kept from an earlier join). */
+  generate: boolean;
+  /** WOLFPACK_HUB_KB=1 in the service: fresh machines only, else kept as the service file has it. */
+  hubKb: boolean;
 }
 
 export interface RunResult {
@@ -73,16 +81,34 @@ function normalizeHub(raw: string): string {
   return url;
 }
 
-function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" | "defaultWorkerd">): JoinPaths {
+/**
+ * A service flag (WORKERD_GENERATE_WOLF_YAML, WOLFPACK_HUB_KB) is on for a fresh machine (no service file, no wolf in the wolves dir), else kept
+ * as the existing service file has it: a machine that already has wolves must not change behaviour on re-join.
+ */
+function wantFlag(platform: NodeJS.Platform, home: string, wolvesDir: string, name: string): boolean {
+  const file = servicePath(platform, home);
+  // systemd writes `Environment="NAME=1"` (the closing quote follows the 1, so `=1` matches); launchd writes `<key>NAME</key><string>1</string>`.
+  if (existsSync(file)) return new RegExp(`${name}(=|</key><string>)1`).test(readFileSync(file, "utf8"));
+  try {
+    return readdirSync(wolvesDir).every((n) => n.startsWith("."));
+  } catch {
+    return true; // no wolves dir yet
+  }
+}
+
+function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" | "defaultWorkerd" | "platform">): JoinPaths {
   const configDir = d.env.WORKERD_CONFIG_DIR?.trim() || path.join(d.home, ".wolfpack", "workerd");
   const port = o.port ?? DEFAULT_PORT;
   if (!Number.isInteger(port) || port < 1024 || port > 65535 || port === 3141 || port === 3150 || port === 7141 || port === 3230)
     throw new UsageError(`bad --port ${port} (1024-65535; not 3141, 3150, 3230 or 7141)`);
+  const wolvesDir = o.wolvesDir ?? path.join(d.home, "wolves", "local");
   return {
     home: d.home,
     configDir,
     keyFile: path.join(configDir, "keys.env"),
-    wolvesDir: o.wolvesDir ?? path.join(d.home, "wolves", "local"),
+    wolvesDir,
+    generate: wantFlag(d.platform, d.home, wolvesDir, "WORKERD_GENERATE_WOLF_YAML"),
+    hubKb: wantFlag(d.platform, d.home, wolvesDir, "WOLFPACK_HUB_KB"),
     workerd: o.workerd ?? d.defaultWorkerd(),
     node: d.node,
     port,
@@ -113,7 +139,7 @@ Type=simple
 Environment=${q(`HOME=${p.home}`)}
 Environment=${q(`WORKERD_CONFIG_DIR=${p.configDir}`)}
 Environment=${q(`WORKERD_WOLFD_ENTRY=${wolfdEntry(p)}`)}
-ExecStart=${workerdArgs(p).map(q).join(" ")}
+${p.hubKb ? `Environment=${q("WOLFPACK_HUB_KB=1")}\n` : ""}${p.generate ? `Environment=${q("WORKERD_GENERATE_WOLF_YAML=1")}\n` : ""}ExecStart=${workerdArgs(p).map(q).join(" ")}
 Restart=on-failure
 RestartSec=5
 
@@ -143,7 +169,7 @@ ${args}
     <key>PATH</key><string>${xml(envPath)}</string>
     <key>WORKERD_CONFIG_DIR</key><string>${xml(p.configDir)}</string>
     <key>WORKERD_WOLFD_ENTRY</key><string>${xml(wolfdEntry(p))}</string>
-  </dict>
+${p.hubKb ? "    <key>WOLFPACK_HUB_KB</key><string>1</string>\n" : ""}${p.generate ? "    <key>WORKERD_GENERATE_WOLF_YAML</key><string>1</string>\n" : ""}  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>${xml(path.join(p.logDir, "workerd.log"))}</string>
@@ -258,6 +284,8 @@ export async function join(o: JoinOptions, d: JoinDeps): Promise<void> {
   d.log(
     `joined ${hub}: worker service ${d.platform === "darwin" ? LAUNCHD_LABEL : SERVICE_NAME} ${o.noStart ? "written (not started)" : "started"}; wolves dir ${p.wolvesDir}`,
   );
+  const machine = (await readJoinedHub(p.configDir))?.hostId;
+  if (machine) d.log(`Next: add a wolf to this machine from an owner device: wolfpack wolf add <name> --machine ${machine}`);
 }
 
 export function realJoinDeps(): JoinDeps {

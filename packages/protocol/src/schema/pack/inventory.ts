@@ -37,6 +37,21 @@ export const InventoryUpdateStateSchema = z.object({
   error: z.object({ code: z.string().max(64), message: z.string().max(400), retryable: z.boolean(), quiet: z.boolean().optional() }).optional(),
 });
 
+const Pct = z.number().min(0).max(100);
+/** A machine's load at report time (work-wolfpack-3NmKPJh). CPU is all cores together over the last report interval; memory is used = total - available; disk is the volume that holds the home directory. */
+const MachineLoadSchema = z.object({
+  cores: z.number().int().positive().max(4096),
+  cpuPct: Pct,
+  memPct: Pct,
+  memUsedMb: z.number().int().nonnegative(),
+  memTotalMb: z.number().int().nonnegative(),
+  /** Absent when the disk could not be read. */
+  diskPct: Pct.optional(),
+  diskUsedGb: z.number().nonnegative().optional(),
+  diskTotalGb: z.number().nonnegative().optional(),
+});
+export type MachineLoad = z.infer<typeof MachineLoadSchema>;
+
 export const InventoryEntrySchema = z.object({
   machine: z.string().min(1).max(128),
   kind: InventoryKindSchema,
@@ -58,6 +73,14 @@ export const InventoryEntrySchema = z.object({
   memoryTransport: legacyPlugin(z.enum(["plugin", "api", "none"])).optional(),
   /** A wolfd entry only: the providers its plug-ins register, with their model lists (plug-in `catalog()`), for the model picker. Absent = none, or an older wolfd. */
   providers: z.array(PluginCatalogProviderSchema).max(4).optional(),
+  /** A workerd entry only: the machine's CPU, memory and disk load. Absent = not measured, or an older workerd. */
+  load: MachineLoadSchema.optional(),
+  /** A wolfd entry only: resident memory of the wolf's process tree (the wolfd and everything it runs), MB. Absent = not measured. */
+  rssMb: z.number().int().nonnegative().optional(),
+  /** A wolfd entry only: CPU of the wolf's process tree over the last report interval, % of one core (can pass 100 on several cores). */
+  cpuPct: z.number().nonnegative().max(409_600).optional(),
+  /** A wolfd entry only: the wolf's tokens over the last 24 hours (rolling) from its machine's usage ledger; usd = the calls that carry a cost (API spend, or the API equivalent on a subscription). Absent = no calls in the window, or not reported. */
+  tokens24h: z.object({ input: z.number().int().nonnegative(), output: z.number().int().nonnegative(), usd: z.number().nonnegative().optional() }).optional(),
   /** A workerd entry only: this machine's updater is failed or installing (scripts/auto-update.mjs status file). Absent = neither, or not reported (older workerd). */
   updateState: InventoryUpdateStateSchema.optional(),
   /** Key presence per slot (workerd entries only, work-wolfpack-6EmU8pu). Never the value: only a mask. */

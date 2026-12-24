@@ -2,13 +2,15 @@
 import os from "node:os";
 import { createV1Client, type V1Api } from "@wolfpack/client";
 import type { Ctx } from "./table.js";
-import { resolveProfile, defaultHome, type ResolvedProfile } from "./profiles.js";
+import { resolveProfile, hasDefaultProfile, defaultHome, type ResolvedProfile } from "./profiles.js";
 import { lookupToken, realExec, type TokenDeps, type TokenSource } from "./tokens.js";
 
 export interface ResolveDeps {
   home: string;
   tokens: TokenDeps;
   fetch?: typeof fetch;
+  /** This machine's paired hub (workerd hub.json): used only when no --hub, --profile or default profile names a hub, and its token only when none else is found. */
+  joinedHub?: { hubUrl: string; token?: string };
   /** Warnings go to stderr by default. */ warn?: (message: string) => void;
 }
 
@@ -26,8 +28,11 @@ export interface Resolved {
 }
 
 export function resolveAuth(ctx: Pick<Ctx, "hub" | "profile" | "token">, deps: ResolveDeps = realDeps()): Resolved {
-  const profile = resolveProfile(deps.home, { hub: ctx.hub, profile: ctx.profile });
-  const found = lookupToken(deps.tokens, { flag: ctx.token, key: profile.name ?? profile.hub });
+  const joined = deps.joinedHub && !ctx.hub && !ctx.profile && !hasDefaultProfile(deps.home) ? deps.joinedHub : undefined;
+  const profile = joined ? { name: undefined, hub: joined.hubUrl, workspace: undefined } : resolveProfile(deps.home, { hub: ctx.hub, profile: ctx.profile });
+  const found =
+    lookupToken(deps.tokens, { flag: ctx.token, key: profile.name ?? profile.hub }) ??
+    (joined?.token ? { token: joined.token, source: "file" as TokenSource } : undefined);
   if (found && plainHttpRemote(profile.hub) && !warned.has(profile.hub)) {
     warned.add(profile.hub);
     (deps.warn ?? ((m) => console.error(m)))(`warning: sending a token to ${profile.hub} over plain http; use https unless this is a trusted network`);

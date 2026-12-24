@@ -1,10 +1,11 @@
 "use client";
 // The owner's left sidebar in the new frame (F17e-4): section links from the manifests, the thread list grouped by wolf
 // (home row with the wolf's mark and presence, features indented under it, sub-agents compact beneath their thread), pinned wolves and the
-// Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle and Settings. It is a flex
+// Den, search that the arrow keys walk, per-thread actions, and a footer with the update notice, notify toggle, the Pack panel and Settings. It is a flex
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
+import { PackPanel } from "../../systems/pack/views/pack-panel";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { treeIndentClass } from "../ui/layout";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -12,6 +13,7 @@ import type { CSSProperties, MouseEvent, ReactNode } from "react";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
 import type { NavEntry, NavGroup, SystemManifest } from "../manifest";
 import { useLayout } from "../panes/pane-context";
+import { useIsWide } from "../ui/use-media";
 import { cn } from "../ui/cn";
 import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
@@ -22,7 +24,7 @@ import { isVisibleThread } from "../thread/thread-lists";
 import { threadAccent } from "../../systems/thread/model/thread-color";
 import { expandWindow, useElectronChrome, useNarrowWindow } from "./electron-chrome";
 import { useFramePresence, useFrameThreadActions, useFrameThreads, useFrameWolfPrefs, type FrameWolf } from "./frame-data";
-import { readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
+import { publishSidebar, readCollapsedWolves, readSidebarOpen, writeCollapsedWolves, writeSidebarOpen } from "./sidebar-state";
 import {
   HOME_ROLE,
   NotifyToggle,
@@ -298,6 +300,8 @@ export function Sidebar({
   const phone = variant === "phone";
   /** `page`: only the session list (search, wolf groups, Den), full width, for the Threads page. */
   const page = variant === "page";
+  /** The page copy of the Pack panel shows on the phone only: at md+ the side sidebar already has one. */
+  const wide = useIsWide();
   const { layout, ctl } = useLayout();
   const [open, setOpen] = useState(() => readSidebarOpen(storage()));
   const [collapsed, setCollapsed] = useState<string[]>(() => readCollapsedWolves(storage()));
@@ -526,6 +530,16 @@ export function Sidebar({
     setOpen(true);
     if (narrow) expandWindow();
   };
+  const phoneOrPage = phone || page;
+  // Tell the pane headers when the desktop sidebar is collapsed (the macOS app hosts the open toggle in the first header).
+  const openRef = useRef(openSidebar);
+  openRef.current = openSidebar;
+  // Only the desktop instance publishes; its cleanup resets the share on unmount or when it turns into a phone/page variant.
+  useEffect(() => {
+    if (phoneOrPage) return;
+    publishSidebar({ shown, open: () => openRef.current() });
+    return () => publishSidebar({ shown: true, open: () => {} });
+  }, [shown, phoneOrPage]);
   if (!shown) {
     return (
       <>
@@ -727,6 +741,11 @@ export function Sidebar({
             ) : null}
           </div>
         ) : null}
+        {page && !wide ? (
+          <div className="mt-2 pb-24">
+            <PackPanel />
+          </div>
+        ) : null}
       </div>
       {sheetWolf !== null ? (
         <WolfSheet
@@ -764,6 +783,7 @@ export function Sidebar({
         <div className="shrink-0 px-3 pb-3 pt-2">
           <UpdateNotice />
           <NotifyToggle />
+          <PackPanel />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
               <a

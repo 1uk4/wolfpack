@@ -17,6 +17,21 @@ export function withMachineId(env: NodeJS.ProcessEnv, hub: Pick<HubConfig, "host
   return { ...env, WOLFPACK_MACHINE_ID: hub.hostId };
 }
 
+/**
+ * A joined machine's wolves reach the hub KB and the Work API with this machine's worker token (work-wolfpack-ZGWxUy5): in hub-KB mode
+ * (workerd's own WOLFPACK_HUB_KB=1, which `wolfpack join` writes into the service) each wolfd gets WOLFPACK_HUB_URL / WOLFPACK_HUB_TOKEN and
+ * WORK_ENDPOINT / WORK_TOKEN from hub.json. Off outside hub-KB mode, so a machine whose wolves carry their own tokens is untouched; a value
+ * already in the env wins, one key at a time (a hand-set WORK_TOKEN stays).
+ * Risk: any process a wolf runs can read the machine's worker token, which reaches the pack's KB and Work API; opt out by setting your own token or turning hub-KB off.
+ */
+export function withHubEnv(env: NodeJS.ProcessEnv, hub: Pick<HubConfig, "hubUrl" | "token"> | undefined): NodeJS.ProcessEnv {
+  if (!hub?.hubUrl || !hub.token || !/^(1|true|yes|on)$/i.test((env.WOLFPACK_HUB_KB ?? "").trim())) return env;
+  const fill: Record<string, string> = { WOLFPACK_HUB_URL: hub.hubUrl, WOLFPACK_HUB_TOKEN: hub.token, WORK_ENDPOINT: hub.hubUrl, WORK_TOKEN: hub.token };
+  const out = { ...env };
+  for (const [k, v] of Object.entries(fill)) if (!out[k]?.trim()) out[k] = v;
+  return out;
+}
+
 /** Hands the pack's `usage.prices` to each wolfd as JSON in WOLFPACK_USAGE_PRICES (wolfd has no hub access); an explicit value wins. */
 export function withUsagePrices(env: NodeJS.ProcessEnv, pack: unknown): NodeJS.ProcessEnv {
   const prices = (pack as { usage?: { prices?: unknown } } | null | undefined)?.usage?.prices;

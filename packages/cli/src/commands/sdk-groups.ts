@@ -13,7 +13,7 @@ import { parse as yamlParse } from "yaml";
 import { CliError } from "../cli/errors.js";
 import { emit, type Rendered } from "../cli/output.js";
 import { UsageError } from "../cli/parse.js";
-import { resolveClient } from "../cli/resolve.js";
+import { realDeps, resolveClient, type ResolveDeps } from "../cli/resolve.js";
 import type { Ctx } from "../cli/table.js";
 import { c, table } from "../core/render.js";
 
@@ -31,8 +31,8 @@ export interface Io {
 }
 
 /** The real SDK handles for a command: hub and token from the global flags. Machines are reached through the hub only. */
-export function realSdkDeps(ctx: Ctx): SdkDeps {
-  const r = resolveClient(ctx);
+export function realSdkDeps(ctx: Ctx, joinedHub?: ResolveDeps["joinedHub"]): SdkDeps {
+  const r = resolveClient(ctx, { ...realDeps(), joinedHub });
   return {
     client: r.client,
     ops: createMachineOps({ hub: { baseUrl: r.hub, token: r.token } }),
@@ -204,22 +204,41 @@ export interface WolfAddOptions {
   localMachine?: string;
 }
 
+/** Turn a wolf add failure into a usage error when the cause is a worker token (403 on create) or an unreachable hub; otherwise return it unchanged. */
+function explainWolfAddError(e: unknown, o: { hub: string; name: string; thisMachine: string; creating: boolean }): unknown {
+  if (o.creating && e instanceof V1ClientError && e.status === 403)
+    return new UsageError(
+      `this token cannot create wolves (${o.hub} refused it: forbidden). Wolves are created from an owner device: run there \`wolfpack wolf add ${o.name} --machine ${o.thisMachine}\`, or here with \`--hub <url> --token <owner token>\``,
+    );
+  if (e instanceof TypeError && /fetch failed|ECONNREFUSED/.test(`${e.message} ${String((e.cause as Error | undefined)?.message ?? "")}`))
+    return new UsageError(`cannot reach the hub at ${o.hub} (${e.message}: is it running?); point at another with --hub <url> or --profile <name>`);
+  return e;
+}
+
 /** Create a wolf on a machine (default: this one). The hub writes the pack; that machine's workerd then creates and starts it (docs/architecture/workerd.md). */
 export async function wolfAdd(d: SdkDeps, io: Io, name: string, machineArg: string | undefined, opts: WolfAddOptions = {}): Promise<void> {
   const machine = machineArg ?? opts.localMachine;
   if (!machine)
     throw new UsageError("wolf add needs a machine: --machine <name> (this machine is unknown: no paired workerd hub.json; run `wolfpack join` first)");
+  let data: Awaited<ReturnType<V1Api["wolves"]["create"]>>;
   // Fail fast before any pack write: the paired machine starts the wolf when it picks up the new pack revision (no SSH, no agent).
-  const known = (await d.client.machines.list()).machines.find((m) => entryName(m) === machine);
-  if (known?.link === "offline")
-    throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
-  const data = await guarded("pack", async () => {
-    const cur = await d.client.pack.get();
-    return d.client.wolves.create(
-      { body: { name, machine, ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.model ? { model: opts.model } : {}) } },
-      { ifMatch: cur.etag },
-    );
-  });
+  let creating = false;
+  try {
+    const known = (await d.client.machines.list()).machines.find((m) => entryName(m) === machine);
+    if (known?.link === "offline")
+      throw new V1ClientError("machine_offline", `machine ${machine} is offline; the wolf was not created (check: wolfpack machine ls)`);
+    data = await guarded("pack", async () => {
+      const cur = await d.client.pack.get();
+      creating = true;
+      return d.client.wolves.create(
+        { body: { name, machine, ...(opts.domain ? { domain: opts.domain } : {}), ...(opts.model ? { model: opts.model } : {}) } },
+        { ifMatch: cur.etag },
+      );
+    });
+  } catch (e) {
+    // `opts.localMachine ?? machine` names this machine for the owner-side hint.
+    throw explainWolfAddError(e, { hub: d.hub?.baseUrl ?? "the hub", name, thisMachine: opts.localMachine ?? machine, creating });
+  }
   show(d, io, { data, human: c.green(`✓ wolf ${entryName(data.wolf) || name} created on ${machine}`) });
 }
 

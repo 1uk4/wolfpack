@@ -134,11 +134,21 @@ A laptop or VPS that should run wolves for this hub (Debian 13, other Linux, mac
 curl -fsSL <hub>/v1/install | sh -s -- --hub <hub> --code <code>
 ```
 
-The hub serves the installer. It downloads the prebuilt bundle (`wolfpack-bundle.tar.gz`, built by `scripts/install/build-install-bundle.mjs` and published as the `install-bundle-stable` / `install-bundle-main` GitHub release assets by release-stable.yml / release-main.yml), fetches Node 22 from nodejs.org into `~/.local/share/wolfpack/node` when the machine has none (>= 22.18), puts `wolfpack` in `~/.local/bin`, then runs `wolfpack join <hub> --code <code>`. `join` checks the hub is reachable (if not: is the machine on your Tailscale network? `tailscale up`), pairs, creates the key file `~/.wolfpack/workerd/keys.env` (mode 600, so console key.set works), installs a user service (Linux `systemctl --user` unit `wolfpack-workerd`, macOS LaunchAgent `com.wolfpack.workerd`) and starts it. Wolves live in `~/wolves/local`. On Linux, boot-time start without a login needs `sudo loginctl enable-linger $USER` (join tries it and says if it could not). Re-running the line is safe: an existing pairing is kept and the service is rewritten and restarted.
+The hub serves the installer. It downloads the prebuilt bundle (`wolfpack-bundle.tar.gz`, built by `scripts/install/build-install-bundle.mjs` and published as the `install-bundle-stable` / `install-bundle-main` GitHub release assets by release-stable.yml / release-main.yml), fetches Node 22 from nodejs.org into `~/.local/share/wolfpack/node` when the machine has none (>= 22.18), puts `wolfpack` in `~/.local/bin`, then runs `wolfpack join <hub> --code <code>`. `join` checks the hub is reachable (if not: is the machine on your Tailscale network? `tailscale up`), pairs, creates the key file `~/.wolfpack/workerd/keys.env` (mode 600, so console key.set works), installs a user service (Linux `systemctl --user` unit `wolfpack-workerd`, macOS LaunchAgent `com.wolfpack.workerd`) and starts it. Wolves live in `~/wolves/local`. On Linux, boot-time start without a login needs `sudo loginctl enable-linger $USER` (join tries it and says if it could not). Re-running the line is safe: an existing pairing is kept and the service is rewritten and restarted. A machine joined with an older version keeps its service flags on re-join; to opt in to the fresh-machine defaults, remove the service file before re-joining.
 
 Trust model: the installer checks a pinned sha256 for Node and the bundle's published `.sha256`; that guards against corruption and transport tampering, while authenticity rests on the GitHub release the assets come from. A `--bundle-url` with a `?` query needs `--bundle-sha256 HEX` (otherwise `<url>.sha256` is fetched).
 
 Flags: `--channel stable|main` (default tries stable, then main), `--bundle-url URL [--bundle-sha256 HEX]`, `--bundle-file PATH` (offline or testing), `--no-join` (install only). `wolfpack join` also takes `--wolves-dir`, `--port` (default 7142) and `--no-start`.
+
+### After joining: add wolves, pair previews
+
+`wolfpack join` turns the machine into a worker: it serves no wolves of its own until you add one. From an owner device (one paired to the hub), run `wolfpack wolf add <name> --machine <machine>`. The pack assigns the wolf to that machine, and workerd there creates the wolf directory, `wolf.yaml` and `models.json` (API-key transport), copies the pack's `models:` into the machine's `config.yaml` and starts the wolf, with no hand edits. Set an Anthropic API key for the machine first (console key.set, or the `keys.env` file `join` created).
+
+Token note: in hub-KB mode (the default `wolfpack join` writes into the service), every wolf on a joined machine gets the machine's worker token as `WOLFPACK_HUB_TOKEN` and `WORK_TOKEN`. Any process a wolf runs can read it, and it reaches the pack's KB and Work API. To opt out, set your own token in the wolf's env (a value already set wins), or turn off hub-KB in the service (remove `WOLFPACK_HUB_KB=1`).
+
+To open a dev preview slot on a machine, save a browser hub token once: `wolfpack run preview -- token`, then paste a browser pairing code at the hidden prompt (the worker token `join` saved cannot mint browser codes). See `docs/dev-sandbox.md`.
+
+To merge pull requests from a joined machine with `scripts/merge-green.mjs`, use GitHub CLI 2.50 or newer (it needs `gh pr checks --json`). Debian 13 packages 2.46, so install the release binary from github.com/cli/cli/releases into `~/.local/bin` and put that first on `PATH`.
 
 ## 5. Console
 

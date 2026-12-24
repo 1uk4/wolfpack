@@ -2,10 +2,11 @@
 /**
  * Proves an install bundle runs on its own (work-wolfpack-wUaTZft): extracts it into an empty temp dir (no node_modules, no repo above it)
  * and runs `--help` on the CLI, workerd and wolfd entries. A missing dependency or a bad bundle shows up as an import error / non-zero exit.
+ * Also checks the shipped defaults (prompts/, agents/, standards/) and the memory extension a new wolf needs (work-wolfpack-ZGWxUy5).
  *   node scripts/install/check-install-bundle.mjs <wolfpack-bundle.tar.gz>
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -26,6 +27,18 @@ try {
       console.error(`FAIL ${entry} (exit ${r.status}): ${(r.stderr || r.stdout).split("\n").slice(0, 5).join("\n")}`);
     } else console.log(`ok   ${entry} --help runs from an empty dir`);
   }
+  const top = path.join(dir, "wolfpack");
+  for (const sub of ["prompts", "agents", "standards"]) {
+    const p = path.join(top, sub);
+    if (!existsSync(p) || !readdirSync(p).some((f) => f.endsWith(".md"))) {
+      failed = true;
+      console.error(`FAIL ${sub}/ missing or empty`);
+    } else console.log(`ok   ${sub}/ shipped`);
+  }
+  if (!existsSync(path.join(top, "extensions", "wolfpack-memory", "index.js"))) {
+    failed = true;
+    console.error("FAIL extensions/wolfpack-memory/index.js missing");
+  } else console.log("ok   extensions/wolfpack-memory shipped");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

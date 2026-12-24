@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import { CliError } from "../cli/errors.js";
 import { join, type JoinDeps, type RunResult } from "./join.js";
 
-function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatus?: number; tokenRejected?: boolean; fail?: string[] } = {}) {
+function setup(
+  platform: NodeJS.Platform,
+  opts: { reachable?: boolean; pairStatus?: number; tokenRejected?: boolean; noHostId?: boolean; fail?: string[] } = {},
+) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "join-"));
   const bundle = path.join(home, "bundle");
   fs.mkdirSync(bundle);
@@ -32,7 +35,10 @@ function setup(platform: NodeJS.Platform, opts: { reachable?: boolean; pairStatu
       if (args.includes("pair")) {
         if (opts.pairStatus) return { status: opts.pairStatus, stdout: "", stderr: "pairing failed (401): bad code" };
         fs.mkdirSync(cfg, { recursive: true });
-        fs.writeFileSync(path.join(cfg, "hub.json"), JSON.stringify({ hubUrl: args[args.indexOf("pair") + 1], token: "t", hostId: "h" }));
+        fs.writeFileSync(
+          path.join(cfg, "hub.json"),
+          JSON.stringify({ hubUrl: args[args.indexOf("pair") + 1], token: "t", ...(opts.noHostId ? {} : { hostId: "h" }) }),
+        );
       }
       return { status: 0, stdout: "ok", stderr: "" };
     },
@@ -68,6 +74,43 @@ describe("wolfpack join", () => {
     expect(unit).toContain("WantedBy=default.target");
     expect(fs.statSync(path.join(s.cfg, "keys.env")).mode & 0o777).toBe(0o600);
     expect(fs.statSync(s.cfg).mode & 0o777).toBe(0o700);
+  });
+
+  it("ends a successful join with the owner-side command to add a wolf, naming the paired machine", async () => {
+    const s = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.logs.at(-1)).toContain("Next: add a wolf to this machine from an owner device: wolfpack wolf add <name> --machine h");
+  });
+
+  it("prints no Next line when hub.json has no hostId", async () => {
+    const s = setup("linux", { noHostId: true });
+    await join({ hub: "https://hub.ts.net", code: "c" }, s.deps);
+    expect(s.logs.join("\n")).not.toContain("Next:");
+  });
+
+  it("runs workerd in hub-KB mode, and turns on wolf.yaml regeneration only on a fresh machine", async () => {
+    const fresh = setup("linux");
+    await join({ hub: "https://hub.ts.net", code: "c" }, fresh.deps);
+    const unit = fs.readFileSync(path.join(fresh.home, UNIT), "utf8");
+    expect(unit).toContain('Environment="WOLFPACK_HUB_KB=1"');
+    expect(unit).toContain('Environment="WORKERD_GENERATE_WOLF_YAML=1"');
+    // a re-run keeps it, even now that the wolves dir has a wolf
+    fs.mkdirSync(path.join(fresh.home, "wolves", "local", "howler"), { recursive: true });
+    await join({ hub: "https://hub.ts.net", code: "c" }, fresh.deps);
+    expect(fs.readFileSync(path.join(fresh.home, UNIT), "utf8")).toContain("WORKERD_GENERATE_WOLF_YAML=1");
+
+    const used = setup("linux");
+    fs.mkdirSync(path.join(used.home, "wolves", "local", "bear"), { recursive: true });
+    await join({ hub: "https://hub.ts.net", code: "c" }, used.deps);
+    const kept = fs.readFileSync(path.join(used.home, UNIT), "utf8");
+    expect(kept).not.toContain("WOLFPACK_HUB_KB");
+    expect(kept).not.toContain("WORKERD_GENERATE_WOLF_YAML");
+
+    const mac = setup("darwin");
+    await join({ hub: "https://hub.ts.net", code: "c" }, mac.deps);
+    const plist = fs.readFileSync(path.join(mac.home, "Library/LaunchAgents/com.wolfpack.workerd.plist"), "utf8");
+    expect(plist).toContain("<key>WOLFPACK_HUB_KB</key><string>1</string>");
+    expect(plist).toContain("<key>WORKERD_GENERATE_WOLF_YAML</key><string>1</string>");
   });
 
   it("re-running keeps the pairing and does not redeem the code again", async () => {

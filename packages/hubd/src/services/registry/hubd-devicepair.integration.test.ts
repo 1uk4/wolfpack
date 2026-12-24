@@ -42,12 +42,14 @@ beforeAll(async () => {
         : undefined;
     const up = await fetch(`http://127.0.0.1:${hubPort}${path}`, {
       method: req.method,
-      headers: { ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}), "content-type": "application/json" },
+      headers: { connection: "close", ...(req.headers.authorization ? { authorization: req.headers.authorization } : {}), "content-type": "application/json" },
       ...(body ? { body } : {}),
     });
     res.writeHead(up.status, { "content-type": up.headers.get("content-type") ?? "text/plain" });
     res.end(Buffer.from(await up.arrayBuffer()));
   });
+  // spawnSync below blocks this loop for seconds on a loaded runner; an idle-socket timeout firing right after would reset a pooled connection the client is about to reuse
+  proxy.keepAliveTimeout = 0;
   await new Promise<void>((r) => proxy.listen(0, "127.0.0.1", r));
   publicUrl = `http://127.0.0.1:${(proxy.address() as { port: number }).port}/hub`;
   child = spawn(process.execPath, [cli, "serve", "--data-dir", dir, "--port", String(hubPort)], {
@@ -94,7 +96,7 @@ describe("device pairing against a real hubd", () => {
     });
     expect(ex.status).toBe(200);
     const { token, tokenId } = (await ex.json()) as { token: string; tokenId: string };
-    const call = () => fetch(`${publicUrl}/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: { Authorization: `Bearer ${token}` } });
+    const call = () => fetch(`${publicUrl}/v1/work?domain=${FIXTURE_DOMAIN}`, { headers: { Authorization: `Bearer ${token}`, connection: "close" } });
     expect((await call()).status).toBe(200); // forwarded verbatim through the proxy
     expect((await fetch(`${publicUrl}/v1/work?domain=${FIXTURE_DOMAIN}`)).status).toBe(401);
     const list = run("tokens", "list", "--data-dir", dir).stdout;

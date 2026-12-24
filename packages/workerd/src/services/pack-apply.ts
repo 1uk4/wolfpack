@@ -8,9 +8,11 @@
  * (once; local.yaml wins afterwards) and the file is kept beside it as `wolf.yaml.hand-written` (never overwritten). Comments in a
  * rewritten file are not kept (the backup has them). The result is deterministic: an identical second generation rewrites nothing.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { PackModels } from "@wolfpack/engine";
 import type { PackFile } from "@wolfpack/protocol";
+import { provisionModelTable } from "./pack-models.js";
 import { classifyPackChange } from "./pack-changes.js";
 import { parse, stringify } from "yaml";
 import { generateWolfYaml, localFile, mergeWolfYaml } from "./pack-generate.js";
@@ -44,8 +46,19 @@ export interface ApplyOptions {
    * a workspace dir) and handed to `add`, which starts them. Always on (not gated by `generate`): a new wolf has no hand-written file to protect.
    * `defaultMachine` (the hub host id) names this machine when there is no local.yaml.
    */
-  provision?: { wolvesDir: string; defaultMachine?: string; add(wolfYaml: string): void | Promise<void> };
+  provision?: {
+    wolvesDir: string;
+    defaultMachine?: string;
+    add(wolfYaml: string): void | Promise<void>;
+    /** Prebuilt extension bundles (`<dir>/<ext>/index.js`, the install bundle's `extensions/`): copied into a new wolf's den. Unset or missing: none copied. */
+    extensionsDir?: string;
+    /** The machine's own pack models (~/.wolfpack/config.yaml `models:`), used for a new wolf's model table when the hub pack has none. */
+    machineModels?: () => PackModels | undefined;
+  };
 }
+
+/** The extensions a wolf created from the pack starts with (wolf.yaml `extensions:`, a key regeneration never touches). */
+const PROVISION_EXTENSIONS: Record<string, string> = { memory: "wolfpack-memory" };
 
 export interface ApplyReport {
   /** Wolves newly created on this machine from the pack. */
@@ -97,11 +110,34 @@ export async function applyPack(o: ApplyOptions): Promise<ApplyReport> {
       try {
         const workspace = join(dir, "workspace");
         const gen = generateWolfYaml(o.pack, { ...state.local, cwd: { ...state.local.cwd, [name]: workspace } }, name);
+        // A full resolved table (API-key transport): wolfd loads models.json beside wolf.yaml as is, and wolfTransport() reads its
+        // `transport`, so only api wolves receive the Pack's Anthropic key. Resolved first: a bad models config creates nothing.
+        const table = provisionModelTable(o.pack, o.provision.machineModels?.());
         mkdirSync(workspace, { recursive: true, mode: 0o700 });
-        // API-key transport only: wolfTransport() reads this file, and only api wolves receive the Pack's Anthropic key.
-        writeFileSync(join(dir, "models.json"), JSON.stringify({ transport: "api" }, null, 2) + "\n", { mode: 0o600 });
+        writeFileSync(join(dir, "models.json"), JSON.stringify(table, null, 2) + "\n", { mode: 0o600 });
+        const extensions: string[] = [];
+        for (const [key, extDir] of Object.entries(PROVISION_EXTENSIONS)) {
+          const src = o.provision.extensionsDir ? join(o.provision.extensionsDir, extDir) : undefined;
+          if (!src || !existsSync(join(src, "index.js"))) {
+            log(`[workerd] ${name}: extension ${key} not available on this machine; the wolf starts without it`);
+            continue;
+          }
+          cpSync(src, join(dir, "den", "extensions", extDir), { recursive: true });
+          extensions.push(key);
+        }
+        mkdirSync(join(dir, "agent"), { recursive: true, mode: 0o700 });
+        writeFileSync(
+          join(dir, "agent", "AGENTS.md"),
+          `# ${name}\n\nA wolf in the pack, created from the pack on machine ${state.local.machine}. Edit this file to give it a role.\n`,
+          {
+            mode: 0o600,
+          },
+        );
         const file = join(dir, "wolf.yaml");
-        writeFileSync(file, GENERATED_HEADER + gen.yaml, { mode: 0o600 });
+        const doc = parse(gen.yaml) as Record<string, unknown>;
+        if (extensions.length && doc.extensions === undefined) doc.extensions = extensions;
+        const text = GENERATED_HEADER + stringify(doc);
+        writeFileSync(file, text, { mode: 0o600 });
         try {
           await o.provision.add(file);
         } catch (e) {

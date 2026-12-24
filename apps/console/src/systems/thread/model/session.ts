@@ -16,8 +16,12 @@ export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 /** A submit the wolf has not taken yet: drawn as a "Queued" row above the bar, never in the transcript. */
 export interface QueuedRow {
   id: string;
-  kind: "message" | "answers";
+  kind: "message" | "answers" | "handoff";
   text: string;
+  /** `handoff` rows: the card to answer. */
+  callId?: string;
+  /** Dev-only sample row: the buttons act locally, never on a real card. */
+  demo?: true;
   /** `answers` rows: how many pages were answered. */
   pages?: number;
   /** `message` rows: the images sent with it (shown as thumbnails). */

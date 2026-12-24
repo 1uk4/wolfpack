@@ -80,12 +80,14 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
 }
 
 const card: Card = { tool: "ask", fields: [{ id: "answer", kind: "free-text", label: "Q" }] };
-const toolEntry = (id: number, callId: string) =>
-  ({
+const toolEntry = (id: number, callId: string) => {
+  const tool = callId.startsWith("h") ? "thread_open" : "ask"; // a call id starting with "h" is a hand-off confirmation
+  return {
     id,
     kind: "pi.tool_result",
-    model: [{ role: "toolResult", toolCallId: callId, toolName: "ask", content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: card } }],
-  }) as never;
+    model: [{ role: "toolResult", toolCallId: callId, toolName: tool, content: [], timestamp: 1, details: { [CARD_DETAILS_KEY]: { ...card, tool } } }],
+  } as never;
+};
 
 async function rig(callIds: string[]) {
   const eng = fakeEngine({ run: { inputs: [1] }, entries: callIds.map((c, i) => toolEntry(10 + i, c)) });
@@ -229,5 +231,21 @@ describe("a chat message mid-turn", () => {
     const ack = await rt.submit("delivery", "steer", [], { origin: "agent", internal: true });
     expect(ack.disposition).toBe("held");
     expect(rt.detail().pendingCards).toHaveLength(1);
+  });
+
+  it("an agent message is delivered when only a hand-off confirmation is pending, and held when another card is too", async () => {
+    const only = await rig(["h1"]);
+    expect((await only.rt.submit("delivery", "steer", [], { origin: "agent", internal: true })).disposition).toBe("steered");
+    expect(only.rt.detail().pendingCards).toHaveLength(1); // the hand-off stays
+    const both = await rig(["h1", "a"]);
+    expect((await both.rt.submit("delivery", "steer", [], { origin: "agent", internal: true })).disposition).toBe("held");
+  });
+
+  it("an owner message supersedes the ask but leaves the hand-off; closing the thread drops both", async () => {
+    const { rt } = await rig(["h1", "a"]);
+    await rt.submit("hello", "steer", [], { origin: "owner" });
+    expect(rt.detail().pendingCards?.map((c) => c.callId)).toEqual(["h1"]);
+    rt.closeAsChild();
+    expect(rt.detail().pendingCards).toBeUndefined();
   });
 });

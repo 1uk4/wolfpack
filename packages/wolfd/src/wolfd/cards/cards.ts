@@ -88,6 +88,9 @@ export function sourceOf(card: Card, thread: { kind: string; agent?: string; tit
   return { kind: "self", label: "you" };
 }
 
+/** A hand-off confirmation stays until the owner clicks it: a message, a steer or a turn ending does not close it. */
+export const survivesMessage = (card: { tool: string }): boolean => card.tool === "thread_open";
+
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
   private readonly raised = new Map<string, { card: Card; raisedAt: string }>();
@@ -198,7 +201,7 @@ export class CardTracker {
 
   /** A plain submit supersedes every pending card: held answers are cleared too. */
   dismissAll(): string[] {
-    const ids = [...this.raised.keys()];
+    const ids = [...this.raised].filter(([, r]) => !survivesMessage(r.card)).map(([id]) => id);
     for (const id of ids) this.drop(id);
     return ids;
   }
@@ -206,10 +209,10 @@ export class CardTracker {
   /**
    * A chat message accepted mid-turn supersedes the cards still waiting. Claimed cards (an answer is being submitted)
    * are left alone: their closure is answered/skipped, and the model must not get both. Returns the closed ids and
-   * which of them had a held answer or skip (discarded).
+   * which of them had a held answer or skip (discarded). `includeSurvivors` (thread close) also drops hand-off cards.
    */
-  dismissUnclaimed(): { ids: string[]; heldDiscarded: string[] } {
-    const ids = [...this.raised.keys()].filter((id) => !this.claimed.has(id));
+  dismissUnclaimed(includeSurvivors = false): { ids: string[]; heldDiscarded: string[] } {
+    const ids = [...this.raised].filter(([id, r]) => !this.claimed.has(id) && (includeSurvivors || !survivesMessage(r.card))).map(([id]) => id);
     const heldDiscarded = ids.filter((id) => this.held.has(id));
     for (const id of ids) this.drop(id);
     return { ids, heldDiscarded };

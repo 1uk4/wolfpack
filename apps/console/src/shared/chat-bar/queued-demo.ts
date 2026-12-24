@@ -1,4 +1,4 @@
-/** Dev-only screenshot aid: localStorage "wolfpack.dev.queuedDemo" = 1..8 adds that many sample rows to the queued stack. Inert in production builds. */
+/** Dev-only screenshot aid: localStorage "wolfpack.dev.queuedDemo" = 1..8 adds that many sample rows to the queued stack; "wolfpack.dev.handoffDemo" = 1..2 adds that many sample hand-off rows above them. Inert in production builds. */
 import { rememberLocalBlob } from "../../systems/thread/model/attachments";
 import type { QueuedRow } from "../../systems/thread/model/session";
 
@@ -33,6 +33,11 @@ const SAMPLES: QueuedRow[] = [
   { id: "demo-8", kind: "message", text: "Does this layout match the mockup?", attachments: [demoRef("demo-img-3", 3)] },
 ];
 
+const HANDOFF_SAMPLES: QueuedRow[] = [
+  { id: "demo-handoff-1", kind: "handoff", text: "work-wolfpack-demo123 Sample feature", callId: "demo-handoff-1", demo: true },
+  { id: "demo-handoff-2", kind: "handoff", text: "work-wolfpack-demo456 Another sample task", callId: "demo-handoff-2", demo: true },
+];
+
 /** Demo rows the × removed this page load (memory only). */
 const dismissed = new Set<string>();
 
@@ -41,18 +46,18 @@ export function dismissQueuedDemo(id: string): void {
   dismissed.add(id);
 }
 
-/** The sample rows for the stored count; [] when unset, out of range, or in production. */
+/** The sample rows for the stored counts (hand-offs first); [] when unset, out of range, or in production. */
 export function queuedDemoRows(): QueuedRow[] {
   if (process.env.NODE_ENV === "production") return [];
   try {
-    const n = Number(globalThis.localStorage?.getItem("wolfpack.dev.queuedDemo"));
-    if (!Number.isInteger(n) || n < 1 || n > 8) return [];
-    seedDemoImages();
-    return n >= 1
-      ? SAMPLES.slice(0, n)
-          .filter((r) => !dismissed.has(r.id))
-          .map((r) => (r.kind === "message" ? { ...r, removable: true } : r))
-      : [];
+    const count = (key: string, max: number) => {
+      const n = Number(globalThis.localStorage?.getItem(key));
+      return Number.isInteger(n) && n >= 1 && n <= max ? n : 0;
+    };
+    const handoffs = HANDOFF_SAMPLES.slice(0, count("wolfpack.dev.handoffDemo", 2));
+    const n = count("wolfpack.dev.queuedDemo", 8);
+    if (n) seedDemoImages();
+    return [...handoffs, ...SAMPLES.slice(0, n).map((r) => (r.kind === "message" ? { ...r, removable: true } : r))].filter((r) => !dismissed.has(r.id));
   } catch {
     return [];
   }

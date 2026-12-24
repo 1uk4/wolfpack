@@ -320,7 +320,7 @@ describe("hubd token auth", () => {
     // A worker token acts only as a registered wolf with a write role: howler (the fixture's assignee) lives on my-hub.
     await registerWolfOnHost(hub, bearer(mintOperatorToken(dir)), "howler", "my-hub");
     expect((await createWork(bearer(w.token))).status).toBe(201);
-    expect(lastLedgerEvent()).toMatchObject({ tokenId: w.tokenId, hostId: "my-hub", by: "my-hub" });
+    expect(lastLedgerEvent()).toMatchObject({ tokenId: w.tokenId, hostId: "my-hub", by: "howler" });
   });
 
   describe("token store lock", () => {

@@ -236,5 +236,4 @@ describe("/v1/work gates a worker token by role and assignee", () => {
     const r = await rig();
     expect((await r.as("nobody", "PATCH", `/v1/work/${r.id}`, { note: "x" })).status).toBe(403);
   });
-
 });

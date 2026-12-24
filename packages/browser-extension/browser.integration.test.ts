@@ -242,6 +242,8 @@ d("browser extension (live): resilience and fetch path", () => {
 d("browser extension (live): allowlisted hosts use the browser's own network", () => {
   let srv: Server;
   let port = 0;
+  let otherPort = 0;
+  let other: Server;
   let den = "";
   const wss = new WebSocketServer({ noServer: true });
   const sseHits: string[] = [];
@@ -263,8 +265,16 @@ d("browser extension (live): allowlisted hosts use the browser's own network", (
     srv.on("upgrade", (req, sock, head) => wss.handleUpgrade(req, sock, head, (ws) => ws.on("message", (m) => ws.send("echo:" + m))));
     await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
     port = (srv.address() as AddressInfo).port;
+    other = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream", "access-control-allow-origin": "*" });
+      res.write("data: other\n\n");
+    });
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    otherPort = (other.address() as AddressInfo).port;
   });
   afterAll(async () => {
+    other.closeAllConnections();
+    other.close();
     wss.close();
     srv.closeAllConnections();
     await new Promise((r) => srv.close(r));
@@ -303,18 +313,41 @@ d("browser extension (live): allowlisted hosts use the browser's own network", (
     }
   }, 60000);
 
-  it("a fetch() that merely sends Accept: text/event-stream still goes through the fetcher and is refused", async () => {
-    const s = new BrowserSession(den, { allowHosts: ["127.0.0.1"], timeoutMs: 15000 });
+  const read = (u: string, method = "GET") =>
+    `fetch(${JSON.stringify(u)}, { method: ${JSON.stringify(method)}, headers: { accept: "text/event-stream" } }).then(async (r) => { const c = await r.body.getReader().read(); return new TextDecoder().decode(c.value); }).catch(() => "failed")`;
+  const fetchSse = async (allow: string[], pageUrl: string, target: string, method = "GET") => {
+    const s = new BrowserSession(den, { allowHosts: allow, timeoutMs: 15000 });
     try {
-      await s.thread().run(() => s.thread().goto(`http://127.0.0.1:${port}/`));
-      const r = await s
-        .thread()
-        .run(() => s.thread().evaluate(`fetch("/events", { headers: { accept: "text/event-stream" } }).then(() => "ok").catch(() => "failed")`));
-      expect(r).toBe("failed");
-      expect(s.thread().blockedRequests().join("\n")).toMatch(/event-stream/);
+      await s.thread().run(() => s.thread().goto(pageUrl));
+      const out = await s.thread().run(() => s.thread().evaluate(read(target, method)));
+      return { out, blocked: s.thread().blockedRequests().join("\n") };
     } finally {
       await s.close();
     }
+  };
+
+  it("a same-origin GET fetch() for text/event-stream on an IP-literal host streams natively", async () => {
+    const r = await fetchSse(["127.0.0.1"], `http://127.0.0.1:${port}/`, "/events");
+    expect(r.out).toContain("hello-sse");
+    expect(r.blocked).toBe("");
+  }, 60000);
+
+  it("a POST fetch() with the event-stream Accept is refused by the guard", async () => {
+    const r = await fetchSse(["127.0.0.1"], `http://127.0.0.1:${port}/`, "/events", "POST");
+    expect(r.out).toBe("failed");
+    expect(r.blocked).toMatch(/event-stream/);
+  }, 60000);
+
+  it("a fetch() SSE to the same host on a different port is refused by the guard, not just CORS", async () => {
+    const r = await fetchSse(["127.0.0.1"], `http://127.0.0.1:${port}/`, `http://127.0.0.1:${otherPort}/events`);
+    expect(r.out).toBe("failed");
+    expect(r.blocked).toMatch(/event-stream/);
+  }, 60000);
+
+  it("a fetch() SSE from a named-host page (localhost) is refused by the guard", async () => {
+    const r = await fetchSse(["localhost"], `http://localhost:${port}/`, "/events");
+    expect(r.out).toBe("failed");
+    expect(r.blocked).toMatch(/event-stream/);
   }, 60000);
 
   it("KNOWN GAP (pinned): an EventSource redirect hop on the native path is followed unvetted; flip this if the hop becomes vetted", async () => {

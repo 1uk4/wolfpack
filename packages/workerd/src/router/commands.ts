@@ -21,6 +21,8 @@ import {
   type LogsData,
   type RestartData,
   type RestartedWolf,
+  type LoopDraftResponse,
+  type LoopRunReply,
 } from "@wolfpack/protocol";
 
 /** Where a service's log lines come from: a systemd unit (Linux) or a log file (a supervised wolf's wolfd log, on any platform). */
@@ -111,6 +113,12 @@ export interface CommandRunnerOptions {
     busy(wolf: string, workId: string): Promise<{ busy: boolean; reason?: string }>;
     /** Enables graduation.promote (F9d): ask the wolf's wolfd to promote its topics for a graduated item, once. */
     promote?(wolf: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }>;
+  };
+  /** Enables loop.run (work-wolfpack-uQZeXFE): ask the named wolf's wolfd to start one loop run in its own thread. Rejects when the wolf cannot answer. */
+  loops?: {
+    run(wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply>;
+    /** loop.draft (work-wolfpack-z13FpiK): the wolf drafts a loop's prompt and settings; rejects when it cannot. */
+    draft?(wolf: string, a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }): Promise<LoopDraftResponse>;
   };
   /** Enables subscription.get / subscription.set (work-wolfpack-j5cXJoQ): the update subscription file this machine's updater reads. */
   subscription?: { file: string };
@@ -322,6 +330,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.observations ? (["observations.flush"] as const) : []),
       ...(o.graduation ? (["graduation.busy"] as const) : []),
       ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
+      ...(o.loops ? (["loop.run", ...(o.loops.draft ? (["loop.draft"] as const) : [])] as const) : []),
       ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
       ...(o.keyUses ? (["key.uses"] as const) : []),
     ],
@@ -380,6 +389,34 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           } catch (e) {
             log(`graduation.busy ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not say whether its thread is busy");
+          }
+        }
+        if (cmd.kind === "loop.run" && o.loops) {
+          const a = cmd.args as { workId: string; runId: string; wolf: string; whenBusy: "parallel" | "wait" };
+          try {
+            return ok(cmd.id, await o.loops.run(a.wolf, { workId: a.workId, runId: a.runId, whenBusy: a.whenBusy }));
+          } catch (e) {
+            log(`loop.run ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
+            return ok(cmd.id, { status: "unavailable", reason: "the wolf could not start the run" } satisfies LoopRunReply);
+          }
+        }
+        if (cmd.kind === "loop.draft" && o.loops?.draft) {
+          const a = cmd.args as { wolf: string; domain: string; description: string; current?: Record<string, unknown>; timezone?: string };
+          try {
+            return ok(
+              cmd.id,
+              await o.loops.draft(a.wolf, {
+                domain: a.domain,
+                description: a.description,
+                ...(a.current ? { current: a.current } : {}),
+                ...(a.timezone ? { timezone: a.timezone } : {}),
+              }),
+            );
+          } catch (e) {
+            log(`loop.draft for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
+            // The wolf's own "draft failed: <reason>" reaches the owner (the hub trims it); anything else stays generic.
+            const why = /draft failed: .*/s.exec((e as Error).message)?.[0];
+            return fail(cmd.id, "internal", why ? why.slice(0, 200) : "the wolf could not draft the loop");
           }
         }
         if (cmd.kind === "graduation.promote" && o.graduation?.promote) {

@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
-import { usePackHistory, usePackLoad } from "../hooks";
+import { usePackHistory, usePackLoad, usePackWatch } from "../hooks";
 import { MeterRing } from "./meter-ring";
 import type { LoadPoint } from "../model/load-history";
 import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
@@ -46,10 +46,12 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
   const y = (p: number) => (16 - (Math.min(100, Math.max(0, p)) / 100) * 14).toFixed(1);
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.pct)}`).join("");
   return (
-    <svg aria-hidden="true" data-testid="pack-spark" viewBox="0 0 100 18" preserveAspectRatio="none" className="mt-1 block h-4 w-full">
-      <path d={`${line}L100 18L0 18Z`} fill={SPARK[heat]} fillOpacity={0.12} />
-      <path d={line} fill="none" stroke={SPARK[heat]} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
-    </svg>
+    <span title="Machine load over the last 30 minutes" className="block">
+      <svg aria-hidden="true" data-testid="pack-spark" viewBox="0 0 100 18" preserveAspectRatio="none" className="mt-1 block h-4 w-full">
+        <path d={`${line}L100 18L0 18Z`} fill={SPARK[heat]} fillOpacity={0.12} />
+        <path d={line} fill="none" stroke={SPARK[heat]} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+      </svg>
+    </span>
   );
 }
 
@@ -62,9 +64,26 @@ function MachineRow({ m, history }: { m: LoadMachine; history?: LoadPoint[] }): 
           <span className="shrink-0 text-xs text-muted-foreground">offline</span>
         ) : m.loadPct !== undefined ? (
           <span className="flex shrink-0 items-center gap-1.5">
-            <MeterRing pct={m.cpuPct ?? 0} heat={heatOf(m.cpuPct)} label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`} />
-            <MeterRing pct={m.memPct ?? 0} heat={heatOf(m.memPct)} label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`} />
-            {m.diskHeat !== "ok" ? <MeterRing pct={m.diskPct ?? 0} heat={m.diskHeat} label={`${m.name} disk ${Math.round(m.diskPct ?? 0)}%`} /> : null}
+            <MeterRing
+              pct={m.cpuPct ?? 0}
+              heat={heatOf(m.cpuPct)}
+              label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`}
+              title={`CPU: ${Math.round(m.cpuPct ?? 0)}% of the processor in use right now`}
+            />
+            <MeterRing
+              pct={m.memPct ?? 0}
+              heat={heatOf(m.memPct)}
+              label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`}
+              title={`Memory: ${Math.round(m.memPct ?? 0)}% of this machine's RAM in use`}
+            />
+            {m.diskHeat !== "ok" ? (
+              <MeterRing
+                pct={m.diskPct ?? 0}
+                heat={m.diskHeat}
+                label={`${m.name} disk ${Math.round(m.diskPct ?? 0)}%`}
+                title={`Disk: ${Math.round(m.diskPct ?? 0)}% full${m.diskHeat === "hot" ? " (nearly full, free space soon)" : " (getting full)"}`}
+              />
+            ) : null}
           </span>
         ) : null}
       </div>
@@ -75,30 +94,38 @@ function MachineRow({ m, history }: { m: LoadMachine; history?: LoadPoint[] }): 
 
 function WolfRow({ w, maxTok }: { w: LoadWolf; maxTok: number }): ReactNode {
   const usd = w.usd !== undefined ? ` ($${w.usd.toFixed(2)})` : "";
-  const exact = w.tokens !== undefined ? `${w.name}: ${w.tokens} tokens in the last 24 h${usd}` : "";
+  const exact = w.tokens !== undefined ? `${w.name}: ${w.tokens.toLocaleString("en-US")} tokens in the last 24 h${usd}` : "";
   const label = !w.online
     ? "offline"
     : [w.rssMb !== undefined ? compactMb(w.rssMb) : "", w.tokens !== undefined ? formatTokens(w.tokens) : ""].filter(Boolean).join(" · ");
+  const memTitle = `${w.name} memory: ${w.rssMb !== undefined ? compactMb(w.rssMb) : "unknown"}, ${Math.round(w.memShare ?? 0)}% of this machine`;
   return (
     <div data-testid="pack-wolf" className={cn("flex min-h-7 items-center gap-2 py-0.5 pl-3 pr-3 text-xs", treeIndentClass(1), !w.online && "opacity-50")}>
       <span className="w-14 shrink-0 truncate text-foreground" title={w.name}>
         {w.name}
       </span>
       <span className="flex min-w-0 grow flex-col gap-0.5">
-        {w.online && w.memShare !== undefined ? <Bar pct={w.memShare} label={`${w.name} memory, share of the machine`} /> : null}
+        {w.online && w.memShare !== undefined ? (
+          <span title={memTitle} className="block">
+            <Bar pct={w.memShare} label={`${w.name} memory, share of the machine`} />
+          </span>
+        ) : null}
         {w.online && w.tokens !== undefined ? (
-          <span title={exact} className="block">
+          <span title={`${exact}, bar relative to the busiest wolf`} className="block">
             <Bar pct={maxTok > 0 ? (w.tokens / maxTok) * 100 : 0} label={exact} />
           </span>
         ) : null}
       </span>
-      <span className="shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground">{label}</span>
+      <span title="Memory in use · tokens used in the last 24 h" className="shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground">
+        {label}
+      </span>
     </div>
   );
 }
 
 function PackBody({ fill }: { fill: boolean }): ReactNode {
   const q = usePackLoad();
+  usePackWatch();
   const history = usePackHistory(q.data);
   if (q.data === undefined && q.error) {
     return (
@@ -179,7 +206,12 @@ export function PackPanel({ state, fill = false }: { state?: [boolean, () => voi
         {open ? <ChevronDown className="size-3" aria-hidden="true" /> : <ChevronRight className="size-3" aria-hidden="true" />}
         <span className="grow text-left">Pack</span>
         <LiveCount />
-        <span className="normal-case tracking-normal">24h</span>
+        <span
+          title="Per wolf: memory in use · tokens used in the last 24 hours. Rings per machine: CPU, memory, and disk when it's getting full."
+          className="normal-case tracking-normal"
+        >
+          24h
+        </span>
       </button>
       {open ? <PackBody fill={grow} /> : null}
     </section>

@@ -2,6 +2,7 @@
  * Builds the WolfdContext the route modules read from the wolfd module objects.
  */
 import { type ThreadColor, type WolfSummary } from "@wolfpack/protocol";
+import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 import { graduationActionsFor } from "../../memory/actions.js";
 import { memory } from "../adapters/memory.js";
@@ -21,6 +22,7 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusOps } from "../focus/focus-ops.js";
 import type { SettingsOps } from "../lifecycle/settings-ops.js";
 import { CLOSED_BY_OWNER, type GraduationHost } from "../graduation/graduation-ops.js";
+import type { LoopThreads } from "../loops/loop-thread.js";
 import type { FeatureHandoff } from "../threads/feature-handoff.js";
 import type { ClassifierOps } from "../focus/classifier-ops.js";
 import type { MemoryHost } from "../memory/memory-ops.js";
@@ -40,6 +42,7 @@ export interface ContextModules {
   settings: SettingsOps;
   grad: GraduationHost;
   handoff: FeatureHandoff;
+  loops: LoopThreads;
   cls: ClassifierOps;
   mem: MemoryHost;
   ws: WorkspaceWiring;
@@ -48,7 +51,7 @@ export interface ContextModules {
 
 /** What the route modules see of this wolfd: the ports plus the module objects, as the WolfdContext the router passes to every handler. */
 export function buildContext(m: ContextModules): WolfdContext {
-  const { name, opts, threads, registry, focus, settings, grad, handoff, cls, mem, events } = m;
+  const { name, opts, threads, registry, focus, settings, grad, handoff, loops, cls, mem, events } = m;
   let store: WolfSettingsStore | undefined;
   const settingsStore = () => (opts.configFile ? (store ??= new WolfSettingsStore(opts.configFile, opts.env, opts.wolfHome)) : undefined);
   return {
@@ -102,6 +105,11 @@ export function buildContext(m: ContextModules): WolfdContext {
       withWorkspace: (summary) => registry.withWorkspace(summary),
       workspaceOf: (t) => registry.workspaceOf(t),
       openFeature: (id) => handoff.openFeatureThread(id),
+      startLoop: (a) => loops.start(a),
+      draftLoop: (a) => {
+        if (!opts.loopDraft) throw new HttpError("engine_error", "this wolf cannot draft loops");
+        return opts.loopDraft(a);
+      },
       handoff: (open, h) => handoff.handoff(open, h),
       claimHomeCreated: () => registry.claimHomeCreated(),
       settingsResponse: (t) => settings.settingsResponse(t),

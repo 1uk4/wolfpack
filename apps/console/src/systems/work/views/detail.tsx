@@ -35,6 +35,7 @@ import {
   useWorkWolves,
   type WorkDetail,
 } from "../api";
+import { useWorkActionSlots } from "../hooks";
 import { goTo } from "../../../shared/shell/route-seam";
 import { readerHash, workLinks } from "../links";
 import { buildTaskGraph, hasTaskGraph } from "../model/task-graph";
@@ -309,6 +310,7 @@ function Dropdown({
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
 function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
+  const actionViews = useWorkActionSlots();
   const update = useNoticed(useUpdateWork(), explainWorkError);
   const hold = useNoticed(useHoldWork(), explainWorkError);
   const unhold = useNoticed(useUnholdWork(), explainWorkError);
@@ -363,6 +365,20 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
       <div className="flex flex-wrap items-center justify-between gap-2">
         <BackLink embedded={embedded} />
         <div className="ml-auto flex items-center gap-2">
+          {(it.kind === "task" || it.kind === "feature") && !retired
+            ? actionViews.map((V, i) => (
+                <V
+                  key={i}
+                  id={id}
+                  title={it.title}
+                  domain={it.domain}
+                  {...(it.assignee ? { assignee: it.assignee } : {})}
+                  {...(d.body ? { prompt: d.body } : {})}
+                  {...((it as { loop?: unknown }).loop ? { isLoop: true } : {})}
+                  disabled={off}
+                />
+              ))
+            : null}
           {grad.show && grad.ready ? <GraduateButton id={id} testid="work-detail-graduate" onDone={() => undefined} /> : null}
           <Dropdown
             id="wolf"

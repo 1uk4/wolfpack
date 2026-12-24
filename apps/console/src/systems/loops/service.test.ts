@@ -1,0 +1,120 @@
+/** Seam: the loop writes (saveLoopWrites, createLoopItem) against a stand-in for the Work API (the system boundary). */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { Api } from "../../shared/sdk";
+import { createLoopItem, ensureLoopsInitiative, saveLoopWrites } from "./service.ts";
+
+type Call = { op: string; body?: unknown; ifMatch?: string };
+function fakeApi(
+  item: Record<string, unknown> = {},
+  existing: { id: string; domain: string; kind: string; title: string }[] = [],
+  body?: string,
+): { api: Api; calls: Call[] } {
+  const calls: Call[] = [];
+  let etag = 0;
+  const work = {
+    get: async () => ({ item, body, etag: `e${++etag}` }),
+    update: async (a: { body: unknown }, o?: { ifMatch?: string }) => {
+      calls.push({ op: "update", body: a.body, ...(o?.ifMatch ? { ifMatch: o.ifMatch } : {}) });
+      return { item };
+    },
+    list: async () => ({ items: existing, next: null }),
+    create: async (a: { body: unknown }) => {
+      calls.push({ op: "create", body: a.body });
+      return { item: { id: `work-new${calls.length}` } };
+    },
+  };
+  return { api: { work } as unknown as Api, calls };
+}
+const write = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip" }, durationMinutes: 20 } as const;
+
+describe("loop writes", () => {
+  it("writes Prompt, cap, then the loop block, one field each with a fresh etag, keeping enabled and lastRun", async () => {
+    const { api, calls } = fakeApi({ loop: { repeat: "x", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } });
+    await saveLoopWrites(api, { id: "work-a", write, prompt: "New prompt" });
+    assert.deepEqual(calls, [
+      { op: "update", body: { section: { name: "Prompt", text: "New prompt" } }, ifMatch: "e1" },
+      { op: "update", body: { schedule: { minutes: 20 } }, ifMatch: "e2" },
+      { op: "update", body: { loop: { ...write.loop, enabled: false, lastRun: null } }, ifMatch: "e3" },
+    ]);
+  });
+
+  it("sends only the parts that changed", async () => {
+    const { api, calls } = fakeApi({ loop: { repeat: "x", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null } });
+    await saveLoopWrites(api, { id: "work-a", write, prompt: "same", prev: { write: { ...write, durationMinutes: 15 }, prompt: "same" } });
+    assert.deepEqual(
+      calls.map((c) => Object.keys(c.body as object)),
+      [["schedule"]],
+    );
+  });
+
+  it("make-it-a-loop keeps an existing ## Prompt section", async () => {
+    const { api, calls } = fakeApi({}, [], "## Prompt\nkeep me\n");
+    await saveLoopWrites(api, { id: "work-a", write, prompt: "doc text", promptIfMissing: true, enabled: true });
+    assert.deepEqual(
+      calls.map((c) => Object.keys(c.body as object)),
+      [["schedule"], ["loop"]],
+    );
+  });
+
+  const newLoop = { title: "Digest", domain: "personal", wolf: "atlas", prompt: "P", settings: { ...write.loop, durationMinutes: 20 }, parent: "work-init" };
+  const loopItem = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } };
+
+  it("creates a new loop paused under the given Loops initiative, then enables it last", async () => {
+    const { api, calls } = fakeApi(loopItem);
+    const r = await createLoopItem(api, newLoop);
+    assert.deepEqual(r, { id: "work-new1" });
+    const created = calls[0]!.body as { partOf: string; kind: string; loop: { enabled: boolean } };
+    assert.deepEqual([calls[0]!.op, created.kind, created.partOf, created.loop.enabled], ["create", "task", "work-init", false]);
+    assert.deepEqual(
+      calls.slice(1).map((c) => Object.keys(c.body as object)),
+      [["section"], ["schedule"], ["loop"]],
+    );
+    assert.equal((calls[3]!.body as { loop: { enabled: boolean } }).loop.enabled, true);
+  });
+
+  for (const failing of ["prompt", "cap", "enable"] as const) {
+    it(`a failed ${failing} step returns the created id, and resuming never creates again`, async () => {
+      const { api, calls } = fakeApi(loopItem);
+      const upd = api.work.update.bind(api.work);
+      const key = { prompt: "section", cap: "schedule", enable: "loop" }[failing];
+      let fail = true;
+      (api.work as { update: unknown }).update = (async (a: { body: object }, o: unknown) => {
+        if (fail && key in a.body) throw new Error("hub said no");
+        return upd(a as never, o as never);
+      }) as typeof upd;
+      const first = await createLoopItem(api, newLoop);
+      assert.deepEqual(first, { id: "work-new1", failed: { step: failing, message: "hub said no" } });
+      fail = false;
+      const done = await createLoopItem(api, { ...newLoop, resume: { id: first.id, from: failing } });
+      assert.deepEqual(done, { id: "work-new1" });
+      assert.equal(calls.filter((c) => c.op === "create").length, 1);
+    });
+  }
+
+  it("finds the oldest Loops initiative of its own domain, and makes one when only another domain has it", async () => {
+    const { api, calls } = fakeApi({}, [
+      { id: "work-b", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-02" } as never,
+      { id: "work-a", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-01" } as never,
+    ]);
+    // another domain's "Loops" initiative must not count
+    const none = fakeApi({}, [{ id: "work-other", domain: "other", kind: "initiative", title: "Loops" }]);
+    assert.equal(await ensureLoopsInitiative(none.api, "personal", "atlas"), "work-new1");
+    assert.deepEqual(none.calls[0]!.body, { kind: "initiative", domain: "personal", title: "Loops", assignee: "atlas", standing: true });
+    assert.equal(await ensureLoopsInitiative(api, "personal", "atlas"), "work-a");
+    assert.equal(calls.length, 0);
+  });
+
+  it("a second precondition failure says someone else changed the loop", async () => {
+    const { api } = fakeApi({ loop: { enabled: true, lastRun: null } });
+    (api.work as { update: unknown }).update = (async () => {
+      throw Object.assign(new Error("etag"), { code: "precondition_failed" });
+    }) as never;
+    await assert.rejects(saveLoopWrites(api, { id: "work-a", write, prompt: "x" }), /Someone else changed this loop; reload and try again/);
+  });
+
+  it("names the failed step and refuses to guess enabled for a non-loop", async () => {
+    const { api } = fakeApi({});
+    await assert.rejects(saveLoopWrites(api, { id: "work-a", write }), /Saving the loop settings failed: This item is not a loop yet/);
+  });
+});

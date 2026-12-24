@@ -46,6 +46,8 @@ export interface LoopSchedulerOptions {
   note: (item: LoopItem, text: string) => void | Promise<void>;
   /** Switch the loop off (system path): its cron has no next occurrence. */
   disable: (item: LoopItem) => void | Promise<void>;
+  /** A run finished (ok, failed or skipped): the Record line and needs-you bookkeeping. Never throws into the scheduler. */
+  onFinished?: (item: LoopItem, run: LoopRun, extra?: { needsYou?: string }) => void | Promise<void>;
   tickMs?: number;
   log?: (m: string) => void;
 }
@@ -58,7 +60,7 @@ export interface LoopScheduler {
   /** Start a run now (owner's Run now); the schedule is unchanged. */
   runNow(id: string): Promise<{ run: LoopRun } | { error: "not_found" | "not_a_loop" | "already_running" }>;
   /** The wolf's result for a run. `false`: no such running run. */
-  onResult(id: string, runId: string, result: { status: "ok" | "failed"; summary: string }): Promise<boolean>;
+  onResult(id: string, runId: string, result: { status: "ok" | "failed"; summary: string; needsYou?: string }): Promise<boolean>;
 }
 
 const MINUTE = 60_000;
@@ -71,11 +73,14 @@ const DEFAULT_CAP_MINUTES = 60;
 const WAIT_FALLBACK_MS = 24 * 60 * MINUTE;
 const DEFAULT_TICK_MS = 15_000;
 
+/** The time cap of a run of this loop, in minutes. */
+export const capMinutes = (item: { durationMinutes?: number | null }): number => item.durationMinutes ?? DEFAULT_CAP_MINUTES;
+
 const iso = (ms: number) => new Date(ms).toISOString();
 const clip = (s: string) => (s.length > 140 ? `${s.slice(0, 139)}…` : s);
 
 /** The first occurrence of `cron` strictly after `fromMs` in `tz`, as epoch ms; undefined when it never fires again. */
-function nextOccurrence(cron: string, tz: string, fromMs: number): number | undefined {
+export function nextOccurrence(cron: string, tz: string, fromMs: number): number | undefined {
   const next = new Cron(cron.trim(), { timezone: tz, paused: true }).nextRun(new Date(fromMs));
   return next ? next.getTime() : undefined;
 }
@@ -101,6 +106,7 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     summary: string,
     extra: Partial<LoopRun> = {},
     recordLast = true,
+    needsYou?: string,
   ): Promise<LoopRun> => {
     const at = o.now();
     const done: LoopRun = { ...run, ...extra, status, summary: clip(summary), endedAt: iso(at) };
@@ -113,6 +119,11 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
         log(`hubd: loops: could not record the last run of ${item.id}: ${(e as Error).message}`);
       }
     o.emit("loop.run.finished", item, done);
+    try {
+      await o.onFinished?.(item, done, needsYou ? { needsYou } : undefined);
+    } catch (e) {
+      log(`hubd: loops: could not follow up the run of ${item.id}: ${(e as Error).message}`);
+    }
     return done;
   };
   const nextAfter = (item: LoopItem, tz: string, fromMs: number): number | undefined => nextOccurrence(item.loop.repeat, tz, fromMs);
@@ -181,7 +192,7 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     let handled = false; // a waiting run was retried or closed in this step
     if (cur?.status === "running") {
       // Also covers a run left `running` over a hub restart: its result may never come.
-      const cap = item.durationMinutes ?? DEFAULT_CAP_MINUTES;
+      const cap = capMinutes(item);
       const startedAt = cur.startedAt ? Date.parse(cur.startedAt) : now;
       if (now >= startedAt + cap * MINUTE + NO_RESULT_GRACE_MS) {
         await finish(item, cur, "failed", "no result");
@@ -203,7 +214,12 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     }
     if (!item.loop.enabled || !item.scheduledFor) return;
     const due = Date.parse(item.scheduledFor);
-    if (!(due <= tickAt)) return;
+    if (!(due <= tickAt)) {
+      // The owner's edit of repeat/enabled does not move scheduledFor: a cron that now fires before the stored time re-anchors it.
+      const sooner = nextAfter(item, tz, tickAt);
+      if (sooner !== undefined && sooner < due) await o.recordLoopRun(item.id, { nextRunAt: iso(sooner) });
+      return;
+    }
     const next = nextAfter(item, tz, tickAt);
     if (next === undefined && next === nextAfter(item, tz, due) && (handled || cur)) {
       // A one-shot whose single occurrence already has its run (waiting or just settled): never fire it again; switch it off once settled.
@@ -307,7 +323,7 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
       const cur = o.store.current(id);
       const item = o.readItem(id);
       if (!cur || cur.runId !== runId || cur.status !== "running" || !item) return false; // running with or without a threadId
-      await finish(item, cur, result.status, result.summary);
+      await finish(item, cur, result.status, result.summary, {}, true, result.status === "ok" ? result.needsYou : undefined);
       return true;
     },
   };

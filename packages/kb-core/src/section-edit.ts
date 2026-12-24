@@ -6,8 +6,8 @@
 /** A refused section edit (bad text, or a body with duplicate headings). Callers map it to their own `invalid_request`. */
 export class SectionTextError extends Error {}
 
-export type SectionName = "plan" | "notes" | "record";
-const SECTION_HEADING: Record<SectionName, string> = { plan: "## Plan", notes: "## Notes", record: "## Record" };
+export type SectionName = "plan" | "notes" | "record" | "prompt";
+const SECTION_HEADING: Record<SectionName, string> = { plan: "## Plan", notes: "## Notes", record: "## Record", prompt: "## Prompt" };
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const ATX_H12 = /^ {0,3}#{1,2}(?:[ \t]|$)/;

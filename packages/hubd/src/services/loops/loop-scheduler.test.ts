@@ -37,6 +37,8 @@ const setup = (over: {
   const events: string[] = [];
   const notes: string[] = [];
   const dispatched: string[] = [];
+  const finished: string[] = [];
+  const scheduleWrites: string[] = [];
   let outcome: DispatchOutcome = { kind: "started", threadId: "t-1" };
   const store = createLoopRunStore(dir);
   const s = createLoopScheduler({
@@ -44,7 +46,10 @@ const setup = (over: {
     listLoopItems: () => [item],
     readItem: () => item,
     recordLoopRun: (_id, p) => {
-      if (p.nextRunAt) item.scheduledFor = p.nextRunAt;
+      if (p.nextRunAt) {
+        item.scheduledFor = p.nextRunAt;
+        scheduleWrites.push(p.nextRunAt);
+      }
       if (p.lastRun !== undefined) item.loop = { ...item.loop, lastRun: p.lastRun };
     },
     dispatch: async (_i, run) => {
@@ -58,6 +63,7 @@ const setup = (over: {
     store,
     emit: (type, _i, run) => events.push(`${type}:${run.status}${run.reason ? `:${run.reason}` : ""}`),
     note: (_i, text) => notes.push(text),
+    onFinished: (_i, run, extra) => void finished.push(`${run.status}:${run.summary}${extra?.needsYou ? `:needs=${extra.needsYou}` : ""}`),
     log: () => undefined,
   });
   return {
@@ -67,6 +73,8 @@ const setup = (over: {
     events,
     notes,
     dispatched,
+    finished,
+    scheduleWrites,
     setOutcome: (o: DispatchOutcome) => (outcome = o),
     at: (t: string) => (clock = Date.parse(t)),
   };
@@ -81,6 +89,23 @@ describe("loop scheduler", () => {
     expect(h.item.scheduledFor).toBe("2027-07-02T01:00:00.000Z");
     expect(h.store.current(h.item.id)).toMatchObject({ status: "running", threadId: "t-1", wolf: "bear" });
     expect(h.events).toEqual(["loop.run.started:running"]);
+  });
+
+  it("re-anchors scheduledFor when the owner edits the cron to fire sooner, then fires on the new schedule", async () => {
+    // The e2e sequence: scheduledFor was parked far ahead; the loop is then PATCHed to every minute (the PATCH does not touch scheduledFor).
+    const h = setup({ start: "2027-07-01T10:00:20Z", scheduledFor: "2099-01-01T04:00:00.000Z", repeat: "* * * * *" });
+    await h.s.tick();
+    expect(h.dispatched).toHaveLength(0);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:01:00.000Z");
+    h.at("2027-07-01T10:01:05Z");
+    await h.s.tick();
+    expect(h.dispatched).toHaveLength(1);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:02:00.000Z");
+    const writesAfterFire = h.scheduleWrites.length;
+    h.at("2027-07-01T10:01:10Z");
+    await h.s.tick();
+    expect(h.scheduleWrites).toHaveLength(writesAfterFire);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:02:00.000Z");
   });
 
   it("fires 0 2 * * * once on the London spring-forward day, where 02:00 does not exist", async () => {
@@ -269,5 +294,21 @@ describe("loop scheduler", () => {
     await h.s.tick();
     expect(h.store.list(h.item.id)[0]).toMatchObject({ status: "skipped" });
     expect(h.item.loop.lastRun).toMatchObject({ status: "ok", summary: "real" });
+  });
+
+  it("reports every finished run once, with the wolf's needs-you passed through, and a missed occurrence only as its own note", async () => {
+    const h = setup({ start: "2027-07-01T01:00:10Z", scheduledFor: "2027-07-01T01:00:00.000Z" });
+    await h.s.tick();
+    const run = h.store.current("work-x-1")!;
+    await h.s.onResult("work-x-1", run.runId, { status: "ok", summary: "done", needsYou: "approve the PR" });
+    expect(h.finished).toEqual(["ok:done:needs=approve the PR"]);
+    h.setOutcome({ kind: "offline" });
+    h.at("2027-07-02T01:00:10Z");
+    await h.s.tick();
+    expect(h.finished).toEqual(["ok:done:needs=approve the PR", "skipped:wolf offline"]);
+    h.at("2027-07-04T01:00:10Z"); // hub was down over 07-03
+    await h.s.tick();
+    expect(h.notes).toHaveLength(1);
+    expect(h.finished).toHaveLength(2);
   });
 });

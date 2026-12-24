@@ -4,7 +4,7 @@
  * machine"; this module keeps the last published state and emits the difference, so a repeat report with the same values emits nothing.
  * Consoles are `kind: device` subjects. All events are pack-wide (no workspace) and carry the `system` actor.
  */
-import type { EventActor, InventoryEntry } from "@wolfpack/protocol";
+import { LIVE_LOAD_EVENT_THROTTLE_MS, type EventActor, type InventoryEntry, type MachineLoad } from "@wolfpack/protocol";
 import type { EventBus } from "../events/events.js";
 import type { MachinePresence } from "./machine-presence.js";
 
@@ -84,5 +84,17 @@ export function createMachinePresenceEvents(presence: MachinePresence, bus: Pick
     for (const key of published.keys()) {
       if (key.startsWith("device:") && !seenConsoles.has(key.slice(7))) presenceChanged("device", key.slice(7), false, null, false);
     }
+  };
+}
+
+/** Live load: one `presence.load` per machine per LIVE_LOAD_EVENT_THROTTLE_MS. Nothing is stored beyond the last emit time per machine; no snapshot, no presence.changed. */
+export function createMachinePresenceLoadEvents(bus: Pick<EventBus, "emitV1">, now: () => number): (machine: string, load: MachineLoad) => void {
+  const last = new Map<string, number>();
+  return (machine, load) => {
+    const t = now();
+    const prev = last.get(machine);
+    if (prev !== undefined && t - prev < LIVE_LOAD_EVENT_THROTTLE_MS) return;
+    last.set(machine, t);
+    bus.emitV1("presence.load", { machine, load, at: t }, SYSTEM);
   };
 }

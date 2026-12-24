@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  LINK_PROTOCOL_VERSION,
   LINK_RELAY_CHUNK_BYTES,
   LINK_RELAY_HARD_SLACK,
   LINK_RELAY_PAUSE_HIGH,
@@ -126,5 +127,24 @@ describe("command frames", () => {
     const nu = parseLinkFrame(JSON.stringify({ ...hello, commands: ["logs.fetch", "wolves.restart"], pubkey: "abc" }));
     expect(nu.ok && nu.frame).toMatchObject({ commands: ["logs.fetch", "wolves.restart"], pubkey: "abc" });
     expect(parseLinkFrame(JSON.stringify({ ...hello, commands: ["nope"] })).ok).toBe(false);
+  });
+});
+
+describe("live load capability", () => {
+  const load = { cores: 4, cpuPct: 12.5, memPct: 40, memUsedMb: 1000, memTotalMb: 2500 };
+  it("keeps the protocol version and accepts an old hello without liveLoad", () => {
+    expect(LINK_PROTOCOL_VERSION).toBe(1);
+    const old = '{"t":"hello","v":1,"hostId":"box","laptop":false,"wolves":[],"kbRevisions":{}}';
+    const p = parseLinkFrame(old);
+    expect(p.ok && (p.frame as { liveLoad?: boolean }).liveLoad).toBeUndefined();
+    const nw = parseLinkFrame(old.replace('"laptop"', '"liveLoad":true,"laptop"'));
+    expect(nw.ok && nw.frame).toMatchObject({ liveLoad: true });
+  });
+  it("round-trips watch and load frames and rejects an out-of-range load", () => {
+    for (const f of [{ t: "watch", on: true } as const, { t: "load", load } as const]) {
+      const p = parseLinkFrame(encodeLinkFrame(f));
+      expect(p.ok && p.frame).toEqual(f);
+    }
+    expect(parseLinkFrame(JSON.stringify({ t: "load", load: { ...load, cpuPct: 140 } })).ok).toBe(false);
   });
 });

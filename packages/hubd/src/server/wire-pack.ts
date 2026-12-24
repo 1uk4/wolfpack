@@ -1,6 +1,6 @@
 /** Pack wiring: host lookup, KB usage, activity ingest, the worker link with its contributions, pack summary, scope checks, command hub and pending promotes (moved verbatim out of createHubServer). */
 import { join } from "node:path";
-import { INVENTORY_MAX_ENTRIES, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
+import { INVENTORY_MAX_ENTRIES, WATCH_RENEW_MS, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { readKeyUses } from "@wolfpack/client/node";
 import { hubKeyUsesFile } from "./key-uses-file.js";
 import { HubError } from "./errors.js";
@@ -16,6 +16,8 @@ import type { createTokenStore, AuthIdentity } from "../services/auth/auth.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { MachineKeys } from "../services/registry/machine-keys.js";
 import type { MachinePresence } from "../services/registry/machine-presence.js";
+import type { WatchLeases } from "../services/registry/watch-leases.js";
+import { createMachinePresenceLoadEvents } from "../services/registry/machine-presence-events.js";
 import type { Relay } from "../services/relay/index.js";
 import type { createEventBus } from "../services/events/events.js";
 import type { ActivityBus } from "../services/activity/bus.js";
@@ -35,6 +37,9 @@ export interface WirePackDeps {
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   machineKeys: MachineKeys;
   machinePresence: MachinePresence;
+  watchLeases: WatchLeases;
+  /** Set here: the lease table calls it when the first watcher arrives / the last leaves. */
+  watchHook: { fn: (on: boolean) => void };
   actorPresence: ReturnType<typeof createActorPresence>;
   activityStats: ReturnType<typeof createActivityStats>;
   activityStore: ReturnType<typeof createActivityStore>;
@@ -124,6 +129,21 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   });
   // Late, as in the old server.ts: a link callback before it is set is a no-op. Link traffic starts only after listenHub, so listen must stay after wirePack.
   let pendingPromotes: PendingPromotes | undefined;
+  const emitLoad = createMachinePresenceLoadEvents(d.bus, opts.now ?? Date.now);
+  // Watch leases: while any console holds one, every liveLoad host is told to send load, and re-told each WATCH_RENEW_MS (feeds its dead-man).
+  let renewTimer: NodeJS.Timeout | undefined;
+  const sendWatch = (on: boolean) => {
+    for (const h of link.liveLoadHosts()) link.sendToHost(h, { t: "watch", on });
+  };
+  d.watchHook.fn = (on) => {
+    clearInterval(renewTimer);
+    renewTimer = undefined;
+    sendWatch(on);
+    if (on) {
+      renewTimer = setInterval(() => sendWatch(true), WATCH_RENEW_MS);
+      renewTimer.unref();
+    }
+  };
   const link = createLink({
     authenticate,
     machineInPack: (h) => (registry.list("hosts") as { name: string }[]).some((x) => x.name === h),
@@ -137,6 +157,16 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     onReport: (h, m, entries, wolves) => {
       machinePresence.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves);
       void pendingPromotes?.deliver(h);
+    },
+    onLoad: (h, load) => {
+      // 1 Hz path: memory-only. No report(), no pendingPromotes.deliver, no snapshot, no disk.
+      if (!d.watchLeases.active()) return; // nobody watches: a late or unasked frame is dropped
+      const machine = link.machine(h);
+      machinePresence.setLoad(h, load);
+      if (machine) emitLoad(machine, load);
+    },
+    onHostReady: (h, liveLoad) => {
+      if (liveLoad && d.watchLeases.active()) link.sendToHost(h, { t: "watch", on: true });
     },
     onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f),
     onDown: (h, e, dead) => {

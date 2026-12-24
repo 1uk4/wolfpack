@@ -9,7 +9,7 @@ const MIXED_OWNER_ONLY_MESSAGE = "loop settings, the body and the assignee can o
 
 /** The owner-only gate for one item's ops: null when any actor may write them; else the 403 message. On a loop item a schedule edit is owner-only too. */
 export function ownerOnlyGate(ops: WorkOp[], itemHasLoop: boolean): { message?: string } | null {
-  const loopish = ops.some((o) => o.op === "loop") || (itemHasLoop && ops.some((o) => o.op === "schedule"));
+  const loopish = ops.some((o) => o.op === "loop" || (o.op === "section" && o.name === "prompt")) || (itemHasLoop && ops.some((o) => o.op === "schedule"));
   if (!loopish && !ops.some(isOwnerOnlyOp)) return null;
   if (!loopish) return {};
   return { message: ops.some((o) => o.op === "body" || o.op === "assign") ? MIXED_OWNER_ONLY_MESSAGE : LOOP_OWNER_ONLY_MESSAGE };

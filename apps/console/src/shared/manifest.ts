@@ -137,6 +137,8 @@ export interface SlotProps {
   "chatbar.ask": { wolf: string; threadId: string };
   /** The Workspace panel beside a thread (Workspaces contributes it): that thread's change sets, live. `onClose` closes the column (or leaves the phone route). */
   "thread.workspace": { wolf: string; threadId: string; onClose(): void; sheet?: boolean };
+  /** Actions on a work item's detail page (Loops contributes "Make it a loop"). `disabled` is the page's own write gate; `prompt` is the item's working document. */
+  "work.actions": { id: string; title: string; domain: string; assignee?: string; prompt?: string; isLoop?: boolean; disabled: boolean; onDone?(): void };
 }
 export type SlotName = keyof SlotProps;
 export type SlotViews = { [S in SlotName]?: ComponentType<SlotProps[S]> };

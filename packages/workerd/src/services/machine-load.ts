@@ -21,6 +21,8 @@ export interface LoadSample {
 export interface LoadSampler {
   /** roots: each wolf's process id (its wolfd). A wolf without one, or whose process is gone, is left out. Never throws. */
   sample(roots: { name: string; pid: number }[]): Promise<LoadSample>;
+  /** Machine figures only: no per-wolf `ps` scan (the live 1 s loop). */
+  sampleMachine(): Promise<MachineLoad | undefined>;
 }
 
 export interface LoadDeps {
@@ -194,7 +196,16 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
   };
   /** Single flight: a sample asked for while one runs gets that one's result, so slow `ps` runs never pile up. */
   let inFlight: Promise<LoadSample> | undefined;
+  let machineFlight: Promise<MachineLoad | undefined> | undefined;
   return {
+    sampleMachine() {
+      machineFlight ??= machine(d.now())
+        .catch(() => undefined)
+        .finally(() => {
+          machineFlight = undefined;
+        });
+      return machineFlight;
+    },
     sample(roots) {
       inFlight ??= run(roots).finally(() => {
         inFlight = undefined;

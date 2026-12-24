@@ -20,6 +20,7 @@ import { WORKSPACES_ROUTE_NAMES } from "./server/routes/workspaces.js";
 import { WORK_ROUTE_NAMES } from "./server/routes/work.js";
 import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
 import { GRADUATION_ROUTE_NAMES } from "./server/routes/graduation.js";
+import { LOOPS_ROUTE_NAMES } from "./server/routes/loops.js";
 import { LOOP_RUN_ROUTE_NAMES } from "./server/routes/loop-runs.js";
 import { WORK_OBSERVATIONS_ROUTE_NAMES } from "./server/routes/work-observations.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
@@ -62,6 +63,7 @@ describe("route table (static)", () => {
       ...GRADUATION_ROUTE_NAMES,
       ...WORK_OBSERVATIONS_ROUTE_NAMES,
       ...LOOP_RUN_ROUTE_NAMES,
+      ...LOOPS_ROUTE_NAMES,
       ...KB_ROUTE_NAMES,
       ...CONTRIBUTIONS_ROUTE_NAMES,
       ...KB_GRAPH_ROUTE_NAMES,

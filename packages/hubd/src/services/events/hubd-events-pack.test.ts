@@ -243,6 +243,22 @@ describe("scope rows on the bus", () => {
     expect(typesOf(m)).toEqual(["pack.revision", "machine.online", "machine.offline", "wolf.state-changed"]);
   });
 
+  it("presence.load reaches live streams but takes no sequence and no replay slot", () => {
+    const bus = createEventBus();
+    const live = fakeRes();
+    bus.attach(live, undefined, undefined, { filter: {}, scope: { kind: "owner" } });
+    bus.emitV1("pack.revision", { revision: 2, previous: 1 }, actor);
+    const load = { cores: 2, cpuPct: 5, memPct: 5, memUsedMb: 1, memTotalMb: 2 };
+    for (let i = 0; i < 5; i++) bus.emitV1("presence.load", { machine: "acme", load, at: i }, actor);
+    bus.emitV1("pack.revision", { revision: 3, previous: 2 }, actor);
+    expect(typesOf(live)).toEqual(["pack.revision", "presence.load", "presence.load", "presence.load", "presence.load", "presence.load", "pack.revision"]);
+    const ids = live.written.filter((w) => w.startsWith("id: ")).map((w) => /^id: (.*)$/m.exec(w)![1]!.split(":")[1]);
+    expect(ids).toEqual(["1", "2"]); // consecutive: the load events took no sequence
+    const late = fakeRes();
+    bus.attach(late, `${/^id: (.*):/m.exec(live.written.find((w) => w.startsWith("id: "))!)![1]}:0`, undefined, { filter: {}, scope: { kind: "owner" } });
+    expect(typesOf(late)).toEqual(["pack.revision", "pack.revision"]); // replay has no load events
+  });
+
   it("drops an event whose data fails the schema without throwing", () => {
     const bus = createEventBus();
     vi.spyOn(console, "error").mockImplementation(() => {});

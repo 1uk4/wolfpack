@@ -29,6 +29,8 @@ import type { Liveness } from "./live-state.js";
 export interface MachinePresence {
   /** The host's link came up (online) or went down / asleep. */
   setLink(hostId: string, up: boolean): void;
+  /** Live load (memory-only): replace `load` on the host's workerd entry. No touch, no onChange, not part of the change signature; ignored when the host is not fresh or has no workerd entry. */
+  setLoad(hostId: string, load: NonNullable<InventoryEntry["load"]>): void;
   /** Replace what `hostId` reported. `machine` is the hello machine (overrides each entry's own). Only workerd, wolfd and console (the machine's own) entries are kept. */
   report(hostId: string, machine: string | undefined, entries: InventoryEntry[], wolves?: PresenceWolfReport[]): void;
   /** A console heartbeat. "invalid": no usable machine; "forbidden": another token owns the row; "full": too many console rows. */
@@ -114,6 +116,12 @@ export function createMachinePresence(now: () => number = Date.now, onChange: (m
         r.at = now();
       }
       touch(hostId, r);
+    },
+    setLoad(hostId, load) {
+      const r = hosts.get(hostId);
+      if (!r || !fresh(r, now())) return;
+      const e = r.entries.find((x) => x.kind === "workerd");
+      if (e) e.load = load; // memory-only: no report(), no re-sig, no event
     },
     report(hostId, machine, entries, wolves) {
       const r = row(hostId);

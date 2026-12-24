@@ -107,7 +107,8 @@ export async function mountView(view: ReactNode, o: MountOptions) {
   const connection = o.connection ?? createConnectionStore();
   const hub = o.hub ?? fakeHub();
   const runtime = {
-    client: { api: o.api, prefs: o.prefs },
+    // Default prefs: an empty store, so views that read slot/hidden-system prefs on mount work without each test passing one.
+    client: { api: o.api, prefs: o.prefs ?? { read: async () => ({ value: null }), write: async () => {} } },
     connection,
     mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" },
   } as never;

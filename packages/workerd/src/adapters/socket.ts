@@ -17,7 +17,17 @@ export function probeSocket(path: string, timeoutMs = 1000): Promise<boolean> {
   });
 }
 
-/** POST a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message. */
+/** The message of wolfd's error envelope, as ": <message>" (empty when the body has none). */
+function errorMessage(buf: string): string {
+  try {
+    const m = (JSON.parse(buf) as { error?: { message?: unknown } }).error?.message;
+    return typeof m === "string" ? `: ${m}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** POST a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message, followed by wolfd's own error message when the body carries one. */
 export function postJson(upstream: string, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const sock = socketOf(upstream);
@@ -30,7 +40,7 @@ export function postJson(upstream: string, path: string, body: unknown, timeoutM
         res.setEncoding("utf8");
         res.on("data", (d) => (buf += d));
         res.on("end", () => {
-          if ((res.statusCode ?? 500) >= 400) return reject(new Error(`wolfd answered ${res.statusCode}`));
+          if ((res.statusCode ?? 500) >= 400) return reject(new Error(`wolfd answered ${res.statusCode}${errorMessage(buf)}`));
           try {
             resolve(JSON.parse(buf));
           } catch (e) {

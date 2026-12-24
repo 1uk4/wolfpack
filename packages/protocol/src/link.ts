@@ -6,11 +6,13 @@
  * `cancel` (hub -> worker) aborts a request whose HTTP client went away; `pause` / `resume` (hub -> worker, additive) are per-request flow control
  * (see LINK_RELAY_PAUSE_HIGH); a peer that does not know them ignores the frames. Additive over the v1 frames: `req.body` and `chunk.enc`
  * are optional, so a peer that never sends them is unchanged. A worker that does not know the relay ignores these frames.
+ * Live load (additive, LINK_PROTOCOL_VERSION unchanged): a hello with `liveLoad` and a welcome with `liveLoad` mean `load` frames (worker -> hub)
+ * are accepted; the hub tells the worker `watch` {on} (hub -> worker) while someone watches. Peers without the flag never send or get these frames.
  * Request ids are prefixed by the side that opened them: `h-` (hub) or `w-` (worker; reserved, not used yet).
  */
 import { z } from "zod";
 import { CommandKindSchema, LinkCmdResultSchema, LinkCmdSchema } from "./schema/cards/command.js";
-import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema } from "./schema/pack/inventory.js";
+import { INVENTORY_MAX_ENTRIES, InventoryEntrySchema, MachineLoadSchema } from "./schema/pack/inventory.js";
 import { PRESENCE_MAX_WOLVES } from "./schema/activity/presence-limits.js";
 import { PresenceWolfReportSchema } from "./schema/activity/presence.js";
 import { ReportedInstanceSchema } from "./registry.js";
@@ -103,6 +105,8 @@ export const LinkHelloSchema = z.object({
   pubkey: z.string().min(1).max(512).optional(),
   /** Additive: this worker accepts a streamed request body (`req.streamBody`, then hub -> worker `chunk`* + `end`). Absent = an older worker: the hub never sends it a streamed body. */
   relayBody: z.boolean().optional(),
+  /** Additive: this worker sends `load` frames while watched (answers `watch`). Absent = an older worker. */
+  liveLoad: z.boolean().optional(),
 });
 export const LinkWelcomeSchema = z.object({
   t: z.literal("welcome"),
@@ -124,6 +128,8 @@ export const LinkWelcomeSchema = z.object({
   presence: z.boolean().optional(),
   /** Additive: this hub reads `workspace.instances` frames. */
   instances: z.boolean().optional(),
+  /** Additive: this hub accepts `load` frames and sends `watch`. */
+  liveLoad: z.boolean().optional(),
 });
 /** Additive, worker -> hub: the services this worker's machine runs (itself and its wolfds). Replaces the host's previous report. */
 export const LinkReportSchema = z.object({
@@ -238,6 +244,19 @@ export type LinkContribute = z.infer<typeof LinkContributeSchema>;
 export type LinkContributeAck = z.infer<typeof LinkContributeAckSchema>;
 export type LinkReceipt = z.infer<typeof LinkReceiptSchema>;
 
+/** Live load (additive). Hub -> worker: start or stop sending `load` frames. */
+export const LinkWatchSchema = z.object({ t: z.literal("watch"), on: z.boolean() });
+/** Worker -> hub: the machine's load now; the hub stamps the receive time. */
+export const LinkLoadSchema = z.object({ t: z.literal("load"), load: MachineLoadSchema });
+export type LinkWatch = z.infer<typeof LinkWatchSchema>;
+export type LinkLoad = z.infer<typeof LinkLoadSchema>;
+/** Live load timing. */
+export const LIVE_LOAD_INTERVAL_MS = 1000;
+export const WATCH_RENEW_MS = 20_000;
+export const WATCH_TTL_MS = 60_000;
+export const WATCH_DEADMAN_MS = 90_000;
+export const LIVE_LOAD_EVENT_THROTTLE_MS = 1000;
+
 export const LinkFrameSchema = z.discriminatedUnion("t", [
   LinkContributeSchema,
   LinkContributeAckSchema,
@@ -266,6 +285,8 @@ export const LinkFrameSchema = z.discriminatedUnion("t", [
   LinkResumeSchema,
   LinkCmdSchema,
   LinkCmdResultSchema,
+  LinkWatchSchema,
+  LinkLoadSchema,
 ]);
 export type LinkFrame = z.infer<typeof LinkFrameSchema>;
 export type LinkCmd = z.infer<typeof LinkCmdSchema>;

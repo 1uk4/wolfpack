@@ -38,6 +38,8 @@ export interface CallOptions {
   ifNoneMatch?: string;
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;
+  /** The presence watch routes: one lease per id, sent as `x-wolfpack-watch-id`. */
+  watchId?: string;
 }
 export interface CallArgs extends CallOptions {
   path?: Record<string, string>;
@@ -178,6 +180,7 @@ export class V1Core {
           ...(stream ? { Accept: "text/event-stream" } : {}),
           ...(args.lastEventId !== undefined ? { "Last-Event-ID": args.lastEventId } : {}),
           ...(args.ifNoneMatch !== undefined ? { "If-None-Match": args.ifNoneMatch } : {}),
+          ...(args.watchId !== undefined ? { "x-wolfpack-watch-id": args.watchId } : {}),
           ...writeHeaders(route, call, { ...(ifMatch !== undefined ? { ifMatch } : {}), ...(key !== undefined ? { idempotencyKey: key } : {}) }),
           ...call.raw?.headers,
         }),
@@ -220,6 +223,7 @@ export class V1Core {
   }
 
   private async json(res: Response): Promise<unknown> {
+    if (res.status === 204) return undefined;
     try {
       return await res.json();
     } catch {

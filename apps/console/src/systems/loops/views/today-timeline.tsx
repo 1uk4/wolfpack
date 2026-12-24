@@ -4,12 +4,11 @@ import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { Hint } from "../../../shared/ui/hint";
 import { useTodayRuns } from "../hooks";
-import { dayBounds, dayLabel, dayPercent, hhmm, laneDots, type Day, type LoopItem, type Run, type TimelineDot } from "../model";
+import { axisTicks, dayBounds, dayLabel, dayPercent, hhmm, laneDots, loopsWithRunsToday, type Day, type LoopItem, type Run, type TimelineDot } from "../model";
 import { useMinute, useNow } from "./live";
 
 const EMPTY: readonly Run[] = [];
 
-const AXIS = [0, 4, 8, 12, 16, 20, 24];
 const DOT: Record<TimelineDot["status"], string> = {
   ok: "bg-primary border-primary",
   failed: "bg-destructive border-destructive",
@@ -19,7 +18,7 @@ const DOT: Record<TimelineDot["status"], string> = {
   scheduled: "bg-transparent border-muted-foreground",
 };
 
-const Dot = memo(function Dot({ title, dot, day, tz }: { title: string; dot: TimelineDot; day: Day; tz?: string }): ReactNode {
+const Dot = memo(function Dot({ title, dot, day, tz }: { title: string; dot: TimelineDot; day: Day; tz: string }): ReactNode {
   const time = hhmm(dot.at, tz);
   const scheduled = dot.status === "scheduled";
   const what = scheduled ? "Scheduled run" : (dot.summary ?? dot.status);
@@ -41,7 +40,7 @@ const Dot = memo(function Dot({ title, dot, day, tz }: { title: string; dot: Tim
   );
 });
 
-const Lane = memo(function Lane({ loop, runs, minute, day, tz }: { loop: LoopItem; runs: readonly Run[]; minute: number; day: Day; tz?: string }): ReactNode {
+const Lane = memo(function Lane({ loop, runs, minute, day, tz }: { loop: LoopItem; runs: readonly Run[]; minute: number; day: Day; tz: string }): ReactNode {
   const dots = useMemo(() => laneDots(loop, runs, minute, day, tz), [loop, runs, minute, day, tz]);
   return (
     <li className={cn("grid grid-cols-[10rem_1fr] items-center gap-3", !loop.loop.enabled && "opacity-50")}>
@@ -56,7 +55,7 @@ const Lane = memo(function Lane({ loop, runs, minute, day, tz }: { loop: LoopIte
 });
 
 /** The now-marker and its label: the only part that ticks every second. */
-function NowMarker({ day, tz }: { day: Day; tz?: string }): ReactNode {
+function NowMarker({ day, tz }: { day: Day; tz: string }): ReactNode {
   const nowMs = useNow();
   const pct = dayPercent(nowMs, day);
   return (
@@ -70,11 +69,12 @@ function NowMarker({ day, tz }: { day: Day; tz?: string }): ReactNode {
   );
 }
 
-export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz?: string }): ReactNode {
+export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz: string }): ReactNode {
   const minute = useMinute();
-  const ids = useMemo(() => loops.map((l) => l.id), [loops]);
-  const runs = useTodayRuns(ids).data ?? {};
   const bounds = dayBounds(minute, tz);
+  // Only loops that can have a run today are asked for: enabled, running, or last ended today.
+  const ids = useMemo(() => loopsWithRunsToday(loops, { start: bounds.start, end: bounds.end }).map((l) => l.id), [loops, bounds.start, bounds.end]);
+  const runs = useTodayRuns(ids).data ?? {};
   // Stable between minutes (and across the day) so the memoised lanes and dots skip re-rendering.
   const day = useMemo<Day>(() => ({ start: bounds.start, end: bounds.end }), [bounds.start, bounds.end]);
   if (loops.length === 0) return null;
@@ -85,9 +85,9 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz?: 
         <div className="grid grid-cols-[10rem_1fr] gap-3">
           <span />
           <div className="relative h-4 text-[10px] text-muted-foreground tabular-nums">
-            {AXIS.map((h) => (
-              <span key={h} className="absolute -translate-x-1/2" style={{ left: `${(h / 24) * 100}%` }}>
-                {String(h).padStart(2, "0")}
+            {axisTicks(day, tz).map((t) => (
+              <span key={t.at} className="absolute -translate-x-1/2" style={{ left: `${dayPercent(t.at, day)}%` }}>
+                {t.label}
               </span>
             ))}
           </div>

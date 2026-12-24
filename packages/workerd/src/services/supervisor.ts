@@ -5,6 +5,7 @@ import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
+import type { LoopDraftResponse, LoopRunReply } from "@wolfpack/protocol";
 import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
@@ -486,6 +487,20 @@ export class Supervisor implements WolfRegistry {
     if (!url) throw new Error(`wolf ${name} is not online`);
     const r = (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/work/graduation/busy`, { workId }, 8_000)) as { busy?: boolean; reason?: string };
     return { busy: r.busy === true, ...(r.reason ? { reason: r.reason } : {}) };
+  }
+
+  /** work-wolfpack-uQZeXFE: ask this wolf's wolfd to start one loop run (its loopRun route). Rejects when the wolf is not online. */
+  async loopRun(name: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply> {
+    const url = this.children.get(name)?.url;
+    if (!url) throw new Error(`wolf ${name} is not online`);
+    return (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/loops/run`, a, 12_000)) as LoopRunReply;
+  }
+
+  /** work-wolfpack-z13FpiK: ask this wolf's wolfd to draft a loop (its loopDraft route; one helper model call). Rejects when the wolf is not online or the draft fails. */
+  async loopDraft(name: string, a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }): Promise<LoopDraftResponse> {
+    const url = this.children.get(name)?.url;
+    if (!url) throw new Error(`wolf ${name} is not online`);
+    return (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/loops/draft`, a, 65_000)) as LoopDraftResponse;
   }
 
   /** F9d: hand this wolf's wolfd the deferred promote for a graduated item (its graduationPromote route). Rejects when the wolf is not online. */

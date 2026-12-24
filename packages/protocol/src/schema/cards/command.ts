@@ -122,7 +122,7 @@ export const CommandArgsSchemas = {
   "subscription.set": z
     .object({
       channel: z.enum(SUBSCRIPTION_CHANNELS),
-      mode: z.enum(SUBSCRIPTION_MODES).default("button"),
+      mode: z.enum(SUBSCRIPTION_MODES).optional(), // absent = keep the stored mode (workerd applies the default); no wire default so old workerds still accept the command
       components: z.partialRecord(z.enum(UPDATE_COMPONENTS), z.enum(SUBSCRIPTION_MODES)).optional(),
     })
     .strict(),

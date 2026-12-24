@@ -62,7 +62,9 @@ export function readSubscriptionFile(file: string): SubscriptionResult {
 export function writeSubscriptionFile(file: string, body: unknown): SubscriptionResult {
   const b = body as Partial<SubscriptionData> | null;
   const channel = SUBSCRIPTION_CHANNELS.find((c) => c === b?.channel);
-  const mode = b?.mode === undefined ? "button" : SUBSCRIPTION_MODES.find((m) => m === b?.mode);
+  // Omitted `mode` keeps the stored one (default button when nothing is stored): a channel-only save must not turn auto off.
+  const storedMode = b?.mode === undefined && managed(file) ? readSubscriptionFile(file) : undefined;
+  const mode = b?.mode === undefined ? (storedMode?.ok ? storedMode.data.mode : "button") : SUBSCRIPTION_MODES.find((m) => m === b?.mode);
   if (
     b?.components !== undefined &&
     (typeof b.components !== "object" ||

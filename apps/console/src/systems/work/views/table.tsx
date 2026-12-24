@@ -157,7 +157,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
             <AssignError row={row} ctx={mv} />
             <MoveMessage row={row} ctx={mv} />
             {row.kind === "initiative" ? (
-              <span className={`flex flex-wrap items-center gap-x-2 text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
+              <span className={`flex min-w-0 items-center gap-x-2 text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
                 <span data-testid="work-initiative-title" className="min-w-0 max-w-full truncate">
                   {row.title}
                 </span>
@@ -169,7 +169,8 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
                     <a
                       href="#/loops"
                       onClick={(e) => e.stopPropagation()}
-                      className="flex min-h-11 shrink-0 items-center text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline md:min-h-0"
+                      // Phone: the row keeps one line (rows have a fixed height); the Loops tab is in the bottom bar.
+                      className="hidden shrink-0 items-center text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline md:flex"
                     >
                       Open in Loops
                     </a>

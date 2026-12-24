@@ -140,6 +140,14 @@ Trust model: the installer checks a pinned sha256 for Node and the bundle's publ
 
 Flags: `--channel stable|main` (default tries stable, then main), `--bundle-url URL [--bundle-sha256 HEX]`, `--bundle-file PATH` (offline or testing), `--no-join` (install only). `wolfpack join` also takes `--wolves-dir`, `--port` (default 7142) and `--no-start`.
 
+### After joining: add wolves, pair previews
+
+`wolfpack join` turns the machine into a worker: it serves no wolves of its own until you add one. From an owner device (one paired to the hub), run `wolfpack wolf add <name> --machine <machine>`. The pack assigns the wolf to that machine, and workerd there creates the wolf directory, `wolf.yaml` and `models.json` (API-key transport), copies the pack's `models:` into the machine's `config.yaml` and starts the wolf, with no hand edits. Set an Anthropic API key for the machine first (console key.set, or the `keys.env` file `join` created).
+
+Token note: in hub-KB mode (the default `wolfpack join` writes into the service), every wolf on a joined machine gets the machine's worker token as `WOLFPACK_HUB_TOKEN` and `WORK_TOKEN`. Any process a wolf runs can read it, and it reaches the pack's KB and Work API. To opt out, set your own token in the wolf's env (a value already set wins), or turn off hub-KB in the service (remove `WOLFPACK_HUB_KB=1`).
+
+To open a dev preview slot on a machine, save a browser hub token once: `wolfpack run preview -- token`, then paste a browser pairing code at the hidden prompt (the worker token `join` saved cannot mint browser codes). See `docs/dev-sandbox.md`.
+
 ## 5. Console
 
 The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wolfpack-console/current`). There is no console service. Install the release bundle as root:

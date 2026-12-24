@@ -9,8 +9,23 @@ import knowledge from "../src/systems/knowledge";
 import memory from "../src/systems/memory";
 import activity from "../src/systems/activity";
 import usage from "../src/systems/usage";
+import loops from "../src/systems/loops";
 import settings from "../src/systems/settings";
 import type { SystemManifest } from "../src/shared/manifest";
 
 /** Nav order. */
-export const systems: readonly SystemManifest[] = [thread, work, graph, pack, updates, workspace, workspaces, knowledge, memory, activity, usage, settings];
+export const systems: readonly SystemManifest[] = [
+  thread,
+  work,
+  graph,
+  pack,
+  updates,
+  workspace,
+  workspaces,
+  loops,
+  knowledge,
+  memory,
+  activity,
+  usage,
+  settings,
+];

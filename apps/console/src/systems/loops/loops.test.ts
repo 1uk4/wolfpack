@@ -1,0 +1,51 @@
+/** Seams: src/systems/loops model (cron words, countdown, status line, filter, runs text) and the api's fixture-backed list. */
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { listLoops } from "./api/loops-api.ts";
+import { countdown, cronWords, filterLoops, runsText, statusLine } from "./model/loops-model.ts";
+
+const NOW = Date.parse("2026-12-24T08:00:00Z");
+
+describe("loops model", () => {
+  it("writes cron in words and falls back to the raw cron", () => {
+    assert.deepEqual(["0 8 * * 1-5", "0 2 * * *", "0 7-19/2 * * *", "0 9 * * 1", "*/15 * * * *", "5 4 1 * *"].map(cronWords), [
+      "Weekdays 08:00",
+      "Daily 02:00",
+      "Every 2h, 07–19",
+      "Mon 09:00",
+      "Every 15m",
+      "5 4 1 * *",
+    ]);
+  });
+
+  it("counts down in the two largest units", () => {
+    const at = (s: number) => countdown(NOW + s * 1000, NOW);
+    assert.deepEqual([at(245), at(3 * 3600 + 12 * 60 + 9), at(2 * 86400 + 4 * 3600 + 5), at(0)], ["in 4m 05s", "in 3h 12m", "in 2d 4h", "now"]);
+  });
+
+  it("derives the status line from running, waiting and the next enabled loop", async () => {
+    const loops = await listLoops({}, NOW);
+    assert.equal(statusLine(loops, NOW), "1 running · 1 waiting · next: Morning job boards in 4m");
+    assert.equal(statusLine([], NOW), "Nothing scheduled");
+  });
+
+  it("filters by domain, enabled and search over title and wolf", async () => {
+    const loops = await listLoops({}, NOW);
+    const f = (o: Partial<Parameters<typeof filterLoops>[1]>) =>
+      filterLoops(loops, {
+        domain: null,
+        enabledOnly: false,
+        search: "",
+        ...o,
+      }).map((l) => l.id);
+    assert.deepEqual(f({ domain: "personal" }), ["l-jobs", "l-inbox"]);
+    assert.equal(f({ enabledOnly: true }).includes("l-users"), false);
+    assert.deepEqual(f({ search: " 1UK4 " }), ["l-users", "l-deps"]);
+    assert.deepEqual(f({ search: "inbox" }), ["l-inbox"]);
+  });
+
+  it("shows skipped runs only when there are some", () => {
+    assert.equal(runsText({ ok: 12, failed: 1, skipped: 0 }), "12 ok · 1 failed");
+    assert.equal(runsText({ ok: 12, failed: 1, skipped: 2 }), "12 ok · 1 failed · 2 skipped");
+  });
+});

@@ -58,6 +58,7 @@ export interface SidebarNavItem extends NavEntry {
 const GROUPS: readonly { group: NavGroup; label: string; path: string }[] = [
   { group: "threads", label: "Threads", path: "/threads" },
   { group: "work", label: "Work", path: "/work" },
+  { group: "loops", label: "Loops", path: "/loops" },
   { group: "knowledge", label: "Knowledge", path: "/kb" },
   { group: "settings", label: "Settings", path: "/settings" },
 ];

@@ -11,6 +11,7 @@ export const SYSTEM_IDS = [
   "memory",
   "knowledge",
   "usage",
+  "loops",
   "graph",
   "activity",
   "settings",
@@ -50,7 +51,7 @@ export interface PaneHeaderDecl {
 }
 
 /** The four sidebar groups of the nav regroup (decision 0115). */
-export type NavGroup = "threads" | "work" | "knowledge" | "settings";
+export type NavGroup = "threads" | "work" | "loops" | "knowledge" | "settings";
 
 export interface NavEntry {
   label: string;

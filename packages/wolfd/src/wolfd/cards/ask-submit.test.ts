@@ -638,7 +638,8 @@ describe("one-page confirm cards raised through the questionnaire queue", () => 
   });
 
   it("a confirm card a chat message superseded is no longer pending, and dismissing it still succeeds", async () => {
-    const { rt } = await rig(confirm);
+    // A hand-off (thread_open) confirm survives a chat message, so another confirm tool stands for the superseded one.
+    const { rt } = await rig(pagedCard(confirmCard({ tool: "task_done", question: "Ship it?" })));
     await rt.submit("never mind", "steer", [], { origin: "owner" });
     expect(rt.detail().pendingCards ?? []).toHaveLength(0);
     expect(await code(rt.skipCard("k"))).toBe("ok");

@@ -1,6 +1,6 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
@@ -10,7 +10,7 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { appendHistory, type LoadHistory } from "./model/load-history";
+import { getHistory, recordHistory, subscribeHistory, type LoadHistory } from "./model/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -62,11 +62,12 @@ export function usePackLoad(): QueryShape<LoadMachine[]> {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Each machine's load over the last 30 min, kept in this tab only (empty after a reload). Sample mode supplies a made-up one. */
+/** Each machine's load over the last 30 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
-  const [history, setHistory] = useState<LoadHistory>({});
+  const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
   useEffect(() => {
-    if (machines && !packSampleOn()) setHistory((h) => appendHistory(h, machines));
+    if (!machines || packSampleOn()) return;
+    recordHistory(machines, Date.now());
   }, [machines]);
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
 }

@@ -23,3 +23,65 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
   }
   return next;
 }
+
+/** The line shows the last 30 min; older points are dropped. `at` is in ms. */
+export const HISTORY_WINDOW_MS = 30 * 60_000;
+export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
+  const out: LoadHistory = {};
+  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_WINDOW_MS);
+  return out;
+}
+
+// One external store for every mount (useSyncExternalStore), keyed by hub origin: the line survives folding the panel and navigating; sessionStorage carries it over a reload.
+const storageKey = (hub: string) => `wolfpack:pack-load-history:${hub}`;
+const hubOrigin = (): string => (typeof window === "undefined" ? "" : (window.location?.origin ?? ""));
+let cache: { key: string; data: LoadHistory } | undefined;
+const listeners = new Set<() => void>();
+
+function validHistory(v: unknown): v is LoadHistory {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  return Object.values(v).every(
+    (pts) => Array.isArray(pts) && pts.every((p) => typeof p === "object" && p !== null && typeof p.at === "number" && typeof p.pct === "number"),
+  );
+}
+function load(key: string): LoadHistory {
+  try {
+    if (typeof window === "undefined") return {};
+    const raw = window.sessionStorage.getItem(storageKey(key));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return validHistory(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+/** The current hub's history. The same object until a write changes it. */
+export function getHistory(): LoadHistory {
+  const key = hubOrigin();
+  if (cache?.key !== key) cache = { key, data: load(key) };
+  return cache.data;
+}
+export function subscribeHistory(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
+}
+/** Add one poll result. Several mounts may pass the same result: the sample time dedupes it, and nothing is written or announced when no point was added. */
+export function recordHistory(machines: LoadMachine[], now: number): void {
+  const prev = getHistory();
+  const appended = appendHistory(prev, machines);
+  const changed = Object.keys(appended).some((id) => appended[id] !== prev[id] && appended[id]!.length !== prev[id]?.length);
+  if (!changed) return;
+  const data = pruneHistory(appended, now);
+  cache = { key: hubOrigin(), data };
+  try {
+    window.sessionStorage.setItem(storageKey(cache.key), JSON.stringify(data));
+  } catch {
+    /* private mode or full: the line lasts this page only */
+  }
+  for (const l of listeners) l();
+}
+/** Test only: forget the in-memory copy, as a page reload does. */
+export function resetHistoryForTests(): void {
+  cache = undefined;
+  listeners.clear();
+}

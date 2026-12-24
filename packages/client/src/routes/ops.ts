@@ -146,6 +146,7 @@ import type {
   LoopRunResultBodySchema,
   LoopRunSchema,
   LoopsResponseSchema,
+  LoopAttentionClearResponseSchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
@@ -458,6 +459,10 @@ export const ops = {
     /** The Loops view's list: every readable loop with its prompt, next run, current run and 7-day counts. */
     listLoops: op<{ query?: { domain?: string; enabled?: "0" | "1" } }, I<typeof LoopsResponseSchema>>("GET", "/v1/loops"),
     listLoopRuns: op<{ path: Id; query?: { limit?: number } }, { items: I<typeof LoopRunSchema>[]; next: string | null }>("GET", "/v1/work/:id/loop/runs"),
+    /** Run a loop now; owner only (work-wolfpack-kb6NIjj). */
+    postLoopRunNow: op<{ path: Id }, I<typeof LoopRunSchema>>("POST", "/v1/work/:id/loop/run"),
+    /** Dismiss a loop's needs-you item; owner only. */
+    clearLoopAttention: op<{ path: Id }, I<typeof LoopAttentionClearResponseSchema>>("POST", "/v1/work/:id/loop/attention/clear"),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),
     hold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("PUT", "/v1/work/:id/hold"),
     unhold: op<{ path: Id }, I<typeof WorkItemResponseSchema>>("DELETE", "/v1/work/:id/hold"),

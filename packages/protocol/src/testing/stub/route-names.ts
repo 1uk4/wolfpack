@@ -58,6 +58,7 @@ export const STUB_ROUTE_NAMES = {
   "GET /v1/wolves/:name/kb/entries/:id": "getKbEntry",
   "POST /v1/wolves/:name/work/observations/flush": "flushWorkObservations",
   "POST /v1/wolves/:name/work/graduation/busy": "graduationBusy",
+  "POST /v1/wolves/:name/loops/run": "wolfLoopRun",
   "POST /v1/wolves/:name/work/graduation/promote": "graduationPromote",
   "POST /v1/wolves/:name/memory/promote": "promoteMemory",
 } as const satisfies Record<string, string>;

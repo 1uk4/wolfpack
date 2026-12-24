@@ -66,6 +66,8 @@ const EXPECTED = [
   "POST /v1/work/:id/loop/runs/:runId/result", // loops: the wolf reports a run (work-wolfpack-lTlf2Is)
   "GET /v1/loops", // loops read routes (work-wolfpack-nqW4zoL)
   "GET /v1/work/:id/loop/runs",
+  "POST /v1/work/:id/loop/run",
+  "POST /v1/work/:id/loop/attention/clear",
   "POST /v1/work/:id/graduation",
   "GET /v1/work/:id/graduation",
   "POST /v1/work/:id/graduation/confirm",
@@ -180,6 +182,7 @@ const EXPECTED = [
   "GET /v1/wolves/:name/activity",
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
+  "POST /v1/wolves/:name/loops/run",
   "POST /v1/wolves/:name/work/graduation/promote",
   "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",

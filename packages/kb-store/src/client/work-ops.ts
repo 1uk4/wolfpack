@@ -30,6 +30,7 @@ import {
   WORK_LINK_RELS,
   LoopSchema,
   type Loop,
+  promptSection,
 } from "@wolfpack/kb-core/work";
 import { Cron } from "croner";
 import { type DomainId, type Slug, type IsoDate } from "@wolfpack/kb-core/knowledge";
@@ -521,7 +522,7 @@ function assertLoopValid(raw: unknown, item: { assignee: string | null | undefin
     throw new Error(`Invalid loop: repeat "${loop.repeat}" is not a valid cron expression (${(e as Error).message})`);
   }
   if (loop.enabled) {
-    if (!promptSectionText(item.body)) throw new Error("Invalid loop: an enabled loop needs a non-empty ## Prompt section in the item body");
+    if (!promptSection(item.body)) throw new Error("Invalid loop: an enabled loop needs a non-empty ## Prompt section in the item body");
     if (!item.assignee) throw new Error("Invalid loop: an enabled loop needs an assignee (the wolf that runs it)");
     if (!item.durationMinutes || item.durationMinutes <= 0) throw new Error("Invalid loop: an enabled loop needs durationMinutes (the time cap per run)");
   }

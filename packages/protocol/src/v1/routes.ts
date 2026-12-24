@@ -106,7 +106,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LoopRunResultBodySchema, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
+import { loopRunRoutes, LoopRunSchema, LoopsResponseSchema, WolfLoopRunBodySchema, WolfLoopRunResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -662,13 +662,13 @@ export const V1_ROUTES: readonly V1Route[] = [
     body: PostWorkObservationsBodySchema,
     response: PostWorkObservationsResponseSchema,
   }),
-  r("POST", "/v1/work/:id/loop/runs/:runId/result", { body: LoopRunResultBodySchema, response: z.object({ ok: z.literal(true) }) }),
   r("GET", "/v1/loops", { query: z.object({ domain: z.string().optional(), enabled: z.enum(["0", "1"]).optional() }), response: LoopsResponseSchema }),
   r("GET", "/v1/work/:id/loop/runs", {
     query: z.object({ limit: z.coerce.number().int().min(1).max(60).optional() }),
     response: Items(LoopRunSchema),
     extra: ["not_found"],
   }),
+  ...loopRunRoutes(r),
   r("POST", "/v1/work/:id/observations/flush", { response: FlushWorkObservationsResponseSchema }),
   r("POST", "/v1/work/:id/graduation", {
     response: GraduationStatusSchema,
@@ -1072,6 +1072,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
   loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
   loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
+  loose("POST", "/v1/wolves/:name/loops/run", { body: WolfLoopRunBodySchema, response: WolfLoopRunResponseSchema }),
   loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
@@ -1173,6 +1174,7 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/prompts/:id",
   "POST /v1/wolves/:name/work/observations/flush",
   "POST /v1/wolves/:name/work/graduation/busy",
+  "POST /v1/wolves/:name/loops/run",
   "POST /v1/wolves/:name/work/graduation/promote",
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",

@@ -16,18 +16,21 @@ export function MeterRing({
   label,
   caption,
   size = 28,
+  title,
 }: {
   pct: number;
   heat: keyof typeof STROKE;
   label: string;
   caption?: string;
   size?: number;
+  /** Native hover text; defaults to `label`. */
+  title?: string;
 }): ReactNode {
   const sw = 3;
   const r = (size - sw) / 2;
   const frac = Math.min(1, Math.max(0, pct / 100));
   return (
-    <span className="flex flex-col items-center gap-0.5">
+    <span title={title ?? label} className="flex flex-col items-center gap-0.5">
       <span
         role="meter"
         aria-label={label}

@@ -37,6 +37,7 @@ const setup = (over: {
   const events: string[] = [];
   const notes: string[] = [];
   const dispatched: string[] = [];
+  const finished: string[] = [];
   let outcome: DispatchOutcome = { kind: "started", threadId: "t-1" };
   const store = createLoopRunStore(dir);
   const s = createLoopScheduler({
@@ -58,6 +59,7 @@ const setup = (over: {
     store,
     emit: (type, _i, run) => events.push(`${type}:${run.status}${run.reason ? `:${run.reason}` : ""}`),
     note: (_i, text) => notes.push(text),
+    onFinished: (_i, run, extra) => void finished.push(`${run.status}:${run.summary}${extra?.needsYou ? `:needs=${extra.needsYou}` : ""}`),
     log: () => undefined,
   });
   return {
@@ -67,6 +69,7 @@ const setup = (over: {
     events,
     notes,
     dispatched,
+    finished,
     setOutcome: (o: DispatchOutcome) => (outcome = o),
     at: (t: string) => (clock = Date.parse(t)),
   };
@@ -269,5 +272,21 @@ describe("loop scheduler", () => {
     await h.s.tick();
     expect(h.store.list(h.item.id)[0]).toMatchObject({ status: "skipped" });
     expect(h.item.loop.lastRun).toMatchObject({ status: "ok", summary: "real" });
+  });
+
+  it("reports every finished run once, with the wolf's needs-you passed through, and a missed occurrence only as its own note", async () => {
+    const h = setup({ start: "2027-07-01T01:00:10Z", scheduledFor: "2027-07-01T01:00:00.000Z" });
+    await h.s.tick();
+    const run = h.store.current("work-x-1")!;
+    await h.s.onResult("work-x-1", run.runId, { status: "ok", summary: "done", needsYou: "approve the PR" });
+    expect(h.finished).toEqual(["ok:done:needs=approve the PR"]);
+    h.setOutcome({ kind: "offline" });
+    h.at("2027-07-02T01:00:10Z");
+    await h.s.tick();
+    expect(h.finished).toEqual(["ok:done:needs=approve the PR", "skipped:wolf offline"]);
+    h.at("2027-07-04T01:00:10Z"); // hub was down over 07-03
+    await h.s.tick();
+    expect(h.notes).toHaveLength(1);
+    expect(h.finished).toHaveLength(2);
   });
 });

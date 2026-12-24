@@ -54,6 +54,8 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "POST /v1/wolves/:name/work/observations/flush": { name: "flushWorkObservations", hub: false },
   "POST /v1/wolves/:name/work/graduation/busy": { name: "graduationBusy", hub: false },
   "POST /v1/wolves/:name/loops/run": { name: "wolfLoopRun", hub: false },
+  "POST /v1/wolves/:name/loops/draft": { name: "wolfLoopDraft", hub: false },
+  "POST /v1/loops/draft": { name: "hubPostLoopDraft", hub: true },
   "POST /v1/wolves/:name/work/graduation/promote": { name: "graduationPromote", hub: false },
   "POST /v1/wolves/:name/memory/consolidate": { name: "consolidateMemory", hub: false },
   "POST /v1/wolves/:name/memory/promote": { name: "promoteMemory", hub: false },

@@ -145,6 +145,8 @@ import type {
   FlushWorkObservationsResponseSchema,
   LoopRunResultBodySchema,
   LoopAttentionClearResponseSchema,
+  LoopDraftBodySchema,
+  LoopDraftResponseSchema,
   LoopRunSchema,
   PostWorkObservationsBodySchema,
   PostWorkObservationsResponseSchema,
@@ -457,6 +459,8 @@ export const ops = {
     ),
     /** Run a loop now; owner only (work-wolfpack-kb6NIjj). */
     postLoopRunNow: op<{ path: Id }, I<typeof LoopRunSchema>>("POST", "/v1/work/:id/loop/run"),
+    /** Draft a loop's prompt and settings with a wolf; owner only, saves nothing (work-wolfpack-z13FpiK). */
+    postLoopDraft: op<{ body: I<typeof LoopDraftBodySchema> }, I<typeof LoopDraftResponseSchema>>("POST", "/v1/loops/draft"),
     /** Dismiss a loop's needs-you item; owner only. */
     clearLoopAttention: op<{ path: Id }, I<typeof LoopAttentionClearResponseSchema>>("POST", "/v1/work/:id/loop/attention/clear"),
     flushObservations: op<{ path: Id }, I<typeof FlushWorkObservationsResponseSchema>>("POST", "/v1/work/:id/observations/flush"),

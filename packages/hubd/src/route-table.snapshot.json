@@ -1035,6 +1035,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "POST /v1/loops/draft": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "POST /v1/machines": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
@@ -1171,6 +1178,13 @@
   "POST /v1/wolves": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/loops/draft": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"

@@ -752,4 +752,31 @@ describe("update.run / update.rollback with the bundle updater", () => {
     expect(await r.handle(cmd("update.run", { channel: "main" }))).toMatchObject({ ok: false, code: "unsupported" });
     expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: false, code: "unsupported" });
   });
+
+  it("root host: update.run refuses while a wolf runs, then writes the strict request and starts only the run oneshot", async () => {
+    const dir = tmp();
+    const calls: string[][] = [];
+    let idle = false;
+    const r = createCommandRunner({
+      rootUpdate: { systemctl: async (a) => (calls.push(a), { code: 0, stdout: "inactive\n" }), stateDir: dir, channel: () => "stable", wolvesIdle: async () => idle },
+    });
+    expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: false, code: "update_busy" });
+    expect(existsSync(join(dir, "update-request.json"))).toBe(false);
+    idle = true;
+    expect(await r.handle(cmd("update.run", { channel: "main", force: false }))).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(join(dir, "update-request.json"), "utf8"))).toEqual({ channel: "main", force: false, clearFailed: false });
+    expect(calls.at(-1)).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-update@run.service"]);
+    expect(await r.handle(cmd("update.run", { channel: "nightly" }))).toMatchObject({ ok: false, code: "invalid_args" });
+  });
+
+  it("the polkit rule lets workerd-wolves start only the run and rollback oneshot instances", () => {
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const rules: Array<(a: unknown, s: unknown) => unknown> = [];
+    new Function("polkit", src)({ Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) });
+    const ok = (unit: string, verb = "start", user = "workerd-wolves") =>
+      rules.some((f) => f({ id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : verb) }, { user }) === "yes");
+    expect(ok("wolfpack-update@run.service") && ok("wolfpack-update@rollback.service")).toBe(true);
+    expect(ok("wolfpack-update@evil.service") || ok("wolfpack-update@.service") || ok("wolfpack-update@run.service", "stop") || ok("wolfpack-update@run.service", "start", "someone")).toBe(false);
+  });
 });
+

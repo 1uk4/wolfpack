@@ -11,6 +11,7 @@ import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMachineUpdater, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
+import { installRoot, pickAdapter } from "../services/updater/adapters.js";
 import { toUpdateState } from "../services/updater/status.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
@@ -494,6 +495,17 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // Root hosts keep the auto-update units (update.run/update.apply) until the systemd-system adapter lands; a systemd --user workerd uses the bundle updater.
       ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
       ...(updater ? { updater } : {}),
+      // Root host past the cutover (/opt/wolfpack/update exists): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
+      ...(hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update"))
+        ? {
+            rootUpdate: {
+              systemctl: execSystemctl,
+              stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
+              channel: () => readUpdaterSubscription(subscriptionFile(env)).channel,
+              wolvesIdle: async () => !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
+            },
+          }
+        : {}),
       // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
       // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
       ...(opts.keyFile ? { keyUses: { file: keyUsesFileFor(opts.keyFile) } } : {}),

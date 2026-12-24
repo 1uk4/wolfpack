@@ -11,6 +11,8 @@ import { inUserManager } from "../services/updater/adapters.js";
 import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { providerForSlot } from "@wolfpack/client/runtime";
 import { readSubscriptionFile, writeSubscriptionFile, type SubscriptionResult } from "../services/subscription.js";
+import { rootUpdateUnit } from "../services/updater/adapters.js";
+import { writeUpdateRequest } from "../services/updater/request.js";
 import {
   COMMAND_LOGS_MAX_BYTES,
   UPDATE_COMPONENTS,
@@ -113,6 +115,18 @@ export interface CommandRunnerOptions {
   update?: {
     systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>;
     /** Per-read limit for the busy check (default 2000 ms; the hub gives a command 8 s to ack). */ showTimeoutMs?: number;
+  };
+  /**
+   * Root hosts on the one update path (deploy/update/): update.run writes a strict request file in `stateDir` and starts the root oneshot
+   * `wolfpack-update@run.service` through polkit (update.rollback starts `@rollback`); the oneshot does the switch, restarts and health check.
+   * Wins over `update` for update.run and update.rollback; update.apply stays on the old units until their cleanup task.
+   */
+  rootUpdate?: {
+    systemctl: (argv: string[]) => Promise<{ code: number; stdout: string; stderr?: string }>;
+    stateDir: string;
+    channel: () => "stable" | "main";
+    /** True when no wolf is running a turn. Checked before the request is written unless `force`. */
+    wolvesIdle: () => Promise<boolean>;
   };
   /** The one bundle updater (services/updater): update.run and update.rollback on user installs (Mac, Linux). Wins over `update` for update.run. */
   updater?: Updater;
@@ -287,6 +301,33 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
     return r.ok ? ok(id, { started: r.started }) : fail(id, r.code, r.message);
   }
 
+  /** Root host, one update path: idle check, request file, then the polkit-allowed start of the oneshot. */
+  async function runRootBundleUpdate(
+    id: string,
+    kind: "run" | "rollback",
+    args: { channel?: unknown; force?: unknown; clearFailed?: unknown },
+    ru: NonNullable<CommandRunnerOptions["rootUpdate"]>,
+  ): Promise<LinkCmdResult> {
+    if (updateStarting) return fail(id, "update_busy", "an update is already starting");
+    updateStarting = true;
+    try {
+      const unit = rootUpdateUnit(kind);
+      const state = await ru.systemctl(["show", "wolfpack-update@run.service", "wolfpack-update@rollback.service", "-p", "ActiveState", "--value"]).catch(() => null);
+      if (state && state.code === 0 && state.stdout.split("\n").some((l) => l.trim() === "activating" || l.trim() === "active")) return fail(id, "update_busy", "an update is already running");
+      if (kind === "run") {
+        if (args.channel !== undefined && args.channel !== "stable" && args.channel !== "main") return fail(id, "invalid_args", "channel must be stable or main");
+        const force = args.force === true;
+        if (!force && !(await ru.wolvesIdle())) return fail(id, "update_busy", "a wolf is running; wait for it to finish or force the update");
+        writeUpdateRequest(ru.stateDir, { channel: (args.channel as "stable" | "main" | undefined) ?? ru.channel(), force, clearFailed: args.clearFailed === true });
+      }
+      const r = await ru.systemctl(["--no-ask-password", "--no-block", "start", unit]);
+      log(`update.${kind}: ${unit} ${r.code === 0 ? "started" : `FAILED (exit ${r.code})`}`);
+      return r.code === 0 ? ok(id, { started: true }) : fail(id, "update_failed", `systemctl exited ${r.code}${r.stderr?.trim() ? `: ${r.stderr.trim().slice(0, 300)}` : ""}`);
+    } finally {
+      updateStarting = false;
+    }
+  }
+
   /** Starts the host's Update now / Retry units (deploy/auto-update/; polkit allows exactly these starts). Fixed names only: nothing from the request is a shell string. */
   async function runUpdate(
     id: string,
@@ -329,7 +370,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.wolves ? (["wolves.restart"] as const) : []),
       ...(o.restartSelf ? (["workerd.restart"] as const) : []),
       ...(o.keys && o.hostId ? (["key.set", "key.remove"] as const) : []),
-      ...(o.updater ? (["update.run", "update.rollback"] as const) : o.update ? (["update.run"] as const) : []),
+      ...(o.updater || o.rootUpdate ? (["update.run", "update.rollback"] as const) : o.update ? (["update.run"] as const) : []),
       // update.apply stays on root hosts until the systemd-system adapter lands (then it folds into update.run).
       ...(o.update ? (["update.apply"] as const) : []),
       ...(o.observations ? (["observations.flush"] as const) : []),
@@ -456,6 +497,8 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           if (r.ok && cmd.kind === "subscription.set") log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
           return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message);
         }
+        if ((cmd.kind === "update.run" || cmd.kind === "update.rollback") && o.rootUpdate)
+          return await runRootBundleUpdate(cmd.id, cmd.kind === "update.run" ? "run" : "rollback", cmd.args as { channel?: unknown; force?: unknown; clearFailed?: unknown }, o.rootUpdate);
         if (cmd.kind === "update.run" && o.updater) return runBundleUpdate(cmd.id, o.updater, cmd.args as { channel?: "stable" | "main"; force?: boolean; clearFailed?: boolean });
         if (cmd.kind === "update.rollback" && o.updater) {
           const r = o.updater.rollback();

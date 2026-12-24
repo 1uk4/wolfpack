@@ -12,8 +12,8 @@ import { Tabs } from "../../../shared/ui/tabs";
 import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
 import { RunDot, useNow } from "./live";
-import { useLoopDomains, useLoopRuns, useLoops } from "../hooks";
-import { countdown, cronWords, filterLoops, formatWhen, historyRuns, runDuration, runsText, statusLine, type LoopItem, type Run } from "../model";
+import { useLoopRuns, useLoops } from "../hooks";
+import { countdown, cronWords, filterLoops, formatWhen, historyRuns, loopDomains, runDuration, runsText, statusLine, type LoopItem, type Run } from "../model";
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
 
@@ -134,7 +134,6 @@ const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; 
 
 export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => void } = {}): ReactNode {
   const loops = useLoops();
-  const domains = useLoopDomains();
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
@@ -157,7 +156,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
         : [],
     [all, domain, enabledOnly, search],
   );
-  const tabs = [{ id: "all", label: "All" }, ...(domains.data ?? []).map((d) => ({ id: d, label: d }))];
+  const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
 
   return (
     <div className="@container flex min-w-0 flex-col">

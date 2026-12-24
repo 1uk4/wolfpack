@@ -4,10 +4,13 @@ import type { LoopItem, Run } from "./loops-model";
 const MIN = 60_000;
 const DAY = 86_400_000;
 
-/** Offset of `tz` from UTC at `ms` (default: the browser's zone), in ms. */
-function offsetMs(ms: number, tz?: string): number {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
+const formatters = new Map<string, Intl.DateTimeFormat>();
+/** One formatter per zone: building an Intl.DateTimeFormat is the slow part of every time calculation here. */
+function zoneFormat(tz: string | undefined): Intl.DateTimeFormat {
+  const key = tz ?? "";
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
       ...(tz ? { timeZone: tz } : {}),
       hourCycle: "h23",
       year: "numeric",
@@ -16,24 +19,44 @@ function offsetMs(ms: number, tz?: string): number {
       hour: "numeric",
       minute: "numeric",
       second: "numeric",
-    })
+    });
+    formatters.set(key, f);
+  }
+  return f;
+}
+
+/** Offset of `tz` from UTC at `ms` (default: the browser's zone), in ms. */
+function offsetMs(ms: number, tz?: string): number {
+  const p = Object.fromEntries(
+    zoneFormat(tz)
       .formatToParts(new Date(ms))
       .map((x) => [x.type, +x.value]),
   ) as Record<string, number>;
   return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!, p.second!) - Math.floor(ms / 1000) * 1000;
 }
 
-/** Start and end (ms) of the local day containing `nowMs`. A 24h day: DST shifts are ignored. */
-export function dayBounds(nowMs: number, tz?: string): { start: number; end: number } {
-  const off = offsetMs(nowMs, tz);
-  const start = Math.floor((nowMs + off) / DAY) * DAY - off;
-  return { start, end: start + DAY };
+/** The UTC instant at which the local wall clock reads `wallMs` (as if UTC), settled across a DST shift near it. */
+function wallToInstant(wallMs: number, guessOffset: number, tz?: string): number {
+  let t = wallMs - guessOffset;
+  for (let i = 0; i < 2; i++) t = wallMs - offsetMs(t, tz);
+  return t;
 }
 
-/** Position of `ms` in its day, 0..100, in `tz`. */
-export function dayPercent(ms: number, nowMs: number, tz?: string): number {
-  const { start } = dayBounds(nowMs, tz);
-  return Math.min(100, Math.max(0, ((ms - start) / DAY) * 100));
+export interface Day {
+  start: number;
+  end: number;
+}
+
+/** Start and end (ms) of the local day containing `nowMs`: 23h or 25h on a DST day. */
+export function dayBounds(nowMs: number, tz?: string): Day {
+  const off = offsetMs(nowMs, tz);
+  const wallStart = Math.floor((nowMs + off) / DAY) * DAY;
+  return { start: wallToInstant(wallStart, off, tz), end: wallToInstant(wallStart + DAY, off, tz) };
+}
+
+/** Position of `ms` in the local `day`, 0..100. */
+export function dayPercent(ms: number, day: Day): number {
+  return Math.min(100, Math.max(0, ((ms - day.start) / (day.end - day.start)) * 100));
 }
 
 function field(spec: string, lo: number, hi: number): Set<number> | undefined {
@@ -56,24 +79,30 @@ function field(spec: string, lo: number, hi: number): Set<number> | undefined {
   return out;
 }
 
-/** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Unknown shapes give []. */
+const MAX_SPAN = 8 * DAY;
+
+/** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Invalid or unknown shapes give []. The window is clamped to 8 days; the zone offset is re-read every half hour so a DST shift inside the window is right. */
 export function cronOccurrences(cron: string, fromMs: number, toMs: number, tz?: string): number[] {
   const f = cron.trim().split(/\s+/);
   if (f.length !== 5) return [];
   const [min, hour, dom, mon, dow] = [field(f[0]!, 0, 59), field(f[1]!, 0, 23), field(f[2]!, 1, 31), field(f[3]!, 1, 12), field(f[4]!, 0, 7)];
   if (!min || !hour || !dom || !mon || !dow) return [];
   if (dow.has(7)) dow.add(0);
-  const domAny = f[2] === "*";
-  const dowAny = f[4] === "*";
-  const off = offsetMs(fromMs, tz);
+  const domRestricted = f[2] !== "*";
+  const dowRestricted = f[4] !== "*";
+  const start = Math.ceil(fromMs / MIN) * MIN;
+  const end = Math.min(toMs, start + MAX_SPAN);
   const out: number[] = [];
-  for (let t = Math.ceil(fromMs / MIN) * MIN; t < toMs; t += MIN) {
+  let off = 0;
+  for (let t = start; t < end; t += MIN) {
+    if (t === start || t % (30 * MIN) === 0) off = offsetMs(t, tz);
     const d = new Date(t + off);
     if (!min.has(d.getUTCMinutes()) || !hour.has(d.getUTCHours()) || !mon.has(d.getUTCMonth() + 1)) continue;
     const domOk = dom.has(d.getUTCDate());
     const dowOk = dow.has(d.getUTCDay());
-    // cron: when both day fields are restricted, either matches.
-    if (domAny || dowAny ? domOk && dowOk : domOk || dowOk) out.push(t);
+    // cron: when both day fields are restricted, either one matching is enough; otherwise both must match (an unrestricted field always does).
+    const dayOk = domRestricted && dowRestricted ? domOk || dowOk : domOk && dowOk;
+    if (dayOk) out.push(t);
   }
   return out;
 }
@@ -112,9 +141,9 @@ export interface TimelineDot {
   summary?: string;
 }
 
-/** One lane's dots today: its runs started today, plus the cron's future slots until the day ends (skipped when disabled or already covered by a run). */
-export function laneDots(loop: LoopItem, runs: readonly Run[], nowMs: number, tz?: string): TimelineDot[] {
-  const { start, end } = dayBounds(nowMs, tz);
+/** One lane's dots in `day`: its runs started in it, plus the cron's future slots until the day ends (skipped when disabled or already covered by a run within 5 minutes). */
+export function laneDots(loop: LoopItem, runs: readonly Run[], nowMs: number, day: Day, tz?: string): TimelineDot[] {
+  const { start, end } = day;
   const all = loop.current && !runs.some((r) => r.runId === loop.current!.runId) ? [loop.current, ...runs] : runs;
   const dots: TimelineDot[] = all
     .filter((r) => r.startedAt && Date.parse(r.startedAt) >= start && Date.parse(r.startedAt) < end)

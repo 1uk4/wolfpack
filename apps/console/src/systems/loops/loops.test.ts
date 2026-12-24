@@ -11,11 +11,11 @@ import {
   runDuration,
   runsText,
   statusLine,
-  subscribedDomains,
+  loopDomains,
   type LoopItem,
   type Run,
 } from "./model/loops-model.ts";
-import { cronOccurrences, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
+import { cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -115,23 +115,13 @@ describe("fixture check", () => {
   });
 });
 
-describe("subscribedDomains", () => {
-  it("lists distinct sorted domains of live wolves, skipping retired ones, across shapes", () => {
+describe("loopDomains", () => {
+  it("lists the distinct domains that have a loop, sorted", () => {
     assert.deepEqual(
-      subscribedDomains({
-        wolves: {
-          a: { status: "active", roles: { work: "contributor", personal: "librarian" } },
-          b: { status: "active", domains: ["work", "ops"] },
-          c: { status: "retired", roles: { gone: "contributor" } },
-        },
-        subscriptions: [
-          { wolf: "c", domain: "gone2" },
-          { wolf: "a", domain: "extra" },
-        ],
-      }),
-      ["extra", "ops", "personal", "work"],
+      loopDomains([loop("a", { domain: "work" }), loop("b", { domain: "personal" }), loop("c", { domain: "work" }), loop("d", { domain: "ops" })]),
+      ["ops", "personal", "work"],
     );
-    assert.deepEqual(subscribedDomains(undefined), []);
+    assert.deepEqual(loopDomains([]), []);
   });
 });
 
@@ -150,8 +140,52 @@ describe("loops today model", () => {
   });
   it("places times as a percent of the local day", () => {
     const now = Date.parse("2026-12-24T12:00:00Z");
-    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), now, "UTC"), 25);
-    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), now, "Asia/Tokyo"), 62.5); // 15:00 JST
+    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), dayBounds(now, "UTC")), 25);
+    assert.equal(dayPercent(Date.parse("2026-12-24T06:00:00Z"), dayBounds(now, "Asia/Tokyo")), 62.5); // 15:00 JST
+    assert.equal(dayPercent(Date.parse("2026-12-24T00:30:00Z"), dayBounds(now, "Asia/Kolkata")), 25); // 06:00 IST; the day starts at 18:30Z
+  });
+  const iso = (t: number) => new Date(t).toISOString().slice(0, 19) + "Z";
+  const win = (c: string, from: string, to: string, tz = "UTC") => cronOccurrences(c, Date.parse(from), Date.parse(to), tz).map(iso);
+  it("fires on Sunday for day-of-week 7 and keeps step starts and ranges", () => {
+    assert.deepEqual(win("0 8 * * 7", "2026-12-24T00:00:00Z", "2026-12-28T00:00:00Z"), ["2026-12-27T08:00:00Z"]);
+    assert.deepEqual(win("*/15 * * * *", "2026-12-24T08:07:00Z", "2026-12-24T09:00:00Z"), [
+      "2026-12-24T08:15:00Z",
+      "2026-12-24T08:30:00Z",
+      "2026-12-24T08:45:00Z",
+    ]);
+    assert.deepEqual(
+      win("0 7-19/6 * * *", "2026-12-24T00:00:00Z", "2026-12-25T00:00:00Z").map((t) => t.slice(11, 16)),
+      ["07:00", "13:00", "19:00"],
+    );
+  });
+  it("fires on the day of month OR the weekday when both are restricted", () => {
+    assert.deepEqual(win("0 8 1 * 4", "2026-12-01T00:00:00Z", "2026-12-08T00:00:00Z"), ["2026-12-01T08:00:00Z", "2026-12-03T08:00:00Z"]);
+  });
+  it("honours the month and a from that is not on a minute", () => {
+    assert.deepEqual(win("0 8 * 6 *", "2026-05-31T00:00:00Z", "2026-06-02T00:00:00Z"), ["2026-06-01T08:00:00Z"]);
+    assert.deepEqual(win("* * * * *", "2026-12-24T08:00:30Z", "2026-12-24T08:03:00Z"), ["2026-12-24T08:01:00Z", "2026-12-24T08:02:00Z"]);
+  });
+  it("gives no occurrences for invalid fields", () => {
+    const day = ["2026-12-24T00:00:00Z", "2026-12-25T00:00:00Z"] as const;
+    assert.deepEqual(
+      [win("60 * * * *", ...day), win("0 24 * * *", ...day), win("*/0 * * * *", ...day), win("0 61 * * *", ...day), win("* * *", ...day)],
+      [[], [], [], [], []],
+    );
+  });
+  it("handles DST days: 23h in spring, 25h in autumn, cron on local time", () => {
+    const la = "America/Los_Angeles";
+    const spring = dayBounds(Date.parse("2026-03-08T20:00:00Z"), la);
+    assert.deepEqual([iso(spring.start), iso(spring.end)], ["2026-03-08T08:00:00Z", "2026-03-09T07:00:00Z"]);
+    assert.deepEqual(win("0 8 * * *", iso(spring.start), iso(spring.end), la), ["2026-03-08T15:00:00Z"]); // 08:00 PDT
+    assert.equal(dayPercent(Date.parse("2026-03-08T19:30:00Z"), spring), 50);
+    const autumn = dayBounds(Date.parse("2026-11-01T20:00:00Z"), la);
+    assert.deepEqual([iso(autumn.start), iso(autumn.end)], ["2026-11-01T07:00:00Z", "2026-11-02T08:00:00Z"]);
+    assert.deepEqual(win("0 8 * * *", iso(autumn.start), iso(autumn.end), la), ["2026-11-01T16:00:00Z"]); // 08:00 PST
+  });
+  it("works in a half-hour zone", () => {
+    const d = dayBounds(Date.parse("2026-12-24T12:00:00Z"), "Asia/Kolkata");
+    assert.deepEqual([iso(d.start), iso(d.end)], ["2026-12-23T18:30:00Z", "2026-12-24T18:30:00Z"]);
+    assert.deepEqual(win("30 6 * * *", iso(d.start), iso(d.end), "Asia/Kolkata"), ["2026-12-24T01:00:00Z"]);
   });
   it("selects Now cards running first, then waiting, and computes progress", () => {
     const l = (id: string, s?: Run["status"]) =>
@@ -165,7 +199,13 @@ describe("loops today model", () => {
   it("draws past runs and only upcoming cron slots as dots", () => {
     const l = loop("x", {});
     const past = run({ runId: "p", status: "ok", startedAt: "2026-12-24T07:00:00Z" });
-    const dots = laneDots({ ...l, loop: { ...l.loop, repeat: "0 7,9 * * *" } }, [past], Date.parse("2026-12-24T08:00:00Z"), "UTC");
+    const dots = laneDots(
+      { ...l, loop: { ...l.loop, repeat: "0 7,9 * * *" } },
+      [past],
+      Date.parse("2026-12-24T08:00:00Z"),
+      dayBounds(Date.parse("2026-12-24T08:00:00Z"), "UTC"),
+      "UTC",
+    );
     assert.deepEqual(
       dots.map((d) => [d.status, new Date(d.at).toISOString().slice(11, 16)]),
       [
@@ -173,5 +213,32 @@ describe("loops today model", () => {
         ["scheduled", "09:00"],
       ],
     );
+  });
+  it("draws no scheduled dots for a disabled loop", () => {
+    const l = loop("x", { enabled: false });
+    const past = run({ runId: "p", status: "failed", startedAt: "2026-12-24T07:00:00Z" });
+    const now = Date.parse("2026-12-24T08:00:00Z");
+    const dots = laneDots({ ...l, loop: { ...l.loop, repeat: "0 7,9 * * *" } }, [past], now, dayBounds(now, "UTC"), "UTC");
+    assert.deepEqual(
+      dots.map((d) => d.status),
+      ["failed"],
+    );
+  });
+  it("merges the current run once and hides a slot within 5 minutes of a run", () => {
+    const now = Date.parse("2026-12-24T10:59:30Z");
+    const cur = run({ runId: "c", status: "running", startedAt: "2026-12-24T10:58:00Z" });
+    const l = loop("x", { current: cur });
+    const lp = { ...l, loop: { ...l.loop, repeat: "0 11,13 * * *" } };
+    const day = dayBounds(now, "UTC");
+    const expected = [
+      ["running", "10:58"],
+      ["scheduled", "13:00"],
+    ];
+    for (const runs of [[], [cur]]) {
+      assert.deepEqual(
+        laneDots(lp, runs, now, day, "UTC").map((d) => [d.status, new Date(d.at).toISOString().slice(11, 16)]),
+        expected,
+      );
+    }
   });
 });

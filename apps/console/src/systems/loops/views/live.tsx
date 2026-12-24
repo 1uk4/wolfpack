@@ -6,7 +6,7 @@ import type { RunStatus } from "../model";
 
 const TONE: Record<RunStatus, StatusTone> = {
   ok: "online",
-  running: "online", // drawn as the primary accent in RunDot
+  running: "online", // StatusTone has no accent tone (shared badge.tsx, not ours): RunDot overrides the colour to primary
   waiting: "attention",
   failed: "error",
   skipped: "offline",
@@ -44,4 +44,11 @@ export const useNow = (): number =>
     subscribeClock,
     () => clockNow,
     () => clockNow,
+  );
+/** The clock rounded down to the minute: subscribers re-render once a minute, not every second. */
+export const useMinute = (): number =>
+  useSyncExternalStore(
+    subscribeClock,
+    () => Math.floor(clockNow / 60_000) * 60_000,
+    () => Math.floor(clockNow / 60_000) * 60_000,
   );

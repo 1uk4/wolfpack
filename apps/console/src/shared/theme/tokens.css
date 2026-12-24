@@ -231,19 +231,15 @@ html body {
 .loop-now-marker {
   transition: left 1s linear;
 }
-html[data-motion="off"] .loop-now-marker {
-  transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="on"]) .loop-now-marker {
-    transition: none;
-  }
-}
+html[data-motion="off"] .loop-now-marker,
 html[data-motion="off"] [data-loop-dot] {
+  transition: none;
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="on"]) .loop-now-marker,
   html:not([data-motion="on"]) [data-loop-dot] {
+    transition: none;
     animation: none;
   }
 }

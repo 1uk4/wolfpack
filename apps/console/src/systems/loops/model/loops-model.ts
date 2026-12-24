@@ -71,7 +71,7 @@ export function cronWords(cron: string): string {
 }
 
 /** "in 4m 05s", "in 3h 12m", "in 2d 4h"; "now" when due. */
-export function countdown(targetMs: number, nowMs: number): string {
+export function countdown(targetMs: number, nowMs: number, opts: { seconds?: boolean } = {}): string {
   const s = Math.floor((targetMs - nowMs) / 1000);
   if (s <= 0) return "now";
   const d = Math.floor(s / 86400);
@@ -79,7 +79,7 @@ export function countdown(targetMs: number, nowMs: number): string {
   const m = Math.floor((s % 3600) / 60);
   if (d > 0) return `in ${d}d ${h}h`;
   if (h > 0) return `in ${h}h ${m}m`;
-  return `in ${m}m ${pad(s % 60)}s`;
+  return opts.seconds === false ? `in ${m}m` : `in ${m}m ${pad(s % 60)}s`;
 }
 
 /** The header pill: "2 running · 1 waiting · next: Inbox triage in 4m". Enabled loops only count as "next". */
@@ -92,7 +92,7 @@ export function statusLine(loops: readonly LoopItem[], nowMs: number): string {
   const next = loops
     .filter((l) => l.loop.enabled && Date.parse(l.scheduledFor) > nowMs)
     .sort((a, b) => Date.parse(a.scheduledFor) - Date.parse(b.scheduledFor))[0];
-  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor), nowMs).replace(/ \d+s$/, "")}`);
+  if (next) parts.push(`next: ${next.title} ${countdown(Date.parse(next.scheduledFor), nowMs, { seconds: false })}`);
   return parts.length ? parts.join(" · ") : "Nothing scheduled";
 }
 
@@ -132,22 +132,9 @@ export function runsText(r: LoopItem["runs7d"]): string {
   return [`${r.ok} ok`, `${r.failed} failed`, ...(r.skipped > 0 ? [`${r.skipped} skipped`] : [])].join(" · ");
 }
 
-/** The subscribed domains of a pack doc (GET /v1/pack `pack`): every domain of a non-retired wolf (its `roles` keys, or a `domains` list), plus a `subscriptions` list of {wolf, domain} when present. Sorted, unique. */
-export function subscribedDomains(pack: Record<string, unknown> | undefined): string[] {
-  const out = new Set<string>();
-  const wolves = (pack?.wolves ?? {}) as Record<string, { status?: string; roles?: Record<string, unknown>; domains?: string[] }>;
-  const retired = new Set(
-    Object.entries(wolves)
-      .filter(([, w]) => w?.status === "retired")
-      .map(([n]) => n),
-  );
-  for (const [name, w] of Object.entries(wolves)) {
-    if (!w || retired.has(name)) continue;
-    for (const d of [...Object.keys(w.roles ?? {}), ...(Array.isArray(w.domains) ? w.domains : [])]) out.add(d);
-  }
-  const subs = Array.isArray(pack?.subscriptions) ? (pack.subscriptions as { wolf?: string; domain?: string }[]) : [];
-  for (const s of subs) if (s.domain && !(s.wolf && retired.has(s.wolf))) out.add(s.domain);
-  return [...out].sort();
+/** The domain tabs: every distinct domain that has at least one loop, sorted. */
+export function loopDomains(loops: readonly LoopItem[]): string[] {
+  return [...new Set(loops.map((l) => l.domain))].sort();
 }
 
 /** Expanded history: the current running run on top, then the finished runs (never a duplicate). */

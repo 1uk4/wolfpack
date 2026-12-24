@@ -96,7 +96,12 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       ) : null}
       {item.kind === "loop" && item.workId ? (
         <div className="flex pl-6">
-          <Button disabled={!canAct || clear.busy} busy={clear.busy} onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}>
+          <Button
+            label={`Clear ${headline}`}
+            disabled={!canAct || clear.busy}
+            busy={clear.busy}
+            onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}
+          >
             Clear
           </Button>
         </div>

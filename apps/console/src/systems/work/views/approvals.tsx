@@ -271,6 +271,7 @@ function Requests({
 
 /** Cards wolves are waiting on (each row links to its thread; a card has no approve or reject) and loop runs that need the owner (Clear dismisses them). */
 function WaitingCards(): ReactNode {
+  const writes = useWritesEnabled();
   const { load } = useFrameNeedsYou();
   const cards = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
   if (cards.length === 0) return null;
@@ -278,7 +279,7 @@ function WaitingCards(): ReactNode {
     <ul aria-label="Waiting cards" className="mb-3 flex flex-col divide-y divide-border/40 rounded-xl border border-border/60">
       {cards.map((c) => {
         const id = c.hostThreadId ?? c.threadId;
-        return <Item key={c.key} item={c} href={id ? `#/threads?id=${encodeURIComponent(id)}` : null} canAct={c.kind === "loop"} now={Date.now()} />;
+        return <Item key={c.key} item={c} href={id ? `#/threads?id=${encodeURIComponent(id)}` : null} canAct={c.kind === "loop" && writes} now={Date.now()} />;
       })}
     </ul>
   );

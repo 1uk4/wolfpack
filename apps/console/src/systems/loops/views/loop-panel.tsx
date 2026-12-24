@@ -86,7 +86,12 @@ export function LoopPanel({
   const [draft, setDraft] = useState<LoopSettings>(original);
   const [promptDraft, setPromptDraft] = useState(loop.prompt ?? "");
   const save = useSaveLoop();
-  const [runNote, setRunNote] = useState("");
+  const [runNote, setRunNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const showRun = (n: { ok: boolean; text: string }) => {
+    setRunNote(n);
+    if (n.ok) setTimeout(() => setRunNote((cur) => (cur === n ? null : cur)), 4000);
+  };
+  useEffect(() => setRunNote(null), [loop.id]);
   const enabled = loop.loop.enabled;
   // Owner gate: the console is the owner's (a paired browser holds the owner token), so the one gate is the hub answering, as on the work page.
   const writes = useWritesEnabled();
@@ -148,7 +153,17 @@ export function LoopPanel({
           <div className="flex flex-wrap gap-2">
             <Button
               disabled={!writes || runNow.busy}
-              onClick={() => void runNow.run(loop.id).then((r) => setRunNote(r.ok ? (r.data.alreadyRunning ? "Already running" : "") : refusalText(r.error)))}
+              onClick={() =>
+                void runNow
+                  .run(loop.id)
+                  .then((r) =>
+                    showRun(
+                      r.ok
+                        ? { ok: true, text: r.data.alreadyRunning ? "Already running" : "Started" }
+                        : { ok: false, text: `Couldn't start the run: ${refusalText(r.error)}` },
+                    ),
+                  )
+              }
             >
               <Play className="size-4" aria-hidden /> Run now
             </Button>
@@ -168,8 +183,8 @@ export function LoopPanel({
             </Button>
           </div>
           {runNote ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              {runNote}
+            <p role={runNote.ok ? "status" : "alert"} className={cn("text-sm", runNote.ok ? "text-muted-foreground" : "text-destructive")}>
+              {runNote.text}
             </p>
           ) : null}
           <Current loop={loop} />

@@ -81,6 +81,7 @@ export function NewLoopWizard({
   const [f, setF] = useState<WizardFields>(EMPTY);
   const [drafting, setDrafting] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [failMsg, setFailMsg] = useState("");
   const [round, setRound] = useState(0);
   // The item was created but a later step failed: Finish resumes on this id and never creates again.
   const [partial, setPartial] = useState<{ id: string; title: string; step: CreateStep; message: string } | null>(null);
@@ -101,6 +102,7 @@ export function NewLoopWizard({
     setF(EMPTY);
     setDrafting(false);
     setFailed(false);
+    setFailMsg("");
     setPartial(null);
   }, []);
   // A create that went through only in part keeps the sheet's state across close and reopen, so Finish resumes it and never creates twice.
@@ -137,8 +139,9 @@ export function NewLoopWizard({
         setRound((r) => r + 1);
         setDrafting(false);
       },
-      () => {
+      (e: unknown) => {
         if (mine !== token.current) return;
+        setFailMsg(refusalText(e));
         setFailed(true);
         setDrafting(false);
       },
@@ -191,7 +194,11 @@ export function NewLoopWizard({
         {step === "draft" && drafting ? <StateBlock kind="loading" text={`${f.wolf} is drafting the loop`} /> : null}
         {step === "draft" && failed ? (
           <>
-            <StateBlock kind="error" text="The wolf could not draft the loop" onRetry={() => draft(f)} />
+            <StateBlock
+              kind="error"
+              text={failMsg ? `The wolf could not draft the loop: ${failMsg}` : "The wolf could not draft the loop"}
+              onRetry={() => draft(f)}
+            />
             <div>
               <Button variant="ghost" onClick={() => setStep("describe")}>
                 Back

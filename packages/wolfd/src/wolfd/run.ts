@@ -63,7 +63,7 @@ import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./threads/thread-tools.js";
-import { resolveKbDomainsRoot } from "./hub/kb-domains-root.js";
+import { resolveKbDomainsRoot } from "./adapters/kb-domains-root.js";
 import { createKbToolsExtension } from "./hub/kb-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./children/child-tools.js";
 import { ThreadReviewBridge, createThreadReviewExtension } from "./threads/thread-review-tool.js";

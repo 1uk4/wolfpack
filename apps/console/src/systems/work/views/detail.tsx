@@ -310,7 +310,8 @@ function Dropdown({
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
 function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
   const writes = useWritesEnabled();
-  const actionViews = useSlotViews(useRuntime().client.prefs, "work.actions");
+  const rt = useRuntime();
+  const actionViews = useSlotViews(rt.client.prefs, "work.actions");
   const update = useNoticed(useUpdateWork(), explainWorkError);
   const hold = useNoticed(useHoldWork(), explainWorkError);
   const unhold = useNoticed(useUnholdWork(), explainWorkError);

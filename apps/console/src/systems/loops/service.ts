@@ -13,12 +13,14 @@ export const keys = {
 };
 
 const refresh = (): QueryKey[] => [["loops"]];
+/** Making a work item a loop changes it in the work lists too; the key prefix is the only coupling. */
+const refreshWithWork = (): QueryKey[] => [["loops"], ["work"]];
 
 export const mutations = {
   /** Mock write; the real one is the work update op (see api/loops-store.ts). */
   save: (): MutationDef<{ id: string; write: LoopWrite; meta?: LoopItemMeta }, void> => ({
     mutationFn: (v) => saveLoop(v.id, v.write, v.meta),
-    invalidate: refresh,
+    invalidate: refreshWithWork,
   }),
   create: (): MutationDef<NewLoop, string> => ({ mutationFn: (v) => createLoop(v), invalidate: refresh }),
   setEnabled: (): MutationDef<{ id: string; enabled: boolean }, void> => ({

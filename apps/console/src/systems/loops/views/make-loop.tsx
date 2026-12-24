@@ -1,7 +1,6 @@
 "use client";
 // "Make it a loop" on a work item (the `work.actions` slot): the loop editor in a sheet with the defaults, saved through the mock saveLoop.
 // Owner gate: the work page's own write gate arrives as `disabled`; a paired console is the owner's (see the report), so there is no separate role check.
-import { useQueryClient } from "@tanstack/react-query";
 import { Repeat } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
@@ -16,7 +15,6 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
   const save = useSaveLoop();
-  const qc = useQueryClient();
   const close = () => {
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
@@ -50,7 +48,6 @@ export function MakeLoopAction({ id, title, domain, assignee, prompt, disabled }
                   if (!r.ok) return;
                   close();
                   setMade(true);
-                  void qc.invalidateQueries({ queryKey: ["work"] });
                 });
             }}
           />

@@ -868,6 +868,17 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "F5-5: not in 06 section 3, added by decision 0017. Token-bound row; busy when the store is full.",
   }),
 
+  r("PUT", "/v1/presence/watch", {
+    response: z.undefined(),
+    minimal: true,
+    note: "work-wolfpack-8EwE4eg: a console renews its live-load watch lease (204, no body); the hub asks workers for 1 s load while a lease is live.",
+  }),
+  r("DELETE", "/v1/presence/watch", {
+    response: z.undefined(),
+    minimal: true,
+    note: "work-wolfpack-8EwE4eg: a console drops its live-load watch lease (204, no body).",
+  }),
+
   // Graph (F17b, decision 0093): the pack structure snapshot the hub already serves; refetch it on the graph.changed event.
   r("GET", "/v1/graph", {
     query: obj({ workspace: z.string().optional() }),

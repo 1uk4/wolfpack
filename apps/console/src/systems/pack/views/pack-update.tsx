@@ -1,5 +1,5 @@
 "use client";
-// Pack updates in one place (owner, 24 Dec: minimal). `usePackUpdate` reads the update data once; the Pack header shows one text button
+// Pack updates in one place, kept minimal. `usePackUpdate` reads the update data once; the Pack header shows one text button
 // (Update / Reload / Updating…), the open Pack body shows one quiet line, and a failed machine says so on its own row.
 import { ArrowUpCircle } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -153,19 +153,24 @@ export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
       <span data-testid="pack-update-failed-dot" title="Update failed" className="mr-2 size-2 shrink-0 rounded-full bg-destructive" />
     ) : null;
   }
+  // Update skips failed rows (planUpdateAll), so a failure beside a ready update would otherwise be invisible while folded.
+  const alsoFailed = u.kind === "update" && u.rows.some((r) => r.state === "failed");
   const label = u.kind === "update" ? "Update" : u.kind === "reload" ? "Reload" : u.kind === "retry" ? "Retry" : "Updating…";
   return (
-    <button
-      type="button"
-      data-testid="pack-update-button"
-      disabled={u.kind === "updating"}
-      onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
-      className={`flex min-h-11 shrink-0 items-center px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
-        u.kind === "retry" ? "text-destructive" : "text-primary"
-      }`}
-    >
-      {label}
-    </button>
+    <>
+      {alsoFailed ? <span data-testid="pack-update-failed-dot" title="An update failed" className="size-2 shrink-0 rounded-full bg-destructive" /> : null}
+      <button
+        type="button"
+        data-testid="pack-update-button"
+        disabled={u.kind === "updating"}
+        onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
+        className={`flex min-h-11 shrink-0 items-center px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
+          u.kind === "retry" ? "text-destructive" : "text-primary"
+        }`}
+      >
+        {label}
+      </button>
+    </>
   );
 }
 
@@ -183,10 +188,16 @@ export function machineFailed(u: PackUpdate, host: PackHost): UpdateRow[] {
   return u.rows.filter((r) => r.state === "failed" && onHost(r, host));
 }
 
+/** Rejected Update/Retry commands on this machine's rows. */
+export function machineErrors(u: PackUpdate, host: PackHost): string[] {
+  return u.rows.filter((r) => onHost(r, host) && u.errors[key(r)]).map((r) => u.errors[key(r)]!);
+}
+
 /** One quiet line at the top of the open Pack: "0.5.2 ready · What's new", plus any problem that has no machine row. */
 export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly PackHost[] }): ReactNode {
   if (u.rows.length === 0) return null;
   const loose = u.rows.filter((r) => r.state === "failed" && !hosts.some((h) => onHost(r, h)));
+  const looseErrors = u.rows.filter((r) => u.errors[key(r)] && !hosts.some((h) => onHost(r, h))).map((r) => u.errors[key(r)]!);
   return (
     <div data-testid="pack-update-line" className="flex min-w-0 items-center gap-x-2 overflow-hidden whitespace-nowrap px-3 text-xs text-muted-foreground">
       <span>{u.version ? `${u.version} ready` : "Update ready"}</span>
@@ -205,6 +216,11 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
           ) : null}
         </span>
       ))}
+      {looseErrors.map((e) => (
+        <span key={e} className="min-w-0 truncate text-destructive">
+          {e}
+        </span>
+      ))}
       {u.dialog}
     </div>
   );
@@ -219,7 +235,7 @@ export function AppUpdateRow(): ReactNode {
   const app = useAppUpdateState();
   if (!bridge || !app) return null;
   const label = stageLabel(app);
-  // Idle, checking and updated stay quiet; a quiet background failure is hidden here (the Pack machine card still shows it).
+  // Idle, checking and updated stay quiet; a quiet background failure is hidden here (the machine row in Pack still shows it).
   if (!label || app.state === "checking" || (app.state === "failed" && app.error?.quiet)) return null;
   const text = app.state === "failed" ? failedLine(app) : label;
   return (

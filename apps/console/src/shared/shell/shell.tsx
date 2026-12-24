@@ -76,9 +76,7 @@ function ShellFrame({
           data-testid="mobile-back"
           onClick={() => setSessions(true)}
           className="fixed left-2 z-20 flex size-11 items-center justify-center rounded-full border bg-card/90 text-muted-foreground shadow-lg backdrop-blur"
-          style={{
-            top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)",
-          }}
+          style={{ top: "calc(max(var(--safe-top), var(--banner-h, 0px)) + 0.5rem)" }}
         >
           <ArrowLeft className="size-5" aria-hidden="true" />
         </button>

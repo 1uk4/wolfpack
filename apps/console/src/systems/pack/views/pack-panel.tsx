@@ -1,9 +1,9 @@
 "use client";
 // The sidebar's Pack panel (work-wolfpack-5wm3L66), above Settings: each machine with CPU and RAM rings (amber from 70%, red from 90%) and, under it, its wolves with a bar for their share of the machine's RAM and their tokens over the last 24 h.
-// Read-only (owner, 23 Dec): rows do nothing on click; the header folds the panel, kept per browser. Data loads only while it is open.
+// Read-only (owner, 23 Dec): rows do nothing on click; the header folds the panel, kept per browser. The 30 s presence poll runs while folded (the live count); the 1 s load watch lease is held only while it is open.
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useId, useSyncExternalStore, type ReactNode } from "react";
-import { PackUpdateButton, PackUpdateLine, machineFailed, usePackUpdate, type PackUpdate } from "./pack-update";
+import { PackUpdateButton, PackUpdateLine, machineErrors, machineFailed, usePackUpdate, type PackUpdate } from "./pack-update";
 import { cn } from "../../../shared/ui/cn";
 import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
@@ -23,7 +23,10 @@ function subscribeOpen(f: () => void): () => void {
     window.removeEventListener("storage", f);
   };
 }
+// Private mode: storage refuses writes, so the fold lives in memory for this page.
+let memoryOpen: boolean | null = null;
 function readOpen(): boolean {
+  if (memoryOpen !== null) return memoryOpen;
   try {
     return window.localStorage.getItem(OPEN_KEY) === "1";
   } catch {
@@ -72,6 +75,7 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
 
 function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; u: PackUpdate }): ReactNode {
   const failed = machineFailed(u, m);
+  const errors = machineErrors(u, m);
   const retryable = failed.filter((r) => r.machine !== null); // hub rows (hubd, console) have no machine to send a retry to
   return (
     <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
@@ -91,6 +95,11 @@ function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; 
               ) : null}
             </span>
           ) : null}
+          {errors.map((e) => (
+            <span key={e} data-testid="pack-machine-error" className="truncate text-xs text-destructive">
+              {e}
+            </span>
+          ))}
         </span>
         {!m.online ? (
           <span className="shrink-0 text-xs text-muted-foreground">offline</span>
@@ -204,8 +213,9 @@ export function usePackOpen(): [boolean, () => void] {
   const toggle = () => {
     try {
       window.localStorage.setItem(OPEN_KEY, open ? "0" : "1");
+      memoryOpen = null;
     } catch {
-      /* private mode: the fold lasts this page only */
+      memoryOpen = !open; // private mode: the fold lasts this page only
     }
     openSubs.forEach((f) => f());
   };

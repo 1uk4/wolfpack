@@ -157,6 +157,36 @@ describe("sidebar Pack panel", () => {
     assert.equal(mem.get("wolfpack:sidebar-pack-open"), "0");
   });
 
+  it("opens when localStorage refuses writes (private mode)", async () => {
+    mem.clear();
+    const ls = window.localStorage;
+    Object.assign(window, {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error("denied");
+        },
+        removeItem: () => undefined,
+      },
+    });
+    try {
+      const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+      await tick();
+      await act(async () => {
+        button(host, /Pack/)!.click();
+        await tick();
+      });
+      assert.equal(q(host, '[data-testid="pack-machine"]').length, 2);
+      Object.assign(window, { localStorage: ls });
+      await act(async () => {
+        button(host, /Pack/)!.click(); // a write that works drops the in-memory fallback
+        await tick();
+      });
+    } finally {
+      Object.assign(window, { localStorage: ls });
+    }
+  });
+
   it("shows the sample machines when wolfpack:pack-sample is 1, whatever the hub says", async () => {
     mem.set("wolfpack:pack-sample", "1");
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => ({ ...presence, machines: [] })) });
@@ -289,6 +319,25 @@ describe("Pack panel live-load watch", () => {
     assert.deepEqual(calls, [`PUT ${id}`, `PUT ${id}`]);
     unmountView();
     assert.deepEqual(calls.at(-1), `DELETE ${id}`);
+  });
+
+  it("sends no watch PUT while folded, and a DELETE when an open Pack is folded", async () => {
+    mem.set("wolfpack:sidebar-pack-open", "0");
+    const calls: string[] = [];
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: watchApi(calls) });
+    await tick();
+    assert.deepEqual(calls, []);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.equal(calls.length, 1);
+    assert.match(calls[0]!, /^PUT /);
+    await act(async () => {
+      button(host, /Pack/)!.click();
+      await tick();
+    });
+    assert.match(calls.at(-1)!, /^DELETE /);
   });
 
   it("asks the event stream for presence.load only after a watch PUT succeeded", async () => {

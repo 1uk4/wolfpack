@@ -83,7 +83,7 @@ const withBridge = (b: unknown) => (
 );
 
 describe("updates demo flag", () => {
-  it("is read in dev and ignored in production builds", async () => {
+  it("reads the demo flag in dev and ignores it in production builds", async () => {
     const { updatesDemoOn } = await import("../../../shared/app/updates-demo.ts");
     mem.set("wolfpack.dev.updatesDemo", "1");
     const env = process.env as Record<string, string | undefined>;
@@ -96,15 +96,6 @@ describe("updates demo flag", () => {
     } finally {
       env.NODE_ENV = prev;
     }
-  });
-});
-
-describe("build id", () => {
-  it("flags a deployed build that differs from the loaded one, never on a failed fetch", async () => {
-    const { buildChanged } = await import("../../../shared/app/updates-model.ts");
-    assert.equal(buildChanged("abc", "def"), true);
-    assert.equal(buildChanged("abc", "abc"), false);
-    assert.equal(buildChanged("abc", null), false);
   });
 });
 
@@ -170,7 +161,7 @@ describe("pack update", () => {
     );
   });
 
-  it("the header offers Reload when only the console bundle is new, and nothing when current", async () => {
+  it("the header offers Reload when the deployed build id changed on focus, and nothing when it is unchanged", async () => {
     const stale = await mountView(
       <>
         <StaleBuildWatch build={{ loaded: "a", load: async () => "b" }} />
@@ -296,6 +287,34 @@ describe("pack update", () => {
     await settle();
     assert.equal(headBtn(hub.host), null);
     assert.equal(hub.host.querySelector("[data-testid=pack-update-failed-dot]")!.getAttribute("title"), "Update failed");
+  });
+
+  it("a rejected Retry shows its error on that machine's row", async () => {
+    const h = api([row({ state: "failed", available: "0.2.0", machine: "mac-a" })]);
+    h.api.machines.command = async () => {
+      throw new Error("link down");
+    };
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: withPresence(h) });
+    await settle();
+    await act(async () => {
+      fold(host).click();
+      await tick();
+    });
+    await settle();
+    await act(async () => {
+      by(host.querySelector("[data-testid=pack-machine-update-failed]")!, /Retry/)!.click();
+      await tick();
+    });
+    await settle();
+    assert.match(text(host.querySelector("[data-testid=pack-machine-error]")!), /Update failed: .*link down/);
+  });
+
+  it("a folded Pack with a ready update and a failed machine shows a failure dot beside Update", async () => {
+    const h = api([row({ available: "0.5.2", machine: "mac-a" }), row({ name: "wolfd", state: "failed", available: "0.5.2", machine: "mac-a" })]);
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: withPresence(h) });
+    await settle();
+    assert.equal(headBtn(host)!.textContent, "Update");
+    assert.equal(host.querySelector("[data-testid=pack-update-failed-dot]")!.getAttribute("title"), "An update failed");
   });
 
   it("the app row shows download percent, offers install when ready, and hides a quiet failure", async () => {

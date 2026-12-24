@@ -27,7 +27,7 @@ export interface WatchdogConfig {
    */
   extra?: { http?: { host: string; port: number; path: string; contains?: string }[]; sockets?: string[] };
   /** Overrides the probe binaries (tests). */
-  ctl?: { systemctl?: string; launchctl?: string };
+  ctl?: { journalctl?: string; systemctl?: string; launchctl?: string };
   host: string;
   port: number;
   settleMs: number;
@@ -83,8 +83,19 @@ async function extraOk() {
   for (const p of x.sockets || []) if (!fs.existsSync(p)) return false;
   return true;
 }
+// Root hosts: no error-priority journal line for any unit's CURRENT invocation (the deploy-release.sh check). Skipped for the other probes.
+async function journalOk(invs) {
+  if (cfg.probe.kind !== "systemd-system") return true;
+  for (const v of invs) {
+    if (!v.iid) continue;
+    const r = await run((cfg.ctl && cfg.ctl.journalctl) || "journalctl", ["-p", "err", "-q", "--no-pager", "_SYSTEMD_INVOCATION_ID=" + v.iid]);
+    if (r.code !== 0 || r.out.trim()) return false; // fail closed: a journalctl that is missing or errors cannot clear the version
+  }
+  return true;
+}
 async function snap() {
   const ids = [];
+  const invs = [];
   let active = cfg.units.length > 0;
   for (const u of cfg.units) {
     if (cfg.probe.kind === "systemd-user" || cfg.probe.kind === "systemd-system") {
@@ -92,6 +103,7 @@ async function snap() {
       const kv = Object.fromEntries(r.out.split("\n").filter(Boolean).map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1)]; }));
       if (kv.ActiveState !== "active") active = false;
       ids.push(u + ":" + kv.InvocationID + ":" + kv.NRestarts);
+      invs.push({ u, iid: kv.InvocationID });
     } else {
       const r = await run((cfg.ctl && cfg.ctl.launchctl) || "launchctl", ["print", cfg.probe.dom + "/" + u]);
       if (r.code !== 0) continue; // not loaded on this machine
@@ -101,7 +113,7 @@ async function snap() {
     }
   }
   if (cfg.probe.kind === "launchd" && !loadedAny) active = false;
-  return { active, id: ids.join("|") };
+  return { active, id: ids.join("|"), invs };
 }
 let loadedAny = false;
 // The rollback leg is lenient about a MISSING bundle field: an older version's /healthz does not report one. The new version must always report it.
@@ -117,7 +129,7 @@ async function waitHealthy(version, lenient) {
       loadedAny = false;
       const s2 = await snap();
       const h2 = await health();
-      if (s2.active && s2.id === s.id && wantBundle(h2, version, lenient) && (await extraOk())) return true;
+      if (s2.active && s2.id === s.id && wantBundle(h2, version, lenient) && (await extraOk()) && (await journalOk(s2.invs))) return true;
     }
     await sleep(cfg.pollMs);
   }

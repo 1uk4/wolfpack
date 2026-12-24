@@ -112,6 +112,20 @@ describe("update watchdog (the real script, outside workerd)", () => {
     expect(readStatus(root)).toMatchObject({ state: "restarting", job: "other" });
   });
 
+  it("on a root host an error-priority journal line for a unit's new invocation fails the version even though it is healthy", async () => {
+    healthy = new Set(["1.1.0", "1.0.0"]);
+    const sc = path.join(dir, "systemctl-sys2");
+    writeFileSync(sc, `#!/bin/sh\necho ActiveState=active\necho InvocationID=inv-$(basename "$(readlink ${root}/wolfpack)")\necho NRestarts=0\n`);
+    chmodSync(sc, 0o755);
+    const jc = path.join(dir, "journalctl");
+    // Errors are logged only for the 1.1.0 invocation.
+    writeFileSync(jc, `#!/bin/sh\ncase "$*" in *inv-1.1.0*) echo "boom: cannot open db";; esac\n`);
+    chmodSync(jc, 0o755);
+    await runWatchdog({ probe: { kind: "systemd-system" }, ctl: { systemctl: sc, journalctl: jc }, healthTimeoutMs: 800 });
+    expect(readStatus(root)).toMatchObject({ state: "rolled-back" });
+    expect(cur()).toBe("1.0.0");
+  });
+
   it("does not count an answer from the old version as healthy (the bundle must be the new one)", async () => {
     healthy = new Set(["1.0.0"]);
     // /healthz reports whatever the link points at; point the status at a version the server never serves

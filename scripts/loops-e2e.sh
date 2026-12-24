@@ -40,7 +40,7 @@ CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$REAL_HOME/.claude}"
 GH_BIN="$(command -v gh || true)"
 [ -n "$GH_BIN" ] || echo "note: gh is not on PATH; the wolf will report it as failed context" >&2
 PIDS=()
-cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done; sleep 1; for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill -9 "$p" 2>/dev/null || true; done; }
+cleanup() { for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done; sleep 1; for p in "${PIDS[@]:-}"; do [ -n "$p" ] && kill -9 "$p" 2>/dev/null || true; done; pkill -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; sleep 1; pkill -9 -f -- "--data-dir $ROOT/hub" 2>/dev/null || true; pkill -9 -f -- "--wolves $ROOT/wolves" 2>/dev/null || true; }
 trap cleanup EXIT
 
 rm -rf "$ROOT"

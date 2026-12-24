@@ -86,6 +86,18 @@ describe("loop scheduler", () => {
     expect(h.events).toEqual(["loop.run.started:running"]);
   });
 
+  it("re-anchors scheduledFor when the owner edits the cron to fire sooner, then fires on the new schedule", async () => {
+    // The e2e sequence: scheduledFor was parked far ahead; the loop is then PATCHed to every minute (the PATCH does not touch scheduledFor).
+    const h = setup({ start: "2027-07-01T10:00:20Z", scheduledFor: "2099-01-01T04:00:00.000Z", repeat: "* * * * *" });
+    await h.s.tick();
+    expect(h.dispatched).toHaveLength(0);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:01:00.000Z");
+    h.at("2027-07-01T10:01:05Z");
+    await h.s.tick();
+    expect(h.dispatched).toHaveLength(1);
+    expect(h.item.scheduledFor).toBe("2027-07-01T10:02:00.000Z");
+  });
+
   it("fires 0 2 * * * once on the London spring-forward day, where 02:00 does not exist", async () => {
     const h = setup({ start: "2027-03-27T02:00:05Z", scheduledFor: "2027-03-27T02:00:00.000Z" });
     await h.s.tick();

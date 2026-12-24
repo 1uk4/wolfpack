@@ -211,7 +211,12 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     }
     if (!item.loop.enabled || !item.scheduledFor) return;
     const due = Date.parse(item.scheduledFor);
-    if (!(due <= tickAt)) return;
+    if (!(due <= tickAt)) {
+      // The owner's edit of repeat/enabled does not move scheduledFor: a cron that now fires before the stored time re-anchors it.
+      const sooner = nextAfter(item, tz, tickAt);
+      if (sooner !== undefined && sooner < due) await o.recordLoopRun(item.id, { nextRunAt: iso(sooner) });
+      return;
+    }
     const next = nextAfter(item, tz, tickAt);
     if (next === undefined && next === nextAfter(item, tz, due) && (handled || cur)) {
       // A one-shot whose single occurrence already has its run (waiting or just settled): never fire it again; switch it off once settled.

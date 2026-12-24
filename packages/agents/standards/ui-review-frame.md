@@ -61,3 +61,9 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ## 9. Gotchas
 - If the page shows "Reconnecting to the hub", the transcript may render empty. Wait, or check the computed style through `browser_eval` instead.
 - A `browser_eval` that hangs for 30 s closes the tab. The next call opens a fresh one, which may need pairing again.
+
+## 10. Script: one command for sections 5–7
+`node scripts/ui-review/shots.mjs --before <url> --after <url> --path <route> --out <frame.html> [--title <text>] [--auth-file <file>]`
+- Shoots both URLs at 1440x900 and 390x844 and writes one frame with base64 images, Before and After per view.
+- Auth: env `UI_REVIEW_TOKEN` or `--auth-file`, sent as a bearer header, never printed. Set `CHROME_PATH` if no browser is found.
+- You still pair slots (section 2) and measure elements (section 4) yourself.

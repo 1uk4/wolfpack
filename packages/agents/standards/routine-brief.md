@@ -81,3 +81,4 @@ Sibling surfaces (name them up front; same pattern, other page or panel):
 Fix the same issue on each sibling, not only the one reported.
 Report, per surface: how it was checked, or why it was not (checks: `packages/agents/standards/verify-ui.md` section 7).
 ```
+- Name the expected worktree and base (`pwd`, `git log -1`, base branch) so the worker can check it first.

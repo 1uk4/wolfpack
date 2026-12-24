@@ -18,8 +18,7 @@ describe("Loops page list states", () => {
   });
 
   it("shows Could not load loops with Retry when the hub refuses the list", async () => {
-    // 403, not 500: the query client retries a 5xx with a multi-second delay, a refusal fails at once.
-    const api = { work: { listLoops: async () => Promise.reject(Object.assign(new Error("forbidden"), { status: 403 })) } };
+    const api = { work: { listLoops: async () => Promise.reject(Object.assign(new Error("boom"), { status: 500 })) } };
     const m = await mountView(<LoopsView />, { hash: "#/loops", api });
     await tick();
     assert.match(text(m.host), /Could not load loops/);
@@ -44,6 +43,30 @@ describe("New loop wizard domains", () => {
     const [domain, wolf] = [...document.body.querySelectorAll("select")];
     const opts = (s: Element | undefined) => [...(s?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
     assert.deepEqual(opts(domain), ["Pick a domain", "personal", "wolfpack"]);
-    assert.ok(opts(wolf).includes("1uk4") && opts(wolf).includes("hal"));
+    assert.deepEqual(opts(wolf), ["Pick a wolf", "1uk4", "hal"]);
+  });
+
+  it("shows a workspace added after the first load once the workspaces cache is invalidated", async () => {
+    let items = [{ id: "wolfpack" }];
+    const api = {
+      work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) },
+      workspaces: { list: async () => ({ items, next: null }) },
+      wolves: { list: async () => ({ items: [] }) },
+    };
+    const m = await mountView(<LoopsView />, { hash: "#/loops", api });
+    await tick();
+    const btn = [...m.host.querySelectorAll("button")].find((b) => /New loop/.test(b.textContent ?? ""));
+    await act(async () => {
+      btn!.click();
+      await tick(15);
+    });
+    const opts = () => [...(document.body.querySelector("select")?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
+    assert.deepEqual(opts(), ["Pick a domain", "wolfpack"]);
+    items = [{ id: "wolfpack" }, { id: "personal" }];
+    await act(async () => {
+      await m.queryClient.invalidateQueries({ queryKey: ["pack", "workspaces"] });
+      await tick(15);
+    });
+    assert.deepEqual(opts(), ["Pick a domain", "personal", "wolfpack"]);
   });
 });

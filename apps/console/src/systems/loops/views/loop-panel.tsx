@@ -12,7 +12,7 @@ import { Hint } from "../../../shared/ui/hint";
 import { useSaveLoop, type LoopWrite } from "../hooks";
 import { describeLoop, loopChips, settingsOf, type LoopItem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
-import { RunDot, useNow } from "./live";
+import { RunDot } from "./live";
 import { Countdown, History } from "./run-history";
 
 function Chips({ loop }: { loop: LoopItem }): ReactNode {
@@ -45,8 +45,6 @@ function Current({ loop }: { loop: LoopItem }): ReactNode {
 }
 
 function NextRun({ loop }: { loop: LoopItem }): ReactNode {
-  const now = useNow();
-  void now;
   return (
     <p className="text-sm text-muted-foreground tabular-nums">
       {loop.assignee ?? "Unassigned"} ·{" "}

@@ -7,6 +7,7 @@ import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Switch } from "../../../shared/ui/controls";
 import { cn } from "../../../shared/ui/cn";
+import { Hint } from "../../../shared/ui/hint";
 import { Tabs } from "../../../shared/ui/tabs";
 import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
@@ -184,9 +185,19 @@ export function LoopsView(): ReactNode {
             className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
           />
           <span className="hidden flex-1 @5xl:block" />
-          <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
-            <Plus className="size-4" aria-hidden /> New loop
-          </Button>
+          {notServed ? (
+            <Hint label="This hub doesn't serve loops yet">
+              <span className="shrink-0">
+                <Button disabled>
+                  <Plus className="size-4" aria-hidden /> New loop
+                </Button>
+              </span>
+            </Hint>
+          ) : (
+            <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
+              <Plus className="size-4" aria-hidden /> New loop
+            </Button>
+          )}
         </div>
         {loaded ? (
           <>

@@ -1,4 +1,4 @@
-/** Seams: the loop editor model (preset <-> cron, validation, summary, chips) . */
+/** Seams: the loop editor model (preset <-> cron, validation, summary, chips). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { validateCron } from "./model/loops-today.ts";
@@ -39,10 +39,10 @@ describe("loop editor model", () => {
     assert.equal(validateCron("*/0 * * * *"), false);
     assert.equal(validateCron("0 25 * * *"), false);
     assert.equal(validateCron("0 9 5-2 * *"), false);
-    assert.ok(validateSettings({ ...base, repeat: "nonsense" }, base).problems.cron);
-    assert.ok(validateSettings({ ...base, durationMinutes: 0 }, base).problems.cap);
-    assert.ok(validateSettings({ ...base, durationMinutes: 241 }, base).problems.cap);
-    assert.ok(validateSettings({ ...base, dropAfterMinutes: 0 }, base).problems.drop);
+    assert.equal(validateSettings({ ...base, repeat: "nonsense" }, base).problems.cron, "A cron has 5 fields: minute hour day month weekday");
+    assert.equal(validateSettings({ ...base, durationMinutes: 0 }, base).problems.cap, "Time cap is 1–240 minutes");
+    assert.equal(validateSettings({ ...base, durationMinutes: 241 }, base).problems.cap, "Time cap is 1–240 minutes");
+    assert.equal(validateSettings({ ...base, dropAfterMinutes: 0 }, base).problems.drop, "Drop after is 1–1440 minutes");
   });
 
   it("writes one plain sentence and the settings chips", () => {

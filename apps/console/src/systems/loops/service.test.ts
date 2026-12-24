@@ -91,13 +91,13 @@ describe("loop writes", () => {
     });
   }
 
-  it("makes the Loops initiative when the domain has none, and keeps the oldest if two exist after", async () => {
+  it("finds the oldest Loops initiative of its own domain, and makes one when only another domain has it", async () => {
     const { api, calls } = fakeApi({}, [
       { id: "work-b", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-02" } as never,
       { id: "work-a", domain: "personal", kind: "initiative", title: "Loops", created: "2026-12-01" } as never,
     ]);
-    // the list is read once (nothing found is simulated by another domain), so ask for a domain with none
-    const none = fakeApi();
+    // another domain's "Loops" initiative must not count
+    const none = fakeApi({}, [{ id: "work-other", domain: "other", kind: "initiative", title: "Loops" }]);
     assert.equal(await ensureLoopsInitiative(none.api, "personal", "atlas"), "work-new1");
     assert.deepEqual(none.calls[0]!.body, { kind: "initiative", domain: "personal", title: "Loops", assignee: "atlas", standing: true });
     assert.equal(await ensureLoopsInitiative(api, "personal", "atlas"), "work-a");

@@ -10,8 +10,7 @@ import { refusalText } from "../../../shared/app/refusal";
 import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { useIsWide } from "../../../shared/ui/use-media";
-import { draftLoop, wizardOptions, type LoopDraft } from "../api";
-import { useCreateLoop, useLoopsTimezone } from "../hooks";
+import { previewDraftLoop, useCreateLoop, useLoopsTimezone, wizardOptions, type LoopDraft } from "../hooks";
 import {
   CREATE_STEP_LABEL,
   DEFAULT_SETTINGS,
@@ -88,7 +87,7 @@ export function NewLoopWizard({
   const domainRef = useRef<HTMLSelectElement>(null);
   const titleRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLHeadingElement>(null);
-  const { timezone: tz, error: tzError } = useLoopsTimezone();
+  const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
   const set = (p: Partial<WizardFields>) => setF((x) => ({ ...x, ...p }));
   const opts = wizardOptions(domains);
 
@@ -101,14 +100,15 @@ export function NewLoopWizard({
     setFailed(false);
     setPartial(null);
   }, []);
+  // A create that went through only in part keeps the sheet's state across close and reopen, so Finish resumes it and never creates twice.
   const close = () => {
-    reset();
+    if (!partial) reset();
     onClose();
   };
-  // Closed from outside (or reopened): start clean.
+  // Closed from outside (or reopened): start clean, unless a half-created loop is waiting for Finish.
   useEffect(() => {
-    if (!open) reset();
-  }, [open, reset]);
+    if (!open && !partial) reset();
+  }, [open, partial, reset]);
   // Move focus to the new step's first field (not on first open: the Sheet does that).
   const prevStep = useRef(step);
   useEffect(() => {
@@ -127,7 +127,7 @@ export function NewLoopWizard({
     setStep("draft");
     setDrafting(true);
     setFailed(false);
-    draftLoop({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
+    previewDraftLoop({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
       (d: LoopDraft) => {
         if (mine !== token.current) return;
         setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: d.settings }));
@@ -259,7 +259,7 @@ export function NewLoopWizard({
                 </Button>
               )}
               <Button
-                disabled={!writes || create.busy}
+                disabled={!writes || notServed || create.busy}
                 onClick={() => {
                   const mine = token.current;
                   const title = f.title.trim();

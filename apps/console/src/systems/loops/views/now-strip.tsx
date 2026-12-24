@@ -78,7 +78,9 @@ export function NowStrip({ loops, tz }: { loops: readonly LoopItem[]; tz: string
         <p className="text-sm text-muted-foreground">Nothing running</p>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fit,minmax(18rem,1fr))] gap-2">
-          {cards.map((l) => (l.current ? <Card key={l.id} loop={l} run={l.current} tz={tz} /> : null))}
+          {cards.map((l) => (
+            <Card key={l.id} loop={l} run={l.current!} tz={tz} />
+          ))}
         </ul>
       )}
     </section>

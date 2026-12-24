@@ -69,6 +69,7 @@ const runs: Handler = async (ctx, { res, url, params, identity }) => {
   if (!WORK_ID.test(params.id)) throw new HubError("invalid_request", "malformed work item id");
   const item = loadWorkState(ctx.roots).get(params.id as never);
   if (!item?.loop) throw new HubError("not_found", `no loop on ${params.id}`);
+  // readableDomains, not requireKbDomain: this route 404s like GET /v1/work/:id; the list route 403s like GET /v1/work?domain=.
   const readable = ctx.readableDomains(identity!);
   if (readable && !readable.has(String(item.domain))) throw new HubError("not_found", `no loop on ${params.id}`); // same as GET /v1/work/:id: a foreign domain looks absent
   const raw = url.searchParams.get("limit");

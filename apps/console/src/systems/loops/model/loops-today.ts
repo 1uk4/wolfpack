@@ -106,7 +106,8 @@ export function validateCron(cron: string): boolean {
 
 const MAX_SPAN = 8 * DAY;
 
-/** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Invalid or unknown shapes give []. The window is clamped to 8 days; the zone offset is re-read every half hour so a DST shift inside the window is right. */
+/** Times (ms, ascending) in [fromMs, toMs) at which a 5-field cron fires, in `tz`. Handles numbers, star, star-slash-N, a-b, a-b/N, lists and day-of-week (0 or 7 = Sunday). Invalid or unknown shapes give []. The window is clamped to 8 days.
+ * DST follows the hub engine (croner): a cron with one minute and one hour (like "30 2 * * *") fires once a day: on the spring-forward day, a time that does not exist fires at the moment the clocks jump, and on the fall-back day, the repeated hour fires only the first time. Any other cron fires on every instant whose wall clock matches: nothing in the skipped hour, both passes of the repeated hour. */
 export function cronOccurrences(cron: string, fromMs: number, toMs: number, tz: string): number[] {
   const f = cron.trim().split(/\s+/);
   if (f.length !== 5) return [];
@@ -115,19 +116,33 @@ export function cronOccurrences(cron: string, fromMs: number, toMs: number, tz: 
   if (dow.has(7)) dow.add(0);
   const domRestricted = f[2] !== "*";
   const dowRestricted = f[4] !== "*";
+  const once = min.size === 1 && hour.size === 1;
+  const matches = (d: Date): boolean => {
+    if (!min.has(d.getUTCMinutes()) || !hour.has(d.getUTCHours()) || !mon.has(d.getUTCMonth() + 1)) return false;
+    const domOk = dom.has(d.getUTCDate());
+    const dowOk = dow.has(d.getUTCDay());
+    // cron: when both day fields are restricted, either one matching is enough; otherwise both must match (an unrestricted field always does).
+    return domRestricted && dowRestricted ? domOk || dowOk : domOk && dowOk;
+  };
   const start = Math.ceil(fromMs / MIN) * MIN;
   const end = Math.min(toMs, start + MAX_SPAN);
   const out: number[] = [];
   let off = 0;
+  let lastWall = -1;
   for (let t = start; t < end; t += MIN) {
-    if (t === start || t % (30 * MIN) === 0) off = offsetMs(t, tz);
-    const d = new Date(t + off);
-    if (!min.has(d.getUTCMinutes()) || !hour.has(d.getUTCHours()) || !mon.has(d.getUTCMonth() + 1)) continue;
-    const domOk = dom.has(d.getUTCDate());
-    const dowOk = dow.has(d.getUTCDay());
-    // cron: when both day fields are restricted, either one matching is enough; otherwise both must match (an unrestricted field always does).
-    const dayOk = domRestricted && dowRestricted ? domOk || dowOk : domOk && dowOk;
-    if (dayOk) out.push(t);
+    if (t === start || t % (30 * MIN) === 0) {
+      const next = offsetMs(t, tz);
+      if (once && t !== start && next > off) {
+        // Clocks jumped forward at t: a matching wall time inside the skipped hour fires now.
+        for (let w = t + off; w < t + next; w += MIN) if (matches(new Date(w))) out.push(t);
+      }
+      off = next;
+    }
+    if (!matches(new Date(t + off))) continue;
+    // Repeated hour on the fall-back day: a once-a-day cron fires the first pass only.
+    if (once && t + off === lastWall) continue;
+    lastWall = t + off;
+    out.push(t);
   }
   return out;
 }

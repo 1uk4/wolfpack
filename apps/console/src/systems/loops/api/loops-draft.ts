@@ -33,7 +33,8 @@ function cronFor(text: string): string {
   return "0 9 * * 1-5"; // "every morning" and anything else: weekdays 09:00
 }
 
-export async function draftLoop(req: DraftRequest, delayMs = 600): Promise<LoopDraft> {
+/** PREVIEW STUB: a local, deterministic draft until POST /v1/loops/draft exists. Replace the body with the real call; callers stay the same. */
+export async function previewDraftLoop(req: DraftRequest, delayMs = 600): Promise<LoopDraft> {
   await new Promise((r) => setTimeout(r, delayMs));
   if (/fail draft/i.test(req.description)) throw new Error("draft failed"); // mock: reach the error state
   const text = req.description.trim();

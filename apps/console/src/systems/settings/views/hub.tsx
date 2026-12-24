@@ -24,7 +24,8 @@ function configRows(config: Record<string, unknown>, prefix = ""): { path: strin
 export function HubSection(): ReactNode {
   const q = useHubSettings();
   const load = loadOf(q);
-  if (load.status === "error") return <StateBlock kind="error" text={friendlyLoadError(load.message, "this page")} onRetry={() => void q.refresh()} />;
+  if (load.status === "error")
+    return <StateBlock kind="error" text={friendlyLoadError({ code: load.code, message: load.message }, "this page")} onRetry={() => void q.refresh()} />;
   if (load.status !== "ready") return <StateBlock kind="loading" text="Loading hub settings…" />;
   const s = load.data.settings;
   if (!s) return <StateBlock kind="empty" text="Only the owner can see hub settings." />;

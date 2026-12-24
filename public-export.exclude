@@ -13,6 +13,8 @@ deploy/owner-config.md
 .github/known-flakes.txt
 # Tailscale serve routes for the owner's host (generic steps live in docs/self-hosting.md).
 deploy/tailscale/
+# Private-side sync between the private and public repos (tool and its tests).
+packages/devtools/src/public-sync/
 # Wrapper that runs the private tracer.
 scripts/verify.sh
 # Runbooks about the owner's own host.

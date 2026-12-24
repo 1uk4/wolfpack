@@ -142,8 +142,9 @@ describe("resolveModelTable — errors and warnings", () => {
     expect(() => local(undefined, pack)).toThrow(/models\.fast\.model/);
   });
 
-  it("throws when the location's transport default is missing", () => {
-    expect(() => resolveModelTable({ pack: { ...PACK, transport: { local: "subscription" } }, location: "vps" })).toThrow(/transport\.vps/);
+  it("uses the built-in transport default when the pack has none for the location, and rejects an invalid one", () => {
+    expect(resolveModelTable({ pack: { ...PACK, transport: { local: "subscription" } }, location: "vps" }).transport).toBe("api");
+    expect(() => resolveModelTable({ pack: { ...PACK, transport: { vps: "nope" as never } }, location: "vps" })).toThrow(/transport\.vps/);
   });
 
   it("an unknown model ID warns but still resolves", () => {

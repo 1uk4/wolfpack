@@ -11,6 +11,7 @@ import { QueryView } from "../../../shared/query/query-view";
 import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
+import { tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
 import { useModelCatalog } from "../../../shared/query/frame-hooks";
 import { useIsWide } from "../../../shared/ui/use-media";
 import { colourPatch, colourSwatches } from "../model/wolf-colour";
@@ -164,7 +165,6 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
       {q.data
         ? TIERS.map((t) => {
             const now = q.data!.tierModels[t] ?? "";
-            const provider = models.find((m) => m.id === now)?.provider ?? q.data!.tierProviders?.[t] ?? "";
             const key = `models.${t}.model`;
             const off = !writes || !q.data!.editable.includes(key);
             return (
@@ -172,7 +172,7 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
                 <ModelPicker
                   models={models}
                   includeAll
-                  value={now ? { provider, id: now } : null}
+                  value={now ? tierPick(models, now, q.data!.tierProviders?.[t]) : null}
                   onChange={async (m) =>
                     m
                       ? put.run(
@@ -194,7 +194,7 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
                   trigger={({ open, toggle }) => (
                     <ModelSelectTrigger
                       label={`${t} model`}
-                      name={models.find((m) => m.id === now)?.label ?? (now || "Not set")}
+                      name={now ? tierLabel(models, now, q.data!.tierProviders?.[t]) : "Not set"}
                       open={open}
                       toggle={toggle}
                       disabled={off || put.busy}
@@ -213,7 +213,10 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
 /** The load with its error text replaced by one plain line (no route text or schema errors). */
 function friendly<T>(load: Load<T>, err: unknown): Load<T> {
   return load.status === "error"
-    ? { status: "error", message: friendlyLoadError((err ?? load.message) as Parameters<typeof friendlyLoadError>[0], "prompt texts") }
+    ? {
+        status: "error",
+        message: friendlyLoadError((err ?? { code: load.code, message: load.message }) as Parameters<typeof friendlyLoadError>[0], "prompt texts"),
+      }
     : load;
 }
 

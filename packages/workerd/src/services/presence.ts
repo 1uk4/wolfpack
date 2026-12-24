@@ -64,13 +64,14 @@ function probeWolfd(url: string, timeoutMs: number): Promise<Probed | undefined>
         const responseMs = Math.round(performance.now() - t0);
         if (res.statusCode !== 200) return finish(undefined);
         try {
-          const b = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { version?: unknown; uptimeS?: unknown; pid?: unknown; lag?: { p99Ms?: unknown } };
+          const b = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { version?: unknown; uptimeS?: unknown; lag?: { p99Ms?: unknown } };
+          const pid = Number(res.headers["x-wolfd-pid"]); // absent on an older wolfd: no process-tree figures
           finish({
             responseMs,
             ...(typeof b.version === "string" && b.version ? { version: b.version.slice(0, 64) } : {}),
             ...(typeof b.uptimeS === "number" && b.uptimeS >= 0 ? { uptimeS: Math.round(b.uptimeS) } : {}),
             ...(typeof b.lag?.p99Ms === "number" && b.lag.p99Ms >= 0 ? { lagMs: Math.round(b.lag.p99Ms) } : {}),
-            ...(Number.isInteger(b.pid) && (b.pid as number) > 0 ? { pid: b.pid as number } : {}),
+            ...(Number.isInteger(pid) && pid > 0 ? { pid } : {}),
             ...providersOf((b as { providers?: unknown }).providers),
             threads: threadsOf((b as { threads?: unknown }).threads),
           });

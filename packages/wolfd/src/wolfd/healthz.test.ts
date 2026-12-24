@@ -18,9 +18,9 @@ it("wolfd answers GET /healthz without a token, with service, version, uptime, e
   await s.attach();
   const res = await fetch(`${await s.listen()}/healthz`);
   expect(res.status).toBe(200);
-  const b = (await res.json()) as { wolf: string; pid: number; postStartRejections: number };
+  const b = (await res.json()) as { wolf: string; postStartRejections: number };
   expect(b.postStartRejections).toBe(0);
-  expect(b.pid).toBe(process.pid); // workerd sums this process tree's memory and CPU for the Pack panel
+  expect(res.headers.get("x-wolfd-pid")).toBe(String(process.pid)); // workerd sums this process tree's memory and CPU for the Pack panel
   expect(b).not.toHaveProperty("threads"); // activity lane off: no thread presence is offered
   expect(
     healthShapeProblems(b, "wolfd", `${(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string }).version}-dev`),

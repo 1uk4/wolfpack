@@ -155,14 +155,17 @@ export class WolfServer {
       health: () => ({
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,
-        pid: process.pid,
         postStartRejections: postStartRejectionCount(),
         ...(tap ? { threads: focus.presenceThreads(tap) } : {}),
         ...(pluginCatalog().length ? { providers: pluginCatalog() } : {}),
       }),
       mapError: (e) => (e instanceof InvalidCursorError ? new HttpError("invalid_request", e.message) : undefined),
     });
-    const http = createServer((req, res) => router.serve(req, res));
+    const http = createServer((req, res) => {
+      // The pid rides a header, not the strict v1 health body: workerd finds an adopted wolfd's process tree with it.
+      if (req.url === "/healthz") res.setHeader("x-wolfd-pid", String(process.pid));
+      router.serve(req, res);
+    });
     // Explicit, never 0 (disabled): a stalled upload must not hold a socket forever. SSE streams are unaffected (the request is complete).
     http.headersTimeout = 30_000;
     http.requestTimeout = 120_000;

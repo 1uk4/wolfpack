@@ -13,9 +13,9 @@ afterEach(() => {
   for (const c of cleanup.splice(0)) c();
 });
 const body = JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", uptimeS: 120, lag: { p99Ms: 2.4, maxMs: 9 } });
-function stub(listen: number | string, healthz = body): Promise<Server> {
+function stub(listen: number | string, healthz = body, pid?: number): Promise<Server> {
   const s = createServer((req, res) => {
-    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json" }).end(healthz);
+    if (req.url === "/healthz") res.writeHead(200, { "Content-Type": "application/json", ...(pid ? { "x-wolfd-pid": String(pid) } : {}) }).end(healthz);
     else res.writeHead(404).end();
   });
   cleanup.push(() => s.close());
@@ -98,7 +98,7 @@ describe("workerd presence reporter", () => {
 
   it("reports machine load on the workerd entry and each online wolf's process-tree memory and CPU on its wolfd entry; the schema accepts both", async () => {
     // An adopted wolfd: the supervisor does not know its pid, so its healthz pid finds the process tree.
-    const adopted = await stub(0, JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15", pid: 4242 }));
+    const adopted = await stub(0, JSON.stringify({ ok: true, service: "wolfd", version: "0.1.15" }), 4242);
     const asked: { name: string; pid: number }[][] = [];
     const machine = { cores: 8, cpuPct: 42.5, memPct: 81, memUsedMb: 12_000, memTotalMb: 15_000, diskPct: 50, diskUsedGb: 100, diskTotalGb: 200 };
     const { r, sent } = reporter(

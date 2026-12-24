@@ -17,6 +17,29 @@ export function When({ iso, tz }: { iso: string; tz?: string }): ReactNode {
 function Elapsed({ run }: { run: Run }): ReactNode {
   return <>{runDuration(run, useNow())}</>;
 }
+function CompactRunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
+  const open = useOpenThread();
+  return (
+    <li className="flex flex-col gap-0.5 border-b border-border/40 py-2 text-xs">
+      <span className="flex items-center gap-1.5">
+        <RunDot status={run.status} />
+        <span>{run.status}</span>
+        <span className="text-muted-foreground">· {run.startedAt ? <When iso={run.startedAt} tz={tz} /> : "—"}</span>
+      </span>
+      <span className="flex items-center gap-2 text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">
+          <Elapsed run={run} />
+          {run.summary ? ` · ${run.summary}` : ""}
+        </span>
+        {run.threadId ? (
+          <button type="button" className="shrink-0 underline-offset-2 hover:underline" onClick={() => open(run.threadId!)}>
+            Open thread
+          </button>
+        ) : null}
+      </span>
+    </li>
+  );
+}
 function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
   const open = useOpenThread();
   return (
@@ -41,17 +64,15 @@ function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
   );
 }
 
-export function History({ id, current, tz }: { id: string; current?: Run; tz?: string }): ReactNode {
+export function History({ id, current, tz, compact }: { id: string; current?: Run; tz?: string; compact?: boolean }): ReactNode {
   const q = useLoopRuns(id);
   if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
   if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
   if (q.data.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
   const runs = historyRuns(current, q.data);
   return (
-    <ul aria-label="Recent runs" className="px-4 @2xl:pl-14">
-      {runs.map((r) => (
-        <RunLine key={r.runId} run={r} tz={tz} />
-      ))}
+    <ul aria-label="Recent runs" className={compact ? "" : "px-4 @2xl:pl-14"}>
+      {runs.map((r) => (compact ? <CompactRunLine key={r.runId} run={r} tz={tz} /> : <RunLine key={r.runId} run={r} tz={tz} />))}
     </ul>
   );
 }

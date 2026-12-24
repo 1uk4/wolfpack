@@ -64,12 +64,14 @@ export function LoopPanel({
   onToggle,
   tz,
   className,
+  inSheet,
 }: {
   loop: LoopItem;
   onClose: () => void;
   onToggle: (id: string, enabled: boolean) => void;
   tz?: string;
   className?: string;
+  inSheet?: boolean;
 }): ReactNode {
   const [editing, setEditing] = useState(false);
   const original = settingsOf(loop);
@@ -80,15 +82,19 @@ export function LoopPanel({
   const enabled = loop.loop.enabled;
   return (
     <aside aria-label={`${loop.title} loop`} data-testid="loop-panel" className={cn("flex min-w-0 flex-col gap-4 p-4", className)}>
-      <header className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-medium">{loop.title}</h2>
-          <NextRun loop={loop} />
-        </div>
-        <Button variant="ghost" size="sm" aria-label="Close panel" onClick={onClose}>
-          <X aria-hidden className="size-4" />
-        </Button>
-      </header>
+      {inSheet ? (
+        <NextRun loop={loop} />
+      ) : (
+        <header className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-medium">{loop.title}</h2>
+            <NextRun loop={loop} />
+          </div>
+          <Button variant="ghost" size="sm" aria-label="Close panel" onClick={onClose}>
+            <X aria-hidden className="size-4" />
+          </Button>
+        </header>
+      )}
       {editing ? (
         <LoopEditor
           key={loop.id}
@@ -152,7 +158,7 @@ export function LoopPanel({
           <p className="text-sm text-muted-foreground">{describeLoop(original, loop.assignee)}</p>
           <section aria-label="Recent runs" className="flex flex-col">
             <h3 className="text-xs font-medium text-muted-foreground uppercase">Recent runs</h3>
-            <History id={loop.id} {...(loop.current ? { current: loop.current } : {})} {...(tz ? { tz } : {})} />
+            <History compact id={loop.id} {...(loop.current ? { current: loop.current } : {})} {...(tz ? { tz } : {})} />
           </section>
         </>
       )}

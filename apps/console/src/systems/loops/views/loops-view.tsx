@@ -26,7 +26,7 @@ function StatusPill({ loops }: { loops: readonly LoopItem[] }): ReactNode {
     <span
       role="status"
       title={text}
-      className="min-w-0 shrink truncate rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums"
+      className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums"
     >
       {text}
     </span>
@@ -56,7 +56,7 @@ const LoopRow = memo(function LoopRow({
       data-testid="loop-row"
       aria-current={selected || undefined}
     >
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(10rem,2fr)_8rem_minmax(0,3fr)] @3xl:grid-cols-[3rem_minmax(10rem,2fr)_9rem_8rem_minmax(0,3fr)] @5xl:grid-cols-[3rem_minmax(12rem,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
         <Switch checked={enabled} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
         <button
           type="button"
@@ -78,11 +78,11 @@ const LoopRow = memo(function LoopRow({
             !enabled && "opacity-50",
           )}
         >
-          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">
+          <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">
             {loop.assignee}
             <span className="@2xl:hidden"> · {cronWords(loop.loop.repeat)}</span>
           </span>
-          <span className="hidden @2xl:block">{cronWords(loop.loop.repeat)}</span>
+          <span className="hidden @3xl:block">{cronWords(loop.loop.repeat)}</span>
           <span className="hidden tabular-nums @2xl:block">{enabled ? <Countdown at={loop.scheduledFor} /> : "—"}</span>
           <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {last ? (
@@ -94,7 +94,7 @@ const LoopRow = memo(function LoopRow({
               "—"
             )}
           </span>
-          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">{runsText(loop.runs7d)}</span>
+          <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">{runsText(loop.runs7d)}</span>
         </div>
       </div>
       {open ? (
@@ -137,11 +137,13 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
   const selected = all?.find((l) => l.id === selectedId) ?? null;
   const close = () => setSelectedId(null);
   return (
-    <div className="@container flex min-w-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 @2xl:flex-nowrap">
+    <div className="flex min-w-0">
+      <div className="@container flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           {all ? <StatusPill loops={all} /> : null}
-          <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
+          <div className="max-w-full min-w-0 overflow-x-auto">
+            <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
+          </div>
           <label htmlFor="loops-enabled-only" className="flex shrink-0 items-center gap-1 text-sm">
             <Switch id="loops-enabled-only" checked={enabledOnly} onCheckedChange={setEnabledOnly} />
             Enabled only
@@ -154,7 +156,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
             onChange={(e) => setSearch(e.target.value)}
             className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
           />
-          <span className="hidden flex-1 @2xl:block" />
+          <span className="hidden flex-1 @5xl:block" />
           <Button className="shrink-0" onClick={() => onNewLoop?.()}>
             <Plus className="size-4" aria-hidden /> New loop
           </Button>
@@ -174,14 +176,14 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
         ) : (
           <section aria-label="All loops" className="pt-3.5">
             <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>
-            <div className="hidden grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem] gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid">
+            <div className="hidden gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid @2xl:grid-cols-[3rem_minmax(10rem,2fr)_8rem_minmax(0,3fr)] @3xl:grid-cols-[3rem_minmax(10rem,2fr)_9rem_8rem_minmax(0,3fr)] @5xl:grid-cols-[3rem_minmax(12rem,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
               <span>On</span>
               <span>Loop</span>
-              <span>Wolf</span>
-              <span>Schedule</span>
+              <span className="hidden @5xl:block">Wolf</span>
+              <span className="hidden @3xl:block">Schedule</span>
               <span>Next run</span>
               <span>Last run</span>
-              <span>Runs</span>
+              <span className="hidden @5xl:block">Runs</span>
             </div>
             <ul aria-label="Loops">
               {rows.map((l) => (
@@ -204,7 +206,7 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
       {selected && !wide ? (
         <Sheet open onClose={close} title={selected.title} layout="bottom">
           <div className="overflow-y-auto">
-            <LoopPanel key={selected.id} loop={selected} onClose={close} onToggle={onToggle} {...(tz ? { tz } : {})} />
+            <LoopPanel key={selected.id} loop={selected} inSheet onClose={close} onToggle={onToggle} {...(tz ? { tz } : {})} />
           </div>
         </Sheet>
       ) : null}

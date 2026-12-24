@@ -62,7 +62,7 @@ export function readSubscriptionFile(file: string): SubscriptionResult {
 export function writeSubscriptionFile(file: string, body: unknown): SubscriptionResult {
   const b = body as Partial<SubscriptionData> | null;
   const channel = SUBSCRIPTION_CHANNELS.find((c) => c === b?.channel);
-  const mode = SUBSCRIPTION_MODES.find((m) => m === b?.mode);
+  const mode = b?.mode === undefined ? "button" : SUBSCRIPTION_MODES.find((m) => m === b?.mode);
   if (
     b?.components !== undefined &&
     (typeof b.components !== "object" ||
@@ -76,8 +76,15 @@ export function writeSubscriptionFile(file: string, body: unknown): Subscription
   if (!channel || !mode) return { ok: false, code: "invalid_args", message: "args must be {channel: stable|main, mode: off|button|auto}" };
   if (!managed(file)) return NOT_MANAGED;
   const tmp = `${file}.${process.pid}.tmp`;
+  let runtime: string | undefined;
   try {
-    writeFileSync(tmp, `${JSON.stringify({ schema: 1, channel, mode, ...(components ? { components } : {}) })}\n`, { mode: 0o664 });
+    const r = (JSON.parse(readFileSync(file, "utf8")) as { runtime?: unknown } | null)?.runtime;
+    if (r === "source" || r === "bundle") runtime = r; // the dev switch survives a channel or mode save
+  } catch {
+    /* none saved */
+  }
+  try {
+    writeFileSync(tmp, `${JSON.stringify({ schema: 1, channel, mode, ...(runtime ? { runtime } : {}), ...(components ? { components } : {}) })}\n`, { mode: 0o664 });
     chmodSync(tmp, 0o664); // the umask may strip group write; root's updater and hubd only read it, workerd-wolves must be able to replace it again
     renameSync(tmp, file);
   } catch (e) {

@@ -10,8 +10,9 @@ import { createLiveLoad } from "../services/live-load.js";
 import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
-import { createMacUpdate } from "../services/mac-update.js";
-import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
+import { createMachineUpdater, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
+import { toUpdateState } from "../services/updater/status.js";
+import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
@@ -393,6 +394,17 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     let presenceOn = false;
     let liveLoadOk = false;
     const bundleComponents = readBundleComponents(new URL("./versions.json", import.meta.url), WORKERD_VERSION);
+    const updater = createMachineUpdater({
+      env,
+      subscriptionFile: subscriptionFile(env),
+      ownDir: dirname(fileURLToPath(import.meta.url)),
+      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfBusy(n) } }),
+      log,
+    });
+    if (updater) {
+      void updater.resume().catch((e) => log(`[workerd] update resume failed: ${(e as Error).message}`));
+      startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
+    }
     const loadSampler = createLoadSampler();
     // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
     const liveSampler = createLoadSampler({ minWindowMs: 900 });
@@ -428,7 +440,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           }
         : {}),
       components: () => bundleComponents,
-      updateState: () => readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
+      updateState: () => (updater ? toUpdateState(updater.status(), { host: machineName(), current: updater.runningVersion(), channel: readMachineChannel() ?? null, auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto" }) : undefined) ?? readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
     const cfgDir = opts.configDir ?? workerdConfigDir();
@@ -465,16 +477,15 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
                 : [],
           })
         : undefined);
-    const macUpdate = createMacUpdate();
     const commands = createCommandRunner({
       log,
       // Each supervised wolf's wolfd log is readable by the wolf's name (never by path: the hub only names a service).
       logSources: () => Object.fromEntries(supervisor.status().map((c) => [c.name, { file: c.logFile }])),
       ...(keys ? { keys, hostId: hubCfg.hostId } : {}),
       // update.run: whenever workerd runs under systemd (no status file needed at start-up: the file only appears after the first run); polkit lets the workerd user start the update units, and a host without them answers update_failed.
-      ...(canRestartSelf() ? { update: { systemctl: execSystemctl } } : {}),
-      // On a Mac the same command starts the launchd updater agent (mac-update.ts); undefined elsewhere.
-      ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
+      // Root hosts keep the auto-update units (update.run/update.apply) until the systemd-system adapter lands; a systemd --user workerd uses the bundle updater.
+      ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
+      ...(updater ? { updater } : {}),
       // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
       // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
       ...(opts.keyFile ? { keyUses: { file: keyUsesFileFor(opts.keyFile) } } : {}),

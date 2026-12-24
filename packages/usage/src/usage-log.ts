@@ -11,8 +11,8 @@ import * as path from "node:path";
 export type UsageSource = "engine" | "pi" | "durable";
 
 /**
- * How the call is paid for: `api` (metered key), `subscription` (Max plan —
- * cost is notional), or the provider's id for anything else (e.g. `openrouter`).
+ * How the call is paid for: `api` (metered key), `subscription` (a flat-rate
+ * plug-in provider: cost is notional), or the provider's id for anything else (e.g. `openrouter`).
  */
 export type UsageBilling = "api" | "subscription" | (string & {});
 
@@ -37,7 +37,7 @@ export interface UsageEvent {
   session?: string;
   /** What made the call: `main`, `subagent`, or `step:<engine step>`. */
   use: string;
-  /** Provider id as recorded (`anthropic`, `claude-stateless`, `claude-agent-sdk`, `openrouter`, …). */
+  /** Provider id as recorded (`anthropic`, `openrouter`, a plug-in's id, …). */
   provider: string;
   billing: UsageBilling;
   model: string;
@@ -45,7 +45,7 @@ export interface UsageEvent {
   output: number;
   cacheRead: number;
   cacheWrite: number;
-  /** USD for the call: real spend for api, the API-equivalent for subscription. */
+  /** USD for the call: real spend for api, the API-equivalent for flat-rate plug-in calls. */
   costUsd?: number;
   costSource: CostSource;
   /** Stamped by the harness at the turn boundary; absent on older rows. */
@@ -81,10 +81,6 @@ export function billingFor(provider: string): UsageBilling {
   switch (provider) {
     case "anthropic":
       return "api";
-    case "claude-bridge": // retired provider id, still in old usage logs
-    case "claude-stateless":
-    case "claude-agent-sdk":
-      return "subscription";
     default:
       return provider;
   }

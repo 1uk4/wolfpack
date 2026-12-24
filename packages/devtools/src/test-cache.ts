@@ -105,29 +105,6 @@ function distHash(root: string): string {
 }
 
 /**
- * pi-claude-bridge-stateless is a Mac-only git/file dependency: the lockfile names it by commit, but what is installed
- * may be a local checkout or a link that moved on. Its installed version, the `resolved` the install recorded, and
- * the content of its package.json and built/source files are part of the key.
- */
-function bridgeStamp(root: string): string {
-  const dir = join(root, "node_modules", "pi-claude-bridge-stateless");
-  if (!existsSync(dir)) return "bridge:absent";
-  const h = createHash("sha256");
-  h.update(fileHash(root, "node_modules/pi-claude-bridge-stateless/package.json"));
-  try {
-    const installed = JSON.parse(readFileSync(join(root, "node_modules", ".package-lock.json"), "utf8")) as {
-      packages?: Record<string, { version?: string; resolved?: string }>;
-    };
-    const e = installed.packages?.["node_modules/pi-claude-bridge-stateless"];
-    h.update(`${e?.version ?? ""} ${e?.resolved ?? ""}`);
-  } catch {
-    /* no install record */
-  }
-  for (const sub of ["dist", "src"]) treeHash(h, join(dir, sub), sub);
-  return `bridge:${h.digest("hex")}`;
-}
-
-/**
  * Config files under the home config dir (~/.wolfpack) that the code reads: config.yaml (CLI config and the pack
  * models: block), devices.yaml (the mesh), .env (global secrets; only hashed, never
  * stored). Run state, logs, keys and the usage and workerd dirs are not config and are left out.
@@ -251,7 +228,6 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
     i.nodeVersion ?? process.version,
     i.vitestVersion,
     distHash(root),
-    bridgeStamp(root),
     configHash(i.configDir ?? join(homedir(), ".wolfpack")),
     `${process.platform}-${process.arch}`,
     ENV_ALLOW_LIST.map((k) => `${k}=${env[k] ?? ""}`).join("\n"),

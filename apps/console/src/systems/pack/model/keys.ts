@@ -16,8 +16,8 @@ export interface KeyMachine {
   canSetKeys: boolean;
   servesConsole?: boolean;
   midReply?: string[];
-  wolves?: { name: string; transport: "api" | "subscription" }[];
-  hubMemory?: "subscription" | "api" | "none";
+  wolves?: { name: string; transport: "api" | "plugin" }[];
+  hubMemory?: "plugin" | "api" | "none";
   pubkey?: string;
   fingerprint?: string;
   keyChanged?: boolean;

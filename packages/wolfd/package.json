@@ -49,7 +49,6 @@
     "@wolfpack/prompts": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/workspaces": "*",
-    "pi-claude-bridge-stateless": "git+https://github.com/1uk4/pi-claude-bridge.git#8a380c3987da10792b821a600086b4a85e69f08b",
     "yaml": "^2.6.0",
     "typebox": "^1.3.27"
   },

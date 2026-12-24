@@ -3,14 +3,7 @@
 // Reachability is computed per request from the presence reports (workerd's key presence, each wolfd's transport): no new report, no probe.
 // OpenAI chat rows are deliberately absent: the engine cannot run OpenAI and the provider registry has no OpenAI key slot, so a row could never be reachable.
 import { DEFAULT_PRICES } from "@wolfpack/usage";
-import {
-  LEGACY_RESERVED_PROVIDER_IDS,
-  PluginCatalogProviderSchema,
-  type InventoryEntry,
-  type ModelCatalog,
-  type ModelCatalogQuery,
-  type ModelRow,
-} from "@wolfpack/protocol";
+import { PluginCatalogProviderSchema, type InventoryEntry, type ModelCatalog, type ModelCatalogQuery, type ModelRow } from "@wolfpack/protocol";
 import { providerForSlot } from "@wolfpack/client/runtime";
 
 const ONE_M = 1_000_000;
@@ -55,15 +48,10 @@ export interface CatalogMachine {
   at?: number;
 }
 
-/** Providers the engine can run as a chat model with a subscription transport (Claude only today). */
-const SUBSCRIPTION_PROVIDERS = new Set(["anthropic"]);
-
-function reachability(row: ModelRow, entries: InventoryEntry[], wolf: string | undefined): Pick<ModelRow, "reachable" | "reason"> {
+function reachability(row: ModelRow, entries: InventoryEntry[]): Pick<ModelRow, "reachable" | "reason"> {
   const slotPresent = entries.some((e) => e.kind === "workerd" && e.keys?.some((k) => k.present && providerForSlot(k.slot)?.id === row.provider));
-  const wolves = entries.filter((e) => e.kind === "wolfd" && (wolf === undefined || e.id === wolf));
-  const subscription = wolves.some((e) => e.transport === "subscription");
   if (row.kind === "chat" && row.provider !== "anthropic") return { reachable: false, reason: "not-supported" };
-  if (slotPresent || (SUBSCRIPTION_PROVIDERS.has(row.provider) && row.kind === "chat" && subscription)) return { reachable: true };
+  if (slotPresent) return { reachable: true };
   return { reachable: false, reason: "no-key" };
 }
 
@@ -80,9 +68,9 @@ function pickMachines(q: ModelCatalogQuery, machines: CatalogMachine[]): Catalog
   return byName.length === 1 ? byName : [];
 }
 
-/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in or legacy provider id. Kind chat; reachable only where reported. */
+/** Plug-in provider rows a wolfd entry reports (`providers`), validated: an entry that does not parse is skipped, and a plug-in provider cannot take a built-in provider id. Kind chat; reachable only where reported. */
 function pluginRows(entries: InventoryEntry[], wolf: string | undefined): ModelRow[] {
-  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider), ...LEGACY_RESERVED_PROVIDER_IDS]);
+  const taken = new Set([...BUILTIN_MODELS.map((r) => r.provider)]);
   const out = new Map<string, ModelRow>();
   for (const e of entries) {
     if (e.kind !== "wolfd" || (wolf !== undefined && e.id !== wolf)) continue;
@@ -119,7 +107,7 @@ export function modelCatalog(q: ModelCatalogQuery = {}, machines: CatalogMachine
   if (found.length === 0) return { models: BUILTIN_MODELS.map((r) => ({ ...r, reachable: false, reason: "machine-unknown" as const })), source: "builtin" };
   const entries = found.flatMap((m) => m.entries);
   const plugin = pluginRows(entries, q.wolf).map((r) => ({ ...r, reachable: true }));
-  return { models: [...BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries, q.wolf) })), ...plugin], source: "builtin" };
+  return { models: [...BUILTIN_MODELS.map((r) => ({ ...r, ...reachability(r, entries) })), ...plugin], source: "builtin" };
 }
 
 /**

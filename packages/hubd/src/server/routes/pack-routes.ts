@@ -108,8 +108,6 @@ export const noLocal = (o: Record<string, unknown>) => {
     if (k in o) throw new HubError("invalid_request", `"${k}" is machine-local: set it in that machine's local.yaml, not in the pack`);
 };
 
-const ANTHROPIC_ALIASES = new Set(["claude-stateless", "claude-bridge"]);
-
 /**
  * A wolf's model picks must be real catalog models: the memory model is an Anthropic model, a tier's model belongs to its provider.
  * A provider the catalog does not list is not checked (the catalog is the built-in list, not every provider a wolf may use).
@@ -128,7 +126,7 @@ function checkWolfModels(patch: Record<string, unknown>, existingProvider: (tier
     if (!isObject(ref) || typeof ref.model !== "string") continue;
     const named = typeof ref.provider === "string" ? ref.provider : existingProvider(tier);
     if (named === undefined) continue;
-    const provider = ANTHROPIC_ALIASES.has(named) ? "anthropic" : named;
+    const provider = named;
     if (models.some((m) => m.provider === provider) && !models.some((m) => m.provider === provider && m.id === ref.model)) {
       throw new HubError("invalid_request", `model ${ref.model} is not a ${named} model in the catalog (GET /v1/models)`, { field: `tiers.${tier}.model` });
     }

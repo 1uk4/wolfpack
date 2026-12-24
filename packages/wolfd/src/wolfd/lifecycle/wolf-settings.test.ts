@@ -68,13 +68,13 @@ describe("wolfd /settings", () => {
       configFile,
       env: {},
       conversation: new ScriptedEngine({ delayMs: 1, id: "901" }),
-      tierProviders: { main: "openai", smart: "claude-stateless" },
+      tierProviders: { main: "openai", smart: "acme-llm" },
     });
     servers.push(s);
     await s.attach();
     const v = await (await send(`${await s.listen()}/v1/wolves/w/settings`, "GET")).json();
     expect(v.config.name).toBe("w");
-    expect(v.tierProviders).toEqual({ main: "openai", smart: "claude-stateless" });
+    expect(v.tierProviders).toEqual({ main: "openai", smart: "acme-llm" });
   });
 
   it("reveals exactly one listed value and refuses names it does not list", async () => {
@@ -125,7 +125,7 @@ describe("wolfd /settings", () => {
   it("refuses a model matching models.deny with the reason, keeps unknown keys and comments on a model save", async () => {
     const { url, configFile } = await boot();
     const original =
-      '# keep me\nname: w\nworkspaces: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: claude-stateless\n    model: claude-opus-5-5\n  deny: ["claude-fable-*"]\n';
+      '# keep me\nname: w\nworkspaces: [personal]\nmystery: {a: 1}\nmodels:\n  main:\n    provider: acme-llm\n    model: claude-opus-5-5\n  deny: ["claude-fable-*"]\n';
     writeFileSync(configFile, original);
     const v = await (await send(url, "GET")).json();
     const denied = await send(url, "PUT", { set: { "models.main.model": "claude-fable-5-1" } }, { "If-Match": v.etag });

@@ -16,7 +16,7 @@ describe("estimate", () => {
 
   it("prices a subscription call as its API-equivalent", () => {
     const r = estimate({
-      provider: "claude-stateless",
+      provider: "acme-plugin",
       billing: "subscription",
       model: "claude-sonnet-4-5",
       input: { low: 1_000_000, high: 1_000_000 },

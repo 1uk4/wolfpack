@@ -215,18 +215,19 @@ describe("resolveWolfModel", () => {
     expect(r).toMatchObject({ modelId: "claude-sonnet-5-5", thinking: "low", overridden: true });
   });
 
-  it("resolves subscription transport to the claude-stateless provider", () => {
-    const sub = resolveModelTable({ pack: STARTER_PACK_MODELS, location: "local" });
-    expect(sub.transport).toBe("subscription");
-    expect(resolveWolfModel(cfg(), "main", sub)).toMatchObject({
-      transport: "subscription",
-      provider: "claude-stateless",
-      piModel: "claude-stateless/claude-opus-5-5",
-      modelId: "claude-opus-5-5",
+  it("resolves the default transport to the anthropic provider, and reads a stored subscription transport as plugin", () => {
+    const t = resolveModelTable({ pack: STARTER_PACK_MODELS, location: "local" });
+    expect(t.transport).toBe("api");
+    expect(resolveWolfModel(cfg(), "main", t)).toMatchObject({
+      transport: "api",
+      provider: "anthropic",
+      piModel: "anthropic/claude-opus-5-5",
       overridden: false,
     });
-    const over = resolveWolfModel(cfg({ main: { model: "claude-haiku-5-5" } }), "main", sub);
-    expect(over).toMatchObject({ provider: "claude-stateless", piModel: "claude-stateless/claude-haiku-5-5", overridden: true });
+    const old = { ...t, transport: "api" } as unknown as ModelTable;
+    expect(resolveWolfModel(cfg(), "main", old).provider).toBe("anthropic");
+    const over = resolveWolfModel(cfg({ main: { model: "claude-haiku-5-5" } }), "main", t);
+    expect(over).toMatchObject({ provider: "anthropic", piModel: "anthropic/claude-haiku-5-5", overridden: true });
   });
 
   it("rejects unknown transports", () => {
@@ -315,12 +316,12 @@ describe("wolf.yaml memory.model", () => {
 });
 
 describe("wolf.yaml models:", () => {
-  const YAML = "name: m\nmodels:\n  smart:\n    provider: claude-stateless\n    model: claude-sonnet-5-5\n";
+  const YAML = "name: m\nmodels:\n  smart:\n    provider: anthropic\n    model: claude-sonnet-5-5\n";
   const packFile = () => {
     const f = path.join(tmp, "pack.yaml");
     fs.writeFileSync(
       f,
-      "models:\n  main: { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast: { model: claude-haiku-5-5 }\n  transport: { local: subscription, vps: api }\n",
+      "models:\n  main: { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast: { model: claude-haiku-5-5 }\n  transport: { local: api, vps: api }\n",
     );
     return f;
   };
@@ -328,7 +329,7 @@ describe("wolf.yaml models:", () => {
   it("is a known key: typed, no unknown-field warning", () => {
     const r = loadWolfConfig(wolf("mk", YAML), { home: "/h" });
     expect(r.warnings).toEqual([]);
-    expect(r.config.capability.models).toEqual({ smart: { provider: "claude-stateless", model: "claude-sonnet-5-5" } });
+    expect(r.config.capability.models).toEqual({ smart: { provider: "anthropic", model: "claude-sonnet-5-5" } });
   });
 
   it("rejects a non-string provider", () => {
@@ -342,7 +343,7 @@ describe("wolf.yaml models:", () => {
     const first = regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: pack });
     expect(first.status).toBe("written");
     const written = JSON.parse(fs.readFileSync(first.path, "utf8")) as ModelTable;
-    expect(written.tiers.smart.piModel).toBe("claude-stateless/claude-sonnet-5-5");
+    expect(written.tiers.smart.piModel).toBe("anthropic/claude-sonnet-5-5");
     const mtime = fs.statSync(first.path).mtimeMs;
     expect(regenerateWolfModelsFile({ wolfYaml: file, models: cfg.capability.models, packConfigFile: pack }).status).toBe("unchanged");
     expect(fs.statSync(first.path).mtimeMs).toBe(mtime);
@@ -378,7 +379,7 @@ describe("wolf.yaml models:", () => {
     expect(r.status).toBe("written");
     const t = JSON.parse(fs.readFileSync(mj, "utf8")) as ModelTable;
     expect(t.location).toBe("vps");
-    expect(t.tiers.smart.piModel).toBe("claude-stateless/claude-sonnet-5-5");
+    expect(t.tiers.smart.piModel).toBe("anthropic/claude-sonnet-5-5");
   });
 
   it("regenerates a VPS wolf's tiers from wolf.yaml alone when every tier names a plug-in provider and the pack has no models: block", () => {
@@ -448,7 +449,7 @@ describe("wolf.yaml models:", () => {
     const tier = (model: string, modelSource: string, piProvider: string) => ({
       model,
       modelSource,
-      provider: "claude-agent-sdk",
+      provider: "anthropic",
       piModel: `${piProvider}/${model}`,
       piProvider,
     });
@@ -456,12 +457,12 @@ describe("wolf.yaml models:", () => {
       smart = { tier: "smart" };
     const current = {
       location: "local",
-      transport: "subscription",
+      transport: "api",
       transportSource: "pack",
       tiers: {
-        main: tier("claude-opus-5-5", "pack", "claude-stateless"),
-        smart: tier("claude-sonnet-5-5", "wolf", "claude-stateless"),
-        fast: tier("claude-haiku-5-5", "pack", "claude-stateless"),
+        main: tier("claude-opus-5-5", "pack", "anthropic"),
+        smart: tier("claude-sonnet-5-5", "wolf", "anthropic"),
+        fast: tier("claude-haiku-5-5", "pack", "anthropic"),
       },
       steps: {
         classify: fast,

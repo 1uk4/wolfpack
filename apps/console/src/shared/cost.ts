@@ -1,4 +1,4 @@
-// Billing tags for money figures. API = real price paid; subscription = estimated (notional); local = free. Kinds are never summed.
+// Billing tags for money figures. API = real price paid; plug-in = estimated (notional); local = free. Kinds are never summed.
 export interface CostMeasures {
   apiUsd: number;
   notionalUsd: number;
@@ -13,12 +13,12 @@ export function costParts(m: CostMeasures): string[] {
   const api = m.apiUsd + (m.otherUsd ?? 0);
   const parts: string[] = [];
   if (api > 0) parts.push(`${usd(api)} API`);
-  if (m.notionalUsd > 0) parts.push(`${usd(m.notionalUsd)} subscription · est.`);
+  if (m.notionalUsd > 0) parts.push(`${usd(m.notionalUsd)} plug-in · est.`);
   if (parts.length === 0 && m.calls > 0) parts.push("local · free");
   return parts;
 }
 
-/** `Cost $4.10 API · $12.30 subscription · est.`; `label: false` drops the leading "Cost" (for a column that already says it). */
+/** `Cost $4.10 API · $12.30 plug-in · est.`; `label: false` drops the leading "Cost" (for a column that already says it). */
 export function costText(m: CostMeasures, opts: { label?: boolean } = {}): string {
   const body = costParts(m).join(" · ") || "—";
   return opts.label === false ? body : `Cost ${body}`;

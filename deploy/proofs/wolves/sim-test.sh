@@ -8,7 +8,7 @@ useradd --create-home --shell /usr/sbin/nologin wolf-bob
 /opt/wolves/provision-wolf.sh hal2 >/dev/null; usermod -aG wolf-hal2 workerd-wolves
 H=/home/wolf-hal2
 printf 'name: hal2\ncwd: %s/work\nserve:\n  socket: /run/wolfd-hal2/serve.sock\n' $H > $H/wolf.yaml
-echo "CLAUDE_CODE_OAUTH_TOKEN='x'" > $H/.env; chmod 600 $H/.env; chown -R wolf-hal2:wolf-hal2 $H
+echo "WOLF_PROOF='x'" > $H/.env; chmod 600 $H/.env; chown -R wolf-hal2:wolf-hal2 $H
 install -d -o workerd-wolves -m 700 /var/lib/workerd-wolves
 install -d -m 1777 /var/spool/fake-pid1
 ( while :; do for f in /var/spool/fake-pid1/*.req; do [ -e "$f" ] || continue; read -r v u < "$f"; FAKE_PID1=1 systemctl $v $u; rm -f "$f"; done; sleep 0.1; done ) &

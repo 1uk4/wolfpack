@@ -7,7 +7,7 @@ ok() { echo "ok: $*"; }; bad() { echo "FAIL: $*"; exit 1; }
 bash /opt/release/deploy-proof-fakes.sh
 useradd --create-home --shell /bin/bash wolf-hal2
 H=/home/wolf-hal2
-printf "CLAUDE_CODE_OAUTH_TOKEN='x'\n" > $H/.env; chmod 600 $H/.env; chown wolf-hal2:wolf-hal2 $H/.env
+printf "WOLF_PROOF='x'\n" > $H/.env; chmod 600 $H/.env; chown wolf-hal2:wolf-hal2 $H/.env
 S=/var/lib/fakesd
 export DEPLOY_TEST=1 DEPLOY_BASE_URL=http://127.0.0.1:8099 DEPLOY_SYSTEMCTL=/opt/fakes/systemctl DEPLOY_JOURNALCTL=/opt/fakes/journalctl DEPLOY_LOG=/var/log/deploy-test.log
 ln -sf /opt/fakes/systemctl /usr/local/bin/systemctl
@@ -90,7 +90,7 @@ exec 8>/run/deploy-release-wolfd-hal2.lock; flock -n 8 || bad "proof could not t
 run D wolfd 0.1.0 --wolf hal2 $T; rc=$?; exec 8>&-
 [ $rc = 1 ] && echo "$out" | grep -q "deploy already running" && ! echo "$out" | grep -q "download" && [ ! -e $H/release ] && ok "second deploy refused while the lock is held (before any download)" || bad "lock rc=$rc"
 echo "--- cross-filesystem wolf home is refused (no staging inside the wolf-writable home)"
-useradd -M wolf-xfs; mkdir /home/wolf-xfs; mount -t tmpfs tmpfs /home/wolf-xfs && chown wolf-xfs:wolf-xfs /home/wolf-xfs && echo "CLAUDE_CODE_OAUTH_TOKEN=x" > /home/wolf-xfs/.env && chmod 600 /home/wolf-xfs/.env && chown wolf-xfs:wolf-xfs /home/wolf-xfs/.env || bad "cannot mount tmpfs (needs --cap-add SYS_ADMIN)"
+useradd -M wolf-xfs; mkdir /home/wolf-xfs; mount -t tmpfs tmpfs /home/wolf-xfs && chown wolf-xfs:wolf-xfs /home/wolf-xfs && echo "WOLF_PROOF=x" > /home/wolf-xfs/.env && chmod 600 /home/wolf-xfs/.env && chown wolf-xfs:wolf-xfs /home/wolf-xfs/.env || bad "cannot mount tmpfs (needs --cap-add SYS_ADMIN)"
 run D wolfd 0.1.0 --wolf xfs $T; rc=$?
 [ $rc = 1 ] && echo "$out" | grep -q "different filesystem" && [ -z "$(ls -A /home/wolf-xfs | grep -v '^.env$')" ] && ok "different-filesystem home refused (rc 1), nothing staged in it" || bad "xfs rc=$rc"
 echo "--- deploy v0.1.0 (first install)"
@@ -115,7 +115,7 @@ done
 before=$(ls $H | tr '\n' ' '); run D wolfd 0.4.1 --wolf hal2 $T; rc=$?
 echo "$out" | grep -q "unsafe symlink after extraction" && [ $rc = 1 ] && [ "$(ver)" = 0.1.1 ] && [ "$(ls $H | tr '\n' ' ')" = "$before" ] && [ -z "$(leftovers)" ] && ok "lexically-inside symlink chain that really escapes is refused after extraction (rc 1), staging removed" || bad "chain rc=$rc"
 echo "--- a release with ordinary relative symlinks + an in-archive hardlink (like the real wolfd tarball) is accepted"
-run D wolfd 0.1.7 --wolf hal2 $T || bad "good-links"; [ "$(ver)" = 0.1.7 ] && [ -L $H/release/tools/bin/claude ] && [ "$(stat -c %U $H/release/node_modules/x/claude)" = wolf-hal2 ] && ok "v0.1.7 (symlink + hardlink) deployed, links kept, owned by wolf-hal2"
+run D wolfd 0.1.7 --wolf hal2 $T || bad "good-links"; [ "$(ver)" = 0.1.7 ] && [ "$(stat -c %U $H/release/node_modules/x/claude)" = wolf-hal2 ] && ok "v0.1.7 (hardlink) deployed, links kept, owned by wolf-hal2"
 echo "--- ANTHROPIC_API_KEY refused (name only)"
 echo "ANTHROPIC_API_KEY=sk-ant-SECRETVALUE" >> $H/.env
 run D wolfd 0.1.6 --wolf hal2 $T; rc=$?; [ $rc = 1 ] && echo "$out" | grep -q ANTHROPIC_API_KEY && ! echo "$out" | grep -q SECRETVALUE && ! grep -q SECRETVALUE /var/log/deploy-test.log && ok "refused, value never printed or logged" || bad "api key guard"

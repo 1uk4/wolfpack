@@ -25,7 +25,7 @@ export type ThreadContext = Awaited<ReturnType<Api["threads"]["context"]>>;
 export interface MachineKeyState {
   machine: string;
   keys: { name: string; set: boolean }[];
-  /** Every wolf on the machine runs on a provider plug-in, so it needs no API key. */ subscription?: boolean;
+  /** Every wolf on the machine runs on a provider plug-in, so it needs no API key. */ plugin?: boolean;
 }
 
 export const keys = {
@@ -103,7 +103,7 @@ export const queries = {
           try {
             const keys = (await api.machines.keys({ path: { id: m.name } }, { signal })).keys;
             const w = transportsOf(m.name, presence).wolves;
-            return { machine: m.name, keys, ...(w && w.length > 0 && w.every((x) => x.transport === "subscription") ? { subscription: true } : {}) };
+            return { machine: m.name, keys, ...(w && w.length > 0 && w.every((x) => x.transport === "plugin") ? { plugin: true } : {}) };
           } catch {
             return null;
           }

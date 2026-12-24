@@ -148,7 +148,7 @@ export class ScriptedEngine implements EngineConversation {
   }
 
   /**
-   * The next assistant round opens with a `text_start` block already holding `head` (a restream, as pi-claude-bridge
+   * The next assistant round opens with a `text_start` block already holding `head` (a restream, as a plug-in bridge
    * produces) and its final content carries an extra `tail` the stream never showed.
    */
   restreamNext(head: string, tail = ""): void {

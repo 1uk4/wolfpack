@@ -96,7 +96,7 @@ const T0 = Date.parse("2026-11-20T10:00:00Z");
 /** One entry record holding one assistant message (cost.total 0: priced from the catalog). */
 const record = (model: string, ts: number, usage = { input: 1000, output: 2000, cacheRead: 10000, cacheWrite: 5000 }): string =>
   JSON.stringify({
-    model: [{ role: "assistant", provider: "claude-stateless", model, timestamp: ts, usage: { ...usage, cost: { total: 0 } } }],
+    model: [{ role: "assistant", provider: "anthropic", model, timestamp: ts, usage: { ...usage, cost: { total: 0 } } }],
   });
 
 const SCHEMA = `
@@ -145,8 +145,8 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
     expect((await ingestUsage(opts)).added.durable).toBe(2);
     const rows = readLedger(ledgerDir).sort((a, b) => a.ts.localeCompare(b.ts));
     expect(rows.map((r) => [r.source, r.use, r.model, r.billing, r.costSource, r.input, r.output, r.cacheRead, r.cacheWrite])).toEqual([
-      ["durable", "main", "claude-opus-5-5", "subscription", "notional", 1000, 2000, 10000, 5000],
-      ["durable", "subagent:scout", "claude-sonnet-5-5", "subscription", "notional", 1000, 2000, 10000, 5000],
+      ["durable", "main", "claude-opus-5-5", "api", "computed", 1000, 2000, 10000, 5000],
+      ["durable", "subagent:scout", "claude-sonnet-5-5", "api", "computed", 1000, 2000, 10000, 5000],
     ]);
 
     expect((await ingestUsage(opts)).added.durable).toBe(0);
@@ -223,7 +223,7 @@ describe("ingestUsage reads the wolf's own session.sqlite", () => {
         wolf: "howler",
         source: "pi",
         use: "main",
-        provider: "claude-stateless",
+        provider: "acme-plugin",
         billing: "subscription",
         model: "claude-opus-5-5",
         input: 1000,

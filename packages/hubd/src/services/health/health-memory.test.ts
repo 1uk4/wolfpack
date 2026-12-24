@@ -5,7 +5,6 @@ import { createHubHealth } from "./health.js";
 describe("hubd self inventory entry: memoryTransport", () => {
   afterEach(() => vi.unstubAllEnvs());
   const selfEntry = (env: Record<string, string>) => {
-    vi.stubEnv("CLAUDE_CODE_OAUTH_TOKEN", "");
     vi.stubEnv("ANTHROPIC_API_KEY", "");
     for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
     const h = createHubHealth();
@@ -16,11 +15,12 @@ describe("hubd self inventory entry: memoryTransport", () => {
     }
   };
 
-  it("reports subscription for an OAuth token, api for an API key, none for neither, and never the secret", () => {
-    const sub = selfEntry({ CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-SECRET" });
-    expect(sub.memoryTransport).toBe("subscription");
-    expect(JSON.stringify(sub)).not.toContain("SECRET");
-    expect(selfEntry({ ANTHROPIC_API_KEY: "sk-ant-api-SECRET" }).memoryTransport).toBe("api");
+  it("reports api for an API key, none for neither, and never the secret", () => {
+    const keyed = selfEntry({ ANTHROPIC_API_KEY: "sk-ant-api-SECRET" });
+    expect(keyed.memoryTransport).toBe("api");
+    expect(JSON.stringify(keyed)).not.toContain("SECRET");
     expect(selfEntry({}).memoryTransport).toBe("none");
+    expect(selfEntry({ HUBD_PLUGINS: "acme" }).memoryTransport).toBe("plugin");
+    expect(selfEntry({ HUBD_PLUGINS: "acme", ANTHROPIC_API_KEY: "sk-x" }).memoryTransport).toBe("api");
   });
 });

@@ -12,11 +12,12 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { join } from "node:path";
 import { resolveModelTable, tierPiProvider } from "./tiers.js";
 import { resolveWolfModel } from "../config/wolfconfig/tiers.js";
+import { PROVIDER_FACTORIES } from "../providers/index.js";
 import { buildModelRegistry, buildWolfModels, providersInUse, storedProviderIds } from "./registry.js";
 
 const fakeProvider = () => {
   const base = createProvider({
-    id: "claude-stateless",
+    id: "fixture-plugin",
     auth: { check: async () => "test" } as any,
     models: [],
     api: {
@@ -33,32 +34,28 @@ const fakeProvider = () => {
 
 const tier = (provider: string, model = "m") => ({
   model,
-  provider: provider === "claude-stateless" ? "claude-agent-sdk" : provider,
+  provider,
   piModel: `${provider}/${model}`,
   piProvider: provider,
 });
-const table = (main: string, smart = main, fast = main, transport: "api" | "subscription" = "api") =>
+const table = (main: string, smart = main, fast = main, transport: "api" | "plugin" = "api") =>
   ({ transport, tiers: { main: tier(main), smart: tier(smart), fast: tier(fast) } }) as never;
-/** Bridge seam: a fake provider factory, or the real bridge core with a fake SDK query. */
-const bridgeSeam = (createProvider: (o: any) => any) => ({
-  "claude-stateless": {
-    createProvider: (o: any) => {
-      const p = createProvider(o);
-      return p?.provider ? p : { provider: p, forget: (id: string) => void p.release(id), dispose: () => p.shutdown() };
-    },
+/** A plug-in-style provider registered next to the built-ins: `createProvider` stands in for the plug-in's own. */
+const withPlugin = (createProvider: (o: any) => any) => ({
+  ...PROVIDER_FACTORIES,
+  "fixture-plugin": (ctx: any) => {
+    const p = createProvider({ id: "fixture-plugin", env: ctx.env });
+    return p?.provider ? p : { provider: p, forget: (id: string) => void p.release(id), dispose: () => p.shutdown() };
   },
 });
-const subModels = (env: NodeJS.ProcessEnv, createProvider: (o: any) => any) =>
-  buildWolfModels(table("claude-stateless"), { cwd: "/w", env, seams: bridgeSeam(createProvider) });
 
 const DEN_ROOT = mkdtempSync(join(tmpdir(), "models-test-"));
-process.env.WOLF_DEN = join(DEN_ROOT, "den"); // the claude-stateless factory refuses to start without it
 afterAll(() => rmSync(DEN_ROOT, { recursive: true, force: true }));
 
 describe("buildWolfModels", () => {
-  it("anthropic-only tiers: no custom registry (engine default), bridge never created", () => {
+  it("anthropic-only tiers: no custom registry (engine default), plug-in provider never created", () => {
     const create = vi.fn();
-    const m = buildWolfModels(table("anthropic"), { cwd: "/w", seams: bridgeSeam(create) });
+    const m = buildWolfModels(table("anthropic"), { cwd: "/w", factories: withPlugin(create) });
     expect(m.models).toBeUndefined();
     expect(create).not.toHaveBeenCalled();
     expect(() => {
@@ -75,19 +72,17 @@ describe("buildWolfModels", () => {
     own.dispose();
   });
 
-  it("bridge-only tiers: registry holds claude-stateless only; dispose and forget reach its entry", () => {
+  it("plugin-only tiers: registry holds fixture-plugin only; dispose and forget reach its entry", () => {
     const provider = fakeProvider();
     const create = vi.fn(() => provider);
-    const m = buildWolfModels(table("claude-stateless", "claude-stateless", "claude-stateless", "subscription"), {
+    const m = buildWolfModels(table("fixture-plugin", "fixture-plugin", "fixture-plugin", "plugin"), {
       cwd: "/w",
-      env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN },
-      seams: bridgeSeam(create),
+      env: { PATH: "/bin" },
+      factories: withPlugin(create),
     });
     expect(create).toHaveBeenCalledOnce();
-    expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "claude-stateless", env: { PATH: "/bin", WOLF_DEN: process.env.WOLF_DEN, ENABLE_TOOL_SEARCH: "false" } }),
-    );
-    expect(m.models!.getProvider("claude-stateless")).toBe(provider);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ id: "fixture-plugin", env: { PATH: "/bin" } }));
+    expect(m.models!.getProvider("fixture-plugin")).toBe(provider);
     expect(m.models!.getProvider("anthropic")).toBeUndefined();
     m.forget("sess-1");
     expect(provider.release).toHaveBeenCalledWith("sess-1");
@@ -98,22 +93,22 @@ describe("buildWolfModels", () => {
   it("mixed providers per tier: one registry with both, built once each", () => {
     const provider = fakeProvider();
     const create = vi.fn(() => provider);
-    const t = table("claude-stateless", "claude-stateless", "anthropic");
-    expect(providersInUse(t)).toEqual(["claude-stateless", "anthropic"]);
-    const m = buildWolfModels(t, { cwd: "/w", seams: bridgeSeam(create) });
+    const t = table("fixture-plugin", "fixture-plugin", "anthropic");
+    expect(providersInUse(t)).toEqual(["fixture-plugin", "anthropic"]);
+    const m = buildWolfModels(t, { cwd: "/w", factories: withPlugin(create) });
     expect(create).toHaveBeenCalledOnce();
-    expect(m.models!.getProvider("claude-stateless")).toBe(provider);
+    expect(m.models!.getProvider("fixture-plugin")).toBe(provider);
     expect(m.models!.getProvider("anthropic")?.id).toBe("anthropic");
-    m.forget("x"); // anthropic has no forget: a no-op for it, still reaches the bridge
+    m.forget("x"); // anthropic has no forget: a no-op for it, still reaches the plug-in
     expect(provider.release).toHaveBeenCalledWith("x");
   });
 
-  it("a tier config with no bridge never loads it, even with a bridge seam present", () => {
+  it("a tier config with no plug-in provider never loads it, even with one registered", () => {
     const create = vi.fn();
     const m = buildWolfModels(table("anthropic", "anthropic", "openrouter"), {
       cwd: "/w",
-      seams: bridgeSeam(create),
       factories: {
+        ...withPlugin(create),
         anthropic: () => ({ provider: fakeProvider() as never }),
         openrouter: () => ({ provider: Object.assign(fakeProvider(), { id: "openrouter" }) as never }),
       },
@@ -130,7 +125,7 @@ describe("buildWolfModels", () => {
   });
 
   it("legacy tables (transport only, no piProvider) resolve per transport", () => {
-    const legacy = (transport: "api" | "subscription", prefix?: string) =>
+    const legacy = (transport: "api" | "plugin", prefix?: string) =>
       ({
         transport,
         tiers: {
@@ -139,9 +134,9 @@ describe("buildWolfModels", () => {
           fast: { model: "m", piModel: prefix ? `${prefix}/m` : undefined },
         },
       }) as never;
-    expect(providersInUse(legacy("subscription", "claude-stateless"))).toEqual(["claude-stateless"]);
+    expect(providersInUse(legacy("plugin", "openrouter"))).toEqual(["openrouter"]);
     expect(providersInUse(legacy("api", "anthropic"))).toEqual(["anthropic"]);
-    expect(providersInUse(legacy("subscription"))).toEqual(["claude-stateless"]); // no piModel at all: the transport decides
+    expect(providersInUse(legacy("plugin"))).toEqual(["anthropic"]); // no piModel at all: the transport decides
     expect(providersInUse(legacy("api"))).toEqual(["anthropic"]);
   });
 });
@@ -152,49 +147,41 @@ describe("resolveModelTable / resolveWolfModel: per-tier providers and legacy tr
       main: { model: "claude-opus-5-5" },
       smart: { model: "claude-sonnet-5-5" },
       fast: { model: "claude-haiku-5-5" },
-      transport: { local: "subscription", vps: "api" },
+      transport: { local: "api", vps: "api" },
       ...extra,
     }) as never;
   const cfg = { capability: {} } as never;
 
-  it("legacy transport config maps to per-tier providers", () => {
-    const sub = resolveModelTable({ pack: pack(), location: "local" });
-    expect(Object.values(sub.tiers).map((t) => tierPiProvider(sub, t))).toEqual(["claude-stateless", "claude-stateless", "claude-stateless"]);
-    expect(resolveWolfModel(cfg, "main", sub).provider).toBe("claude-stateless");
-    const api = resolveModelTable({ pack: pack(), location: "vps" });
-    expect(resolveWolfModel(cfg, "fast", api).provider).toBe("anthropic");
-  });
-
-  it("a tier's provider wins over the transport; others keep the default", () => {
-    const t = resolveModelTable({ pack: pack({ fast: { model: "claude-haiku-5-5", provider: "anthropic" } }), location: "local" });
+  it("a tier's provider wins over the default; others keep anthropic", () => {
+    const t = resolveModelTable({ pack: pack({ main: { model: "claude-opus-5-5", provider: "fixture-plugin" } }), location: "local" });
+    expect(t.tiers.main.piModel).toBe("fixture-plugin/claude-opus-5-5");
     expect(t.tiers.fast.piModel).toBe("anthropic/claude-haiku-5-5");
-    expect(t.tiers.fast.provider).toBe("anthropic");
-    expect(t.tiers.main.piModel).toBe("claude-stateless/claude-opus-5-5");
-    expect(providersInUse(t)).toEqual(["claude-stateless", "anthropic"]);
+    expect(providersInUse(t)).toEqual(["fixture-plugin", "anthropic"]);
+    expect(resolveWolfModel(cfg, "main", t).provider).toBe("fixture-plugin");
     expect(resolveWolfModel(cfg, "fast", t).provider).toBe("anthropic");
   });
 
   it("a table file written before per-tier providers (no piProvider) still resolves", () => {
     const old = {
       location: "local",
-      transport: "subscription",
+      transport: "plugin",
       transportSource: "pack",
       warnings: [],
       steps: {},
       tiers: {
-        main: { model: "claude-opus-5-5", provider: "claude-agent-sdk", piModel: "claude-stateless/claude-opus-5-5" },
-        smart: { model: "s", provider: "claude-agent-sdk", piModel: "claude-stateless/s" },
-        fast: { model: "f", provider: "claude-agent-sdk", piModel: "claude-stateless/f" },
+        main: { model: "claude-opus-5-5", provider: "fixture-plugin", piModel: "fixture-plugin/claude-opus-5-5" },
+        smart: { model: "s", provider: "fixture-plugin", piModel: "fixture-plugin/s" },
+        fast: { model: "f", provider: "fixture-plugin", piModel: "fixture-plugin/f" },
       },
     } as never;
-    expect(resolveWolfModel(cfg, "main", old)).toMatchObject({ provider: "claude-stateless", piModel: "claude-stateless/claude-opus-5-5" });
+    expect(resolveWolfModel(cfg, "main", old)).toMatchObject({ provider: "fixture-plugin", piModel: "fixture-plugin/claude-opus-5-5" });
   });
 });
 
 describe("registry lifecycle", () => {
   it("dispose is idempotent", () => {
     const provider = fakeProvider();
-    const m = buildWolfModels(table("claude-stateless"), { cwd: "/w", seams: bridgeSeam(() => provider) });
+    const m = buildWolfModels(table("fixture-plugin"), { cwd: "/w", factories: withPlugin(() => provider) });
     m.dispose();
     m.dispose();
     expect(provider.shutdown).toHaveBeenCalledOnce();
@@ -214,10 +201,10 @@ describe("stored provider ids resolve lookup-only", () => {
     contextWindow: 1,
     maxTokens: 1,
   });
-  const lookups = { anthropic: () => [entry("anthropic")("m")], "claude-stateless": () => [entry("claude-stateless")("m")] } as never;
+  const lookups = { anthropic: () => [entry("anthropic")("m")], "fixture-plugin": () => [entry("fixture-plugin")("m")] } as never;
 
-  it("a stored anthropic ref on a bridge-only tier resolves, and the stub refuses to serve", async () => {
-    const m = buildWolfModels(table("claude-stateless"), { cwd: "/w", seams: bridgeSeam(() => fakeProvider()), storedProviders: ["anthropic"], lookups });
+  it("a stored anthropic ref on a plugin-only tier resolves, and the stub refuses to serve", async () => {
+    const m = buildWolfModels(table("fixture-plugin"), { cwd: "/w", factories: withPlugin(() => fakeProvider()), storedProviders: ["anthropic"], lookups });
     const events: any[] = [];
     for await (const e of (m.models as any).streamSimple(m.models!.getModel("anthropic", "m"), { messages: [] })) events.push(e);
     expect(events[0].error.errorMessage).toMatch(/provider anthropic is not configured for this wolf/);
@@ -225,13 +212,13 @@ describe("stored provider ids resolve lookup-only", () => {
 
   it("an in-use provider is never replaced by a stub; unknown stored ids are ignored; no stored extras keeps the default", () => {
     const provider = fakeProvider();
-    const r = buildModelRegistry(["claude-stateless"], {
+    const r = buildModelRegistry(["fixture-plugin"], {
       cwd: "/w",
-      seams: bridgeSeam(() => provider),
-      storedProviders: ["claude-stateless", "mystery"],
+      factories: withPlugin(() => provider),
+      storedProviders: ["fixture-plugin", "mystery"],
       lookups,
     });
-    expect(r.models.getProvider("claude-stateless")).toBe(provider);
+    expect(r.models.getProvider("fixture-plugin")).toBe(provider);
     expect(r.models.getProvider("mystery")).toBeUndefined();
     expect(buildWolfModels(table("anthropic"), { cwd: "/w", storedProviders: ["anthropic"] }).models).toBeUndefined();
   });
@@ -254,10 +241,5 @@ describe("stored provider ids resolve lookup-only", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it("the real model lookups list models without a query, auth probe or process", async () => {
-    const { claudeStatelessModels } = await import("../providers/claude-stateless.js");
-    expect(claudeStatelessModels({ cwd: "/w", env: {} }).length).toBeGreaterThan(0);
   });
 });

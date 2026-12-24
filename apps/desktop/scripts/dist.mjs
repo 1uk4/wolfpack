@@ -11,7 +11,7 @@
  *                                   (CSC_LINK, CSC_KEY_PASSWORD, APPLE_API_KEY = path to the .p8, APPLE_API_KEY_ID, APPLE_API_ISSUER),
  *                                   no keychain profile. Same steps as --signed; only the credential source differs.
  *
- * Every mode ends with scripts/check-app.mjs on the built .app (natives and model present, no Agent SDK or subscription bridge; every bare import of
+ * Every mode ends with scripts/check-app.mjs on the built .app (natives and model present,; every bare import of
  * the runtime bundles resolves inside Resources/runtime; signed modes also codesign/spctl/stapler). It never publishes:
  * the release job uploads afterwards with `electron-builder publish`.
  *

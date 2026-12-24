@@ -1,6 +1,6 @@
 # One wolfd per wolf: `systemctl start wolfd@<name>` runs wolfd as the Linux user wolf-<name> with ITS home, ITS .env and ITS memory cap.
 # Started/stopped by workerd-wolves.service (through wolfd-unit.sh + the polkit rule) or by an operator. Layout per wolf:
-#   /home/wolf-<name>/{.env (600), wolf.yaml, release/ (unpacked tarball), den/, claude-stateless/, work/ (workspace)}
+#   /home/wolf-<name>/{.env (600), wolf.yaml, release/ (unpacked tarball), den/, work/ (workspace)}
 # Per-wolf overrides (memory cap etc.) go in /etc/systemd/system/wolfd@<name>.service.d/*.conf (provision-wolf.sh writes memory.conf).
 [Unit]
 Description=wolfd wolf %i (user wolf-%i)

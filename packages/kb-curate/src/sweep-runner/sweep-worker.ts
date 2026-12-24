@@ -43,7 +43,7 @@ export interface SweepWorkerConfig {
   embedModel?: string;
   /** The wolf's resolved model table (shipped models.json). */
   models: ModelTable;
-  /** Required by the api transport; unused on subscription. */
+  /** Required by the api transport; unused when a plug-in brings its own credentials. */
   apiKey?: string;
   /** Work API the sweep posts link-back notes to (the host's effective env, never read ambiently from here). */
   workEndpoint?: string;

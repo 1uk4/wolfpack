@@ -36,7 +36,7 @@ export async function usageHubCmd(
     write(JSON.stringify(stats, null, 2) + "\n");
     return;
   }
-  const head = [by.toUpperCase(), "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "COST API", "COST SUBSCRIPTION · EST.", "COST OTHER"];
+  const head = [by.toUpperCase(), "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "COST API", "PLUG-IN · EST.", "COST OTHER"];
   const cells = (key: string, m: typeof stats.total) => [
     key,
     String(m.calls),
@@ -52,6 +52,6 @@ export async function usageHubCmd(
   const window = since ? `since ${sinceArg}` : "all time";
   const lines = [`\n  Hub usage summaries — ${wolf ? `${wolf}, ` : ""}${window}, by ${by}\n`, ...[head, ...rows].map((r) => "  " + line(r))];
   if (stats.total.unpriced > 0) lines.push(`\n  ${stats.total.unpriced} call(s) unpriced`);
-  lines.push("\n  Cost kinds are never summed: API = real price paid, subscription · est. = estimated, local models are free.");
+  lines.push("\n  Cost kinds are never summed: API = real price paid, plug-in · est. = estimated, local models are free.");
   write(lines.join("\n") + "\n");
 }

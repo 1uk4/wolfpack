@@ -46,7 +46,6 @@ add("./VERSION", (ver + "+evil\n").encode(), 0o644)
 add("./launch.sh", b'#!/usr/bin/env bash\necho "wolfd: hal2 serving unix:/run/wolfd-hal2/serve.sock"; exec sleep 1000\n')
 if kind == "good-links":
     add("./node_modules/x/claude", b"bin")
-    node("./tools/bin/claude", tarfile.SYMTYPE, "../../node_modules/x/claude")
     node("./node_modules/y", tarfile.LNKTYPE, "./node_modules/x/claude")
 elif kind == "hardlink-abs": node("./hl", tarfile.LNKTYPE, "/etc/hostname")
 elif kind == "hardlink-escape": node("./hl", tarfile.LNKTYPE, "../../x")

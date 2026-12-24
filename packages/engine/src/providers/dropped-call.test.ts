@@ -360,6 +360,6 @@ describe("withDroppedCallNet log prefix", () => {
     expect(logAck).toHaveBeenCalledWith("x: EMPTY ACK (attempt 1)");
     const log2 = vi.fn();
     await collect(withDroppedCallNet(rounds(dropped(), toolDone), log2)({}, {}, {}));
-    expect(log2).toHaveBeenCalledWith(expect.stringMatching(/^claude-stateless: DROPPED TOOL CALL/));
+    expect(log2).toHaveBeenCalledWith(expect.stringMatching(/^provider: DROPPED TOOL CALL/));
   });
 });

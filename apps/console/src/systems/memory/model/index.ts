@@ -35,13 +35,13 @@ export function recordText(record: string): string {
 }
 
 /** ME-04.6: Consolidate and Promote are replaced by the note when every machine that reported its keys has no chat key set. An unreadable or empty answer never hides them. */
-export function actionsHiddenBy(machines: readonly { keys: readonly { name: string; set: boolean }[]; subscription?: boolean }[] | null | undefined): boolean {
+export function actionsHiddenBy(machines: readonly { keys: readonly { name: string; set: boolean }[]; plugin?: boolean }[] | null | undefined): boolean {
   if (!machines || machines.length === 0) return false;
   const chat = new Set<string>(providersByCapability("chat").flatMap((p) => p.slots.map((s) => s.id)));
-  return machines.every((m) => !m.subscription && !m.keys.some((k) => k.set && chat.has(k.name)));
+  return machines.every((m) => !m.plugin && !m.keys.some((k) => k.set && chat.has(k.name)));
 }
 
-/** Consolidate and Promote hide only when no machine has a chat key AND the pool has no reading: a reading proves memory works (e.g. a subscription wolf with no API key). */
+/** Consolidate and Promote hide only when no machine has a chat key AND the pool has no reading: a reading proves memory works (e.g. a plug-in wolf with no API key). */
 export function memoryActionsHidden(machines: Parameters<typeof actionsHiddenBy>[0], pool: MemoryPoolStatus | null): boolean {
   return actionsHiddenBy(machines) && poolReading(pool).fill === null;
 }

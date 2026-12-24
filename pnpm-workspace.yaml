@@ -10,15 +10,12 @@ publicHoistPattern:
   - "@types/react-dom"
 overrides:
   katex: 0.18.2
-  "@anthropic-ai/claude-agent-sdk": 0.3.354
   # osx-sign pins isbinaryfile ^4.0.8 (4.0.10 throws RangeError on the 547 MB embed-model/model.onnx); 5.0.7 guards it.
   "@electron/osx-sign>isbinaryfile": 5.0.7
 # pnpm 12 fails the install on any unlisted install script, so every package that has one is decided here.
-# true: pi-claude-bridge-stateless is a git dependency whose prepare script builds it; esbuild's postinstall
-#   checks (and may swap in) its native binary, as under npm.
+# true: esbuild's postinstall checks (and may swap in) its native binary, as under npm.
 # false: nothing needs these (binaries ship as optional dependencies; electron-winstaller only matters for Windows packaging).
 allowBuilds:
-  pi-claude-bridge@https://codeload.github.com/1uk4/pi-claude-bridge/tar.gz/8a380c3987da10792b821a600086b4a85e69f08b: true
   esbuild: true
   "@google/genai": false
   electron-winstaller: false

@@ -94,11 +94,9 @@ describe("work access for the app's wolf", () => {
   });
 
   it("upgrade: an existing .env without WORK_* gets them added and its other lines stay", async () => {
-    writeFileSync(join(wolfDir, ".env"), "CLAUDE_CODE_OAUTH_TOKEN=abc\n# keep me\nFOO=bar\n", { mode: 0o644 });
+    writeFileSync(join(wolfDir, ".env"), "WOLF_EXTRA_TOKEN=abc\n# keep me\nFOO=bar\n", { mode: 0o644 });
     await run();
-    expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(
-      `CLAUDE_CODE_OAUTH_TOKEN=abc\n# keep me\nFOO=bar\nWORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`,
-    );
+    expect(readFileSync(join(wolfDir, ".env"), "utf8")).toBe(`WOLF_EXTRA_TOKEN=abc\n# keep me\nFOO=bar\nWORK_ENDPOINT=${hubUrl}\nWORK_TOKEN=fresh-token\n`);
     expect(statSync(join(wolfDir, ".env")).mode & 0o777).toBe(0o600);
   });
 

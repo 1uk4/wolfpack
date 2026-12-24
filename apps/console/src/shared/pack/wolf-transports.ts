@@ -3,16 +3,16 @@ export interface PresenceLike {
   machines: {
     id: string;
     machine: string | null;
-    entries: { kind: string; id: string; transport?: "api" | "subscription"; memoryTransport?: "subscription" | "api" | "none" }[];
+    entries: { kind: string; id: string; transport?: "api" | "plugin"; memoryTransport?: "plugin" | "api" | "none" }[];
   }[];
-  hub: { machine: string; entry: { memoryTransport?: "subscription" | "api" | "none" } };
+  hub: { machine: string; entry: { memoryTransport?: "plugin" | "api" | "none" } };
 }
 export interface MachineTransports {
-  wolves?: { name: string; transport: "api" | "subscription" }[];
-  hubMemory?: "subscription" | "api" | "none";
+  wolves?: { name: string; transport: "api" | "plugin" }[];
+  hubMemory?: "plugin" | "api" | "none";
 }
 
-/** Wolves of one machine with their reported transport, and the hub's memory transport on the hub machine. If any wolf did not report one (older workerd), the wolf list is left out: unknown is never treated as subscription. */
+/** Wolves of one machine with their reported transport, and the hub's memory transport on the hub machine. If any wolf did not report one (older workerd), the wolf list is left out: unknown is never treated as plugin. */
 export function transportsOf(machine: string, presence: PresenceLike | null | undefined): MachineTransports {
   if (!presence) return {};
   const hosts = presence.machines.filter((x) => x.id === machine || x.machine === machine);

@@ -856,7 +856,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     query: ModelCatalogQuerySchema,
     response: ModelCatalogSchema,
     minimal: true,
-    note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or subscription transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
+    note: "F17-8: the hub's model catalog (built-in list). With ?wolf= or ?machine= each row also says whether that machine can reach it (key or plugin transport), from the hub's presence reports. Not under /v1/settings: it is read-only data every scope reads, while settings are owner-edited.",
   }),
   r("PUT", "/v1/presence/consoles/:id", {
     body: ConsolePresenceBodySchema,

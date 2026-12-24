@@ -26,8 +26,55 @@ const PACK: PackModels = {
   main: { model: "claude-opus-5-5" },
   smart: { model: "claude-sonnet-5-5" },
   fast: { model: "claude-haiku-5-5" },
-  transport: { local: "subscription", vps: "api" },
+  transport: { local: "api", vps: "api" },
 };
+
+describe("a stored pack transport.local of subscription", () => {
+  it("reads as plugin", () => {
+    expect(local(undefined, { ...PACK, transport: { local: "subscription" as never, vps: "api" } }).transport).toBe("plugin");
+  });
+});
+
+describe("a stored models.json naming a removed provider", () => {
+  it("is rewritten to the default provider with a warning, on any tier and through provider, piProvider or the piModel prefix", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tiers-removed-"));
+    const old = ["claude", "stateless"].join("-");
+    const file = path.join(dir, "models.json");
+    const tier = (extra: object) => ({ model: "claude-opus-5-5", modelSource: "pack", ...extra });
+    const table = {
+      location: "local",
+      transport: "api",
+      transportSource: "pack",
+      steps: {},
+      warnings: [],
+      tiers: {
+        main: tier({ provider: old, piProvider: old, piModel: `${old}/claude-opus-5-5` }),
+        smart: tier({ piModel: `${old}/claude-sonnet-5-5` }),
+        fast: tier({ provider: "anthropic", piProvider: "anthropic", piModel: "anthropic/claude-haiku-5-5" }),
+      },
+    };
+    fs.writeFileSync(file, JSON.stringify(table));
+    const t = readModelTable(file);
+    fs.rmSync(dir, { recursive: true, force: true });
+    expect(TIERS.map((k) => tierPiProvider(t, t.tiers[k]))).toEqual(["anthropic", "anthropic", "anthropic"]);
+    expect(t.tiers.main.piModel).toBe("anthropic/claude-opus-5-5");
+    expect(t.warnings.filter((w) => w.includes("no longer supported"))).toHaveLength(2);
+  });
+});
+
+describe("removed built-in subscription provider ids", () => {
+  it("warns and falls back to the default provider instead of throwing, so an old wolf.yaml still loads", () => {
+    const t = local({
+      models: {
+        main: { provider: "claude-bridge" },
+        smart: { provider: ["claude", "stateless"].join("-") },
+        fast: { provider: ["pi", "claude", "bridge"].join("-") },
+      },
+    });
+    expect(TIERS.map((k) => t.tiers[k].piProvider)).toEqual(["anthropic", "anthropic", "anthropic"]);
+    expect(t.warnings.filter((w) => w.includes("no longer supported"))).toHaveLength(3);
+  });
+});
 
 const local = (wolf?: Parameters<typeof resolveModelTable>[0]["wolf"], pack: PackModels = PACK) => resolveModelTable({ pack, wolf, location: "local" });
 
@@ -71,22 +118,18 @@ describe("resolveModelTable — layers and sources", () => {
 });
 
 describe("resolveModelTable — transport and provider forms", () => {
-  it("defaults by location: local = subscription, vps = api", () => {
-    expect(local().transport).toBe("subscription");
+  it("defaults to api on every location", () => {
+    expect(local().transport).toBe("api");
     expect(resolveModelTable({ pack: PACK, location: "vps" }).transport).toBe("api");
   });
 
   it("wolf.yaml transport overrides the location default", () => {
-    const t = resolveModelTable({ pack: PACK, wolf: { transport: "subscription" }, location: "vps" });
-    expect(t).toMatchObject({ transport: "subscription", transportSource: "wolf" });
+    const t = resolveModelTable({ pack: PACK, wolf: { transport: "plugin" }, location: "vps" });
+    expect(t).toMatchObject({ transport: "plugin", transportSource: "wolf" });
   });
 
-  it("subscription → claude-agent-sdk engine, claude-stateless pi model, same ID", () => {
-    expect(local().tiers.smart).toMatchObject({
-      model: "claude-sonnet-5-5",
-      provider: "claude-agent-sdk",
-      piModel: "claude-stateless/claude-sonnet-5-5",
-    });
+  it('a stored transport "subscription" reads as plugin', () => {
+    expect(local({ transport: "subscription" }).transport).toBe("plugin");
   });
 
   it("api → anthropic engine and pi model, same ID", () => {
@@ -99,7 +142,7 @@ describe("resolveModelTable — transport and provider forms", () => {
 
   it("an invalid wolf transport warns and falls back to the pack default", () => {
     const t = local({ transport: "max" });
-    expect(t).toMatchObject({ transport: "subscription", transportSource: "pack" });
+    expect(t).toMatchObject({ transport: "api", transportSource: "pack" });
     expect(t.warnings.join("\n")).toMatch(/transport "max"/);
   });
 });
@@ -107,12 +150,12 @@ describe("resolveModelTable — transport and provider forms", () => {
 describe("resolveModelTable — thinking", () => {
   it("is unset by default", () => {
     expect(local().tiers.main.thinking).toBeUndefined();
-    expect(piModelArg(local().tiers.main)).toBe("claude-stateless/claude-opus-5-5");
+    expect(piModelArg(local().tiers.main)).toBe("anthropic/claude-opus-5-5");
   });
 
   it("is appended to the pi model arg when set", () => {
     const t = local({ models: { main: { thinking: "xhigh" } } });
-    expect(piModelArg(t.tiers.main)).toBe("claude-stateless/claude-opus-5-5:xhigh");
+    expect(piModelArg(t.tiers.main)).toBe("anthropic/claude-opus-5-5:xhigh");
   });
 
   it("an unknown level warns and is ignored (falling back to the pack's level)", () => {
@@ -143,7 +186,7 @@ describe("resolveModelTable — errors and warnings", () => {
   });
 
   it("uses the built-in transport default when the pack has none for the location, and rejects an invalid one", () => {
-    expect(resolveModelTable({ pack: { ...PACK, transport: { local: "subscription" } }, location: "vps" }).transport).toBe("api");
+    expect(resolveModelTable({ pack: { ...PACK, transport: { local: "plugin" } }, location: "vps" }).transport).toBe("api");
     expect(() => resolveModelTable({ pack: { ...PACK, transport: { vps: "nope" as never } }, location: "vps" })).toThrow(/transport\.vps/);
   });
 
@@ -231,7 +274,7 @@ describe("loadModelTable", () => {
     "  main: { model: claude-opus-5-5 }",
     "  smart: { model: claude-sonnet-5-5 }",
     "  fast: { model: claude-haiku-5-5 }",
-    "  transport: { local: subscription, vps: api }",
+    "  transport: { local: api, vps: api }",
   ].join("\n");
 
   it("prefers the handed-over table file", () => {
@@ -256,7 +299,7 @@ describe("loadModelTable", () => {
     });
     expect(fromLaunch).toBe(false);
     expect(table.tiers.fast).toMatchObject({ model: "claude-sonnet-5-5", modelSource: "wolf" });
-    expect(table.transport).toBe("subscription");
+    expect(table.transport).toBe("api");
   });
 
   it("uses the models.json beside wolf.yaml when only WOLF_DEN is set (VPS CLIs)", () => {
@@ -307,7 +350,7 @@ describe("per-tier providers and engine-step tiers", () => {
       main: { model: "claude-opus-5-5" },
       smart: { model: "claude-sonnet-5-5" },
       fast: { model: "claude-haiku-5-5" },
-      transport: { local: "subscription", vps: "api" },
+      transport: { local: "api", vps: "api" },
       ...extra,
     }) as never;
   it("an engine-step tier on a provider with no adapter is refused with a clear error", () => {
@@ -322,40 +365,15 @@ describe("per-tier providers and engine-step tiers", () => {
     const t = resolveModelTable({ pack: pack({ smart: { model: "x", provider: "fixture-plugin" } }), location: "local" });
     expect(t.tiers.smart).toMatchObject({ provider: "fixture-plugin", piProvider: "fixture-plugin" });
     expect(() => resolveModelTable({ pack: pack({ smart: { model: "x", provider: "fixture-plugni" } }), location: "local" })).toThrow(
-      'models.smart.provider "fixture-plugni" has no engine adapter; engine steps (memory, consolidation, KB sweep) need anthropic|claude-agent-sdk or the plug-in that provides it enabled (wolf.yaml plugins:) for the smart tier',
+      'models.smart.provider "fixture-plugni" has no engine adapter; engine steps (memory, consolidation, KB sweep) need anthropic or the plug-in that provides it enabled (wolf.yaml plugins:) for the smart tier',
     );
-  });
-  it("claude-stateless on an engine-step tier maps to the claude-agent-sdk adapter", () => {
-    const t = resolveModelTable({ pack: pack({ smart: { model: "claude-sonnet-5-5", provider: "claude-stateless" } }), location: "local" });
-    expect(t.tiers.smart).toMatchObject({ provider: "claude-agent-sdk", piProvider: "claude-stateless", piModel: "claude-stateless/claude-sonnet-5-5" });
   });
   it("main may name any pi provider", () => {
     const t = resolveModelTable({ pack: pack({ main: { model: "x/y", provider: "openrouter" } }), location: "local" });
     expect(t.tiers.main.piModel).toBe("openrouter/x/y");
   });
   it("tierPiProvider prefers the tier's piModel prefix over the transport default", () => {
-    expect(tierPiProvider({ transport: "subscription" }, { piModel: "anthropic/m" })).toBe("anthropic");
-    expect(tierPiProvider({ transport: "api" }, { piModel: "claude-stateless/m" })).toBe("claude-stateless");
-  });
-  it("claude-bridge is an ordinary unknown provider: no alias, no notice (tier lookup, config provider, models.json on load)", () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-models-"));
-    try {
-      expect(tierPiProvider({ transport: "api" }, { piModel: "claude-bridge/m" })).toBe("claude-bridge");
-      expect(tierPiProvider({ transport: "api" }, { piModel: "x/m", piProvider: "claude-bridge" })).toBe("claude-bridge");
-      const t = resolveModelTable({ pack: pack({ main: { model: "claude-opus-5-5", provider: "claude-bridge" } }), location: "local" });
-      expect(t.tiers.main).toMatchObject({ piProvider: "claude-bridge", piModel: "claude-bridge/claude-opus-5-5" });
-      const file = path.join(dir, "models.json");
-      const old = resolveModelTable({ pack: pack({}), location: "local" });
-      for (const tier of Object.values(old.tiers))
-        Object.assign(tier, { provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
-      fs.writeFileSync(file, JSON.stringify(old));
-      for (const tier of Object.values(readModelTable(file).tiers))
-        expect(tier).toMatchObject({ provider: "claude-bridge", piProvider: "claude-bridge", piModel: `claude-bridge/${tier.model}` });
-      expect(warn).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    expect(tierPiProvider({ transport: "plugin" }, { piModel: "anthropic/m" })).toBe("anthropic");
+    expect(tierPiProvider({ transport: "api" }, { piModel: "openrouter/m" })).toBe("openrouter");
   });
 });

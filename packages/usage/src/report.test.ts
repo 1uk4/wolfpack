@@ -31,7 +31,7 @@ function assistant(provider: string, model: string, ts: number, usage: object): 
 }
 
 const zeroCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
-const bridgeMsg = assistant("claude-bridge", "claude-sonnet-4-5", T1, {
+const bridgeMsg = assistant("anthropic", "claude-sonnet-4-5", T1, {
   input: 1000,
   output: 2000,
   cacheRead: 1_000_000,
@@ -51,7 +51,7 @@ const apiMsg = assistant("anthropic", "claude-opus-4-8", T2, {
 function piSession(id: string, messages: object[]): string {
   const lines: object[] = [
     { type: "session", version: 3, id, timestamp: new Date(T1).toISOString(), cwd: "/x" },
-    { type: "model_change", id: "a", provider: "claude-bridge", modelId: "claude-sonnet-4-5" },
+    { type: "model_change", id: "a", provider: "anthropic", modelId: "claude-sonnet-4-5" },
     { type: "message", id: "b", timestamp: new Date(T1).toISOString(), message: { role: "user", content: "hello" } },
     ...messages.map((m, i) => ({ type: "message", id: `m${i}`, timestamp: new Date(T1).toISOString(), message: m })),
     // an assistant message without usage (e.g. aborted before any token)
@@ -97,7 +97,7 @@ describe("pricing", () => {
         wolf: "w",
         source: "pi",
         use: "main",
-        provider: "claude-bridge",
+        provider: "acme-plugin",
         billing: "subscription",
         model: "claude-sonnet-4-5",
         input: 1_000_000,
@@ -125,7 +125,7 @@ describe("pricing", () => {
       wolf: "w",
       source: "engine",
       use: "step:x",
-      provider: "claude-agent-sdk",
+      provider: "acme-plugin",
       billing: "subscription",
       model: "claude-sonnet-4-5",
       input: 100,
@@ -151,12 +151,12 @@ describe("pi session reader", () => {
       source: "pi",
       session: "sess-1",
       use: "main",
-      provider: "claude-bridge",
-      billing: "subscription",
+      provider: "anthropic",
+      billing: "api",
       model: "claude-sonnet-4-5",
       input: 1000,
       cacheRead: 1_000_000,
-      costSource: "notional",
+      costSource: "computed",
       ts: new Date(T1).toISOString(),
     });
     expect(events[0]!.costUsd).toBeGreaterThan(0);
@@ -329,7 +329,7 @@ describe("aggregate", () => {
   });
   const events = [
     ev({}),
-    ev({ wolf: "b", billing: "subscription", provider: "claude-bridge", costSource: "notional", costUsd: 2, input: 100 }),
+    ev({ wolf: "b", billing: "subscription", provider: "acme-plugin", costSource: "notional", costUsd: 2, input: 100 }),
     ev({ wolf: "b", billing: "openrouter", provider: "openrouter", model: "m2", source: "durable", costUsd: 3, ts: new Date(T2).toISOString() }),
     ev({ model: "m3", costUsd: undefined, costSource: "unknown", source: "engine" }),
   ];

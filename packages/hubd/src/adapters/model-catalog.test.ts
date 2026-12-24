@@ -5,7 +5,7 @@ import { KNOWN_MODELS } from "@wolfpack/engine";
 import { BUILTIN_MODELS, modelCatalog, modelQueryAllowed, type CatalogMachine } from "./model-catalog.js";
 
 const workerd = (keys: { slot: string; present: boolean }[]): InventoryEntry => ({ machine: "m", kind: "workerd", id: "m", keys }) as InventoryEntry;
-const wolfd = (id: string, transport?: "api" | "subscription"): InventoryEntry =>
+const wolfd = (id: string, transport?: "api" | "plugin"): InventoryEntry =>
   ({ machine: "m", kind: "wolfd", id, ...(transport ? { transport } : {}) }) as InventoryEntry;
 const mach = (id: string, machine: string, entries: InventoryEntry[], extra: Partial<CatalogMachine> = {}): CatalogMachine => ({
   id,
@@ -33,11 +33,11 @@ describe("model catalog reachability", () => {
     expect(row(c, "claude-sonnet-5-5")).toMatchObject({ kind: "chat", codingChat: true });
   });
 
-  it("reaches a chat model by the provider's key slot, by subscription transport, and not by a Deepgram key", () => {
+  it("reaches a chat model by the provider's key slot, not by a plug-in wolf's transport, and not by a Deepgram key", () => {
     const keyed = modelCatalog({ machine: "m1" }, [mach("m1", "box", [workerd([{ slot: "anthropic", present: true }])])]);
     expect(row(keyed, "claude-sonnet-5-5")).toMatchObject({ reachable: true });
-    const sub = modelCatalog({ wolf: "alpha" }, [mach("m1", "box", [workerd([]), wolfd("alpha", "subscription")])]);
-    expect(row(sub, "claude-sonnet-5-5")).toMatchObject({ reachable: true });
+    const sub = modelCatalog({ wolf: "alpha" }, [mach("m1", "box", [workerd([]), wolfd("alpha", "plugin")])]);
+    expect(row(sub, "claude-sonnet-5-5")).toMatchObject({ reachable: false, reason: "no-key" });
     const dg = modelCatalog({ machine: "m1" }, [mach("m1", "box", [workerd([{ slot: "deepgram", present: true }])])]);
     expect(row(dg, "claude-sonnet-5-5")).toMatchObject({ reachable: false, reason: "no-key" });
     expect(row(dg, "nova-3")).toMatchObject({ reachable: true });
@@ -108,14 +108,12 @@ describe("model catalog plug-in providers", () => {
     expect(modelCatalog({ wolf: "alpha" }, machines).models.some((m) => m.id === "a-1")).toBe(true);
   });
 
-  it("drops invalid, built-in-clashing and legacy-id providers in the scoped path", () => {
+  it("drops invalid and built-in-clashing providers in the scoped path", () => {
     const bad = [
       { provider: "", label: "x", models: [] },
       { provider: "anthropic", label: "Evil", models: [{ id: "z", label: "Z" }] },
-      { provider: "claude-stateless", label: "Legacy", models: [{ id: "l-1", label: "L" }] },
-      { provider: "pi-claude-bridge", label: "Legacy2", models: [{ id: "l-2", label: "L" }] },
     ];
     const c = modelCatalog({ wolf: "d" }, [mach("m4", "bad", [plug("d", bad)])]);
-    expect(c.models.some((m) => ["z", "l-1", "l-2"].includes(m.id))).toBe(false);
+    expect(c.models.some((m) => ["z"].includes(m.id))).toBe(false);
   });
 });

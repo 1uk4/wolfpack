@@ -15,9 +15,7 @@ describe("classifyError with typed adapter errors", () => {
     expect(shouldParkNow(new Error("plain"))).toBe(false);
   });
   it("error_max_turns-style failures are item errors", () => {
-    expect(classifyError(new Error("Failed to extract valid output after 3 attempts. Last error: claude-agent-sdk query failed (error_max_turns)"))).toBe(
-      "item",
-    );
+    expect(classifyError(new Error("Failed to extract valid output after 3 attempts. Last error: adapter query failed (error_max_turns)"))).toBe("item");
   });
   it("recognises raw usage-limit and login messages as infra", () => {
     expect(classifyError(new Error("Claude AI usage limit reached|1760000000"))).toBe("infra");

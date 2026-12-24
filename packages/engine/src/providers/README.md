@@ -5,19 +5,19 @@ Each tier in `models.json` carries `{ provider, model }` (`piModel` is `<provide
 
 ```json
 { "tiers": {
-    "main":  { "model": "claude-opus-5-5",   "piProvider": "claude-stateless", "piModel": "claude-stateless/claude-opus-5-5" },
-    "smart": { "model": "claude-sonnet-5-5", "piProvider": "claude-stateless", "piModel": "claude-stateless/claude-sonnet-5-5" },
+    "main":  { "model": "claude-opus-5-5",   "piProvider": "anthropic", "piModel": "anthropic/claude-opus-5-5" },
+    "smart": { "model": "claude-sonnet-5-5", "piProvider": "anthropic", "piModel": "anthropic/claude-sonnet-5-5" },
     "fast":  { "model": "claude-haiku-5-5",  "piProvider": "anthropic",     "piModel": "anthropic/claude-haiku-5-5" } } }
 ```
 
 Naming: in config INPUT (`config.yaml` / `wolf.yaml` `models.<tier>.provider`) `provider` is the pi provider. In the resolved
-`models.json`, `provider` is the ENGINE provider (`claude-stateless` → `claude-agent-sdk`) and `piProvider` is the pi provider.
+`models.json`, `provider` is the ENGINE provider (`anthropic`) and `piProvider` is the pi provider.
 
 Author it in `~/.wolfpack/config.yaml` (or `wolf.yaml`): `models: { fast: { provider: anthropic, model: claude-haiku-5-5 } }`.
-A tier without `provider` takes the legacy `transport` default (`subscription` → claude-stateless, `api` → anthropic), so old
+A tier without `provider` takes the legacy `transport` default (anthropic), so old
 configs and old `models.json` files (no `piProvider`) keep working. Keys come from `~/.wolfpack/.env`.
 
-Only the providers actually named are built: a config with no `claude-stateless` tier never loads it.
+Only the providers actually named are built: a provider no tier names is never loaded.
 
 ## Adding a provider (OpenRouter example)
 
@@ -40,19 +40,6 @@ the Agent SDK providers: `resolveModelTable` refuses any other provider on those
 A den may hold stored model refs to providers a wolf no longer uses; those register lookup-only (resolvable, never served).
 
 Subagent and memory paths do not require thinking or prompt caching: thinking is only passed when a tier sets it.
-
-## `claude-stateless` (the subscription provider)
-
-`claude-stateless` (`providers/claude-stateless.ts`) is the default Max-subscription provider for every tier. Each model
-round is one short-lived Agent SDK query over a resumable session file (no parked child). It needs
-`CLAUDE_CODE_OAUTH_TOKEN`. State lives in a state dir next to the den, NOT in it (the den is Syncthing-synced on VPS wolves):
-`<dirname(WOLF_DEN)>/claude-stateless/<basename(WOLF_DEN)>/` holds `sessions/` (session files, the fixed CLI cwd) and
-`debug.log` (JSON lines, always on). wolfd sets `WOLF_DEN`; the factory throws without it. The model table is pi-ai's
-anthropic catalog (no dated ids, zero cost, 1M context only for ids measured to serve it), built in `claude-stateless.ts`.
-
-Engine steps (memory, consolidation, KB sweep, librarian) reach it through the `claude-agent-sdk` adapter.
-
-**The retired `claude-bridge` provider (pi-claude-bridge durable-core) is gone.** It is not aliased: a config or models.json naming it is an unknown provider.
 
 ## Provider plug-ins
 
@@ -95,8 +82,10 @@ interface PluginKit {
 
 A wrong `apiVersion`, a missing `requiredEnv` variable, an id that clashes with a built-in or another plug-in, or an entry that is missing or fails to import stops startup with a message naming the plug-in. No fallback.
 
-**Trust.** Enabling a plug-in means trusting it like any code you install. It runs inside the wolf's process, outside any sandbox. `ctx.env` is what wolfpack hands it, not a security boundary. `WOLFPACK_PLUGINS_DIR` decides where code is loaded from; the entry and folder must resolve inside that folder (symlinks are followed, then checked). A plug-in needs its own provider id: built-in and legacy ids (`anthropic`, `claude-stateless`, `claude-bridge`) are taken. In the Mac app, `claude-stateless` is a stub. Plug-in tiers are checked when the wolf starts, not by `wolfpack pack apply` or `wolfpack wolf set`. Engine plug-ins serve steps that run in the wolf process (memory, consolidation and KB sweep run on the wolfd main thread through the memory extension, not in a worker or child process), because the adapter registry lives on `globalThis`; a step moved to a worker thread or child process would not see them.
+**Trust.** Enabling a plug-in means trusting it like any code you install. It runs inside the wolf's process, outside any sandbox. `ctx.env` is what wolfpack hands it, not a security boundary. `WOLFPACK_PLUGINS_DIR` decides where code is loaded from; the entry and folder must resolve inside that folder (symlinks are followed, then checked). A plug-in needs its own provider id: built-in ids (`anthropic` and the other catalog providers) are taken. Plug-in tiers are checked when the wolf starts, not by `wolfpack pack apply` or `wolfpack wolf set`. Engine plug-ins serve steps that run in the wolf process (memory, consolidation and KB sweep run on the wolfd main thread through the memory extension, not in a worker or child process), because the adapter registry lives on `globalThis`; a step moved to a worker thread or child process would not see them.
 
 ## When models.json is regenerated from wolf.yaml
 
 wolfd rebuilds a wolf's `models.json` at start whenever its wolf.yaml has a `models:` block, for local wolves and for VPS wolves (home `wolf-<id>`) alike; wolf.yaml is the source of truth and hand edits are overwritten. Without a `models:` block the file is left alone, and so it is when the wolf's location cannot be detected or `WOLFPACK_MODELS_FILE` is set (that skip happens in wolfd's start path, not in the regeneration function). Each start logs one `models: …` line saying which happened.
+
+**`ownCredentials` (no Pack key).** A plug-in whose providers bring their own credentials sets `"ownCredentials": true` in its package.json `wolfpack` block, next to `providers`. workerd then starts a wolf without `ANTHROPIC_API_KEY` when every tier's `piProvider` belongs to such an enabled plug-in; one built-in tier keeps the key. When it cannot tell, it sends no key.

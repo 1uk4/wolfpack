@@ -138,7 +138,7 @@ export interface PresenceReporterOptions {
   /** Whether a turn is running in the named wolf (supervisor.wolfBusy). Absent = busy is not reported. */
   busy?: (name: string) => Promise<boolean>;
   /** A wolf's transport (wolfTransport). Absent = not reported. */
-  transport?: (name: string) => "api" | "subscription";
+  transport?: (name: string) => "api" | "plugin";
   /** Machine load and each wolf's process-tree memory and CPU (machine-load.ts), given each online wolf's process id. Absent = not reported. */
   load?: (roots: { name: string; pid: number }[]) => Promise<LoadSample>;
   /** Each wolf's tokens over the last 24 h (wolf-tokens.ts). Absent = not reported. */

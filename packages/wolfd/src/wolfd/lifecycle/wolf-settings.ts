@@ -47,7 +47,6 @@ const ENV_VARS: ReadonlyArray<{ name: string; purpose: string }> = [
   { name: "WOLFPACK_HUB_TOKEN", purpose: "hub worker token" },
   { name: "KB_BASE", purpose: "KB root (read)" },
   { name: "KB_OPS", purpose: "KB ops root (inbox, state)" },
-  { name: "CLAUDE_CODE_OAUTH_TOKEN", purpose: "Claude subscription token for the engine" },
   { name: "ANTHROPIC_API_KEY", purpose: "metered key; a wolfd wolf must not set it" },
   { name: "WOLFPACK_SUBAGENT_HOST_MAX", purpose: "subagents running at once across this host" },
   { name: "WOLFPACK_SUBAGENT_SLOTS", purpose: "host subagent slot directory" },

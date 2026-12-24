@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { effectiveThreadModel, providerRegistered, providersInUse, tierProviderMap } from "./thread-model-resolve.js";
 
-const tier = { provider: "claude-stateless", modelId: "claude-opus-4-7", thinking: "high" };
+const tier = { provider: "acme-llm", modelId: "claude-opus-4-7", thinking: "high" };
 const registered = (p: string) => p === "anthropic" || p === "acme";
 
 describe("effectiveThreadModel", () => {
@@ -17,21 +17,17 @@ describe("effectiveThreadModel", () => {
     expect(r.model).toEqual({ provider: "anthropic", modelId: "m" });
   });
   it("still resolves an old stored pick under the wolf's own engine provider id (migration)", () => {
-    const r = effectiveThreadModel({ stored: { provider: "claude-stateless", id: "claude-fable-5" }, tier, registered: () => false });
-    expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
-  });
-  it("LEGACY: a stored anthropic pick on a subscription tier without an API provider runs on the tier's provider", () => {
-    const r = effectiveThreadModel({ stored: { provider: "anthropic", id: "claude-fable-5" }, tier, registered: () => false });
-    expect(r).toEqual({ model: { provider: "claude-stateless", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
+    const r = effectiveThreadModel({ stored: { provider: "acme-llm", id: "claude-fable-5" }, tier, registered: () => false });
+    expect(r).toEqual({ model: { provider: "acme-llm", modelId: "claude-fable-5" }, thinkingLevel: "high", fallback: false });
   });
   it("uses the tier's model when nothing is stored", () => {
     expect(effectiveThreadModel({ stored: null, tier, registered })).toMatchObject({
-      model: { provider: "claude-stateless", modelId: "claude-opus-4-7" },
+      model: { provider: "acme-llm", modelId: "claude-opus-4-7" },
       fallback: false,
     });
   });
   it("with the real registry check: a stored openai pick falls back, a loaded plug-in provider pick is honoured", () => {
-    const registeredHere = providerRegistered(["claude-stateless"], [{ provider: "acme" }]);
+    const registeredHere = providerRegistered(["acme-llm"], [{ provider: "acme" }]);
     expect(effectiveThreadModel({ stored: { provider: "openai", id: "gpt-x" }, tier, registered: registeredHere }).fallback).toBe(true);
     expect(effectiveThreadModel({ stored: { provider: "acme", id: "m1" }, tier, registered: registeredHere })).toMatchObject({
       model: { provider: "acme", modelId: "m1" },

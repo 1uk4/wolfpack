@@ -33,7 +33,7 @@ export interface SubagentOptions {
   getConversation(id: string): Promise<EngineConversation | undefined>;
   /** Terminate a child's owner task (the parked task its conversation hangs under). */
   releaseOwner(taskId: string): Promise<void>;
-  /** Free what the model provider holds for a settled child's conversation (the subscription transport's parked claude process). A resume starts cold. */
+  /** Free what the model provider holds for a settled child's conversation (a plug-in's parked process). A resume starts cold. */
   releaseModel?(conversationId: string): Promise<void>;
   /** A child conversation was created for `item` (the parent's work item at spawn): usage stamping pins its rows to it. Must not throw. */
   onChildStarted?(conversationId: string, item: string | undefined, cwd: string): void;

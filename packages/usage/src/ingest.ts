@@ -91,7 +91,7 @@ function stamp(file: string): FileStamp | undefined {
 
 /**
  * Drop durable events that a `pi` ledger row already covers: the same call logged by the pi launcher
- * (before wolfd) and by the store (claude-bridge rows overlap the old pi/main rows around 2026-10-28).
+ * (before wolfd) and by the store (rows from a retired provider overlap the old pi/main rows around 2026-10-28).
  * Same wolf, same four token counts, timestamps within 5 s. The two ids differ, so ids alone can't dedupe.
  */
 function withoutPiTwins(fresh: UsageEvent[], pi: UsageEvent[]): UsageEvent[] {

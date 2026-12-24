@@ -9,7 +9,7 @@ describe("costLabel", () => {
   it("tags a split thread cost by billing", () => {
     assert.equal(
       costLabel({ ...base, usd: 16.4, apiUsd: 4.1, notionalUsd: 12.3, otherUsd: 0 }),
-      "Cost $4.10 API · $12.30 subscription · est. • 1.2k in / 340 out • 7 calls",
+      "Cost $4.10 API · $12.30 plug-in · est. • 1.2k in / 340 out • 7 calls",
     );
   });
   it("falls back to an untagged figure when the wolf sent no split", () => {

@@ -142,7 +142,7 @@ cwd: ${path.join(dir, "workspace")}
 extensions: []
 models:
   smart:
-    provider: claude-stateless
+    provider: anthropic
     model: claude-sonnet-5-5
 `;
 }

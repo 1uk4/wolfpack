@@ -41,7 +41,7 @@ const presence = {
       versions: {},
       entries: [
         { machine: "laptop", kind: "workerd", id: "lap", load: load(35, 72, 91) },
-        { machine: "laptop", kind: "wolfd", id: "bear", parent: "lap", rssMb: 1600, tokens24h: { input: 1000, output: 234 } },
+        { machine: "laptop", kind: "wolfd", id: "scout", parent: "lap", rssMb: 1600, tokens24h: { input: 1000, output: 234 } },
       ],
     },
     {
@@ -54,7 +54,7 @@ const presence = {
       entries: [{ machine: "vps", kind: "workerd", id: "vps", load: load(10, 20, 40) }],
     },
   ],
-  wolves: [{ machine: "lap", name: "bear", state: "online", threads: [] }],
+  wolves: [{ machine: "lap", name: "scout", state: "online", threads: [] }],
   consoles: [],
   hub: { machine: "hub", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
 };
@@ -74,8 +74,24 @@ describe("sidebar Pack panel", () => {
     assert.deepEqual(meters(rows[0]!), ["laptop CPU 35%", "laptop RAM 72%", "laptop disk 91%"]);
     assert.deepEqual(meters(rows[1]!), ["vps CPU 10%", "vps RAM 20%"]);
     const wolf = q(host, '[data-testid="pack-wolf"]')[0]!;
-    assert.match(text(wolf), /bear.*1\.6G · 1\.2k/);
-    assert.deepEqual(meters(wolf), ["bear memory, share of the machine", "bear: 1234 tokens in the last 24 h"]);
+    assert.match(text(wolf), /scout.*1\.6G · 1\.2k/);
+    assert.deepEqual(meters(wolf), ["scout memory, share of the machine", "scout: 1234 tokens in the last 24 h"]);
+  });
+
+  it("explains every figure with plain-language hover text", async () => {
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+    await tick();
+    const titles = (r: Element) => q(r, "[title]").map((e) => e.getAttribute("title"));
+    const rows = q(host, '[data-testid="pack-machine"]');
+    const t0 = titles(rows[0]!);
+    assert.ok(t0.includes("CPU: 35% of the processor in use right now"));
+    assert.ok(t0.includes("Memory: 72% of this machine's RAM in use"));
+    assert.ok(t0.some((t) => /^Disk: 91% full \(/.test(t ?? "")));
+    const tw = titles(q(host, '[data-testid="pack-wolf"]')[0]!);
+    assert.ok(tw.some((t) => /^scout memory: 1\.6G, \d+% of this machine$/.test(t ?? "")));
+    assert.ok(tw.includes("scout: 1234 tokens in the last 24 h, bar relative to the busiest wolf"));
+    assert.ok(tw.includes("Memory in use · tokens used in the last 24 h"));
+    assert.ok(titles(host).some((t) => t?.startsWith("Per wolf: memory in use")));
   });
 
   it("shows no figures for an online machine that reports no load", async () => {

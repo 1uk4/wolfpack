@@ -207,12 +207,13 @@ jobs:
           if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/install/|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
       - if: steps.changed.outputs.run == 'true'
         uses: ./.github/actions/setup
-      - name: build the bundle and prove it runs from an empty dir
+      - name: build the bundle, prove it runs from an empty dir and starts a first wolf
         if: steps.changed.outputs.run == 'true'
         run: |
           pnpm build:packages
           node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version ci-e2e
           node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+          node scripts/install/e2e-wolf-start.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
       - name: install.sh under dash with no node on PATH (downloads node, verifies the pinned sha256)
         if: steps.changed.outputs.run == 'true'
         run: |

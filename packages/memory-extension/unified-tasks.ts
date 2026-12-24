@@ -81,6 +81,9 @@ import {
   GRADUATION_TIMEOUT_MS,
   WORK_TIMEOUT_MS,
   shipAndRollup,
+  runCreateBatch,
+  withDeps,
+  type CreateItemArgs,
 } from "./work-client.js";
 import { createGraduation } from "./graduation.js";
 import { registerGraduationActions, unregisterGraduationActions, threadRunningCheckFor, THREAD_RUNNING_MESSAGE } from "./memory-actions.js";
@@ -1687,7 +1690,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
       defineTypedTool({
         name: "task_create",
         description:
-          'Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf "$0" names an earlier item). Tasks/issues/spikes default to the bound task\'s feature if partOf is not specified. ' +
+          'Create a work item, or several with items (created in order, nothing bound, one reply line each; partOf "$0" names an earlier item). Tasks under a feature should name the tasks that must finish first in dependsOn (full ids, or "$n" for an earlier batch item; none if nothing blocks it); task_link adds links later. Tasks/issues/spikes default to the bound task\'s feature if partOf is not specified. ' +
           "PARENT MUST BE IN THE SAME DOMAIN as the new item — a task in one domain cannot sit under a feature in another. " +
           "If no fitting feature exists in that domain, OMIT partOf and the item lands in the domain's Inbox. " +
           "Pick domain by SUBJECT: a code change to a skill belongs to the domain that owns the code, even if the skill is about something else. " +
@@ -1704,6 +1707,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           domain: Type.Optional(routeField("task_create", "domain", `Domain: ${formatDomainChoices(listSubscribedDomains())}`)),
           title: Type.Optional(routeField("task_create", "title", "Short title")),
           partOf: Type.Optional(routeField("task_create", "partOf", "Parent work item ID")),
+          dependsOn: Type.Optional(Type.Array(Type.String(), { description: "Work ids that must finish first (depends_on links)" })),
           successCriteria: Type.Optional(routeField("task_create", "successCriteria", "Done condition (required for tasks)")),
           standing: Type.Optional(
             routeField("task_create", "standing", "Initiatives only: never completes; it keeps gaining features (e.g. a new week each week)"),
@@ -1724,6 +1728,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
                 partOf: Type.Optional(Type.String({ description: 'Parent ID, or "$0", "$1"... for an earlier item of this batch' })),
                 successCriteria: Type.Optional(Type.String()),
                 standing: Type.Optional(Type.Boolean()),
+                dependsOn: Type.Optional(Type.Array(Type.String(), { description: 'Blocker IDs, or "$0", "$1"... for earlier items of this batch' })),
               }),
               {
                 description:
@@ -1738,11 +1743,12 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
             domain?: string;
             title?: string;
             partOf?: string;
+            dependsOn?: string[];
             successCriteria?: string;
             standing?: boolean;
             bind?: boolean;
             assignee?: string;
-            items?: Array<{ kind: string; domain: string; title: string; assignee?: string; partOf?: string; successCriteria?: string; standing?: boolean }>;
+            items?: CreateItemArgs[];
           },
           ctx: ToolContext,
         ): Promise<ToolResult> {
@@ -1843,25 +1849,9 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           if (!args.items) {
             if (!args.kind || !args.domain || !args.title)
               return { content: [{ type: "text", text: "kind, domain and title are required (or pass items)." }], isError: true };
-            return createOne(args as One, false);
+            return withDeps(client, await createOne(args as One, false), args.dependsOn);
           }
-          const ids: Array<string | undefined> = [];
-          const lines: string[] = [];
-          for (const [i, raw] of args.items.entries()) {
-            const ref = raw.partOf?.match(/^\$(\d+)$/);
-            const parent = ref ? ids[Number(ref[1])] : raw.partOf;
-            if (ref && !parent) {
-              ids.push(undefined);
-              lines.push(`${i + 1}. Error: partOf ${raw.partOf} was not created`);
-              continue;
-            }
-            const res = await createOne({ ...raw, partOf: parent }, true);
-            const text = res.content[0].text as string;
-            const made = text.match(/^Created: \[([^\]]+)\] (.*)/);
-            ids.push(made?.[1]);
-            lines.push(made && !res.isError ? `${i + 1}. Created ${made[1]} ${made[2]}` : `${i + 1}. ${res.isError ? "Error: " : ""}${text.split("\n")[0]}`);
-          }
-          return { content: [{ type: "text", text: lines.join("\n") }], isError: lines.every((l) => l.includes(". Error: ")) || undefined };
+          return runCreateBatch(client, args.items, (raw) => createOne(raw, true));
         },
       }),
 

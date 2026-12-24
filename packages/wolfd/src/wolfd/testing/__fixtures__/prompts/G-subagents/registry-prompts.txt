@@ -901,6 +901,7 @@ The feature work item holds, before `thread_open`:
 
 ## 5. What the feature thread keeps current
 - Task stages as work moves.
+- Every task you create under the feature names its blockers with `dependsOn` (or none); when the plan changes, fix the links with `task_link`.
 - A note for every decision that changes or adds to the plan.
 - The Record, so `thread_review` and the next reader see the true state.
 - Open questions go to the owner in the thread, then into a note once answered.

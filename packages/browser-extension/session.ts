@@ -5,6 +5,7 @@
  */
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, chmodSync } from "node:fs";
+import { isIP } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { parseSetCookie, selectCookies, fetchSite, worstSite, type FetchSite, type JarCookie } from "./cookies.js";
@@ -524,16 +525,25 @@ export class BrowserSession {
         }
         if (!/^https?:/i.test(url)) return await route.continue().catch(() => undefined);
         const parsed = new URL(url);
-        // SSE streams cannot pass through the Node fetcher, so an EventSource, or a GET fetch/xhr asking for
-        // text/event-stream, to an allowlisted host that is also the page's own host is served by Chromium's own
-        // network stack. resourceType() comes from the browser. The Accept header is forgeable, but a page can already
-        // open an EventSource to the same URL, so it only buys the passthrough EventSource already gets.
-        // Redirects on this path are NOT vetted: Playwright does not show the hop to this handler.
-        // The host comparison ignores scheme and port, consistent with how allowHosts matches.
+        // SSE streams cannot pass through the Node fetcher, so two request kinds are served by Chromium's own network
+        // stack (resourceType() comes from the browser). Both need the exact origin (scheme, host, port) of the tab's
+        // current page, a request from the tab's main frame (no subframes, no other tabs' popups), and an allowlisted host:
+        //  - EventSource: it only reads SSE-typed bodies, so any allowlisted hostname is fine.
+        //  - GET fetch/xhr with Accept: text/event-stream: fetch can set headers and read any same-origin body, but
+        //    the guarded fetcher already lets a same-origin page read same-origin GETs. What native adds is DNS
+        //    (rebinding) and redirects, so the host must be an IP literal (no lookup at all). Redirects are not vetted:
+        //    Playwright does not show the hop here. A cross-origin hop stays unreadable under fetch's default CORS
+        //    mode, and a same-origin hop stays same-origin.
+        // NOT covered: a named host (localhost, DNS names) doing fetch SSE still gets the refusal, and so does POST.
+        // The Accept header is forgeable, which is why the rules above do not rely on it.
         const rt: string = req.resourceType();
+        const sameOriginMain = !!tab && tab.pageOrigin() === parsed.origin && tab.isMainFrame(req.frame());
         const sseFetch =
-          (rt === "fetch" || rt === "xhr") && req.method().toUpperCase() === "GET" && /text\/event-stream/i.test(req.headers().accept ?? "");
-        if ((rt === "eventsource" || sseFetch) && hostAllowed(parsed.hostname, allowHosts) && tab?.pageHost() === parsed.hostname) {
+          (rt === "fetch" || rt === "xhr") &&
+          req.method().toUpperCase() === "GET" &&
+          /text\/event-stream/i.test(req.headers().accept ?? "") &&
+          isIP(parsed.hostname.replace(/^\[|\]$/g, "")) !== 0;
+        if ((rt === "eventsource" || sseFetch) && sameOriginMain && hostAllowed(parsed.hostname, allowHosts)) {
           return await route.continue().catch(() => undefined);
         }
         const method: string = req.method();
@@ -745,6 +755,20 @@ export class Tab {
   blockRecord(url: string, why: string | undefined) {
     this.blocked.push(`${redactUrl(url)}: ${why}`);
     if (this.blocked.length > 50) this.blocked.shift();
+  }
+
+  /** Origin (scheme+host+port) of the tab's current URL, or undefined. */
+  pageOrigin(): string | undefined {
+    try {
+      const o = new URL(this.page?.url() ?? "").origin;
+      return o === "null" ? undefined : o;
+    } catch {
+      return undefined;
+    }
+  }
+
+  isMainFrame(frame: any): boolean {
+    return !!this.page && frame === this.page.mainFrame();
   }
 
   /** Hostname of the tab's current URL, or undefined. */

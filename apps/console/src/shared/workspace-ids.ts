@@ -9,5 +9,13 @@ import { useServiceQuery, type QueryShape } from "./query/hooks";
 export function useWorkspaceIds(): QueryShape<string[]> {
   const q = useServiceQuery(queries.workspaces(useRuntime().client.api));
   const data = useMemo(() => q.data?.map((w) => w.id), [q.data]);
-  return { ...q, data } as QueryShape<string[]>;
+  return {
+    data,
+    error: q.error,
+    isLoading: q.isLoading,
+    isFetching: q.isFetching,
+    stale: q.stale,
+    updatedAt: q.updatedAt,
+    refresh: q.refresh,
+  };
 }

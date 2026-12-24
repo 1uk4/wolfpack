@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Manual end-to-end run of the CI/PR digest loop on a LOCAL throwaway stack (hubd + workerd + one wolf). Not CI, not a *.live test.
-#   GH_TOKEN=<read-only fine-grained token> scripts/loops-e2e.sh [--cron] [--retention]
+#   GH_TOKEN=<read-only fine-grained token> packages/devtools/scripts/loops-e2e.sh [--cron] [--retention]
 # Without GH_TOKEN the run still proves the chain; the wolf must report that it could not reach GitHub.
 # Everything lives under /tmp/loop-e2e (private HOME, no inherited WOLF_*/WOLFPACK_* env). Never touches ~/.wolfpack, ~/wolves, the
 # machine's gh login (GH_CONFIG_DIR is an empty dir) or the live ports 7141, 3210, 3230-3234. Only GH_TOKEN is passed through, from your env.
@@ -14,7 +14,7 @@
 # LOOP_E2E_REPO (default 1uk4/wolfpack) replaces <owner>/<repo> in the example prompt. The test wolf is idle, so whenBusy:wait against a busy home turn is not exercised here.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && git rev-parse --show-toplevel)"
 ROOT=/tmp/loop-e2e
 HUB_PORT="${LOOP_E2E_HUB_PORT:-7161}"
 WORKERD_PORT="${LOOP_E2E_WORKERD_PORT:-7162}"
@@ -27,7 +27,7 @@ for a in "$@"; do
   case "$a" in
     --cron) CRON=1 ;;
     --retention) RETENTION=1 ;;
-    *) echo "usage: loops-e2e.sh [--cron] [--retention]" >&2; exit 2 ;;
+    *) echo "usage: packages/devtools/scripts/loops-e2e.sh [--cron] [--retention]" >&2; exit 2 ;;
   esac
 done
 LOOP_REPO="${LOOP_E2E_REPO:-1uk4/wolfpack}"

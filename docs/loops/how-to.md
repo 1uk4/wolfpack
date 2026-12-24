@@ -30,13 +30,13 @@ Other item fields: `assignee` is the wolf, `durationMinutes` the time cap per ru
 
 ## Local end-to-end run
 
-`scripts/loops-e2e.sh` starts a throwaway hub and workerd under `/tmp/loop-e2e` (private HOME, ports 7161 and 7162), runs the example digest once and checks the result. It is manual: not CI, not a live test.
+`packages/devtools/scripts/loops-e2e.sh` starts a throwaway hub and workerd under `/tmp/loop-e2e` (private HOME, ports 7161 and 7162), runs the example digest once and checks the result. It is manual: not CI, not a live test.
 
 ```sh
 GH_TOKEN=<read-only fine-grained token> \
 E2E_PLUGINS_DIR=<dir containing subscription-bridge/> \
 E2E_PLUGIN_ENV=<env file with CLAUDE_CODE_OAUTH_TOKEN> \
-  scripts/loops-e2e.sh [--cron]
+  packages/devtools/scripts/loops-e2e.sh [--cron]
 ```
 
 - `GH_TOKEN` is optional. Without it the wolf must report that it could not reach GitHub.

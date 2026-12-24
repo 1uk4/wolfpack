@@ -449,7 +449,14 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
 
   it("round-trips the loop block, apostrophes, newlines and backslashes included, through render and parse", () => {
     const r = roots();
-    const loop = { repeat: "*/15 9-17 * * 1-5", whenBusy: "parallel", ifOffline: "retry", enabled: false, dropAfterMinutes: 30, lastRun: { at: "2026-12-24T07:00:00Z", status: "failed", summary: "it's broken\nline two \\ back" } };
+    const loop = {
+      repeat: "*/15 9-17 * * 1-5",
+      whenBusy: "parallel",
+      ifOffline: "retry",
+      enabled: false,
+      dropAfterMinutes: 30,
+      lastRun: { at: "2026-12-24T07:00:00Z", status: "failed", summary: "it's broken\nline two \\ back" },
+    };
     commitWorkItem(r, { ...testItem, loop } as unknown as WorkItem);
     expect(resolveWorkItem(r, "acme", "work-acme-Ft00001")!.item.loop).toEqual(loop);
   });

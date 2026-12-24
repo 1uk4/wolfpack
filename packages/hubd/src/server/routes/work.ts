@@ -16,8 +16,6 @@ import {
   createItem,
   deleteItem,
   applyBatch,
-  ownerOnlyGate,
-  LOOP_OWNER_ONLY_MESSAGE,
   normalisePatch,
   applyOps,
   applyPatchOps,
@@ -25,6 +23,7 @@ import {
   holdTarget,
   NOT_ASSIGNEE,
 } from "../../services/work/work-writes.js";
+import { LOOP_OWNER_ONLY_MESSAGE, ownerOnlyGate } from "../../services/work/owner-gate.js";
 import { gateRole } from "../../services/work/work-write-gate.js";
 import { loadWorkState, resolveWorkItem } from "@wolfpack/kb-store/client";
 import { cachedWorkState } from "../../services/work/work-state.js";

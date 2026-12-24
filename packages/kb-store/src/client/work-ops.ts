@@ -536,7 +536,10 @@ export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { even
   const loop =
     raw === null
       ? null
-      : { ...assertLoopValid(raw, { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }), lastRun: item.loop?.lastRun ?? null };
+      : {
+          ...assertLoopValid(raw, { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }),
+          lastRun: item.loop?.lastRun ?? null,
+        };
   const event: WorkEvent = { type: "work.loop", id: id as WorkId, at: now(), loop };
   appendWorkLedger(roots, [event]);
   const updated = loadWorkState(roots).get(id as WorkId)!;

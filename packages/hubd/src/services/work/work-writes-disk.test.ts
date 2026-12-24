@@ -23,7 +23,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveWorkItem } from "@wolfpack/kb-store/client";
 import { hubRoots } from "../../ports/layout.js";
-import { applyOps, createItem, deleteItem, graduateItem, ledgerSize, probeWorkStore, readLedgerSince, sweepProbeFiles } from "./work-writes.js";
+import { applyOps, createItem, deleteItem, graduateItem, ledgerSize, readLedgerSince } from "./work-writes.js";
+import { probeWorkStore, sweepProbeFiles } from "./work-store-probe.js";
 
 const tmp: string[] = [];
 let oldUmask = 0;

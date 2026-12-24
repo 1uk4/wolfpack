@@ -32,7 +32,10 @@ const setup = async () => {
   const patch = (body: unknown, headers: Record<string, string> = OP) =>
     fetch(hub.url + `/v1/work/${task}`, { method: "PATCH", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
   const message = async (r: Response) => ((await r.json()) as { error: { message: string } }).error.message;
-  const read = async () => ((await (await fetch(hub.url + `/v1/work/${task}`, { headers: OP })).json()) as { item: { loop?: { repeat: string; enabled: boolean }; scheduledFor?: string } });
+  const read = async () =>
+    (await (await fetch(hub.url + `/v1/work/${task}`, { headers: OP })).json()) as {
+      item: { loop?: { repeat: string; enabled: boolean }; scheduledFor?: string };
+    };
   return { dir, task, patch, message, read };
 };
 /** Make the item loop-ready: a prompt in the body and a time cap. */
@@ -123,7 +126,17 @@ describe("loop block writes", () => {
   });
 
   it("the .md seed emits the loop so a replay keeps it", () => {
-    const item = { id: "work-acme-Ft00001", kind: "task", domain: "acme", title: "t", assignee: "owner", stage: "plan", created: "2026-12-01", updated: "2026-12-02", loop: { ...LOOP, enabled: false } };
+    const item = {
+      id: "work-acme-Ft00001",
+      kind: "task",
+      domain: "acme",
+      title: "t",
+      assignee: "owner",
+      stage: "plan",
+      created: "2026-12-01",
+      updated: "2026-12-02",
+      loop: { ...LOOP, enabled: false },
+    };
     const folded = foldWork(seedEvents(item as never));
     expect(folded.get("work-acme-Ft00001" as never)?.loop?.repeat).toBe("0 7 * * *");
   });

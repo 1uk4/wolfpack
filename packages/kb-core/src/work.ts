@@ -95,7 +95,10 @@ export const LoopSchema = z
     ifOffline: z.enum(["skip", "retry"]),
     enabled: z.boolean(),
     dropAfterMinutes: z.number().int().positive().optional(),
-    lastRun: z.object({ at: z.string().datetime({ offset: true }), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) }).strict().nullable(),
+    lastRun: z
+      .object({ at: z.string().datetime({ offset: true }), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) })
+      .strict()
+      .nullable(),
   })
   .strict();
 export type Loop = z.infer<typeof LoopSchema>;

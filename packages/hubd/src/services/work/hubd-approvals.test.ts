@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer as createRaw, type HubServer } from "../../server.js";
-import { setWorkStoreProbe } from "./work-writes.js";
+import { setWorkStoreProbe } from "./work-store-probe.js";
 import { OP, OP_TOKEN, seedTokens, workerTokenFor } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
 

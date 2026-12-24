@@ -430,7 +430,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 
 ## 2. Get a slot for your own worktree
 - `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
-- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 2 at once.
+- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 3 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
 - The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build:packages` in the worktree first (nothing is built for you).
 - The home checkout is refused: its console already runs on 3230. Use a feature worktree.
@@ -643,6 +643,13 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
 
+## Fresh worktree
+- First run `pwd` and `git log -1`; stop if you are not in the expected repo or worktree.
+- Build the CLI once per fresh worktree (`pnpm build`, then `pnpm install:cli` to link), or use `wolfpack` on PATH.
+- Run tests with `wolfpack run test -- run <file>`.
+- macOS has BSD sed (`sed -i ''`) and no GNU `timeout`.
+- Don't read `.next`, `dist` or `node_modules` copies of source.
+
 
 ===== standard.output =====
 # Output standard
@@ -669,7 +676,7 @@ Sub-agents have no browser, so the orchestrator or feature thread does this itse
 
 ## 2. Get a slot and pair
 1. Run `wolfpack preview slot get <worktree> --json`. It returns the port and URL (3231 or 3232).
-2. There are only two slots. If both are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
+2. There are only three slots. If all are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
 3. When a slot moves to another worktree, the browser's earlier pairing is rejected, so pair again every time:
    - run `wolfpack preview slot pair <port> --print-url`;
    - `browser_goto` the `#/pair?code=…` URL it prints.
@@ -720,6 +727,12 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ## 9. Gotchas
 - If the page shows "Reconnecting to the hub", the transcript may render empty. Wait, or check the computed style through `browser_eval` instead.
 - A `browser_eval` that hangs for 30 s closes the tab. The next call opens a fresh one, which may need pairing again.
+
+## 10. Script: one command for sections 5–7
+`node scripts/ui-review/shots.mjs --before <url> --after <url> --path <route> --out <frame.html> [--title <text>] [--auth-file <file>]`
+- Shoots both URLs at 1440x900 and 390x844 and writes one frame with base64 images, Before and After per view.
+- Auth: env `UI_REVIEW_TOKEN` or `--auth-file`, sent as a bearer header, never printed. Set `CHROME_PATH` if no browser is found.
+- You still pair slots (section 2) and measure elements (section 4) yourself.
 
 
 ===== standard.code-layout =====
@@ -860,6 +873,7 @@ Sibling surfaces (name them up front; same pattern, other page or panel):
 Fix the same issue on each sibling, not only the one reported.
 Report, per surface: how it was checked, or why it was not (checks: `packages/agents/standards/verify-ui.md` section 7).
 ```
+- Name the expected worktree and base (`pwd`, `git log -1`, base branch) so the worker can check it first.
 
 
 ===== standard.handoff =====

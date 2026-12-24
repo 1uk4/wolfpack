@@ -197,6 +197,13 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
 
+## Fresh worktree
+- First run `pwd` and `git log -1`; stop if you are not in the expected repo or worktree.
+- Build the CLI once per fresh worktree (`pnpm build`, then `pnpm install:cli` to link), or use `wolfpack` on PATH.
+- Run tests with `wolfpack run test -- run <file>`.
+- macOS has BSD sed (`sed -i ''`) and no GNU `timeout`.
+- Don't read `.next`, `dist` or `node_modules` copies of source.
+
 ---
 
 # Output standard
@@ -796,6 +803,13 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
 
+## Fresh worktree
+- First run `pwd` and `git log -1`; stop if you are not in the expected repo or worktree.
+- Build the CLI once per fresh worktree (`pnpm build`, then `pnpm install:cli` to link), or use `wolfpack` on PATH.
+- Run tests with `wolfpack run test -- run <file>`.
+- macOS has BSD sed (`sed -i ''`) and no GNU `timeout`.
+- Don't read `.next`, `dist` or `node_modules` copies of source.
+
 ---
 
 # Output standard
@@ -1010,6 +1024,13 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - Guessed repo roots (`~/code/...`) that did not exist. Use the brief's path or `git rev-parse --show-toplevel`.
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
+
+## Fresh worktree
+- First run `pwd` and `git log -1`; stop if you are not in the expected repo or worktree.
+- Build the CLI once per fresh worktree (`pnpm build`, then `pnpm install:cli` to link), or use `wolfpack` on PATH.
+- Run tests with `wolfpack run test -- run <file>`.
+- macOS has BSD sed (`sed -i ''`) and no GNU `timeout`.
+- Don't read `.next`, `dist` or `node_modules` copies of source.
 
 ===== AGENT visualizer (tools: read, write, edit, grep, find, ls, kb_map, kb_read, kb_search; model: smart; standards: output) =====
 Helps the user SEE a system or flow — derives the real structure from code/config/KB, picks the diagram type, and returns a correct diagram with a short explanation
@@ -1300,7 +1321,7 @@ Goal: each thread checks its own worktree in its own browser tab, and never dist
 
 ## 2. Get a slot for your own worktree
 - `wolfpack run preview -- slot get <worktree> --json` returns `{url, port, ...}`. `<worktree>` is a name or directory, matched like `wolfpack run preview -- <name>`.
-- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 2 at once.
+- A slot is a private `next dev static-shell` of that worktree's console (the static UI, rebuilt on edit), behind a small proxy on the slot port that sends `/v1` and `/healthz` to the Mac's hub (token added if the browser has none). Slots use ports 3231 and up, at most 3 at once.
 - Running `get` again for the same worktree reuses the slot and keeps it alive. A slot stops by itself after 20 idle minutes.
 - The worktree needs `apps/console/node_modules` and built workspace packages, or `get` refuses. Run `pnpm install` / `pnpm build:packages` in the worktree first (nothing is built for you).
 - The home checkout is refused: its console already runs on 3230. Use a feature worktree.

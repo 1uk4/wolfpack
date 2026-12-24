@@ -42,7 +42,7 @@ E2E_PLUGIN_ENV=<env file with CLAUDE_CODE_OAUTH_TOKEN> \
 - `GH_TOKEN` is optional. Without it the wolf must report that it could not reach GitHub.
 - The plug-in gives the test wolf the same transport as a real wolf (`claude-subscription`, haiku). Only the token line is read from the env file; it is never printed.
 - One bounded wait (10 minutes, `LOOP_E2E_WAIT_SECONDS`). `--cron` also runs an every-minute schedule once, then disables it and checks that nothing else runs.
-- `LOOP_E2E_REPO` (default `1uk4/wolfpack`) replaces `<owner>/<repo>` in the example prompt.
+- `LOOP_E2E_REPO` (required with `GH_TOKEN`; otherwise a placeholder repo) replaces `<owner>/<repo>` in the example prompt.
 - The script refuses to start if either port is already bound, and warns if anything still matches `/tmp/loop-e2e` when it exits.
 - `CLAUDE_CONFIG_DIR` is your real Claude config dir (the subscription login); the test wolf can write session files there.
 - The test wolf is idle, so `whenBusy: wait` against a busy home turn is covered by the unit tests, not this script. The home-thread check compares thread and message counts before and after, and fails if either snapshot is empty or malformed.

@@ -1,18 +1,18 @@
 # Example loop: nightly CI and PR digest
 
-bear's digest of the wolfpack repo, every day at 04:00 in the `timezone` of `pack.yaml`. Read-only: it only reads GitHub.
+A developer wolf's digest of the wolfpack repo, every day at 04:00 in the `timezone` of `pack.yaml`. Read-only: it only reads GitHub.
 
 ## Loop block
 
 ```yaml
 loop:
   repeat: "0 4 * * *"      # owner local time (pack.yaml timezone)
-  whenBusy: wait            # wait until bear is idle, never interrupt a turn
+  whenBusy: wait            # wait until the wolf is idle, never interrupt a turn
   ifOffline: retry          # retry until the next occurrence (or dropAfterMinutes)
   enabled: true
 ```
 
-Item fields: `assignee: bear`, `durationMinutes: 20` (the time cap per run), domain `wolfpack`, under the wolfpack "Loops" initiative.
+Item fields: `assignee: <your developer wolf>`, `durationMinutes: 20` (the time cap per run), domain `wolfpack`, under the wolfpack "Loops" initiative.
 Only the owner writes the loop block (console, or `PATCH /v1/work/:id` with the owner token).
 
 ## Access

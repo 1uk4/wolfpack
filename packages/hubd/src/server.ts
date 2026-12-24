@@ -74,6 +74,7 @@ import { createLiveState } from "./services/registry/live-state.js";
 import { type LinkContributions } from "./services/contributions/link-contributions.js";
 import { type Link, type LinkTimers } from "./services/registry/link.js";
 import { recordLimitsOf } from "./services/workspaces/workspace-shapes.js";
+import { createWatchLeases } from "./services/registry/watch-leases.js";
 import { createMachinePresence, type MachinePresence } from "./services/registry/machine-presence.js";
 import { type CommandHub } from "./services/commands/commands.js";
 import { type SttOptions } from "./adapters/stt.js";
@@ -291,7 +292,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const machinePresence: MachinePresence = createMachinePresence(opts.now, () => onPresenceChange());
   /** Who caused the current request's pack write (set once the token is verified); no store = the hub itself (startup, timers). */
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
-  const presenceTimer = setInterval(() => machinePresence.sweep(), opts.presenceSweepMs ?? 5000);
+  const watchHook = { fn: (_on: boolean): void => {} }; // set by wirePack: asks the workers to send / stop live load
+  const watchLeases = createWatchLeases({ now: opts.now ?? Date.now, onActive: (on) => watchHook.fn(on) });
+  const presenceTimer = setInterval(() => {
+    machinePresence.sweep();
+    watchLeases.sweep();
+  }, opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   let loopStop: () => Promise<void> = async () => undefined; // the loop scheduler (wireLoops) stops here at shutdown
   const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
@@ -408,6 +414,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       kbSettings,
       machineKeys,
       machinePresence,
+      watchLeases,
+      watchHook,
       actorPresence,
       activityStats,
       activityStore,
@@ -519,6 +527,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       streams,
       readableDomains,
       machinePresence,
+      watchLeases,
       loopScheduler,
       machineKeys,
       bus,

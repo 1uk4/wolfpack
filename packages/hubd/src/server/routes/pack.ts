@@ -53,6 +53,8 @@ export const PACK_ROUTE_NAMES = [
   "hubMachineKeyAck",
   "hubMachineCommand",
   "hubPutConsolePresence",
+  "hubPutPresenceWatch",
+  "hubDeletePresenceWatch",
   "hubGetKeyUses",
   "hubPutKeyUses",
 ] as const;
@@ -216,6 +218,17 @@ const putConsolePresence: Handler = async (ctx, { req, res, params, identity }) 
   return send(res, 200, { ok: true });
 };
 
+/** Live-load watch lease. No console-id header exists, so the key is the token id + ":default" (all tabs of one token share one lease). */
+const watchKey = (identity: Parameters<Handler>[1]["identity"], ctx: Parameters<Handler>[0]) => `${ctx.gates.deviceCaller(identity).tokenId}:default`;
+const putPresenceWatch: Handler = async (ctx, { res, identity }) => {
+  if (!ctx.watchLeases.renew(watchKey(identity, ctx))) throw new HubError("busy", "too many watchers");
+  res.writeHead(204).end();
+};
+const deletePresenceWatch: Handler = async (ctx, { res, identity }) => {
+  ctx.watchLeases.release(watchKey(identity, ctx));
+  res.writeHead(204).end();
+};
+
 const getKeyUses: Handler = async (ctx, { res, identity }) => {
   ctx.gates.deviceCaller(identity);
   return send(res, 200, { uses: readKeyUses(hubKeyUsesFile(ctx.opts.dataDir)) });
@@ -280,6 +293,8 @@ export function createHubPackRoutes(): Record<Name, Handler> {
     hubMachineKeyAck: machineKeyAck,
     hubMachineCommand: machineCommand,
     hubPutConsolePresence: putConsolePresence,
+    hubPutPresenceWatch: putPresenceWatch,
+    hubDeletePresenceWatch: deletePresenceWatch,
     hubGetKeyUses: getKeyUses,
     hubPutKeyUses: putKeyUses,
   };

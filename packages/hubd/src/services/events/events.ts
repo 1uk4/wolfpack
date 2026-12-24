@@ -73,6 +73,7 @@ const UNKNOWN_EVENT_TYPE = "unknown.event";
 /** Genuinely pack-wide v1 types: no workspace, they pass every workspace filter and bound. Any other event without a workspace is dropped by one. */
 const PACK_WIDE_TYPES: ReadonlySet<string> = new Set([
   "presence.changed",
+  "presence.load",
   "kb.curated",
   "pack.revision",
   "machine.online",

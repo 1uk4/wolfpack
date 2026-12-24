@@ -110,7 +110,8 @@ async function events() {
       /* aborted */
     }
   })();
-  return () => text.match(/"type":"presence\.changed"[^\n]*/g) ?? [];
+  const of = (type: string) => text.match(new RegExp(`"type":"${type.replace(".", "\\.")}"[^\\n]*`, "g")) ?? [];
+  return Object.assign(() => of("presence.changed"), { of });
 }
 
 describe("hubd presence", () => {
@@ -374,5 +375,48 @@ describe("hubd presence", () => {
     expect(await (await fetch(hub.url + "/healthz")).text()).not.toContain("consoles");
     expect((await fetch(hub.url + "/v1/inventory", { headers: operator() })).status).toBe(404);
     expect((await fetch(hub.url + "/v1/inventory/report", { method: "POST", headers: operator(), body: "{}" })).status).toBe(404);
+  });
+
+  describe("live load", () => {
+    const L = (cpuPct: number) => ({ cores: 8, cpuPct, memPct: 50, memUsedMb: 8_000, memTotalMb: 16_000, diskPct: 40, diskUsedGb: 200, diskTotalGb: 500 });
+    const watchOf = (frames: LinkFrame[]) => frames.filter((f) => f.t === "watch").map((f) => (f as { on: boolean }).on);
+    const lease = (method: "PUT" | "DELETE") => fetch(hub.url + "/v1/presence/watch", { method, headers: operator() });
+
+    it("a lease turns watch on for capable workers only, renews it, and expiry turns it off", async () => {
+      const cap = await worker("acme", "acme", { liveLoad: true });
+      const old = await worker("old", "old");
+      expect((await lease("PUT")).status).toBe(204);
+      await until(() => watchOf(cap.frames).length === 1, "watch on");
+      expect(watchOf(cap.frames)).toEqual([true]);
+      clock += 61_000; // past the 60 s ttl
+      await until(() => watchOf(cap.frames).includes(false), "watch off");
+      expect(old.frames.some((f) => f.t === "watch")).toBe(false);
+    });
+
+    it("a load frame shows in GET /v1/presence and emits one throttled presence.load, never presence.changed", async () => {
+      const w = await worker("acme", "acme", { liveLoad: true });
+      w.report([workerdEntry], [wolfEntry("online")]);
+      await until(async () => (await presence()).machines[0]?.entries.length === 1, "report");
+      const ev = await events();
+      await sleep(100);
+      const changedBefore = ev().length;
+      w.ws.send(JSON.stringify({ t: "load", load: L(11) }));
+      await until(async () => (await presence()).machines[0].entries[0].load?.cpuPct === 11, "load shown");
+      w.ws.send(JSON.stringify({ t: "load", load: L(12) })); // same clock second: no second event
+      await until(async () => (await presence()).machines[0].entries[0].load?.cpuPct === 12, "second load shown");
+      await until(() => ev.of("presence.load").length === 1, "presence.load");
+      clock += 1_000;
+      w.ws.send(JSON.stringify({ t: "load", load: L(13) }));
+      await until(() => ev.of("presence.load").length === 2, "second presence.load");
+      expect(ev.of("presence.load")[1]).toContain('"cpuPct":13');
+      expect(ev().length).toBe(changedBefore);
+    });
+
+    it("a worker that connects while watched is told watch on", async () => {
+      expect((await lease("PUT")).status).toBe(204);
+      const w = await worker("acme", "acme", { liveLoad: true });
+      await until(() => watchOf(w.frames).length === 1, "watch on at connect");
+      expect(watchOf(w.frames)).toEqual([true]);
+    });
   });
 });

@@ -2,7 +2,7 @@
 import { button, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
 
 const mem = new Map<string, string>();
@@ -22,6 +22,11 @@ Object.assign(window, {
   },
 });
 const { PackPanel } = await import("./pack-panel.tsx");
+const { resetHistoryForTests } = await import("../model/load-history.ts");
+
+beforeEach(() => {
+  resetHistoryForTests();
+});
 
 afterEach(() => {
   unmountView();
@@ -167,18 +172,66 @@ describe("sidebar Pack panel", () => {
     assert.equal(spark(v.host), 2);
   });
 
-  it("restores the load line from sessionStorage after a reload, and drops points older than 30 minutes", async () => {
-    (location as { origin: string }).origin = "https://reloaded.example";
+  const histKey = () => `wolfpack:pack-load-history:${location.origin}`;
+  const recent = () => {
     const now = Date.now();
-    const pts = [
+    return [
       { at: now - 31 * 60_000, pct: 90 },
       { at: now - 60_000, pct: 40 },
       { at: now - 30_000, pct: 50 },
     ];
-    ss.set("wolfpack:pack-load-history:https://reloaded.example", JSON.stringify({ lap: pts, vps: pts.slice(0, 2) }));
+  };
+
+  it("restores the load line from sessionStorage after a reload, and drops points older than 30 minutes", async () => {
+    const pts = recent();
+    ss.set(histKey(), JSON.stringify({ lap: pts, vps: pts.slice(0, 2) }));
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => withAt(1)) });
+    await tick();
+    assert.equal(spark(host), 1);
+  });
+
+  it("starts empty when the stored history is malformed", async () => {
+    ss.set(histKey(), JSON.stringify({ lap: [{ at: "x", pct: 1 }] }));
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => withAt(0)) });
     await tick();
-    // lap keeps 2 recent points (line shows); vps keeps 1 (no line)
-    assert.equal(spark(host), 1);
+    assert.equal(spark(host), 0);
+  });
+
+  it("keeps working when sessionStorage throws", async () => {
+    const real = window.sessionStorage;
+    const boom = () => {
+      throw new Error("denied");
+    };
+    Object.assign(window, { sessionStorage: { getItem: boom, setItem: boom, removeItem: boom } });
+    try {
+      const now = Date.now();
+      let at = now - 30_000;
+      const a = api(async () => withAt(at));
+      await mountView(<PackPanel />, { hash: "#/", api: a });
+      await tick();
+      at = now;
+      unmountView();
+      const v = await mountView(<PackPanel />, { hash: "#/", api: a });
+      await tick();
+      assert.equal(spark(v.host), 2);
+    } finally {
+      Object.assign(window, { sessionStorage: real });
+    }
+  });
+
+  it("gives two mounted panels the same points from one poll result", async () => {
+    const pts = recent().slice(1);
+    ss.set(histKey(), JSON.stringify({ lap: pts.slice(0, 1) }));
+    const a = api(async () => withAt(Date.now()));
+    const { host } = await mountView(
+      <>
+        <PackPanel />
+        <PackPanel />
+      </>,
+      { hash: "#/", api: a },
+    );
+    await tick();
+    assert.equal(spark(host), 2);
+    assert.equal(JSON.parse(ss.get(histKey())!).lap.length, 2);
   });
 });

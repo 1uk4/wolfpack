@@ -35,5 +35,5 @@ RUN ALLOW_SKIP="$ALLOW_SKIP" node --input-type=module -e 'const m=await import("
  && { echo "${RELEASE_VERSION} $(cd /stage/extensions && find . -type f ! -name STAMP -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)" > /stage/extensions/STAMP; }
 COPY deploy/release/launch.sh deploy/release/wolfd.service /stage/
 COPY deploy/release/templates /stage/templates
-RUN chmod +x /stage/launch.sh && echo "${RELEASE_VERSION}" > /stage/VERSION
+RUN chmod +x /stage/launch.sh && echo "${RELEASE_VERSION}" > /stage/VERSION \
  && mkdir /out && tar -C /stage --owner=0 --group=0 -czf /out/release.tar.gz .

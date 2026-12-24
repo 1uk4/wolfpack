@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { provisionModelTable, syncPackModels } from "./pack-models.js";
+import { isFreshMachine, provisionModelTable, syncPackModels } from "./pack-models.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -55,6 +55,12 @@ describe("syncPackModels", () => {
     const s = setup("other: 1\n");
     expect(s.sync(pack())).toBe("no-pack-models");
     expect(readFileSync(s.configFile, "utf8")).toBe("other: 1\n");
+  });
+
+  it("is not a fresh machine when wolves exist at startup, even with the generate flag on", () => {
+    expect(isFreshMachine({ generateWolfYaml: true, wolvesAtStart: 2 })).toBe(false);
+    expect(isFreshMachine({ generateWolfYaml: true, wolvesAtStart: 0 })).toBe(true);
+    expect(isFreshMachine({ generateWolfYaml: false, wolvesAtStart: 0 })).toBe(false);
   });
 
   it("skips a config file that is not valid YAML", () => {

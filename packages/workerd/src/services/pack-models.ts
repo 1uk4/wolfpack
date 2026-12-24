@@ -15,6 +15,11 @@ import { parseDocument } from "yaml";
 
 export type PackModelsSync = "no-pack-models" | "seeded" | "unchanged" | "written" | "kept-hand-written" | "unreadable";
 
+/** A machine is fresh for seeding only when it generates wolf.yaml AND had no wolf on disk at workerd start (computed once; a later wolf never re-enables it). */
+export function isFreshMachine(o: { generateWolfYaml: boolean; wolvesAtStart: number }): boolean {
+  return o.generateWolfYaml && o.wolvesAtStart === 0;
+}
+
 /** The starter tiers a fresh joined machine gets: API keys only (Launch E), local and VPS alike. */
 export const JOINED_STARTER_MODELS: PackModels = { ...STARTER_PACK_MODELS, transport: { local: "api", vps: "api" } };
 
@@ -43,7 +48,7 @@ function writeAtomic(file: string, text: string): void {
   } catch {
     // new file
   }
-  mkdirSync(dirname(target), { recursive: true });
+  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
   const tmp = `${target}.${process.pid}.tmp`;
   try {
     writeFileSync(tmp, text, { mode });

@@ -22,7 +22,7 @@ import { resolveWorkspacesRoot } from "@wolfpack/workspaces";
 import { readWorkspacesConfig } from "../adapters/workspaces-config.js";
 import { dirname, join, relative, resolve, isAbsolute, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { syncPackModels } from "../services/pack-models.js";
+import { isFreshMachine, syncPackModels } from "../services/pack-models.js";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";
 import type { LinkWolf } from "@wolfpack/protocol";
@@ -226,6 +226,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     log(`[workerd] link-only: supervising no wolves; announcing ${announce.join(", ")}`);
   }
   const found = linkOnly ? { wolves: [], errors: [] } : discoverWolves(root);
+  const wolvesAtStart = found.wolves.length; // once, at startup: a wolf provisioned later must not re-enable starter-model seeding
   const errors = found.errors.map((e) => e.message);
   for (const e of errors) log(`[workerd] skipping wolf: ${e}`);
   const wolves = found.wolves.map((l) => l.config).filter((w) => !opts.only?.length || opts.only.includes(w.identity.name));
@@ -364,7 +365,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           const stateDir = opts.configDir ?? workerdConfigDir();
           // The hub pack's models: reach this machine's config.yaml first, so a wolf created or regenerated below resolves them (pack-models.ts).
           try {
-            syncPackModels({ pack, configFile: packConfigFile, stateDir, fresh: generateWolfYaml, log });
+            syncPackModels({ pack, configFile: packConfigFile, stateDir, fresh: isFreshMachine({ generateWolfYaml, wolvesAtStart }), log });
           } catch (e) {
             log(`[workerd] pack models not copied: ${e instanceof Error ? e.message : String(e)}`);
           }

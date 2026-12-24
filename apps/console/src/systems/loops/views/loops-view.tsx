@@ -2,8 +2,7 @@
 // The Loops page: header (live status, domain tabs, filters), then the loops table with expandable run history.
 // Room is left above the table for a Now strip and a Today timeline, and beside it for a detail panel.
 import { Plus } from "lucide-react";
-import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
-import { useOpenThread } from "../../../shared/chat-bar/bar-open";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Switch } from "../../../shared/ui/controls";
@@ -12,86 +11,67 @@ import { Tabs } from "../../../shared/ui/tabs";
 import { NowStrip } from "./now-strip";
 import { TodayTimeline } from "./today-timeline";
 import { RunDot, useNow } from "./live";
-import { useLoopRuns, useLoops } from "../hooks";
-import { countdown, cronWords, filterLoops, formatWhen, historyRuns, loopDomains, runDuration, runsText, statusLine, type LoopItem, type Run } from "../model";
+import { Countdown, History } from "./run-history";
+import { NewLoopWizard } from "./new-loop-wizard";
+import { LoopPanel } from "./loop-panel";
+import { Sheet } from "../../../shared/ui/sheet";
+import { useIsWide } from "../../../shared/ui/use-media";
+import { useWritesEnabled } from "../../../shared/app/app";
+import { useLoops, useSetEnabled } from "../hooks";
+import { cronWords, filterLoops, loopDomains, runsText, statusLine, type LoopItem } from "../model";
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
 
-function Countdown({ at }: { at: string }): ReactNode {
-  return <>{countdown(Date.parse(at), useNow())}</>;
-}
-function When({ iso, tz }: { iso: string; tz?: string }): ReactNode {
-  return <>{formatWhen(iso, useNow(), tz)}</>;
-}
-function Elapsed({ run }: { run: Run }): ReactNode {
-  return <>{runDuration(run, useNow())}</>;
-}
 function StatusPill({ loops }: { loops: readonly LoopItem[] }): ReactNode {
   const text = statusLine(loops, useNow());
   return (
     <span
       role="status"
       title={text}
-      className="min-w-0 shrink truncate rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums"
+      className="shrink-0 whitespace-nowrap rounded-full border border-border px-3 py-0.5 text-xs text-muted-foreground tabular-nums"
     >
       {text}
     </span>
   );
 }
 
-function RunLine({ run, tz }: { run: Run; tz?: string }): ReactNode {
-  const open = useOpenThread();
-  return (
-    <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-b border-border/40 py-2 text-xs @2xl:grid-cols-[9rem_6rem_5rem_1fr_auto]">
-      <span className="text-muted-foreground">{run.startedAt ? <When iso={run.startedAt} tz={tz} /> : "—"}</span>
-      <span className="flex items-center gap-1.5">
-        <RunDot status={run.status} />
-        {run.status}
-      </span>
-      <span className="text-muted-foreground">
-        <Elapsed run={run} />
-      </span>
-      <span className="col-span-2 min-w-0 truncate @2xl:col-span-1">{run.summary ?? ""}</span>
-      {run.threadId ? (
-        <Button variant="ghost" size="sm" className="min-h-(--hit) @2xl:min-h-0" onClick={() => open(run.threadId!)}>
-          Open thread
-        </Button>
-      ) : (
-        <span />
-      )}
-    </li>
-  );
-}
-
-function History({ id, current, tz }: { id: string; current?: Run; tz?: string }): ReactNode {
-  const q = useLoopRuns(id);
-  if (q.error) return <StateBlock kind="error" text="Could not load runs" onRetry={() => void q.refresh()} />;
-  if (!q.data) return <StateBlock kind="loading" text="Loading runs" inline />;
-  if (q.data.length === 0) return <StateBlock kind="empty" text="No runs yet" />;
-  const runs = historyRuns(current, q.data);
-  return (
-    <ul aria-label="Recent runs" className="px-4 @2xl:pl-14">
-      {runs.map((r) => (
-        <RunLine key={r.runId} run={r} tz={tz} />
-      ))}
-    </ul>
-  );
-}
-
-const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; onToggle: (id: string, enabled: boolean) => void; tz?: string }): ReactNode {
+const LoopRow = memo(function LoopRow({
+  loop,
+  onToggle,
+  tz,
+  selected,
+  onSelect,
+  register,
+}: {
+  loop: LoopItem;
+  onToggle: (id: string, enabled: boolean) => void;
+  tz?: string;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  register: (id: string, el: HTMLButtonElement | null) => void;
+}): ReactNode {
   const [open, setOpen] = useState(false);
+  const writes = useWritesEnabled();
   const enabled = loop.loop.enabled;
   const last = loop.loop.lastRun; // the last finished run; the current one shows in the history
   const historyId = `loop-history-${loop.id}`;
   return (
-    <li className="border-b border-border/60" data-testid="loop-row">
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
-        <Switch checked={enabled} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
+    <li
+      className={cn("border-b border-border/60", selected && "bg-accent/40 shadow-[inset_2px_0_0_var(--primary)]")}
+      data-testid="loop-row"
+      aria-current={selected || undefined}
+    >
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 @2xl:grid-cols-[3rem_minmax(10rem,2fr)_8rem_minmax(0,3fr)] @3xl:grid-cols-[3rem_minmax(10rem,2fr)_9rem_8rem_minmax(0,3fr)] @5xl:grid-cols-[3rem_minmax(12rem,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
+        <Switch checked={enabled} disabled={!writes} onCheckedChange={(v) => onToggle(loop.id, v)} aria-label={`${loop.title} enabled`} />
         <button
           type="button"
+          ref={(el) => register(loop.id, el)}
           aria-expanded={open}
           aria-controls={historyId}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => {
+            onSelect(loop.id);
+            setOpen((o) => !o);
+          }}
           className={cn("min-h-11 min-w-0 truncate text-left text-sm font-medium transition-opacity duration-(--motion-base)", !enabled && "opacity-50")}
         >
           {loop.title}
@@ -104,11 +84,11 @@ const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; 
             !enabled && "opacity-50",
           )}
         >
-          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">
+          <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">
             {loop.assignee}
             <span className="@2xl:hidden"> · {cronWords(loop.loop.repeat)}</span>
           </span>
-          <span className="hidden @2xl:block">{cronWords(loop.loop.repeat)}</span>
+          <span className="hidden @3xl:block">{cronWords(loop.loop.repeat)}</span>
           <span className="hidden tabular-nums @2xl:block">{enabled ? <Countdown at={loop.scheduledFor} /> : "—"}</span>
           <span className="col-span-3 flex min-w-0 items-center gap-1.5 @2xl:col-span-1">
             {last ? (
@@ -120,7 +100,7 @@ const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; 
               "—"
             )}
           </span>
-          <span className="col-span-3 text-muted-foreground @2xl:col-span-1">{runsText(loop.runs7d)}</span>
+          <span className="col-span-3 text-muted-foreground @2xl:hidden @5xl:col-span-1 @5xl:block">{runsText(loop.runs7d)}</span>
         </div>
       </div>
       {open ? (
@@ -132,19 +112,21 @@ const LoopRow = memo(function LoopRow({ loop, onToggle, tz }: { loop: LoopItem; 
   );
 });
 
-export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => void } = {}): ReactNode {
+export function LoopsView({ tz }: { tz?: string } = {}): ReactNode {
   const loops = useLoops();
   const [domain, setDomain] = useState("all");
   const [enabledOnly, setEnabledOnly] = useState(false);
   const [search, setSearch] = useState("");
-  // Enabled overrides, applied before the status line, the filter and the rows so all three agree. Local only until the engine write is wired: this is the single swap point.
-  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(new Map());
-  const onToggle = useCallback((id: string, enabled: boolean) => setOverrides((m) => new Map(m).set(id, enabled)), []);
-  const fetched = loops.data;
-  const all = useMemo(
-    () => fetched?.map((l) => (overrides.has(l.id) ? { ...l, loop: { ...l.loop, enabled: overrides.get(l.id)! } } : l)),
-    [fetched, overrides],
-  );
+  // Pause/resume goes through the store mutation (the one swap point for the engine write); the list query then carries it to the pill, rows, panel and timeline.
+  const setEnabled = useSetEnabled();
+  const run = setEnabled.run;
+  const onToggle = useCallback((id: string, enabled: boolean) => void run({ id, enabled }), [run]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [wizard, setWizard] = useState(false);
+  const writes = useWritesEnabled();
+  const wide = useIsWide();
+  const all = loops.data;
+  const rowsRef = useRef(new Map<string, HTMLButtonElement>());
   const rows = useMemo(
     () =>
       all
@@ -156,61 +138,104 @@ export function LoopsView({ tz, onNewLoop }: { tz?: string; onNewLoop?: () => vo
         : [],
     [all, domain, enabledOnly, search],
   );
+  const register = useCallback((id: string, el: HTMLButtonElement | null) => {
+    if (el) rowsRef.current.set(id, el);
+    else rowsRef.current.delete(id);
+  }, []);
   const tabs = useMemo(() => [{ id: "all", label: "All" }, ...(all ? loopDomains(all) : []).map((d) => ({ id: d, label: d }))], [all]);
 
+  const selected = all?.find((l) => l.id === selectedId) ?? null;
+  // Closing returns focus to the row's button, the opener.
+  const close = () => {
+    const id = selectedId;
+    setSelectedId(null);
+    if (id) requestAnimationFrame(() => rowsRef.current.get(id)?.focus());
+  };
   return (
-    <div className="@container flex min-w-0 flex-col">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 @2xl:flex-nowrap">
-        {all ? <StatusPill loops={all} /> : null}
-        <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
-        <label htmlFor="loops-enabled-only" className="flex shrink-0 items-center gap-1 text-sm">
-          <Switch id="loops-enabled-only" checked={enabledOnly} onCheckedChange={setEnabledOnly} />
-          Enabled only
-        </label>
-        <input
-          type="search"
-          aria-label="Search loops"
-          placeholder="Search loops…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
-        />
-        <span className="hidden flex-1 @2xl:block" />
-        <Button className="shrink-0" onClick={() => onNewLoop?.()}>
-          <Plus className="size-4" aria-hidden /> New loop
-        </Button>
-      </div>
-      {all ? (
-        <>
-          <NowStrip loops={rows} tz={tz} />
-          <TodayTimeline loops={rows} tz={tz} />
-        </>
-      ) : null}
-      {loops.error ? (
-        <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />
-      ) : !all ? (
-        <StateBlock kind="loading" text="Loading loops" />
-      ) : rows.length === 0 ? (
-        <StateBlock kind="empty" text={all.length === 0 ? "No loops yet" : "No loops match"} />
-      ) : (
-        <section aria-label="All loops" className="pt-3.5">
-          <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>
-          <div className="hidden grid-cols-[3rem_minmax(0,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem] gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid">
-            <span>On</span>
-            <span>Loop</span>
-            <span>Wolf</span>
-            <span>Schedule</span>
-            <span>Next run</span>
-            <span>Last run</span>
-            <span>Runs</span>
+    <div className="flex min-w-0">
+      <div className="@container flex min-w-0 flex-1 flex-col">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+          {all ? <StatusPill loops={all} /> : null}
+          <div className="max-w-full min-w-0 overflow-x-auto">
+            <Tabs label="Domain" items={tabs} value={domain} onChange={setDomain} />
           </div>
-          <ul aria-label="Loops">
-            {rows.map((l) => (
-              <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} />
-            ))}
-          </ul>
-        </section>
-      )}
+          <label htmlFor="loops-enabled-only" className="flex shrink-0 items-center gap-1 text-sm">
+            <Switch id="loops-enabled-only" checked={enabledOnly} onCheckedChange={setEnabledOnly} />
+            Enabled only
+          </label>
+          <input
+            type="search"
+            aria-label="Search loops"
+            placeholder="Search loops…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className={cn(field, "w-full @2xl:w-auto @2xl:min-w-40 @2xl:max-w-56 @2xl:flex-1")}
+          />
+          <span className="hidden flex-1 @5xl:block" />
+          <Button className="shrink-0" disabled={!writes} onClick={() => setWizard(true)}>
+            <Plus className="size-4" aria-hidden /> New loop
+          </Button>
+        </div>
+        {all ? (
+          <>
+            <NowStrip loops={rows} tz={tz} />
+            <TodayTimeline loops={rows} tz={tz} />
+          </>
+        ) : null}
+        {loops.error ? (
+          <StateBlock kind="error" text="Could not load loops" onRetry={() => void loops.refresh()} />
+        ) : !all ? (
+          <StateBlock kind="loading" text="Loading loops" />
+        ) : rows.length === 0 ? (
+          <StateBlock kind="empty" text={all.length === 0 ? "No loops yet" : "No loops match"} />
+        ) : (
+          <section aria-label="All loops" className="pt-3.5">
+            <h2 className="mb-2 px-4 text-xs font-medium text-muted-foreground uppercase">All loops · {rows.length}</h2>
+            <div className="hidden gap-x-3 border-b border-border px-4 py-1.5 text-xs text-muted-foreground uppercase @2xl:grid @2xl:grid-cols-[3rem_minmax(10rem,2fr)_8rem_minmax(0,3fr)] @3xl:grid-cols-[3rem_minmax(10rem,2fr)_9rem_8rem_minmax(0,3fr)] @5xl:grid-cols-[3rem_minmax(12rem,2fr)_5rem_9rem_8rem_minmax(0,3fr)_9rem]">
+              <span>On</span>
+              <span>Loop</span>
+              <span className="hidden @5xl:block">Wolf</span>
+              <span className="hidden @3xl:block">Schedule</span>
+              <span>Next run</span>
+              <span>Last run</span>
+              <span className="hidden @5xl:block">Runs</span>
+            </div>
+            <ul aria-label="Loops">
+              {rows.map((l) => (
+                <LoopRow key={l.id} loop={l} onToggle={onToggle} tz={tz} selected={l.id === selectedId} onSelect={setSelectedId} register={register} />
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      {selected && wide ? (
+        <LoopPanel
+          key={selected.id}
+          loop={selected}
+          onClose={close}
+          onToggle={onToggle}
+          {...(tz ? { tz } : {})}
+          className="w-[380px] shrink-0 border-l border-border"
+        />
+      ) : null}
+      {selected && !wide ? (
+        <Sheet open onClose={close} title={selected.title} layout="bottom">
+          <div className="overflow-y-auto">
+            <LoopPanel key={selected.id} loop={selected} inSheet onClose={close} onToggle={onToggle} {...(tz ? { tz } : {})} />
+          </div>
+        </Sheet>
+      ) : null}
+      <NewLoopWizard
+        open={wizard}
+        domains={all ? loopDomains(all) : []}
+        onClose={() => setWizard(false)}
+        onCreated={(id) => {
+          setWizard(false);
+          setDomain("all");
+          setSearch("");
+          setSelectedId(id);
+        }}
+      />
     </div>
   );
 }

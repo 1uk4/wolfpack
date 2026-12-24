@@ -1175,6 +1175,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "POST /v1/wolves/:name/loops/run": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "POST /v1/wolves/:name/memory/consolidate": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",

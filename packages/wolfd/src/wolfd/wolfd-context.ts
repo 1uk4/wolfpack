@@ -35,7 +35,7 @@ import type { WorkspaceApiDeps } from "./workspace/workspace-api.js";
 import type { WsContext } from "./workspace/workspace-contexts.js";
 import type { WorkspaceEvents } from "./workspace/workspace-events.js";
 import type { WorkspaceOps } from "./workspace/workspace-ops.js";
-import type { LastConsolidate, LastPromote } from "@wolfpack/protocol";
+import type { WolfLoopRunResponse, LastConsolidate, LastPromote } from "@wolfpack/protocol";
 import type { WolfSettingsStore } from "./lifecycle/wolf-settings.js";
 
 /** The slice of WolfServerOptions the migrated handlers read (WolfServerOptions satisfies it). */
@@ -72,6 +72,8 @@ interface ThreadOps {
   withWorkspace<S extends AnyThreadSummary>(summary: S): Promise<S>;
   workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
   openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
+  /** Start one loop run in its own thread (work-wolfpack-uQZeXFE). */
+  startLoop(a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<WolfLoopRunResponse>;
   handoff(
     open: { summary: AnyThreadSummary; created: boolean },
     h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },

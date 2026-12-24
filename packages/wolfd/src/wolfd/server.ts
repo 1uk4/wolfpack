@@ -35,6 +35,7 @@ import { WolfEvents } from "./activity/wolf-events.js";
 import { MemoryHost } from "./memory/memory-ops.js";
 import { FocusOps } from "./focus/focus-ops.js";
 import { SettingsOps } from "./lifecycle/settings-ops.js";
+import { LoopThreads } from "./loops/loop-thread.js";
 import { FeatureHandoff } from "./threads/feature-handoff.js";
 import { ClassifierOps } from "./focus/classifier-ops.js";
 import { wireChildren } from "./children/child-host.js";
@@ -121,6 +122,7 @@ export class WolfServer {
       dropChangeSets: (ids) => ws.dropChangeSets(ids),
     });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
+    const loops = new LoopThreads({ name, opts, threads, homeId, registry, focusStore, emit, close: (t, reason) => void grad.markClosed(t, reason) });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();
@@ -147,6 +149,7 @@ export class WolfServer {
         focus,
         grad,
         handoff,
+        loops,
         cls,
         mem,
         ws,
@@ -184,6 +187,7 @@ export class WolfServer {
       registry,
       focus,
       grad,
+      loops,
       mem,
       ws,
       subagents: () => this.subagents,

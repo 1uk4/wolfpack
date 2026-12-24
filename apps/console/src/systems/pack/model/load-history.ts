@@ -4,6 +4,8 @@ import type { LoadMachine } from "./pack-load";
 export interface LoadPoint {
   at: number;
   pct: number;
+  /** A 1 s stream point: kept in memory only, never written to sessionStorage. */
+  live?: true;
 }
 export type LoadHistory = Record<string, LoadPoint[]>;
 /** The line shows the last 30 min; live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
@@ -34,4 +36,80 @@ export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoin
   const old = prev[machineId] ?? [];
   if (old.length && point.at <= old[old.length - 1]!.at) return prev;
   return { ...prev, [machineId]: trim([...old, point]) };
+}
+
+/** The line shows the last 30 min; older points are dropped. `at` is in ms. */
+export const HISTORY_WINDOW_MS = 30 * 60_000;
+export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
+  const out: LoadHistory = {};
+  for (const [id, pts] of Object.entries(h)) out[id] = pts.filter((p) => p.at >= now - HISTORY_WINDOW_MS);
+  return out;
+}
+
+// One external store for every mount (useSyncExternalStore), keyed by hub origin: the line survives folding the panel and navigating; sessionStorage carries it over a reload.
+const storageKey = (hub: string) => `wolfpack:pack-load-history:${hub}`;
+const hubOrigin = (): string => (typeof window === "undefined" ? "" : (window.location?.origin ?? ""));
+let cache: { key: string; data: LoadHistory } | undefined;
+const listeners = new Set<() => void>();
+
+function validHistory(v: unknown): v is LoadHistory {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  return Object.values(v).every(
+    (pts) => Array.isArray(pts) && pts.every((p) => typeof p === "object" && p !== null && typeof p.at === "number" && typeof p.pct === "number"),
+  );
+}
+function load(key: string): LoadHistory {
+  try {
+    if (typeof window === "undefined") return {};
+    const raw = window.sessionStorage.getItem(storageKey(key));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return validHistory(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+/** The current hub's history. The same object until a write changes it. */
+export function getHistory(): LoadHistory {
+  const key = hubOrigin();
+  if (cache?.key !== key) cache = { key, data: load(key) };
+  return cache.data;
+}
+export function subscribeHistory(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => void listeners.delete(cb);
+}
+/** Add one poll result. Several mounts may pass the same result: the sample time dedupes it, and nothing is written or announced when no point was added. */
+export function recordHistory(machines: LoadMachine[], now: number): void {
+  const prev = getHistory();
+  const appended = appendHistory(prev, machines);
+  const changed = Object.keys(appended).some((id) => appended[id] !== prev[id] && appended[id]!.length !== prev[id]?.length);
+  if (!changed) return;
+  const data = pruneHistory(appended, now);
+  cache = { key: hubOrigin(), data };
+  persist(data);
+  for (const l of listeners) l();
+}
+/** Only polled points are written to sessionStorage; the 1 s live points (marked `live`) stay in memory, so storage stays small. */
+function persist(data: LoadHistory): void {
+  const polled: LoadHistory = {};
+  for (const [id, pts] of Object.entries(data)) polled[id] = pts.filter((p) => !p.live);
+  try {
+    window.sessionStorage.setItem(storageKey(cache?.key ?? hubOrigin()), JSON.stringify(polled));
+  } catch {
+    /* private mode or full: the line lasts this page only */
+  }
+}
+/** Add one live `presence.load` point to the shared store (memory only). Stale points (not newer than the last) are skipped; announces only when one was added. */
+export function recordLive(machineId: string, point: LoadPoint): void {
+  const prev = getHistory();
+  const next = appendLive(prev, machineId, { ...point, live: true });
+  if (next === prev) return;
+  cache = { key: hubOrigin(), data: next };
+  for (const l of listeners) l();
+}
+/** Test only: forget the in-memory copy, as a page reload does. */
+export function resetHistoryForTests(): void {
+  cache = undefined;
+  listeners.clear();
 }

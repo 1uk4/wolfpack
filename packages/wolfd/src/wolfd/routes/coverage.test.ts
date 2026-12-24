@@ -91,6 +91,7 @@ const SERVED = [
   "POST /v1/wolves/:name/work/graduation/busy",
   "POST /v1/wolves/:name/work/graduation/promote",
   "POST /v1/wolves/:name/memory/promote",
+  "POST /v1/wolves/:name/loops/run",
 ];
 
 describe("wolfd route coverage", () => {

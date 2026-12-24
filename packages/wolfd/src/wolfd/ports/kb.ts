@@ -19,7 +19,7 @@ export interface RunningHubKb {
 
 export interface KbPort
   extends
-    Pick<typeof import("@wolfpack/kb-core"), "roleOfWorkKind" | "isCompleteStage">,
+    Pick<typeof import("@wolfpack/kb-core"), "roleOfWorkKind" | "isCompleteStage" | "promptSection">,
     Pick<typeof import("@wolfpack/kb-store/shared"), "ledgerFile" | "vectorsDir" | "workLedgerFile">,
     Pick<typeof import("@wolfpack/kb-curate/librarian"), "kbLockFile">,
     Pick<typeof import("@wolfpack/kb-read"), "parseKbSearchHits" | "isSafeKbId" | "normalizeKbId" | "KbMirror" | "formatKbSearchLines">,

@@ -19,6 +19,7 @@ import type { WolfServerOptions } from "./options.js";
 import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusOps } from "../focus/focus-ops.js";
 import type { SettingsOps } from "./settings-ops.js";
+import type { LoopThreads } from "../loops/loop-thread.js";
 import type { GraduationHost } from "../graduation/graduation-ops.js";
 import type { MemoryHost } from "../memory/memory-ops.js";
 import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
@@ -37,6 +38,7 @@ export interface LifecycleDeps {
   focus: FocusOps;
   settings: SettingsOps;
   grad: GraduationHost;
+  loops: LoopThreads;
   mem: MemoryHost;
   ws: WorkspaceWiring;
   homeId: string;
@@ -82,7 +84,9 @@ export class Lifecycle {
       .sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)])
       .catch((e) => this.d.opts.onError?.(e));
     if (!conversations) return;
+    this.d.loops.recoverSaved(rows); // a restart ended every loop run in flight
     for (const saved of rows) {
+      if (saved.kind === "loop") continue; // a run is one turn: its thread is never re-attached
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
       try {
         const conv = await conversations.get(saved.conversationId);

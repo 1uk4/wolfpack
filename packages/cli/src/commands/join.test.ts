@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CliError } from "../cli/errors.js";
-import { join, type JoinDeps, type RunResult } from "./join.js";
+import { join, stableBundlePath, type JoinDeps, type RunResult } from "./join.js";
 
 function setup(
   platform: NodeJS.Platform,
@@ -191,5 +191,15 @@ describe("wolfpack join", () => {
     const m = setup("darwin");
     await join({ hub: "https://hub.ts.net", code: "c", wolvesDir: path.join(m.home, "a&b") }, m.deps);
     expect(fs.readFileSync(path.join(m.home, "Library", "LaunchAgents", "com.wolfpack.workerd.plist"), "utf8")).toContain(`${m.home}/a&amp;b`);
+  });
+});
+
+describe("stableBundlePath", () => {
+  it("maps a versions/<v> path to the wolfpack symlink so a unit follows update switches", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "join-root-"));
+    fs.mkdirSync(path.join(root, "versions", "0.2.5"), { recursive: true });
+    fs.symlinkSync("versions/0.2.5", path.join(root, "wolfpack"));
+    expect(stableBundlePath(path.join(root, "versions", "0.2.5", "workerd.mjs"))).toBe(path.join(root, "wolfpack", "workerd.mjs"));
+    expect(stableBundlePath("/x/versions/1/workerd.mjs")).toBe("/x/versions/1/workerd.mjs");
   });
 });

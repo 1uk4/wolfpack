@@ -33,6 +33,7 @@ function toolPath(dir: string, withNode: boolean): string {
     "uname",
     "rm",
     "mv",
+    "ln",
     "cp",
     "mkdir",
     "cat",
@@ -78,6 +79,9 @@ describe("GET /v1/install script", () => {
     expect(r.status).toBe(0);
     expect(r.out).toContain("ran wolfpack join https://hub.ts.net --code machine:abc");
     expect(fs.readFileSync(path.join(r.home, "share", "wolfpack", "VERSION"), "utf8")).toBe("9.9.9\n");
+    // the update contract from the first install: versions/<v> + verified marker, and wolfpack is a symlink to it
+    expect(fs.readlinkSync(path.join(r.home, "share", "wolfpack"))).toBe("versions/9.9.9");
+    expect(fs.existsSync(path.join(r.home, "share", "versions", "9.9.9", ".verified"))).toBe(true);
     expect(fs.statSync(path.join(r.home, ".local", "bin", "wolfpack")).mode & 0o111).not.toBe(0);
   });
 

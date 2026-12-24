@@ -109,11 +109,21 @@ function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" 
     wolvesDir,
     generate: wantFlag(d.platform, d.home, wolvesDir, "WORKERD_GENERATE_WOLF_YAML"),
     hubKb: wantFlag(d.platform, d.home, wolvesDir, "WOLFPACK_HUB_KB"),
-    workerd: o.workerd ?? d.defaultWorkerd(),
+    workerd: stableBundlePath(o.workerd ?? d.defaultWorkerd()),
     node: d.node,
     port,
     logDir: path.join(d.home, ".wolfpack", "logs"),
   };
+}
+
+/**
+ * A service must run through `<root>/wolfpack/...` (the symlink to the active version), never `<root>/versions/<v>/...`: node resolves symlinks, so the
+ * running bundle reports the versioned path, and a unit pinned to it would not follow an update switch.
+ */
+export function stableBundlePath(file: string): string {
+  const m = /^(.*)\/versions\/[^/]+\/(.+)$/.exec(file);
+  if (!m || !existsSync(path.join(m[1]!, "wolfpack"))) return file;
+  return path.join(m[1]!, "wolfpack", m[2]!);
 }
 
 const wolfdEntry = (p: JoinPaths) => path.join(path.dirname(p.workerd), "wolfd", "wolfd.mjs");

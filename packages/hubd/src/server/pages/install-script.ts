@@ -134,7 +134,23 @@ main() {
   mkdir "$base/wolfpack.new"
   tar -xzf "$tmp/bundle.tar.gz" -C "$base/wolfpack.new" --strip-components=1
   [ -f "$base/wolfpack.new/wolfpack.mjs" ] || { rm -rf "$base/wolfpack.new"; die "the bundle is not a wolfpack bundle"; }
-  swap_in "$base/wolfpack.new" "$base/wolfpack"
+  # Update contract (docs/design/one-update-path.md): $base/versions/<v>/ + a verified marker, and $base/wolfpack is a symlink to the active
+  # version, so the first update never has to convert a plain directory. An older plain $base/wolfpack directory is moved into versions/ first.
+  ver="$(head -n 1 "$base/wolfpack.new/VERSION" 2>/dev/null || true)"
+  case "$ver" in ""|.*|*..*|*[!0-9A-Za-z._+-]*) rm -rf "$base/wolfpack.new"; die "the bundle has no usable VERSION" ;; esac
+  mkdir -p "$base/versions"
+  if [ -d "$base/wolfpack" ] && [ ! -L "$base/wolfpack" ]; then
+    oldv="$(head -n 1 "$base/wolfpack/VERSION" 2>/dev/null || true)"
+    case "$oldv" in ""|.*|*..*|*[!0-9A-Za-z._+-]*) oldv="plain-old" ;; esac
+    [ ! -e "$base/versions/$oldv" ] || oldv="$oldv-old-$$"
+    : > "$base/wolfpack/.verified"
+    mv "$base/wolfpack" "$base/versions/$oldv"
+  fi
+  rm -rf "$base/versions/$ver"
+  mv "$base/wolfpack.new" "$base/versions/$ver"
+  : > "$base/versions/$ver/.verified"
+  rm -f "$base/wolfpack"
+  ln -s "versions/$ver" "$base/wolfpack"
   # The launcher path is single-quoted; a quote inside it is written as '\\''.
   qpath="$(printf '%s' "$base/wolfpack/bin/wolfpack" | sed "s/'/'\\\\\\\\''/g")"
   printf '#!/bin/sh\\nexec '"'"'%s'"'"' "$@"\\n' "$qpath" > "$bindir/wolfpack.tmp"

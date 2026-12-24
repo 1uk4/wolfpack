@@ -434,6 +434,7 @@ export function httpOutboxSender(o: HttpSenderOptions): (item: OutboxItem) => Pr
         "Content-Type": "application/json",
         "Idempotency-Key": idempotencyKeyOf(item),
         [REPLAY_HEADER]: "1",
+        ...(item.wolf ? { "X-Wolf": item.wolf } : {}), // the wolf that queued the write stays its author on replay
         ...(item.ifMatch ? { "If-Match": item.ifMatch } : {}),
       },
       body: wire.body === undefined ? undefined : JSON.stringify(wire.body),

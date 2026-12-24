@@ -63,6 +63,7 @@ import { WolfServer } from "./server.js";
 import type { ThreadConversations } from "./lifecycle/options.js";
 import { buildClassifierModel } from "./focus/classifier-model.js";
 import { ThreadBridge, createThreadToolsExtension } from "./threads/thread-tools.js";
+import { resolveKbDomainsRoot } from "./adapters/kb-domains-root.js";
 import { createKbToolsExtension } from "./hub/kb-tools.js";
 import { SubagentBridge, createSubagentExtension } from "./children/child-tools.js";
 import { ThreadReviewBridge, createThreadReviewExtension } from "./threads/thread-review-tool.js";
@@ -279,7 +280,8 @@ async function startConfigured(
   mkdirSync(framesRoot(dirname(config.file)), { recursive: true });
   // Its reads are fenced too: the repo it works in, the KB mirror and the frames dir. A frame can navigate to an outside
   // URL, so what the visualizer can read must not include keys or config. A root that would widen to the wolf home or $HOME is dropped.
-  const kbDomains = env.KB_BASE ?? (opts.home ? join(opts.home, ".wolfpack", "workerd", "kb-mirror", "domains") : undefined);
+  // Computed once for the read fence and the kb tools. An empty KB_BASE is treated as unset.
+  const kbDomains = resolveKbDomainsRoot(env, opts.home, homedir());
   const unreadable = [dirname(config.file), homedir(), join(homedir(), ".wolfpack"), ...(opts.home ? [opts.home, join(opts.home, ".wolfpack")] : [])];
   fenceRoot(framesRoot(dirname(config.file)), [], {
     rule: frameWriteProblem,
@@ -328,7 +330,7 @@ async function startConfigured(
     }),
     ask,
     cardGuard.extension,
-    createKbToolsExtension(kbDomains ?? join(homedir(), ".wolfpack", "workerd", "kb-mirror", "domains"), {
+    createKbToolsExtension(kbDomains, {
       wolfDen: config.den,
       wolfName: config.identity.name,
       domains: config.identity.domains,

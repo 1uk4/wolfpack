@@ -20,6 +20,8 @@ export interface QueuedRow {
   text: string;
   /** `answers` rows: how many pages were answered. */
   pages?: number;
+  /** `message` rows: the images sent with it (shown as thumbnails). */
+  attachments?: Attachment[];
   /** The wolf can drop this row (its submit is acked as queued): the stack shows the withdraw button only then. */
   removable?: boolean;
 }
@@ -250,7 +252,13 @@ export class ThreadSession {
     const queuedRows: QueuedRow[] = [
       ...this.echoes
         .filter((e) => !gone.has(e.id) && !e.acked)
-        .map((e): QueuedRow => ({ id: e.id, kind: "message", text: e.text, ...(e.submissionId && this.api.withdraw ? { removable: true } : {}) })),
+        .map((e): QueuedRow => ({
+          id: e.id,
+          kind: "message",
+          text: e.text,
+          ...(e.attachments?.length ? { attachments: e.attachments } : {}),
+          ...(e.submissionId && this.api.withdraw ? { removable: true } : {}),
+        })),
       ...[...this.answerRows].map(([id, pages]): QueuedRow => ({ id: `answers-${id}`, kind: "answers", text: "Questionnaire answers", pages })),
     ];
     this.cache = {

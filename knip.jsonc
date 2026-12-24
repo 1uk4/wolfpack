@@ -50,7 +50,10 @@
     "packages/browser-extension": { "entry": ["**/*.integration.test.ts"] },
     // tsconfig project reference; entry resolved by path at runtime
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
-    "packages/devtools": { "entry": ["src/preview/*.mjs", "src/gen/*.mjs"], "ignoreBinaries": ["iconutil"] },
+    "packages/devtools": {
+      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs"],
+      "ignoreBinaries": ["iconutil"],
+    },
     "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },

@@ -7,7 +7,10 @@
  * when their handler is given: hover-revealed on desktop, always visible on the phone.
  */
 import { useEffect, useState } from "react";
-import { ClockIcon, PencilIcon, XIcon } from "lucide-react";
+import { ClockIcon, FileIcon, ImageIcon, PencilIcon, XIcon } from "lucide-react";
+import type { Attachment } from "@wolfpack/protocol";
+import { localBlob } from "../../systems/thread/model/attachments";
+import { useBlobUrl } from "../../systems/thread/views/use-blob-url";
 import type { QueuedRow } from "../../systems/thread/model/session";
 import { motionEnabled } from "../ui/motion-flag";
 import { cn } from "../ui/cn";
@@ -17,6 +20,47 @@ const MAX_VISIBLE = 3;
 const LEAVE_MS = 150;
 
 const labelOf = (r: QueuedRow): string => (r.kind === "answers" ? `${r.text} · ${r.pages ?? 0} ${r.pages === 1 ? "page" : "pages"}` : r.text);
+
+function Thumb({ a }: { a: Attachment }) {
+  const isImage = a.mimeType.startsWith("image/");
+  const blob = isImage ? localBlob(a.id) : undefined;
+  const url = useBlobUrl(blob);
+  if (!url)
+    return (
+      <span data-testid="queued-file" className="flex h-8 max-w-24 shrink-0 items-center gap-1 rounded-md border bg-secondary px-1.5 text-xs max-md:h-9">
+        {isImage ? <ImageIcon aria-hidden className="size-3.5 shrink-0" /> : <FileIcon aria-hidden className="size-3.5 shrink-0" />}
+        <span className="truncate">{a.name}</span>
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      data-testid="queued-thumb"
+      aria-label={`Open ${a.name}`}
+      onClick={() => {
+        // A fresh URL: the row's own one is revoked when the row unmounts on ack, which could race the new tab.
+        const fresh = URL.createObjectURL(blob!);
+        window.open(fresh, "_blank", "noopener");
+        setTimeout(() => URL.revokeObjectURL(fresh), 60_000);
+      }}
+      className="relative shrink-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:before:absolute pointer-coarse:before:-inset-1 pointer-coarse:before:content-['']"
+    >
+      {/* oxlint-disable-next-line @next/next/no-img-element -- a local blob: URL */}
+      <img src={url} alt="" className="size-8 rounded-md border object-cover max-md:size-9" />
+    </button>
+  );
+}
+
+/** The image thumbnails of a queued message: 32px (36px on the phone), each a button that opens the image in a new tab. Bytes are this page's own upload; a file without them shows as a small name chip. */
+function QueuedThumbs({ items }: { items: readonly Attachment[] }) {
+  return (
+    <span className="flex shrink-0 gap-1">
+      {items.map((a) => (
+        <Thumb key={a.id} a={a} />
+      ))}
+    </span>
+  );
+}
 
 export interface QueuedStackProps {
   rows: QueuedRow[];
@@ -69,12 +113,14 @@ export function QueuedStack({ rows, onRemove, onEdit, className }: QueuedStackPr
       data-leaving={out ? "true" : undefined}
       className={cn(
         "group flex h-7.5 items-center gap-2 rounded-md bg-(color:--queued-row) pr-1 pl-2.5 font-ui text-sm text-muted-foreground max-md:h-9",
+        r.attachments?.length && "h-11 max-md:h-12",
         "transition-[opacity,transform] duration-(--motion-fast)",
         out && "-translate-y-1 opacity-0",
       )}
     >
       <ClockIcon aria-hidden className="size-3.5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">{labelOf(r)}</span>
+      {r.attachments?.length ? <QueuedThumbs items={r.attachments} /> : null}
+      {labelOf(r) ? <span className="min-w-0 flex-1 truncate">{labelOf(r)}</span> : <span className="flex-1" />}
       <span className="shrink-0 text-xs">Queued</span>
       <span
         aria-hidden={!(r.removable && (onEdit || onRemove)) || undefined}

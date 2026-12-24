@@ -21,12 +21,12 @@ export function isFreshMachine(o: { generateWolfYaml: boolean; wolvesAtStart: nu
 }
 
 /** The starter tiers a fresh joined machine gets: API keys only (Launch E), local and VPS alike. */
-export const JOINED_STARTER_MODELS: PackModels = { ...STARTER_PACK_MODELS, transport: { local: "api", vps: "api" } };
+const JOINED_STARTER_MODELS: PackModels = { ...STARTER_PACK_MODELS, transport: { local: "api", vps: "api" } };
 
 const hash = (v: unknown): string => createHash("sha256").update(JSON.stringify(v ?? null)).digest("hex");
 
 /** A pack `models:` block that counts: present and not empty (`{}` is absent). */
-export function nonEmptyModels(m: unknown): PackModels | undefined {
+function nonEmptyModels(m: unknown): PackModels | undefined {
   return m && typeof m === "object" && Object.keys(m).length > 0 ? (m as PackModels) : undefined;
 }
 

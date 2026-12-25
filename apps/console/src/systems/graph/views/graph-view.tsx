@@ -99,7 +99,10 @@ export function GraphView(props: GraphViewProps) {
   const graph = useMemo(
     () =>
       filterDomain(
-        filterEmptyFactory(filterWorkspaces(filterDenTopics(filterWorkLayer(rawGraph, settings.layers), { topics: liveTopics }), settings.layers), settings.layers),
+        filterEmptyFactory(
+          filterWorkspaces(filterDenTopics(filterWorkLayer(rawGraph, settings.layers), { topics: liveTopics }), settings.layers),
+          settings.layers,
+        ),
         settings.domains,
       ),
     // Only live.topics shapes the graph; the other live fields drive the overlay, so they must not rebuild it.

@@ -73,7 +73,7 @@ Expect `state: rolled-back` in `/opt/wolfpack/update/status.json`, `readlink /op
 Recovery if it ends `failed` with `rollback-unhealthy` (a real failure of both versions): `ln -sfn versions/<last-good> /opt/wolfpack/wolfpack && systemctl restart hubd wolfd@<name> workerd-wolves`, then the per-step rollbacks above.
 
 ## 7. A real update from the console
-Press Update on the machine in the console. Expect `healthy`. Rollback: the console's rollback, or `systemctl start wolfpack-update@rollback.service` as root.
+The console offers Update only when the channel has a bundle newer than the running one: past the cutover, workerd checks the channel at start and every 30 minutes (read-only), and the hub compares the machine with the channel's bundle version. If the seeded bundle predates those two, run one update by hand first (`sudo -u workerd-wolves systemctl --no-ask-password --no-block start wolfpack-update@run.service`), then wait for a newer release. Press Update on the machine in the console. Expect `healthy`. Rollback: the console's rollback, or `systemctl start wolfpack-update@rollback.service` as root.
 
 ## 8. After one healthy cycle: retire the old timer for good
 `systemctl mask` refuses a unit whose file lives in `/etc/systemd/system` ("File ... already exists"), which is where the old installer put these, so move the files aside first:

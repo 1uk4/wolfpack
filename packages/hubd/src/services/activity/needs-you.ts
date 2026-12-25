@@ -72,6 +72,8 @@ export function createNeedsYou(deps: {
   /** Which of these work item ids exist. A request whose item is gone is left out. Absent: all exist. */ existing?: (ids: string[]) => Set<string>;
   /** Loop runs that ask for the owner (work-wolfpack-kb6NIjj). */
   loopAttention?: () => { workId: string; runId: string; raisedAt: string; text: string }[];
+  /** The wolf and thread of a loop run, when the run store still has it (so a loop entry can open its thread). `wolf` is attached to the item only when there is a thread. */
+  loopRun?: (workId: string, runId: string) => { wolf: string; threadId?: string } | undefined;
   now?: () => number;
 }) {
   const now = deps.now ?? Date.now;
@@ -236,7 +238,16 @@ export function createNeedsYou(deps: {
       for (const a of loopRows) {
         if (loopAlive && !loopAlive.has(a.workId)) continue;
         const title = loopTitles?.get(a.workId) ?? a.workId;
-        items.push({ key: `loop:${a.workId}`, kind: "loop", raisedAt: a.raisedAt, headline: `${title}: ${a.text}`, workId: a.workId, title });
+        const run = deps.loopRun?.(a.workId, a.runId);
+        items.push({
+          key: `loop:${a.workId}`,
+          kind: "loop",
+          raisedAt: a.raisedAt,
+          headline: `${title}: ${a.text}`,
+          workId: a.workId,
+          title,
+          ...(run?.threadId ? { wolf: run.wolf, threadId: run.threadId } : {}),
+        });
       }
       items.sort(order);
       const counts = {

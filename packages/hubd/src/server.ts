@@ -517,6 +517,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       curator: () => curator,
       pendingPromotes: () => pendingPromotes,
       loopAttention: () => loopAttention.list(),
+      loopRun: (workId, runId) => loopRuns.list(workId).find((r) => r.runId === runId),
     });
     const {
       scheduler: loopScheduler,

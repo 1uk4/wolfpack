@@ -95,6 +95,39 @@ describe("Pack wolf page", () => {
     ]);
   });
 
+  it("shows the saved model with a restart note and button only while it differs from the running one", async () => {
+    const f = fakeApi();
+    const models = [
+      { provider: "anthropic", id: "opus", label: "Opus", kind: "chat", codingChat: true },
+      { provider: "anthropic", id: "haiku", label: "Haiku", kind: "chat", codingChat: true },
+    ];
+    const api = {
+      ...f.api,
+      models: { list: async () => ({ source: "builtin", models }) },
+      wolves: {
+        ...f.api.wolves,
+        settingsView: async () => ({
+          etag: "s1",
+          config: { models: { fast: { provider: "anthropic", model: "haiku" } } },
+          editable: ["models.fast.model"],
+          tierModels: { main: "opus", smart: "opus", fast: "opus" },
+          env: [],
+          restartNeeded: true,
+          restartable: true,
+          restartAvailableInSeconds: 0,
+        }),
+      },
+    };
+    const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
+    assert.match((m.host.querySelector('[aria-label="fast model"]') as HTMLElement).textContent ?? "", /Haiku/);
+    assert.equal((text(m.host).match(/Saved\. Restart alpha to use it \(running: Opus\)\./g) ?? []).length, 1);
+    await act(async () => {
+      button(m.host, /^restart$/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.restart, [{ path: { name: "alpha" } }]);
+  });
+
   it("saves a prompt with the etag it loaded, and filters prompts by scope", async () => {
     const f = fakeApi();
     const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api: f.api });

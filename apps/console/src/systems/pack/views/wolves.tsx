@@ -158,13 +158,21 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
   const catalog = useModelCatalog(name);
   const phone = !useIsWide();
   const put = useNoticed(usePutWolfSettings());
+  const restart = useNoticed(useRestartWolf());
   const models = catalog.data ?? [];
   return (
     <Card embedded={embedded} title="Settings and models" label="Wolf settings">
       {q.error ? <p className="px-3.5 py-2 text-sm text-muted-foreground">{friendlyLoadError(q.error, "this wolf's model settings")}</p> : null}
       {q.data
         ? TIERS.map((t) => {
-            const now = q.data!.tierModels[t] ?? "";
+            const running = q.data!.tierModels[t] ?? "";
+            const runningProvider = q.data!.tierProviders?.[t];
+            // The view's tierModels are what the wolf runs now; the saved choice is in the parsed wolf.yaml.
+            const saved = ((q.data!.config.models as Record<string, { model?: unknown; provider?: unknown }> | undefined) ?? {})[t];
+            const now = typeof saved?.model === "string" && saved.model ? saved.model : running;
+            const nowProvider =
+              typeof saved?.model === "string" && saved.model ? (typeof saved.provider === "string" ? saved.provider : undefined) : runningProvider;
+            const pending = running !== "" && now !== running;
             const key = `models.${t}.model`;
             const off = !writes || !q.data!.editable.includes(key);
             return (
@@ -172,12 +180,12 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
                 <ModelPicker
                   models={models}
                   includeAll
-                  value={now ? tierPick(models, now, q.data!.tierProviders?.[t]) : null}
+                  value={now ? tierPick(models, now, nowProvider) : null}
                   onChange={async (m) =>
                     m
                       ? put.run(
                           { name, etag: q.data!.etag, set: { [`models.${t}.provider`]: m.provider, [key]: m.id } },
-                          `${t} model saved. It applies after a restart.`,
+                          `${t[0]!.toUpperCase()}${t.slice(1)} model saved. It applies after a restart.`,
                         )
                       : undefined
                   }
@@ -194,18 +202,29 @@ function HostSettings({ name, embedded }: { name: string; embedded: boolean }): 
                   trigger={({ open, toggle }) => (
                     <ModelSelectTrigger
                       label={`${t} model`}
-                      name={now ? tierLabel(models, now, q.data!.tierProviders?.[t]) : "Not set"}
+                      name={now ? tierLabel(models, now, nowProvider) : "Not set"}
                       open={open}
                       toggle={toggle}
                       disabled={off || put.busy}
                     />
                   )}
                 />
+                {pending ? (
+                  <>
+                    <span className="text-xs text-muted-foreground">
+                      Saved. Restart {name} to use it (running: {tierLabel(models, running, runningProvider)}).
+                    </span>
+                    <Button disabled={!writes || restart.busy} busy={restart.busy} onClick={() => void restart.run({ name }, `Restart sent to ${name}.`)}>
+                      Restart
+                    </Button>
+                  </>
+                ) : null}
               </FieldRow>
             );
           })
         : null}
       <Notice notice={put.notice} />
+      <Notice notice={restart.notice} />
     </Card>
   );
 }

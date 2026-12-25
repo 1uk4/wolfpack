@@ -1,6 +1,7 @@
 /** Seam: the loop writes (saveLoopWrites, createLoopItem) against a stand-in for the Work API (the system boundary). */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createBrowserClient } from "@wolfpack/client/browser";
 import type { Api } from "../../shared/sdk";
 import { createLoopItem, draftLoop, ensureLoopsInitiative, isThreadRemoved, runLoopNow, saveLoopWrites } from "./service.ts";
 
@@ -116,6 +117,45 @@ describe("loop writes", () => {
   it("names the failed step and refuses to guess enabled for a non-loop", async () => {
     const { api } = fakeApi({});
     await assert.rejects(saveLoopWrites(api, { id: "work-a", write }), /Saving the loop settings failed: This item is not a loop yet/);
+  });
+
+  it("finds the domain's Loops initiative on page 2 through the real client, sending workspace like the hub requires", async () => {
+    const listCalls: URL[] = [];
+    const row = (id: string, domain: string, title: string) => ({
+      id,
+      domain,
+      kind: "initiative",
+      title,
+      stage: "active",
+      dependsOn: [],
+      created: "2026-01-01",
+    });
+    const all = [row("work-demo-1", "demo", "Other"), row("work-other-1", "other", "Loops"), row("work-demo-2", "demo", "Loops")];
+    const known = new Set(["domain", "workspace", "ids", "stage", "assignee", "partOf", "kind", "area", "fields", "archived", "graduated", "limit", "cursor"]);
+    const bad = (message: string) => Response.json({ error: { code: "invalid_request", message } }, { status: 400 });
+    const fetchStub: typeof fetch = async (input) => {
+      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://hub");
+      if (url.pathname !== "/v1/work") return Response.json({ error: { code: "not_found", message: url.pathname } }, { status: 404 });
+      listCalls.push(url);
+      const q = url.searchParams;
+      // The hub's rules (hubListWork): known params only, a domain-shaped name, and a domain, ids or partOf.
+      for (const k of q.keys()) if (!known.has(k)) return bad(`unknown filter ${k}`);
+      const domain = q.get("domain") ?? q.get("workspace");
+      if (!domain && !q.get("ids") && !q.get("partOf")) return bad("domain is required");
+      if (domain && !/^[a-z0-9][a-z0-9-]*$/.test(domain)) return bad("domain must be lower-case letters, digits and hyphens");
+      const mine = all.filter((i) => i.domain === domain);
+      const cursor = q.get("cursor");
+      const rest = cursor ? mine.filter((i) => i.id > cursor) : mine;
+      const page = rest.slice(0, 1); // one row per page, whatever the limit
+      return Response.json({ items: page, next: rest.length > 1 ? page[0]!.id : null });
+    };
+    const api = createBrowserClient({ fetch: fetchStub, baseUrl: "http://hub" } as never).api;
+    assert.equal(await ensureLoopsInitiative(api, "demo", "wolf-a"), "work-demo-2");
+    assert.ok(listCalls.length >= 2, "two pages were read");
+    assert.deepEqual(
+      listCalls.map((u) => u.searchParams.get("workspace")),
+      listCalls.map(() => "demo"),
+    );
   });
 });
 

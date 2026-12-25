@@ -201,12 +201,12 @@ type Found = { id: string; created?: string | undefined };
 const oldest = (hits: Found[]): string | undefined =>
   hits.sort((a, b) => (a.created ?? "~").localeCompare(b.created ?? "~") || a.id.localeCompare(b.id))[0]?.id;
 
-/** The work list has no domain, kind or title filter (only workspace, stage, assignee, partOf), so the list is paged. Reaching the page cap is an error, never "not found". */
+/** The hub list requires a domain and has no title filter, so the domain's list is paged. Reaching the page cap is an error, never "not found". */
 async function pageForInitiative(api: Api, domain: string): Promise<string | undefined> {
   const hits: Found[] = [];
   let cursor: string | undefined;
   for (let n = 0; n < MAX_PAGES; n++) {
-    const page = await api.work.list({ query: { fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } });
+    const page = await api.work.list({ query: { workspace: domain, fields: "summary", limit: PAGE, ...(cursor ? { cursor } : {}) } });
     for (const i of page.items) if (i.domain === domain && i.kind === "initiative" && i.title === "Loops") hits.push({ id: i.id, created: i.created });
     if (!page.next) return oldest(hits);
     cursor = page.next;

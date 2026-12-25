@@ -28,9 +28,9 @@ export interface ManifestBundle {
 export type Fetch = typeof fetch;
 const SHA = /^[0-9a-f]{64}$/;
 /** A bundle is a few tens of MB; anything past this is refused. */
-export const MAX_BUNDLE_BYTES = 200 * 1024 * 1024;
+const MAX_BUNDLE_BYTES = 200 * 1024 * 1024;
 /** Hosts a release download may be redirected to (GitHub serves assets from its own CDN hosts). */
-export const REDIRECT_HOSTS = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
+const REDIRECT_HOSTS = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"];
 
 export class UpdateError extends Error {
   constructor(
@@ -42,7 +42,7 @@ export class UpdateError extends Error {
 }
 
 /** The one loopback test: the parsed hostname is exactly 127.0.0.1, localhost or [::1] (so `127.0.0.1.evil.com` is not loopback). */
-export function isLoopback(u: URL): boolean {
+function isLoopback(u: URL): boolean {
   return u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.hostname === "[::1]";
 }
 /** The manifest override rule shared by the user updater (wire.ts) and the root oneshot: a loopback url (http or https) or https on github.com. */
@@ -55,7 +55,7 @@ export function allowedManifestOverride(raw: string): boolean {
   }
 }
 /** https always; http only for loopback (tests and local mirrors). Returns the parsed URL. */
-export function assertHttps(url: string, code: string, what: string): URL {
+function assertHttps(url: string, code: string, what: string): URL {
   let u: URL;
   try {
     u = new URL(url);
@@ -67,7 +67,7 @@ export function assertHttps(url: string, code: string, what: string): URL {
 }
 
 /** Fails when the volume holding `dir` has less than `need` bytes free. */
-export function assertFreeSpace(dir: string, need: number): void {
+function assertFreeSpace(dir: string, need: number): void {
   mkdirSync(dir, { recursive: true });
   try {
     const s = statfsSync(dir);
@@ -143,7 +143,7 @@ export async function sha256File(file: string): Promise<string> {
 }
 
 /** GitHub's own sha256 digest of a release asset, for a github.com release download url; undefined for any other host. */
-export async function githubDigest(url: string, f: Fetch): Promise<string | undefined> {
+async function githubDigest(url: string, f: Fetch): Promise<string | undefined> {
   const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\/download\/([^/]+)\/([^/]+)$/.exec(url);
   if (!m) return undefined;
   const [, owner, repo, tag, asset] = m;
@@ -215,7 +215,7 @@ export async function inspectTar(file: string): Promise<void> {
 const within = (dir: string, p: string): boolean => p === dir || p.startsWith(dir + path.sep);
 
 /** Walks an unpacked tree with lstat: only files, directories and symlinks that stay inside `root`; setuid/setgid stripped, modes normalised. */
-export function checkTree(root: string): void {
+function checkTree(root: string): void {
   const walk = (dir: string): void => {
     for (const name of readdirSync(dir)) {
       const p = path.join(dir, name);

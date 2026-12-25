@@ -17,14 +17,14 @@ import { compareVersions } from "@wolfpack/client/runtime";
 
 export const versionsDir = (root: string): string => path.join(root, "versions");
 export const versionDir = (root: string, v: string): string => path.join(versionsDir(root), v);
-export const currentLink = (root: string): string => path.join(root, "wolfpack");
-export const previousLink = (root: string): string => path.join(root, "previous");
+const currentLink = (root: string): string => path.join(root, "wolfpack");
+const previousLink = (root: string): string => path.join(root, "previous");
 
 /** A bundle version is used as a directory name: refuse anything that could leave versions/. */
 export const safeVersion = (v: string): boolean => /^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$/.test(v) && !v.includes("..");
 
 /** The version name a symlink points at (basename of its target under versions/), or null. */
-export function linkVersion(root: string, link: string): string | null {
+function linkVersion(root: string, link: string): string | null {
   try {
     const t = readlinkSync(link);
     const abs = path.resolve(path.dirname(link), t);
@@ -52,7 +52,7 @@ export function bundleVersionOf(dir: string): string | null {
 }
 
 /** Atomically point `link` at `target` (symlink next to it, then rename over). */
-export function atomicSymlink(target: string, link: string): void {
+function atomicSymlink(target: string, link: string): void {
   const tmp = `${link}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.new`;
   rmSync(tmp, { force: true });
   symlinkSync(target, tmp);
@@ -60,7 +60,7 @@ export function atomicSymlink(target: string, link: string): void {
 }
 
 /** A version dir is installable only with this marker, written after its bundle was verified (or after a plain install was converted). */
-export const VERIFIED = ".verified";
+const VERIFIED = ".verified";
 export const markVerified = (dir: string): void => writeFileSync(path.join(dir, VERIFIED), "");
 export const isVerified = (root: string, v: string): boolean => existsSync(path.join(versionDir(root, v), VERIFIED));
 

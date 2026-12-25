@@ -11,7 +11,7 @@ export interface UpdateRequest {
   force: boolean;
   clearFailed: boolean;
 }
-export const REQUEST_FILE = "update-request.json";
+const REQUEST_FILE = "update-request.json";
 
 export function parseUpdateRequest(text: string): { ok: true; request: UpdateRequest } | { ok: false; error: string } {
   if (text.length > 1024) return { ok: false, error: "the request is too large" };
@@ -39,7 +39,7 @@ export function writeUpdateRequest(stateDir: string, r: UpdateRequest): string {
   renameSync(tmp, file);
   return file;
 }
-export const MAX_REQUEST_BYTES = 1024;
+const MAX_REQUEST_BYTES = 1024;
 
 /**
  * Root side: reads the request from a directory the workerd user can write. Opens without following a link and without blocking (a FIFO would hang

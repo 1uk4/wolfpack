@@ -7,7 +7,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
-export type AdapterKind = "launchd" | "systemd-user" | "systemd-system";
+type AdapterKind = "launchd" | "systemd-user" | "systemd-system";
 export interface Cmd {
   cmd: string;
   args: string[];
@@ -37,15 +37,15 @@ const exec: Run = (cmd, args) =>
     ),
   );
 
-export const LAUNCHD_STACK_LABEL = "com.wolfpack.stack";
-export const LAUNCHD_WORKERD_LABEL = "com.wolfpack.workerd";
+const LAUNCHD_STACK_LABEL = "com.wolfpack.stack";
+const LAUNCHD_WORKERD_LABEL = "com.wolfpack.workerd";
 export const LAUNCHD_AUTO_UPDATE_LABEL = "com.wolfpack.auto-update";
 /** The agents an update restarts, and the ones `runtime migrate` rewrites (one list for both). */
 export const LAUNCHD_SERVICE_LABELS: readonly string[] = [LAUNCHD_STACK_LABEL, LAUNCHD_WORKERD_LABEL];
-export const SYSTEMD_USER_UNIT = "wolfpack-workerd.service";
+const SYSTEMD_USER_UNIT = "wolfpack-workerd.service";
 const LAUNCHD_CTL = "launchctl";
 
-export function launchdAdapter(uid: number | undefined = process.getuid?.(), run: Run = exec): ServiceAdapter {
+function launchdAdapter(uid: number | undefined = process.getuid?.(), run: Run = exec): ServiceAdapter {
   const dom = `gui/${uid}`;
   return {
     kind: "launchd",
@@ -87,15 +87,15 @@ export function systemdUserAdapter(run: Run = exec): ServiceAdapter {
   };
 }
 
-export const SYSTEM_HUBD_UNIT = "hubd.service";
-export const SYSTEM_WORKERD_UNIT = "workerd-wolves.service";
+const SYSTEM_HUBD_UNIT = "hubd.service";
+const SYSTEM_WORKERD_UNIT = "workerd-wolves.service";
 /** The root oneshot (deploy/update/wolfpack-update@.service). Its instances are exactly these two; polkit allows nothing else. */
 export const ROOT_UPDATE_INSTANCES = ["run", "rollback"] as const;
 export const rootUpdateUnit = (instance: (typeof ROOT_UPDATE_INSTANCES)[number]): string => `wolfpack-update@${instance}.service`;
 const WOLF_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Wolf names on a root host: the directories under /etc/wolfpack/wolves (what workerd-wolves supervises). */
-export function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
+function listRootWolves(dir = "/etc/wolfpack/wolves"): string[] {
   try {
     return readdirSync(dir)
       .filter((n) => WOLF_NAME.test(n))

@@ -218,7 +218,7 @@ export async function seedRoot(o: RootUpdateOptions & { file?: { path: string; s
 
 const WOLF_ENV_LINE = /^\s*([A-Z_][A-Z0-9_]*)=(.*)$/;
 /** Reads KEY=VALUE lines from a root-owned env file (systemd's own EnvironmentFile has already been applied to the oneshot's env; this is for hubd's file). */
-export function readEnvFile(file: string): Record<string, string> {
+function readEnvFile(file: string): Record<string, string> {
   const out: Record<string, string> = {};
   try {
     for (const l of readFileSync(file, "utf8").split("\n")) {
@@ -232,7 +232,7 @@ export function readEnvFile(file: string): Record<string, string> {
 }
 
 /** The oneshot's entry (deploy/update/updater-root.mjs calls it): `main(["run"|"rollback", "--dry-run"?], env)`. */
-export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
+async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const instance = argv[0];
   if (instance !== "run" && instance !== "rollback" && instance !== "seed") {
     console.error("usage: updater-root run|rollback [--dry-run] | seed [--file F --sha256 H]");

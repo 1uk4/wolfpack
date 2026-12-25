@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
 
-export const UPDATE_STATES = [
+const UPDATE_STATES = [
   "idle",
   "checking",
   "downloading",
@@ -20,7 +20,7 @@ export const UPDATE_STATES = [
   "failed",
   "rolled-back",
 ] as const;
-export type UpdaterState = (typeof UPDATE_STATES)[number];
+type UpdaterState = (typeof UPDATE_STATES)[number];
 export type UpdateTrigger = "button" | "auto" | "channel" | "rollback";
 
 export interface UpdateStatus {
@@ -43,7 +43,7 @@ export interface UpdateStatus {
 }
 
 export const updateDir = (root: string): string => path.join(root, "update");
-export const statusFile = (root: string): string => path.join(updateDir(root), "status.json");
+const statusFile = (root: string): string => path.join(updateDir(root), "status.json");
 export const lockFile = (root: string): string => path.join(updateDir(root), "lock");
 
 export function idleStatus(now: number): UpdateStatus {
@@ -85,7 +85,7 @@ export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: num
 }
 
 /** Longer than the idle wait (30 min) plus a download, so a live update never loses its lock to a second one. */
-export const LOCK_STALE_MS = 3 * 60 * 60_000;
+const LOCK_STALE_MS = 3 * 60 * 60_000;
 /** The updater is watching the restart (the watchdog heartbeats every few seconds); a status older than this with no heartbeat means the watchdog died. */
 export const WATCHDOG_STALE_MS = 60_000;
 const alive = (pid: number): boolean => {

@@ -17,8 +17,7 @@
   },
   "workspaces": {
     ".": {
-      // e2e-wolf-start is run by hand and by a CI step added later; nothing imports it yet
-      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "scripts/ui-review/*.{mjs,test.ts}", "deploy/**/*.mjs", "scripts/install/e2e-wolf-start.mjs"],
+      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "scripts/ui-review/*.{mjs,test.ts}", "deploy/**/*.mjs"],
       // root project: scripts and deploy only (other top-level folders are not part of the published tree)
       "project": ["scripts/**/*.{mjs,ts}", "deploy/**/*.mjs", "*.{ts,mjs}"],
       // devDeps used by root tooling/scripts knip cannot see

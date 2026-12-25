@@ -41,7 +41,7 @@ export interface WatchdogConfig {
   job?: string;
 }
 
-export const WATCHDOG_SOURCE = String.raw`import fs from "node:fs";
+const WATCHDOG_SOURCE = String.raw`import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { execFile } from "node:child_process";

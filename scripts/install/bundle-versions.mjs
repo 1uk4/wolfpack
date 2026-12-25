@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { resolveVersion } from "../release-version.mjs";
 
-export const BUNDLE_COMPONENTS = ["cli", "workerd", "wolfd", "hubd", "console"];
+const BUNDLE_COMPONENTS = ["cli", "workerd", "wolfd", "hubd", "console"];
 
 export function bundleVersion({ releaseVersion, commitCount, channel }) {
   const m = /^(\d+)\.(\d+)\.\d+$/.exec(releaseVersion);

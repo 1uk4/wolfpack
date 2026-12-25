@@ -10,7 +10,13 @@ describe("subscriptionFile", () => {
     expect(subscriptionFile({ WOLFPACK_SUBSCRIPTION_FILE: " /x/s.json " }, "darwin", "/home/dev")).toBe("/x/s.json");
     expect(subscriptionFile({}, "darwin", "/home/dev")).toBe("/home/dev/.wolfpack/release-channel.json");
     expect(subscriptionFile({ WOLFPACK_HOME: "/data/pack" }, "darwin", "/home/dev")).toBe("/data/pack/release-channel.json");
-    expect(subscriptionFile({}, "linux", "/home/me")).toBe("/var/lib/wolfpack-subscription/subscription.json");
+    const def = "/var/lib/wolfpack-subscription/subscription.json";
+    expect(subscriptionFile({}, "linux", "/home/me", () => true)).toBe(def);
+    const marker = (p: string) => p.endsWith("/versions");
+    expect(subscriptionFile({}, "linux", "/home/me", marker)).toBe("/home/me/.local/share/wolfpack/release-channel.json");
+    expect(subscriptionFile({ WOLFPACK_HOME: "/data/pack" }, "linux", "/home/me", marker)).toBe("/data/pack/release-channel.json");
+    expect(subscriptionFile({}, "linux", "/home/me", () => false)).toBe(def); // no default dir and no versions/ marker: keep the default
+    expect(subscriptionFile({ WOLFPACK_SUBSCRIPTION_FILE: "/x/s.json" }, "linux", "/home/me", marker)).toBe("/x/s.json");
   });
 });
 

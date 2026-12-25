@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -95,11 +95,23 @@ export const DEFAULT_SUBSCRIPTION_FILE = "/var/lib/wolfpack-subscription/subscri
  * The subscription file this machine's updater reads: `WOLFPACK_SUBSCRIPTION_FILE` if set, else ~/.wolfpack/release-channel.json on a Mac
  * (scripts/auto-update-mac.mjs), else the default path. Platform and home are injectable for tests.
  */
-export function subscriptionFile(env: Record<string, string | undefined> = process.env, platform: string = process.platform, home: string = homedir()): string {
-  return (
-    env.WOLFPACK_SUBSCRIPTION_FILE?.trim() ||
-    (platform === "darwin" ? join(env.WOLFPACK_HOME?.trim() || join(home, ".wolfpack"), "release-channel.json") : DEFAULT_SUBSCRIPTION_FILE)
-  );
+export function subscriptionFile(
+  env: Record<string, string | undefined> = process.env,
+  platform: string = process.platform,
+  home: string = homedir(),
+  exists: (path: string) => boolean = existsSync,
+): string {
+  const set = env.WOLFPACK_SUBSCRIPTION_FILE?.trim();
+  if (set) return set;
+  if (platform === "darwin") return join(env.WOLFPACK_HOME?.trim() || join(home, ".wolfpack"), "release-channel.json");
+  // Linux: root and service-user hosts have the default dir; a systemd --user install does not, so its file lives under the install root
+  // (the same root as installRoot() in workerd's updater adapters).
+  // Only when that root has versions/ (the user-install layout marker): a root or service-user host without the default dir keeps the default.
+  if (platform === "linux" && !exists(dirname(DEFAULT_SUBSCRIPTION_FILE))) {
+    const root = env.WOLFPACK_HOME?.trim() || join(home, ".local", "share", "wolfpack");
+    if (exists(join(root, "versions"))) return join(root, "release-channel.json");
+  }
+  return DEFAULT_SUBSCRIPTION_FILE;
 }
 
 /**

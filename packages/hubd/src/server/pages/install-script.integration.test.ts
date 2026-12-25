@@ -20,7 +20,7 @@ function fakeBundle(dir: string, version = "9.9.9\n"): { file: string; sha: stri
 }
 
 /** A PATH made of symlinks to the tools the installer uses; `node` only when asked, so the Node download branch can be exercised offline. */
-function toolPath(dir: string, withNode: boolean): string {
+function toolPath(dir: string, withNode: boolean, linux = false): string {
   const bin = path.join(dir, "tools");
   fs.mkdirSync(bin);
   const tools = [
@@ -51,10 +51,15 @@ function toolPath(dir: string, withNode: boolean): string {
     if (p.startsWith("/")) fs.symlinkSync(p, path.join(bin, t));
   }
   if (withNode) fs.symlinkSync(process.execPath, path.join(bin, "node"));
+  if (linux) {
+    // The channel file is Linux-only: pretend to be Linux whatever the test host is.
+    fs.rmSync(path.join(bin, "uname"), { force: true });
+    fs.writeFileSync(path.join(bin, "uname"), '#!/bin/sh\ncase "$1" in -m) echo x86_64 ;; *) echo Linux ;; esac\n', { mode: 0o755 });
+  }
   return bin;
 }
 
-function run(args: string[], opts: { script?: string; node?: boolean; env?: Record<string, string>; home?: string } = {}) {
+function run(args: string[], opts: { script?: string; node?: boolean; linux?: boolean; env?: Record<string, string>; home?: string } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-"));
   const home = opts.home ?? path.join(dir, "home");
   fs.mkdirSync(home, { recursive: true });
@@ -62,7 +67,7 @@ function run(args: string[], opts: { script?: string; node?: boolean; env?: Reco
   fs.writeFileSync(script, opts.script ?? INSTALL_SCRIPT);
   const r = spawnSync("sh", [script, ...args], {
     encoding: "utf8",
-    env: { PATH: toolPath(dir, opts.node ?? true), HOME: home, WOLFPACK_HOME: path.join(home, "share"), ...opts.env },
+    env: { PATH: toolPath(dir, opts.node ?? true, opts.linux), HOME: home, WOLFPACK_HOME: path.join(home, "share"), ...opts.env },
   });
   return { dir, home, out: r.stdout, err: r.stderr, status: r.status, installed: fs.existsSync(path.join(home, "share", "wolfpack")) };
 }
@@ -84,6 +89,16 @@ describe("GET /v1/install script", () => {
     expect(fs.readlinkSync(path.join(r.home, "share", "wolfpack"))).toBe("versions/9.9.9");
     expect(fs.existsSync(path.join(r.home, "share", "versions", "9.9.9", ".verified"))).toBe(true);
     expect(fs.statSync(path.join(r.home, ".local", "bin", "wolfpack")).mode & 0o111).not.toBe(0);
+  });
+
+  it("on Linux --channel writes the install-root channel file, keeping an existing mode on a rerun", () => {
+    const b = fakeBundle(fs.mkdtempSync(path.join(os.tmpdir(), "install-b-")));
+    const first = run(["--no-join", "--channel", "main", "--bundle-file", b.file], { linux: true });
+    const file = path.join(first.home, "share", "release-channel.json");
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ schema: 1, channel: "main", mode: "button" });
+    fs.writeFileSync(file, '{"schema":1,"channel":"main","mode":"auto"}\n');
+    run(["--no-join", "--channel", "stable", "--bundle-file", b.file], { linux: true, home: first.home });
+    expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ schema: 1, channel: "stable", mode: "auto" });
   });
 
   it("says a local bundle file without a sha256 is not verified", () => {

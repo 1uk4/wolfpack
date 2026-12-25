@@ -1,22 +1,23 @@
-// The Pack panel's 30-minute load line (work-wolfpack-5wm3L66): kept in the browser only, one point per machine per workerd report.
+// The Pack panel's 5-minute load line (work-wolfpack-5wm3L66): kept in the browser only, one point per machine per workerd report.
 import type { LoadMachine } from "./pack-load";
 
 export interface LoadPoint {
   at: number;
-  pct: number;
+  cpuPct: number;
+  memPct: number;
   /** A 1 s stream point: kept in memory only, never written to sessionStorage. */
   live?: true;
 }
 export type LoadHistory = Record<string, LoadPoint[]>;
-/** The line shows the last 30 min (`at` in ms); live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
-export const HISTORY_MS = 30 * 60_000;
+/** The line shows the last 5 min (`at` in ms); live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
+export const HISTORY_MS = 5 * 60_000;
 export const HISTORY_MAX = 300;
 const trim = (pts: LoadPoint[]): LoadPoint[] => {
   const from = pts[pts.length - 1]!.at - HISTORY_MS;
   return pts.filter((p) => p.at >= from).slice(-HISTORY_MAX);
 };
 
-/** Add each online machine's load (the higher of CPU and RAM) once per report (same `at` = same report); drop machines no longer listed. Returns a new object. */
+/** Add each online machine's load (CPU and RAM kept apart) once per report (same `at` = same report); drop machines no longer listed. Returns a new object. */
 export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadHistory {
   const next: LoadHistory = {};
   for (const m of machines) {
@@ -26,7 +27,7 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
       next[m.id] = old;
       continue;
     }
-    const pt: LoadPoint = { at: m.at, pct: m.loadPct };
+    const pt: LoadPoint = { at: m.at, cpuPct: m.cpuPct ?? m.loadPct, memPct: m.memPct ?? 0 };
     const i = old.findIndex((p) => p.at > pt.at);
     next[m.id] = trim(i < 0 ? [...old, pt] : [...old.slice(0, i), pt, ...old.slice(i)]);
   }
@@ -38,6 +39,12 @@ export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoin
   const old = prev[machineId] ?? [];
   if (old.length && point.at <= old[old.length - 1]!.at) return prev;
   return { ...prev, [machineId]: trim([...old, point]) };
+}
+
+/** The newest stream point when it is newer than the poll report `m.at`; otherwise undefined (old hub, no stream: the rings keep the poll values). */
+export function newerPoint(pts: LoadPoint[] | undefined, pollAt: number | undefined): LoadPoint | undefined {
+  const last = pts?.[pts.length - 1];
+  return last && last.at > (pollAt ?? 0) ? last : undefined;
 }
 
 export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
@@ -55,7 +62,9 @@ const listeners = new Set<() => void>();
 function validHistory(v: unknown): v is LoadHistory {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   return Object.values(v).every(
-    (pts) => Array.isArray(pts) && pts.every((p) => typeof p === "object" && p !== null && typeof p.at === "number" && typeof p.pct === "number"),
+    (pts) =>
+      Array.isArray(pts) &&
+      pts.every((p) => typeof p === "object" && p !== null && typeof p.at === "number" && typeof p.cpuPct === "number" && typeof p.memPct === "number"),
   );
 }
 function load(key: string): LoadHistory {

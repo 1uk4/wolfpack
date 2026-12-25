@@ -9,7 +9,7 @@ import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
 import { usePackHistory, usePackLoad, usePackWatch } from "../hooks";
 import { MeterRing } from "./meter-ring";
-import type { LoadPoint } from "../model/load-history";
+import { newerPoint, type LoadPoint } from "../model/load-history";
 import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
 
 const OPEN_KEY = "wolfpack:sidebar-pack-open";
@@ -57,14 +57,14 @@ const SPARK = {
   hot: "var(--status-error)",
 } as const;
 
-/** The machine's load over the last 30 min: a thin line with a faint fill, in its heat colour. Decorative; nothing under 2 points. */
+/** The machine's CPU over the last 5 min: a thin line with a faint fill, in its heat colour. Decorative; nothing under 2 points. */
 function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMachine["heat"] }): ReactNode {
   if (!points || points.length < 2) return null;
   const x = (i: number) => ((i / (points.length - 1)) * 100).toFixed(1);
   const y = (p: number) => (16 - (Math.min(100, Math.max(0, p)) / 100) * 14).toFixed(1);
-  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.pct)}`).join("");
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.cpuPct)}`).join("");
   return (
-    <span title="Machine load over the last 30 minutes" className="block">
+    <span title="Machine CPU over the last 5 minutes" className="block">
       <svg aria-hidden="true" data-testid="pack-spark" viewBox="0 0 100 18" preserveAspectRatio="none" className="mt-1 block h-4 w-full">
         <path d={`${line}L100 18L0 18Z`} fill={SPARK[heat]} fillOpacity={0.12} />
         <path d={line} fill="none" stroke={SPARK[heat]} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
@@ -76,6 +76,9 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
 function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; u: PackUpdate }): ReactNode {
   const failed = machineFailed(u, m);
   const errors = machineErrors(u, m);
+  const fresh = newerPoint(history, m.at);
+  const cpu = fresh?.cpuPct ?? m.cpuPct;
+  const mem = fresh?.memPct ?? m.memPct;
   const retryable = failed.filter((r) => r.machine !== null); // hub rows (hubd, console) have no machine to send a retry to
   return (
     <div data-testid="pack-machine" data-heat={m.heat} className={cn("px-3 py-1", !m.online && "opacity-50")}>
@@ -106,16 +109,16 @@ function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; 
         ) : m.loadPct !== undefined ? (
           <span className="flex shrink-0 items-center gap-1.5">
             <MeterRing
-              pct={m.cpuPct ?? 0}
-              heat={heatOf(m.cpuPct)}
-              label={`${m.name} CPU ${Math.round(m.cpuPct ?? 0)}%`}
-              title={`CPU: ${Math.round(m.cpuPct ?? 0)}% of the processor in use right now`}
+              pct={cpu ?? 0}
+              heat={heatOf(cpu)}
+              label={`${m.name} CPU ${Math.round(cpu ?? 0)}%`}
+              title={`CPU: ${Math.round(cpu ?? 0)}% of the processor in use right now`}
             />
             <MeterRing
-              pct={m.memPct ?? 0}
-              heat={heatOf(m.memPct)}
-              label={`${m.name} RAM ${Math.round(m.memPct ?? 0)}%`}
-              title={`Memory: ${Math.round(m.memPct ?? 0)}% of this machine's RAM in use`}
+              pct={mem ?? 0}
+              heat={heatOf(mem)}
+              label={`${m.name} RAM ${Math.round(mem ?? 0)}%`}
+              title={`Memory: ${Math.round(mem ?? 0)}% of this machine's RAM in use`}
             />
             {m.diskHeat !== "ok" ? (
               <MeterRing

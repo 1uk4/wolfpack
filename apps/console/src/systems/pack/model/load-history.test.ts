@@ -1,7 +1,7 @@
 /** Seam: appendHistory, the browser-only 30-minute load history. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendHistory, appendLive, HISTORY_MAX } from "./load-history.ts";
+import { appendHistory, appendLive, newerPoint } from "./load-history.ts";
 import type { LoadMachine } from "./pack-load.ts";
 
 const m = (id: string, at: number, loadPct: number, online = true): LoadMachine => ({
@@ -22,14 +22,14 @@ describe("appendHistory", () => {
     h = appendHistory(h, [m("a", 130, 55)]);
     assert.deepEqual(h, {
       a: [
-        { at: 100, pct: 40 },
-        { at: 130, pct: 55 },
+        { at: 100, cpuPct: 40, memPct: 0 },
+        { at: 130, cpuPct: 55, memPct: 0 },
       ],
     });
   });
   it("never doubles or reorders a polled point that lands among live points", () => {
-    let h = appendLive({}, "a", { at: 100, pct: 10, live: true });
-    h = appendLive(h, "a", { at: 101, pct: 11, live: true });
+    let h = appendLive({}, "a", { at: 100, cpuPct: 10, memPct: 1, live: true });
+    h = appendLive(h, "a", { at: 101, cpuPct: 11, memPct: 1, live: true });
     h = appendHistory(h, [m("a", 101, 11)]); // same report time as a live point: no duplicate
     h = appendHistory(h, [m("a", 100.5, 50)]); // older than the last live point: placed in order
     assert.deepEqual(
@@ -37,33 +37,33 @@ describe("appendHistory", () => {
       [100, 100.5, 101],
     );
   });
-  it("keeps the last 30 minutes, so live points do not wipe the 30 s history", () => {
+  it("keeps the last 5 minutes", () => {
     let h = {};
     for (let i = 0; i < 65; i++) h = appendHistory(h, [m("a", i * 30_000, i)]);
     const a = (h as Record<string, { at: number }[]>).a!;
-    assert.equal(a.length, 61);
-    assert.equal(a[0]!.at, 4 * 30_000);
+    assert.equal(a.length, 11);
+    assert.equal(a[0]!.at, 54 * 30_000);
   });
   it("drops a machine that disappears and adds nothing for an offline one", () => {
     const h = appendHistory({}, [m("a", 1, 10), m("b", 1, 20)]);
     const n = appendHistory(h, [m("b", 2, 30, false)]);
-    assert.deepEqual(n, { b: [{ at: 1, pct: 20 }] });
+    assert.deepEqual(n, { b: [{ at: 1, cpuPct: 20, memPct: 0 }] });
   });
 });
 
 describe("appendLive", () => {
   it("adds a live point, keeps the 300-point cap and skips a point that is not newer", () => {
     let h = appendHistory({}, [m("a", 30_000, 10)]);
-    h = appendLive(h, "a", { at: 31_000, pct: 55 });
+    h = appendLive(h, "a", { at: 31_000, cpuPct: 55, memPct: 70 });
     assert.deepEqual(h["a"], [
-      { at: 30_000, pct: 10 },
-      { at: 31_000, pct: 55 },
+      { at: 30_000, cpuPct: 10, memPct: 0 },
+      { at: 31_000, cpuPct: 55, memPct: 70 },
     ]);
-    assert.equal(appendLive(h, "a", { at: 31_000, pct: 99 }), h);
-    assert.equal(appendLive(h, "a", { at: 20_000, pct: 99 }), h);
-    for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, pct: i });
+    assert.equal(appendLive(h, "a", { at: 31_000, cpuPct: 99, memPct: 1 }), h);
+    assert.equal(appendLive(h, "a", { at: 20_000, cpuPct: 99, memPct: 1 }), h);
+    for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, cpuPct: i, memPct: 1 });
     assert.equal(h["a"]!.length, 300);
-    assert.equal(h["a"]![299]!.pct, 304);
+    assert.equal(h["a"]![299]!.cpuPct, 304);
   });
 });
 
@@ -78,11 +78,20 @@ describe("live points and sessionStorage", () => {
     });
     const { recordHistory, recordLive, resetHistoryForTests } = await import("./load-history.ts");
     resetHistoryForTests();
-    recordLive("a", { at: 1000, pct: 5 });
+    recordLive("a", { at: 1000, cpuPct: 5, memPct: 6 });
     recordHistory([m("a", 2000, 40)], 2000);
     const saved = JSON.parse([...store.values()][0]!);
-    assert.deepEqual(saved, { a: [{ at: 2000, pct: 40 }] });
+    assert.deepEqual(saved, { a: [{ at: 2000, cpuPct: 40, memPct: 0 }] });
     resetHistoryForTests();
     delete (globalThis as { window?: unknown }).window;
+  });
+});
+
+describe("newerPoint", () => {
+  it("uses the stream point only when newer than the poll report", () => {
+    const pts = [{ at: 5, cpuPct: 1, memPct: 2 }];
+    assert.equal(newerPoint(pts, 5), undefined);
+    assert.equal(newerPoint(pts, undefined)?.memPct, 2);
+    assert.equal(newerPoint(undefined, 1), undefined);
   });
 });

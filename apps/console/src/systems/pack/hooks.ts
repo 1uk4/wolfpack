@@ -66,7 +66,7 @@ export function usePackLoad(): QueryShape<LoadMachine[]> {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Each machine's load over the last 30 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
+/** Each machine's load over the last 5 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
   const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
   useEffect(() => {
@@ -78,11 +78,13 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
   rows.current = machines;
   useTopic("pack.load", (e) => {
     if (e.type !== "presence.load" || packSampleOn()) return;
-    const load = e.load as { cpuPct: number; memPct: number } | undefined;
-    if (typeof e.machine !== "string" || typeof e.at !== "number" || !load) return;
-    const point = { at: e.at, pct: Math.max(load.cpuPct, load.memPct) };
+    // The hub sends the v1 envelope: the payload is under `data` (the top-level `at` is an ISO string).
+    const d = e.data as { machine?: unknown; at?: unknown; load?: { cpuPct: number; memPct: number } } | undefined;
+    const load = d?.load;
+    if (typeof d?.machine !== "string" || typeof d.at !== "number" || !load) return;
+    const point = { at: d.at, cpuPct: load.cpuPct, memPct: load.memPct };
     // The event names the machine (presence `machine`); the history is keyed by the row id. No matching row: drop it.
-    const row = rows.current?.find((m) => m.machine === e.machine);
+    const row = rows.current?.find((m) => m.machine === d.machine);
     if (row) recordLive(row.id, point);
   });
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);

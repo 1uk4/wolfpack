@@ -4,7 +4,8 @@ import type { LoadMachine } from "./pack-load";
 export interface LoadPoint {
   at: number;
   cpuPct: number;
-  memPct: number;
+  /** Absent when the machine reported no memory figure: the rings then keep the poll value. */
+  memPct?: number;
   /** A 1 s stream point: kept in memory only, never written to sessionStorage. */
   live?: true;
 }
@@ -27,7 +28,7 @@ export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadH
       next[m.id] = old;
       continue;
     }
-    const pt: LoadPoint = { at: m.at, cpuPct: m.cpuPct ?? m.loadPct, memPct: m.memPct ?? 0 };
+    const pt: LoadPoint = { at: m.at, cpuPct: m.cpuPct ?? m.loadPct, ...(m.memPct !== undefined && { memPct: m.memPct }) };
     const i = old.findIndex((p) => p.at > pt.at);
     next[m.id] = trim(i < 0 ? [...old, pt] : [...old.slice(0, i), pt, ...old.slice(i)]);
   }
@@ -64,7 +65,14 @@ function validHistory(v: unknown): v is LoadHistory {
   return Object.values(v).every(
     (pts) =>
       Array.isArray(pts) &&
-      pts.every((p) => typeof p === "object" && p !== null && typeof p.at === "number" && typeof p.cpuPct === "number" && typeof p.memPct === "number"),
+      pts.every(
+        (p) =>
+          typeof p === "object" &&
+          p !== null &&
+          typeof p.at === "number" &&
+          typeof p.cpuPct === "number" &&
+          (p.memPct === undefined || typeof p.memPct === "number"),
+      ),
   );
 }
 function load(key: string): LoadHistory {

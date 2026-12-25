@@ -2,7 +2,7 @@
 // Small page pieces every system view uses: header, load/empty/error states, rows, buttons and a phone "Filters" button.
 // Tap targets are 44px (min-h-11); colours work in both themes (token colours, neutral alpha tints, no hard-coded white/black text).
 import { Loader2, SlidersHorizontal } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { LoadingState } from "./states";
 import type { Tone } from "./types";
 
@@ -102,10 +102,12 @@ export function Button({
   type = "button",
   label,
   busy,
+  onKeyDown,
 }: {
+  onKeyDown?: (e: KeyboardEvent) => void;
   children: ReactNode;
   busy?: boolean;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent) => void;
   disabled?: boolean;
   danger?: boolean;
   title?: string;
@@ -117,6 +119,7 @@ export function Button({
       type={type}
       aria-label={label}
       onClick={onClick}
+      onKeyDown={onKeyDown}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       title={title}
@@ -130,6 +133,8 @@ export function Button({
 
 /** How long a pending "Confirm" waits before it goes back to the plain button. */
 const CONFIRM_TIMEOUT_MS = 8000;
+/** A pointer click this soon after the confirm button appears is the second half of a double click on the first one. */
+const CONFIRM_GUARD_MS = 450;
 
 /**
  * A destructive action asks twice: the first tap turns the button into "Confirm <label>" plus Cancel and moves focus to Confirm.
@@ -143,6 +148,7 @@ export function ConfirmButton({
   danger = true,
   title,
   confirmLabel,
+  confirmTitle,
 }: {
   label: string;
   onConfirm: () => void;
@@ -151,18 +157,47 @@ export function ConfirmButton({
   danger?: boolean;
   title?: string;
   confirmLabel?: string;
+  confirmTitle?: string;
 }): ReactNode {
   const [asking, setAsking] = useState(false);
   const box = useRef<HTMLSpanElement | null>(null);
+  const openedAt = useRef(0);
+  const answered = useRef(false);
+  // Safari does not focus a button on a mouse press and may blur the focused one first, so a blur during a press inside the pair is not leaving.
+  const pressing = useRef(false);
   useEffect(() => {
     if (!asking) return;
     box.current?.querySelector("button")?.focus();
     const t = setTimeout(() => setAsking(false), CONFIRM_TIMEOUT_MS);
-    return () => clearTimeout(t);
+    const down = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setAsking(false);
+    };
+    const up = () => (pressing.current = false);
+    document.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      pressing.current = false;
+    };
   }, [asking]);
   if (!asking)
     return (
-      <Button danger={danger} disabled={disabled} busy={busy} title={title} onClick={() => setAsking(true)}>
+      <Button
+        danger={danger}
+        disabled={disabled}
+        busy={busy}
+        title={title}
+        onClick={(e) => {
+          if (e.detail > 1) return;
+          openedAt.current = Date.now();
+          answered.current = false;
+          setAsking(true);
+        }}
+      >
         {label}
       </Button>
     );
@@ -170,13 +205,21 @@ export function ConfirmButton({
     <span
       ref={box}
       className="contents"
+      onPointerDown={() => (pressing.current = true)}
       onBlur={(e) => {
-        if (!box.current?.contains(e.relatedTarget as Node | null)) setAsking(false);
+        if (!pressing.current && !box.current?.contains(e.relatedTarget as Node | null)) setAsking(false);
       }}
     >
       <Button
         danger={danger}
-        onClick={() => {
+        title={confirmTitle}
+        onKeyDown={(e) => {
+          if (e.repeat) e.preventDefault(); // a held Enter must not answer the ask it opened
+        }}
+        onClick={(e) => {
+          // detail 0 is the keyboard; above 1 is a repeat click.
+          if (answered.current || e.detail > 1 || (e.detail === 1 && Date.now() - openedAt.current < CONFIRM_GUARD_MS)) return;
+          answered.current = true;
           setAsking(false);
           onConfirm();
         }}

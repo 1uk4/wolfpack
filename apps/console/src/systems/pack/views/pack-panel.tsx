@@ -92,7 +92,12 @@ function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; 
               {retryable.length > 0 ? (
                 <>
                   {" ·"}
-                  <button type="button" disabled={u.busy} onClick={() => retryable.forEach(u.retry)} className="hit-area min-h-11 underline">
+                  <button
+                    type="button"
+                    disabled={retryable.every((r) => u.locked.has(r.machine!))}
+                    onClick={() => retryable.forEach(u.retry)}
+                    className="hit-area min-h-11 underline"
+                  >
                     Retry
                   </button>
                 </>

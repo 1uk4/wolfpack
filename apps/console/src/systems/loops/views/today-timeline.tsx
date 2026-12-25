@@ -4,7 +4,20 @@ import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "../../../shared/ui/cn";
 import { Hint } from "../../../shared/ui/hint";
 import { useTodayRuns } from "../hooks";
-import { axisTicks, dayBounds, dayLabel, dayPercent, hhmm, laneDots, loopsWithRunsToday, type Day, type LoopItem, type Run, type TimelineDot } from "../model";
+import {
+  axisTicks,
+  dayBounds,
+  dayLabel,
+  dayPercent,
+  hhmm,
+  laneDots,
+  loopsWithRunsToday,
+  zoneLabel,
+  type Day,
+  type LoopItem,
+  type Run,
+  type TimelineDot,
+} from "../model";
 import { useMinute, useNow } from "./live";
 
 const EMPTY: readonly Run[] = [];
@@ -62,7 +75,7 @@ function NowMarker({ day, tz }: { day: Day; tz: string }): ReactNode {
     <div className="pointer-events-none absolute inset-y-0 left-[calc(10rem+0.75rem)] right-0">
       <div className="absolute inset-y-0 w-px bg-primary loop-now-marker" style={{ left: `${pct}%` }}>
         <span className={cn("absolute top-full mt-0.5 whitespace-nowrap text-[10px] text-primary tabular-nums", pct > 90 ? "right-1" : "left-1")}>
-          now {hhmm(nowMs, tz)}
+          now {hhmm(nowMs, tz)} {zoneLabel(tz, nowMs)}
         </span>
       </div>
     </div>
@@ -90,6 +103,7 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz: s
                 {t.label}
               </span>
             ))}
+            <span className="absolute right-0 top-0 translate-x-full pl-1">{zoneLabel(tz, minute)}</span>
           </div>
         </div>
         <ul className="flex flex-col">

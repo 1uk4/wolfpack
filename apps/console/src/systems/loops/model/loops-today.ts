@@ -169,6 +169,21 @@ export function hhmm(ms: number, tz: string): string {
   return new Date(ms).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
 }
 
+/** Short zone name for an IANA zone at a date: "PT" (generic) when known, else the short name ("UTC"). */
+export function zoneLabel(tz: string, atMs: number): string {
+  const name = (style: "shortGeneric" | "short"): string | undefined => {
+    try {
+      return new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: style }).formatToParts(new Date(atMs)).find((p) => p.type === "timeZoneName")
+        ?.value;
+    } catch {
+      return undefined;
+    }
+  };
+  const generic = name("shortGeneric");
+  if (generic && !/^(GMT|UTC)[+-]/.test(generic) && generic !== "GMT") return generic;
+  return name("short") ?? tz;
+}
+
 /** "Thu 24 Dec". */
 export function dayLabel(nowMs: number, tz: string): string {
   return new Date(nowMs).toLocaleDateString("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" });

@@ -18,9 +18,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
-import { bundleFileName, defaultBundleVersion, versionsFromCheckout } from "./bundle-versions.mjs";
+import { bundleFileName, defaultBundleVersion, engineVersionDefine, versionsFromCheckout } from "./bundle-versions.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
 import { AVAILABLE_EXTENSIONS } from "../../packages/cli/dist/core/extensions.js";
+import { readPiDurableVersion } from "../../packages/engine/dist/turn/version.js";
 
 /** The shipped defaults the bundled wolfd resolves beside its own dir (bundledPromptsDir, bundledAgentsDir, bundledStandardsDir). */
 const BUNDLE_ASSET_DIRS = ["prompts", "agents", "standards"];
@@ -41,7 +42,10 @@ mkdirSync(path.join(top, "wolfd"), { recursive: true });
 mkdirSync(path.join(top, "hubd"), { recursive: true });
 mkdirSync(path.join(top, "bin"), { recursive: true });
 
+// Resolved as the engine itself resolves it; throws (failing the build) when pi-durable is not installed.
+const engineDefine = engineVersionDefine(readPiDurableVersion(path.join(root, "packages/engine/dist/turn/version.js")));
 const common = {
+  define: engineDefine,
   bundle: true,
   platform: "node",
   format: "esm",

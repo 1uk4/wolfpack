@@ -29,6 +29,12 @@ export function buildVersionsJson({ channel, version, ref, sha, builtAt, resolve
   return { schema: 1, channel, version, ref, sha, builtAt, components };
 }
 
+/** esbuild `define` that stamps the pi-durable version into the bundle (packages/engine/src/turn/version.ts): the bundle carries no package to read it from. */
+export function engineVersionDefine(piDurableVersion) {
+  if (!/^\d+\.\d+\.\d+/.test(piDurableVersion)) throw new Error(`cannot read the pi-durable version to stamp into the bundle (got "${piDurableVersion}")`);
+  return { __WOLFPACK_PI_DURABLE_VERSION__: JSON.stringify(piDurableVersion) };
+}
+
 const pkgPaths = { cli: "packages/cli", workerd: "packages/workerd", wolfd: "packages/wolfd", hubd: "packages/hubd", console: "apps/console" };
 
 /** Reads tags and package.json from a checkout. */

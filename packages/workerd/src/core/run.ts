@@ -10,10 +10,11 @@ import { createLiveLoad } from "../services/live-load.js";
 import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
-import { createMachineUpdater, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
+import { createMachineUpdater, manifestUrlFor, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
 import { installRoot, pickAdapter } from "../services/updater/adapters.js";
 import { currentVersion, previousVersion } from "../services/updater/layout.js";
 import { readStatus, toUpdateState } from "../services/updater/status.js";
+import { rootUpdateState, startRootCheck } from "../services/updater/root-check.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update-state/host-update.js";
@@ -295,6 +296,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
   let stopAutoUpdate: (() => void) | undefined;
+  let stopRootCheck: (() => void) | undefined;
   let bundleVersionNow: () => string | null = () => null;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
@@ -410,6 +412,11 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.
     const rootCut = (): boolean =>
       hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update", "cutover-complete"));
+    // Read-only channel check (in memory, nothing written under the root-owned install): the oneshot's status.json alone would say "updated" forever.
+    const rootCheck = rootCut()
+      ? startRootCheck({ channel: () => readUpdaterSubscription(subscriptionFile(env)).channel, manifestUrl: manifestUrlFor })
+      : undefined;
+    stopRootCheck = rootCheck?.stop;
     if (rootCut()) bundleVersionNow = () => currentVersion(installRoot(env));
     if (updater) {
       updater.init();
@@ -462,13 +469,12 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               channel: readMachineChannel() ?? null,
               auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto",
             })
-          : rootCut()
-            ? toUpdateState(readStatus(installRoot(env)), {
+          : rootCheck
+            ? rootUpdateState(readStatus(installRoot(env)), rootCheck.result(), {
                 host: machineName(),
                 current: currentVersion(installRoot(env)),
                 previous: previousVersion(installRoot(env)),
                 channel: readMachineChannel() ?? null,
-                auto: false,
               })
             : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
@@ -709,6 +715,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   async function doShutdown(): Promise<void> {
     wake?.stop();
     stopAutoUpdate?.();
+    stopRootCheck?.();
     presence?.stop();
     packRuntime?.stop();
     kbSync?.stop();

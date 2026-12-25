@@ -76,10 +76,16 @@ Recovery if it ends `failed` with `rollback-unhealthy` (a real failure of both v
 Press Update on the machine in the console. Expect `healthy`. Rollback: the console's rollback, or `systemctl start wolfpack-update@rollback.service` as root.
 
 ## 8. After one healthy cycle: retire the old timer for good
+`systemctl mask` refuses a unit whose file lives in `/etc/systemd/system` ("File ... already exists"), which is where the old installer put these, so move the files aside first:
 ```
-systemctl mask wolfpack-auto-update.timer wolfpack-auto-update.service wolfpack-auto-update-now.service wolfpack-auto-update-retry.service
+U="wolfpack-auto-update.timer wolfpack-auto-update.service wolfpack-auto-update-now.service wolfpack-auto-update-retry.service"
+systemctl disable --now wolfpack-auto-update.timer
+mkdir -p /root/cutover-backup/old-units
+for u in $U; do if [ -f /etc/systemd/system/$u ]; then mv /etc/systemd/system/$u /root/cutover-backup/old-units/; fi; done
+systemctl daemon-reload
+systemctl mask $U
 ```
-The old directories stay until the cleanup task (work-wolfpack-JqZGgBO) removes them. Rollback: `systemctl unmask ...; systemctl enable --now wolfpack-auto-update.timer`.
+The old directories stay until the cleanup task (work-wolfpack-JqZGgBO) removes them. Rollback (set the same `U` again in a new shell): `systemctl unmask $U`, move the files back from `/root/cutover-backup/old-units/`, `systemctl daemon-reload && systemctl enable --now wolfpack-auto-update.timer`.
 
 ## Notes
 - `update.apply` still works on the old path until the cleanup task. `update.run` and `update.rollback` use the oneshot once `cutover-complete` exists.

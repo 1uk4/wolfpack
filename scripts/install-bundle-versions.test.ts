@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script
-import { buildVersionsJson, bundleFileName, bundleVersion } from "./install/bundle-versions.mjs";
+import { buildVersionsJson, bundleFileName, bundleVersion, engineVersionDefine } from "./install/bundle-versions.mjs";
 import { compareVersions } from "@wolfpack/client/runtime";
 
 describe("bundleVersion", () => {
@@ -39,5 +39,12 @@ describe("buildVersionsJson", () => {
     const v = buildVersionsJson({ ...base, resolved: { workerd: "0.1.9-main.2", hubd: null, wolfd: null, console: null }, pkg });
     expect(v).toEqual({ schema: 1, ...base, components: { cli: "0.1.0", workerd: "0.1.9-main.2", wolfd: "0.1.0", hubd: "0.1.0", console: "0.3.4" } });
     expect(() => buildVersionsJson({ ...base, resolved: {}, pkg: { ...pkg, cli: "" } })).toThrow(/cli/);
+  });
+});
+
+describe("engineVersionDefine", () => {
+  it("stamps the pi-durable version into the bundle and refuses to build without one", () => {
+    expect(engineVersionDefine("1.4.0")).toEqual({ __WOLFPACK_PI_DURABLE_VERSION__: '"1.4.0"' });
+    expect(() => engineVersionDefine("unknown")).toThrow(/pi-durable version/);
   });
 });

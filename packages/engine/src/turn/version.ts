@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+
+// Replaced by the install bundle build (scripts/install/build-install-bundle.mjs): the bundle has no pi-durable package on disk.
+declare const __WOLFPACK_PI_DURABLE_VERSION__: string | undefined;
 
 /** Read @earendil-works/pi-durable's version by walking up from its resolved entry, resolving from `from` (a file path or URL). */
 export function readPiDurableVersion(from: string): string {
@@ -19,26 +21,16 @@ export function readPiDurableVersion(from: string): string {
   return "unknown";
 }
 
-/** In the install bundle (<root>/versions/<v>/wolfd/wolfd.mjs) pi-durable is not on disk; the bundle's own VERSION stamp (the bundle top, ../VERSION) names the engine build. */
-function bundleStamp(from: string): string | undefined {
+/**
+ * @earendil-works/pi-durable version (not exported by the package): the one stamped at bundle time, else the installed package resolved from `from`
+ * (default: this module), else "unknown".
+ */
+export function engineVersion(from?: string): string {
+  if (typeof __WOLFPACK_PI_DURABLE_VERSION__ === "string") return __WOLFPACK_PI_DURABLE_VERSION__;
   try {
-    const file = from.startsWith("file:") ? fileURLToPath(from) : from;
-    const v = readFileSync(join(dirname(file), "..", "VERSION"), "utf8").trim();
-    return v || undefined;
+    const here = from ?? import.meta.url ?? (typeof __filename === "string" ? __filename : undefined);
+    return here ? readPiDurableVersion(here) : "unknown";
   } catch {
-    return undefined;
-  }
-}
-
-/** Installed @earendil-works/pi-durable version (not exported by the package); in the bundle layout, the bundle's VERSION stamp; else "unknown". */
-export function engineVersion(): string {
-  try {
-    const here = import.meta.url ?? (typeof __filename === "string" ? __filename : undefined);
-    if (!here) return "unknown";
-    const v = readPiDurableVersion(here);
-    return v === "unknown" ? (bundleStamp(here) ?? v) : v;
-  } catch {
-    const here = import.meta.url ?? (typeof __filename === "string" ? __filename : undefined);
-    return (here && bundleStamp(here)) || "unknown";
+    return "unknown";
   }
 }

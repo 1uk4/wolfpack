@@ -16,7 +16,7 @@ import {
   type Run,
 } from "./model/loops-model.ts";
 import { mapLoop } from "./model/loops-wire.ts";
-import { axisTicks, cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction } from "./model/loops-today.ts";
+import { axisTicks, cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction, zoneLabel } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
 
@@ -325,5 +325,14 @@ describe("DST days in Europe/Berlin", () => {
     assert.deepEqual(fires("30 2 * * *", "2026-10-24T12:00:00Z", 30), ["10-25T00:30"]);
     assert.deepEqual(fires("0,30 2 * * *", "2026-10-24T12:00:00Z", 30), ["10-25T00:00", "10-25T00:30", "10-25T01:00", "10-25T01:30"]);
     assert.equal(fires("0 * * * *", "2026-10-25T00:00:00Z", 4).join(), "10-25T00:00,10-25T01:00,10-25T02:00,10-25T03:00");
+  });
+});
+
+describe("zoneLabel", () => {
+  it("uses the generic short name, and UTC for UTC", () => {
+    const winter = Date.UTC(2026, 11, 24, 12);
+    assert.equal(zoneLabel("America/Los_Angeles", winter), "PT");
+    assert.equal(zoneLabel("America/Los_Angeles", Date.UTC(2026, 6, 1)), "PT");
+    assert.equal(zoneLabel("UTC", winter), "UTC");
   });
 });

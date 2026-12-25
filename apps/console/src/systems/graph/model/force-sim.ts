@@ -59,7 +59,7 @@ export function factoryRests(nodes: ReadonlyArray<{ id: string }>, edges: Readon
   return out;
 }
 /** Work Items' link and path length, as a share of the Factory's half path. */
-const FACTORY_WORK_LEN = 1;
+const FACTORY_WORK_LEN = 0.75;
 
 /** The Workspace layer (`facs:` node and its `br:` branch tree) floats above the graph and is never part of a simulation (work-wolfpack-YP16nuz). */
 export const isOverlayNode = (id: string): boolean => id.startsWith("facs:") || id.startsWith("br:");

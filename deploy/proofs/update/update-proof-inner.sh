@@ -30,6 +30,8 @@ printf 'HUBD_HOST=127.0.0.1\nHUBD_PORT=3150\nHUBD_DATA_DIR=/var/lib/hubd\n' > /e
 printf 'WORKERD_PORT=7143\n' > /etc/wolfpack/workerd-wolves.env
 chmod 600 /etc/wolfpack/hubd.env /etc/wolfpack/workerd-wolves.env
 echo "name: alpha" > /etc/wolfpack/wolves/alpha/wolf.yaml
+printf "name: alpha\nextensions: [memory]\n" > /home/wolf-alpha/wolf.yaml
+chown wolf-alpha: /home/wolf-alpha/wolf.yaml
 : > /home/wolf-alpha/.env
 chmod 600 /home/wolf-alpha/.env
 chown wolf-alpha: /home/wolf-alpha/.env
@@ -69,6 +71,9 @@ start_run
 wait_state healthy || bad "2.0.0 not healthy: $(jq_ state)"
 [ "$(ver)" = 2.0.0 ] || bad "link is $(ver)"
 all_active || bad "a unit is inactive"
+D=/home/wolf-alpha/den/extensions
+grep -q "memory 2.0.0" $D/wolfpack-memory/index.js && [ "$(cat $D/.release-stamp)" = "2.0.0 h200" ] || bad "launch.sh did not refresh the den extension to 2.0.0 (stamp: $(cat $D/.release-stamp 2>&1))"
+ok "wolfd's launch.sh refreshed the den memory extension and .release-stamp from the 2.0.0 bundle"
 [ ! -e /var/lib/workerd-wolves/update-request.json ] || bad "the request file was not consumed"
 ok "2.0.0 healthy, all units active, the request file consumed"
 

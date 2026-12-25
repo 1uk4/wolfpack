@@ -1114,7 +1114,7 @@ export class LiveOverlay {
     const T = LIVE_TUNING;
     const pulls = this.pullsScratch;
     pulls.length = 0;
-    if (this.settings.home) pulls.push({ x: rest.x, y: rest.y, w: this.settings.homeSpring * T.pullDen });
+    if (this.settings.home) pulls.push({ x: rest.x, y: rest.y, w: T.homeSpring * T.pullDen });
     for (const f of this.featureItems.values()) if (f.wolf === name) pulls.push({ x: f.x, y: f.y, w: T.pullFeature });
     for (const b of this.subBodies.values())
       if (b.a.wolf === name && b.a.finishedAt === undefined) pulls.push({ x: b.x, y: b.y, w: this.settings.subPull * T.pullSub });

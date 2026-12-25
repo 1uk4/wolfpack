@@ -80,7 +80,6 @@ describe("live settings", () => {
       motion: "on",
       memory: true,
       home: true,
-      homeSpring: 1,
       subPull: 1,
       topics: false,
     });
@@ -92,7 +91,6 @@ describe("live settings", () => {
       motion: "on",
       memory: true,
       home: true,
-      homeSpring: 1,
       subPull: 1,
       topics: false,
     });

@@ -161,7 +161,6 @@ export interface OverlaySettings {
   motion: MotionMode;
   memory: boolean;
   home: boolean;
-  homeSpring: number;
   subPull: number;
 }
 export const LIVE_DEFAULTS: OverlaySettings = {
@@ -172,7 +171,6 @@ export const LIVE_DEFAULTS: OverlaySettings = {
   motion: "on",
   memory: true,
   home: true,
-  homeSpring: 1,
   subPull: 1,
 };
 
@@ -188,7 +186,6 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
     motion: l.motion === "off" ? "off" : "on",
     memory: l.memory !== false,
     home: l.home !== false,
-    homeSpring: num(l.homeSpring, LIVE_DEFAULTS.homeSpring, 0.1, 5),
     subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
   };
 }

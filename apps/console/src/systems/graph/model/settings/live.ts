@@ -20,8 +20,7 @@ export interface LiveSettings {
   home: boolean;
   /** Show the static den-topic nodes of the knowledge graph. Default off. */
   topics: boolean;
-  /** Wolf force model: the Home spring and sub-agent pull weights, 0.1-5 (default 1). */
-  homeSpring: number;
+  /** Wolf force model: the sub-agent pull weight, 0.1-5 (default 1). */
   subPull: number;
 }
 export const DEFAULT_LIVE_SETTINGS: LiveSettings = {
@@ -33,7 +32,6 @@ export const DEFAULT_LIVE_SETTINGS: LiveSettings = {
   memory: true,
   home: true,
   topics: false,
-  homeSpring: 1,
   subPull: 1,
 };
 
@@ -76,7 +74,6 @@ export function sanitizeLiveSettings(input: Partial<LiveSettings> | null | undef
     memory: input?.memory !== false,
     home: input?.home !== false,
     topics: input?.topics === true,
-    homeSpring: num(input?.homeSpring, d.homeSpring, 0.1, 5),
     subPull: num(input?.subPull, d.subPull, 0.1, 5),
   };
 }

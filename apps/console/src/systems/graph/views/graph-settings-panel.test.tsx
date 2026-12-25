@@ -69,7 +69,7 @@ describe("graph-settings-panel", () => {
     const ranges = html.match(/<input[^>]*type="range"[^>]*>/g) ?? [];
     assert.ok(ranges.length >= 10, String(ranges.length));
     assert.ok(ranges.every((r) => r.includes('class="graph-range"')));
-    for (const l of ["Region softness", "Spread", "Fade-out", "Home pull"])
+    for (const l of ["Region softness", "Spread", "Fade-out", "Subagent pull"])
       assert.ok(new RegExp(`<input[^>]*aria-label="${l}"[^>]*type="range"|<input[^>]*type="range"[^>]*aria-label="${l}"`).test(html), l);
   });
 });

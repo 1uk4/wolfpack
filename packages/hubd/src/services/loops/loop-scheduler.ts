@@ -212,10 +212,19 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
         handled = true;
       }
     }
-    if (!item.loop.enabled || !item.scheduledFor) return;
+    if (!item.loop.enabled) return;
+    if (!item.scheduledFor) {
+      // No first slot yet (a loop enabled without one, or stuck that way): seed the next occurrence after now. This branch never fires,
+      // so `handled` and `cur` (a waiting run was already retried or closed above) don't matter here. With no future occurrence the loop is left as is.
+      const first = nextAfter(item, tz, tickAt);
+      // The owner may have set a slot since this tick's snapshot: re-read and never overwrite it.
+      if (first !== undefined && !o.readItem(item.id)?.scheduledFor) await o.recordLoopRun(item.id, { nextRunAt: iso(first) });
+      return;
+    }
     const due = Date.parse(item.scheduledFor);
     if (!(due <= tickAt)) {
       // The owner's edit of repeat/enabled does not move scheduledFor: a cron that now fires before the stored time re-anchors it.
+      // (Same snapshot race as the seed below, but this write only moves the slot earlier, so it is left unguarded.)
       const sooner = nextAfter(item, tz, tickAt);
       if (sooner !== undefined && sooner < due) await o.recordLoopRun(item.id, { nextRunAt: iso(sooner) });
       return;

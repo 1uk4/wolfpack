@@ -21,6 +21,7 @@ const setup = (over: {
   durationMinutes?: number;
   dir?: string;
   noCap?: boolean;
+  staleList?: boolean; // the tick's snapshot lacks the scheduledFor that the live item has
   dispatch?: () => Promise<DispatchOutcome>;
 }) => {
   const dir = over.dir ?? mkdtempSync(join(tmpdir(), "loops-"));
@@ -43,7 +44,7 @@ const setup = (over: {
   const store = createLoopRunStore(dir);
   const s = createLoopScheduler({
     now: () => clock,
-    listLoopItems: () => [item],
+    listLoopItems: () => [over.staleList ? { ...item, scheduledFor: undefined } : item],
     readItem: () => item,
     recordLoopRun: (_id, p) => {
       if (p.nextRunAt) {
@@ -89,6 +90,50 @@ describe("loop scheduler", () => {
     expect(h.item.scheduledFor).toBe("2027-07-02T01:00:00.000Z");
     expect(h.store.current(h.item.id)).toMatchObject({ status: "running", threadId: "t-1", wolf: "bear" });
     expect(h.events).toEqual(["loop.run.started:running"]);
+  });
+
+  it("seeds the next occurrence of an enabled loop with no scheduledFor without firing, then fires at that slot (work-wolfpack-ENNKLYu)", async () => {
+    const h = setup({ start: "2027-07-01T10:00:00Z" }); // 11:00 BST
+    await h.s.tick();
+    expect(h.item.scheduledFor).toBe("2027-07-02T01:00:00.000Z");
+    expect(h.dispatched).toHaveLength(0);
+    h.at("2027-07-02T01:00:05Z");
+    await h.s.tick();
+    expect(h.dispatched).toHaveLength(1);
+    expect(h.item.scheduledFor).toBe("2027-07-03T01:00:00.000Z");
+  });
+
+  it("does not seed a disabled loop", async () => {
+    const h = setup({ start: "2027-07-01T10:00:00Z", loop: { enabled: false } });
+    await h.s.tick();
+    expect(h.item.scheduledFor).toBeUndefined();
+    expect(h.scheduleWrites).toHaveLength(0);
+  });
+
+  it("closes a leftover waiting run past its drop time and seeds in the same tick, without starting a new run", async () => {
+    const h = setup({ start: "2027-07-01T10:00:00Z" });
+    await h.store.put(h.item.id, { runId: "r-old", wolf: "bear", status: "waiting", reason: "busy", dropsAt: "2027-07-01T09:00:00.000Z" });
+    await h.s.tick();
+    expect(h.finished).toEqual(["skipped:wolf busy until the drop time"]);
+    expect(h.dispatched).toHaveLength(0);
+    expect(h.item.scheduledFor).toBe("2027-07-02T01:00:00.000Z");
+  });
+
+  it("leaves an enabled loop with no scheduledFor and no future occurrence alone", async () => {
+    const h = setup({ start: "2027-07-02T00:00:00Z", repeat: "2027-07-01T01:00:00Z" });
+    await h.s.tick();
+    expect(h.scheduleWrites).toHaveLength(0);
+    expect(h.item.scheduledFor).toBeUndefined();
+    expect(h.item.loop.enabled).toBe(true);
+    expect(h.dispatched).toHaveLength(0);
+  });
+
+  it("does not overwrite a scheduledFor the owner set after the tick's snapshot", async () => {
+    const h = setup({ start: "2027-07-01T10:00:00Z", staleList: true });
+    h.item.scheduledFor = "2027-07-05T01:00:00.000Z";
+    await h.s.tick();
+    expect(h.scheduleWrites).toHaveLength(0);
+    expect(h.item.scheduledFor).toBe("2027-07-05T01:00:00.000Z");
   });
 
   it("re-anchors scheduledFor when the owner edits the cron to fire sooner, then fires on the new schedule", async () => {

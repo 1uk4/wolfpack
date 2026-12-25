@@ -1,5 +1,6 @@
 // The update commands sent from "Update everything" and the Pack header, shared so that either one locks the other. A machine is locked from the
 // synchronous claim until its rows say done or failed, or UPDATE_RUN_TIMEOUT_MS passes (a restart still waiting for idle wolves ends the lock there too).
+// A command not yet answered has the same cap: its request may still be delivered, so the shorter PENDING_UPDATE_TIMEOUT_MS would invite a second send.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { PENDING_UPDATE_TIMEOUT_MS } from "./pending-update";
 import { runState, UPDATE_RUN_TIMEOUT_MS, type RunState } from "./model/update-all";
@@ -7,6 +8,8 @@ import { runState, UPDATE_RUN_TIMEOUT_MS, type RunState } from "./model/update-a
 export interface SentEntry {
   state: "pending" | "sent" | "error";
   at: number;
+  /** Names the claim, so a late answer to an expired one cannot touch a newer send. */
+  claim: number;
   error?: string;
   /** Components that had already failed when this was sent: their old failure is not an answer to it. */
   oldFailed: readonly string[];
@@ -21,6 +24,7 @@ export interface SentRow {
 /** How long a finished machine keeps its Done chip before its entry is cleared. */
 const DONE_SHOW_MS = 30_000;
 let sent: Record<string, SentEntry> = {};
+let claims = 0;
 const listeners = new Set<() => void>();
 const publish = (next: Record<string, SentEntry>): void => {
   sent = next;
@@ -36,6 +40,7 @@ export const clearAllSent = (): void => publish({});
 /** How one machine's send is going, from the command and the machine's rows after it. */
 export function sentRun(e: SentEntry, rows: readonly SentRow[]): RunState {
   const age = Date.now() - e.at;
+  if (e.state === "pending" && age > UPDATE_RUN_TIMEOUT_MS) return "failed";
   // Until the machine has had time to report, a failure that was there before the send still reads as running.
   const own =
     age < PENDING_UPDATE_TIMEOUT_MS ? rows.map((r) => (r.state === "failed" && e.oldFailed.includes(r.name) ? { ...r, state: "installing" } : r)) : rows;
@@ -45,19 +50,27 @@ export function sentRun(e: SentEntry, rows: readonly SentRow[]): RunState {
 const isRunning = (e: SentEntry, rows: readonly SentRow[]): boolean => ["queued", "running"].includes(sentRun(e, rows));
 const rowsOf = (rows: readonly SentRow[], machine: string) => rows.filter((r) => r.machine === machine);
 
-/** Takes the machine for one send. False: an update sent to it is still running, so nothing may be sent. */
-export function claimMachine(machine: string, rows: readonly SentRow[]): boolean {
+/** Takes the machine for one send and returns the claim to answer. Null: an update sent to it is still running, so nothing may be sent. */
+export function claimMachine(machine: string, rows: readonly SentRow[]): number | null {
   const e = sent[machine];
   const own = rowsOf(rows, machine);
-  if (e && isRunning(e, own)) return false;
-  publish({ ...sent, [machine]: { state: "pending", at: Date.now(), oldFailed: own.filter((r) => r.state === "failed").map((r) => r.name) } });
-  return true;
+  if (e && isRunning(e, own)) return null;
+  const claim = ++claims;
+  publish({ ...sent, [machine]: { state: "pending", at: Date.now(), claim, oldFailed: own.filter((r) => r.state === "failed").map((r) => r.name) } });
+  return claim;
 }
 
-/** The hub answered the command of a claimed machine. */
-export function answered(machine: string, error?: string): void {
+/** Whether a claim whose command has not gone out yet may still send it: not expired and not replaced. */
+export function holdsClaim(machine: string, claim: number): boolean {
   const e = sent[machine];
-  if (e) publish({ ...sent, [machine]: { ...e, state: error === undefined ? "sent" : "error", at: Date.now(), ...(error === undefined ? {} : { error }) } });
+  return e?.claim === claim && sentRun(e, []) === "queued";
+}
+
+/** The hub answered the command of a claimed machine. An answer to a replaced claim is ignored. */
+export function answered(machine: string, claim: number, error?: string): void {
+  const e = sent[machine];
+  if (e?.claim !== claim) return;
+  publish({ ...sent, [machine]: { ...e, state: error === undefined ? "sent" : "error", at: Date.now(), ...(error === undefined ? {} : { error }) } });
 }
 
 export const useSentState = (): Record<string, SentEntry> =>
@@ -77,11 +90,14 @@ export function useSentLocks(rows: readonly SentRow[], ready: boolean): Readonly
   const entries = useSentState();
   useEffect(() => {
     if (!ready) return;
+    const wake = (at: number) => setTimeout(() => publish({ ...sent }), Math.max(0, at - Date.now()) + 1);
     const timers = Object.entries(entries).flatMap(([id, e]) => {
       const run = sentRun(e, rowsOf(rows, id));
       if (run === "done") return [setTimeout(() => drop(id), DONE_SHOW_MS)];
-      if (run !== "running") return [];
-      return [setTimeout(() => publish({ ...sent }), Math.max(0, e.at + UPDATE_RUN_TIMEOUT_MS - Date.now()) + 1)];
+      if (run === "failed") return [];
+      // An old failure counts again from PENDING_UPDATE_TIMEOUT_MS on, with nothing else changing.
+      const oldEnds = e.at + PENDING_UPDATE_TIMEOUT_MS;
+      return [wake(e.at + UPDATE_RUN_TIMEOUT_MS), ...(e.oldFailed.length > 0 && oldEnds > Date.now() ? [wake(oldEnds)] : [])];
     });
     return () => timers.forEach(clearTimeout);
   }, [entries, rows, ready]);

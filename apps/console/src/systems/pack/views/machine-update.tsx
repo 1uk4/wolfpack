@@ -27,9 +27,9 @@ export function MachineUpdateArea({
   // Every send but Restart now (force) holds the machine's lock, so its answer goes back to the lock.
   const run = useNoticed({
     ...update,
-    run: async (v: Parameters<typeof update.run>[0]) => {
+    run: async ({ claim, ...v }: Parameters<typeof update.run>[0] & { claim?: number }) => {
       const o = await update.run(v);
-      if (!v.force) answered(v.machine, o.ok ? undefined : o.error.message);
+      if (claim !== undefined) answered(v.machine, claim, o.ok ? undefined : o.error.message);
       return o;
     },
   });
@@ -41,7 +41,8 @@ export function MachineUpdateArea({
   const off = !writes || !input.online;
   const rollLabel = rollbackLabel(input, area);
   const send = (args: { force?: boolean; clearFailed?: boolean }, msg: string) => {
-    if (args.force || claimMachine(machine, rows)) void run.run({ machine, ...args }, msg);
+    const claim = args.force ? undefined : claimMachine(machine, rows);
+    if (claim !== null) void run.run({ machine, ...args, claim }, msg);
   };
   const updating = (
     <Button disabled busy>
@@ -62,7 +63,7 @@ export function MachineUpdateArea({
           ) : (
             <ConfirmButton
               label="Update"
-              disabled={off || run.busy || !input.commands.includes("update.run")}
+              disabled={off || !input.commands.includes("update.run")}
               onConfirm={() => send({}, `Update started on ${machine}.`)}
             />
           )}
@@ -88,7 +89,7 @@ export function MachineUpdateArea({
           {!area.retryable ? null : locked ? (
             updating
           ) : (
-            <ConfirmButton label="Retry" disabled={off || run.busy} onConfirm={() => send({ clearFailed: true }, `Retry sent to ${machine}.`)} />
+            <ConfirmButton label="Retry" disabled={off} onConfirm={() => send({ clearFailed: true }, `Retry sent to ${machine}.`)} />
           )}
         </div>
       ) : null}
@@ -97,7 +98,7 @@ export function MachineUpdateArea({
           <ConfirmButton
             label={rollLabel}
             confirmLabel={`Confirm ${rollLabel.toLowerCase()}`}
-            disabled={off || rollback.busy || locked}
+            disabled={off || rollback.busy}
             onConfirm={() => void rollback.run({ machine }, `Rollback started on ${machine}.`)}
           />
         </div>

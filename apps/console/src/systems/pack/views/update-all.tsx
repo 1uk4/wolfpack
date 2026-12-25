@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { Button, ConfirmButton } from "../../../shared/ui/page";
 import { useMachines, useRunUpdate, useUpdatesView } from "../hooks";
-import { answered, claimMachine, useSentLocks } from "../update-sent";
+import { answered, claimMachine, holdsClaim, useSentLocks } from "../update-sent";
 import { pendingCount, updateAllLabel, updateTargets, type RunState } from "../model/update-all";
 
 export const RUN_LABEL: Record<RunState, string> = { queued: "Queued", running: "Running", done: "Done", failed: "Failed" };
@@ -45,10 +45,16 @@ export function UpdateEverything(): ReactNode {
           : undefined;
   const go = async () => {
     // Claim all first, so neither this button nor the Pack header can send to them while the commands go out one by one.
-    for (const m of targets.filter((id) => claimMachine(id, rows))) {
+    const claimed = targets.flatMap((id) => {
+      const claim = claimMachine(id, rows);
+      return claim === null ? [] : [{ id, claim }];
+    });
+    for (const { id, claim } of claimed) {
+      // Behind a request that hung, this claim may have expired and the machine been sent to from elsewhere.
+      if (!holdsClaim(id, claim)) continue;
       // `run` never rejects: a refusal is in its outcome. The machine's card shows the message.
-      const o = await update.run({ machine: m });
-      answered(m, o.ok ? undefined : o.error.message);
+      const o = await update.run({ machine: id });
+      answered(id, claim, o.ok ? undefined : o.error.message);
     }
   };
   if (locked.size > 0 || (n === 0 && rows.some((r) => r.state === "installing")))
@@ -66,7 +72,7 @@ export function UpdateEverything(): ReactNode {
       confirmLabel={`Confirm: update ${targets.length} machine${targets.length === 1 ? "" : "s"}`}
       confirmTitle={targets.join(", ")}
       title={reason}
-      disabled={reason !== undefined || update.busy}
+      disabled={reason !== undefined}
       onConfirm={() => void go()}
     />
   );

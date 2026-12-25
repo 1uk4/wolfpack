@@ -2,7 +2,7 @@
 import { mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { act } from "react";
 
 const mem = new Map<string, string>();
@@ -24,6 +24,7 @@ afterEach(() => {
   unmountView();
   mem.clear();
   clearAllSent();
+  mock.timers.reset();
 });
 
 type Row = {
@@ -375,4 +376,32 @@ describe("pack update", () => {
     const { host } = await mountView(withBridge(bridge({ type: "progress", percent: 5 }, { remote: true })), { hash: "#/", api: api([]).api });
     assert.match(text(host), /This app: Downloading 5%/);
   });
+});
+
+describe("app Update now", () => {
+  for (const [name, settles] of [
+    ["the install call fails", true],
+    ["the bridge returns nothing and nothing changes", false],
+  ] as const) {
+    it(`installs once per double click, and again after ${name}`, async () => {
+      let installed = 0;
+      const installUpdate = () => {
+        installed++;
+        return settles ? Promise.reject(new Error("no")) : undefined;
+      };
+      const v = await mountView(withBridge(bridge({ type: "downloaded", version: "0.4.2" }, { installUpdate })), { hash: "#/", api: {} });
+      const now = [...v.host.querySelectorAll("button")].find((b) => /Update now/.test(b.textContent ?? ""))!;
+      mock.timers.enable({ apis: ["setTimeout"] });
+      await act(async () => {
+        now.click();
+        now.click();
+      });
+      assert.equal(installed, 1);
+      await act(async () => {
+        mock.timers.tick(10_000);
+      });
+      await act(async () => now.click());
+      assert.equal(installed, 2);
+    });
+  }
 });

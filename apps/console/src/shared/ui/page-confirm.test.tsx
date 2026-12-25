@@ -64,10 +64,10 @@ describe("ConfirmButton", () => {
   it("cancels on a real focus move and on a press elsewhere", async () => {
     const a = await ask();
     await fire(a.confirm()!, "focusout", { relatedTarget: document.body });
-    assert.equal(a.confirm(), undefined);
+    assert.ok(!a.confirm(), "the ask is gone");
     await press(button(a.host, /^Retire$/)!, 0);
     await fire(document.body, "pointerdown");
-    assert.equal(a.confirm(), undefined);
+    assert.ok(!a.confirm(), "the ask is gone");
     assert.equal(a.count(), 0);
   });
 });

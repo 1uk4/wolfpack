@@ -79,7 +79,6 @@ export interface PackUpdate {
   /** Rows that are behind, failed or installing. */
   rows: UpdateRow[];
   version: string | null;
-  busy: boolean;
   /** Machines a sent update is still running on. */
   locked: ReadonlySet<string>;
   errors: Record<string, string>;
@@ -115,10 +114,11 @@ export function usePackUpdate(): PackUpdate {
   const plan = planUpdateAll(rows);
   // One whole-machine update.run per machine (no component: every part, as Update everything sends it), however many rows are behind.
   const run = (machine: string | null, clearFailed: boolean) => {
-    if (machine === null || !claimMachine(machine, all)) return;
+    const claim = machine === null ? null : claimMachine(machine, all);
+    if (machine === null || claim === null) return;
     setErrors((e) => ({ ...e, [machine]: "" }));
     void (clearFailed ? retrier : runner).run({ machine }).then((o) => {
-      answered(machine, o.ok ? undefined : o.error.message);
+      answered(machine, claim, o.ok ? undefined : o.error.message);
       if (!o.ok) setErrors((e) => ({ ...e, [machine]: `Update failed: ${o.error.message}` }));
     });
   };
@@ -130,14 +130,13 @@ export function usePackUpdate(): PackUpdate {
   const free = plan.run.filter((r) => !locked.has(r.machine!) && !busyMachines.has(r.machine));
   const failedRows = rows.filter((r) => r.state === "failed");
   const retryable = failedRows.filter((r) => r.machine !== null);
-  const installing = runner.busy || retrier.busy || locked.size > 0 || (busyMachines.size > 0 && free.length === 0);
+  const installing = locked.size > 0 || (busyMachines.size > 0 && free.length === 0);
   const kind = installing ? "updating" : free.length > 0 ? "update" : retryable.length > 0 ? "retry" : stale ? "reload" : null;
   return {
     kind,
     hubFailed: failedRows.some((r) => r.machine === null),
     rows,
     version,
-    busy: runner.busy || retrier.busy,
     locked,
     errors,
     updateAll: () => (kind === "retry" ? runAll(retryable, true) : runAll(free, false)),
@@ -224,7 +223,7 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
         <span key={key(r)} className="min-w-0 truncate text-destructive">
           {r.name} · {r.machine ?? "hub"} update failed
           {r.machine !== null ? (
-            <button type="button" disabled={u.busy || u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline">
+            <button type="button" disabled={u.locked.has(r.machine)} onClick={() => u.retry(r)} className="ml-1 min-h-11 underline">
               Retry
             </button>
           ) : null}
@@ -243,19 +242,26 @@ export function PackUpdateLine({ u, hosts }: { u: PackUpdate; hosts: readonly Pa
 const pill =
   "inline-flex min-h-11 items-center whitespace-nowrap rounded-sm border border-teal-500/40 bg-teal-500/15 px-2 py-0.5 font-medium text-teal-300 hover:bg-teal-500/25 disabled:pointer-events-none disabled:opacity-50";
 
+const PRESS_AGAIN_MS = 10_000;
+
 /** Nothing while loading, on an error or when nothing is behind. */
 export function AppUpdateRow(): ReactNode {
   const bridge = useAppBridge();
   const app = useAppUpdateState();
-  // A second click before the app reports a new state (or the check answers) does nothing.
+  // A second click does nothing until the call settles or the app reports a new state; a bridge that returns nothing gets PRESS_AGAIN_MS.
   const pressed = useRef(false);
-  useEffect(() => {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const release = () => {
+    clearTimeout(timer.current);
     pressed.current = false;
-  }, [app?.state]);
+  };
+  useEffect(() => release, [app?.state]);
   const once = (act: () => Promise<unknown> | void) => {
     if (pressed.current) return;
     pressed.current = true;
-    void act()?.finally(() => (pressed.current = false));
+    const call = act();
+    if (call) void call.then(release, release);
+    else timer.current = setTimeout(release, PRESS_AGAIN_MS);
   };
   if (!bridge || !app) return null;
   const label = stageLabel(app);
@@ -270,7 +276,7 @@ export function AppUpdateRow(): ReactNode {
       </div>
       {app.state === "ready" ? (
         <div className="mt-1.5 pl-[18px]">
-          <button type="button" onClick={() => once(() => void bridge.installUpdate?.())} className={pill}>
+          <button type="button" onClick={() => once(() => bridge.installUpdate?.())} className={pill}>
             Update now
           </button>
         </div>

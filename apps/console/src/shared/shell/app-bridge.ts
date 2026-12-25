@@ -47,7 +47,7 @@ export interface AppBridge {
   /** The last updater step, or null: seeds a window opened mid-download. */
   getUpdateState?(): Promise<{ type: string; status?: string; [k: string]: unknown } | null>;
   /** Quit and install the staged update. */
-  installUpdate?(): void;
+  installUpdate?(): void | Promise<unknown>;
 }
 
 /** Tests provide a bridge (or null) here; undefined means "read window". */

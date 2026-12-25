@@ -1,12 +1,13 @@
 "use client";
 // A machine card's update area: one whole-machine Update, the updater's live phase, waiting for idle wolves (Restart now), failure (Retry),
 // Roll back, or why there is no updater. The model decides what shows (../model/machine-update.ts); this only draws it.
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useNoticed } from "../../../shared/query/hooks";
-import { Chip, ConfirmButton } from "../../../shared/ui/page";
+import { Button, Chip, ConfirmButton } from "../../../shared/ui/page";
 import { Loader2 } from "lucide-react";
-import { useRollbackMachine, useRunMachineUpdate } from "../hooks";
+import { useRollbackMachine, useRunMachineUpdate, useUpdatesView } from "../hooks";
 import { rollbackLabel, updateArea, type MachineUpdateInput } from "../model/machine-update";
+import { answered, claimMachine, useSentLocks } from "../update-sent";
 import { Notice } from "./notice";
 
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
@@ -22,12 +23,31 @@ export function MachineUpdateArea({
   writes: boolean;
   focused: boolean;
 }): ReactNode {
-  const run = useNoticed(useRunMachineUpdate());
+  const update = useRunMachineUpdate();
+  // Every send but Restart now (force) holds the machine's lock, so its answer goes back to the lock.
+  const run = useNoticed({
+    ...update,
+    run: async (v: Parameters<typeof update.run>[0]) => {
+      const o = await update.run(v);
+      if (!v.force) answered(v.machine, o.ok ? undefined : o.error.message);
+      return o;
+    },
+  });
+  const upd = useUpdatesView();
+  const rows = useMemo(() => upd.data?.components ?? [], [upd.data]);
+  const locked = useSentLocks(rows, upd.data !== undefined).has(machine);
   const rollback = useNoticed(useRollbackMachine());
   const area = updateArea(input);
   const off = !writes || !input.online;
   const rollLabel = rollbackLabel(input, area);
-  const send = (args: { force?: boolean; clearFailed?: boolean }, msg: string) => void run.run({ machine, ...args }, msg);
+  const send = (args: { force?: boolean; clearFailed?: boolean }, msg: string) => {
+    if (args.force || claimMachine(machine, rows)) void run.run({ machine, ...args }, msg);
+  };
+  const updating = (
+    <Button disabled busy>
+      Updating…
+    </Button>
+  );
   return (
     <div id={`machine-update-${machine}`} data-testid={`machine-update-${machine}`} className={focused ? "ring-2 ring-primary" : undefined}>
       {area.kind === "unsupported" ? (
@@ -37,11 +57,15 @@ export function MachineUpdateArea({
           <span>Update available</span>
           <span className="font-mono text-xs text-muted-foreground">{`${area.from ? `v${area.from}` : "unknown"} → ${area.to ? `v${area.to}` : "newer"}`}</span>
           {area.legacy ? <span className="text-xs text-muted-foreground">older updater: updates each part separately</span> : null}
-          <ConfirmButton
-            label="Update"
-            disabled={off || run.busy || !input.commands.includes("update.run")}
-            onConfirm={() => send({}, `Update started on ${machine}.`)}
-          />
+          {locked ? (
+            updating
+          ) : (
+            <ConfirmButton
+              label="Update"
+              disabled={off || run.busy || !input.commands.includes("update.run")}
+              onConfirm={() => send({}, `Update started on ${machine}.`)}
+            />
+          )}
         </div>
       ) : area.kind === "none" ? (
         <p className={`${line} text-muted-foreground`}>Up to date</p>
@@ -61,9 +85,11 @@ export function MachineUpdateArea({
           <Chip tone="bad">{area.rolledBack ? "Rolled back" : "Update failed"}</Chip>
           <span className="text-xs text-muted-foreground">{area.code}</span>
           <span className="text-xs text-destructive">{area.message}</span>
-          {area.retryable ? (
+          {!area.retryable ? null : locked ? (
+            updating
+          ) : (
             <ConfirmButton label="Retry" disabled={off || run.busy} onConfirm={() => send({ clearFailed: true }, `Retry sent to ${machine}.`)} />
-          ) : null}
+          )}
         </div>
       ) : null}
       {rollLabel ? (
@@ -71,7 +97,7 @@ export function MachineUpdateArea({
           <ConfirmButton
             label={rollLabel}
             confirmLabel={`Confirm ${rollLabel.toLowerCase()}`}
-            disabled={off || rollback.busy}
+            disabled={off || rollback.busy || locked}
             onConfirm={() => void rollback.run({ machine }, `Rollback started on ${machine}.`)}
           />
         </div>

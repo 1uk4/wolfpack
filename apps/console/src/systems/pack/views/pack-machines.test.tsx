@@ -8,8 +8,10 @@ const { PackPage } = await import("./index.tsx");
 const { HealthSection } = await import("./machines.tsx");
 const { MachinesSection } = await import("./sections.tsx");
 const { clearAllPendingUpdates } = await import("../pending-update.ts");
+const { clearAllSent } = await import("../update-sent.ts");
 afterEach(() => {
   clearAllPendingUpdates();
+  clearAllSent();
   mock.timers.reset();
   unmountView();
 });

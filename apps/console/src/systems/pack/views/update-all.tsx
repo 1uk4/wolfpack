@@ -3,7 +3,6 @@
 // (../update-sent) so the machine cards show queued / running / done / failed; `running` and `done` come from the hub's updates rows.
 import { useMemo, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
-import { useNoticed } from "../../../shared/query/hooks";
 import { Button, ConfirmButton } from "../../../shared/ui/page";
 import { useMachines, useRunUpdate, useUpdatesView } from "../hooks";
 import { answered, claimMachine, useSentLocks } from "../update-sent";
@@ -28,7 +27,7 @@ export function UpdateEverything(): ReactNode {
   const upd = useUpdatesView();
   const machines = useMachines();
   const writes = useWritesEnabled();
-  const update = useNoticed(useRunUpdate());
+  const update = useRunUpdate();
   const rows = useMemo(() => upd.data?.components ?? [], [upd.data]);
   const locked = useSentLocks(rows, upd.data !== undefined);
   const list = (machines.data?.machines ?? []).filter((m) => !locked.has(m.id));
@@ -47,12 +46,9 @@ export function UpdateEverything(): ReactNode {
   const go = async () => {
     // Claim all first, so neither this button nor the Pack header can send to them while the commands go out one by one.
     for (const m of targets.filter((id) => claimMachine(id, rows))) {
-      try {
-        await update.run({ machine: m }, `Update of every component started on ${m}.`);
-        answered(m);
-      } catch (e) {
-        answered(m, e instanceof Error ? e.message : "The update command failed.");
-      }
+      // `run` never rejects: a refusal is in its outcome. The machine's card shows the message.
+      const o = await update.run({ machine: m });
+      answered(m, o.ok ? undefined : o.error.message);
     }
   };
   if (locked.size > 0 || (n === 0 && rows.some((r) => r.state === "installing")))

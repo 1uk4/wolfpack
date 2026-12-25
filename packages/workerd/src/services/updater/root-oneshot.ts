@@ -8,6 +8,7 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { readMachineChannel } from "@wolfpack/client/node";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { rootUpdateUnit, systemdSystemAdapter, type ServiceAdapter } from "./adapters.js";
 import { UpdateError, allowedManifestOverride, inspectTar, sha256File, unpack } from "./bundle.js";
@@ -29,8 +30,10 @@ export interface RootUpdateOptions {
   /** From WOLFPACK_UPDATE_MANIFEST_URL in the root-owned update env file ONLY (never from the request): a test serves manifests from loopback. */
   manifestUrlOverride?: string;
   adapter?: ServiceAdapter;
+  /** Environment the machine's subscription file is located from (WOLFPACK_SUBSCRIPTION_FILE). Default: process.env. */
+  env?: Record<string, string | undefined>;
   /** Seed only: stands in for the request file. */
-  requestOverride?: { channel: Channel; force: boolean; clearFailed: boolean };
+  requestOverride?: { force: boolean; clearFailed: boolean };
   /** Whether a wolfd unit runs (or is enabled) now. Default: systemctl is-active / is-enabled. */
   unitWasActive?: (unit: string) => Promise<boolean>;
   /** Runs the watchdog (tests). Default: the watchdog script as a child of this oneshot. */
@@ -53,10 +56,24 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
   const log = o.log ?? ((m: string) => console.log(m));
   const adapter = o.adapter ?? systemdSystemAdapter();
   let channel: Channel = "stable";
+  let source = "request";
   let force = false;
   let clearFailed = false;
-  if (o.requestOverride) ({ channel, force, clearFailed } = o.requestOverride);
-  else if (o.instance === "run") {
+  // No request (a plain run, a replayed start, a dry run) and the seed: the machine's own channel, from its subscription file ("stable" only when absent).
+  const fromSubscription = (): boolean => {
+    const c = readMachineChannel(o.env ?? process.env);
+    if (!c) {
+      log("refusing to update: the machine's subscription file cannot be read");
+      return false;
+    }
+    channel = c;
+    source = "subscription file";
+    return true;
+  };
+  if (o.requestOverride) {
+    ({ force, clearFailed } = o.requestOverride);
+    if (!fromSubscription()) return 1;
+  } else if (o.instance === "run") {
     // workerd's request: read once, never followed through a link, unlinked at once. No file = a replayed start = a plain run.
     let uid: number | undefined;
     try {
@@ -69,9 +86,13 @@ export async function runRootUpdate(o: RootUpdateOptions): Promise<number> {
       log(`refusing the update request: ${r.error}`);
       return 1;
     }
-    if (r.missing) log("no update request: a plain run (no force, no clear-failed)");
-    ({ channel, force, clearFailed } = r.request);
+    ({ force, clearFailed } = r.request);
+    if (r.missing) {
+      log("no update request: a plain run (no force, no clear-failed)");
+      if (!fromSubscription()) return 1;
+    } else channel = r.request.channel;
   }
+  if (o.instance !== "rollback") log(`channel ${channel} (${source})`);
   const wasActive = o.unitWasActive ?? defaultWasActive;
   const spawnWatchdog = (full: WatchdogConfig): Promise<{ code: number | null; signal: string | null; error?: string }> => {
     let argv: string[];
@@ -183,7 +204,7 @@ export async function seedRoot(o: RootUpdateOptions & { file?: { path: string; s
         instance: "run",
         dryRun: true,
         stateDir: o.stateDir,
-        requestOverride: { channel: "stable", force: true, clearFailed: true },
+        requestOverride: { force: true, clearFailed: true },
       });
       if (code !== 0) return code;
       const to = readStatus(o.root)?.to;
@@ -258,6 +279,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
     stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
     workerdPort: wdPort,
     hubd: { host: hub.HUBD_HOST || "127.0.0.1", port: hubPort },
+    env,
     ...(env.WOLFPACK_UPDATE_MANIFEST_URL ? { manifestUrlOverride: env.WOLFPACK_UPDATE_MANIFEST_URL } : {}),
   };
   if (instance !== "seed") return runRootUpdate(base);

@@ -10,7 +10,7 @@ wait_state() { for _ in $(seq 1 ${2:-300}); do [ "$(jq_ state)" = "$1" ] && retu
 ver() { basename "$(readlink /opt/wolfpack/wolfpack)"; }
 as_wd() { su -s /bin/sh workerd-wolves -c "$1"; }
 all_active() { for s in hubd wolfd@alpha workerd-wolves; do systemctl is-active --quiet $s || return 1; done; }
-REQ='printf "{\"channel\":\"stable\",\"force\":true,\"clearFailed\":true}\n" > /var/lib/workerd-wolves/update-request.json && systemctl --no-ask-password --no-block start wolfpack-update@run.service'
+REQ='printf "{\"channel\":\"main\",\"force\":true,\"clearFailed\":true}\n" > /var/lib/workerd-wolves/update-request.json && systemctl --no-ask-password --no-block start wolfpack-update@run.service'
 start_run() { as_wd "$REQ" || bad "polkit start run"; sleep 2; }
 # a small release server; the manifest file is swapped between steps
 mkdir -p /srv/www
@@ -60,10 +60,12 @@ as_wd 'systemctl --no-ask-password --no-block start wolfpack-update@evil.service
 as_wd 'systemctl --no-ask-password stop wolfpack-update@run.service' > /dev/null 2>&1 && bad "polkit allowed stop"
 ok "polkit refuses other instances and stop"
 
-echo "--- dry run: unpacked, not switched, nothing restarted"
+echo "--- dry run: unpacked, not switched, nothing restarted (the machine follows main: a plain run must take main, not the stable default)"
+echo '{"channel":"main","mode":"button"}' > /var/lib/wolfpack-subscription/subscription.json
 manifest 2.0.0
 iid=$(systemctl show -p InvocationID --value hubd)
 bash $U/setup.sh dry-run-update > /tmp/dry.log 2>&1 || { cat /tmp/dry.log; bad "dry run"; }
+grep -q "channel main (subscription file)" /tmp/dry.log || { cat /tmp/dry.log; bad "dry run did not take the machine's main channel"; }
 { [ "$(ver)" = 1.0.0 ] && [ -d /opt/wolfpack/versions/2.0.0 ] && [ "$(systemctl show -p InvocationID --value hubd)" = "$iid" ]; } && ok "dry run unpacked 2.0.0, link still 1.0.0, hubd not restarted" || bad "dry run changed something"
 
 echo "--- update to the second bundle"

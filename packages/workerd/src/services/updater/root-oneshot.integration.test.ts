@@ -96,6 +96,35 @@ describe("root oneshot", () => {
     expect(readStatus(root)).toMatchObject({ state: "idle", to: "1.1.0" });
   });
 
+  it("takes the channel from the machine's subscription file when there is no request, stable when it is absent, and the request's when there is one", async () => {
+    const channelOf = async (request: string | null, sub: string | null) => {
+      const { root, stateDir } = setup(request ?? "{}");
+      if (request === null) rmSync(path.join(stateDir, "update-request.json"));
+      const subFile = path.join(dir, "subscription.json");
+      if (sub !== null) writeFileSync(subFile, sub);
+      const lines: string[] = [];
+      await runRootUpdate({ ...opts(root, stateDir, true), env: { WOLFPACK_SUBSCRIPTION_FILE: subFile }, log: (m) => lines.push(m) });
+      rmSync(subFile, { force: true });
+      rmSync(path.join(dir, "opt"), { recursive: true, force: true });
+      rmSync(stateDir, { recursive: true, force: true });
+      return lines.find((l) => l.startsWith("channel "));
+    };
+    expect(await channelOf(null, '{"channel":"main"}')).toBe("channel main (subscription file)");
+    expect(await channelOf(null, null)).toBe("channel stable (subscription file)");
+    expect(await channelOf('{"channel":"stable","force":false,"clearFailed":false}', '{"channel":"main"}')).toBe("channel stable (request)");
+  });
+
+  it("refuses a plain run when the machine's subscription file cannot be parsed, so it never falls back to stable", async () => {
+    const { root, stateDir } = setup("{}");
+    rmSync(path.join(stateDir, "update-request.json"));
+    const subFile = path.join(dir, "subscription.json");
+    writeFileSync(subFile, "{not json");
+    const lines: string[] = [];
+    expect(await runRootUpdate({ ...opts(root, stateDir, true), env: { WOLFPACK_SUBSCRIPTION_FILE: subFile }, log: (m) => lines.push(m) })).toBe(1);
+    expect(lines).toContain("refusing to update: the machine's subscription file cannot be read");
+    expect(lines.some((l) => l.startsWith("channel "))).toBe(false);
+  });
+
   it("refuses a request with an extra field before fetching anything", async () => {
     const { root, stateDir } = setup('{"channel":"stable","force":false,"clearFailed":false,"url":"http://evil.example/x"}');
     expect(await runRootUpdate(opts(root, stateDir, false))).toBe(1);

@@ -232,7 +232,7 @@ function readEnvFile(file: string): Record<string, string> {
 }
 
 /** The oneshot's entry (deploy/update/updater-root.mjs calls it): `main(["run"|"rollback", "--dry-run"?], env)`. */
-async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
+export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<number> {
   const instance = argv[0];
   if (instance !== "run" && instance !== "rollback" && instance !== "seed") {
     console.error("usage: updater-root run|rollback [--dry-run] | seed [--file F --sha256 H]");

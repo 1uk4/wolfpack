@@ -5,6 +5,7 @@
  *   node scripts/install/build-install-bundle.mjs [--out DIR] [--channel stable|main] [--version X] [--ref R]     (run after `pnpm build:packages`; default out: dist-release)
  * Writes <out>/wolfpack-bundle-<version>.tar.gz, a copy <out>/wolfpack-bundle.tar.gz (the fixed name the installer downloads) and a .sha256 beside each.
  * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
+ * workerd/updater-root-core.mjs + workerd/wolfd-unit.sh + wolfd/launch.sh (the root host's updater, wolfd command and wolfd launcher, deploy/update/bundle/),
  * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
  * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den).
@@ -12,13 +13,14 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import { bundleFileName, defaultBundleVersion, versionsFromCheckout } from "./bundle-versions.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
+import { AVAILABLE_EXTENSIONS } from "../../packages/cli/dist/core/extensions.js";
 
 /** The shipped defaults the bundled wolfd resolves beside its own dir (bundledPromptsDir, bundledAgentsDir, bundledStandardsDir). */
 const BUNDLE_ASSET_DIRS = ["prompts", "agents", "standards"];
@@ -56,14 +58,45 @@ for (const [entry, file] of [
 ]) {
   await esbuild.build({ ...common, entryPoints: [path.join(root, entry)], outfile: path.join(top, file) });
 }
+// What a root host needs beyond the entry points (deploy/update/setup.sh, units/): the root updater core, workerd's wolfd command and wolfd's launcher.
+mkdirSync(path.join(top, "workerd"), { recursive: true });
+await esbuild.build({
+  ...common,
+  entryPoints: [path.join(root, "packages/workerd/src/services/updater/root-oneshot.ts")],
+  outfile: path.join(top, "workerd/updater-root-core.mjs"),
+});
+cpSync(path.join(root, "deploy/update/bundle/wolfd-unit.sh"), path.join(top, "workerd/wolfd-unit.sh"));
+cpSync(path.join(root, "deploy/update/bundle/launch.sh"), path.join(top, "wolfd/launch.sh"));
+chmodSync(path.join(top, "workerd/wolfd-unit.sh"), 0o755);
+chmodSync(path.join(top, "wolfd/launch.sh"), 0o755);
 for (const dir of BUNDLE_ASSET_DIRS) cpSync(path.join(root, "packages", "agents", dir), path.join(top, dir), { recursive: true });
+const builtKeys = [];
 for (const key of BUNDLE_EXTENSIONS) {
-  if (!(await buildDurableExtension(key, path.join(top, "extensions")))) {
+  if (await buildDurableExtension(key, path.join(top, "extensions"))) builtKeys.push(key);
+  else {
     // memory is what makes a wolf a wolf: no bundle without it. The others are optional (browser needs playwright-core).
     if (key === "memory") throw new Error(`extension ${key} did not build: ${skipReasons.get(key) ?? "unknown reason"}`);
     console.warn(`bundle: extension ${key} left out: ${skipReasons.get(key) ?? "unknown reason"}`);
   }
 }
+// extensions/KEYS ("key dir" lines, only the extensions built) and extensions/STAMP ("<version> <hash of the built bytes>"): wolfd/launch.sh refreshes
+// a wolf's den/extensions from them when the hash differs (same contract as the old wolfd release, deploy/release/Dockerfile).
+const extTop = path.join(top, "extensions");
+mkdirSync(extTop, { recursive: true });
+const keyLines = builtKeys.map((k) => {
+  const ext = AVAILABLE_EXTENSIONS.find((e) => e.key === k);
+  if (!ext) throw new Error(`bundle: BUNDLE_EXTENSIONS key "${k}" has no AVAILABLE_EXTENSIONS entry`);
+  return `${k} ${ext.dir}`;
+});
+writeFileSync(path.join(extTop, "KEYS"), `${keyLines.join("\n")}\n`);
+const extFiles = (d, rel = "") =>
+  readdirSync(path.join(d, rel), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? extFiles(d, path.join(rel, e.name)) : [path.join(rel, e.name)]));
+const extHash = createHash("sha256");
+for (const f of extFiles(extTop)
+  .filter((f) => f !== "KEYS")
+  .sort())
+  extHash.update(`${f}\0`).update(readFileSync(path.join(extTop, f)));
+writeFileSync(path.join(extTop, "STAMP"), `${version} ${extHash.digest("hex").slice(0, 16)}\n`);
 // The console static export hubd serves from the bundle (HUBD_STATIC_DIR=<root>/console).
 execFileSync("pnpm", ["--filter", "@wolfpack/console", "build:static"], { cwd: root, stdio: "inherit" });
 const consoleOut = path.join(root, "apps/console/static-shell/out");

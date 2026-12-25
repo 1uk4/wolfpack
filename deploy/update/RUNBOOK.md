@@ -6,6 +6,7 @@ What to know first:
 - The workerd user can start `wolfpack-update@run.service` and `@rollback.service` through polkit and nothing else. That means it can trigger an update or a rollback of the version already published. This is accepted.
 - The request file (`/var/lib/workerd-wolves/update-request.json`: channel, force, clearFailed) is parsed, never executed. It is read once, without following links, at most 1 KiB, owned by the workerd user, and deleted as it is read. A start with no request file is a plain run (no force).
 - `setup.sh install` takes the bundle TARBALL, verifies its sha256 (from the manifest, or the `--sha256` you pass), unpacks it into a root-only staging dir and only then copies `updater-root-core.mjs` out. Root never runs code that was not verified. After a release that changes the core, run `setup.sh install` again.
+- Paths a root host uses inside the real pack bundle (`/opt/wolfpack/wolfpack/`): `hubd/hubd.mjs`, `console/`, `workerd.mjs`, `workerd/wolfd-unit.sh`, `workerd/updater-root-core.mjs`, `wolfd/launch.sh` (which execs `wolfd/wolfd.mjs` and refreshes the den extensions from `extensions/`). The last three come from `deploy/update/bundle/` via `scripts/install/build-install-bundle.mjs`.
 - The server runs one wolf, so `wolfd@` is one shared template: `setup.sh unit wolfd` changes what every wolf runs on its next start.
 - The oneshot restarts the wolves that run now or are enabled: a wolf that is enabled but stopped IS started by an update. A wolf that is stopped and disabled is left alone.
 

@@ -81,6 +81,17 @@ main() {
   base="${"${WOLFPACK_HOME:-$HOME/.local/share/wolfpack}"}"
   bindir="$HOME/.local/bin"
   mkdir -p "$base" "$bindir"
+  # Linux user installs keep the updater's channel file under $base (no /var/lib access). --channel writes it atomically and keeps an
+  # existing valid mode; without --channel an existing file is left alone.
+  if [ "$os" = linux ] && [ -n "$channel" ]; then
+    mode=button
+    if [ -f "$base/release-channel.json" ]; then
+      old="$(sed -nE 's/.*"mode"[[:space:]]*:[[:space:]]*"(off|button|auto)".*/\\1/p' "$base/release-channel.json" | head -n 1)"
+      [ -n "$old" ] && mode="$old"
+    fi
+    printf '{"schema":1,"channel":"%s","mode":"%s"}\\n' "$channel" "$mode" > "$base/release-channel.json.tmp"
+    mv "$base/release-channel.json.tmp" "$base/release-channel.json"
+  fi
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   trap 'exit 1' INT TERM HUP

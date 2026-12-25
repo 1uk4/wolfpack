@@ -12,7 +12,8 @@ import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } fro
 import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMachineUpdater, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
 import { installRoot, pickAdapter } from "../services/updater/adapters.js";
-import { toUpdateState } from "../services/updater/status.js";
+import { currentVersion, previousVersion } from "../services/updater/layout.js";
+import { readStatus, toUpdateState } from "../services/updater/status.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
 import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update-state/host-update.js";
@@ -406,6 +407,10 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfBusy(n) } }),
       log,
     });
+    // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.
+    const rootCut = (): boolean =>
+      hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update", "cutover-complete"));
+    if (rootCut()) bundleVersionNow = () => currentVersion(installRoot(env));
     if (updater) {
       updater.init();
       bundleVersionNow = () => updater.runningVersion();
@@ -457,7 +462,15 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               channel: readMachineChannel() ?? null,
               auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto",
             })
-          : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
+          : rootCut()
+            ? toUpdateState(readStatus(installRoot(env)), {
+                host: machineName(),
+                current: currentVersion(installRoot(env)),
+                previous: previousVersion(installRoot(env)),
+                channel: readMachineChannel() ?? null,
+                auto: false,
+              })
+            : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
     const cfgDir = opts.configDir ?? workerdConfigDir();
@@ -504,7 +517,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
       ...(updater ? { updater } : {}),
       // Root host past the cutover (setup.sh writes update/cutover-complete once hubd, every wolfd and workerd run from the bundle path): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
-      ...(hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update", "cutover-complete"))
+      ...(rootCut()
         ? {
             rootUpdate: {
               systemctl: execSystemctl,

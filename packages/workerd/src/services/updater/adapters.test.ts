@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickAdapter, systemdSystemAdapter, systemdUserAdapter } from "./adapters.js";
+import { installRoot, pickAdapter, systemdSystemAdapter, systemdUserAdapter } from "./adapters.js";
 
 describe("pickAdapter", () => {
   const userMgr = (p: string) => p === "/run/user/1000/systemd";
@@ -54,5 +54,31 @@ describe("systemd user restart", () => {
         .restartCommands(["a.service", "b.service"])
         .map((c) => c.args.join(" ")),
     ).toEqual(["--user reset-failed a.service", "--user --no-block restart a.service", "--user reset-failed b.service", "--user --no-block restart b.service"]);
+  });
+});
+
+describe("installRoot", () => {
+  const no = () => false;
+  it("gives a non-root system unit /opt/wolfpack and ignores WOLFPACK_HOME (the pack state dir)", () => {
+    expect(installRoot({ HOME: "/var/lib/workerd-wolves", INVOCATION_ID: "x", WOLFPACK_HOME: "/state" }, 995, no, no, "linux")).toBe("/opt/wolfpack");
+  });
+  it("keeps the user dir for a user-manager unit, a hand-run process and a Mac", () => {
+    const userUnit = { HOME: "/h", INVOCATION_ID: "x", XDG_RUNTIME_DIR: "/run/user/1000" };
+    expect(
+      installRoot(
+        userUnit,
+        1000,
+        () => true,
+        () => true,
+        "linux",
+      ),
+    ).toBe("/h/.local/share/wolfpack");
+    expect(installRoot({ HOME: "/h" }, 1000, no, no, "linux")).toBe("/h/.local/share/wolfpack");
+    expect(installRoot({ HOME: "/Users/a" }, 501, no, no, "darwin")).toBe("/Users/a/.local/share/wolfpack");
+  });
+  it("root uid gives /opt/wolfpack, WOLFPACK_HOME still moves a user install, WOLFPACK_INSTALL_ROOT wins", () => {
+    expect(installRoot({}, 0, no, no, "linux")).toBe("/opt/wolfpack");
+    expect(installRoot({ WOLFPACK_HOME: "/w" }, 501, no, no, "darwin")).toBe("/w");
+    expect(installRoot({ WOLFPACK_INSTALL_ROOT: "/t", INVOCATION_ID: "x" }, 995, no, no, "linux")).toBe("/t");
   });
 });

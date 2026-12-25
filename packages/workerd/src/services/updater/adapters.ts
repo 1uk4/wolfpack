@@ -174,7 +174,19 @@ export function pickAdapter(
   return undefined;
 }
 
-/** The default install root: $WOLFPACK_HOME, else the user-install dir (root hosts: /opt/wolfpack). */
-export function installRoot(env: NodeJS.ProcessEnv = process.env, uid: number | undefined = process.getuid?.()): string {
+/**
+ * The install root. Order: WOLFPACK_INSTALL_ROOT (tests, proofs); a root host's /opt/wolfpack (uid 0, or a system-manager unit such as workerd's
+ * non-root `User=` service: INVOCATION_ID and not a user-manager unit; never WOLFPACK_HOME there, it is the pack state dir); WOLFPACK_HOME; the user-install dir.
+ */
+export function installRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  uid: number | undefined = process.getuid?.(),
+  exists?: (p: string) => boolean,
+  unitExists?: () => boolean,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const explicit = env.WOLFPACK_INSTALL_ROOT?.trim();
+  if (explicit) return explicit;
+  if (platform === "linux" && uid !== 0 && env.INVOCATION_ID && !inUserManager(env, exists, unitExists)) return "/opt/wolfpack";
   return env.WOLFPACK_HOME?.trim() || (uid === 0 ? "/opt/wolfpack" : `${env.HOME || homedir()}/.local/share/wolfpack`);
 }

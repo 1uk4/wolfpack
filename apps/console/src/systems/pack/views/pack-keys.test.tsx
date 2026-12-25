@@ -134,7 +134,9 @@ async function fakeApi(
             at: 1,
             ageS: 4,
             versions: {},
-            entries: [],
+            entries: [
+              { kind: "workerd", id: "w", keys: [{ slot: "anthropic", present: over.set === true, ...(over.set === true ? { source: "pack" } : {}) }] },
+            ],
           },
         ],
         wolves: [],
@@ -277,7 +279,7 @@ describe("Pack keys: provider cards on a hub", () => {
     });
     await waitText(m.host, new RegExp(await keyFingerprint(f.pair.publicKey)));
     await waitText(m.host, /its key changed/);
-    await click(await waitFor(() => btn(m.host, /it's expected/i), "the It's expected button"));
+    await click(await waitFor(() => btn(m.host, /accept new key/i), "the Accept new key button"));
     await waitFor(() => f.calls.ack.length === 1, "the acknowledgement");
     assert.deepEqual(f.calls.ack, [
       {

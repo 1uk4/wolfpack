@@ -3,7 +3,13 @@ export interface PresenceLike {
   machines: {
     id: string;
     machine: string | null;
-    entries: { kind: string; id: string; transport?: "api" | "plugin"; memoryTransport?: "plugin" | "api" | "none" }[];
+    entries: {
+      kind: string;
+      id: string;
+      transport?: "api" | "plugin";
+      memoryTransport?: "plugin" | "api" | "none";
+      keys?: { slot: string; present: boolean; source?: "pack" | "env"; masked?: string; shadowsEnv?: boolean }[];
+    }[];
   }[];
   hub: { machine: string; entry: { memoryTransport?: "plugin" | "api" | "none" } };
 }

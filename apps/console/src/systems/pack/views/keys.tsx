@@ -182,7 +182,7 @@ function HubKeysView({ machines }: { machines: KeyMachine[] }): ReactNode {
               {m.machine}&apos;s key changed (now {m.fingerprint}). Check it&apos;s the same machine before sending keys.
             </span>
             <Button disabled={!writes || ack.busy} onClick={() => void acknowledge(m)}>
-              It&apos;s expected
+              Accept new key
             </Button>
           </p>
         ))}

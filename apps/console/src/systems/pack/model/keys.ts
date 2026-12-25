@@ -63,7 +63,7 @@ export function outcomeText(r: CommandResult, slot?: string): { tone: "ok" | "ba
 /** One machine of the grid from the hub's machine row and its key answer (names and whether each is set; masks are not on the v1 wire yet; wolf transports come from presence). */
 export function keyMachineOf(
   machine: { id: string; link: string; roles: string[] },
-  answer: { keys: { name: string; set: boolean }[]; machineKey?: { publicKey: string; fingerprint: string; changed: boolean } } | null,
+  answer: { machineKey?: { publicKey: string; fingerprint: string; changed: boolean } } | null,
   presence?: PresenceLike | null,
 ): KeyMachine {
   return {
@@ -74,6 +74,19 @@ export function keyMachineOf(
     servesConsole: machine.roles.includes("console"),
     ...transportsOf(machine.id, presence),
     ...(answer?.machineKey ? { pubkey: answer.machineKey.publicKey, fingerprint: answer.machineKey.fingerprint, keyChanged: answer.machineKey.changed } : {}),
-    slots: (answer?.keys ?? []).map((k) => ({ slot: k.name, present: k.set, ...(k.set ? { source: "pack" as const } : {}) })),
+    slots: slotsOf(machine.id, presence),
   };
+}
+
+/** Per-slot key state comes from the machine's workerd presence entry; the hub's keys answer only lists the machine key. */
+function slotsOf(machine: string, presence: PresenceLike | null | undefined): SlotPresence[] {
+  const hosts = (presence?.machines ?? []).filter((x) => x.id === machine || x.machine === machine);
+  const entry = hosts.flatMap((h) => h.entries).find((e) => e.kind === "workerd" && e.keys);
+  return (entry?.keys ?? []).map((k) => ({
+    slot: k.slot,
+    present: k.present,
+    ...(k.source ? { source: k.source } : {}),
+    ...(k.masked ? { masked: k.masked } : {}),
+    ...(k.shadowsEnv ? { shadowsEnv: true } : {}),
+  }));
 }

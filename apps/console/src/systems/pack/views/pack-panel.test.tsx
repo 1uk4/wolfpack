@@ -423,7 +423,8 @@ describe("Pack panel live load points", () => {
     const sparks = () => q(host, '[data-testid="pack-spark"]').length;
     assert.equal(sparks(), 0);
     const at = Date.now();
-    const ev = (machine: string, t: number) => act(async () => hub.emit("pack.load", "presence.load", { machine, at: t, load: load(50, 60, 10) }));
+    const ev = (machine: string, t: number) =>
+      act(async () => hub.emit("pack.load", "presence.load", { id: "e1", at: new Date(t).toISOString(), data: { machine, at: t, load: load(50, 60, 10) } }));
     await ev("nobody", at);
     await ev("laptop", at + 1000);
     await ev("laptop", at + 2000);

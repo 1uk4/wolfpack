@@ -32,7 +32,7 @@ Companion to `one-update-path.md`. Status: planned on 24 Dec 2026. The host step
 - Unpack, restarts and health probes run one after another, never in parallel, because the production server has one CPU.
 
 ## Proof before the host
-Extend the systemd proof harness (`deploy/proofs/release/deploy-proof-systemd.sh`, `deploy/proofs/wolves/`) to run the oneshot, the polkit rule, a normal update and a forced rollback. `rollback-unhealthy` is tested only there.
+Extend the systemd proof harness (the release and wolves proof harnesses) to run the oneshot, the polkit rule, a normal update and a forced rollback. `rollback-unhealthy` is tested only there.
 
 ## Cutover on the production server, one confirmed step at a time
 Before starting, back up the units and `/etc/wolfpack`, record the current symlink targets, and disable the old auto-update timer if a run is due.

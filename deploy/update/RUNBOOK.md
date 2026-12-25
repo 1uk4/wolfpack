@@ -62,7 +62,7 @@ ls /opt/wolfpack/update/cutover-complete                # written now that all t
 Its link to the hub reconnects on its own. Only now does workerd's `update.run` go through the oneshot. Rollback: `$S/setup.sh unit workerd --revert && systemctl restart workerd-wolves && systemctl enable --now wolfpack-auto-update.timer` (reverting any unit removes the marker, so update.run is back on the old path).
 
 ## 6. Forced rollback test (on the production server: a broken hubd only)
-The rollback-unhealthy case (both versions broken) is tested only in the Docker proof (`deploy/proofs/update/update-proof.sh`), never on the production server.
+The rollback-unhealthy case (both versions broken) is tested only in the Docker proof (the update proof harness), never on the production server.
 Serve a bundle whose hubd exits at start from loopback: put `WOLFPACK_UPDATE_MANIFEST_URL=http://127.0.0.1:<port>/manifest.json` in `/etc/wolfpack/update.env` (loopback or github.com only, root-owned 0600; it is never taken from the request file). Then, as the owner from the console's Update button or by hand:
 ```
 sudo -u workerd-wolves sh -c 'printf "{\"channel\":\"stable\",\"force\":true,\"clearFailed\":false}\n" > /var/lib/workerd-wolves/update-request.json && systemctl --no-ask-password --no-block start wolfpack-update@run.service'

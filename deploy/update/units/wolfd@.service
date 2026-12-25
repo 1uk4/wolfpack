@@ -1,4 +1,4 @@
-# Bundle-path unit (work-wolfpack-KpWRQGm, docs/design/one-update-path-root-cutover.md). Derived from deploy/proofs/wolves/wolfd@.service; only the code paths moved to /opt/wolfpack/wolfpack (the active-version symlink).
+# Bundle-path unit (work-wolfpack-KpWRQGm, docs/design/one-update-path-root-cutover.md). Derived from the wolves proof wolfd@.service; only the code paths moved to /opt/wolfpack/wolfpack (the active-version symlink).
 # One wolfd per wolf: `systemctl start wolfd@<name>` runs wolfd as the Linux user wolf-<name> with ITS home, ITS .env and ITS memory cap.
 # Started/stopped by workerd-wolves.service (through wolfd-unit.sh + the polkit rule) or by an operator. Layout per wolf:
 #   /home/wolf-<name>/{.env (600), wolf.yaml, release/ (unpacked tarball), den/, work/ (workspace)}
@@ -20,7 +20,7 @@ Group=wolf-%i
 # Read by systemd as root BEFORE dropping privileges (so .env may be 600 owned by the wolf); no leading "-": a missing file is a hard failure.
 EnvironmentFile=/home/wolf-%i/.env
 Environment=HOME=/home/wolf-%i WOLF_HOME=/home/wolf-%i
-# Few concurrent claude children on a 2 GB / 1 CPU host (measured ~250 MiB each; see deploy/proofs/wolves/README.md). Override per wolf in a drop-in.
+# Few concurrent claude children on a 2 GB / 1 CPU host (measured ~250 MiB each; see the wolves proof README). Override per wolf in a drop-in.
 Environment=WOLFPACK_SUBAGENT_HOST_MAX=3
 WorkingDirectory=/home/wolf-%i
 # Guards in front of launch.sh (which repeats the key/token checks): .env must be 600, no metered key.

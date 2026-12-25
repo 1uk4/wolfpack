@@ -29,7 +29,7 @@ await esbuild.build({
   logLevel: "info",
 });
 await esbuild.build({
-  entryPoints: [path.join(root, "packages/workerd/src/bin/updater-root-core.ts")],
+  entryPoints: [path.join(root, "packages/workerd/src/services/updater/root-oneshot.ts")],
   outfile: path.join(out, "updater-root-core.mjs"),
   bundle: true,
   platform: "node",

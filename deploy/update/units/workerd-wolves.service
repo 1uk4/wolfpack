@@ -1,4 +1,4 @@
-# Bundle-path unit (work-wolfpack-KpWRQGm, docs/design/one-update-path-root-cutover.md). Derived from deploy/proofs/wolves/workerd-wolves.service; only the code paths moved to /opt/wolfpack/wolfpack (the active-version symlink).
+# Bundle-path unit (work-wolfpack-KpWRQGm, docs/design/one-update-path-root-cutover.md). Derived from the wolves proof workerd-wolves.service; only the code paths moved to /opt/wolfpack/wolfpack (the active-version symlink).
 # Supervising workerd for VPS wolves (NOT link-only). Sits NEXT TO the untouched link-only workerd.service:
 # own name, own user (workerd-wolves), own state dir (/var/lib/workerd-wolves), own env file, own port (7143), own bundle dir.
 # It supervises the wolves registered in /etc/wolfpack/wolves/<name>/wolf.yaml (name + serve.socket only; the real config lives in the

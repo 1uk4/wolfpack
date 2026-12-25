@@ -45,7 +45,7 @@ function fakeSystemctl(crashing?: string): string {
   const f = path.join(dir, "systemctl");
   writeFileSync(
     f,
-    `#!/bin/sh\ncur=$(basename "$(readlink ${root}/wolfpack)")\nid=stable\n${crashing ? `[ "$cur" = ${crashing} ] && id=$RANDOM$RANDOM` : ""}\necho ActiveState=active\necho InvocationID=$id\necho NRestarts=0\n`,
+    `#!/bin/sh\ncur=$(basename "$(readlink ${root}/wolfpack)")\nid=stable\n${crashing ? `[ "$cur" = ${crashing} ] && id=pid$$` : ""}\necho ActiveState=active\necho InvocationID=$id\necho NRestarts=0\n`,
   );
   chmodSync(f, 0o755);
   return f;

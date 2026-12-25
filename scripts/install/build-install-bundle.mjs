@@ -72,12 +72,13 @@ cpSync(consoleOut, path.join(top, "console"), { recursive: true });
 const versions = versionsFromCheckout(root, { channel, version, ref: arg("ref") });
 writeFileSync(path.join(top, "versions.json"), `${JSON.stringify(versions, null, 2)}\n`);
 writeFileSync(path.join(top, "VERSION"), `${version}\n`);
-// The wrapper runs the bundle with the node next to it (the installer puts the node it fetched in ../node/bin), else the node on PATH.
+// The wrapper runs the bundle with the node next to it (the installer puts the node it fetched in $base/node/bin), else the node on PATH.
 writeFileSync(
   path.join(top, "bin", "wolfpack"),
   `#!/bin/sh
 here="$(cd "\${0%/*}/.." && pwd -P)"
-if [ -x "$here/../node/bin/node" ]; then node="$here/../node/bin/node"; else node=node; fi
+# pwd -P resolves the active-version link, so the install dir is two up ($base/versions/<v>/); a plain install (no versions/) is one up.
+if [ -x "$here/../../node/bin/node" ]; then node="$here/../../node/bin/node"; elif [ -x "$here/../node/bin/node" ]; then node="$here/../node/bin/node"; else node=node; fi
 exec "$node" "$here/wolfpack.mjs" "$@"
 `,
 );

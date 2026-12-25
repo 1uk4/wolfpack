@@ -8,7 +8,7 @@ describe("updater-root-core bundle", () => {
   it("is one self-contained file: it imports nothing but node: builtins (root runs it with no node_modules)", async () => {
     const root = path.resolve(import.meta.dirname, "../../../..");
     const r = await esbuild.build({
-      entryPoints: [path.join(root, "packages/workerd/src/bin/updater-root-core.ts")],
+      entryPoints: [path.join(root, "packages/workerd/src/services/updater/root-oneshot.ts")],
       bundle: true,
       platform: "node",
       format: "esm",

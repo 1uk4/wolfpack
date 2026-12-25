@@ -1,6 +1,5 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { updateMutations } from "./update-mutations";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Capability } from "@wolfpack/client/browser";
 import type { KeyMachine } from "./model/keys";
@@ -37,6 +36,7 @@ import {
   type WolfEntry,
   unwatchPack,
   watchPack,
+  updateMutations,
 } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };

@@ -121,7 +121,7 @@ export function systemdSystemAdapter(run: Run = exec, wolves: () => string[] = (
       SYSTEM_WORKERD_UNIT,
     ],
     // reset-failed first: a new version's unit that crash-looped hits the start limit ("Start request repeated too quickly"), and without it the
-    // restart back onto the old version would be refused too (found by deploy/proofs/update).
+    // restart back onto the old version would be refused too (found by the update proof).
     restartCommands: (units) =>
       units.flatMap((u) => [
         { cmd: "systemctl", args: ["--no-ask-password", "reset-failed", u] },

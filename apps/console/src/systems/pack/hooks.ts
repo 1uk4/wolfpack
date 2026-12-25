@@ -66,7 +66,7 @@ export function usePackLoad(): QueryShape<LoadMachine[]> {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Each machine's load over the last 30 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
+/** Each machine's load over the last 5 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
   const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
   useEffect(() => {
@@ -80,7 +80,7 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
     if (e.type !== "presence.load" || packSampleOn()) return;
     const load = e.load as { cpuPct: number; memPct: number } | undefined;
     if (typeof e.machine !== "string" || typeof e.at !== "number" || !load) return;
-    const point = { at: e.at, pct: Math.max(load.cpuPct, load.memPct) };
+    const point = { at: e.at, cpuPct: load.cpuPct, memPct: load.memPct };
     // The event names the machine (presence `machine`); the history is keyed by the row id. No matching row: drop it.
     const row = rows.current?.find((m) => m.machine === e.machine);
     if (row) recordLive(row.id, point);

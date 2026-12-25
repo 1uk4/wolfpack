@@ -235,13 +235,13 @@ describe("sidebar Pack panel", () => {
   const recent = () => {
     const now = Date.now();
     return [
-      { at: now - 31 * 60_000, pct: 90 },
-      { at: now - 60_000, pct: 40 },
-      { at: now - 30_000, pct: 50 },
+      { at: now - 6 * 60_000, cpuPct: 90, memPct: 90 },
+      { at: now - 60_000, cpuPct: 40, memPct: 40 },
+      { at: now - 30_000, cpuPct: 50, memPct: 50 },
     ];
   };
 
-  it("restores the load line from sessionStorage after a reload, and drops points older than 30 minutes", async () => {
+  it("restores the load line from sessionStorage after a reload, and drops points older than 5 minutes", async () => {
     const pts = recent();
     ss.set(histKey(), JSON.stringify({ lap: pts, vps: pts.slice(0, 2) }));
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => withAt(1)) });
@@ -250,7 +250,7 @@ describe("sidebar Pack panel", () => {
   });
 
   it("starts empty when the stored history is malformed", async () => {
-    ss.set(histKey(), JSON.stringify({ lap: [{ at: "x", pct: 1 }] }));
+    ss.set(histKey(), JSON.stringify({ lap: [{ at: "x", cpuPct: 1, memPct: 1 }] }));
     const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => withAt(0)) });
     await tick();
     assert.equal(spark(host), 0);

@@ -45,14 +45,15 @@ export const PACK_SAMPLE: LoadMachine[] = [
   },
 ];
 
-/** A made-up 30-minute load line per sample machine (60 points), so review shots show the sparkline. */
-export function sampleHistory(): Record<string, { at: number; pct: number }[]> {
+/** A made-up 5-minute load line per sample machine (60 points), so review shots show the sparkline. */
+export function sampleHistory(): Record<string, { at: number; cpuPct: number; memPct: number }[]> {
   const base: Record<string, number> = { a: 50, b: 45, c: 88 };
-  const out: Record<string, { at: number; pct: number }[]> = {};
+  const out: Record<string, { at: number; cpuPct: number; memPct: number }[]> = {};
   for (const [id, b] of Object.entries(base)) {
     out[id] = Array.from({ length: 60 }, (_, i) => ({
       at: i * 30_000,
-      pct: Math.max(5, Math.min(99, Math.round(b + Math.sin(i * 0.5 + b) * 10 + Math.cos(i * 0.21) * 6))),
+      cpuPct: Math.max(5, Math.min(99, Math.round(b + Math.sin(i * 0.5 + b) * 10 + Math.cos(i * 0.21) * 6))),
+      memPct: b,
     }));
   }
   return out;

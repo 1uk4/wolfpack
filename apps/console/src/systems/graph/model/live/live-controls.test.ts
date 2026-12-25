@@ -44,7 +44,6 @@ describe("live settings sanitizer", () => {
       memory: true,
       home: true,
       topics: false,
-      homeSpring: 1,
       subPull: 1,
     });
     assert.equal(sanitizeLiveSettings({ intensity: 2.6 }).intensity, 3);
@@ -69,11 +68,11 @@ describe("live settings sanitizer", () => {
     assert.equal(sanitizeLiveSettings({ memory: "no" as never }).memory, true);
     assert.equal(liveSettingsOf({ live: { memory: false } }).memory, false);
   });
-  it("homeSpring and subPull default to 1 for old files and clamp to 0.1-5", () => {
+  it("subPull defaults to 1 for old files and clamps to 0.1-5", () => {
     const d = sanitizeLiveSettings(undefined);
-    assert.deepEqual([d.homeSpring, d.subPull], [1, 1]);
-    const c = sanitizeLiveSettings({ homeSpring: 99, subPull: -2 });
-    assert.deepEqual([c.homeSpring, c.subPull], [5, 0.1]);
+    assert.deepEqual([d.subPull], [1]);
+    const c = sanitizeLiveSettings({ homeSpring: 99, subPull: -2 } as never);
+    assert.deepEqual([c.subPull, "homeSpring" in c], [0.1, false]);
     assert.equal(sanitizeLiveSettings({ subPull: "x" as never }).subPull, 1);
   });
   it("the overlay reads the same range", () => {

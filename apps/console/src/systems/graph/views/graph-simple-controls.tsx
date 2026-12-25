@@ -381,8 +381,6 @@ export function SimpleControls({
           value={softRegionsFromTuning(settings.regions)}
           onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
         />
-      </Section>
-      <Section title="Layout">
         <SimpleSlider
           label="Spread"
           value={spreadFromPhysics(settings.physics)}
@@ -455,7 +453,6 @@ export function SimpleControls({
           <SecondsSlider label="Trails" value={settings.live.trailSec} onChange={(sec) => setLive({ trailSec: sec })} />
           <IntensityControl value={settings.live.intensity} onChange={(n) => setLive({ intensity: n })} />
           <MotionControl value={settings.live.motion} onChange={(m) => setLive({ motion: m })} />
-          {settings.live.home && <PlainSlider label="Home pull" value={settings.live.homeSpring} onChange={(v) => setLive({ homeSpring: v })} />}
           <PlainSlider label="Subagent pull" value={settings.live.subPull} onChange={(v) => setLive({ subPull: v })} />
           <Switch row label="Topic nodes" Icon={Box} checked={settings.live.topics} onChange={(on) => setLive({ topics: on })} />
           <Switch row label="Memory" Icon={Brain} checked={settings.live.memory} onChange={(on) => setLive({ memory: on })} />

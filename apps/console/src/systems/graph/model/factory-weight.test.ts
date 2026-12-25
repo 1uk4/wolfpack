@@ -114,7 +114,7 @@ describe("Factory weight", () => {
     // The subtree weights (40 + 14·sqrt(descendants): 4 → 68, 16 → 96) still size the ring hold; the link itself is the half-section rest.
     assert.equal(small.rests.get("facw:a"), 68);
     assert.equal(big.rests.get("facw:a"), 96);
-    assert.deepEqual([small.w, big.w], [20, 20]); // half of the plain 40 a section link gets
+    assert.deepEqual([small.w, big.w], [15, 15]); // half of the plain 40 a section link gets, times 0.75
   });
 
   it("weighs the Factory like a first-level section: same drawn size, while its child link pulls at full strength rather than degree-split", () => {

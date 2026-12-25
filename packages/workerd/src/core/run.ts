@@ -2,7 +2,7 @@ import { discoverWolves, loadWolfConfig, packConfigPath, readPackModels } from "
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
 import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
-import { readBundleComponents } from "../services/bundle-versions.js";
+import { readBundleComponents } from "../services/host-update-state/bundle-versions.js";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { createLoadSampler } from "../services/machine-load.js";
@@ -15,7 +15,7 @@ import { installRoot, pickAdapter } from "../services/updater/adapters.js";
 import { toUpdateState } from "../services/updater/status.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
-import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update.js";
+import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update-state/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/client/runtime";
 import { insecureHubWarning, loadHubConfig, withHubEnv, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";

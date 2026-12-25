@@ -16,12 +16,14 @@ Object.assign(window, {
 });
 
 const { AppUpdateRow, StaleBuildWatch } = await import("./pack-update.tsx");
+const { clearAllSent } = await import("../update-sent.ts");
 const { PackPanel } = await import("./pack-panel.tsx");
 const { AppBridgeContext } = await import("../../../shared/shell/app-bridge.ts");
 
 afterEach(() => {
   unmountView();
   mem.clear();
+  clearAllSent();
 });
 
 type Row = {
@@ -157,7 +159,7 @@ describe("pack update", () => {
     assert.equal(fold(host).getAttribute("aria-expanded"), "false");
     assert.deepEqual(
       h.sent.map((x) => (x as { body: unknown }).body),
-      [{ kind: "update.run", args: { component: "workerd" } }],
+      [{ kind: "update.run", args: {} }],
     );
   });
 
@@ -224,7 +226,7 @@ describe("pack update", () => {
     });
     assert.deepEqual((h.sent[0] as { body: unknown }).body, {
       kind: "update.run",
-      args: { component: "workerd", clearFailed: true },
+      args: { clearFailed: true },
     });
     assert.equal(
       host.querySelector("[data-testid=pack-update-line]")!.textContent!.includes("update failed"),
@@ -268,7 +270,7 @@ describe("pack update", () => {
     });
     assert.deepEqual((h.sent[0] as { body: unknown }).body, {
       kind: "update.run",
-      args: { component: "workerd", clearFailed: true },
+      args: { clearFailed: true },
     });
     unmountView();
     const hub = await mountView(<PackPanel />, {
@@ -340,7 +342,11 @@ describe("pack update", () => {
       by(ready.host, /Update now/)!.click();
       await tick();
     });
-    assert.equal(installed, 1);
+    await act(async () => {
+      by(ready.host, /Update now/)!.click();
+      await tick();
+    });
+    assert.equal(installed, 1, "a second click does not install twice");
     unmountView();
     const quiet = await mountView(
       withBridge(

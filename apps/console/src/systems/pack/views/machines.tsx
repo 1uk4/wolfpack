@@ -18,8 +18,8 @@ import { Notice } from "./notice";
 import { hubHostId } from "../model/machine-update";
 import { MachineUpdateArea } from "./machine-update";
 import { SubscriptionControl } from "./machine-subscription";
-import { RUN_LABEL, useSentState } from "./update-all";
-import { runState } from "../model/update-all";
+import { RUN_LABEL } from "./update-all";
+import { sentRun, useSentState } from "../update-sent";
 import { ChevronRight, Loader2, TriangleAlert, X } from "lucide-react";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { WolfpackMark } from "../../../shared/ui/wolfpack-mark";
@@ -188,7 +188,7 @@ export function MachineCard({
             : "Already up to date"
           : null;
   const sentState = useSentState()[machine.id];
-  const run = sentState ? runState(sentState.state, updates, Date.now() - sentState.at) : null;
+  const run = sentState ? sentRun(sentState, updates) : null;
   const isHub = machine.roles.includes("hub");
   const where = thisMachine === null ? "" : thisMachine === machine.id ? "this device" : "remote";
   const services = serviceRows({

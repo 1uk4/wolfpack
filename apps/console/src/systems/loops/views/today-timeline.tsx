@@ -93,7 +93,9 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz: s
   if (loops.length === 0) return null;
   return (
     <section aria-label="Today" className="hidden border-b border-border px-4 py-3.5 @2xl:block">
-      <h2 className="mb-2 text-xs font-medium text-muted-foreground uppercase">Today · {dayLabel(minute, tz)}</h2>
+      <h2 className="mb-2 text-xs font-medium text-muted-foreground uppercase">
+        Today · {dayLabel(minute, tz)} · {zoneLabel(tz, minute)}
+      </h2>
       <div className="relative pb-5">
         <div className="grid grid-cols-[10rem_1fr] gap-3">
           <span />
@@ -103,7 +105,6 @@ export function TodayTimeline({ loops, tz }: { loops: readonly LoopItem[]; tz: s
                 {t.label}
               </span>
             ))}
-            <span className="absolute right-0 top-0 translate-x-full pl-1">{zoneLabel(tz, minute)}</span>
           </div>
         </div>
         <ul className="flex flex-col">

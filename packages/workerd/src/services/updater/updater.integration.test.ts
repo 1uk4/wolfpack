@@ -1,0 +1,406 @@
+// wolfpack-test: no-cache
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type ServiceAdapter } from "./adapters.js";
+import { markVerified } from "./layout.js";
+import { readStatus, writeStatus } from "./status.js";
+import { createUpdater, type Updater, type UpdaterDeps } from "./updater.js";
+import type { WatchdogConfig } from "./watchdog.js";
+
+let dir = "";
+let server: Server;
+let base = "";
+let bundles: Record<string, { buf: Buffer; sha: string }> = {};
+let manifest: { bundle?: unknown } = {};
+let sha256File: string | undefined;
+let launched: WatchdogConfig[] = [];
+let launchResult: { ok: true } | { ok: false; error: string } = { ok: true };
+let active = true;
+
+/** A raw ustar archive, so hostile members (../, absolute, fifo, escaping symlink) can be built exactly. */
+function tarEntry(name: string, o: { type?: string; content?: string; link?: string } = {}): Buffer {
+  const body = Buffer.from(o.content ?? "");
+  const h = Buffer.alloc(512);
+  h.write(name, 0, 100);
+  h.write("0000644\0", 100);
+  h.write("0000000\0", 108);
+  h.write("0000000\0", 116);
+  h.write(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+  h.write("00000000000\0", 136);
+  h.write("        ", 148);
+  h.write(o.type ?? "0", 156);
+  h.write(o.link ?? "", 157, 100);
+  h.write("ustar\0", 257);
+  h.write("00", 263);
+  let sum = 0;
+  for (const b of h) sum += b;
+  h.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+  return Buffer.concat([h, body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
+}
+function makeTar(version: string, extra: Buffer[] = []): { buf: Buffer; sha: string } {
+  const raw = Buffer.concat([tarEntry("versions.json", { content: JSON.stringify({ schema: 1, version }) }), ...extra, Buffer.alloc(1024)]);
+  const buf = gzipSync(raw);
+  return { buf, sha: createHash("sha256").update(buf).digest("hex") };
+}
+function publish(version: string, extra: Buffer[] = [], sha?: string): void {
+  const b = (bundles[version] = makeTar(version, extra));
+  manifest = { bundle: { version, url: `${base}/${version}.tar.gz`, sha256: sha ?? b.sha } };
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), "updater-"));
+  bundles = {};
+  launched = [];
+  launchResult = { ok: true };
+  sha256File = undefined;
+  active = true;
+  server = createServer((req, res) => {
+    const m = /^\/(.+)\.tar\.gz(\.sha256)?$/.exec(req.url ?? "");
+    if (req.url === "/manifest.json") return void res.end(JSON.stringify(manifest));
+    if (req.url === "/redir.tar.gz") return void res.writeHead(302, { location: "https://evil.example/x.tar.gz" }).end();
+    const b = m && bundles[m[1]!];
+    if (!b) return void res.writeHead(404).end();
+    res.end(m![2] ? `${sha256File ?? b.sha}  x\n` : b.buf);
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+});
+afterEach(() => {
+  server.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+const adapter: ServiceAdapter = {
+  kind: "systemd-user",
+  unitsFor: () => ["u"],
+  restartCommands: () => [{ cmd: "true", args: [] }],
+  isActive: async () => active,
+  launchOutside: () => ({ cmd: "true", args: [] }),
+  probe: { kind: "systemd-user" },
+};
+
+function mk(o: Partial<UpdaterDeps> = {}): { u: Updater; root: string } {
+  const root = path.join(dir, "root");
+  if (!existsSync(path.join(root, "wolfpack"))) {
+    mkdirSync(path.join(root, "wolfpack"), { recursive: true });
+    writeFileSync(path.join(root, "wolfpack", "versions.json"), JSON.stringify({ schema: 1, version: "1.0.0" }));
+  }
+  const u = createUpdater({
+    root,
+    adapter,
+    manifestUrl: () => `${base}/manifest.json`,
+    subscription: () => ({ channel: "stable", mode: "button", runtime: "bundle" }),
+    ownDir: path.join(root, "wolfpack"),
+    digest: async () => undefined,
+    launch: async (cfg) => {
+      launched.push(cfg);
+      return launchResult;
+    },
+    sleep: async () => {},
+    ...o,
+  });
+  return { u, root };
+}
+const cur = (root: string) => path.basename(readlinkSync(path.join(root, "wolfpack")));
+const failedWith = async (u: Updater, root: string, code: string) => {
+  u.run();
+  await u.done();
+  expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: code });
+  expect(existsSync(path.join(root, "versions", "1.1.0"))).toBe(false);
+  expect(launched).toHaveLength(0);
+};
+
+describe("updater install", () => {
+  it("installs a verified bundle, converts the plain dir, switches the link and hands the restart to the watchdog", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    expect(u.run().ok).toBe(true);
+    await u.done();
+    expect(cur(root)).toBe("1.1.0");
+    expect(path.basename(readlinkSync(path.join(root, "previous")))).toBe("1.0.0");
+    expect(existsSync(path.join(root, "versions", "1.1.0", ".verified"))).toBe(true);
+    expect(readStatus(root)).toMatchObject({ state: "restarting", from: "1.0.0", to: "1.1.0" });
+    expect(launched).toHaveLength(1);
+    expect(launched[0]).toMatchObject({ to: "1.1.0", from: "1.0.0", restart: [{ cmd: "true", args: [] }] });
+  });
+
+  it("a spawn failure switches back and is written to status.json, not swallowed", async () => {
+    publish("1.1.0");
+    launchResult = { ok: false, error: "could not start the update watchdog: no systemd-run" };
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(cur(root)).toBe("1.0.0");
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "spawn", error: expect.stringContaining("systemd-run") });
+  });
+
+  it("refuses a lower version unless the run is a channel switch", async () => {
+    publish("0.9.0");
+    const a = mk();
+    a.u.run();
+    await a.u.done();
+    // refused loudly: the console shows the code and message instead of a silent idle
+    expect(readStatus(a.root)).toMatchObject({ state: "failed", errorCode: "downgrade-refused", error: expect.stringContaining("0.9.0") });
+    expect(launched).toHaveLength(0);
+    // an auto run stays quiet
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const q = mk();
+    q.u.run({ trigger: "auto" });
+    await q.u.done();
+    expect(readStatus(q.root)?.state).toBe("idle");
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const b = mk();
+    b.u.run({ channel: "main" });
+    await b.u.done();
+    expect(cur(b.root)).toBe("0.9.0");
+    // the same channel as the stored one is not a switch: still refused
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const c = mk();
+    c.u.run({ channel: "stable" });
+    await c.u.done();
+    expect(cur(c.root)).toBe("1.0.0");
+    expect(readStatus(c.root)).toMatchObject({ state: "failed", errorCode: "downgrade-refused" });
+  });
+
+  it("waits for idle (pending), restarts at once with force, and re-checks idle right before the switch", async () => {
+    publish("1.1.0");
+    const busy = { names: () => ["w"], busy: async () => true };
+    const a = mk({ wolves: busy, idleTimeoutMs: 0, now: () => Date.now() });
+    a.u.run();
+    await a.u.done();
+    expect(readStatus(a.root)).toMatchObject({ state: "waiting-idle", pendingIdle: true });
+    expect(launched).toHaveLength(0);
+    rmSync(path.join(dir, "root"), { recursive: true });
+    // idle on the first look, busy again at the last moment: still no switch
+    let looks = 0;
+    const flaky = { names: () => ["w"], busy: async () => ++looks > 1 };
+    const c = mk({ wolves: flaky, idleTimeoutMs: 0, now: () => Date.now() });
+    c.u.run();
+    await c.u.done();
+    expect(cur(c.root)).toBe("1.0.0");
+    rmSync(path.join(dir, "root"), { recursive: true });
+    const f = mk({ wolves: busy });
+    f.u.run({ force: true });
+    await f.u.done();
+    expect(readStatus(f.root)?.state).toBe("restarting");
+    expect(launched).toHaveLength(1);
+  });
+
+  it("refuses run and rollback while the restart is being health-checked, but not once the watchdog's heartbeat is stale", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    launched = [];
+    expect(u.run()).toMatchObject({ ok: false, code: "update_busy" });
+    expect(u.rollback()).toMatchObject({ ok: false, code: "update_busy" });
+    writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
+    expect(u.run().ok).toBe(true);
+    await u.done();
+  });
+
+  it("auto-update is not blocked by a transient manifest failure, but is by an install failure", async () => {
+    const { u, root } = mk();
+    manifest = {};
+    u.run({ trigger: "auto" });
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "manifest" });
+    publish("1.1.0");
+    expect(u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: true });
+    await u.done();
+    writeStatus(root, { state: "failed", errorCode: "checksum" });
+    expect(u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: false });
+  });
+
+  it("a user rollback goes back to the previous version through the watchdog", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    writeStatus(root, { state: "healthy" });
+    launched = [];
+    expect(u.rollback()).toMatchObject({ ok: true });
+    await u.done();
+    expect(cur(root)).toBe("1.0.0");
+    expect(launched[0]).toMatchObject({ to: "1.0.0", from: "1.1.0" });
+  });
+
+  it("only switches to a version dir carrying .verified, otherwise downloads it again", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    mkdirSync(path.join(root, "versions", "1.1.0"), { recursive: true });
+    writeFileSync(path.join(root, "versions", "1.1.0", "junk"), "x"); // half-unpacked, no marker
+    u.run();
+    await u.done();
+    expect(existsSync(path.join(root, "versions", "1.1.0", "junk"))).toBe(false);
+    expect(existsSync(path.join(root, "versions", "1.1.0", ".verified"))).toBe(true);
+  });
+
+  it("refuses in source mode with a pointer to wolfpack runtime update", () => {
+    const { u } = mk({ subscription: () => ({ channel: "stable", mode: "button", runtime: "source" }) });
+    const r = u.run();
+    expect(r).toMatchObject({ ok: false, code: "unsupported" });
+    expect((r as { message: string }).message).toContain("wolfpack runtime update");
+  });
+});
+
+describe("updater resume reconcile", () => {
+  it("does nothing while the watchdog's heartbeat is fresh (never in parallel with it)", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    launched = [];
+    await u.resume();
+    expect(readStatus(root)?.state).toBe("restarting");
+    expect(launched).toHaveLength(0);
+  });
+
+  it("goes back with a fresh watchdog when the old one died and the new version is not running", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    launched = [];
+    active = false; // the new version is not running healthy
+    writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
+    await u.resume();
+    expect(cur(root)).toBe("1.0.0");
+    expect(launched[0]).toMatchObject({ to: "1.0.0", from: "1.1.0" });
+  });
+
+  it("records rolled-back only after the link is back on the old version (the old one runs but the link still names the new one)", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(cur(root)).toBe("1.1.0");
+    writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
+    await mk({ ownDir: path.join(root, "versions", "1.0.0") }).u.resume(); // this process runs 1.0.0
+    expect(readStatus(root)?.state).toBe("rolled-back");
+    expect(cur(root)).toBe("1.0.0");
+  });
+
+  it("marks the update healthy when the watchdog died but the new version is running and active", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    const next = mk({ ownDir: path.join(root, "versions", "1.1.0") }).u;
+    writeStatus(root, { state: "checking-health" }, Date.now() - 10 * 60_000);
+    await next.resume();
+    expect(readStatus(root)?.state).toBe("healthy");
+  });
+});
+
+describe("bundle safety", () => {
+  it("refuses a sha256 that differs from the manifest", async () => {
+    publish("1.1.0", [], "0".repeat(64));
+    const { u, root } = mk();
+    await failedWith(u, root, "checksum");
+  });
+  it("refuses a bundle that does not match its .sha256 file", async () => {
+    publish("1.1.0");
+    sha256File = "1".repeat(64);
+    const { u, root } = mk();
+    await failedWith(u, root, "checksum");
+  });
+  it("refuses a bundle that does not match GitHub's digest", async () => {
+    publish("1.1.0");
+    const { u, root } = mk({ digest: async () => "2".repeat(64) });
+    await failedWith(u, root, "checksum");
+  });
+  it("refuses an http manifest url that is not loopback", async () => {
+    const { u, root } = mk({ manifestUrl: () => "http://example.com/manifest.json" });
+    await failedWith(u, root, "manifest");
+  });
+  it("refuses the 127.0.0.1.evil.com lookalike as a bundle url (it is not loopback)", async () => {
+    manifest = { bundle: { version: "1.1.0", url: "http://127.0.0.1.evil.com/1.1.0.tar.gz", sha256: "a".repeat(64) } };
+    const { u, root } = mk();
+    await failedWith(u, root, "download");
+  });
+  it("refuses a download redirected to another host", async () => {
+    manifest = { bundle: { version: "1.1.0", url: `${base}/redir.tar.gz`, sha256: "a".repeat(64) } };
+    const { u, root } = mk();
+    await failedWith(u, root, "download");
+  });
+  it("refuses a bundle whose own version differs from the manifest", async () => {
+    publish("1.1.0");
+    bundles["1.1.0"] = makeTar("9.9.9");
+    manifest = { bundle: { version: "1.1.0", url: `${base}/1.1.0.tar.gz`, sha256: bundles["1.1.0"].sha } };
+    const { u, root } = mk();
+    await failedWith(u, root, "version");
+  });
+
+  const hostile: [string, Buffer[]][] = [
+    ["a ../ path", [tarEntry("../evil", { content: "x" })]],
+    ["an absolute path", [tarEntry("/tmp/wolfpack-evil", { content: "x" })]],
+    ["a symlink escaping the stage", [tarEntry("lib", { type: "2", link: "../../../etc" })]],
+    ["an absolute symlink", [tarEntry("lib", { type: "2", link: "/etc" })]],
+    [
+      "a member written through an earlier symlink member",
+      [tarEntry("sub/", { type: "5" }), tarEntry("lib", { type: "2", link: "sub" }), tarEntry("lib/x", { content: "x" })],
+    ],
+    ["a fifo", [tarEntry("pipe", { type: "6" })]],
+    ["a relative in-tree symlink", [tarEntry("lib", { type: "2", link: "sub" })]],
+    ["a hard link to a file in the bundle", [tarEntry("bin/a", { content: "x" }), tarEntry("bin/b", { type: "1", link: "bin/a" })]],
+    ["a member name with a newline", [tarEntry("evil\nname", { content: "x" })]],
+  ];
+  for (const [name, extra] of hostile) {
+    it(`refuses a bundle with ${name}, installing nothing`, async () => {
+      publish("1.1.0", extra);
+      const { u, root } = mk();
+      u.run();
+      await u.done();
+      expect(readStatus(root)).toMatchObject({ state: "failed", errorCode: "tar" });
+      expect(cur(root)).toBe("1.0.0");
+      expect(existsSync(path.join(root, "versions", "1.1.0"))).toBe(false);
+      expect(existsSync("/tmp/wolfpack-evil")).toBe(false);
+    });
+  }
+
+  it("installs a bundle whose regular file is named like a link line (' -> '), without misreading it as a link", async () => {
+    publish("1.1.0", [tarEntry("a -> /etc/passwd", { content: "plain" })]);
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(cur(root)).toBe("1.1.0");
+  });
+
+  it("a channel switch stores the new channel once the bundle is healthy, and keeps the old one on rollback", async () => {
+    publish("0.9.0");
+    let stored: "stable" | "main" = "stable";
+    const saved: string[] = [];
+    const opts = {
+      subscription: () => ({ channel: stored, mode: "button" as const, runtime: "bundle" as const }),
+      saveChannel: (c: "stable" | "main") => void (saved.push(c), (stored = c)),
+    };
+    const a = mk(opts);
+    a.u.run({ channel: "main" });
+    await a.u.done();
+    expect(stored).toBe("stable"); // installed and restarting, not yet healthy: nothing stored
+    writeStatus(a.root, { state: "rolled-back", rolledBack: true });
+    a.u.status();
+    expect(saved).toEqual([]); // rolled back: the old channel stays
+    writeStatus(a.root, { state: "healthy" });
+    a.u.status();
+    expect(saved).toEqual(["main"]);
+    a.u.status();
+    expect(saved).toEqual(["main"]); // stored once
+  });
+
+  it("previous() is null when the previous link points at a version that is gone", async () => {
+    publish("1.1.0");
+    const { u, root } = mk();
+    u.run();
+    await u.done();
+    expect(u.previous()).toBe("1.0.0");
+    rmSync(path.join(root, "versions", "1.0.0"), { recursive: true });
+    expect(u.previous()).toBeNull();
+  });
+});

@@ -20,7 +20,7 @@ export function resolveHubdEntry(explicit?: string, deps: EntryResolveDeps = {})
     {
       explicit,
       envVar: "WORKERD_HUBD_ENTRY",
-      beside: "hubd.mjs",
+      beside: ["hubd.mjs", join("hubd", "hubd.mjs")], // desktop layout, then the install bundle layout (hubd/hubd.mjs)
       installed: ["/opt/wolfpack-hubd/current/hubd.mjs"],
       repo: join("hubd", "dist", "cli", "cli.js"),
     },

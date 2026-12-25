@@ -36,6 +36,7 @@ import {
   type WolfEntry,
   unwatchPack,
   watchPack,
+  updateMutations,
 } from "./service";
 
 export type { MachineKeyList, PromptRow, WolfEntry, WorkspaceRow };
@@ -161,6 +162,12 @@ export function useUpdatesView(): QueryShape<UpdatesView> {
 }
 export function useRetryUpdate() {
   return useServiceMutation(mutations.retryUpdate(useApi()));
+}
+export function useRunMachineUpdate() {
+  return useServiceMutation(updateMutations.runMachineUpdate(useApi()));
+}
+export function useRollbackMachine() {
+  return useServiceMutation(updateMutations.rollbackMachine(useApi()));
 }
 export function useRunUpdate() {
   return useServiceMutation(mutations.runUpdate(useApi()));

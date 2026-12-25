@@ -10,7 +10,7 @@ Sub-agents have no browser, so the orchestrator or feature thread does this itse
 
 ## 2. Get a slot and pair
 1. Run `wolfpack preview slot get <worktree> --json`. It returns the port and URL (3231 or 3232).
-2. There are only two slots. If both are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
+2. There are only three slots. If all are taken, free one you own with `wolfpack preview slot release <port>`, run from a neutral directory such as `/tmp`. Never free a slot that belongs to another feature thread.
 3. When a slot moves to another worktree, the browser's earlier pairing is rejected, so pair again every time:
    - run `wolfpack preview slot pair <port> --print-url`;
    - `browser_goto` the `#/pair?code=…` URL it prints.
@@ -61,3 +61,9 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ## 9. Gotchas
 - If the page shows "Reconnecting to the hub", the transcript may render empty. Wait, or check the computed style through `browser_eval` instead.
 - A `browser_eval` that hangs for 30 s closes the tab. The next call opens a fresh one, which may need pairing again.
+
+## 10. Script: one command for sections 5–7
+`node scripts/ui-review/shots.mjs --before <url> --after <url> --path <route> --out <frame.html> [--title <text>] [--auth-file <file>]`
+- Shoots both URLs at 1440x900 and 390x844 and writes one frame with base64 images, Before and After per view.
+- Auth: env `UI_REVIEW_TOKEN` or `--auth-file`, sent as a bearer header, never printed. Set `CHROME_PATH` if no browser is found.
+- You still pair slots (section 2) and measure elements (section 4) yourself.

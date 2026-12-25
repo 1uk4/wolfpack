@@ -390,7 +390,12 @@ export class ThreadCardOps {
     }
   }
 
+  /** Ids of cards a chat message superseded (any kind, newest last): a late dismiss of one of these is a no-op, any other unknown card is 404. */
+  private readonly supersededIds = new Set<string>();
+
   private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
+    for (const id of ids) this.supersededIds.add(id);
+    while (this.supersededIds.size > 200) this.supersededIds.delete(this.supersededIds.values().next().value as string);
     this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])), progress);
     this.port.notify();
   }
@@ -439,11 +444,11 @@ export class ThreadCardOps {
     const pending = this.cards.get(callId);
     if (!pending) throw new HttpError("not_found", `card ${callId}`);
     this.checkCardTool(pending, tool);
-    if (pending.card.paged)
-      throw new HttpError(
-        "invalid_request",
-        `card ${callId} is a paged questionnaire: save its pages as drafts (saveCardPage) and send them once (submitCard)`,
-      );
+    // A one-page paged card (a confirm raised through the questionnaire queue) is answered in one shot: same path as its submit.
+    if (pending.card.paged) {
+      if ((pending.card.steps?.length ?? 1) > 1) throw new HttpError("invalid_request", `card ${callId} has several pages: answer it from its questionnaire`);
+      return this.submitCard(callId, { answers: rawAnswers, ...(tool ? { tool } : {}) });
+    }
     const bad = validateAnswers(pending.card, rawAnswers);
     if (bad) throw new HttpError("invalid_request", bad);
     const answers = dropHiddenAnswers(pending.card, rawAnswers);
@@ -472,7 +477,11 @@ export class ThreadCardOps {
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
-    if (!pending) throw new HttpError("not_found", `card ${callId}`);
+    if (!pending) {
+      if (!this.supersededIds.has(callId) && !this.supersededProgress.has(callId)) throw new HttpError("not_found", `card ${callId}`);
+      // A stale card a message already superseded: dismissing it from the composer is a no-op, never an error.
+      return { messageId: `card-${callId}`, disposition: "queued" };
+    }
     // A repeated skip of an already held-skipped card changes nothing: no second announcement.
     if (pending.heldSkip) return { messageId: `card-${callId}`, disposition: "queued" };
     return this.resolveCard(callId, this.cards.skip(callId));

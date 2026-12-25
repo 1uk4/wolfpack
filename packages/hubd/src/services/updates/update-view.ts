@@ -14,6 +14,15 @@ export interface UpdateViewInput {
   commands: (hostId: string) => readonly string[];
 }
 
+/** Old workerds report the bundle's VERSION tag ("console/v0.2.0-main.4"): strip a "<component>/" prefix and a leading v. */
+export function normalizeVersion(v: string | null | undefined): string | null {
+  const t = v
+    ?.trim()
+    .replace(/^(?:cli|workerd|wolfd|hubd|console)\//, "")
+    .replace(/^v(?=\d)/, "");
+  return t ? t : null;
+}
+
 export function buildUpdatesView({ presence, manifests, commands }: UpdateViewInput): UpdatesViewOut {
   const behind = (component: string, channel: Channel, current: string | null): { available: string | null; notesUrl: string | null } => {
     const entry = manifests[channel]?.manifest?.components[component];
@@ -23,7 +32,7 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
   };
   const hubEntry = presence.hub.entry;
   const hubChannel: Channel = hubEntry.channel ?? "stable";
-  const hubCurrent = hubEntry.version ?? null;
+  const hubCurrent = normalizeVersion(hubEntry.version);
   const rows: Row[] = [
     {
       name: "hubd",
@@ -36,20 +45,34 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
       commands: [],
     },
   ];
+  // One row per component per machine: workerd, each wolfd (`wolfd/<wolf>`), and cli/hubd/console/... from the bundle's versions.json or a console entry.
   for (const m of presence.machines) {
     const entry = m.entries.find((e) => e.kind === "workerd");
     const channel: Channel = entry?.channel ?? "stable";
-    const current = m.versions.workerd ?? entry?.version ?? null;
-    rows.push({
-      name: "workerd",
-      machine: m.id,
-      channel,
-      current,
-      ...behind("workerd", channel, current),
-      state: entry?.updateState?.state ?? null,
-      online: m.link === "online",
-      commands: [...commands(m.id)],
-    });
+    const online = m.link === "online";
+    const found: Array<{ name: string; base: string; current: string | null; channel?: Channel }> = [
+      { name: "workerd", base: "workerd", current: normalizeVersion(m.versions.workerd ?? entry?.version) },
+    ];
+    const wolfds = m.entries.filter((e) => e.kind === "wolfd");
+    for (const w of wolfds) found.push({ name: `wolfd/${w.id}`, base: "wolfd", current: normalizeVersion(w.version), channel: w.channel ?? undefined });
+    const consoleEntry = m.entries.find((e) => e.kind === "console");
+    for (const [name, v] of Object.entries(entry?.components ?? {})) {
+      if (name === "workerd" || (name === "wolfd" && wolfds.length) || (name === "console" && consoleEntry?.version)) continue;
+      found.push({ name, base: name, current: normalizeVersion(v) });
+    }
+    if (consoleEntry) found.push({ name: "console", base: "console", current: normalizeVersion(consoleEntry.version) });
+    for (const f of found) {
+      rows.push({
+        name: f.name,
+        machine: m.id,
+        channel: f.channel ?? channel,
+        current: f.current,
+        ...behind(f.base, f.channel ?? channel, f.current),
+        state: f.name === "workerd" ? (entry?.updateState?.state ?? null) : null,
+        online,
+        commands: f.name === "workerd" ? [...commands(m.id)] : [],
+      });
+    }
   }
   const used = [...new Set(rows.map((r) => r.channel))].map((c) => manifests[c]).filter((r): r is ManifestResult => r !== undefined);
   const times = used.flatMap((r) => (r.fetchedAt ? [r.fetchedAt] : [])).sort();

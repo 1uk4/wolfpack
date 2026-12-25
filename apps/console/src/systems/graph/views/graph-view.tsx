@@ -14,6 +14,7 @@ import type { BranchTrees } from "../hooks";
 import {
   describeNode,
   filterDomain,
+  filterDenTopics,
   filterEmptyFactory,
   filterWorkLayer,
   filterWorkspaces,
@@ -94,9 +95,18 @@ export function GraphView(props: GraphViewProps) {
     live.current.onSelect?.(id);
   };
 
+  const liveTopics = settings.live.topics;
   const graph = useMemo(
-    () => filterDomain(filterEmptyFactory(filterWorkspaces(filterWorkLayer(rawGraph, settings.layers), settings.layers), settings.layers), settings.domains),
-    [rawGraph, settings.layers, settings.domains],
+    () =>
+      filterDomain(
+        filterEmptyFactory(
+          filterWorkspaces(filterDenTopics(filterWorkLayer(rawGraph, settings.layers), { topics: liveTopics }), settings.layers),
+          settings.layers,
+        ),
+        settings.domains,
+      ),
+    // Only live.topics shapes the graph; the other live fields drive the overlay, so they must not rebuild it.
+    [rawGraph, settings.layers, liveTopics, settings.domains],
   );
   // Deferred inputs: React renders the adapt (toCanvasData) at low priority, so a large payload yields to input.
   // The Workspaces switch off: no workspace groups and no branch trees reach the canvas (the Workspace nodes, trees and glow groups are built from these).

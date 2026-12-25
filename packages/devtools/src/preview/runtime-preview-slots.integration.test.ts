@@ -15,7 +15,6 @@ let home: string,
 const mk = (over: Record<string, unknown> = {}) =>
   createSlots({
     home,
-    env: { WOLFPACK_HUB_TOKEN: "tok-1" },
     now: () => clock,
     spawn: (o: { port: number; worktree: string; env: Record<string, string> }) => {
       spawned.push(o);
@@ -36,6 +35,7 @@ const mk = (over: Record<string, unknown> = {}) =>
     reapLeftovers: (slot: { port: number }) => leftovers.push(slot.port),
     lockWaitMs: 50,
     ...over,
+    env: { PREVIEW_SLOT_MAX: "2", ...((over.env as object) ?? { WOLFPACK_HUB_TOKEN: "tok-1" }) },
   });
 
 beforeEach(() => {
@@ -56,6 +56,12 @@ describe("agent slots", () => {
     expect((await s.get("/wt/b")).port).toBe(3232);
     clock += 5000;
     expect(await s.get("/wt/a")).toMatchObject({ port: 3231, reused: true });
+  });
+
+  it("allows three slots by default and refuses a fourth", async () => {
+    const s = mk({ env: { PREVIEW_SLOT_MAX: "" } });
+    for (const w of ["a", "b", "c"]) await s.get(`/wt/${w}`);
+    await expect(s.get("/wt/d")).rejects.toThrow(/3 slots/);
   });
 
   it("starts the slot with the hub token and its own port in the environment", async () => {

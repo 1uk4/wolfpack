@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpack/protocol";
-import { CARD_DETAILS_KEY } from "@wolfpack/engine/turn";
+import { CARD_DETAILS_KEY, confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { askCard } from "../../extensions/ask.js";
 import { ThreadRuntime } from "../threads/thread.js";
 import { loadHeld } from "../threads/held-store.js";
@@ -621,5 +621,27 @@ describe("a subagent's questionnaire queues in the parent's sheet", () => {
     f.kid.supersedePending();
     expect(f.parentEvents.find((e) => e.type === "card-settled")).toMatchObject({ callId: "kk", outcome: "dismissed", closed: "superseded" });
     expect(f.parent.status()).toBe("idle");
+  });
+});
+
+describe("one-page confirm cards raised through the questionnaire queue", () => {
+  const confirm = pagedCard(confirmCard({ tool: "thread_open", question: "Hand off?" }));
+  const confirmField = confirm.fields[0]!.id;
+
+  it("a single-page confirm card is answered in one shot", async () => {
+    const { eng, rt } = await rig(confirm);
+    const before = eng.submitted.length;
+    const ack = await rt.answerCard("k", { [confirmField]: { value: true } }, "thread_open");
+    expect(ack.disposition).toBe("steered");
+    expect(eng.submitted.length).toBe(before + 1);
+    expect(rt.detail().pendingCards ?? []).toHaveLength(0);
+  });
+
+  it("a confirm card a chat message superseded is no longer pending, and dismissing it still succeeds", async () => {
+    // A hand-off (thread_open) confirm survives a chat message, so another confirm tool stands for the superseded one.
+    const { rt } = await rig(pagedCard(confirmCard({ tool: "task_done", question: "Ship it?" })));
+    await rt.submit("never mind", "steer", [], { origin: "owner" });
+    expect(rt.detail().pendingCards ?? []).toHaveLength(0);
+    expect(await code(rt.skipCard("k"))).toBe("ok");
   });
 });

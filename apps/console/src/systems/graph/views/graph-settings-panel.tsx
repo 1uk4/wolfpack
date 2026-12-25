@@ -2,7 +2,6 @@
 // The graph's settings panel body: the simple controls up front (presets, Live tuning, Live overlay), then Groups and the collapsed Advanced section.
 // Every control writes through changeSettings; the owner (the graph page) persists them.
 import { ChevronRight as ChevronRightIcon } from "lucide-react";
-import { FactoryTuningControls } from "./factory-tuning-controls"; // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
 import { SettingSlider, SimpleControls, sizeDisplay } from "./graph-simple-controls";
 import { GroupsEditor } from "./groups-editor";
 import {
@@ -55,7 +54,6 @@ export function GraphSettingsPanel({
   return (
     <div className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain pr-1">
       <SimpleControls settings={settings} changeSettings={changeSettings} domains={domains} wolves={wolves}>
-        <FactoryTuningControls />
         {groups && changeGroups && (
           <div data-section="Groups">
             <GroupsEditor groups={groups} changeGroups={changeGroups} domains={domains} />

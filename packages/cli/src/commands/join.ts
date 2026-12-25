@@ -8,7 +8,7 @@
  * (WORKERD_GENERATE_WOLF_YAML=1); a machine that already has wolves keeps whatever its service had (work-wolfpack-ZGWxUy5).
  */
 import { spawnSync } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,11 +109,27 @@ function resolvePaths(o: JoinOptions, d: Pick<JoinDeps, "home" | "env" | "node" 
     wolvesDir,
     generate: wantFlag(d.platform, d.home, wolvesDir, "WORKERD_GENERATE_WOLF_YAML"),
     hubKb: wantFlag(d.platform, d.home, wolvesDir, "WOLFPACK_HUB_KB"),
-    workerd: o.workerd ?? d.defaultWorkerd(),
+    workerd: stableBundlePath(o.workerd ?? d.defaultWorkerd()),
     node: d.node,
     port,
     logDir: path.join(d.home, ".wolfpack", "logs"),
   };
+}
+
+/**
+ * A service must run through `<root>/wolfpack/...` (the symlink to the active version), never `<root>/versions/<v>/...`: the running bundle's own
+ * path comes from node's realpath, so it names the versioned dir, and a unit pinned to it would not follow an update switch. Rewritten only when
+ * `<root>/wolfpack` is a symlink to exactly `versions/<v>` of that same <v>; a source checkout or a stray versions/ path is left as given.
+ */
+function stableBundlePath(file: string): string {
+  const m = /^(.*)\/versions\/([^/]+)\/(.+)$/.exec(file);
+  if (!m) return file;
+  try {
+    if (readlinkSync(path.join(m[1]!, "wolfpack")) !== `versions/${m[2]}`) return file;
+  } catch {
+    return file;
+  }
+  return path.join(m[1]!, "wolfpack", m[3]!);
 }
 
 const wolfdEntry = (p: JoinPaths) => path.join(path.dirname(p.workerd), "wolfd", "wolfd.mjs");

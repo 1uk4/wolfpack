@@ -34,6 +34,7 @@
     "@wolfpack/engine": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/hubd": "*",
+    "@wolfpack/workerd": "*",
     "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",
     "yaml": "^2.6.0",

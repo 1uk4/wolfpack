@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
 import type { KeyHandler } from "../ports/key-handler.js";
+import type { Updater } from "../services/updater/updater.js";
 import { canRestartSelf, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
 
 const dirs: string[] = [];
@@ -700,6 +701,15 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     expect(await r.handle(get)).toMatchObject({ ok: true, data: { components: {} } });
   });
 
+  it("keeps the stored mode when a save omits it (a channel-only save must not turn auto off)", async () => {
+    const d = tmp();
+    const file = join(d, "subscription.json");
+    writeFileSync(file, `${JSON.stringify({ schema: 1, channel: "stable", mode: "auto" })}\n`);
+    const r = createCommandRunner({ subscription: { file } });
+    expect(await r.handle(set({ channel: "main" }))).toMatchObject({ ok: true, data: { channel: "main", mode: "auto" } });
+    expect(await r.handle(get)).toMatchObject({ ok: true, data: { channel: "main", mode: "auto" } });
+  });
+
   it("rejects a bad channel or mode without touching the file", async () => {
     const d = tmp();
     const file = join(d, "subscription.json");
@@ -722,5 +732,70 @@ describe("subscription.get / subscription.set (work-wolfpack-j5cXJoQ)", () => {
     expect(await r.handle(get)).toMatchObject({ ok: false, code: "not_managed" });
     expect(readdirSync(d)).toEqual([]);
     expect(createCommandRunner({}).supported()).not.toContain("subscription.set");
+  });
+});
+
+describe("update.run / update.rollback with the bundle updater", () => {
+  const upd = (over: Partial<Updater> = {}): Updater =>
+    ({
+      run: () => ({ ok: true, started: true }),
+      rollback: () => ({ ok: true, started: true }),
+      done: async () => {},
+      init: () => null,
+      resume: async () => {},
+      status: () => undefined,
+      runningVersion: () => null,
+      isSource: () => false,
+      ...over,
+    }) as Updater;
+  const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-90", kind, args }) as LinkCmd;
+
+  it("advertises update.run and update.rollback (not update.apply) and answers update_busy while a job runs", async () => {
+    const r = createCommandRunner({ updater: upd({ run: () => ({ ok: false, code: "update_busy", message: "an update is already running" }) }) });
+    expect(r.supported()).toEqual(expect.arrayContaining(["update.run", "update.rollback"]));
+    expect(r.supported()).not.toContain("update.apply");
+    expect(await r.handle(cmd("update.run"))).toMatchObject({ ok: false, code: "update_busy" });
+  });
+
+  it("the root-unit path rejects channel and force instead of ignoring them", async () => {
+    const r = createCommandRunner({ update: { systemctl: async () => ({ code: 0, stdout: "" }) } });
+    expect(await r.handle(cmd("update.run", { channel: "main" }))).toMatchObject({ ok: false, code: "unsupported" });
+    expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: false, code: "unsupported" });
+  });
+
+  it("root host: update.run refuses while a wolf runs, then writes the strict request and starts only the run oneshot", async () => {
+    const dir = tmp();
+    const calls: string[][] = [];
+    let idle = false;
+    const r = createCommandRunner({
+      rootUpdate: {
+        systemctl: async (a) => (calls.push(a), { code: 0, stdout: "inactive\n" }),
+        stateDir: dir,
+        channel: () => "stable",
+        wolvesIdle: async () => idle,
+      },
+    });
+    expect(await r.handle(cmd("update.run", {}))).toMatchObject({ ok: false, code: "update_busy" });
+    expect(existsSync(join(dir, "update-request.json"))).toBe(false);
+    idle = true;
+    expect(await r.handle(cmd("update.run", { channel: "main", force: false }))).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(join(dir, "update-request.json"), "utf8"))).toEqual({ channel: "main", force: false, clearFailed: false });
+    expect(calls.at(-1)).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-update@run.service"]);
+    expect(await r.handle(cmd("update.run", { channel: "nightly" }))).toMatchObject({ ok: false, code: "invalid_args" });
+  });
+
+  it("the polkit rule lets workerd-wolves start only the run and rollback oneshot instances", () => {
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const rules: Array<(a: unknown, s: unknown) => unknown> = [];
+    new Function("polkit", src)({ Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) });
+    const ok = (unit: string, verb = "start", user = "workerd-wolves") =>
+      rules.some((f) => f({ id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : verb) }, { user }) === "yes");
+    expect(ok("wolfpack-update@run.service") && ok("wolfpack-update@rollback.service")).toBe(true);
+    expect(
+      ok("wolfpack-update@evil.service") ||
+        ok("wolfpack-update@.service") ||
+        ok("wolfpack-update@run.service", "stop") ||
+        ok("wolfpack-update@run.service", "start", "someone"),
+    ).toBe(false);
   });
 });

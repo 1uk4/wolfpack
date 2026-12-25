@@ -19,6 +19,7 @@ const include = [
   "packages/memory-extension/*.test.ts",
   "packages/browser-extension/*.test.ts",
   "scripts/*.test.ts",
+  "scripts/ui-review/*.test.ts",
   "apps/desktop/electron/*.test.ts",
 ];
 const base = ["**/node_modules/**", "**/dist/**"];

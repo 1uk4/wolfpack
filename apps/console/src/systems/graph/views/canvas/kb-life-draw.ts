@@ -25,6 +25,7 @@ import { nerveHead, nervePath, nerveTrail } from "../../model/live/kb-nerve";
 import { rgba } from "../../model/live/live-effects";
 import { drawGraduatedMark, drawOrbitOverflow, flightWorkPos, orbitOverflow, workFlightPos } from "./kb-orbit";
 import { LIVE_TUNING } from "../../model/live/live-tuning";
+import { wolfOrbitPos, type OrbitBody } from "../../model/live/wolf-orbit";
 
 /** The overlay unit (live-overlay OVERLAY_UNIT), duplicated to avoid a circular import. */
 const KB_UNIT = 0.55;
@@ -109,22 +110,15 @@ function nerveIds(host: KbDrawHost, pl: KbPulse): string[] {
   return ids;
 }
 
-/** The inner ring round Home (kbRingPx, scaled by the overlay unit m): items circle Home here until the curator files them. */
-function slotPos(cur: Pt, slot: number, wall: number, reduced: boolean, m: number): Pt {
-  const a = slot * 2.4 + (reduced ? 0 : wall / 4000);
-  const r = LIVE_TUNING.kbRingPx * m;
-  return { x: cur.x + Math.cos(a) * r, y: cur.y + Math.sin(a) * r };
-}
-
-/** How long a new memory item takes to travel from its wolf to the ring round Home (ms). */
+/** How long a new memory item takes to travel from its wolf out to its orbit (ms). */
 export const ITEM_TRAVEL_MS = 900;
 
-/** A memory item's place: born at its wolf (`start`), eased to its slot on the inner ring round Home over ITEM_TRAVEL_MS, then orbiting there. Reduced motion: on the ring at once. */
-export function itemPos(start: Pt, cur: Pt, slot: number, born: number, wall: number, m: number, reduced: boolean): Pt {
-  const ring = slotPos(cur, slot, wall, reduced, m);
+/** A memory item's place: born at its wolf, eased out to its orbit round that wolf over ITEM_TRAVEL_MS, then circling it. Reduced motion: on the orbit at once. */
+export function itemPos(body: OrbitBody, slot: number, born: number, wall: number, k: number, reduced: boolean): Pt {
+  const ring = wolfOrbitPos(body, slot, wall, reduced, k);
   if (reduced) return ring;
   const t = smooth((wall - born) / ITEM_TRAVEL_MS);
-  return { x: lerp(start.x, ring.x, t), y: lerp(start.y, ring.y, t) };
+  return { x: lerp(body.x, ring.x, t), y: lerp(body.y, ring.y, t) };
 }
 
 export function drawKbLife(
@@ -175,14 +169,14 @@ export function drawKbLife(
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    // Topic dots gather on the inner ring round Home (about kbMaxItems visible), in the wolf's colour.
+    // Topic dots orbit their own wolf (about kbMaxItems visible), in the wolf's colour.
     const topics = topicsOf(kb, name);
     topics.forEach((t, i) => {
-      // Born at the wolf and flown to Home; items past the cap wait beside their wolf.
-      const p = shown >= LIVE_TUNING.kbMaxItems ? beside(b, i, k) : itemPos({ x: b.x, y: b.y }, cur, t.slot, t.born, wall, m, reduced);
+      // Born at the wolf and eased out to its orbit; items past the cap wait beside their wolf.
+      const p = shown >= LIVE_TUNING.kbMaxItems ? beside(b, i, k) : itemPos(b, t.slot, t.born, wall, k, reduced);
       if (shown < LIVE_TUNING.kbMaxItems) shown++;
       const grow = reduced ? smooth((wall - t.born) / 400) : 1;
-      ctx.fillStyle = rgba(b.color, 0.85 * b.alpha);
+      ctx.fillStyle = rgba(b.color, b.alpha);
       ctx.beginPath();
       ctx.arc(p.x, p.y, memoryDotRadius(b.r, k) * grow, 0, Math.PI * 2);
       ctx.fill();
@@ -224,7 +218,7 @@ export function drawKbLife(
     const p =
       f.kind === "work" && wp
         ? workFlightPos(f, start, wp, wall)
-        : flightPos(f, start, cur, domainPos(host, f.result?.domain ?? f.domain) ?? resultPos(host, f.result, f.domain), wall, k, reduced, m, view);
+        : flightPos(f, start, cur, domainPos(host, f.result?.domain ?? f.domain) ?? resultPos(host, f.result, f.domain), wall, k, reduced, m, view, body);
     if ((f.stage !== "queued" || f.born !== undefined) && f.stage !== "fade" && shown++ >= LIVE_TUNING.kbMaxItems) continue;
     const alpha = f.stage === "fade" ? 1 - smooth((wall - f.at) / Math.max(1, f.endAt - f.at)) : 1;
     const r = memoryDotRadius(body?.r ?? (LIVE_TUNING.homePx / 2) * m, k); // a share of the wolf icon's size, like the topic dots
@@ -450,22 +444,35 @@ export function travelPos(start: Pt, to: Pt, t: number, k: number, reduced: bool
   return { x: lerp(start.x, to.x, t) - (dy / len) * bow, y: lerp(start.y, to.y, t) + (dx / len) * bow };
 }
 
-/** Where a flight is at `wall` (exported for the draw tests). */
-export function flightPos(f: KbFlight, start: Pt, cur: Pt, target: Pt | null, wall: number, k: number, reduced: boolean, m = KB_UNIT, view?: WorldRect): Pt {
-  const slot = slotPos(cur, f.slot, wall, reduced, m);
-  // A flight made from a topic dot that reached the ring carries on from that place (no second trip from the wolf).
-  if (f.born !== undefined && (f.stage === "queued" || f.stage === "travel")) return itemPos(start, cur, f.slot, f.born, wall, m, reduced);
+/** Where a flight is at `wall` (exported for the draw tests). With its wolf's `body` the flight starts on that wolf's orbit and flies to the curator from there; without one it uses the ring round the curator. */
+export function flightPos(
+  f: KbFlight,
+  start: Pt,
+  cur: Pt,
+  target: Pt | null,
+  wall: number,
+  k: number,
+  reduced: boolean,
+  m = KB_UNIT,
+  view?: WorldRect,
+  body?: OrbitBody,
+): Pt {
+  const slot = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : start; // no wolf body: the flight stays at its start
+  // A flight made from a topic dot carries on from the dot's place (no second trip from the wolf).
+  if (f.born !== undefined && (f.stage === "queued" || f.stage === "travel")) return body ? itemPos(body, f.slot, f.born, wall, k, reduced) : slot;
   switch (f.stage) {
     case "queued":
       return start;
     case "travel": {
-      return travelPos(start, slot, smooth((wall - f.at) / Math.max(1, f.endAt - f.at)), k, reduced);
+      const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
+      return body ? travelPos(slot, cur, t, k, reduced) : travelPos(start, slot, t, k, reduced);
     }
     case "place": {
       const to = target ?? { x: cur.x + 40 / k, y: cur.y - 30 / k };
       const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
+      const base = body ? cur : slot;
       // Home off screen: the entry enters from the screen edge nearest Home.
-      const from = view ? { x: Math.min(view.maxX, Math.max(view.minX, slot.x)), y: Math.min(view.maxY, Math.max(view.minY, slot.y)) } : slot;
+      const from = view ? { x: Math.min(view.maxX, Math.max(view.minX, base.x)), y: Math.min(view.maxY, Math.max(view.minY, base.y)) } : base;
       return { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t) };
     }
     default:

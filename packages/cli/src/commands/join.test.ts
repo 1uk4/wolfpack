@@ -193,3 +193,33 @@ describe("wolfpack join", () => {
     expect(fs.readFileSync(path.join(m.home, "Library", "LaunchAgents", "com.wolfpack.workerd.plist"), "utf8")).toContain(`${m.home}/a&amp;b`);
   });
 });
+
+describe("the unit's workerd path", () => {
+  const execStart = (home: string) =>
+    fs
+      .readFileSync(path.join(home, UNIT), "utf8")
+      .split("\n")
+      .find((l) => l.startsWith("ExecStart=")) ?? "";
+  const fileAt = (p: string) => (fs.mkdirSync(path.dirname(p), { recursive: true }), fs.writeFileSync(p, ""), p);
+
+  it("runs through the wolfpack symlink when the bundle path is the active versions/<v>", async () => {
+    const s = setup("linux");
+    const root = path.join(s.home, "root");
+    const real = fileAt(path.join(root, "versions", "0.2.5", "workerd.mjs"));
+    fs.symlinkSync("versions/0.2.5", path.join(root, "wolfpack"));
+    await join({ hub: "https://hub.ts.net", code: "c", workerd: real }, s.deps);
+    expect(execStart(s.home)).toContain(`"${path.join(root, "wolfpack", "workerd.mjs")}"`);
+  });
+
+  it("keeps a source-checkout path, and a versions/<v> path that no wolfpack symlink points at", async () => {
+    const s = setup("linux");
+    const src = fileAt(path.join(s.home, "checkout", "dist", "workerd.mjs"));
+    await join({ hub: "https://hub.ts.net", code: "c", workerd: src }, s.deps);
+    expect(execStart(s.home)).toContain(`"${src}"`);
+    const t = setup("linux");
+    const orphan = fileAt(path.join(t.home, "root", "versions", "0.2.5", "workerd.mjs"));
+    fs.symlinkSync("versions/0.2.6", path.join(t.home, "root", "wolfpack")); // points at another version
+    await join({ hub: "https://hub.ts.net", code: "c", workerd: orphan }, t.deps);
+    expect(execStart(t.home)).toContain(`"${orphan}"`);
+  });
+});

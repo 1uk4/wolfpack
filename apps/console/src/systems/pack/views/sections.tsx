@@ -16,7 +16,6 @@ import { useHashQuery } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
 import {
   type MachineKeyList,
-  useRunUpdate,
   useAcknowledgeKey,
   useCreateWorkspace,
   useDeleteWorkspace,
@@ -42,6 +41,7 @@ import { InstructionsPanel } from "./instructions";
 import { MachineCards } from "./machines";
 import { Notice } from "./notice";
 import { refusalText } from "../../../shared/app/refusal";
+import { updateArrivalMachine } from "../model/machine-update";
 import { healthTone, guessHubAddress, installHubUrl, installLine, linkTone, pairingLink, type MachineRow, type WolfRowView } from "../model";
 
 export function MachinesSection({ updatePollMs }: { updatePollMs?: number } = {}): ReactNode {
@@ -181,40 +181,30 @@ function AddMachine(): ReactNode {
 
 function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updatePollMs?: number }): ReactNode {
   const writes = useWritesEnabled();
-  const update = useNoticed(useRunUpdate());
   const arrival = useHashQuery().get("update");
   const handled = useRef<string | null>(null);
   const updates = loadOf(useUpdatesView());
   const health = useHealth().data;
-  // Arrival from the sidebar notice: ?update=<machine>:<component>,<component>. Starts each update once on an online machine of this pack, then clears the parameter.
+  // Arrival from the sidebar notice (?update=<machine>): nothing runs; the page opens on that machine's update area, where Update waits for a click.
   useEffect(() => {
-    if (!arrival || handled.current === arrival || !writes || updates.status === "loading" || updates.status === "idle") return;
+    if (!arrival || handled.current === arrival) return;
     handled.current = arrival;
-    const [machine = "", list = ""] = arrival.split(":");
-    const target = machines.find((m) => m.id === machine);
-    // Only when the machine really has something behind (as the old check did); a stale link starts nothing.
-    const behind = updates.status === "ready" && updates.data.components.some((c) => c.machine === machine && c.available !== null);
-    if (target && target.link === "online" && behind)
-      for (const component of list.split(",").filter(Boolean)) void update.run({ machine, component }, `Update of ${component} started on ${machine}.`);
-    // Replace the entry (no extra back step), then bring the machine's row into view.
-    window.history.replaceState(null, "", hashRoute("/pack", { section: "machines", machine }));
+    window.history.replaceState(null, "", hashRoute("/pack", { section: "machines", machine: updateArrivalMachine(arrival) }));
     window.dispatchEvent(new window.Event("hashchange"));
-  }, [arrival, machines, writes, update, updates]);
+  }, [arrival]);
   const focus = useHashQuery().get("machine");
   useEffect(() => {
-    if (focus) document.getElementById(`machine-${focus}`)?.scrollIntoView?.({ block: "center" });
+    if (focus) (document.getElementById(`machine-update-${focus}`) ?? document.getElementById(`machine-${focus}`))?.scrollIntoView?.({ block: "center" });
   }, [focus, machines]);
   if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
   return (
     <>
-      <Notice notice={update.notice} />
       <MachineCards
         pollMs={updatePollMs}
         machines={machines}
         health={health}
         updates={updates.status === "ready" ? updates.data.components : []}
         focus={focus}
-        update={update}
       />
     </>
   );

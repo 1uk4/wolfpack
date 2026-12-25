@@ -22,12 +22,17 @@ function fakeApi(
     current?: string;
     available?: string | null;
     subscription?: Record<string, unknown>;
+    updateState?: Record<string, unknown>;
+    /** Presence shaped like an older worker: no bundle components. */
+    old?: boolean;
+    /** The channel the hub lists for the machine (what presence reports). */
+    channel?: string;
   } = {},
 ) {
   const calls = { updatesGet: 0, commands: [] as unknown[], healthGet: 0, machineUpdate: [] as unknown[], wolfRestart: [] as unknown[] };
   const api = {
     machines: {
-      list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: "stable", roles: ["worker", "hub"] }] }),
+      list: async () => ({ revision: 1, etag: "e", machines: [{ name: "acme", link: "online", channel: opts.channel ?? "stable", roles: ["worker", "hub"] }] }),
       update: async (a: unknown) => {
         calls.machineUpdate.push(a);
         return {};
@@ -55,7 +60,41 @@ function fakeApi(
     },
     presence: {
       get: async () => ({
-        machines: [{ id: "acme", machine: "acme", link: "online", at: 1, ageS: 4, versions: { workerd: "0.1.5" }, entries: [] }],
+        machines: [
+          {
+            id: "acme",
+            machine: "acme",
+            link: "online",
+            at: 1,
+            ageS: 4,
+            versions: { workerd: "0.1.5" },
+            entries: [
+              {
+                machine: "acme",
+                kind: "workerd",
+                id: "acme",
+                ...(opts.old ? {} : { components: { workerd: "0.1.5" } }),
+                ...(opts.updateState ? { updateState: opts.updateState } : {}),
+                ...(opts.state === "failed"
+                  ? {
+                      updateState: {
+                        target: "pack",
+                        host: "acme",
+                        state: "failed",
+                        current: "0.1.5",
+                        latest: "0.1.6",
+                        progress: null,
+                        lastCheck: null,
+                        channel: "stable",
+                        auto: "off",
+                        error: { code: "checksum", message: "Checksum mismatch", retryable: true },
+                      },
+                    }
+                  : {}),
+              },
+            ],
+          },
+        ],
         wolves: [],
         consoles: [],
         hub: {},
@@ -144,7 +183,7 @@ describe("Pack machine cards", () => {
     assert.match(text(m.host), /can't restart it from here/);
   });
 
-  it("shows the machine's saved channel and saves a channel change to the machine's subscription (work-wolfpack-j5cXJoQ)", async () => {
+  it("a channel switch asks first, then sends only update.run {channel} (the machine stores the channel itself); Cancel sends nothing (work-wolfpack-AxyfcvY)", async () => {
     const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
     await openAcme(m.host);
@@ -153,106 +192,103 @@ describe("Pack machine cards", () => {
     });
     const select = m.host.querySelector("select[aria-label='Update channel for acme']") as HTMLSelectElement;
     assert.equal(select.value, "stable");
+    const pick = async (v: string) =>
+      act(async () => {
+        Object.defineProperty(select, "value", { value: v, configurable: true });
+        select.dispatchEvent(new window.Event("change", { bubbles: true }));
+        await tick();
+      });
+    await pick("main");
+    await pick("stable");
+    assert.equal(button(m.host, /^switch to main and install it now$/i), undefined); // back to the original channel clears the confirm
+    await pick("main");
+    await act(async () => {
+      button(m.host, /^cancel$/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(
+      f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind !== "subscription.get"),
+      [],
+    );
+    await pick("main");
+    await act(async () => {
+      button(m.host, /^switch to main and install it now$/i)!.click();
+      await tick();
+      await tick();
+    });
+    const sent = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind !== "subscription.get");
+    assert.deepEqual(sent, [{ path: { id: "acme" }, body: { kind: "update.run", args: { channel: "main" } } }]);
+  });
+
+  it("an older worker switches channel with subscription.set only, never update.run {channel}", async () => {
+    const f = fakeApi({ old: true, commands: ["update.run", "subscription.get", "subscription.set"] });
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+    await openAcme(m.host);
+    await act(async () => {
+      await tick();
+    });
+    const select = m.host.querySelector("select[aria-label='Update channel for acme']") as HTMLSelectElement;
     await act(async () => {
       Object.defineProperty(select, "value", { value: "main", configurable: true });
       select.dispatchEvent(new window.Event("change", { bubbles: true }));
       await tick();
     });
-    const sets = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set");
-    assert.deepEqual(sets, [{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "button" } } }]);
-    assert.deepEqual(f.calls.machineUpdate, []);
-    assert.match(text(m.host), /Saved: main/);
+    await act(async () => {
+      button(m.host, /^switch to main$/i)!.click();
+      await tick();
+    });
+    const sent = f.calls.commands.filter((c) => (c as { body: { kind: string } }).body.kind !== "subscription.get");
+    assert.deepEqual(sent, [{ path: { id: "acme" }, body: { kind: "subscription.set", args: { channel: "main", mode: "button" } } }]);
   });
 
-  it("sets a component's update mode with Off / Ask / Auto, Set all skips wolfd's Auto, and arrow keys only move focus (work-wolfpack-hJbIHlX)", async () => {
+  it("one machine-level Off / Ask / Auto saves {channel, mode} and never writes per-component overrides (work-wolfpack-AxyfcvY)", async () => {
     const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"] });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
     await openAcme(m.host);
     await act(async () => {
       await tick();
     });
-    const radio = (group: string, mode: string) =>
-      m.host.querySelector<HTMLElement>(`[role=radiogroup][aria-label^='Update mode for ${group}'] [data-mode=${mode}]`);
-    assert.equal(radio("wolfd", "auto"), null); // wolfd is never auto
-    assert.match(text(m.host), /Never auto-updated: restarts running wolves/);
+    assert.equal(m.host.querySelectorAll("[role=radiogroup]").length, 1);
     await act(async () => {
-      radio("workerd", "auto")!.click();
+      m.host.querySelector<HTMLElement>("[role=radiogroup] [data-mode=auto]")!.click();
       await tick();
     });
-    await act(async () => {
-      radio("Set all", "auto")!.click();
-      await tick();
-    });
-    await act(async () => {
-      const ev = new window.Event("keydown", { bubbles: true, cancelable: true });
-      Object.defineProperty(ev, "key", { value: "ArrowRight" });
-      radio("workerd", "auto")!.dispatchEvent(ev);
-      await tick();
-    }); // moves focus only: no save
     const args = f.calls.commands
       .filter((c) => (c as { body: { kind: string } }).body.kind === "subscription.set")
       .map((c) => (c as { body: { args: unknown } }).body.args);
-    assert.deepEqual(args, [
-      { channel: "stable", mode: "button", components: { workerd: "auto" } },
-      { channel: "stable", mode: "button", components: { console: "auto", hubd: "auto", workerd: "auto", wolfd: "button" } },
-    ]);
+    assert.deepEqual(args, [{ channel: "stable", mode: "auto" }]);
   });
 
-  it("a machine running wolfd gets a wolfd row without Auto, and the hub host also gets console and hubd rows, with Set all marked mixed when rows differ", async () => {
-    const f = fakeApi({
-      commands: ["update.run", "subscription.get", "subscription.set"],
-      subscription: { data: { exists: true, channel: "stable", mode: "button", components: { workerd: "off" } } },
-    });
-    const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
-    await openAcme(m.host);
-    await act(async () => {
-      await tick();
-    });
-    const groups = [...m.host.querySelectorAll("[role=radiogroup]")].map((g) => g.getAttribute("aria-label"));
-    assert.deepEqual(groups, [
-      "Update mode for Set all (mixed)",
-      "Update mode for console",
-      "Update mode for hubd",
-      "Update mode for wolfd",
-      "Update mode for workerd",
-    ]);
-    const wolfd = m.host.querySelector("[role=radiogroup][aria-label='Update mode for wolfd']")!;
-    assert.deepEqual(
-      [...wolfd.querySelectorAll("[role=radio]")].map((b) => b.getAttribute("data-mode")),
-      ["off", "button"],
-    );
-  });
-
-  it("the subscription demo flag is read in dev and ignored in production builds", async () => {
-    const { subscriptionDemoOn } = await import("../../../shared/app/subscription-demo.ts");
+  it("the select shows the channel the machine answers (main), even with the dev demo flag set in the browser", async () => {
     const g = globalThis as { localStorage?: unknown };
-    const prevStore = g.localStorage;
-    g.localStorage = { getItem: (k: string) => (k === "wolfpack.dev.subscriptionDemo" ? "1" : null) };
-    const env = process.env as Record<string, string | undefined>;
-    const prev = env.NODE_ENV;
+    const prev = g.localStorage;
+    g.localStorage = { getItem: (k: string) => (k === "wolfpack.dev.subscriptionDemo" ? "1" : null) }; // the removed dev fixture answered stable here
     try {
-      env.NODE_ENV = "development";
-      assert.equal(subscriptionDemoOn(), true);
-      env.NODE_ENV = "production";
-      assert.equal(subscriptionDemoOn(), false);
+      const f = fakeApi({
+        commands: ["update.run", "subscription.get", "subscription.set"],
+        channel: "main",
+        subscription: { data: { exists: true, channel: "main", mode: "button", components: {} } },
+      });
+      const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+      await openAcme(m.host);
+      await act(async () => {
+        await tick();
+      });
+      assert.equal(m.host.querySelector<HTMLSelectElement>("select[aria-label='Update channel for acme']")!.value, "main");
     } finally {
-      env.NODE_ENV = prev;
-      g.localStorage = prevStore;
+      g.localStorage = prev;
     }
   });
 
-  it("an older worker (no components in subscription.get) gets a read-only line instead of the per-part control", async () => {
-    const f = fakeApi({
-      commands: ["update.run", "subscription.get", "subscription.set"],
-      subscription: { data: { exists: true, channel: "stable", mode: "button" } },
-    });
+  it("when the machine's file and its reported channel disagree, the select shows the reported one with a note", async () => {
+    const f = fakeApi({ commands: ["update.run", "subscription.get", "subscription.set"], channel: "main" }); // subscription.get answers stable
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
     await openAcme(m.host);
     await act(async () => {
       await tick();
     });
-    assert.equal(m.host.querySelector("[role=radiogroup]"), null);
-    assert.match(text(m.host), /Per-part modes need a newer worker on this machine/);
+    assert.equal(m.host.querySelector<HTMLSelectElement>("select[aria-label='Update channel for acme']")!.value, "main");
+    assert.match(text(m.host), /reports main, its update file says stable/);
   });
 
   it("says updates are not managed, with no channel control, on a machine without an updater", async () => {
@@ -291,7 +327,7 @@ describe("Pack machine cards", () => {
     assert.match(text(m.host), /already up to date/i);
   });
 
-  it("a failed update on a machine offers Retry, which sends update.run with clearFailed", async () => {
+  it("a failed update on a machine shows its code and offers Retry, which sends update.run with clearFailed", async () => {
     const f = fakeApi({ state: "failed", available: "0.1.6" });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
     await openAcme(m.host);
@@ -303,7 +339,7 @@ describe("Pack machine cards", () => {
       button(m.host, /^confirm retry$/i)?.click();
       await tick();
     });
-    assert.deepEqual(f.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.run", args: { component: "workerd", clearFailed: true } } }]);
+    assert.deepEqual(f.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.run", args: { clearFailed: true } } }]);
   });
 
   it("lists the Hub row as running on the machine card", async () => {
@@ -354,12 +390,112 @@ describe("Pack machine cards", () => {
     assert.equal(m.host.querySelector("[data-testid='machine-updating-acme']") !== null, true);
   });
 
+  it("a restart waiting for idle wolves says so and Restart now sends update.run force; Roll back sends update.rollback", async () => {
+    const waiting = {
+      target: "pack",
+      host: "acme",
+      state: "installing",
+      phase: "waiting-idle",
+      pendingIdle: true,
+      current: "0.1.5",
+      latest: "0.1.6",
+      progress: null,
+      lastCheck: null,
+      channel: "stable",
+      auto: "off",
+    };
+    const f = fakeApi({ commands: ["update.run", "update.rollback"], updateState: waiting });
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+    assert.match(text(m.host), /Waiting for wolves to go idle/);
+    await act(async () => {
+      button(m.host, /^restart now$/i)!.click();
+      await tick();
+    });
+    await act(async () => {
+      button(m.host, /^confirm restart now$/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.run", args: { force: true } } }]);
+    const g = fakeApi({
+      commands: ["update.run", "update.rollback"],
+      updateState: { ...waiting, state: "idle", phase: undefined, pendingIdle: undefined, previous: "0.1.4" },
+    });
+    unmountView();
+    const n = await mountView(<PackPage />, { hash: "#/pack", api: g.api });
+    await act(async () => {
+      button(n.host, /^roll back to v0\.1\.4$/i)!.click();
+      await tick();
+    });
+    await act(async () => {
+      button(n.host, /^confirm roll back to v0\.1\.4$/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(g.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.rollback", args: {} } }]);
+  });
+
+  it("switching a machine from main to stable warns about the downgrade before it sends update.run {channel}", async () => {
+    const f = fakeApi({
+      commands: ["update.run", "subscription.get", "subscription.set"],
+      channel: "main",
+      subscription: { data: { exists: true, channel: "main", mode: "button", components: {} } },
+    });
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+    await openAcme(m.host);
+    await act(async () => {
+      await tick();
+    });
+    const sel = m.host.querySelector<HTMLSelectElement>("select[aria-label='Update channel for acme']")!;
+    await act(async () => {
+      Object.defineProperty(sel, "value", { value: "stable", configurable: true });
+      sel.dispatchEvent(new window.Event("change", { bubbles: true }));
+      await tick();
+    });
+    assert.match(text(m.host), /usually a downgrade/);
+    assert.equal(
+      f.calls.commands.some((c) => (c as { body: { kind: string } }).body.kind === "update.run"),
+      false,
+    );
+    await act(async () => {
+      button(m.host, /^switch to stable and install it now$/i)!.click();
+      await tick();
+    });
+    const run = f.calls.commands.find((c) => (c as { body: { kind: string } }).body.kind === "update.run") as { body: { args: { channel: string } } };
+    assert.equal(run.body.args.channel, "stable");
+    assert.equal(
+      f.calls.commands.some((c) => (c as { body: { kind: string } }).body.kind === "subscription.set"),
+      false,
+    );
+  });
+
+  it("an older worker (update.run, no bundle) that is behind gets one Update that sends update.run {} and says it updates each part separately", async () => {
+    const f = fakeApi({ old: true, available: "0.1.6" });
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
+    assert.match(text(m.host), /older updater: updates each part separately/);
+    await act(async () => {
+      button(m.host, /^update$/i)!.click();
+      await tick();
+    });
+    await act(async () => {
+      button(m.host, /^confirm update$/i)!.click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.run", args: {} } }]);
+  });
+
+  it("an older worker with nothing behind says Up to date, and one that failed offers Retry", async () => {
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ old: true }).api });
+    assert.match(text(m.host), /Up to date/);
+    unmountView();
+    const n = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ old: true, state: "failed", available: "0.1.6" }).api });
+    assert.notEqual(button(n.host, /^retry$/i), undefined);
+  });
+
   it("an already-running answer to Update now is not a red error: the row keeps reading Updating… (work-wolfpack-Wbo2sx0)", async () => {
     const f = fakeApi({ busy: true, available: "0.1.6" });
     const m = await mountView(<PackPage />, { hash: "#/pack", api: f.api });
     await openAcme(m.host);
     await act(async () => {
-      button(m.host, /^update all|^update workerd/i)!.click();
+      button(m.host, /^update$/i)!.click();
       await tick();
     });
     await act(async () => {
@@ -375,7 +511,7 @@ describe("Pack machine cards", () => {
   async function clickUpdate(host: HTMLElement): Promise<void> {
     await openAcme(host);
     await act(async () => {
-      button(host, /^update workerd/i)!.click();
+      button(host, /^update$/i)!.click();
       await tick();
     });
     await act(async () => {
@@ -391,7 +527,7 @@ describe("Pack machine cards", () => {
     assert.equal(chip(m.host), null);
     await clickUpdate(m.host);
     assert.match(chip(m.host)?.textContent ?? "", /Updating…/);
-    assert.equal(button(m.host, /^update workerd/i)?.disabled ?? true, true);
+    assert.equal(button(m.host, /^update$/i)?.disabled ?? true, true);
     const before = f.calls.updatesGet;
     await act(async () => {
       await tick(4300);

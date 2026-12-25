@@ -2,10 +2,9 @@
  * The live physics of the graph map: build the d3 simulation on the renderer's own node objects, advance it a frame at a time,
  * settle it and send the rest state once. Plain state plus functions; the renderer owns one `SimState` and passes it in.
  */
-import { getFactoryTuning, type FactoryTuning } from "../../model/factory-tuning.ts";
 import { createCommitScheduler } from "../../model/commit-scheduler.ts";
 import { DEP_SPRING_STRENGTH } from "../../model/dep-palette.ts";
-import { applyFactoryTuning, createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
+import { createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
 import type { Position } from "../../model/geometry.ts";
 import { GROUP_PULL_STRENGTH, type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
 import { routeLineForce } from "../../model/route-layout.ts";
@@ -97,7 +96,6 @@ export function buildSim(s: SimState, input: SimInput): void {
     gravity: { x: 0, y: 0, strength: gravity },
     homeRepel: s.home ?? undefined,
     linkLengths,
-    factoryTuning: getFactoryTuning(), // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
     depSprings: springs.length ? { edges: springs, strength: DEP_SPRING_STRENGTH } : undefined,
     clusterPull: clusters?.length && clusterPull > 0 ? { clusters, strength: clusterPull } : undefined,
     groupPull: groups?.length ? { groups, strength: GROUP_PULL_STRENGTH } : undefined,
@@ -130,13 +128,6 @@ export function moveHome(s: SimState, home: { x: number; y: number; radius: numb
   s.home.y = home.y;
   s.home.radius = home.radius;
   reheat(s, HOME_MOVE_REHEAT_ALPHA);
-}
-
-/** TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz). Updates the running sim's forces in place, then a gentle local reheat; no rebuild, no position change. */
-export const TUNING_REHEAT_ALPHA = 0.15;
-export function applyFactoryTuningLive(s: SimState, t: FactoryTuning): void {
-  if (!s.sim || !applyFactoryTuning(s.sim, t)) return;
-  reheat(s, TUNING_REHEAT_ALPHA);
 }
 
 /** A node press became a drag: hold the sim warm until release. */

@@ -17,9 +17,19 @@ export interface ManifestEntry {
   notesUrl: string;
 }
 
+/** Schema 2 (work-wolfpack-WSlke7K): the pack bundle every machine installs; component versions come from its versions.json. */
+export interface ManifestBundle {
+  version: string;
+  url: string;
+  sha256: string;
+  publishedAt: string;
+}
+
 export interface StableManifest {
-  schema: 1;
+  /** 1 = per-component tags; 2 adds `bundle`. Both are read. */
+  schema: 1 | 2;
   generatedAt: string;
+  bundle?: ManifestBundle;
   components: Record<string, ManifestEntry>;
 }
 
@@ -96,8 +106,25 @@ export function checkUpdates(manifest: StableManifest | null, running: Record<st
   });
 }
 
+const BUNDLE_URL_RE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/download\//;
+
+function validBundle(b: unknown): b is ManifestBundle {
+  const bb = b as Partial<ManifestBundle> | null;
+  return (
+    !!bb &&
+    typeof bb === "object" &&
+    typeof bb.version === "string" &&
+    typeof bb.sha256 === "string" &&
+    /^[0-9a-f]{64}$/.test(bb.sha256) &&
+    typeof bb.url === "string" &&
+    BUNDLE_URL_RE.test(bb.url)
+  );
+}
+
 function isManifest(x: unknown): x is StableManifest {
   if (!x || typeof x !== "object") return false;
+  const schema = (x as { schema?: unknown }).schema;
+  if (schema !== 1 && schema !== 2) return false;
   const c = (x as { components?: unknown }).components;
   if (!c || typeof c !== "object" || Array.isArray(c)) return false;
   return Object.values(c).every(
@@ -145,6 +172,11 @@ export function createManifestFetcher(opts: ManifestFetcherOptions = {}): (o?: {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body: unknown = JSON.parse(text);
       if (!isManifest(body)) throw new Error("not a stable manifest");
+      // A malformed bundle drops only the bundle: the component entries still drive the update notices.
+      if (body.bundle !== undefined && !validBundle(body.bundle)) {
+        console.warn("update manifest: malformed bundle ignored");
+        delete body.bundle;
+      }
       good = { manifest: body, at: now() };
       return { manifest: body, fetchedAt: new Date(good.at).toISOString() };
     } catch (e) {

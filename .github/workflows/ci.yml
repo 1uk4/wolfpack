@@ -219,7 +219,7 @@ jobs:
         run: |
           set -eu
           T="$RUNNER_TEMP/tools"; mkdir -p "$T"
-          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls id sleep systemctl loginctl; do p="$(command -v $t || true)"; if [ -n "$p" ]; then ln -sf "$p" "$T/$t"; fi; done
+          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls ln readlink id sleep systemctl loginctl; do p="$(command -v $t || true)"; if [ -n "$p" ]; then ln -sf "$p" "$T/$t"; fi; done
           ! PATH="$T" command -v node
           export H="$RUNNER_TEMP/home"; mkdir -p "$H"
           SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256")"

@@ -163,3 +163,10 @@ Everyone: each bash call is limited to 60 s. Bound searches (`-maxdepth`, a spec
 - Guessed repo roots (`~/code/...`) that did not exist. Use the brief's path or `git rev-parse --show-toplevel`.
 - The same file sliced five times in different ranges. Check `wc -l`, read once.
 - Whole-file `cat` of a large file filled the context. Slice and cut.
+
+## Fresh worktree
+- First run `pwd` and `git log -1`; stop if you are not in the expected repo or worktree.
+- Build the CLI once per fresh worktree (`pnpm build`, then `pnpm install:cli` to link), or use `wolfpack` on PATH.
+- Run tests with `wolfpack run test -- run <file>`.
+- macOS has BSD sed (`sed -i ''`) and no GNU `timeout`.
+- Don't read `.next`, `dist` or `node_modules` copies of source.

@@ -37,14 +37,14 @@ const loop = (id: string, title: string) => ({
 });
 
 describe("Loops empty state", () => {
-  it("explains loops with an example and one primary New loop that opens the wizard, without Now or Today", async () => {
+  it("explains loops and offers one primary New loop that opens the wizard, without Now or Today", async () => {
     const api = { work: { listLoops: async () => ({ timezone: "UTC", items: [], next: null }) } };
     const m = await mountView(<LoopsView />, { hash: "#/loops", api });
     await tick();
     const t = text(m.host);
     assert.match(t, /No loops yet/);
     assert.match(t, /A loop is a job a wolf runs on a schedule/);
-    assert.match(t, /Every weekday at 08:00, a wolf checks new app reviews/);
+    assert.doesNotMatch(t, /Example:/);
     assert.doesNotMatch(t, /Nothing running/);
     assert.doesNotMatch(t, /Today/);
     const btns = [...m.host.querySelectorAll("button")].filter((b) => /New loop/.test(b.textContent ?? ""));

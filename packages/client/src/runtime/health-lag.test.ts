@@ -9,6 +9,7 @@ describe("subscriptionFile", () => {
   it("WOLFPACK_SUBSCRIPTION_FILE wins; a Mac uses ~/.wolfpack/release-channel.json; other hosts use the my-hub path", () => {
     expect(subscriptionFile({ WOLFPACK_SUBSCRIPTION_FILE: " /x/s.json " }, "darwin", "/home/dev")).toBe("/x/s.json");
     expect(subscriptionFile({}, "darwin", "/home/dev")).toBe("/home/dev/.wolfpack/release-channel.json");
+    expect(subscriptionFile({ WOLFPACK_HOME: "/data/pack" }, "darwin", "/home/dev")).toBe("/data/pack/release-channel.json");
     expect(subscriptionFile({}, "linux", "/home/me")).toBe("/var/lib/wolfpack-subscription/subscription.json");
   });
 });

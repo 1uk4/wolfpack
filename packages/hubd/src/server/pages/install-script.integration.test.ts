@@ -8,11 +8,11 @@ import { describe, expect, it } from "vitest";
 import { INSTALL_SCRIPT } from "./install-script.js";
 
 /** A stand-in bundle: the real layout, with a bin/wolfpack that prints its arguments instead of joining. Returns the file and its sha256. */
-function fakeBundle(dir: string): { file: string; sha: string } {
+function fakeBundle(dir: string, version = "9.9.9\n"): { file: string; sha: string } {
   const top = path.join(dir, "src", "wolfpack");
   fs.mkdirSync(path.join(top, "bin"), { recursive: true });
   fs.writeFileSync(path.join(top, "wolfpack.mjs"), "");
-  fs.writeFileSync(path.join(top, "VERSION"), "9.9.9\n");
+  fs.writeFileSync(path.join(top, "VERSION"), version);
   fs.writeFileSync(path.join(top, "bin", "wolfpack"), '#!/bin/sh\necho "ran wolfpack $@"\n', { mode: 0o755 });
   const file = path.join(dir, "bundle.tar.gz");
   execFileSync("tar", ["-czf", file, "-C", path.join(dir, "src"), "wolfpack"]);
@@ -33,6 +33,8 @@ function toolPath(dir: string, withNode: boolean): string {
     "uname",
     "rm",
     "mv",
+    "ln",
+    "readlink",
     "cp",
     "mkdir",
     "cat",
@@ -52,10 +54,10 @@ function toolPath(dir: string, withNode: boolean): string {
   return bin;
 }
 
-function run(args: string[], opts: { script?: string; node?: boolean; env?: Record<string, string> } = {}) {
+function run(args: string[], opts: { script?: string; node?: boolean; env?: Record<string, string>; home?: string } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-"));
-  const home = path.join(dir, "home");
-  fs.mkdirSync(home);
+  const home = opts.home ?? path.join(dir, "home");
+  fs.mkdirSync(home, { recursive: true });
   const script = path.join(dir, "install.sh");
   fs.writeFileSync(script, opts.script ?? INSTALL_SCRIPT);
   const r = spawnSync("sh", [script, ...args], {
@@ -78,6 +80,9 @@ describe("GET /v1/install script", () => {
     expect(r.status).toBe(0);
     expect(r.out).toContain("ran wolfpack join https://hub.ts.net --code machine:abc");
     expect(fs.readFileSync(path.join(r.home, "share", "wolfpack", "VERSION"), "utf8")).toBe("9.9.9\n");
+    // the update contract from the first install: versions/<v> + verified marker, and wolfpack is a symlink to it
+    expect(fs.readlinkSync(path.join(r.home, "share", "wolfpack"))).toBe("versions/9.9.9");
+    expect(fs.existsSync(path.join(r.home, "share", "versions", "9.9.9", ".verified"))).toBe(true);
     expect(fs.statSync(path.join(r.home, ".local", "bin", "wolfpack")).mode & 0o111).not.toBe(0);
   });
 
@@ -149,5 +154,55 @@ describe("GET /v1/install script", () => {
       const r = run(args, { script: lines.slice(0, keep).join("\n") });
       expect(r.installed, `cut at line ${keep}`).toBe(false);
     }
+  });
+
+  const share = (home: string, ...p: string[]) => path.join(home, "share", ...p);
+  const sha = (b: { sha: string }) => ["--bundle-sha256", b.sha];
+  const mk = (v: string) => fakeBundle(fs.mkdtempSync(path.join(os.tmpdir(), "install-b-")), v);
+
+  it("a rerun with the same version keeps the live version dir and the link", () => {
+    const b = mk("9.9.9\n");
+    const first = run(["--no-join", "--bundle-file", b.file, ...sha(b)]);
+    fs.writeFileSync(share(first.home, "versions", "9.9.9", "live-marker"), "x");
+    const again = run(["--no-join", "--bundle-file", b.file, ...sha(b)], { home: first.home });
+    expect(again.status).toBe(0);
+    expect(fs.readlinkSync(share(first.home, "wolfpack"))).toBe("versions/9.9.9");
+    expect(fs.existsSync(share(first.home, "versions", "9.9.9", "live-marker"))).toBe(true);
+    expect(fs.readdirSync(share(first.home, "versions"))).toEqual(["9.9.9"]);
+  });
+
+  it("converts an old plain install: it moves into versions/ only once the new version is ready", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "install-h-"));
+    fs.mkdirSync(share(home, "wolfpack"), { recursive: true });
+    fs.writeFileSync(share(home, "wolfpack", "VERSION"), "1.0.0\n");
+    const b = mk("9.9.9\n");
+    const r = run(["--no-join", "--bundle-file", b.file, ...sha(b)], { home });
+    expect(r.status).toBe(0);
+    expect(fs.readlinkSync(share(home, "wolfpack"))).toBe("versions/9.9.9");
+    expect(fs.readFileSync(share(home, "versions", "1.0.0", "VERSION"), "utf8")).toBe("1.0.0\n");
+    expect(fs.existsSync(share(home, "versions", "1.0.0", ".verified"))).toBe(true);
+  });
+
+  it("refuses a hostile VERSION and installs nothing", () => {
+    for (const v of ["../evil\n", "-x\n", "a/b\n", "\n"]) {
+      const b = mk(v);
+      const r = run(["--no-join", "--bundle-file", b.file, ...sha(b)]);
+      expect(r.status, JSON.stringify(v)).toBe(1);
+      expect(r.err).toContain("no usable VERSION");
+      expect(r.installed).toBe(false);
+      expect(fs.existsSync(share(r.home, "evil"))).toBe(false);
+    }
+  });
+
+  it("a failed unpack leaves the old install working", () => {
+    const good = mk("9.9.9\n");
+    const first = run(["--no-join", "--bundle-file", good.file, ...sha(good)]);
+    const bad = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "install-bad-")), "bad.tar.gz");
+    fs.writeFileSync(bad, "not a tarball");
+    const badSha = createHash("sha256").update(fs.readFileSync(bad)).digest("hex");
+    const r = run(["--no-join", "--bundle-file", bad, "--bundle-sha256", badSha], { home: first.home });
+    expect(r.status).toBe(1);
+    expect(fs.readlinkSync(share(first.home, "wolfpack"))).toBe("versions/9.9.9");
+    expect(fs.readFileSync(share(first.home, "wolfpack", "VERSION"), "utf8")).toBe("9.9.9\n");
   });
 });

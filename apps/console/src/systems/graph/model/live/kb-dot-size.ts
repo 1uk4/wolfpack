@@ -4,9 +4,9 @@
  */
 
 /** A memory dot's radius as a share of the wolf icon's radius. */
-const KB_DOT_RATIO = 0.3;
+const KB_DOT_RATIO = 0.34;
 /** The smallest a dot is drawn, in screen px, so it stays visible when the map is zoomed out. */
-export const KB_DOT_MIN_PX = 1.5;
+export const KB_DOT_MIN_PX = 2;
 
 /** Dot radius in world units: `KB_DOT_RATIO` of the wolf icon's world radius (so it scales with the camera like the icon), never under `KB_DOT_MIN_PX` on screen at zoom `k`. */
 export function memoryDotRadius(wolfWorldR: number, k: number): number {

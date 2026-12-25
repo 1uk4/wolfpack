@@ -21,6 +21,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { bundleFileName } from "./install/bundle-file-name.mjs";
+
+const REPO_RE = /^[\w.-]+\/[\w.-]+$/;
 
 const TAG_RE = /^([a-z0-9]+)\/v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-main\.([1-9]\d*))?$/;
 
@@ -55,6 +58,19 @@ export function buildManifest(tags, { repo, components, now = new Date().toISOSt
   }
   if (channel === "main") return { schema: 1, channel, ref, sha, generatedAt: now, components: out };
   return { schema: 1, generatedAt: now, components: out };
+}
+
+/**
+ * Schema 2 (work-wolfpack-WSlke7K): the schema-1 manifest unchanged (`components` keep their real per-component tag, version, sha, publishedAt
+ * and notesUrl, which scripts/auto-update.mjs still validates) plus a top-level `bundle` = { version, url, sha256, publishedAt }.
+ * versions.json inside the bundle is the bundle's own reporting; it never feeds `components`.
+ */
+export function withBundle(manifest, { repo, versions, sha256, publishedAt }) {
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("bundle sha256 must be 64 lowercase hex characters");
+  if (versions.channel !== "stable" && versions.channel !== "main") throw new Error(`channel must be stable or main, got "${versions.channel}"`);
+  if (!REPO_RE.test(repo)) throw new Error(`repo "${repo}" is not owner/name`);
+  const url = `https://github.com/${repo}/releases/download/install-bundle-${versions.channel}/${bundleFileName(versions.version)}`;
+  return { ...manifest, schema: 2, bundle: { version: versions.version, url, sha256, publishedAt } };
 }
 
 /** Every tag in the checkout with its commit (annotated tags peeled) and tag date. */
@@ -144,7 +160,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     console.error("--channel must be stable or main");
     process.exit(2);
   }
-  if (!repo || !/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+  if (!repo || !REPO_RE.test(repo)) {
     console.error("usage: stable-manifest.mjs --repo <owner/name> [--check-releases] [--out <file>]");
     process.exit(2);
   }
@@ -153,6 +169,7 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     (k) => !k.startsWith("_") && typeof catalog[k] === "object" && catalog[k] !== null && !Array.isArray(catalog[k]),
   );
   const out = arg("--out");
+  const bundleDir = arg("--bundle-dir"); // schema 2: <dir> holds versions.json (unpacked from the bundle) and wolfpack-bundle-<v>.tar.gz.sha256
   // A gh failure throws here, before anything is written: node exits non-zero, the step fails and the upload step never runs.
   const manifest = writeManifest({
     repo,
@@ -166,5 +183,16 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
     ref: arg("--ref"),
     sha: channel === "main" ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim() : undefined,
   });
-  if (!out) process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
+  let result = manifest;
+  if (bundleDir) {
+    const versions = JSON.parse(fs.readFileSync(path.join(bundleDir, "versions.json"), "utf8"));
+    const sha256 = fs
+      .readFileSync(path.join(bundleDir, `${bundleFileName(versions.version)}.sha256`), "utf8")
+      .trim()
+      .split(/\s+/)[0];
+    // publishedAt is the bundle build time (versions.json builtAt): the asset upload time is not known before the upload.
+    result = withBundle(manifest, { repo, versions, sha256, publishedAt: versions.builtAt });
+    if (out) fs.writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
+  }
+  if (!out) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
 }

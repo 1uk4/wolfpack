@@ -44,9 +44,13 @@ Replace the pack with the document in a file (pack.put); the hub hands it to the
 
 ## wolf
 
-### `wolf add <name> <machine>`
+### `wolf add <name> [machine]`
 
-Create a wolf on a machine (wolves.create)
+Create a wolf (API-key transport) on a machine; default: this machine (wolves.create)
+
+- `--machine <value>`: Machine to run on (default: this machine, from the paired workerd)
+- `--domain <value>`: Domain (workspace) the wolf works in
+- `--model <value>`: Main model id, e.g. claude-sonnet-5-5
 
 ### `wolf ls`
 
@@ -504,3 +508,12 @@ Legacy: parses its own argv (hint only; the tool is in packages/devtools); the r
 Moved: use "wolfpack run sandbox"
 
 Legacy: parses its own argv (hint only; the tool is in packages/devtools); the rest of the command line is passed to it unchanged.
+
+## runtime
+
+### `runtime migrate`
+
+Move this Mac's stack from the source checkout onto the one bundle update path (plist backups kept; --revert undoes it)
+
+- `--dry-run`: Print the plan and change nothing
+- `--revert`: Restore the .bak plists and set runtime: source

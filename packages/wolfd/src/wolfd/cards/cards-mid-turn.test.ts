@@ -185,7 +185,8 @@ describe("a chat message mid-turn", () => {
     expect(rt.detail().pendingCards).toBeUndefined();
     expect(events.filter((e) => e.type === "card-settled" && e.closed === "superseded").map((e) => (e as { callId: string }).callId)).toEqual(["a", "b"]);
     await expect(rt.answerCard("a", { answer: { value: "x" } })).rejects.toMatchObject({ code: "not_found" });
-    await expect(rt.skipCard("b")).rejects.toMatchObject({ code: "not_found" });
+    // answering a superseded card is refused; dismissing it from the composer is a no-op
+    await expect(rt.skipCard("b")).resolves.toMatchObject({ disposition: "queued" });
   });
 
   it("an answer in flight is not superseded by a chat message accepted meanwhile: it ends answered, closed once", async () => {

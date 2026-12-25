@@ -2,20 +2,22 @@
 /**
  * Build the worker-machine install bundle (work-wolfpack-wUaTZft): one platform-agnostic tarball with the prebuilt JS the installer
  * (GET /v1/install on the hub) unpacks, so a fresh machine needs no git, pnpm or build.
- *   node scripts/install/build-install-bundle.mjs [--out DIR] [--version X]     (run after `pnpm build:packages`; default out: dist-release)
+ *   node scripts/install/build-install-bundle.mjs [--out DIR] [--channel stable|main] [--version X] [--ref R]     (run after `pnpm build:packages`; default out: dist-release)
  * Writes <out>/wolfpack-bundle-<version>.tar.gz, a copy <out>/wolfpack-bundle.tar.gz (the fixed name the installer downloads) and a .sha256 beside each.
- * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, VERSION, bin/wolfpack (sh wrapper that finds node),
+ * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
+ * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
  * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den).
  * Native modules: none are bundled. ws, onnxruntime and the like are optional and left external (ws falls back to plain JS).
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
+import { bundleFileName, defaultBundleVersion, versionsFromCheckout } from "./bundle-versions.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
 
 /** The shipped defaults the bundled wolfd resolves beside its own dir (bundledPromptsDir, bundledAgentsDir, bundledStandardsDir). */
@@ -29,10 +31,12 @@ const arg = (n) => {
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const out = path.resolve(arg("out") ?? path.join(root, "dist-release"));
-const version = arg("version") ?? `0.0.0-dev+${execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim()}`;
+const channel = arg("channel") ?? "stable";
+const version = arg("version") ?? defaultBundleVersion(root, channel);
 const stage = mkdtempSync(path.join(os.tmpdir(), "wolfpack-bundle-"));
 const top = path.join(stage, "wolfpack");
 mkdirSync(path.join(top, "wolfd"), { recursive: true });
+mkdirSync(path.join(top, "hubd"), { recursive: true });
 mkdirSync(path.join(top, "bin"), { recursive: true });
 
 const common = {
@@ -48,6 +52,7 @@ for (const [entry, file] of [
   ["packages/cli/src/bin/wolfpack.ts", "wolfpack.mjs"],
   ["packages/workerd/src/bin/workerd.ts", "workerd.mjs"],
   ["packages/wolfd/src/bin/wolfd.ts", "wolfd/wolfd.mjs"],
+  ["packages/hubd/src/cli/cli.ts", "hubd/hubd.mjs"],
 ]) {
   await esbuild.build({ ...common, entryPoints: [path.join(root, entry)], outfile: path.join(top, file) });
 }
@@ -59,20 +64,28 @@ for (const key of BUNDLE_EXTENSIONS) {
     console.warn(`bundle: extension ${key} left out: ${skipReasons.get(key) ?? "unknown reason"}`);
   }
 }
+// The console static export hubd serves from the bundle (HUBD_STATIC_DIR=<root>/console).
+execFileSync("pnpm", ["--filter", "@wolfpack/console", "build:static"], { cwd: root, stdio: "inherit" });
+const consoleOut = path.join(root, "apps/console/static-shell/out");
+if (!existsSync(path.join(consoleOut, "index.html"))) throw new Error("console static export has no index.html");
+cpSync(consoleOut, path.join(top, "console"), { recursive: true });
+const versions = versionsFromCheckout(root, { channel, version, ref: arg("ref") });
+writeFileSync(path.join(top, "versions.json"), `${JSON.stringify(versions, null, 2)}\n`);
 writeFileSync(path.join(top, "VERSION"), `${version}\n`);
-// The wrapper runs the bundle with the node next to it (the installer puts the node it fetched in ../node/bin), else the node on PATH.
+// The wrapper runs the bundle with the node next to it (the installer puts the node it fetched in $base/node/bin), else the node on PATH.
 writeFileSync(
   path.join(top, "bin", "wolfpack"),
   `#!/bin/sh
 here="$(cd "\${0%/*}/.." && pwd -P)"
-if [ -x "$here/../node/bin/node" ]; then node="$here/../node/bin/node"; else node=node; fi
+# pwd -P resolves the active-version link, so the install dir is two up ($base/versions/<v>/); a plain install (no versions/) is one up.
+if [ -x "$here/../../node/bin/node" ]; then node="$here/../../node/bin/node"; elif [ -x "$here/../node/bin/node" ]; then node="$here/../node/bin/node"; else node=node; fi
 exec "$node" "$here/wolfpack.mjs" "$@"
 `,
 );
 chmodSync(path.join(top, "bin", "wolfpack"), 0o755);
 
 mkdirSync(out, { recursive: true });
-const file = path.join(out, `wolfpack-bundle-${version.replace(/[^A-Za-z0-9._-]/g, "_")}.tar.gz`);
+const file = path.join(out, bundleFileName(version));
 execFileSync("tar", ["-czf", file, "-C", stage, "wolfpack"]);
 cpSync(file, path.join(out, "wolfpack-bundle.tar.gz"));
 // <out>/wolfpack-bundle.tar.gz.sha256 ("<hex>  wolfpack-bundle.tar.gz"): the installer downloads it next to the bundle and refuses a mismatch.

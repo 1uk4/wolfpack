@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LinkCmd } from "@wolfpack/protocol";
-import { createCommandRunner } from "../router/commands.js";
+import { createCommandRunner } from "../../router/commands.js";
 import { createMacUpdate, detachedStarter, resolveNode } from "./mac-update.js";
 
 let dir = "";
@@ -102,23 +102,6 @@ describe("Mac update.run", () => {
     writeFileSync(file(), "1000000\n");
     await mk(exec(true), 1_030_000).start();
     expect(readFileSync(file(), "utf8").trim()).toBe("1000000"); // 30 s old: still fresh
-  });
-
-  it("is a command a Mac workerd advertises, and an overlapping second click is update_busy", async () => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => (release = r));
-    const slow = async (argv: string[]) => {
-      if (argv[0] === "kickstart") await gate;
-      return { code: 0, stdout: "" };
-    };
-    const runner = createCommandRunner({ macUpdate: mk(slow) });
-    expect(runner.supported()).toContain("update.run");
-    const cmd = { t: "cmd", id: "c-1", kind: "update.run", args: { component: "workerd" } } as LinkCmd;
-    const first = runner.handle(cmd);
-    await new Promise((r) => setTimeout(r, 10));
-    expect(await runner.handle({ ...cmd, id: "c-2" } as LinkCmd)).toMatchObject({ ok: false, code: "update_busy" });
-    release();
-    expect(await first).toMatchObject({ ok: true });
   });
 });
 

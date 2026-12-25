@@ -784,6 +784,14 @@ export function filterWorkLayer<G extends Pick<KbGraph, "nodes" | "edges">>(grap
   return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
 }
 
+/** The Topic nodes switch: with `topics` off (the default), drop the static den-topic nodes and their edges. Pure; same graph when on. */
+export function filterDenTopics<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, live: { topics: boolean }): G {
+  if (live.topics) return graph;
+  const gone = new Set(graph.nodes.filter((n) => n.kind === "den-topic").map((n) => n.id));
+  if (gone.size === 0) return graph;
+  return { ...graph, nodes: graph.nodes.filter((n) => !gone.has(n.id)), edges: graph.edges.filter((e) => !gone.has(e.source) && !gone.has(e.target)) };
+}
+
 /** The Workspaces switch: with `workspaces` off, drop Workspace nodes (`kind === "workspace"`, `facs:`, `br:`, `ws:`) and their edges. Pure; same graph when on. */
 export function filterWorkspaces<G extends Pick<KbGraph, "nodes" | "edges">>(graph: G, layers: { workspaces: boolean }): G {
   if (layers.workspaces) return graph;

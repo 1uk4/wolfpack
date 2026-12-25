@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { buildManifest, writeManifest } from "./stable-manifest.mjs";
+import { buildManifest, withBundle, writeManifest } from "./stable-manifest.mjs";
 
 const REPO = "1uk4/wolfpack";
 const at = "2026-11-09T12:00:00.000Z";
@@ -182,7 +182,9 @@ describe("stable-manifest CLI", () => {
   it("reads orphan tags from the checkout's HEAD; --ref is only the manifest label, never a git revision", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "manifest-cli-"));
     fs.mkdirSync(path.join(dir, "scripts"));
-    for (const f of ["stable-manifest.mjs", "release-components.json"]) fs.copyFileSync(path.join(__dirname, f), path.join(dir, "scripts", f));
+    fs.mkdirSync(path.join(dir, "scripts/install"));
+    for (const f of ["stable-manifest.mjs", "release-components.json", "install/bundle-file-name.mjs"])
+      fs.copyFileSync(path.join(__dirname, f), path.join(dir, "scripts", f));
     const git = (...a: string[]) => spawnSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...a], { cwd: dir, encoding: "utf8" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "x");
@@ -198,5 +200,44 @@ describe("stable-manifest CLI", () => {
     const m = JSON.parse(fs.readFileSync(out, "utf8"));
     expect(m.ref).toBe("wolf/not-a-ref");
     expect(m.components.console.version).toBe("0.1.25-main.1");
+  });
+});
+
+describe("withBundle", () => {
+  const versions = {
+    schema: 1,
+    channel: "main",
+    version: "0.2.1500-main.1",
+    ref: "wolf/1uk4",
+    sha: "abc",
+    builtAt: at,
+    components: { cli: "0.1.0", hubd: "0.2.0-main.5" },
+  };
+  const base = buildManifest([t("hubd/v0.2.0-main.5", "a1", "2026-12-02T00:00:00Z")], {
+    repo: REPO,
+    components: ["hubd"],
+    now: at,
+    channel: "main",
+    ref: "r",
+    sha: "s",
+  });
+  const sha256 = "ab".repeat(32);
+
+  it("keeps the schema-1 components untouched and adds the bundle beside them", () => {
+    const m = withBundle(base, { repo: REPO, versions, sha256, publishedAt: at });
+    expect(m.schema).toBe(2);
+    expect(m.components).toEqual(base.components);
+    expect(m.components.hubd.tag).toBe("hubd/v0.2.0-main.5");
+    expect(m.bundle).toEqual({
+      version: "0.2.1500-main.1",
+      url: `https://github.com/${REPO}/releases/download/install-bundle-main/wolfpack-bundle-0.2.1500-main.1.tar.gz`,
+      sha256,
+      publishedAt: at,
+    });
+  });
+
+  it("refuses a malformed sha256 or repo", () => {
+    expect(() => withBundle(base, { repo: REPO, versions, sha256: "ff", publishedAt: at })).toThrow(/sha256/);
+    expect(() => withBundle(base, { repo: "nope", versions, sha256, publishedAt: at })).toThrow(/owner\/name/);
   });
 });

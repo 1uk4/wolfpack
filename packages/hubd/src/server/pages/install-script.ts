@@ -130,11 +130,38 @@ main() {
     fi
     check_sha "$tmp/bundle.tar.gz" "$bundle_sha" "bundle"
   fi
-  rm -rf "$base/wolfpack.new"
-  mkdir "$base/wolfpack.new"
-  tar -xzf "$tmp/bundle.tar.gz" -C "$base/wolfpack.new" --strip-components=1
-  [ -f "$base/wolfpack.new/wolfpack.mjs" ] || { rm -rf "$base/wolfpack.new"; die "the bundle is not a wolfpack bundle"; }
-  swap_in "$base/wolfpack.new" "$base/wolfpack"
+  # Update contract (docs/design/one-update-path.md): $base/versions/<v>/ + a verified marker, and $base/wolfpack is a symlink to the active
+  # version, so the first update never has to convert a plain directory. Nothing live is touched until the new version is complete:
+  # unpack into a unique stage dir under versions/, rename it into place, then switch the link with one rename.
+  mkdir -p "$base/versions" || die "cannot create $base/versions"
+  stage="$base/versions/.stage-$$"
+  rm -rf "$stage"
+  mkdir "$stage" || die "cannot create $stage"
+  tar -xzf "$tmp/bundle.tar.gz" -C "$stage" --strip-components=1 || { rm -rf "$stage"; die "could not unpack the bundle"; }
+  [ -f "$stage/wolfpack.mjs" ] || { rm -rf "$stage"; die "the bundle is not a wolfpack bundle"; }
+  ver="$(head -n 1 "$stage/VERSION" 2>/dev/null || true)"
+  case "$ver" in ""|-*|.*|*..*|*[!0-9A-Za-z._+-]*) rm -rf "$stage"; die "the bundle has no usable VERSION" ;; esac
+  if [ -f "$base/versions/$ver/.verified" ]; then
+    # Same version again: the live copy is never deleted; keep it and just make sure the link points at it.
+    rm -rf "$stage"
+  else
+    rm -rf "$base/versions/$ver" # an unverified leftover of an interrupted install
+    mv "$stage" "$base/versions/$ver" || { rm -rf "$stage"; die "could not move the bundle into place"; }
+    : > "$base/versions/$ver/.verified" || die "could not mark the bundle verified"
+  fi
+  rm -f "$base/wolfpack.lnk"
+  ln -s "versions/$ver" "$base/wolfpack.lnk" || die "could not create the wolfpack link"
+  if [ -d "$base/wolfpack" ] && [ ! -L "$base/wolfpack" ]; then
+    # An older plain install: moved aside only now that the new version is ready (the one unavoidable gap is between these two renames).
+    oldv="$(head -n 1 "$base/wolfpack/VERSION" 2>/dev/null || true)"
+    case "$oldv" in ""|-*|.*|*..*|*[!0-9A-Za-z._+-]*) oldv="plain-old" ;; esac
+    [ ! -e "$base/versions/$oldv" ] || oldv="$oldv-old-$$"
+    : > "$base/wolfpack/.verified" 2>/dev/null || true
+    mv "$base/wolfpack" "$base/versions/$oldv" || die "could not move the old install aside"
+  fi
+  # One rename replaces the old link: GNU mv -T, BSD mv -h, else (no such option) remove and rename.
+  mv -T "$base/wolfpack.lnk" "$base/wolfpack" 2>/dev/null || mv -h "$base/wolfpack.lnk" "$base/wolfpack" 2>/dev/null || { rm -f "$base/wolfpack" && mv "$base/wolfpack.lnk" "$base/wolfpack"; } || die "could not switch the wolfpack link"
+  [ "$(readlink "$base/wolfpack")" = "versions/$ver" ] || die "the wolfpack link does not point at versions/$ver"
   # The launcher path is single-quoted; a quote inside it is written as '\\''.
   qpath="$(printf '%s' "$base/wolfpack/bin/wolfpack" | sed "s/'/'\\\\\\\\''/g")"
   printf '#!/bin/sh\\nexec '"'"'%s'"'"' "$@"\\n' "$qpath" > "$bindir/wolfpack.tmp"

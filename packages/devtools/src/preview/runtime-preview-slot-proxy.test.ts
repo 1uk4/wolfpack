@@ -27,6 +27,14 @@ describe("static-shell slot proxy", () => {
     expect(await get("/v1x")).toBe("UI");
   });
 
+  it("reports every request, so a slot being browsed counts as used", async () => {
+    let seen = 0;
+    const ui = await listen(http.createServer((_q, r) => r.end("UI")));
+    const front = await listen(createSlotProxy({ ui: { host: "127.0.0.1", port: ui }, hub: { url: "http://127.0.0.1:1" }, onRequest: () => seen++ }));
+    await fetch(`http://127.0.0.1:${front}/`).then((r) => r.text());
+    expect(seen).toBe(1);
+  });
+
   it("serves a built export from disk (index.html for a navigation path, 404 for a missing asset or a path outside) and still sends /v1 to the hub", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-static-"));
     fs.writeFileSync(path.join(dir, "index.html"), "SHELL");

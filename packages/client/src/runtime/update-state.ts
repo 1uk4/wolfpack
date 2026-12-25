@@ -32,6 +32,12 @@ export interface UpdateState {
   channel: (typeof UPDATE_CHANNELS)[number] | null;
   auto: (typeof UPDATE_AUTO)[number];
   error?: UpdateError;
+  /** Pack updater only: finer than `state` while an update is in flight (optional, so older consoles ignore it). */
+  phase?: "waiting-idle" | "restarting" | "checking-health";
+  /** The update is installed and waits for every wolf to be idle. */
+  pendingIdle?: boolean;
+  /** Pack updater only: the version a rollback would restore; null when there is none (optional: older workerds omit it). */
+  previous?: string | null;
 }
 
 export type AppUpdaterEvent =

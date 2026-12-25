@@ -2,6 +2,7 @@ import { discoverWolves, loadWolfConfig, packConfigPath, readPackModels } from "
 import { kbOpsDir, wolvesDir as defaultWolvesDir, workerdPort } from "@wolfpack/client/node";
 import { startSharedWorkServer } from "../adapters/work-server.js";
 import type { SharedWorkServer, StartWorkServer } from "../ports/work-server.js";
+import { readBundleComponents } from "../services/host-update-state/bundle-versions.js";
 import { WorkerdServer, VERSION as WORKERD_VERSION } from "../router/proxy.js";
 import { createPresenceReporter, type PresenceReporter } from "../services/presence.js";
 import { createLoadSampler } from "../services/machine-load.js";
@@ -9,10 +10,12 @@ import { createLiveLoad } from "../services/live-load.js";
 import { createWolfTokens } from "../services/wolf-tokens.js";
 import { keyUsesFileFor, machineName, readMachineChannel, subscriptionFile } from "@wolfpack/client/node";
 import { HubLink, type LinkStatus } from "../adapters/link.js";
-import { createMacUpdate } from "../services/mac-update.js";
-import { canRestartSelf, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
+import { createMachineUpdater, readUpdaterSubscription, startAutoUpdate } from "../services/updater/wire.js";
+import { installRoot, pickAdapter } from "../services/updater/adapters.js";
+import { toUpdateState } from "../services/updater/status.js";
+import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
-import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update.js";
+import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update-state/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/client/runtime";
 import { insecureHubWarning, loadHubConfig, withHubEnv, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";
@@ -290,6 +293,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let presence: PresenceReporter | undefined;
   let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
+  let stopAutoUpdate: (() => void) | undefined;
+  let bundleVersionNow: () => string | null = () => null;
   let serverUrl = "";
   const relay = new WorkerRelay({ baseUrl: () => serverUrl, send: (f, written) => link?.sendFrame(f, written) ?? false });
   let feed: ReturnType<typeof setInterval> | undefined;
@@ -391,6 +396,22 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     // Presence (work-wolfpack-wW99nxl): ONE report frame per machine, sent only when the hub welcome advertised it, so an old hub never sees an unknown frame.
     let presenceOn = false;
     let liveLoadOk = false;
+    const bundleComponents = readBundleComponents(new URL("./versions.json", import.meta.url), WORKERD_VERSION);
+    const updater = createMachineUpdater({
+      env,
+      subscriptionFile: subscriptionFile(env),
+      // The watchdog health-checks the port workerd really listens on (`--port` from a join unit, not only WORKERD_PORT).
+      port: opts.port ?? workerdPort(env),
+      ownDir: dirname(fileURLToPath(import.meta.url)),
+      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfBusy(n) } }),
+      log,
+    });
+    if (updater) {
+      updater.init();
+      bundleVersionNow = () => updater.runningVersion();
+      void updater.resume().catch((e) => log(`[workerd] update resume failed: ${(e as Error).message}`));
+      stopAutoUpdate = startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
+    }
     const loadSampler = createLoadSampler();
     // Live Pack load: its own sampler (900 ms window) so the 1 s loop neither repeats CPU nor disturbs the 30 s report's window.
     const liveSampler = createLoadSampler({ minWindowMs: 900 });
@@ -425,7 +446,18 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
             },
           }
         : {}),
-      updateState: () => readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
+      components: () => bundleComponents,
+      // A machine with the bundle updater reports only its state (never the old host-update file: a converted Mac would show a stale launchd updater).
+      updateState: () =>
+        updater
+          ? toUpdateState(updater.status(), {
+              host: machineName(),
+              current: updater.runningVersion(),
+              previous: updater.previous(),
+              channel: readMachineChannel() ?? null,
+              auto: readUpdaterSubscription(subscriptionFile(env)).mode === "auto",
+            })
+          : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), readMachineChannel() ?? null),
     });
     // The machine key is created on first start; the public half goes in every hello.
     const cfgDir = opts.configDir ?? workerdConfigDir();
@@ -462,16 +494,27 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
                 : [],
           })
         : undefined);
-    const macUpdate = createMacUpdate();
     const commands = createCommandRunner({
       log,
       // Each supervised wolf's wolfd log is readable by the wolf's name (never by path: the hub only names a service).
       logSources: () => Object.fromEntries(supervisor.status().map((c) => [c.name, { file: c.logFile }])),
       ...(keys ? { keys, hostId: hubCfg.hostId } : {}),
       // update.run: whenever workerd runs under systemd (no status file needed at start-up: the file only appears after the first run); polkit lets the workerd user start the update units, and a host without them answers update_failed.
-      ...(canRestartSelf() ? { update: { systemctl: execSystemctl } } : {}),
-      // On a Mac the same command starts the launchd updater agent (mac-update.ts); undefined elsewhere.
-      ...(!canRestartSelf() && macUpdate ? { macUpdate } : {}),
+      // Root hosts keep the auto-update units (update.run/update.apply) until the systemd-system adapter lands; a systemd --user workerd uses the bundle updater.
+      ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
+      ...(updater ? { updater } : {}),
+      // Root host past the cutover (setup.sh writes update/cutover-complete once hubd, every wolfd and workerd run from the bundle path): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
+      ...(hasRootUpdateUnits() && !linkOnly && pickAdapter(env)?.kind === "systemd-system" && existsSync(join(installRoot(env), "update", "cutover-complete"))
+        ? {
+            rootUpdate: {
+              systemctl: execSystemctl,
+              stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
+              channel: () => readUpdaterSubscription(subscriptionFile(env)).channel,
+              wolvesIdle: async () =>
+                !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
+            },
+          }
+        : {}),
       // subscription.get/set: the channel/mode file this machine's updater reads (subscriptionFile: WOLFPACK_SUBSCRIPTION_FILE, the Mac's release-channel.json,
       // else /var/lib/wolfpack-subscription). Not in the desktop app: its own updater owns the channel. A host without the directory answers not_managed.
       ...(opts.keyFile ? { keyUses: { file: keyUsesFileFor(opts.keyFile) } } : {}),
@@ -613,6 +656,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   }
   const server = new WorkerdServer({
     registry: supervisor,
+    bundle: () => bundleVersionNow(),
     ...(directToken ? { directToken } : {}),
     ...(hubCfg ? { signedAuth: { key: () => signingKey.get(), machine: hubCfg.hostId } } : {}),
     log,
@@ -651,6 +695,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   const shutdown = (): Promise<void> => (stopping ??= doShutdown());
   async function doShutdown(): Promise<void> {
     wake?.stop();
+    stopAutoUpdate?.();
     presence?.stop();
     packRuntime?.stop();
     kbSync?.stop();

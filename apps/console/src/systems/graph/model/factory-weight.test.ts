@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceBranch } from "@wolfpack/protocol";
 import { withBranchTrees } from "./branch-canvas.ts";
-import { FACTORY_TUNING_DEFAULT, FACTORY_TUNING_KEY, getFactoryTuning, resetFactoryTuning, sanitizeFactoryTuning, setFactoryTuning } from "./factory-tuning.ts";
 import { nodeStyle, toCanvasData } from "./kb-graph-model.ts";
 import { createGraphSimulation, factoryRests } from "./force-sim.ts";
 import { incrementalLayout } from "./settle.ts";
@@ -166,48 +165,5 @@ describe("Factory weight", () => {
     };
     assert.equal(str("facw:a", "work:1"), str("facw:a", "work:2"));
     assert.equal(str("facw:a", "work:1"), str("facw:a", "work:3"));
-  });
-
-  // TEMP factory tuning: remove after values are chosen (work-wolfpack-YP16nuz)
-  it("temp factory tuning reaches the sim (link lengths, charge) and is stored only under its own key", () => {
-    const nodes = ["fac:a", "facw:a", "facs:a", "w0", "e0"].map((id) => ({ id }));
-    const edges = [
-      { from: "fac:a", to: "facw:a" },
-      { from: "fac:a", to: "facs:a" },
-      { from: "facw:a", to: "w0" },
-      { from: "facs:a", to: "e0" },
-    ];
-    const probe = (ft: ReturnType<typeof sanitizeFactoryTuning>) => {
-      const sim = createGraphSimulation(
-        nodes.map((n) => ({ ...n })),
-        edges,
-        { factoryTuning: ft },
-      );
-      const link = sim.force("link") as unknown as {
-        links(): Array<{ source: { id: string }; target: { id: string } }>;
-        distance(): (l: unknown, i: number, all: unknown[]) => number;
-      };
-      const all = link.links();
-      const len = (b: string) => {
-        const i = all.findIndex((l) => l.target.id === b && l.source.id === "fac:a");
-        return link.distance()(all[i], i, all);
-      };
-      const charge = (sim.force("charge") as unknown as { strength(): (n: { id: string }) => number }).strength();
-      return { w: len("facw:a"), facCharge: charge({ id: "fac:a" }) };
-    };
-    const base = probe(FACTORY_TUNING_DEFAULT);
-    const tuned = probe(sanitizeFactoryTuning({ workLen: 2, charge: 3, weight: 2 }));
-    assert.equal(tuned.w, base.w * 2);
-    assert.equal(tuned.facCharge, base.facCharge * 6);
-    const written: string[] = [];
-    (globalThis as { localStorage?: unknown }).localStorage = {
-      getItem: () => null,
-      setItem: (k: string) => written.push(k),
-      removeItem: (k: string) => written.push(k),
-    };
-    setFactoryTuning({ workLen: 2 });
-    resetFactoryTuning();
-    assert.deepEqual([...new Set(written)], [FACTORY_TUNING_KEY]);
-    assert.deepEqual(getFactoryTuning(), FACTORY_TUNING_DEFAULT);
   });
 });

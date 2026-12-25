@@ -95,7 +95,7 @@ jobs:
   install-bundle:
     permissions:
       contents: write
-    needs: [tag, build]
+    needs: [tag, build, manifest]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -112,7 +112,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:packages
       - name: build the install bundle
-        run: node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version "$(git describe --tags --always)"
+        run: node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --channel stable --ref "$GITHUB_REF_NAME"
       - name: prove the bundle runs from an empty dir (no node_modules, no repo)
         run: node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
       - name: publish to the install-bundle-stable release
@@ -121,4 +121,20 @@ jobs:
         run: |
           gh release view install-bundle-stable >/dev/null 2>&1 || gh release create install-bundle-stable --target "$GITHUB_SHA" --latest=false \
             --title "install bundle (stable)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-stable.yml."
-          gh release upload install-bundle-stable "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256" --clobber
+          gh release upload install-bundle-stable "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz.sha256 --clobber
+      # Schema 2 manifest (work-wolfpack-WSlke7K): points at the versioned bundle asset; overwrites the per-component stable.json the manifest job wrote.
+      - name: publish the schema 2 manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xzf "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" -C "$RUNNER_TEMP" wolfpack/versions.json
+          cp "$RUNNER_TEMP/wolfpack/versions.json" "$RUNNER_TEMP/bundle/versions.json"
+          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --bundle-dir "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/stable.json"
+          cat "$RUNNER_TEMP/stable.json"
+          gh release upload stable-manifest "$RUNNER_TEMP/stable.json" --clobber
+      - name: prune old versioned bundles (keep the last 5)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view install-bundle-stable --json assets --jq '.assets | map(.name) | map(select(test("^wolfpack-bundle-.+\\.tar\\.gz(\\.sha256)?$"))) | .[]' \
+            | sed -E 's/\.sha256$//' | sort -u | sed -E 's/^wolfpack-bundle-(.+)\.tar\.gz$/\1 &/' | sort -k1,1 -Vr | awk '{print $2}' | tail -n +6 | while read -r f; do gh release delete-asset install-bundle-stable "$f" "$f.sha256" --yes || echo "::warning::could not delete old bundle asset $f"; done

@@ -51,8 +51,24 @@ if (staticMode) {
   createSlotProxy({
     ui: { host: "127.0.0.1", port: inner },
     hub: { url: process.env.WOLFPACK_HUB_URL || `http://127.0.0.1:${process.env.STACK_PORT || 7141}`, token: process.env.WOLFPACK_HUB_TOKEN },
+    onRequest: () => touch(),
   }).listen(Number(port), "127.0.0.1");
 }
+// Every HTTP request counts as use: the record's lastUsed is bumped (at most every 10 s), so a slot someone is looking at never idles out.
+let touched = 0;
+const touch = () => {
+  const t = Date.now();
+  if (t - touched < 10_000) return;
+  touched = t;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    const mine = (data.slots ?? []).find((s) => String(s.port) === port && s.pid === process.pid);
+    if (!mine) return;
+    mine.lastUsed = t;
+    fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(data, null, 2));
+    fs.renameSync(`${file}.${process.pid}.tmp`, file);
+  } catch {}
+};
 let stopping = false;
 const signalGroup = (sig) => {
   try {

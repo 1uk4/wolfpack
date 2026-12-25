@@ -42,10 +42,11 @@ function serveStatic(dir, req, res) {
 }
 
 /** → http.Server (not listening). `ui` = {host, port} of next dev, or `staticDir` = a built export served from disk; `hub` = {url, token?}. */
-export function createSlotProxy({ ui, staticDir, hub }) {
+export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
   const hubUrl = new URL(hub.url);
   const target = (url) => (isApiPath(url) ? { host: hubUrl.hostname, port: Number(hubUrl.port) || (hubUrl.protocol === "https:" ? 443 : 80) } : ui);
   const server = http.createServer((req, res) => {
+    onRequest?.();
     const api = isApiPath(req.url ?? "/");
     if (!api && staticDir) {
       if (!serveStatic(staticDir, req, res)) {
@@ -72,6 +73,7 @@ export function createSlotProxy({ ui, staticDir, hub }) {
     req.pipe(up);
   });
   server.on("upgrade", (req, socket, head) => {
+    onRequest?.();
     const t = target(req.url ?? "/");
     const up = http.request({ ...t, path: req.url, method: req.method, headers: req.headers });
     up.on("upgrade", (r, s, h) => {

@@ -18,14 +18,14 @@ const render = (live: boolean) =>
   );
 
 describe("graph-settings-panel", () => {
-  it("shows Show, Layout and Advanced, and the Live activity card only while Live is on", () => {
+  it("shows Show, Look and Advanced, and the Live activity card only while Live is on", () => {
     const on = render(true);
     for (const t of ["Spread", "Region softness", "Work items", "Labels", "Live activity", "Advanced", "Motion"]) assert.ok(on.includes(t), t);
     for (const t of ["All domains", "All wolves", "Workspaces"]) assert.ok(on.includes(t), t);
     assert.ok(!render(false).includes("Live activity"));
   });
 
-  it("orders the sections Show, Labels, Look, Layout, Live, Groups, Advanced with one clusterLabels control and no Bitmap control", () => {
+  it("orders the sections Show, Labels, Look, Live, Groups, Advanced with one clusterLabels control and no Bitmap control", () => {
     const html = renderToStaticMarkup(
       <GraphSettingsPanel
         settings={{ ...DEFAULT_RENDER_SETTINGS, live: { ...DEFAULT_RENDER_SETTINGS.live, enabled: true } }}
@@ -34,7 +34,7 @@ describe("graph-settings-panel", () => {
         changeGroups={() => {}}
       />,
     );
-    const heads = ["Show", "Labels", "Look", "Layout", "Live activity", "Groups", "Advanced"].map((h) => html.indexOf(`data-section="${h}"`));
+    const heads = ["Show", "Labels", "Look", "Live activity", "Groups", "Advanced"].map((h) => html.indexOf(`data-section="${h}"`));
     assert.ok(
       heads.every((i) => i >= 0),
       String(heads),

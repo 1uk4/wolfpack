@@ -381,8 +381,6 @@ export function SimpleControls({
           value={softRegionsFromTuning(settings.regions)}
           onChange={(n) => changeSettings((cur) => ({ ...cur, regions: softRegionsToTuning(n, cur.regions) }))}
         />
-      </Section>
-      <Section title="Layout">
         <SimpleSlider
           label="Spread"
           value={spreadFromPhysics(settings.physics)}

@@ -22,8 +22,8 @@ describe("appendHistory", () => {
     h = appendHistory(h, [m("a", 130, 55)]);
     assert.deepEqual(h, {
       a: [
-        { at: 100, cpuPct: 40, memPct: 0 },
-        { at: 130, cpuPct: 55, memPct: 0 },
+        { at: 100, cpuPct: 40 },
+        { at: 130, cpuPct: 55 },
       ],
     });
   });
@@ -47,7 +47,7 @@ describe("appendHistory", () => {
   it("drops a machine that disappears and adds nothing for an offline one", () => {
     const h = appendHistory({}, [m("a", 1, 10), m("b", 1, 20)]);
     const n = appendHistory(h, [m("b", 2, 30, false)]);
-    assert.deepEqual(n, { b: [{ at: 1, cpuPct: 20, memPct: 0 }] });
+    assert.deepEqual(n, { b: [{ at: 1, cpuPct: 20 }] });
   });
 });
 
@@ -56,7 +56,7 @@ describe("appendLive", () => {
     let h = appendHistory({}, [m("a", 30_000, 10)]);
     h = appendLive(h, "a", { at: 31_000, cpuPct: 55, memPct: 70 });
     assert.deepEqual(h["a"], [
-      { at: 30_000, cpuPct: 10, memPct: 0 },
+      { at: 30_000, cpuPct: 10 },
       { at: 31_000, cpuPct: 55, memPct: 70 },
     ]);
     assert.equal(appendLive(h, "a", { at: 31_000, cpuPct: 99, memPct: 1 }), h);
@@ -81,7 +81,7 @@ describe("live points and sessionStorage", () => {
     recordLive("a", { at: 1000, cpuPct: 5, memPct: 6 });
     recordHistory([m("a", 2000, 40)], 2000);
     const saved = JSON.parse([...store.values()][0]!);
-    assert.deepEqual(saved, { a: [{ at: 2000, cpuPct: 40, memPct: 0 }] });
+    assert.deepEqual(saved, { a: [{ at: 2000, cpuPct: 40 }] });
     resetHistoryForTests();
     delete (globalThis as { window?: unknown }).window;
   });
@@ -93,5 +93,6 @@ describe("newerPoint", () => {
     assert.equal(newerPoint(pts, 5), undefined);
     assert.equal(newerPoint(pts, undefined)?.memPct, 2);
     assert.equal(newerPoint(undefined, 1), undefined);
+    assert.deepEqual(newerPoint([{ at: 6, cpuPct: 1, memPct: 2 }], 5), { at: 6, cpuPct: 1, memPct: 2 });
   });
 });

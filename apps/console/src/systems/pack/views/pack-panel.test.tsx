@@ -430,4 +430,40 @@ describe("Pack panel live load points", () => {
     await ev("laptop", at + 2000);
     assert.equal(sparks(), 1);
   });
+
+  const liveHub = async (pollAt: number) => {
+    const hub = fakeHub();
+    const polled = { ...presence, machines: presence.machines.map((m) => ({ ...m, at: pollAt })) };
+    const { host } = await mountView(<PackPanel />, {
+      hash: "#/",
+      hub,
+      api: { presence: { get: async () => polled, watch: async () => {}, unwatch: async () => {} } },
+    });
+    await tick();
+    const emit = (t: number) =>
+      act(async () =>
+        hub.emit("pack.load", "presence.load", { id: "e2", at: new Date(t).toISOString(), data: { machine: "laptop", at: t, load: load(50, 60, 10) } }),
+      );
+    const meters = () => q(q(host, '[data-testid="pack-machine"]')[0]!, '[role="meter"]').map((e) => e.getAttribute("aria-label"));
+    return { emit, meters };
+  };
+
+  it("rings show the newest live value when it is newer than the poll", async () => {
+    const { emit, meters } = await liveHub(1000);
+    await emit(2000);
+    assert.deepEqual(meters().slice(0, 2), ["laptop CPU 50%", "laptop RAM 60%"]);
+  });
+
+  it("rings fall back to the poll values when no live point is newer", async () => {
+    const { emit, meters } = await liveHub(5000);
+    await emit(2000);
+    assert.deepEqual(meters().slice(0, 2), ["laptop CPU 35%", "laptop RAM 72%"]);
+  });
+
+  it("restoring an old {at, pct} history from sessionStorage gives an empty history", async () => {
+    ss.set(`wolfpack:pack-load-history:${location.origin}`, JSON.stringify({ lap: [{ at: Date.now(), pct: 40 }] }));
+    const { host } = await mountView(<PackPanel />, { hash: "#/", api: api(async () => presence) });
+    await tick();
+    assert.equal(q(host, '[data-testid="pack-spark"]').length, 0);
+  });
 });

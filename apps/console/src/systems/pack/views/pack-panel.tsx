@@ -76,7 +76,8 @@ function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMa
 function MachineRow({ m, history, u }: { m: LoadMachine; history?: LoadPoint[]; u: PackUpdate }): ReactNode {
   const failed = machineFailed(u, m);
   const errors = machineErrors(u, m);
-  const fresh = newerPoint(history, m.at);
+  // No poll time (sample data) means nothing to compare with: keep the row's own values.
+  const fresh = m.at === undefined ? undefined : newerPoint(history, m.at);
   const cpu = fresh?.cpuPct ?? m.cpuPct;
   const mem = fresh?.memPct ?? m.memPct;
   const retryable = failed.filter((r) => r.machine !== null); // hub rows (hubd, console) have no machine to send a retry to

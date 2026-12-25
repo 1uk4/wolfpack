@@ -30,6 +30,20 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
     const cmp = current && !isDevVersion(current) ? compareVersions(current, entry.version) : null;
     return cmp !== null && cmp < 0 ? { available: entry.version, notesUrl: entry.notesUrl } : { available: null, notesUrl: null };
   };
+  // A bundle machine's workerd `current` is the bundle version, so it is compared with the channel's top-level `bundle.version` (schema 2), never with
+  // the workerd component. A machine is a bundle machine when it reports a versions.json (`components`) or a pack updateState. Its own updateState.latest,
+  // when newer than current, also counts (a root host's check or a user-install updater can be ahead of the hub's manifest cache).
+  const newer = (current: string | null, v: string | null | undefined): string | null => {
+    const n = normalizeVersion(v);
+    const cmp = current && n && !isDevVersion(current) ? compareVersions(current, n) : null;
+    return n && cmp !== null && cmp < 0 ? n : null;
+  };
+  const bundleBehind = (channel: Channel, current: string | null, own: string | null | undefined): { available: string | null; notesUrl: string | null } => {
+    const fromManifest = newer(current, manifests[channel]?.manifest?.bundle?.version);
+    const fromMachine = newer(current, own);
+    const available = [fromManifest, fromMachine].filter((v): v is string => v !== null).sort((a, b) => compareVersions(b, a) ?? 0)[0] ?? null;
+    return { available, notesUrl: null };
+  };
   const hubEntry = presence.hub.entry;
   const hubChannel: Channel = hubEntry.channel ?? "stable";
   const hubCurrent = normalizeVersion(hubEntry.version);
@@ -61,13 +75,15 @@ export function buildUpdatesView({ presence, manifests, commands }: UpdateViewIn
       found.push({ name, base: name, current: normalizeVersion(v) });
     }
     if (consoleEntry) found.push({ name: "console", base: "console", current: normalizeVersion(consoleEntry.version) });
+    const isBundle = !!entry && (!!entry.components || entry.updateState?.target === "pack");
     for (const f of found) {
+      const bundleRow = f.name === "workerd" && isBundle;
       rows.push({
         name: f.name,
         machine: m.id,
         channel: f.channel ?? channel,
         current: f.current,
-        ...behind(f.base, f.channel ?? channel, f.current),
+        ...(bundleRow ? bundleBehind(channel, f.current, entry?.updateState?.latest) : behind(f.base, f.channel ?? channel, f.current)),
         state: f.name === "workerd" ? (entry?.updateState?.state ?? null) : null,
         online,
         commands: f.name === "workerd" ? [...commands(m.id)] : [],

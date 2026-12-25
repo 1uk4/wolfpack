@@ -114,3 +114,41 @@ describe("buildUpdatesView per-component rows", () => {
     expect(normalizeVersion(undefined)).toBeNull();
   });
 });
+
+describe("buildUpdatesView bundle machines", () => {
+  const bundleManifest = { ...manifest, bundle: { version: "0.2.6594-main.1", url: "https://x", sha256: "a".repeat(64), publishedAt: "t" } };
+  const view = (version: string, extra: object = {}, withBundle = true) =>
+    buildUpdatesView({
+      presence: {
+        hub: { machine: "hub", entry: entry("hubd", "hub", { version: "0.2.0-main.7", channel: "main" }) },
+        wolves: [],
+        consoles: [],
+        machines: [
+          {
+            id: "server-1",
+            machine: "server-1",
+            link: "online",
+            at: 1,
+            ageS: 1,
+            versions: {},
+            entries: [entry("workerd", "server-1", { version, channel: "main", ...(withBundle ? { components: { cli: "0.1.0" } } : {}), ...extra })],
+          },
+        ],
+      } as unknown as PresenceResponse,
+      manifests: { main: { manifest: bundleManifest } },
+      commands: () => ["update.run"],
+    }).components.find((r) => r.name === "workerd" && r.machine === "server-1");
+  it("a bundle machine behind the bundle is available", () => {
+    expect(view("0.2.6592-main.1")).toMatchObject({ current: "0.2.6592-main.1", available: "0.2.6594-main.1" });
+  });
+  it("a bundle machine on the bundle version has nothing available", () => {
+    expect(view("0.2.6594-main.1")).toMatchObject({ available: null });
+  });
+  it("the machine's own newer updateState.latest is available", () => {
+    const updateState = { target: "pack", state: "available", latest: "0.2.6600-main.1" };
+    expect(view("0.2.6594-main.1", { updateState })).toMatchObject({ available: "0.2.6600-main.1" });
+  });
+  it("an old workerd keeps the component comparison", () => {
+    expect(view("0.2.0-main.4", {}, false)).toMatchObject({ available: "0.2.0-main.7" });
+  });
+});

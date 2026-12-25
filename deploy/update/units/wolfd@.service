@@ -23,7 +23,7 @@ Environment=HOME=/home/wolf-%i WOLF_HOME=/home/wolf-%i
 # Few concurrent claude children on a 2 GB / 1 CPU host (measured ~250 MiB each; see the wolves proof README). Override per wolf in a drop-in.
 Environment=WOLFPACK_SUBAGENT_HOST_MAX=3
 WorkingDirectory=/home/wolf-%i
-# Guards in front of launch.sh (which repeats the key/token checks): .env must be 600, no metered key.
+# The guards live here (launch.sh does not repeat them): .env must be 600, no metered key.
 ExecStartPre=/bin/bash -c '[ "$(stat -c %%a /home/wolf-%i/.env)" = 600 ] || { echo ".env must be mode 600" >&2; exit 78; }; [ -z "$${ANTHROPIC_API_KEY}" ] || { echo "ANTHROPIC_API_KEY is set: a wolfd wolf never runs on a metered key" >&2; exit 78; }'
 # Socket in the runtime dir (group wolf-%i, 0750): workerd-wolves is a member of that group and dials it; nobody else can.
 ExecStart=/opt/wolfpack/wolfpack/wolfd/launch.sh --socket /run/wolfd-%i/serve.sock

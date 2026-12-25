@@ -60,9 +60,10 @@
     // system binary
     // bench/: run by hand (node bench/run-ts.mjs …), not imported
     "packages/hubd": { "entry": ["bench/*.{mjs,ts}"], "ignoreBinaries": ["systemd-notify"] },
-    // entries spawned by path in tests; journalctl is a system binary
+    // entries spawned by path in tests; root-oneshot is an esbuild entry of the pack bundle (its main is called by deploy/update/updater-root.mjs);
+    // journalctl is a system binary
     "packages/workerd": {
-      "entry": ["src/adapters/fake-work-server-entry.mjs", "src/testing/fake-wolf.mjs"],
+      "entry": ["src/adapters/fake-work-server-entry.mjs", "src/testing/fake-wolf.mjs", "src/services/updater/root-oneshot.ts"],
       "ignoreBinaries": ["journalctl"],
     },
     // vite-node: run by scripts/CLI, not imported

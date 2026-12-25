@@ -21,7 +21,7 @@ EnvironmentFile=/etc/wolfpack/workerd-wolves.env
 Environment=HOME=/var/lib/workerd-wolves WORKERD_CONFIG_DIR=/var/lib/workerd-wolves
 # Guards: NOT link-only (a link-only workerd would supervise nothing), loopback, sane port.
 ExecStartPre=/bin/bash -c '[[ -z "$${WORKERD_LINK_ONLY}" || "$${WORKERD_LINK_ONLY}" == 0 ]] || { echo "workerd-wolves must not be link-only" >&2; exit 1; }; [[ "$${WORKERD_PORT}" =~ ^[0-9]+$$ ]] && p=$$((10#$${WORKERD_PORT})) && (( p >= 1024 && p <= 65535 && p != 3141 && p != 3150 && p != 7141 && p != 7142 )) || { echo "bad WORKERD_PORT=$${WORKERD_PORT}" >&2; exit 1; }'
-ExecStart=/usr/bin/node /opt/wolfpack/wolfpack/workerd/workerd.mjs --wolves /etc/wolfpack/wolves --host 127.0.0.1 --port ${WORKERD_PORT} --wolfd "/opt/wolfpack/wolfpack/workerd/wolfd-unit.sh" --wolfd-transport socket
+ExecStart=/usr/bin/node /opt/wolfpack/wolfpack/workerd.mjs --wolves /etc/wolfpack/wolves --host 127.0.0.1 --port ${WORKERD_PORT} --wolfd "/opt/wolfpack/wolfpack/workerd/wolfd-unit.sh" --wolfd-transport socket
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=20

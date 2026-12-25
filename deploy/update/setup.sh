@@ -101,6 +101,13 @@ case "$CMD" in
       run install ${OWN[@]+"${OWN[@]}"} -d -m 0755 "$(dirname "$ENVF")"
       install_f -m 0600 "$HERE/update.env.example" "$ENVF"
     fi
+    # the subscription dir the workerd user writes subscription.json in (same owner/group/mode as deploy/auto-update prepare_subscription_dir); an existing file is never overwritten
+    SUBD="$R"/var/lib/wolfpack-subscription
+    GRP=root
+    [ -n "$R" ] || ! getent group workerd-wolves >/dev/null 2>&1 || GRP=workerd-wolves
+    if [ ! -d "$SUBD" ]; then
+      if [ -n "$R" ]; then run install -d -m 0775 "$SUBD"; else run install -d -m 0775 -o root -g "$GRP" "$SUBD"; fi
+    fi
     reload
     if [ ! -e "$OPT/wolfpack" ]; then
       log "seeding the first version (no $OPT/wolfpack yet)"

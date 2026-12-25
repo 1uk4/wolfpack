@@ -43,6 +43,7 @@ echo "--- install: verified bundle, seeded first version, a bad sha refused"
 bash $U/setup.sh install --bundle-file /srv/www/1.0.0.tar.gz --sha256 "$(printf '0%.0s' $(seq 64))" >/dev/null 2>&1 && bad "install accepted a wrong sha256"
 [ ! -e /opt/wolfpack/update/core.mjs ] || bad "core.mjs written after a refused bundle"
 bash $U/setup.sh install --bundle-file /srv/www/1.0.0.tar.gz --sha256 "$(sha256sum /srv/www/1.0.0.tar.gz | cut -d' ' -f1)" > /tmp/inst.log 2>&1 || { cat /tmp/inst.log; bad "setup.sh install"; }
+case "$(stat -c "%U:%G %a" /var/lib/wolfpack-subscription)" in "root:root 775"|"root:workerd-wolves 775") ;; *) bad "install left the subscription dir wrong" ;; esac
 [ "$(ver)" = 1.0.0 ] && [ -f /opt/wolfpack/versions/1.0.0/.verified ] && ok "installed; 1.0.0 seeded and verified; a wrong sha256 refused with nothing written"
 for u in hubd wolfd workerd; do bash $U/setup.sh unit $u >/dev/null || bad "unit $u"; done
 [ -f /opt/wolfpack/update/cutover-complete ] || bad "no cutover-complete marker"

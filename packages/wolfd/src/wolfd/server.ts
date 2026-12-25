@@ -49,6 +49,7 @@ export const WOLFD_VERSION_STAMPS = [
   new URL("./VERSION", import.meta.url),
   new URL("../../VERSION", import.meta.url),
   new URL("../../../../VERSION", import.meta.url),
+  new URL("../VERSION", import.meta.url), // install bundle: wolfd/wolfd.mjs, stamp at the bundle top
 ];
 const WOLFD_VERSION = stampedVersion(WOLFD_VERSION_STAMPS, new URL("../../package.json", import.meta.url), { component: "wolfd" });
 

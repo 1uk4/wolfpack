@@ -275,7 +275,7 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
   const base: RootUpdateOptions = {
     instance: instance === "seed" ? "run" : instance,
     dryRun: argv.includes("--dry-run"),
-    root: env.WOLFPACK_HOME || "/opt/wolfpack",
+    root: env.WOLFPACK_INSTALL_ROOT?.trim() || env.WOLFPACK_HOME || "/opt/wolfpack",
     stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
     workerdPort: wdPort,
     hubd: { host: hub.HUBD_HOST || "127.0.0.1", port: hubPort },

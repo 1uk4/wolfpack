@@ -342,7 +342,8 @@ describe("ask card (tool-raised, two-turn)", () => {
     expect(d.pendingCards).toBeUndefined();
     expect(await tw!.client.v1.wolves.listCards({ path: { name: "testwolf" } }).then((r) => r.cards)).toEqual([]);
     await expect(answerPaged(tw!.client, tw!.home, g.cards[0].callId, { answer: { value: "x" } })).rejects.toMatchObject({ code: "not_found" });
-    await expect(tw!.client.cards.skip(tw!.home, g.cards[0].callId)).rejects.toMatchObject({ code: "not_found" });
+    // dismissing the superseded card from the composer is a no-op, never an error
+    await expect(tw!.client.cards.skip(tw!.home, g.cards[0].callId)).resolves.toMatchObject({ disposition: "queued" });
     void settled;
     g.release();
     await drain(tw!);

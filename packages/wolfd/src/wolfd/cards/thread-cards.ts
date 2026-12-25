@@ -390,7 +390,12 @@ export class ThreadCardOps {
     }
   }
 
+  /** Ids of cards a chat message superseded (any kind, newest last): a late dismiss of one of these is a no-op, any other unknown card is 404. */
+  private readonly supersededIds = new Set<string>();
+
   private closeSuperseded(ids: readonly string[], progress: ReadonlyMap<string, SettledProgress> = new Map()): void {
+    for (const id of ids) this.supersededIds.add(id);
+    while (this.supersededIds.size > 200) this.supersededIds.delete(this.supersededIds.values().next().value as string);
     this.syncCards(new Map(ids.map((id): [string, CardClosed] => [id, "superseded"])), progress);
     this.port.notify();
   }
@@ -472,8 +477,11 @@ export class ThreadCardOps {
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);
-    // Dismissing a card that is already gone (superseded, answered) is a no-op: the owner's X never fails.
-    if (!pending) return { messageId: `card-${callId}`, disposition: "queued" };
+    if (!pending) {
+      if (!this.supersededIds.has(callId) && !this.supersededProgress.has(callId)) throw new HttpError("not_found", `card ${callId}`);
+      // A stale card a message already superseded: dismissing it from the composer is a no-op, never an error.
+      return { messageId: `card-${callId}`, disposition: "queued" };
+    }
     // A repeated skip of an already held-skipped card changes nothing: no second announcement.
     if (pending.heldSkip) return { messageId: `card-${callId}`, disposition: "queued" };
     return this.resolveCard(callId, this.cards.skip(callId));

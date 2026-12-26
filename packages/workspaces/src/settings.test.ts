@@ -120,6 +120,16 @@ describe("the wolfpack workspace file", () => {
     expect(f.shape.stages).toEqual(DEFAULT_WORKSPACE_SHAPE.stages);
     expect(f.shape.gates).toEqual(DEFAULT_WORKSPACE_SHAPE.gates);
     expect(f.adapter.config).toMatchObject({ worktrees: "./workspaces", autosquash: false, merge: "rebase-ff" });
-    expect(Object.keys(f.standards)).toEqual(["testing", "git", "verify-ui", "reading", "handoff", "ui-review-frame", "code-layout", "routine-brief", "flaky-tests"]);
+    expect(Object.keys(f.standards)).toEqual([
+      "testing",
+      "git",
+      "verify-ui",
+      "reading",
+      "handoff",
+      "ui-review-frame",
+      "code-layout",
+      "routine-brief",
+      "flaky-tests",
+    ]);
   });
 });

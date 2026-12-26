@@ -1,7 +1,7 @@
 // Settings > Skills data: one shape over a wolf's own skills (etags) and the pack-wide store (revisions). `scope` "" is pack-wide, else a wolf's name.
 import type { QueryKey } from "@tanstack/react-query";
 import { parseSkillFrontmatter } from "@wolfpack/protocol";
-import { setTypeSupported } from "../../shared/events/capabilities";
+import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
@@ -34,11 +34,23 @@ const keys = {
 
 const EVENT = "pack.skills-changed";
 
+/** A wolf's page reads no pack route, so it asks for the pack list once, in the background, to learn whether the hub has pack skills. */
+function probeSupport(api: Api): void {
+  if (typeSupported(EVENT)) return;
+  void api.pack.skillsList({ query: {} }).then(
+    () => setTypeSupported(EVENT, true),
+    () => {}, // an older or unreachable hub: the type stays unasked
+  );
+}
+
 export const skillQueries = {
   list: (api: Api, scope: string): QueryDef<SkillRow[]> => ({
     queryKey: keys.list(scope),
     queryFn: async ({ signal }) => {
-      if (scope) return (await api.wolves.listSkills({ path: { name: scope } }, { signal })).skills;
+      if (scope) {
+        probeSupport(api);
+        return (await api.wolves.listSkills({ path: { name: scope } }, { signal })).skills;
+      }
       try {
         const res = await api.pack.skillsList({ query: { text: "1" } }, { signal });
         // Only a hub with the route knows the event; asking an older one for it would fail the whole event stream.
@@ -57,10 +69,12 @@ export const skillQueries = {
     queryKey: keys.doc(scope, id),
     queryFn: async ({ signal }) => {
       if (scope) {
+        probeSupport(api);
         const s = await api.wolves.getSkill({ path: { name: scope, id } }, { signal });
         return { id, text: s.text, version: s.etag, ...(s.readOnly ? { readOnly: true } : {}) };
       }
       const d = await api.pack.skillsGet({ path: { id } }, { signal });
+      setTypeSupported(EVENT, true);
       return { id, text: d.text, version: d.revision };
     },
   }),
@@ -76,6 +90,10 @@ export interface PutSkill {
 
 const changed = (): readonly QueryKey[] => [keys.lists];
 
+/** A refused write means the copy on screen is out of date, and a timed-out one may have gone through: read again. */
+const reread = (v: { scope: string; id: string }, e: { code?: string }): readonly QueryKey[] =>
+  e.code === "conflict" || e.code === "precondition_failed" || e.code === "machine_timeout" ? [keys.lists, keys.doc(v.scope, v.id)] : [];
+
 export const skillMutations = {
   /** Resolves with the new version. A create of an existing id and an edit of a changed skill are refused, never overwritten. */
   put: (api: Api): MutationDef<PutSkill, SkillVersion> => ({
@@ -85,8 +103,7 @@ export const skillMutations = {
       return res.etag;
     },
     invalidate: (v) => [keys.lists, keys.doc(v.scope, v.id)],
-    // A refused write means the copy on screen is out of date: read it again.
-    invalidateOnError: (v, e) => (e.code === "conflict" || e.code === "precondition_failed" ? [keys.lists, keys.doc(v.scope, v.id)] : []),
+    invalidateOnError: reread,
   }),
   remove: (api: Api): MutationDef<{ scope: string; id: string; base: SkillVersion }, unknown> => ({
     mutationFn: ({ scope, id, base }) =>
@@ -94,7 +111,7 @@ export const skillMutations = {
         ? api.wolves.deleteSkill({ path: { name: scope, id } }, { ifMatch: String(base) })
         : api.pack.skillsDelete({ path: { id }, query: { basedOnRevision: Number(base) } }),
     invalidate: changed,
-    invalidateOnError: (v, e) => (e.code === "conflict" || e.code === "precondition_failed" ? [keys.lists, keys.doc(v.scope, v.id)] : []),
+    invalidateOnError: reread,
   }),
 };
 

@@ -1,4 +1,4 @@
-import { createConnectionStore, fakeHub, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { createConnectionStore, fakeHub, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { act } from "react";
@@ -6,8 +6,31 @@ import { afterEach, describe, it } from "node:test";
 import { V1ClientError } from "@wolfpack/client";
 
 const { SkillsSection } = await import("./skills.tsx");
+const { createEventHub } = await import("../../../shared/events/hub.ts");
+const { setTypeSupported } = await import("../../../shared/events/capabilities.ts");
+const { clearSkillDrafts } = await import("../model/skill-drafts.ts");
 
-afterEach(unmountView);
+// The test window has no navigation: a set hash announces itself as a browser's does.
+let hash = "#/";
+Object.defineProperty(location, "hash", {
+  configurable: true,
+  get: () => hash,
+  set: (v: string) => {
+    hash = v;
+    window.dispatchEvent(new (Ev())("hashchange"));
+  },
+});
+// linkedom has no focus: record what the views ask to focus.
+let focused: Element | null = null;
+(window as unknown as { HTMLElement: { prototype: { focus: () => void } } }).HTMLElement.prototype.focus = function (this: Element) {
+  focused = this;
+};
+
+afterEach(() => {
+  unmountView();
+  clearSkillDrafts();
+  setTypeSupported("pack.skills-changed", false);
+});
 
 const Ev = () => (globalThis.window as unknown as { Event: typeof Event }).Event;
 const click = (el: Element) =>
@@ -23,11 +46,24 @@ const type = (el: Element, value: string) =>
   });
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "")) as HTMLButtonElement;
 const field = (host: Element, label: string) => host.querySelector(`[aria-label="${label}"]`) as HTMLInputElement;
+// linkedom keeps the attribute in React's spelling.
+const locked = (el: Element) => el.hasAttribute("readOnly") || el.hasAttribute("readonly");
 const value = (host: Element, label: string) => {
   const el = field(host, label);
   return el.value ?? el.textContent;
 };
-const fail = (code: string, status: number) => new V1ClientError(code as never, code, undefined, undefined, status);
+const fail = (code: string, status: number, message = code) => new V1ClientError(code as never, message, undefined, undefined, status);
+const go = (to: string) =>
+  act(async () => {
+    location.hash = to;
+    await tick();
+  });
+/** A promise the test settles by hand. */
+function held<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
 
 const TEXT = "---\nname: notes\nallowed-tools: read\ndescription: Keep notes\n---\n\nWrite it down.\n";
 const WOLF = "#/settings?page=skills&wolf=alpha";
@@ -98,7 +134,7 @@ describe("settings skills", () => {
     const { api } = fake({
       putSkill: async (_i: unknown, o: unknown) => {
         seen.push(o);
-        throw fail("conflict", 409);
+        throw fail("conflict", 409, 'skill "notes" already exists');
       },
     });
     const m = await mountView(<SkillsSection />, { hash: WOLF, api });
@@ -224,5 +260,262 @@ describe("settings skills", () => {
     connection.report("fail");
     const off = await mountView(<SkillsSection />, { hash: "#/settings?page=skills", api, connection });
     assert.equal(btn(off.host, /New skill/).disabled, true);
+  });
+
+  it("locks the fields, without disabling them, while a save runs", async () => {
+    const answer = held<{ etag: string }>();
+    const { api } = fake({ putSkill: () => answer.promise });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "One");
+    await act(async () => {
+      btn(m.host, /^Save$/).dispatchEvent(new (Ev())("click", { bubbles: true }));
+      await tick(15, { settle: false });
+    });
+    for (const label of ["Description", "Instructions"]) {
+      assert.equal(locked(field(m.host, label)), true, label);
+      assert.equal(field(m.host, label).hasAttribute("disabled"), false, label);
+    }
+    await act(async () => {
+      answer.resolve({ etag: "e2" });
+      await tick();
+    });
+    assert.equal(locked(field(m.host, "Description")), false);
+    assert.equal(value(m.host, "Description"), "One");
+  });
+
+  it("keeps the text and says why when the newer version can't be read", async () => {
+    let offline = false;
+    const { api } = fake({
+      getSkill: async () => {
+        if (offline) throw fail("machine_offline", 503);
+        return { etag: "e1", text: TEXT };
+      },
+      putSkill: async () => {
+        offline = true;
+        throw fail("precondition_failed", 412);
+      },
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    await click(btn(m.host, /Load the newer version/));
+    await click(btn(m.host, /Confirm: replace my text/));
+    assert.equal(value(m.host, "Description"), "Mine");
+    assert.match(text(m.host), /alpha is offline/);
+    assert.match(text(m.host), /changed since you opened it/);
+  });
+
+  it("does not fall back to older text after two saves whose re-reads are behind", async () => {
+    let n = 1;
+    const { api } = fake({ putSkill: async () => ({ etag: `e${++n}` }) });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "One");
+    await click(btn(m.host, /^Save$/));
+    await type(field(m.host, "Description"), "Two");
+    await click(btn(m.host, /^Save$/));
+    assert.equal(value(m.host, "Description"), "Two");
+  });
+
+  it("restores unsaved text after the editor was left, until it is discarded", async () => {
+    const { api } = fake();
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await go(WOLF);
+    await go(`${WOLF}&skill=notes`);
+    assert.equal(value(m.host, "Description"), "Mine");
+    assert.match(text(m.host), /unsaved text was restored/);
+    await click(btn(m.host, /Discard restored text/));
+    await click(btn(m.host, /Confirm: discard/));
+    assert.equal(value(m.host, "Description"), "Keep notes");
+    assert.doesNotMatch(text(m.host), /was restored/);
+  });
+
+  it("restores a half-written new skill, and forgets it once created", async () => {
+    const { api } = fake();
+    const m = await mountView(<SkillsSection />, { hash: WOLF, api });
+    await click(btn(m.host, /New skill/));
+    await type(field(m.host, "Name"), "triage");
+    await type(field(m.host, "Description"), "Sort");
+    unmountView();
+    const again = await mountView(<SkillsSection />, { hash: WOLF, api });
+    await click(btn(again.host, /New skill/));
+    assert.equal(value(again.host, "Name"), "triage");
+    assert.equal(value(again.host, "Description"), "Sort");
+    await click(btn(again.host, /Create skill/));
+    await click(btn(again.host, /New skill/));
+    assert.equal(value(again.host, "Name"), "");
+  });
+
+  it("calls a restored draft out as changed elsewhere when its base is old", async () => {
+    let etag = "e1";
+    const { api } = fake({ getSkill: async () => ({ etag, text: etag === "e1" ? TEXT : TEXT.replace("Keep notes", "Theirs") }) });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    unmountView();
+    etag = "e7";
+    const again = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    assert.equal(value(again.host, "Description"), "Mine");
+    assert.match(text(again.host), /changed since you opened it/);
+    assert.equal(btn(again.host, /^Save$/).disabled, true);
+  });
+
+  it("shows the hub's reason for a refused write and for a name that differs only by case", async () => {
+    let error = fail("forbidden", 403, "the skills folder is a symlink: skills are read-only");
+    const { api } = fake({
+      putSkill: async () => {
+        throw error;
+      },
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&new=1`, api });
+    await type(field(m.host, "Name"), "triage");
+    await type(field(m.host, "Description"), "d");
+    await click(btn(m.host, /Create skill/));
+    assert.match(text(m.host), /the skills folder is a symlink/);
+    error = fail("conflict", 409, 'skill "triage" differs only by case from the folder "Triage"');
+    await click(btn(m.host, /Create skill/));
+    assert.match(text(m.host), /differs only by case from the folder "Triage"/);
+  });
+
+  it("calls only a symlink refusal a link when a skill can't be read", async () => {
+    let message = 'skill "notes": the folder is a symlink or not a directory';
+    const { api } = fake({
+      getSkill: async () => {
+        throw fail("forbidden", 403, message);
+      },
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    assert.match(text(m.host), /it is a link on the wolf's machine/);
+    message = "this device may not read wolf alpha";
+    await click(btn(m.host, /Retry/));
+    assert.match(text(m.host), /this device may not read wolf alpha/);
+    assert.doesNotMatch(text(m.host), /is a link/);
+  });
+
+  it("says a save or delete that timed out may have gone through", async () => {
+    const timeout = async () => {
+      throw fail("machine_timeout", 504);
+    };
+    const { api } = fake({ putSkill: timeout, deleteSkill: timeout });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    assert.match(text(m.host), /may have been saved/);
+    assert.doesNotMatch(text(m.host), /Not saved/);
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    assert.match(text(m.host), /may have been deleted/);
+  });
+
+  it("keeps the text when the wolf is offline at save time", async () => {
+    const { api } = fake({
+      putSkill: async () => {
+        throw fail("machine_offline", 503);
+      },
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    assert.match(text(m.host), /alpha is offline, so it was not saved/);
+    assert.equal(value(m.host, "Description"), "Mine");
+  });
+
+  it("does not delete a skill that changed meanwhile", async () => {
+    const { api } = fake({
+      deleteSkill: async () => {
+        throw fail("precondition_failed", 412);
+      },
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    assert.match(text(m.host), /changed since you opened it/);
+    assert.doesNotMatch(text(m.host), /deleted\./);
+    assert.equal(btn(m.host, /Delete skill/).disabled, true);
+  });
+
+  it("keeps CRLF line endings when the whole file is edited", async () => {
+    const crlf = "---\r\nname: notes\r\ndescription: a\r\ndescription: b\r\n---\r\nStep.\r\n";
+    const { api, calls } = fake({ getSkill: async () => ({ etag: "e1", text: crlf }) });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "SKILL.md"), value(m.host, "SKILL.md").replace("Step.", "Step two."));
+    await click(btn(m.host, /^Save$/));
+    assert.deepEqual((calls[0] as { body: { text: string } }[])[0]!.body, { text: crlf.replace("Step.", "Step two.") });
+  });
+
+  for (const [what, at] of [
+    ["a wolf's skill list", WOLF],
+    ["one skill", `${WOLF}&skill=notes`],
+    ["a pack-wide skill", "#/settings?page=skills&skill=review"],
+  ] as const) {
+    it(`asks the event stream for skill changes after opening ${what} directly`, async () => {
+      const asked: string[] = [];
+      const hub = createEventHub({
+        open: async function* (a) {
+          asked.push(a.types);
+          await new Promise((r) => a.signal.addEventListener("abort", r));
+        },
+      });
+      await mountView(<SkillsSection />, { hash: at, api: fake().api, hub: hub as never });
+      assert.match(asked.at(-1)!, /pack\.skills-changed/);
+      hub.close();
+    });
+  }
+
+  it("never asks a hub without pack skills for their events", async () => {
+    const asked: string[] = [];
+    const hub = createEventHub({
+      open: async function* (a) {
+        asked.push(a.types);
+        await new Promise((r) => a.signal.addEventListener("abort", r));
+      },
+    });
+    const { api } = fake(
+      {},
+      {
+        skillsList: async () => {
+          throw fail("not_found", 404);
+        },
+      },
+    );
+    await mountView(<SkillsSection />, { hash: WOLF, api, hub: hub as never });
+    assert.doesNotMatch(asked.join(","), /pack\.skills-changed/);
+    hub.close();
+  });
+
+  it("follows the address: opening, closing, and back to a wolf's list from a pack skill", async () => {
+    const { api } = fake({
+      listSkills: async () => ({ skills: [{ id: "review", name: "review", description: "Shared", source: "pack", etag: "a" }] }),
+    });
+    const m = await mountView(<SkillsSection />, { hash: WOLF, api });
+    await click(btn(m.host, /Shared/));
+    assert.equal(value(m.host, "Description"), "Review a change");
+    assert.match(text(m.host), /Pack-wide skill/);
+    await click(btn(m.host, /Back to skills/));
+    assert.equal(location.hash, WOLF);
+    assert.match(text(m.host), /Shared/);
+    await click(btn(m.host, /Shared/));
+    await go(WOLF);
+    assert.equal(field(m.host, "Description"), null);
+  });
+
+  it("ties a field error to its input and moves focus with the editor", async () => {
+    const { api } = fake();
+    const m = await mountView(<SkillsSection />, { hash: WOLF, api });
+    await click(btn(m.host, /New skill/));
+    assert.equal(focused, field(m.host, "Name"));
+    await type(field(m.host, "Name"), "triage");
+    await click(btn(m.host, /Create skill/));
+    const input = field(m.host, "Description");
+    assert.equal(input.getAttribute("aria-invalid"), "true");
+    const note = m.host.querySelector(`[id="${input.getAttribute("aria-describedby")}"]`);
+    assert.match(note?.textContent ?? "", /Add a description/);
+    assert.equal(focused, input);
+    assert.equal(field(m.host, "Name").getAttribute("aria-invalid"), null);
+    await click(btn(m.host, /Back to skills/));
+    await click(btn(m.host, /Confirm: discard/));
+    assert.equal(focused, btn(m.host, /New skill/));
+    await click(btn(m.host, /Keep notes/));
+    await click(btn(m.host, /Back to skills/));
+    assert.equal(focused, btn(m.host, /Keep notes/));
   });
 });

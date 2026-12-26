@@ -1,6 +1,7 @@
 "use client";
-// Settings > Skills: `#/settings?page=skills[&wolf=<name>][&skill=<id>]`. No wolf: the pack-wide skills. One list and one editor for both.
-import { useState, type ReactNode } from "react";
+// Settings > Skills: `#/settings?page=skills[&wolf=<name>][&skill=<id>[&source=pack]|&new=1]`. No wolf: the pack-wide skills. One list and one
+// editor for both. The address says what is open.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf } from "../../../shared/query/hooks";
@@ -25,28 +26,53 @@ function statusOf(row: SkillRow, rows: readonly SkillRow[], scope: string): stri
   return out;
 }
 
+interface Open {
+  /** Null: a new skill. */
+  id: string | null;
+  /** A pack skill has one editor, the pack-wide one, even when opened from a wolf's list. */
+  source: "wolf" | "pack";
+}
+
 export function SkillsSection(): ReactNode {
   const query = useHashQuery();
   const scope = query.get("wolf") ?? "";
-  return <ScopeSkills key={scope} scope={scope} asked={query.get("skill")} />;
+  const skill = query.get("skill");
+  const source = scope && query.get("source") !== "pack" ? "wolf" : "pack";
+  const open = skill || query.get("new") ? { id: skill || null, source: source as Open["source"] } : null;
+  return <ScopeSkills key={scope} scope={scope} open={open} />;
 }
 
-function ScopeSkills({ scope, asked }: { scope: string; asked: string | null }): ReactNode {
+const rowKey = (source: string, id: string): string => `${source}/${id}`;
+
+function ScopeSkills({ scope, open }: { scope: string; open: Open | null }): ReactNode {
   const writes = useWritesEnabled();
   const hub = useHubSettings();
   const viewer = hub.data !== undefined && hub.data.settings === null;
   const names = useWolfNames().data?.wolves ?? [];
-  /** The open skill: an id, `""` for a new one, null for the list. */
-  const [open, setOpen] = useState<string | null>(asked);
   const [done, setDone] = useState<string | null>(null);
   const canWrite = writes && !viewer;
   const q = useSkills(scope);
   const load = loadOf(q);
+  const listed: Record<string, string> = scope ? { page: "skills", wolf: scope } : { page: "skills" };
   const pick = (wolf: string): void => goTo(hashRoute("/settings", wolf ? { page: "skills", wolf } : { page: "skills" }));
-  const start = (id: string): void => {
+  const start = (to: Record<string, string>): void => {
     setDone(null);
-    setOpen(id);
+    goTo(hashRoute("/settings", { ...listed, ...to }));
   };
+  // Back in the list, focus returns to what opened the editor.
+  const box = useRef<HTMLDivElement | null>(null);
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      opened.current = open.id === null ? "" : rowKey(open.source, open.id);
+      return;
+    }
+    if (opened.current === null || load.status !== "ready") return;
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-skill]") ?? [])];
+    const to = rows.find((el) => el.getAttribute("data-skill") === opened.current) ?? box.current?.querySelector<HTMLElement>("[data-new-skill] button");
+    to?.focus?.();
+    opened.current = null;
+  }, [open, load.status]);
   const notes = (
     <>
       <OfflineNote offline={!writes} />
@@ -57,26 +83,31 @@ function ScopeSkills({ scope, asked }: { scope: string; asked: string | null }):
       ) : null}
     </>
   );
-  if (open !== null)
+  if (open) {
+    const editScope = open.source === "pack" ? "" : scope;
     return (
       <div className="pb-6">
         {notes}
         <SkillEditor
-          scope={scope}
-          id={open === "" ? null : open}
+          key={JSON.stringify([editScope, open.id])}
+          scope={editScope}
+          id={open.id}
           canWrite={canWrite}
           onClose={(message) => {
-            setOpen(null);
             setDone(message ?? null);
+            goTo(hashRoute("/settings", listed));
           }}
         />
       </div>
     );
+  }
   const scopes = [...new Set(["", ...names, scope])].map((value) => ({ value, label: value || "All wolves" }));
   const newButton = (
-    <Button disabled={!canWrite} onClick={() => start("")}>
-      New skill
-    </Button>
+    <span data-new-skill="">
+      <Button disabled={!canWrite} onClick={() => start({ new: "1" })}>
+        New skill
+      </Button>
+    </span>
   );
   const body = (): ReactNode => {
     if (load.status === "error") return <StateBlock kind="error" text={skillLoadError(q.error, scope)} onRetry={() => void q.refresh()} />;
@@ -97,8 +128,8 @@ function ScopeSkills({ scope, asked }: { scope: string; asked: string | null }):
             <li key={`${r.source}/${r.id}`} className="border-t border-border first:border-t-0">
               <button
                 type="button"
-                // A pack skill has one editor, the pack-wide one.
-                onClick={() => (scope && r.source === "pack" ? goTo(hashRoute("/settings", { page: "skills", skill: r.id })) : start(r.id))}
+                data-skill={rowKey(r.source, r.id)}
+                onClick={() => start(scope && r.source === "pack" ? { skill: r.id, source: "pack" } : { skill: r.id })}
                 className="flex min-h-11 w-full flex-col items-start gap-0.5 px-3.5 py-2 text-left text-sm hover:bg-accent"
               >
                 <span className="flex w-full min-w-0 flex-wrap items-center gap-2">
@@ -117,7 +148,7 @@ function ScopeSkills({ scope, asked }: { scope: string; asked: string | null }):
     );
   };
   return (
-    <div className="pb-6">
+    <div ref={box} className="pb-6">
       {notes}
       <div className="mb-3 overflow-hidden rounded-xl border border-border bg-card">
         <SettingsRow label="Skills for">

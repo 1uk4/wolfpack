@@ -9,6 +9,7 @@ const { SkillsSection } = await import("./skills.tsx");
 const { createEventHub } = await import("../../../shared/events/hub.ts");
 const { setTypeSupported } = await import("../../../shared/events/capabilities.ts");
 const { clearSkillDrafts } = await import("../model/skill-drafts.ts");
+const { PackSkillListSchema, WorkspaceDocPutResponseSchema, WorkspaceDocSchema } = await import("@wolfpack/protocol");
 
 // The test window has no navigation: a set hash announces itself as a browser's does.
 let hash = "#/";
@@ -79,6 +80,42 @@ const startClick = (el: Element) =>
 
 const TEXT = "---\nname: notes\nallowed-tools: read\ndescription: Keep notes\n---\n\nWrite it down.\n";
 const WOLF = "#/settings?page=skills&wolf=alpha";
+
+const REVIEW = "---\nname: review\ndescription: Review a change\n---\nx";
+
+/** The hub's pack-skill store as its routes answer (hubd workspace-docs.ts): revisions, tombstones read with 200, stale writes refused. */
+function packStore(start: Record<string, { revision: number; text: string }> = { review: { revision: 3, text: REVIEW } }) {
+  const docs = new Map(Object.entries(start).map(([name, d]) => [name, { ...d, deleted: false }]));
+  const puts: { id: string; basedOnRevision: number }[] = [];
+  const doc = (name: string) => {
+    const d = docs.get(name)!;
+    return WorkspaceDocSchema.parse({ name, ...d, updatedAt: "2026-01-01T00:00:00.000Z", updatedBy: "tk", bytes: d.text.length });
+  };
+  const commit = (name: string, based: number, text: string, deleted: boolean) => {
+    const cur = docs.get(name);
+    const rev = cur?.revision ?? 0;
+    if (deleted && (!cur || cur.deleted)) throw fail("not_found", 404, `no document "${name}"`);
+    if (based !== rev && !(!deleted && based === 0 && cur?.deleted))
+      throw fail("conflict", 409, `stale write: ${name} is at revision ${rev}, the write was based on ${based}`);
+    docs.set(name, { revision: rev + 1, text, deleted });
+    return WorkspaceDocPutResponseSchema.parse({ revision: rev + 1 });
+  };
+  const api = {
+    skillsList: async () => PackSkillListSchema.parse({ skills: [...docs.keys()].filter((n) => !docs.get(n)!.deleted).map(doc) }),
+    skillsGet: async ({ path }: { path: { id: string } }) => {
+      if (!docs.has(path.id)) throw fail("not_found", 404, `no pack skill "${path.id}"`);
+      return doc(path.id);
+    },
+    skillsPut: async ({ path, body }: { path: { id: string }; body: { text: string; basedOnRevision: number } }) => {
+      puts.push({ id: path.id, basedOnRevision: body.basedOnRevision });
+      return commit(path.id, body.basedOnRevision, body.text, false);
+    },
+    skillsDelete: async ({ path, query }: { path: { id: string }; query: { basedOnRevision: number } }) => commit(path.id, query.basedOnRevision, "", true),
+  };
+  /** Someone else deletes it. */
+  const drop = (name = "review") => void commit(name, docs.get(name)!.revision, "", true);
+  return { api, puts, drop };
+}
 
 function fake(over: Record<string, unknown> = {}, pack: Record<string, unknown> = {}) {
   const calls: unknown[][] = [];
@@ -760,5 +797,120 @@ describe("settings skills", () => {
     await click(btn(m.host, /^Save$/));
     assert.match((scrolled as Element | null)?.textContent ?? "", /changed since you opened it/);
     assert.equal(focused, before);
+  });
+
+  const PACK = "#/settings?page=skills&skill=review";
+  const DELETED = "This skill was deleted meanwhile.";
+  const openPack = async (store = packStore(), gcTime?: number) => {
+    const hub = fakeHub();
+    const m = await mountView(<SkillsSection />, { hash: PACK, api: fake({}, store.api).api, hub, ...(gcTime === undefined ? {} : { gcTime }) });
+    const event = () =>
+      act(async () => {
+        hub.emit("pack.skills", "pack.skills-changed");
+        await tick();
+      });
+    return { m, event, store };
+  };
+
+  it("says a pack skill deleted elsewhere is deleted, and offers it again only for unsaved text", async () => {
+    const { m, event, store } = await openPack();
+    store.drop();
+    await event();
+    assert.match(text(m.host), /This skill was deleted meanwhile\./);
+    assert.equal(value(m.host, "Description"), "Review a change");
+    assert.equal(btn(m.host, /Create it again/), undefined);
+    assert.equal(btn(m.host, /^Save$/).disabled, true);
+    assert.equal(btn(m.host, /Delete skill/).disabled, true);
+    await type(field(m.host, "Description"), "Mine");
+    assert.match(text(m.host), /This skill was deleted meanwhile\. Your text is kept here\./);
+    assert.doesNotMatch(text(m.host), /changed since/);
+    await click(btn(m.host, /Create it again/));
+    assert.deepEqual(store.puts, [{ id: "review", basedOnRevision: 0 }]);
+    assert.match(text(m.host), /Skill review created/);
+  });
+
+  it("finds a pack skill deleted when its save is refused, and creates it again", async () => {
+    const { m, store } = await openPack();
+    await type(field(m.host, "Description"), "Mine");
+    store.drop();
+    await click(btn(m.host, /^Save$/));
+    assert.match(text(m.host), new RegExp(DELETED));
+    assert.doesNotMatch(text(m.host), /changed since/);
+    assert.equal(value(m.host, "Description"), "Mine");
+    await click(btn(m.host, /Create it again/));
+    assert.match(text(m.host), /Skill review created/);
+  });
+
+  it("opens a deleted pack skill as not found, and the New skill form can use its name again", async () => {
+    const store = packStore();
+    store.drop();
+    const { m } = await openPack(store);
+    assert.match(text(m.host), /This skill was not found/);
+    assert.equal(field(m.host, "Description"), null);
+    await go("#/settings?page=skills&new=1");
+    await type(field(m.host, "Name"), "review");
+    await type(field(m.host, "Description"), "Back");
+    await click(btn(m.host, /Create skill/));
+    assert.match(text(m.host), /Skill review created/);
+  });
+
+  it("creates a deleted pack skill again from restored text", async () => {
+    const { m, store } = await openPack();
+    await type(field(m.host, "Description"), "Mine");
+    unmountView();
+    store.drop();
+    const again = await openPack(store);
+    assert.equal(value(again.m.host, "Description"), "Mine");
+    await click(btn(again.m.host, /Create it again/));
+    assert.match(text(again.m.host), /Skill review created/);
+  });
+
+  it("says a skill someone else already deleted is deleted when the owner deletes it", async () => {
+    const { m, store } = await openPack();
+    store.drop();
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    assert.match(text(m.host), /Skill review was already deleted\./);
+    assert.doesNotMatch(text(m.host), /Not deleted/);
+  });
+
+  it("says the skill is deleted on Back after the owner deleted it", async () => {
+    // Cached as in the app, so the copy from before the delete is still there to be shown.
+    const { m } = await openPack(packStore(), 60_000);
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    await go(PACK);
+    assert.match(text(m.host), new RegExp(DELETED));
+  });
+
+  it("reads a wolf skill again when its save answers that it is gone", async () => {
+    let gone = false;
+    const missing = async () => {
+      throw fail("not_found", 404, 'unknown skill "notes"');
+    };
+    const { api } = fake({
+      getSkill: async () => (gone ? missing() : { id: "notes", name: "notes", description: "Keep notes", source: "wolf", etag: "e1", text: TEXT }),
+      putSkill: async () => ((gone = true), missing()),
+    });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    assert.match(text(m.host), new RegExp(DELETED));
+    assert.ok(btn(m.host, /Create it again/) !== undefined);
+  });
+
+  it("drops the may-not-have-been-saved message when the re-read shows the save landed", async () => {
+    const store = packStore();
+    const put = store.api.skillsPut;
+    store.api.skillsPut = async (a) => {
+      await put(a);
+      throw fail("timeout", 0);
+    };
+    const { m } = await openPack(store);
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    assert.doesNotMatch(text(m.host), /may have been saved/);
+    assert.match(text(m.host), /Saved\./);
+    assert.equal(value(m.host, "Description"), "Mine");
   });
 });

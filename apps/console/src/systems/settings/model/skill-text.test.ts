@@ -39,4 +39,19 @@ describe("skill text", () => {
     assert.deepEqual(readSkillFields(text), { description: "a", body: "Intro.\n---\nMore.\n" });
     assert.equal(writeSkillFields(text, { description: "a", body: "New.\n" }), "---\ndescription: a\n--- \nNew.\n");
   });
+
+  it("shows the raw text when the name or description goes on over an indented line, which a save would refuse", () => {
+    for (const bad of [
+      "---\nname: notes\n  more\ndescription: a\n---\nx",
+      "---\nname: notes\n\n  more\ndescription: a\n---\nx",
+      "---\ndescription: a\n\n  more\n---\nx",
+      "---\nname: |\ndescription: a\n---\nx",
+    ])
+      assert.equal(readSkillFields(bad), null, bad);
+  });
+
+  it("reads back a typed description that starts like YAML syntax", () => {
+    for (const description of ["*bold* words", "[draft] notes", "& more", "> quoted", '* say "hi"'])
+      assert.equal(readSkillFields(newSkillText("a", { description, body: "x" }))?.description, description);
+  });
 });

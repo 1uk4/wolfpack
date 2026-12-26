@@ -8,6 +8,8 @@ export interface SkillFields {
 }
 
 const PARTS = /^(---\r?\n)([\s\S]*?)(\r?\n---[^\r\n]*(?:\r?\n|$))((?:\r?\n)*)([\s\S]*)$/;
+/** A value that starts like this is YAML syntax unless it is quoted. */
+const SYNTAX = /^[>|[{&*!]/;
 const lf = (s: string): string => s.replace(/\r\n/g, "\n");
 const quoteOf = (raw: string): string => (/^["']/.test(raw) ? raw[0]! : "");
 
@@ -19,10 +21,12 @@ export function readSkillFields(text: string): SkillFields | null {
   const lines = m[2]!.split(/\r?\n/);
   const at = lines.flatMap((l, i) => (/^description:/.test(l) ? [i] : []));
   if (at.length !== 1 || lines.filter((l) => /^name:/.test(l)).length > 1) return null;
-  if (/^\s+\S/.test(lines[at[0]! + 1] ?? "")) return null;
+  // As validateSkillText refuses it: a name or description is one line, and blank lines do not end it.
+  const goesOn = (i: number): boolean => /^\s+\S/.test(lines.slice(i + 1).find((l) => l.trim()) ?? "");
+  if (lines.some((l, i) => /^(name|description):/.test(l) && (goesOn(i) || /^(name|description):\s*[>|]/.test(l)))) return null;
   const raw = lines[at[0]!]!.slice("description:".length).trim();
-  // Block scalars, flow collections, anchors and tags; a quoted value that does not close, or carries escapes.
-  if (/^[>|[{&*!]/.test(raw)) return null;
+  // Flow collections, anchors and tags; a quoted value that does not close, or carries escapes.
+  if (SYNTAX.test(raw)) return null;
   const q = quoteOf(raw);
   if (q && (raw.length < 2 || !raw.endsWith(q) || raw.slice(1, -1).includes(q) || raw.includes("\\"))) return null;
   return { description: parseSkillFrontmatter(text).description ?? "", body: lf(m[5]!) };
@@ -33,7 +37,8 @@ const oneLine = (s: string): string => s.replace(/[\r\n]+/g, " ").trim();
 function descriptionLine(value: string, quote: string): string {
   const v = oneLine(value);
   // A value that is itself wrapped in quotes would lose them on the next read: wrap it in the other kind.
-  const q = quote && !v.includes(quote) ? quote : /^(["']).*\1$/.test(v) ? (v[0] === '"' ? "'" : '"') : "";
+  const wrap = /^(["']).*\1$/.test(v) ? (v[0] === '"' ? "'" : '"') : SYNTAX.test(v) ? (v.includes('"') ? "'" : '"') : "";
+  const q = quote && !v.includes(quote) ? quote : wrap;
   return `description: ${q}${v}${q}`;
 }
 

@@ -3,7 +3,7 @@
 // written whole by ./api (one write at a time across the whole page, see there); here it is only a query and two mutations. The model catalog and the wolf
 // names keep a device copy for offline reading; the hub config, prompts, a wolf's settings and the console pref never do.
 import type { QueryKey } from "@tanstack/react-query";
-import type { BrowserClient } from "@wolfpack/client/browser";
+import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
 import { parseSkillFrontmatter } from "@wolfpack/protocol";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
@@ -184,6 +184,8 @@ export const skillQueries = {
       }
       const d = await api.pack.skillsGet({ path: { id } }, { signal });
       setTypeSupported(EVENT, true);
+      // The hub answers 200 for a deleted skill (an empty tombstone); to the page it is gone.
+      if (d.deleted) throw new V1ClientError("not_found", `no pack skill "${id}"`, undefined, undefined, 404);
       return { id, text: d.text, version: d.revision };
     },
   }),
@@ -197,8 +199,6 @@ export interface PutSkill {
   base: SkillVersion | null;
 }
 
-const changed = (): readonly QueryKey[] => [skillKeys.lists];
-
 /** The request may have reached the wolf or the hub and been carried out: a timeout, a lost connection, an unreadable or failed answer. */
 export function mayHaveWritten(e: { status?: number; code?: string }): boolean {
   // Refused before anything was sent to the machine that writes.
@@ -207,9 +207,9 @@ export function mayHaveWritten(e: { status?: number; code?: string }): boolean {
   return e.code === "machine_offline" || e.code === "machine_timeout" || e.code === "timeout" || e.code === "bad_response" || !e.status || e.status >= 500;
 }
 
-/** A refused write means the copy on screen is out of date, and an unanswered one may have gone through: read again. */
+/** A refused write (changed, or gone) means the copy on screen is out of date, and an unanswered one may have gone through: read again. */
 const reread = (v: { scope: string; id: string }, e: { status?: number; code?: string }): readonly QueryKey[] =>
-  e.code === "conflict" || e.code === "precondition_failed" || mayHaveWritten(e) ? [skillKeys.lists, skillKeys.doc(v.scope, v.id)] : [];
+  e.code === "conflict" || e.code === "precondition_failed" || e.status === 404 || mayHaveWritten(e) ? [skillKeys.lists, skillKeys.doc(v.scope, v.id)] : [];
 
 export const skillMutations = {
   /** Resolves with the new version. A create of an existing id and an edit of a changed skill are refused, never overwritten. */
@@ -227,7 +227,8 @@ export const skillMutations = {
       scope
         ? api.wolves.deleteSkill({ path: { name: scope, id } }, { ifMatch: String(base) })
         : api.pack.skillsDelete({ path: { id }, query: { basedOnRevision: Number(base) } }),
-    invalidate: changed,
+    // The open skill too, so that going back to it does not show the copy from before the delete.
+    invalidate: (v) => [skillKeys.lists, skillKeys.doc(v.scope, v.id)],
     invalidateOnError: reread,
   }),
 };

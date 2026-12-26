@@ -147,6 +147,8 @@ function Form({
   const [name, setName] = useState(stored?.name ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [failed, setFailed] = useState<string | null>(null);
+  /** The text of a save that got no clear answer; a read that shows it settles that it landed. */
+  const [unsureOf, setUnsureOf] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const [saved, setSaved] = useState(false);
   /** The request in flight. The ref answers at once, so a second click or a keystroke can't slip in before the render. */
@@ -196,6 +198,12 @@ function Form({
       setRestored(false);
     }
   }, [newer, pending, latest, dirty, base, id, draft]);
+  useEffect(() => {
+    if (unsureOf === null || latest?.text !== unsureOf) return;
+    setUnsureOf(null);
+    setFailed(null);
+    setSaved(true);
+  }, [unsureOf, latest]);
   const changedElsewhere = !creating && (refused || (newer && dirty && (!pending || pending === "load")));
   // The notice can appear below the fold, or under the floating chat bar on a phone. Scrolling moves neither focus nor the caret.
   const notice = useRef<HTMLDivElement | null>(null);
@@ -269,14 +277,20 @@ function Form({
       return setRefused(true);
     }
     if (send.what === "delete") {
+      if (r.error.status === 404) {
+        dropSkillDraft(key);
+        return onClose(`Skill ${send.skill} was already deleted.`);
+      }
       if (mayHaveWritten(r.error))
         return setFailed(`${unsure(r.error, scope, "it may not have been deleted", "it may have been deleted")} Check before you try again.`);
       return setFailed(`Not deleted. ${refusalText(r.error)}`);
     }
-    if (mayHaveWritten(r.error))
+    if (mayHaveWritten(r.error)) {
+      setUnsureOf(send.text);
       return setFailed(
         `${unsure(r.error, scope, "your change may not have been saved", "it may have been saved")} Check before you save again. Your text is kept here.`,
       );
+    }
     if (r.error.status === 404 && creating) return setFailed("Not saved: this hub or wolf is too old for skills. Update it from Pack.");
     setFailed(`Not saved. ${refusalText(r.error)}`);
   };
@@ -294,6 +308,7 @@ function Form({
   const start = (send: SkillSend): Promise<void> => {
     begin(send.what);
     setFailed(null);
+    setUnsureOf(null);
     setSaved(false);
     addSkillSend(key, send);
     return follow(send, () => mounted.current);
@@ -394,7 +409,7 @@ function Form({
         <Field
           label="SKILL.md"
           error={errors.text}
-          hint="This skill's header can't be split into fields, so the whole file is shown. It needs a one-line description."
+          hint="This skill's header can't be split into fields, so the whole file is shown. It needs a description, and the name and description must each be on one line."
         >
           <textarea
             aria-label="SKILL.md"

@@ -27,7 +27,9 @@ export function loadHeld(den: string, threadId: string): HeldMessage[] {
       typeof h.id === "string" &&
       (h.origin === "agent" || h.origin === "system") &&
       (h.whenBusy === "steer" || h.whenBusy === "followUp" || h.whenBusy === "reject");
-    return Array.isArray(v) ? v.filter(ok).map((h) => ({ ...h, refs: Array.isArray(h.refs) ? h.refs : [], typed: Array.isArray(h.typed) ? h.typed : undefined })) : [];
+    return Array.isArray(v)
+      ? v.filter(ok).map((h) => ({ ...h, refs: Array.isArray(h.refs) ? h.refs : [], typed: Array.isArray(h.typed) ? h.typed : undefined }))
+      : [];
   } catch {
     return [];
   }

@@ -8,7 +8,7 @@ import { stepsKey, type Card, type PendingCard, type ThreadEvent } from "@wolfpa
 import { CARD_DETAILS_KEY, confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { askCard } from "../../extensions/ask.js";
 import { ThreadRuntime } from "../threads/thread.js";
-import { loadHeld } from "../threads/held-store.js";
+import { loadHeld } from "../threads/queue/held-store.js";
 import { removeThread, saveThread } from "../threads/threads.js";
 
 /** A running turn that accepts steers; `gate` holds a submit in flight. */

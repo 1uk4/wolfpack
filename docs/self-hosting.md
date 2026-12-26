@@ -34,16 +34,22 @@ Port 3141 is reserved by the local agent and must not be used for any of these. 
 
 ## 2. Get a release
 
-Releases are tagged per component (`hubd/v<version>`, `workerd/v<version>`, `console/v<version>`, `wolfd/v<version>`). Each release asset is a tarball with a `.sha256` file next to it. Download both from the project's release page, verify, and unpack:
+Releases are tagged per component (`hubd/v<version>`, `workerd/v<version>`, `console/v<version>`, `wolfd/v<version>`); those releases carry notes only. The code ships in one pack bundle, `wolfpack-bundle.tar.gz`, on the `install-bundle-stable` release, with a `.sha256` file next to it. Download both, then, from a checkout of this repository, verify, unpack and lay out the directory each `setup.sh` expects:
 
 ```sh
-sha256sum -c hubd-v<version>-linux-x64.tar.gz.sha256
-mkdir -p /tmp/hubd-bundle && tar -xzf hubd-v<version>-linux-x64.tar.gz -C /tmp/hubd-bundle
+sha256sum -c wolfpack-bundle.tar.gz.sha256
+mkdir -p /tmp/pack && tar -xzf wolfpack-bundle.tar.gz -C /tmp/pack
+B=/tmp/pack/wolfpack
+for c in hubd workerd console; do
+  mkdir -p /tmp/$c-bundle/$c
+  cp $B/VERSION deploy/$c/setup.sh deploy/$c/RUNBOOK.md /tmp/$c-bundle/$c/
+done
+cp $B/hubd/hubd.mjs deploy/hubd/hubd.service deploy/hubd/hubd.env.example /tmp/hubd-bundle/hubd/
+cp $B/workerd.mjs deploy/workerd/workerd.service deploy/workerd/workerd.env.example /tmp/workerd-bundle/workerd/
+cp -r $B/console /tmp/console-bundle/console/app
 ```
 
-You can also build a bundle yourself from a checkout: `scripts/release-build.sh <component> <version> <out-dir>` (Linux x64) writes the same asset and checksum.
-
-Each bundle contains the component, a `VERSION` file, its `setup.sh`, its systemd unit and an env example.
+You can also build the bundle from a checkout: `pnpm build:packages && node scripts/install/build-install-bundle.mjs`.
 
 ## 3. hubd
 
@@ -152,7 +158,7 @@ To merge pull requests from a joined machine with `scripts/merge-green.mjs`, use
 
 ## 5. Console
 
-The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wolfpack-console/current`). There is no console service. Install the release bundle as root:
+The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wolfpack-console/current`). There is no console service. Install the directory from section 2 as root:
 
 ```sh
 bash /tmp/console-bundle/console/setup.sh install --bundle /tmp/console-bundle/console
@@ -175,10 +181,10 @@ Without Tailscale, run any reverse proxy that terminates TLS and forwards `/hub/
 
 ## 6. Wolves (`wolfd`) on the host
 
-A wolf is a long-lived `wolfd` process under its own user. The `wolfd` release tarball contains `launch.sh`, a systemd unit template (`wolfd.service`) and config templates:
+A wolf is a long-lived `wolfd` process under its own user. For a hand-run wolf, build a `wolfd` tarball from a checkout (`scripts/build-wolfd-release.sh`, needs Docker); it contains `launch.sh`, a systemd unit template (`wolfd.service`) and config templates:
 
 1. Create a user `wolf-<name>` with a home directory.
-2. Unpack the release into the wolf's home (`~/release`) as that user, or have `workerd` do it for you.
+2. Unpack the tarball into the wolf's home (`~/release`) as that user, or have `workerd` do it for you.
 3. Render the unit from the template: replace `@NAME@`, `@USER@`, `@HOME@`, `@RELEASE@` and `@MEMORY_MAX@`, install it as `wolfd@<name>.service`, and put the wolf's secrets (a model credential) in `~/.env`, mode 600, owned by the wolf user.
 4. `systemctl enable --now wolfd@<name>`.
 
@@ -186,9 +192,8 @@ Never give a wolf the hub token or another wolf's files.
 
 ## 7. Updating
 
-- Manually: download the new release, verify its checksum, run the component's `setup.sh install --bundle <dir>`; roll back with `setup.sh rollback`.
-- With the release script: `deploy/release/deploy-release.sh <hubd|workerd|console|wolfd> <version> [--wolf <name>] [--dry-run]` as root on the host (or piped over ssh: `ssh <host> sudo bash -s -- hubd <version> < deploy/release/deploy-release.sh`). It verifies the checksum, installs, health-checks and rolls back on failure.
-- Opt-in automatic updates: `deploy/auto-update/setup.sh install` copies a systemd timer and its units to `/opt/wolfpack-auto-update` and writes `/etc/wolfpack/auto-update.env` if missing. It never enables the timer or turns updates on (`WOLFPACK_AUTO_UPDATE=1`); that is your step, see `deploy/auto-update/RUNBOOK.md`.
+- Manually: get the new bundle (section 2) and run the component's `setup.sh install --bundle <dir>`; roll back with `setup.sh rollback`.
+- A host on the one update path updates from the bundle itself: `deploy/update/RUNBOOK.md`.
 
 ## 8. Checklist
 

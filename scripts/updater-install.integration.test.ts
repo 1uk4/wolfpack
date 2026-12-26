@@ -123,8 +123,6 @@ describe("install-updater.sh update units", () => {
     const allowed = kinds.flatMap((k) => [`wolfpack-auto-update-${k}.service`, `wolfpack-auto-update-${k}@.service`]);
     expect(allowed.filter((u) => !UNITS.includes(u))).toEqual([]); // the rule never allows a template the updater does not install
     expect(UNITS.filter((u) => !allowed.includes(u))).toEqual([]);
-    const build = fs.readFileSync(path.join(import.meta.dirname, "release-build.sh"), "utf8");
-    expect(build).toContain("wolfpack-auto-update-{now,retry}{,@}.service"); // shipped in the hubd/workerd bundles
     expect(install(bundle("v1"), path.join(tmp, "d1")).status).toBe(0);
     expect(allowed.filter((u) => !fs.existsSync(path.join(tmp, "systemd", u)))).toEqual([]);
   });

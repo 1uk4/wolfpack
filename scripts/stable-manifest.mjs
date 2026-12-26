@@ -11,8 +11,8 @@
  *     --channel main    write main.json instead: also `-main.N` tags (newest across both channels per component) and a top-level
  *                       `channel`, `ref` (a label: the branch published) and `sha` (the checkout's HEAD; the Mac checks it out).
  *     --check-releases  ask GitHub (`gh release view <tag>`, needs GH_TOKEN) whether each candidate tag has a published, non-draft
- *                       release, newest first per component: a tag whose build failed and never published is skipped, so the
- *                       manifest never points at an asset that does not exist. Only the candidates are checked (usually one per
+ *                       release, newest first per component: a tag whose release job failed and never published is skipped, so the
+ *                       manifest never points at a release that does not exist. Only the candidates are checked (usually one per
  *                       component), so it never depends on paging through the whole release list.
  *     --out             write the JSON there (default: stdout)
  * Needs the tags in the checkout (fetch-depth: 0 / fetch-tags).

@@ -3,7 +3,7 @@ import path from "node:path";
 import esbuild from "esbuild";
 import { describe, expect, it } from "vitest";
 
-// Same esbuild options as the updater-root-core block in deploy/workerd/build-bundle.mjs.
+// Same esbuild options as the updater-root-core block in scripts/install/build-install-bundle.mjs.
 describe("updater-root-core bundle", () => {
   it("is one self-contained file: it imports nothing but node: builtins (root runs it with no node_modules)", async () => {
     const root = path.resolve(import.meta.dirname, "../../../..");

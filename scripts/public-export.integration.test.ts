@@ -71,7 +71,6 @@ describe("this repo's public export", () => {
 
   it("keeps the release build inputs out of the exclude list", () => {
     const kept: string[] = publicExportFiles(repo);
-    for (const f of ["deploy/release/Dockerfile", "deploy/release/deploy-release.sh", "deploy/hubd/build-bundle.mjs", "deploy/workerd/build-bundle.mjs"])
-      expect(kept).toContain(f);
+    for (const f of ["deploy/release/Dockerfile", "deploy/release/deploy-release.sh", "scripts/install/build-install-bundle.mjs"]) expect(kept).toContain(f);
   });
 });

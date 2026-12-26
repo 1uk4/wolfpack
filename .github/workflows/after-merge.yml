@@ -1,5 +1,5 @@
 # AFTER-MERGE CI: the slow work that is not in the PR gate (ci.yml).
-#   push to wolf/1uk4      affected only: `vitest --project slow`, tracer, console-smoke, release-smoke when their paths are affected. Also saves the setup caches the PR gate restores.
+#   push to wolf/1uk4      affected only: `vitest --project slow`, tracer, console-smoke when their paths are affected. Also saves the setup caches the PR gate restores.
 #   push to stable, nightly, manual   everything (empty affected base), plus the eval job.
 #   PR into wolf/1uk4   called from ci.yml with scope=runtime: only slow and tracer, only when wolfd, hubd, workerd, kb*, memory, extensions or the private tracer are affected.
 #   PR into stable   called from ci.yml (workflow_call, base_ref == stable), so the required check `ci` enforces it. No pull_request trigger here: it would run twice.
@@ -128,28 +128,6 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  release-smoke:
-    if: inputs.scope != 'runtime'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: ./.github/actions/affected
-      - if: env.RELEASE_SMOKE == 'true'
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-          package-manager-cache: false # no install in this job
-      - name: build wolfd release (x64, local only, not uploaded)
-        if: env.RELEASE_SMOKE == 'true'
-        run: scripts/build-wolfd-release.sh --arch x64 --out "$RUNNER_TEMP/rel"
-      - name: smoke the tarball
-        if: env.RELEASE_SMOKE == 'true'
-        run: scripts/smoke-wolfd-release.sh "$(ls "$RUNNER_TEMP"/rel/wolfd-*-linux-x64.tar.gz)"
-
   eval:
     # slow evals (KB tree-rules, llm-split): full runs only (stable PR/push, nightly, manual); skipped (counts as passing) after a wolf/1uk4 push
     if: inputs.scope != 'runtime' && (github.base_ref == 'stable' || github.ref == 'refs/heads/stable' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
@@ -171,7 +149,7 @@ jobs:
   report:
     # one issue for the whole after-merge stream: open or comment on failure of a push/nightly run, close on the next FULL green one (nightly, manual, stable push; not an affected-only push). PR runs are skipped (the PR shows the check).
     if: always() && github.event_name != 'pull_request'
-    needs: [slow, console-smoke, tracer, release-smoke, eval]
+    needs: [slow, console-smoke, tracer, eval]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     permissions:

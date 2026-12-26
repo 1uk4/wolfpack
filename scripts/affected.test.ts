@@ -12,7 +12,6 @@ const run = (files: string[] | null) =>
     tsProjects: string[];
     consoleTests: boolean;
     tracer: boolean;
-    release: boolean;
   };
 
 describe("affected", () => {
@@ -33,7 +32,6 @@ describe("affected", () => {
     expect(r.packages).toEqual(["@wolfpack/devtools"]);
     expect(r.components).toEqual([]);
     expect(r.tracer).toBe(false);
-    expect(r.release).toBe(false);
   });
   it("shared package change marks dependents transitively and their components", () => {
     const r = run(["packages/protocol/src/x.ts"]);
@@ -51,13 +49,12 @@ describe("affected", () => {
     expect(rt([["deploy", "proofs", "tracer", "run-tracer.sh"].join("/")])).toBe(true); // the private tracer path, built so the public export carries no excluded path
     expect(rt(["packages/devtools/src/x.ts"])).toBe(false);
   });
-  it("lockfile change marks everything and triggers release smoke", () => {
+  it("lockfile change marks everything", () => {
     const r = run(["pnpm-lock.yaml"]);
     expect(r.all).toBe(true);
     expect(r.packages.length).toBe(ws.length);
     expect(r.components.length).toBe(4);
     expect(r.tsProjects).toEqual(["."]);
-    expect(r.release).toBe(true);
   });
   it("the pnpm workspace file marks everything affected, like the lockfile", () => {
     const r = run(["pnpm-workspace.yaml"]);
@@ -76,22 +73,12 @@ describe("affected", () => {
     expect(r.components).toEqual([]);
     expect(r.tsProjects).toEqual([]);
     expect(r.tracer).toBe(false);
-    expect(r.release).toBe(false);
   });
   it("markdown under packages/agents is prompt input, not docs: it marks the agents package and its dependents", () => {
     const r = run(["packages/agents/standards/git.md"]);
     expect(r.packages).toContain("@wolfpack/agents");
     expect(r.packages).toContain("@wolfpack/wolfd");
     expect(run(["packages/agents/README.md"]).packages).toEqual([]);
-  });
-  it("release scripts trigger the release job only", () => {
-    const r = run(["scripts/build-wolfd-release.sh"]);
-    expect(r.release).toBe(true);
-    expect(r.packages).toEqual([]);
-  });
-  it("a wolfd recipe or wolfd source change triggers the release smoke", () => {
-    expect(run(["deploy/release/Dockerfile"]).release).toBe(true);
-    expect(run(["packages/wolfd/src/wolfd/server.ts"]).release).toBe(true);
   });
   it("a console-only change builds every package console declares or imports from dist (client, protocol, work)", () => {
     const r = run(["apps/console/src/shared/shell/shell.tsx"]);

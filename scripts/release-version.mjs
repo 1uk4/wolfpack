@@ -6,7 +6,7 @@
  *   never tagged       -> null
  * Components: console, hubd, wolfd (code in packages/wolfd), workerd.
  *
- * Release builds (scripts/release-build.sh, build-wolfd-release.sh --version X.Y.Z) pass `{ release: "X.Y.Z" }`: "X.Y.Z" when HEAD is at
+ * Release builds (build-wolfd-release.sh --version X.Y.Z) pass `{ release: "X.Y.Z" }`: "X.Y.Z" when HEAD is at
  * `<component>/vX.Y.Z` (the normal case: release.yml checks out the tag), else "X.Y.Z+<short sha>" (a by-hand build off the tag).
  * So a published asset's VERSION matches its tag exactly, the same format a Mac checkout at that tag stamps.
  *

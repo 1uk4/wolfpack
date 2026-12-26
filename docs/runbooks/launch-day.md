@@ -18,7 +18,7 @@ Launch: **Mon 28 Dec 2026**. Ships wolfd, workerd, hubd and console at **0.2.0**
 | T+0 to T+72 h | Monitoring (5), triage (6). Fixes-only freeze until Mon 4 Jan. |
 
 ### Go/no-go (all must be yes)
-- [ ] CI (`ci` check) green on the release PR and on `stable` HEAD (full suite, release-smoke, eval).
+- [ ] CI (`ci` check) green on the release PR and on `stable` HEAD (full suite, eval).
 - [ ] PR #391 (0.2.0 + retiredVersions) merged to wolf/1uk4 and in the release; until then the dry-run lines below fail.
 - [ ] Privacy check clean on the public export: `node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt` (run from the repo root; the script reads `--denylist <file>` or the `WOLFPACK_PRIVATE_TERMS` env; last run: `3402 files clean`, exit 0) (plus the private denylist via `WOLFPACK_PRIVATE_TERMS` if the owner has one). Exit 0, no `file:line` output.
 - [ ] `node scripts/auto-tag.mjs --dry-run` on stable lists `*/v0.2.0` for every component. `node scripts/auto-tag.mjs --dry-run --channel main` lists `*/v0.2.0-main.1`. (`scripts/release-components.json` `releaseVersion` must be `0.2.0`; see open questions in the hand-off.)

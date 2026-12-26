@@ -73,24 +73,15 @@ describe("release-main.yml prune", () => {
 });
 
 describe("release.yml", () => {
-  type Step = { uses?: string; run?: string };
-  const steps = (parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8")) as { jobs: { release: { steps: Step[] } } }).jobs
-    .release.steps;
+  type Step = { run?: string };
+  const runs = (
+    parse(readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8")) as { jobs: { release: { steps: Step[] } } }
+  ).jobs.release.steps.flatMap((s) => (s.run ? [s.run] : []));
 
-  it("sets up pnpm before release-build.sh (the console recipe calls pnpm)", () => {
-    const pnpm = steps.findIndex((s) => s.uses?.startsWith("pnpm/action-setup"));
-    const build = steps.findIndex((s) => s.run?.includes("release-build.sh"));
-    expect(pnpm).toBeGreaterThanOrEqual(0);
-    expect(pnpm).toBeLessThan(build);
-  });
-
-  it("installs with pnpm (no npm ci) before release-build.sh, for everything but the Docker-built wolfd", () => {
-    type S = Step & { if?: string };
-    const all = steps as S[];
-    const pnpmInstall = all.findIndex((s) => s.run?.includes("pnpm install --frozen-lockfile") && s.if?.includes("!= 'wolfd'"));
-    const build = all.findIndex((s) => s.run?.includes("release-build.sh"));
-    expect(pnpmInstall).toBeGreaterThanOrEqual(0);
-    expect(pnpmInstall).toBeLessThan(build);
-    expect(all.some((s) => s.run?.includes("npm ci"))).toBe(false);
+  it("publishes the component's GitHub release with notes and no asset files (machines update from the install bundle)", () => {
+    const create = runs.find((r) => r.includes("release create"))!.replace(/\s*\\\n\s*/g, " ");
+    expect(create).toMatch(/release create "\$\{\{ steps\.tag\.outputs\.tag \}\}" --title /);
+    expect(create).toContain("--notes-file");
+    expect(runs.join("\n")).not.toMatch(/release upload|tar\.gz|\.sha256/);
   });
 });

@@ -41,7 +41,9 @@ journalctl -u hubd -n 20 --no-pager                                             
 ## 0. Build (Mac)
 ```
 ONNXRUNTIME_NODE_INSTALL=skip pnpm install --frozen-lockfile && pnpm exec tsc --build
-node deploy/hubd/build-bundle.mjs /tmp/hubd-bundle     # prints the sha256 of hubd.mjs
+pnpm build:packages && node scripts/install/build-install-bundle.mjs --out /tmp/pack
+mkdir -p /tmp/hubd-bundle && tar -xzf /tmp/pack/wolfpack-bundle.tar.gz -C /tmp/pack
+cp /tmp/pack/wolfpack/hubd/hubd.mjs /tmp/pack/wolfpack/VERSION deploy/hubd/RUNBOOK.md deploy/hubd/hubd.service deploy/hubd/hubd.env.example deploy/hubd/setup.sh /tmp/hubd-bundle/
 node /tmp/hubd-bundle/hubd.mjs | head -2               # expect "usage:"
 ```
 ## 1. Preflight (read-only, ssh as in your ops notes)

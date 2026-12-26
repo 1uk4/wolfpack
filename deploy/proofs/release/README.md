@@ -1,6 +1,5 @@
 # wolfd release tarball (H3)
     scripts/build-wolfd-release.sh [--arch x64|arm64] [--out DIR]   # Docker; default x64 (DO droplet) -> dist-release/wolfd-<ver>-linux-<arch>.tar.gz
-    scripts/smoke-wolfd-release.sh dist-release/wolfd-*-linux-x64.tar.gz          # clean node container, npm/npx tripwired, launch.sh, GET /v1/wolves
     wolfpack pack apply <wolf> --release <tarball>                                       # wolf with runtime: wolfd -> PUT /wolves/:id/bundle {runtime:"wolfd", tarball, models, env}
 
 Contents: `packages/*/{package.json,dist}`, prod `node_modules` (wolfd workspace closure, glibc SDK native pkg only), `launch.sh`, `wolfd.service`
@@ -15,6 +14,7 @@ Contributions go to hubd's own lanes (`/var/lib/hubd/kb/ops/contributions/<wolf>
 `wolfpack pack apply <wolf> --release` does not reach workerd-managed wolves yet (agent 404). Use the ssh form of `deploy-release.sh` (below): it talks ssh to the host, not the agent, so it works for workerd-managed wolves. It does not fix `pack apply` itself (that still 404s). The CLI verb `wolfpack deploy` was removed in F3 (the product CLI no longer uses SSH); the CLI path for a machine on the update channel is `wolfpack update apply <machine> [--version X.Y.Z]` (`update rollback`, `update status`).
 
 ## Deploying a published release: `deploy-release.sh` (C3)
+Releases no longer carry per-component tarballs, so this script only works for versions published with them. Current releases install from the pack bundle (`deploy/update/RUNBOOK.md`).
 The host downloads a GitHub release itself (`<component>/vX.Y.Z`, see release.yml), verifies it, switches, health-checks and rolls back on failure.
     ssh root@<host> 'bash -s -- wolfd X.Y.Z --wolf <wolf> [--dry-run]' < deploy/release/deploy-release.sh
     ssh root@<host> 'bash -s -- hubd|workerd X.Y.Z [--dry-run]' < deploy/release/deploy-release.sh
@@ -50,4 +50,4 @@ Commands: `ssh root@sfo-01 'bash -s -- hubd X.Y.Z' < deploy/release/deploy-relea
 Check: `ssh root@sfo-01 'systemctl is-active hubd workerd workerd-wolves wolfd@hal2 wolf-ETAy7b; cat /opt/wolfpack-hubd/current/VERSION /opt/wolfpack-workerd/current/VERSION /opt/wolfpack-workerd-wolves/current/VERSION; curl --noproxy "*" -s -o /dev/null -w "%{http_code}\n" http://<tailnet-ip>:3150/v1/wolves; journalctl -u hubd -u workerd -u workerd-wolves -p err --since -5min'` (expect 401 from hubd). Manual rollback: `/opt/wolfpack-hubd/setup.sh rollback`, `/opt/wolfpack-workerd/setup.sh rollback`; for workerd-wolves swap `/opt/wolfpack-workerd-wolves/current` and `previous` then `systemctl restart workerd-wolves`.
 
 ### Proofs
-`deploy/proofs/release/deploy-proof.sh`: fake systemctl and fake setup.sh (logic only). `deploy/proofs/release/deploy-proof-systemd.sh`: real systemd as PID 1 in a **privileged** (`--privileged --cgroupns=host`) throw-away Debian bookworm container (`Dockerfile.systemd-proof`; mounts only read-only copies of deploy/, deploy/proofs/release, deploy/proofs/wolves; container and image are removed on exit), REAL `deploy/hubd/setup.sh` and `deploy/workerd/setup.sh`, real bundles from `scripts/release-build.sh`, both workerd units plus stand-ins for `wolfd@hal2`, `wolf-ETAy7b.service`, `wolf-W1hOrJ.service`. Cases: refuse without install; default = link; `both` A->B; link crash (only link rolled back); wolves-only crash (both rolled back); `wolves` alone; no `wolfd-unit.sh`; wolves install failure after the link flipped (no wolves restart); wolves smoke-test failure; `current` as a real dir; no wolves install; foreign process in the cgroup; a wolfd stand-in killed by the restart (rc 4). a failing `systemctl list-units` (no snapshot possible; refused before any change); Each asserts the stand-ins' InvocationID+MainPID are unchanged. Local only.
+`deploy/proofs/release/deploy-proof.sh`: fake systemctl and fake setup.sh (logic only).

@@ -12,10 +12,12 @@ import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
 import { SlotPool } from "../subagent-slots.js";
 import type { ChildCtx } from "../child-ctx.js";
-import { cancelIfStopped } from "../child-start.js";
+import type { ThreadRuntime } from "../../threads/thread.js";
+import { cancelIfStopped, flushPending } from "../child-start.js";
+import { setPending } from "../child-slots.js";
 import { finishStopped } from "../child-turns.js";
 import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
-import { askCall } from "../../testing/test-ask-call.js";
+import { answerPaged, askCall } from "../../testing/test-ask-call.js";
 
 const wolves: TestWolf[] = [];
 const dirs: string[] = [];
@@ -665,6 +667,69 @@ describe("/<skill> to a child", () => {
     await settled(w2, ["a:done", "b:done"]);
     expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/tidy first\n\n/tidy please");
     expect(ag.given.join()).not.toContain("TIDY-BODY");
+  });
+
+  it("expands the owner's message that resumes a finished child from the queue", async () => {
+    const g = gate();
+    const ag = recording({ b: g.p });
+    const w = await boot(ag, { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: quick");
+    await settled(w, ["a:done"]);
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await w.client.submit((await byName(w)).a.id, "/tidy again", { whenBusy: "followUp" });
+    await settled(w, ["a:queued#1", "b:running"]);
+    g.open();
+    await settled(w, ["a:done", "b:done"]);
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy again");
+  });
+
+  it("expands only the owner's entries of the messages flushed to a child together", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    seedSkill(w, "other", "PARENT-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    const id = (await byName(w)).a.id;
+    const mgr = w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string }> } }; subagents: { ctx: ChildCtx } };
+    const ctx = mgr.subagents.ctx;
+    const rec = mgr.registry.childSet.records.find((r) => r.id === id) as Parameters<typeof flushPending>[1];
+    setPending(rec, [
+      { text: "/other", owner: false },
+      { text: "/tidy", owner: true },
+    ]);
+    await flushPending(ctx, rec, ctx.port.thread(id)!);
+    g.open();
+    await settled(w, ["a:done"]);
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect(ag.given.at(-1)).not.toContain("PARENT-BODY");
+    expect((await childTexts(w, "a")).at(-1)).toBe("/other\n\n/tidy");
+  });
+
+  it("a message held behind an open question keeps what the owner typed", async () => {
+    const ag = recording();
+    const given: string[] = [];
+    const step: FauxResponseStep = async (ctx, ...rest) => {
+      given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
+      const last = ctx.messages[ctx.messages.length - 1];
+      if (last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      return (ag.step as Extract<FauxResponseStep, Function>)(ctx, ...rest);
+    };
+    const w = await boot({ step }, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "PLEASE-ASK");
+    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).pendingCards).toHaveLength(1), { timeout: 8000 });
+    await parentIdle(w);
+    const home = (w.wolf.server as unknown as { threads: Map<string, ThreadRuntime> }).threads.get(w.home)!;
+    expect((await home.submit("folder note\n\n/tidy", "followUp", [], { origin: "system", typed: ["/tidy"] })).disposition).toBe("held");
+    const card = (await w.client.getThread(w.home)).pendingCards![0]!;
+    await answerPaged(w.client, w.home, card.callId, { answer: { value: "yes" } });
+    await vi.waitFor(() => expect(given.join()).toContain("TIDY-BODY"), { timeout: 8000 });
   });
 
   it("the parent's reply to a child's question invokes nothing", async () => {

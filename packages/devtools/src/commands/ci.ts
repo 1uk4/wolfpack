@@ -1,12 +1,12 @@
 /**
- * wolfpack-dev flake scan|next
- * Wires gh, git, the flake log and the clock into runFlake (flake/flake.ts), which holds the behaviour.
+ * wolfpack-dev ci flake scan|next
+ * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts), which holds the behaviour.
  */
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { CliError } from "../errors.js";
-import { runFlake } from "../flake/flake.js";
+import { runFlake } from "../ci/flake/flake.js";
 
 function run(cmd: "gh" | "git", args: string[], cwd?: string): string {
   try {
@@ -19,9 +19,11 @@ function run(cmd: "gh" | "git", args: string[], cwd?: string): string {
   }
 }
 
-export function flakeCmd(argv: string[]): number {
+export function ciCmd(argv: string[]): number {
+  const [group, ...rest] = argv;
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next> [args…]", { exitCode: 2 });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
-  runFlake(argv, {
+  runFlake(rest, {
     gh: (args) => run("gh", args, root),
     git: (args) => run("git", args, root),
     exists: (file) => existsSync(join(root, file)),

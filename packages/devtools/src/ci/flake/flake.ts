@@ -1,18 +1,18 @@
 /**
- * flake scan [--since <days>] [--json] [--log <file>]
- * flake next [--json] [--log <file>] [--base <ref>]
+ * ci flake scan [--since <days>] [--json] [--log <file>]
+ * ci flake next [--json] [--log <file>] [--base <ref>]
  * Read-only on GitHub and git; the only thing written is the flake log. No model calls.
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { CliError } from "../errors.js";
+import { CliError } from "../../errors.js";
 import { formatDossier } from "./dossier.js";
 import { nextFlake } from "./next.js";
 import type { FlakePort } from "./port.js";
 import { scanRuns } from "./scan.js";
 
-const USAGE = "Usage: flake scan [--since <days>] [--json] [--log <file>] | flake next [--json] [--log <file>] [--base <ref>]";
+const USAGE = "Usage: ci flake scan [--since <days>] [--json] [--log <file>] | ci flake next [--json] [--log <file>] [--base <ref>]";
 
 /** The remote-tracking ref of the current branch's upstream: the local branch can lag behind it. */
 function upstream(port: FlakePort): string {

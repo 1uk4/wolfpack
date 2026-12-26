@@ -8,11 +8,12 @@ Top of `PACKAGE_LAYERS` (`scripts/check-imports.mjs`): it imports `cli` and `eng
 
 ## Entry points
 
-Binary `wolfpack-dev` (`src/bin.ts`): `wolfpack-dev test|pr|release|preview|stack|sandbox|flake`. `flake scan` logs tests that failed in re-run CI runs; `flake next` picks the one to fix (`src/flake/`, run as `node packages/devtools/dist/bin.js flake …`). `bin.ts` is the only file that calls `process.exit`.
+Binary `wolfpack-dev` (`src/bin.ts`): `wolfpack-dev test|pr|release|preview|stack|sandbox|ci`. `ci flake scan` logs tests that failed in re-run CI runs; `ci flake next` picks the one to fix (`src/ci/flake/`, run as `node packages/devtools/dist/bin.js ci flake …`). `bin.ts` is the only file that calls `process.exit`.
 
 ## Topic folders
 
-- `src/commands/`: one file per command (`pr`, `preview`, `release`, `sandbox`, `stack`, `flake`).
+- `src/commands/`: one file per command (`pr`, `preview`, `release`, `sandbox`, `stack`, `ci`).
+- `src/ci/`: the `ci` command's code, `flake/` for flaky tests.
 - top-level files by area: `test-*` (runner, queue, cache, closure), `pr-*`, `release*`, `pm`, `errors`, `style`.
 
 ## Tests

@@ -779,7 +779,7 @@ export class ThreadRuntime {
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined) [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined|handoff-row) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }

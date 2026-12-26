@@ -2,6 +2,7 @@
  * What route modules see of the daemon: the ports (taken from the accessors once, in the WolfdServer constructor) plus the wolf
  * state the migrated handlers need. It grows per migrated route family; handlers never import `server.ts`.
  */
+import type { HandoffRows } from "./cards/handoff-rows.js";
 import type { WolfInbox } from "./wolf-messages/wolf-inbox.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type {
@@ -168,5 +169,7 @@ export interface WolfdContext {
     defaultContext(): WsContext | undefined;
     viewRoot(root: string | null): void;
   };
+  /** The hand-off rows: the card routes answer them here. */
+  handoffRows: HandoffRows;
   answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck>;
 }

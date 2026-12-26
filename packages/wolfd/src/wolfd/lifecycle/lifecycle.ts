@@ -45,7 +45,7 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
-  /** Raise the wolf message rows again, once the home thread is attached. */
+  /** Raise the wolf message and hand-off rows again, once the home thread is attached. */
   restoreRows(): void;
 }
 

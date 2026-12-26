@@ -3,6 +3,7 @@
  */
 import { type ThreadColor, type WolfSummary } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
+import type { HandoffRows } from "../cards/handoff-rows.js";
 import type { WolfdContext } from "../wolfd-context.js";
 import { graduationActionsFor } from "../../memory/actions.js";
 import { memory } from "../adapters/memory.js";
@@ -48,6 +49,7 @@ export interface ContextModules {
   mem: MemoryHost;
   ws: WorkspaceWiring;
   checkWolf(name: string): void;
+  handoffRows: HandoffRows;
 }
 
 /** What the route modules see of this wolfd: the ports plus the module objects, as the WolfdContext the router passes to every handler. */
@@ -83,6 +85,7 @@ export function buildContext(m: ContextModules): WolfdContext {
     checkThread: (id) => registry.checkThread(id),
     assertOpen: (t) => grad.assertOpen(t),
     answerClassifierCard: (t, callId, answers, tool) => cls.answerClassifierCard(t, callId, answers, tool),
+    handoffRows: m.handoffRows,
     checkWolf: m.checkWolf,
     boot: events.boot,
     parallelFolderNotice: (t) => registry.parallelFolderNotice(t),

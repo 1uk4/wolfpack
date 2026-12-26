@@ -77,6 +77,11 @@ export class FeatureHandoff {
           const r = await this.openFeatureThread(id);
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
         },
+        handoffCardOpen: (workId) =>
+          this.d.threads
+            .get(this.d.homeId)
+            ?.cards.raisedCards()
+            .some((p) => p.card.tool === "thread_open" && p.card.fields[0]?.label.startsWith(`Hand off ${workId} `)) ?? false,
         featureThreads: () => {
           const saved = this.d.opts.den ? loadThreads(this.d.opts.den) : []; // once per call, not per row
           return [...this.d.threads.values()]

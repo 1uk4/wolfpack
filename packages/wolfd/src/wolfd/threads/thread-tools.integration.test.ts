@@ -2,12 +2,14 @@ import { createServer, type Server } from "node:http";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadSummary } from "@wolfpack/protocol";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
 import type { ToolContext } from "@wolfpack/engine/extension";
 import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
+import { createHandoffRows } from "../cards/handoff-rows.js";
+import type { Card } from "@wolfpack/protocol";
 import { ThreadBridge, createThreadTools, type ThreadHost } from "./thread-tools.js";
 
 const ID = "work-wolfpack-abc1234";
@@ -26,6 +28,7 @@ function setup(
     domain?: string;
     item?: Awaited<ReturnType<ThreadHost["item"]>>;
     openError?: string;
+    cardOpen?: boolean;
   } = {},
 ) {
   const opened: Array<{ id: string; prompt: string; opener: string }> = [];
@@ -48,12 +51,27 @@ function setup(
         workspace: { branch: "feat/abc" },
       } as never;
     },
+    handoffCardOpen: () => opts.cardOpen ?? false,
     featureThreads: () => threads,
     message: async () => "started",
     reportHome: async () => ({ to: "w/home", noted: true }),
   };
   const bridge = new ThreadBridge();
   bridge.host = host;
+  const raised: Card[] = [];
+  bridge.handoffs = createHandoffRows({
+    den: undefined,
+    homeId: "w/home",
+    home: () => ({
+      raiseClassifierCard: (_id, card) => void raised.push(card),
+      closeClassifierCard: () => {},
+      hasUserMessage: () => false,
+      submit: async () => {},
+    }),
+    opener: () => host,
+    opened: () => {},
+    onError: () => {},
+  });
   const tools = createThreadTools(bridge, { domains: ["wolfpack"] });
   const run = (name: string, args: object) => {
     const label = opts.cardLabel ?? LABEL;
@@ -63,7 +81,7 @@ function setup(
     } as unknown as ToolContext;
     return tools.find((t) => t.name === name)!.execute(args as never, ctx);
   };
-  return { run, opened, threads };
+  return { run, opened, threads, raised };
 }
 const textOf = (r: { content: Array<{ text?: string }> }) => r.content[0].text ?? "";
 
@@ -79,17 +97,18 @@ describe("thread_open", () => {
   it("raises the Hand off / Cancel card and opens nothing before the owner answers", async () => {
     const s = setup();
     const r = await s.run("thread_open", { workId: ID });
-    expect(r.card?.fields[0]).toMatchObject({ kind: "confirm", label: LABEL, confirmLabel: "Hand off", rejectLabel: "Cancel" });
+    expect(r.endTurn).toBe(true);
+    expect(s.raised[0]?.fields[0]).toMatchObject({ kind: "confirm", label: LABEL, confirmLabel: "Hand off", rejectLabel: "Cancel" });
     expect(s.opened).toEqual([]);
   });
 
   it("the card and the pointer state the resolved base branch and auto-ship setting", async () => {
     const on = setup({ preview: { baseRef: "rel", autoship: true } });
-    const description = (await on.run("thread_open", { workId: ID })).card?.fields[0].description as string;
+    const description = (await on.run("thread_open", { workId: ID }), on.raised[0]!.fields[0].description as string);
     expect(description).toContain("Branch from origin/rel");
     expect(description).toContain("Auto-ship tasks: ON (from the feature body)");
     const off = setup();
-    const offDescription = (await off.run("thread_open", { workId: ID })).card?.fields[0].description as string;
+    const offDescription = (await off.run("thread_open", { workId: ID }), off.raised[0]!.fields[0].description as string);
     expect(offDescription).toContain("Branch from the home branch");
     expect(offDescription).toContain("Auto-ship tasks: off (card per task)");
     const yesOn = setup({ card: yes, preview: { baseRef: "rel", autoship: true } });
@@ -100,14 +119,14 @@ describe("thread_open", () => {
   it("after an explicit Cancel, a later call raises a fresh card (the owner asking again is the trigger)", async () => {
     const s = setup({ card: { status: "answered", answers: { confirm: { value: false } }, laterResults: [] } });
     const r = await s.run("thread_open", { workId: ID });
-    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
+    expect(s.raised[0]?.fields[0]).toMatchObject({ label: LABEL });
     expect(s.opened).toEqual([]);
   });
 
   it("a superseded or unanswered card is not a no: the next call asks again", async () => {
     const s = setup({ card: { status: "unanswered", laterResults: [] } });
     const r = await s.run("thread_open", { workId: ID });
-    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
+    expect(s.raised[0]?.fields[0]).toMatchObject({ label: LABEL });
     expect(s.opened).toEqual([]);
   });
 
@@ -124,18 +143,18 @@ describe("thread_open", () => {
     expect(textOf(r)).toBe(`Handed off ${ID}: thread w/feat-1, branch feat/abc, created, pointer accepted. It works on its own; do not poll.`);
   });
 
-  it("a card still pending ends the turn without a second card", async () => {
-    const s = setup({ card: { status: "pending", laterResults: [] } });
+  it("a card still open ends the turn without a second card, even when the transcript reads it as dismissed", async () => {
+    const s = setup({ cardOpen: true, card: { status: "dismissed", laterResults: [] } });
     const r = await s.run("thread_open", { workId: ID });
     expect(r.endTurn).toBe(true);
-    expect(r.card).toBeUndefined();
+    expect(s.raised).toEqual([]);
     expect(s.opened).toEqual([]);
   });
 
   it("a yes that was already acted on does not open again: it asks anew", async () => {
     const s = setup({ card: { ...yes, laterResults: [{ message: { content: `Handed off ${ID}: thread w/feat-1` } }] } });
     const r = await s.run("thread_open", { workId: ID });
-    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
+    expect(s.raised[0]?.fields[0]).toMatchObject({ label: LABEL });
     expect(s.opened).toEqual([]);
   });
 
@@ -143,7 +162,7 @@ describe("thread_open", () => {
     // The card lookup matches on the label, which carries the id: only the other id's card is answered.
     const s = setup({ card: yes, cardLabel: "Hand off work-wolfpack-other99 Plan it to its thread?" });
     const r = await s.run("thread_open", { workId: ID });
-    expect(r.card?.fields[0]).toMatchObject({ label: LABEL });
+    expect(s.raised[0]?.fields[0]).toMatchObject({ label: LABEL });
     expect(s.opened).toEqual([]);
   });
 
@@ -152,7 +171,7 @@ describe("thread_open", () => {
       const s = setup({ itemKind });
       const r = await s.run("thread_open", { workId: ID });
       expect(r.isError).toBe(true);
-      expect(r.card).toBeUndefined();
+      expect(s.raised).toEqual([]);
     }
   });
 
@@ -161,7 +180,7 @@ describe("thread_open", () => {
     const r = await s.run("thread_open", { workId: ID });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toContain("not one of this wolf's domains");
-    expect(r.card).toBeUndefined();
+    expect(s.raised).toEqual([]);
   });
 
   it("refuses a malformed or missing work item", async () => {
@@ -170,7 +189,7 @@ describe("thread_open", () => {
       const r = await s.run("thread_open", { workId: ID });
       expect(r.isError).toBe(true);
       expect(textOf(r)).toContain(message);
-      expect(r.card).toBeUndefined();
+      expect(s.raised).toEqual([]);
     }
   });
 
@@ -179,7 +198,7 @@ describe("thread_open", () => {
     const r = await s.run("thread_open", { workId: ID });
     expect(r.isError).toBe(true);
     expect(textOf(r)).toContain("Not handed off: could not prepare the feature worktree");
-    expect(r.card).toBeUndefined();
+    expect(s.raised).toEqual([]);
   });
 });
 
@@ -235,6 +254,10 @@ describe("thread_open on a real wolf", () => {
     for await (const _ of w.client.watchTurn(id));
   };
 
+  const answer = (w: TestWolf, callId: string, value: boolean) =>
+    w.client.v1.threads.answerCard({ path: { id: w.home, callId }, body: { answers: { confirm: { value } } } });
+  const features = async (w: TestWolf) => (await w.client.listThreads("testwolf")).filter((t) => t.kind === "feature");
+
   it("raises the card from home; after a yes the real createThread opens the thread with the pointer and home as opener", async () => {
     const FEATURE = "work-wolfpack-feat0001";
     work = createServer((req, res) => {
@@ -259,9 +282,10 @@ describe("thread_open on a real wolf", () => {
     const card = (await tw.client.getThread(tw.home)).pendingCards![0];
     expect(card.card.fields[0]).toMatchObject({ label: `Hand off ${FEATURE} Plan it to its thread?`, confirmLabel: "Hand off", rejectLabel: "Cancel" });
     expect((await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature")).toEqual([]); // nothing opened before the yes
-    await tw.client.cards.submit(tw.home, card.callId, { answers: { confirm: { value: true } } });
+    await answer(tw, card.callId, true);
+    await vi.waitFor(async () => expect((await tw!.client.getThread(tw!.home)).pendingCards ?? []).toEqual([]), { timeout: 20_000 });
     await drain(tw, tw.home);
-    const [feature] = (await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature");
+    const [feature] = await features(tw);
     expect(feature).toMatchObject({ boundWorkItem: FEATURE, openerThreadId: tw.home });
     // The extension reads the per-conversation file, so a new feature thread has it with hands-off before any restart.
     const convs = join(tw.wolf.config.den, "factory", "conversations");
@@ -276,7 +300,47 @@ describe("thread_open on a real wolf", () => {
     );
   });
 
-  it("a message between the card and the yes does not lose it: the next call opens, and a later call asks a fresh card", async () => {
+  it("answers a yes at once over HTTP, shows it as opening, refuses a second answer, then tells home once", async () => {
+    const FEATURE = "work-wolfpack-feat0001";
+    let gate: Promise<void> | undefined;
+    let release!: () => void;
+    work = createServer((req, res) => {
+      const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
+      res.setHeader("content-type", "application/json");
+      void (gate ?? Promise.resolve()).then(() =>
+        res.end(JSON.stringify({ item: { id, kind: "feature", stage: "build", domain: "wolfpack", title: "Plan it" }, body: "" })),
+      );
+    });
+    await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
+    repo = makeTempRepo("demo");
+    tw = await startTestWolf({
+      script: [toolUse(fauxToolCall("thread_open", { workId: FEATURE })), ...Array.from({ length: 4 }, () => fauxAssistantMessage("ok"))],
+      workspace: repo.dir,
+      yaml: `worktree:\n  root: ${repo.root}\n`,
+      env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
+    });
+    await tw.submit("hand it off");
+    const [card] = (await tw.client.getThread(tw.home)).pendingCards!;
+    expect(card!.card.meta).toMatchObject({ row: "handoff", workId: FEATURE, title: "Plan it" });
+    gate = new Promise<void>((r) => (release = r));
+    const announced: unknown[] = [];
+    const home = (tw.wolf.server as unknown as { registry: { home: { observe(fn: (ev: { type: string; card?: { card: Card } }) => void): void } } }).registry
+      .home;
+    home.observe((ev) => ev.type === "card-pending" && announced.push(ev.card!.card.meta?.state));
+    await answer(tw, card!.callId, true);
+    expect(announced).toEqual(["opening"]);
+    expect((await tw.client.getThread(tw.home)).pendingCards![0]!.card.meta).toMatchObject({ state: "opening" });
+    await expect(answer(tw, card!.callId, false)).rejects.toMatchObject({ status: 409 });
+    release();
+    await vi.waitFor(async () => expect((await tw!.client.getThread(tw!.home)).pendingCards ?? []).toEqual([]), { timeout: 20_000 });
+    const told = async () => (await tw!.client.getThread(tw!.home)).messages.filter((m) => m.role === "user" && m.text.includes(`Handed off ${FEATURE}`));
+    await vi.waitFor(async () => expect(await told()).toHaveLength(1), { timeout: 10_000 });
+    expect((await told())[0]!.text).toContain(`[handoff-row id=${card!.callId} work=${FEATURE} outcome=opened]`);
+    expect(await features(tw)).toHaveLength(1);
+  }, 40_000);
+
+  // work-wolfpack-Kh7qygD: the owner's message makes the transcript lookup read the still open card as dismissed.
+  it("does not ask a second time when the owner wrote something before answering", async () => {
     const FEATURE = "work-wolfpack-feat0001";
     work = createServer((req, res) => {
       const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
@@ -288,27 +352,17 @@ describe("thread_open on a real wolf", () => {
     tw = await startTestWolf({
       script: [
         toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
-        fauxAssistantMessage("noted"),
+        fauxAssistantMessage("asked"),
         toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
-        fauxAssistantMessage("done"),
-        toolUse(fauxToolCall("thread_open", { workId: FEATURE })),
-        fauxAssistantMessage("spare"),
+        fauxAssistantMessage("still waiting"),
       ],
       workspace: repo.dir,
       yaml: `worktree:\n  root: ${repo.root}\n`,
       env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
     });
     await tw.submit("hand it off");
-    const card = (await tw.client.getThread(tw.home)).pendingCards![0];
     await tw.submit("one more thing");
-    const kept = (await tw.client.getThread(tw.home)).pendingCards ?? [];
-    expect(kept.map((c) => c.callId)).toEqual([card.callId]); // the message did not close it
-    await tw.client.cards.submit(tw.home, card.callId, { answers: { confirm: { value: true } } });
-    await drain(tw, tw.home);
-    expect((await tw.client.listThreads("testwolf")).filter((t) => t.kind === "feature")).toHaveLength(1);
-    await tw.submit("again");
-    const fresh = (await tw.client.getThread(tw.home)).pendingCards ?? [];
-    expect(fresh).toHaveLength(1);
-    expect(fresh[0].callId).not.toBe(card.callId); // the spent yes is not reused
+    await tw.submit("hand it off again");
+    expect((await tw.client.getThread(tw.home)).pendingCards).toHaveLength(1);
   });
 });

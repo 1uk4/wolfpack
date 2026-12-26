@@ -117,7 +117,7 @@ export class ThreadCardOps {
 
   /** A held answer changed: the card is still pending, with the new answer. */
   announceHeld(callId: string): void {
-    const card = this.cards.get(callId);
+    const card = this.cards.pendingAll().find((p) => p.callId === callId);
     if (!card) return;
     this.port.emit({ type: "card-pending", card });
     this.host.emitWolf({ type: "card-pending", card });
@@ -457,10 +457,12 @@ export class ThreadCardOps {
     return this.resolveCard(callId, this.cards.answer(callId, answers));
   }
 
-  /** A card wolfd raises itself (the focus classifier): announced like any card, answered by the server, never sent to the agent. */
+  /** A card wolfd raises itself (the focus classifier, a row): announced like any card, answered by the server, never sent to the agent. Raising a pending id again announces its new content. */
   raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void {
+    const again = this.cards.isExternal(callId);
     this.cards.raiseExternal(callId, card, raisedAt);
     this.syncCards();
+    if (again) this.announceHeld(callId);
     this.port.notify();
   }
 

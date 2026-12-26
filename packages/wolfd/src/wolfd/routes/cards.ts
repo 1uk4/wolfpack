@@ -17,6 +17,8 @@ export function cardsRoutes(): RouteDef[] {
         await svc.assertOpen(t);
         const body = AnswerCardBodySchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
+        if (t.isClassifierCard(params.callId) && svc.handoffRows.owns(params.callId))
+          return c.json(200, await svc.handoffRows.answer(params.callId, body.data.answers, body.data.tool));
         if (t.isClassifierCard(params.callId)) return c.json(200, await svc.answerClassifierCard(t, params.callId, body.data.answers, body.data.tool));
         return c.json(200, await t.answerCard(params.callId, body.data.answers, body.data.tool));
       },
@@ -88,6 +90,8 @@ export function cardsRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
+        if (t.isClassifierCard(params.callId) && svc.handoffRows.owns(params.callId))
+          return c.json(200, await svc.handoffRows.answer(params.callId, undefined));
         if (t.isClassifierCard(params.callId)) return c.json(200, await svc.answerClassifierCard(t, params.callId, undefined));
         return c.json(200, await t.skipCard(params.callId));
       },

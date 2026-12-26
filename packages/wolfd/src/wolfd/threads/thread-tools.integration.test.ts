@@ -1,11 +1,16 @@
 import { createServer, type Server } from "node:http";
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadSummary } from "@wolfpack/protocol";
 import { makeTempRepo, type TempRepo } from "@wolfpack/workspaces";
-import type { ToolContext } from "@wolfpack/engine/extension";
+import { Type, type ToolContext } from "@wolfpack/engine/extension";
+import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
+import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
+import type { ExtensionRuntime } from "../run.js";
+import { answerPaged, plainCall, plainCardExtension } from "../testing/test-ask-call.js";
 import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 import { createHandoffRows } from "../cards/handoff-rows.js";
@@ -52,6 +57,7 @@ function setup(
       } as never;
     },
     handoffCardOpen: () => opts.cardOpen ?? false,
+    handoffState: () => "none",
     featureThreads: () => threads,
     message: async () => "started",
     reportHome: async () => ({ to: "w/home", noted: true }),
@@ -69,6 +75,7 @@ function setup(
       submit: async () => {},
     }),
     opener: () => host,
+    refusal: () => undefined,
     opened: () => {},
     onError: () => {},
   });
@@ -365,4 +372,125 @@ describe("thread_open on a real wolf", () => {
     await tw.submit("hand it off again");
     expect((await tw.client.getThread(tw.home)).pendingCards).toHaveLength(1);
   });
+
+  const FEAT = "work-wolfpack-feat0001";
+  /** A Work API with one feature in build, a repo, and the options to boot a real wolf on them. */
+  const rigReal = async () => {
+    work = createServer((req, res) => {
+      const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ item: { id, kind: "feature", stage: "build", domain: "wolfpack", title: "Plan it" }, body: "" }));
+    });
+    await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
+    repo = makeTempRepo("demo");
+    return {
+      workspace: repo.dir,
+      yaml: `worktree:\n  root: ${repo.root}\n`,
+      env: { WORK_ENDPOINT: `http://127.0.0.1:${(work.address() as AddressInfo).port}`, WORK_TOKEN: "t" },
+    };
+  };
+  const oks = (n: number) => Array.from({ length: n }, () => fauxAssistantMessage("ok"));
+  const userTexts = async (w: TestWolf) => (await w.client.getThread(w.home)).messages.filter((m) => m.role === "user").map((m) => m.text);
+  const noCards = (w: TestWolf) => vi.waitFor(async () => expect((await w.client.getThread(w.home)).pendingCards ?? []).toEqual([]), { timeout: 20_000 });
+
+  it("is not held by a sibling card: a yes on the row opens while another card waits", async () => {
+    const boot = await rigReal();
+    tw = await startTestWolf({
+      ...boot,
+      script: [toolUse(fauxToolCall("thread_open", { workId: FEAT })), toolUse(plainCall({ question: "Unrelated?", kind: "confirm" })), ...oks(4)],
+      hooks: { extensions: (rt) => [plainCardExtension(rt)] },
+    });
+    await tw.submit("hand it off");
+    await tw.submit("and something else");
+    const cards = (await tw.client.getThread(tw.home)).pendingCards!;
+    expect(cards.map((c) => c.card.tool).sort()).toEqual(["plain_card", "thread_open"]);
+    await answer(tw, cards.find((c) => c.card.tool === "thread_open")!.callId, true);
+    await vi.waitFor(async () => expect(await features(tw!)).toHaveLength(1), { timeout: 20_000 });
+    await vi.waitFor(async () => expect((await tw!.client.getThread(tw!.home)).pendingCards!.map((c) => c.card.tool)).toEqual(["plain_card"]));
+    // The notice is an ordinary message: it waits behind the other card and arrives once that one is answered.
+    await answer(tw, cards.find((c) => c.card.tool === "plain_card")!.callId, true);
+    await vi.waitFor(async () => expect((await userTexts(tw!)).join()).toContain(`Handed off ${FEAT}`), { timeout: 10_000 });
+  }, 40_000);
+
+  it("finds after a restart that the thread had taken the pointer, though the row still said opening", async () => {
+    const boot = await rigReal();
+    const root = mkdtempSync(join(tmpdir(), "handoff-restart-"));
+    try {
+      tw = await startTestWolf({ ...boot, root, script: [toolUse(fauxToolCall("thread_open", { workId: FEAT })), ...oks(4)] });
+      await tw.submit("hand it off");
+      const file = join(tw.wolf.config.den, "handoff-rows.json");
+      const { rows } = JSON.parse(readFileSync(file, "utf8")) as { rows: object[] };
+      await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0]!.callId, true);
+      await noCards(tw);
+      await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ rows: [] }), { timeout: 10_000 });
+      await drain(tw, (await features(tw))[0]!.id);
+      await drain(tw, tw.home);
+      await tw.stop();
+      // As the file was had wolfd died before recording the outcome.
+      // (Under another call id: home has not had the notice for this one.)
+      writeFileSync(file, JSON.stringify({ rows: rows.map((r) => ({ ...r, callId: "handoff-unrecorded", opening: true })) }));
+      tw = await startTestWolf({ ...boot, root, script: oks(4) });
+      await noCards(tw);
+      await vi.waitFor(async () => expect((await userTexts(tw!)).join()).toContain("its thread has the pointer"), { timeout: 10_000 });
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
+
+  it("opens the thread after a yes on a card raised before the upgrade, telling the agent to call thread_open once more", async () => {
+    const boot = await rigReal();
+    // thread_open as it was before hand-off rows: a paged confirm, raised by the tool itself.
+    const oldTool = (rt: ExtensionRuntime) =>
+      adaptToDurable(
+        {
+          name: "old-threads",
+          tools: [
+            {
+              name: "thread_open",
+              description: "the old tool",
+              raisesCard: true,
+              parameters: Type.Object({}, { additionalProperties: true }),
+              async execute() {
+                const card = confirmCard({ tool: "thread_open", title: "Hand off", question: `Hand off ${FEAT} Plan it to its thread?` });
+                return { content: [{ type: "text" as const, text: "asked" }], card: pagedCard(card) };
+              },
+            },
+          ],
+        },
+        { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
+      );
+    const root = mkdtempSync(join(tmpdir(), "handoff-upgrade-"));
+    try {
+      tw = await startTestWolf({
+        ...boot,
+        root,
+        script: [toolUse(fauxToolCall("thread_open", { workId: FEAT })), ...oks(2)],
+        hooks: { extensions: (rt) => [oldTool(rt)] },
+      });
+      await tw.submit("hand it off");
+      const [card] = (await tw.client.getThread(tw.home)).pendingCards!;
+      await tw.stop();
+      let heard = "";
+      tw = await startTestWolf({
+        ...boot,
+        root,
+        script: [
+          (context: { messages: unknown[] }) => {
+            heard = JSON.stringify(context.messages);
+            return toolUse(fauxToolCall("thread_open", { workId: FEAT }));
+          },
+          ...oks(3),
+        ],
+      });
+      await answerPaged(tw.client, tw.home, card!.callId, { confirm: { value: true } });
+      await vi.waitFor(async () => expect(await features(tw!)).toHaveLength(1), { timeout: 20_000 });
+      expect(heard).toContain(`call thread_open for ${FEAT} once more now`);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
 });

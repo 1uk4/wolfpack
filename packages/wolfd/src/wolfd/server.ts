@@ -148,6 +148,7 @@ export class WolfServer {
       homeId,
       home: () => registry.home,
       opener: () => opts.threadBridge!.host!,
+      refusal: (workId, item) => opts.threadBridge!.refusal?.(workId, item),
       opened: (workId, message) => tap?.onToolEnd(homeId, "thread_open", { workId }, message, false),
       onError: (e) => opts.onError?.(e),
     });
@@ -216,10 +217,9 @@ export class WolfServer {
       mem,
       ws,
       subagents: () => this.subagents,
-      restoreRows: () => {
-        messageRows.restore();
-        if (opts.threadBridge) handoffRows.restore();
-      },
+      restoreRows: () => messageRows.restore(),
+      restoreHandoffs: () => void (opts.threadBridge && handoffRows.restore()),
+      closeRows: () => handoffRows.close(),
       recoverChildren: async () => void (await this.subagents?.recover()),
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->

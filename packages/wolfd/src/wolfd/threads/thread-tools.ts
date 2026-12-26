@@ -7,18 +7,20 @@ import type { ThreadSummary } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
-import { handedOffText, handoffPointer, type HandoffPreview, type HandoffRows } from "../cards/handoff-rows.js";
+import { handedOffText, handoffPointer, type HandoffItem, type HandoffPreview, type HandoffRows, type HandoffState } from "../cards/handoff-rows.js";
 import { createMessageTool, type MessageSender } from "../wolf-messages/message-tool.js";
 
 export interface ThreadHost {
   /** The thread a conversation belongs to (id and kind), if it is one. */
   threadOf(conversationId: string): { id: string; kind: string } | undefined;
   /** The work item behind an id, or why it cannot be read. `unconfigured`: no Work API, so only the id is known. */
-  item(workId: string): Promise<{ ok: true; title: string; kind?: string; domain: string } | { ok: false; message: string }>;
+  item(workId: string): Promise<HandoffItem>;
+  /** What the feature's thread shows now, for an open that did not finish: \`pointer\` is the first message it should have. */
+  handoffState(workId: string, pointer: string): HandoffState;
   /** What a hand-off would do, read from the feature's body (or its initiative's) by the same code the real hand-off uses. */
   handoffPreview(workId: string): Promise<HandoffPreview>;
   /** Open or reuse the feature thread and submit the pointer into it (createThread with a brief). */
-  open(workId: string, firstPrompt: string, openerThreadId: string): Promise<ThreadSummary & { created: boolean }>;
+  open(workId: string, firstPrompt: string, openerThreadId: string, approved?: HandoffPreview): Promise<ThreadSummary & { created: boolean }>;
   /** Is a hand-off card for this feature still open on the home thread (a row, or an older paged card)? */
   handoffCardOpen(workId: string): boolean;
   /** Every feature thread of this wolf. */
@@ -35,6 +37,8 @@ export class ThreadBridge {
   messages?: MessageSender;
   /** The hand-off rows thread_open raises. */
   handoffs?: HandoffRows;
+  /** Why a work item cannot be handed off (the wolf's domains are the tools' to know). Set by createThreadTools. */
+  refusal?: (workId: string, item: Extract<HandoffItem, { ok: true }>) => string | undefined;
   require(): ThreadHost {
     if (!this.host) throw new Error("feature threads are not available on this wolf");
     return this.host;
@@ -58,6 +62,13 @@ function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "
 }
 
 export function createThreadTools(bridge: ThreadBridge, config: { domains: string[] }): Tool[] {
+  const refusal = (_workId: string, item: Extract<HandoffItem, { ok: true }>): string | undefined => {
+    if (item.kind !== "feature") return `it is a ${item.kind}, only a feature gets its own thread.`;
+    if (config.domains.length > 0 && !config.domains.includes(item.domain))
+      return `domain ${item.domain || "(unknown)"} is not one of this wolf's domains (${config.domains.join(", ")}).`;
+    return item.finished ? "it is finished (shipped, cancelled, archived or graduated)." : undefined;
+  };
+  bridge.refusal = refusal;
   return [
     createMessageTool(bridge),
     defineTool({
@@ -65,7 +76,7 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
       description:
         "Hand a groomed feature to its own thread (home thread only). The feature's plan on the work item is the brief: the thread's first message is only a short pointer to it, so groom the plan first. " +
         "Asks the owner to confirm with a row (Hand off / Cancel) and returns; nothing opens without their yes. After a yes the thread is opened for you and you get a message saying so: do not call this again. " +
-        "The thread gets its own worktree and branch, cut from the home branch unless the feature's working document (or its initiative's) has a line `branch-base: <ref>`, then from origin/<ref>; reusing an open one just sends the pointer again. Fire-and-forget: returns when the thread has taken the pointer; do not wait for it or poll.",
+        "The thread gets its own worktree and branch, cut from the home branch unless the feature's working document (or its initiative's) has a line `branch-base: <ref>`, then from origin/<ref>; reusing an open one just sends the pointer again. Fire-and-forget: returns once the row is raised; the thread is opened after the yes and works on its own, so do not wait for it or poll.",
       parameters: Type.Object({
         workId: Type.String({ description: "The full feature work id, e.g. work-wolfpack-abc1234. Must be a feature in this wolf's domains." }),
       }),
@@ -78,9 +89,8 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         if (!info.ok) return refuse(`Cannot hand off ${workId}: ${info.message}`);
         if (info.kind === undefined)
           return refuse(`Cannot hand off ${workId}: its kind is unknown (the Work API is not reachable), so it cannot be checked to be a feature.`);
-        if (info.kind !== "feature") return refuse(`Cannot hand off ${workId}: it is a ${info.kind}, only a feature gets its own thread.`);
-        if (config.domains.length > 0 && !config.domains.includes(info.domain))
-          return refuse(`Cannot hand off ${workId}: domain ${info.domain || "(unknown)"} is not one of this wolf's domains (${config.domains.join(", ")}).`);
+        const refused = refusal(workId, info);
+        if (refused) return refuse(`Cannot hand off ${workId}: ${refused}`);
         if (!ctx.conversation?.latestCard) return refuse(`Not handed off: nobody can confirm here.`);
         const already = () =>
           text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });

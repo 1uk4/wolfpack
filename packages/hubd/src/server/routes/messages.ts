@@ -29,12 +29,12 @@ export function createHubMessageRoutes(): Record<Name, Handler> {
       const known = (n: string): void => {
         if (!wolves.some((w) => w.name === n && w.status === "active")) throw new HubError("not_found", `unknown wolf ${n.slice(0, 80)}`);
       };
+      const body = parseBody(CreateWolfMessageBodySchema, await readBody(req));
       const from = params.name;
       known(from);
       const actor = ctx.gates.wolfActorFor(writeActor(req), from);
       // A machine token may write for any wolf it hosts; an operator token may not post as a wolf at all.
       if (actor.id !== from) throw requestForbidden("only the wolf's own machine can send its messages");
-      const body = parseBody(CreateWolfMessageBodySchema, await readBody(req));
       known(body.to);
       if (body.to === from) throw new HubError("invalid_request", "a wolf cannot send a message to itself");
       if (body.thread !== `${from}/home`) throw new HubError("invalid_request", `only the home thread (${from}/home) can send messages to another wolf`);

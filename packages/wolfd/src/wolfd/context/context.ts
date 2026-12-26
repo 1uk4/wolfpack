@@ -4,7 +4,8 @@
  * Rules (v1, deliberately simple):
  * - AGENTS.md and CLAUDE.md: walk up from the workspace cwd to the home directory (inclusive); the NEAREST file of
  *   each name wins, files further up are not merged. If cwd is outside home the walk goes to the filesystem root.
- * - Skills: every `<den>/skills/<dir>/SKILL.md`. Only name + description (frontmatter `name:` / `description:`, name
+ * - Skills: every `<den>/skills/<dir>/SKILL.md`, then the pack-wide ones cached under `<den>/cache/pack-skills` that the
+ *   wolf's own do not override (same id or name). Only name + description (frontmatter `name:` / `description:`, name
  *   defaulting to the directory) plus the file path go into the prompt; the model reads the body on demand with its
  *   read tool. Skills without a readable SKILL.md are skipped.
  * - Identity: wolf.yaml `identity:` (else `<wolf-home>/agent/AGENTS.md`) is loaded first, labelled with its path; a
@@ -13,14 +14,14 @@
  *   feature threads get both; subagent threads use their own profile instructions and never come through here.
  * - Workspace instructions (0119): a hub doc (`workspace`) replaces the workspace-root AGENTS.md; nested AGENTS.md between
  *   cwd and the root still load (outermost first). Hub source without a doc loads no root AGENTS.md and warns.
- * - Composed at process start and again when the hub doc's revision changes (wolfd refreshes at turn start and
- *   reconfigures for the next turn); file edits still take effect on the next wolfd start.
+ * - Composed at process start and again when the hub doc or the skills index changes (wolfd checks at turn start and
+ *   reconfigures for the next turn); other file edits still take effect on the next wolfd start.
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
 import type { PromptBlock } from "@wolfpack/prompts";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";
 import { parseSkillFrontmatter } from "@wolfpack/protocol";
@@ -122,8 +123,28 @@ export function findUp(file: string, from: string, home: string = homedir()): Fo
   }
 }
 
+/** Where the hub's pack-wide skills are cached for `den`, as real SKILL.md files. */
+export const packSkillsCacheDir = (den: string): string => join(den, "cache", "pack-skills");
+
+export interface EffectiveSkill extends SkillSummary {
+  /** The folder name. */
+  id: string;
+  source: "wolf" | "pack";
+}
+
+/** The skills a wolf has: its own, then the pack's. An own skill hides a pack skill whose id or name it shares. */
+export function effectiveSkills(den: string): EffectiveSkill[] {
+  const tag = (skills: SkillSummary[], source: EffectiveSkill["source"]) => skills.map((s) => ({ ...s, id: basename(dirname(s.path)), source }));
+  const own = tag(loadSkills(den), "wolf");
+  const taken = new Set(own.flatMap((s) => [s.id, s.name]));
+  return [...own, ...tag(loadSkillsIn(packSkillsCacheDir(den)), "pack").filter((s) => !taken.has(s.id) && !taken.has(s.name))];
+}
+
 export function loadSkills(den: string): SkillSummary[] {
-  const root = join(den, "skills");
+  return loadSkillsIn(join(den, "skills"));
+}
+
+function loadSkillsIn(root: string): SkillSummary[] {
   let dirs: string[];
   try {
     dirs = readdirSync(root, { withFileTypes: true })
@@ -210,7 +231,7 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
   const agents = kept[0];
   const claude = findUp("CLAUDE.md", input.cwd, input.home);
-  const skills = loadSkills(input.den);
+  const skills = effectiveSkills(input.den).map(({ name, description, path }) => ({ name, description, path }));
 
   const blocks: PromptBlock[] = [];
   const add = (id: string, label: string, source: string, text: string) => blocks.push({ id, label, source, text });

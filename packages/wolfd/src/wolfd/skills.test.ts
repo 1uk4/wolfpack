@@ -51,6 +51,24 @@ const rawStatus = (base: string, path: string) =>
   });
 
 describe("wolfd /skills", () => {
+  it("also lists the cached pack skills, marks an overridden one and never writes to them", async () => {
+    const { url, den } = await boot();
+    const cache = join(den, "cache", "pack-skills");
+    for (const id of ["notes", "deploy"]) {
+      mkdirSync(join(cache, id), { recursive: true });
+      writeFileSync(join(cache, id, "SKILL.md"), md("from the pack"));
+    }
+    await create(url, "notes", md("mine"));
+    expect((await send(url, "GET")).body.skills).toMatchObject([
+      { id: "notes", source: "wolf", description: "mine" },
+      { id: "deploy", source: "pack" },
+      { id: "notes", source: "pack", overridden: true },
+    ]);
+    expect((await send(`${url}/deploy`, "DELETE", undefined, { "If-Match": "x" })).status).toBe(404);
+    expect((await send(`${url}/deploy`, "GET")).status).toBe(404);
+    expect(readFileSync(join(cache, "deploy", "SKILL.md"), "utf8")).toBe(md("from the pack"));
+  });
+
   it("creates, lists, reads, edits and deletes a skill, storing the text verbatim", async () => {
     const { url, den } = await boot();
     expect((await send(url, "GET")).body).toEqual({ skills: [] });

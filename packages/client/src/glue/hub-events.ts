@@ -36,7 +36,11 @@ export function watchApprovals(
   target: HubEventsTarget,
   onApproved: (r: ApprovedRequest) => void | Promise<void>,
   log: (l: string) => void = () => {},
-  opts: { retryMs?: number; onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void } = {},
+  opts: {
+    retryMs?: number;
+    onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
+    onPackSkillsChanged?: () => void;
+  } = {},
 ): () => void {
   const ctl = new AbortController();
   const retryMs = opts.retryMs ?? 5_000;
@@ -62,6 +66,10 @@ export function watchApprovals(
               revision: Number(f.data.revision),
               deleted: f.data.deleted === true,
             });
+            continue;
+          }
+          if (f.type === "pack.skills-changed") {
+            opts.onPackSkillsChanged?.();
             continue;
           }
           let ev: Partial<ApprovedRequest> & { type?: string };

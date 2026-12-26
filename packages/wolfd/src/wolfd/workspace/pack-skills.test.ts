@@ -1,0 +1,101 @@
+/** The pack skills wolfd caches from the hub as real SKILL.md files, and how the wolf's own skills override them. */
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { effectiveSkills } from "../context/context.js";
+import { PackSkills } from "./pack-skills.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+const md = (name: string, description: string) => `---\nname: ${name}\ndescription: ${description}\n---\nBody\n`;
+
+function boot() {
+  const den = mkdtempSync(join(tmpdir(), "wolfd-pack-skills-"));
+  dirs.push(den);
+  const hub = { skills: [] as { name: string; deleted: boolean; text: string }[], error: undefined as { code?: string } | undefined };
+  const logs: string[] = [];
+  const client = {
+    pack: {
+      skillsList: async () => {
+        if (hub.error) throw Object.assign(new Error("hub"), hub.error);
+        return { skills: hub.skills };
+      },
+    },
+  };
+  const make = () => new PackSkills({ client, den, log: (l) => logs.push(l) });
+  const names = () => effectiveSkills(den).map((s) => `${s.source}:${s.id}`);
+  return { den, hub, logs, make, names };
+}
+const skill = (id: string, name = id, description = "d") => ({ name: id, deleted: false, text: md(name, description) });
+const own = (den: string, id: string, name: string) => {
+  mkdirSync(join(den, "skills", id), { recursive: true });
+  writeFileSync(join(den, "skills", id, "SKILL.md"), md(name, "mine"));
+};
+
+describe("pack skills cache", () => {
+  it("writes real SKILL.md files, follows edits and removes deleted skills", async () => {
+    const { den, hub, make, names } = boot();
+    const cache = make();
+    hub.skills = [skill("deploy", "deploy", "v1"), skill("notes")];
+    await cache.refresh();
+    const [deploy] = effectiveSkills(den);
+    expect(readFileSync(deploy!.path, "utf8")).toBe(md("deploy", "v1"));
+    hub.skills = [skill("deploy", "deploy", "v2")];
+    await cache.refresh();
+    expect(names()).toEqual(["pack:deploy"]);
+    expect(effectiveSkills(den)[0]).toMatchObject({ description: "v2", path: deploy!.path });
+    expect(existsSync(join(deploy!.path, "..", "..", "notes"))).toBe(false);
+  });
+
+  it("serves the cache while the hub is down, also after a restart", async () => {
+    const { hub, make, names, logs } = boot();
+    hub.skills = [skill("notes")];
+    await make().refresh();
+    hub.error = {};
+    await make().refresh();
+    expect(names()).toEqual(["pack:notes"]);
+    expect(logs).toEqual([]);
+  });
+
+  it("has no pack skills and warns once when the hub is down and nothing is cached", async () => {
+    const { hub, make, names, logs } = boot();
+    hub.error = {};
+    const cache = make();
+    await cache.refresh();
+    await cache.refresh();
+    expect(names()).toEqual([]);
+    expect(logs).toHaveLength(1);
+  });
+
+  it("treats a hub without the route as having no pack skills, quietly", async () => {
+    const { hub, make, names, logs } = boot();
+    hub.skills = [skill("notes")];
+    const cache = make();
+    await cache.refresh();
+    hub.error = { code: "not_found" };
+    await cache.refresh();
+    expect(names()).toEqual([]);
+    expect(logs).toEqual([]);
+  });
+
+  it("ignores an id that is not a slug", async () => {
+    const { den, hub, make, names } = boot();
+    hub.skills = [{ name: "../../escape", deleted: false, text: md("escape", "d") }];
+    await make().refresh();
+    expect(names()).toEqual([]);
+    expect(existsSync(join(den, "escape"))).toBe(false);
+  });
+
+  it("lets the wolf's own skill win over a pack skill of the same id or frontmatter name", async () => {
+    const { den, hub, make, names } = boot();
+    hub.skills = [skill("same-id", "a"), skill("other", "Same Name"), skill("kept")];
+    await make().refresh();
+    own(den, "same-id", "mine");
+    own(den, "mine", "Same Name");
+    expect(names()).toEqual(["wolf:mine", "wolf:same-id", "pack:kept"]);
+  });
+});

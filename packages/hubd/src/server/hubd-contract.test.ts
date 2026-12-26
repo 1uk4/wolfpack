@@ -28,6 +28,11 @@ for (const r of [
   "GET /v1/wolves/:name",
   "GET /v1/wolves/:name/prompts",
   "PUT /v1/wolves/:name/prompts/:id",
+  "GET /v1/pack/skills",
+  "GET /v1/pack/skills/:id",
+  "PUT /v1/pack/skills/:id",
+  "DELETE /v1/pack/skills/:id",
+  "GET /v1/pack/skills/:id/revisions",
   "GET /v1/wolves/:name/skills",
   "GET /v1/wolves/:name/skills/:id",
   "PUT /v1/wolves/:name/skills/:id",
@@ -161,6 +166,12 @@ beforeAll(async () => {
     text: "fixture standard",
   };
   writeFileSync(join(docs, `standard.${FIXTURE_DOMAIN}.json`), JSON.stringify({ name: FIXTURE_DOMAIN, current: rev, history: [rev] }));
+  // The pack skill routes fill `:id` the same way.
+  const packSkills = join(dataDir, "pack-skills");
+  mkdirSync(packSkills, { recursive: true });
+  writeFileSync(join(packSkills, `${FIXTURE_DOMAIN}.json`), JSON.stringify({ name: FIXTURE_DOMAIN, current: rev, history: [rev] }));
+  for (const r of ["GET /v1/pack/skills/:id", "GET /v1/pack/skills/:id/revisions", "PUT /v1/pack/skills/:id", "DELETE /v1/pack/skills/:id"])
+    fixtures[r] = FIXTURE_DOMAIN;
   hub = await createHubServer({ dataDir, port: 0 });
   url = hub.url;
   const cast = await standardCast(hub, FIXTURE_DOMAIN);

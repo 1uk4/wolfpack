@@ -33,6 +33,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubPutPresenceWatch: ["owner", "device"], // a console lease, keyed by its token
   hubDeletePresenceWatch: ["owner", "device"],
+  hubListPackSkills: READERS, // every wolf loads them
+  hubGetPackSkill: READERS,
+  hubListPackSkillRevisions: READERS,
+  hubPutPackSkill: OWNER, // owner only (the handler also needs an owner device)
+  hubDeletePackSkill: OWNER,
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
   hubGetWorkspaceInstructions: READERS, // 0119: hub-held instructions and standards, readable like the shape
@@ -191,6 +196,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubDeleteWorkspace: "owner-only",
   hubPutWorkspaceShape: "owner-only",
   hubPutWorkspaceDoc: "owner-only",
+  hubPutPackSkill: "owner-only",
+  hubDeletePackSkill: "owner-only",
   hubDeleteWorkspaceDoc: "owner-only",
   hubFlushWorkObservations: "owner-only",
   // KB direct writes and management
@@ -287,6 +294,9 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubListWorkspaces: "allow",
   hubGetWorkspace: "allow",
   hubGetWorkspaceInstructions: "allow",
+  hubListPackSkills: "allow",
+  hubGetPackSkill: "allow",
+  hubListPackSkillRevisions: "allow",
   hubGetWorkspaceDoc: "allow",
   hubListWorkspaceDocRevisions: "allow",
   hubEvents: "allow",

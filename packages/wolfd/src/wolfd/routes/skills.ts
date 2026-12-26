@@ -1,5 +1,6 @@
 /**
- * /v1/wolves/:name/skills: the wolf's own `<den>/skills/<id>/SKILL.md` (work-wolfpack-1bFhZVj). Create is PUT with
+ * /v1/wolves/:name/skills: the wolf's own `<den>/skills/<id>/SKILL.md` (work-wolfpack-1bFhZVj); the list also shows the
+ * cached pack skills (source "pack"). Create is PUT with
  * `If-None-Match: *` (existing: 409); edit and delete need `If-Match: <etag>` (missing: 400; stale: 412). Ids are
  * validated before a path is built (a read also takes an existing folder's exact name). A symlinked folder or SKILL.md is
  * listed `readOnly` and never served or written by id; a symlinked skills root is readable but refuses writes. This
@@ -18,6 +19,7 @@ import {
   validateSkillText,
   type SkillView,
 } from "@wolfpack/protocol";
+import { effectiveSkills, loadSkills, packSkillsCacheDir } from "../context/context.js";
 import { HttpError } from "../http-error.js";
 import type { RouteCtx, RouteDef } from "./router.js";
 
@@ -71,6 +73,18 @@ function list(den: string) {
   });
 }
 
+/** The cached pack skills, read-only here (no write route reaches them); `overridden` when an own skill hides one. */
+function packList(den: string) {
+  const used = new Set(effectiveSkills(den).flatMap((s) => (s.source === "pack" ? [s.id] : [])));
+  const root = packSkillsCacheDir(den);
+  return (lstat(root) ? readdirSync(root).sort() : []).flatMap((id) => {
+    const file = join(root, id, "SKILL.md");
+    if (!lstat(file)?.isFile()) return [];
+    const { text: _text, ...summary } = view(id, readFileSync(file, "utf8"));
+    return [{ ...summary, source: "pack" as const, ...(used.has(id) ? {} : { overridden: true as const }) }];
+  });
+}
+
 async function readText(c: RouteCtx): Promise<string> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -112,7 +126,7 @@ const header = (c: RouteCtx, name: "if-match" | "if-none-match") => {
 async function skill(c: RouteCtx): Promise<void> {
   const den = c.svc.opts.den;
   if (!den) throw new HttpError("not_found", "this wolf has no den for skills");
-  if (c.params.id === undefined) return c.json(200, { skills: list(den) });
+  if (c.params.id === undefined) return c.json(200, { skills: [...list(den), ...packList(den)] });
   const method = c.req.method;
   const parsed = (method === "GET" ? SkillReadIdSchema : SkillIdSchema).safeParse(c.params.id);
   if (!parsed.success) throw new HttpError("invalid_request", `skill id ${parsed.error.issues[0]!.message}`);

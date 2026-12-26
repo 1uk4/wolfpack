@@ -65,3 +65,14 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 - Symlinks: a symlinked skill folder or `SKILL.md` is listed `readOnly` (only the linked `SKILL.md` loads into the prompt, not a linked folder), and reading or writing it by id is 403. A symlinked `<den>/skills` is listed and read with every skill `readOnly`, and writes are 403.
 - Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
 - This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.
+
+## Pack-wide skills
+
+Skills every wolf of the pack gets (work-wolfpack-8enz1bf). Same shape and validator as a wolf's own, at most 64 KB, id a slug.
+
+- **Hub.** One document per skill in `<dataDir>/pack-skills/<id>.json`, with the store of the instructions documents: 20 revisions, tombstones, 409 on a stale base.
+- **Routes.** `GET /v1/pack/skills` (`?text=1` adds the text), `GET|PUT|DELETE /v1/pack/skills/:id`, `GET /v1/pack/skills/:id/revisions`. PUT takes `{text, basedOnRevision}`, DELETE `?basedOnRevision=N`. Every paired scope reads; writes are owner only. SDK: `pack.skillsList`, `skillsGet`, `skillsPut`, `skillsDelete`, `skillsRevisions`.
+- **Event.** `pack.skills-changed {id, revision, deleted}`, pack-wide.
+- **wolfd cache.** `<den>/cache/pack-skills/<id>/SKILL.md`, refreshed at boot, on the event and at turn start when older than a minute. Hub down: the cache is served. No cache: no pack skills and one warning. A hub without the route (404): no pack skills.
+- **Precedence.** A wolf's own skill hides a pack skill that shares its id or frontmatter name (`effectiveSkills` in `packages/wolfd/src/wolfd/context/context.ts`). `GET /v1/wolves/:name/skills` lists both, pack ones with `source: "pack"` and `overridden: true` when hidden.
+- **Next turn.** A changed own or pack skill reaches home, feature and loop threads on their next idle turn, with or without a hub. Subagents have no skills index.

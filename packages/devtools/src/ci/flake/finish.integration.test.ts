@@ -24,13 +24,15 @@ function world() {
   const port: StartPort = { ...w.port, gh: () => JSON.stringify(prs), readLog: () => log, appendLog: (_, text) => void (log += text) };
   const at = (args: string[]) => fx.git(["-C", tree, ...args]).trim();
   const write = (file: string, text: string) => writeFileSync(join(tree, file), text);
-  const openPr = (head = at(["rev-parse", "HEAD"])) =>
-    prs.push({ url: "https://example.test/pr/1", body: `Fix.\n\nflake-id: ${w.id}`, headRefOid: head, isCrossRepository: false });
+  const openPr = (head = at(["rev-parse", "HEAD"]), more: { isDraft?: boolean; text?: string } = {}) => {
+    const body = `Fix.\n\nflake-id: ${w.id}\n${more.text ?? ""}`;
+    prs.splice(0, prs.length, { url: "https://example.test/pr/1", body, headRefOid: head, isDraft: more.isDraft ?? false, isCrossRepository: false });
+  };
   /** Commits a fix and records the proof `prove` would have written for it. */
-  const proven = () => {
+  const proven = (flags: string[] = []) => {
     write("lib.mjs", "export async function load(box) {\n  box.value = 'ready';\n}\n");
     at(["commit", "-qam", "fix"]);
-    const proof = { id: w.id, baseSha: state.baseSha, tree: contentHash(fx.git, tree) };
+    const proof = { id: w.id, baseSha: state.baseSha, tree: contentHash(fx.git, tree), flags };
     writeProof(w.dir, proof as Parameters<typeof writeProof>[1]);
   };
   const finish = (outcome: string) => runFinish([w.id, "--outcome", outcome], port);
@@ -66,6 +68,23 @@ describe("ci flake finish", () => {
     await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4 });
     expect(w.kept()).toBe(true);
     expect(w.attempts()).toEqual([]);
+  });
+
+  it("finishes a flagged fix only as a draft PR that lists every flag", async () => {
+    const w = world();
+    const flags = ["a.test.ts: sleep added in s > `a`: sleep(5)", "a.test.ts: timeout raised in s > a: 9000 (evidence: CI timed out)"];
+    w.proven(flags);
+    const open = (isDraft: boolean, text: string) => w.openPr(undefined, { isDraft, text });
+    open(false, flags.join("\n"));
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("not a draft") });
+    open(true, flags[0]!);
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining(flags[1]!) });
+    expect(w.kept()).toBe(true);
+    expect(w.attempts()).toEqual([]);
+    // Line breaks and spacing of the description do not matter.
+    open(true, `~~~~text\r\n${flags.join("\r\n").replaceAll(" in ", "\r\n  in ")}\r\n~~~~`);
+    await w.finish("fixed");
+    expect(w.gone()).toBe(true);
   });
 
   it("saves a failed fix, untracked files included, as a patch that applies to the base", async () => {

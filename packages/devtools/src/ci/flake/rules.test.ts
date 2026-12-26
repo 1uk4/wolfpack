@@ -42,6 +42,7 @@ describe("checkRules", () => {
     );
     expect(check({ "a.test.ts": TEST, "notes.md": "a" }, { "a.test.ts": fixed, "notes.md": "b" })).toEqual({
       violations: [],
+      flags: [],
       changed: ["a.test.ts", "notes.md"],
       unchecked: ["notes.md"],
     });
@@ -49,7 +50,7 @@ describe("checkRules", () => {
 
   it("rejects a removed, changed or conditional assertion", () => {
     const line = 'expect(app.state).toBe("up");';
-    for (const to of ["", 'expect(app.state).not.toBe("down");', `if (app) ${line}`, `try { ${line} } catch {}`])
+    for (const to of ["", `if (app) ${line}`, `try { ${line} } catch {}`])
       expect(rejects(edit(line, to))).toEqual([expect.stringMatching(/a\.test\.ts: assertion removed or changed in starts: expect\(app\.state\)/)]);
     const awaited = { "a.test.ts": 'it("x", async () => { await expect(p()).rejects.toThrow(); });' };
     const dropped = { "a.test.ts": 'it("x", async () => { expect(p()).rejects.toThrow(); });' };
@@ -71,15 +72,14 @@ describe("checkRules", () => {
     expect(rejects(edit("async () => {", "async (ctx) => {\n  ctx.skip();"))).toEqual([expect.stringContaining("ctx.skip")]);
   });
 
-  it("rejects a new sleep and a new environment read, but not a sleep moved to a helper file", () => {
-    expect(rejects(edit("expect(app.state)", "await sleep(500);\n  expect(app.state)"))).toEqual([expect.stringContaining("sleep added")]);
+  it("rejects a new environment read, and passes a sleep moved to a helper file", () => {
     const env = check({ "app.ts": "export const n = 1;" }, { "app.ts": "export const n = process.env.CI ? 2 : 1;" });
     expect(env.violations).toEqual([expect.stringMatching(/app\.ts: environment check added.*process\.env\.CI/)]);
     const moved = check(
       { "a.ts": "export const wait = () => new Promise((r) => setTimeout(r, 10));", "b.ts": "" },
       { "a.ts": "", "b.ts": "export const wait = () => new Promise((r) => setTimeout(r, 10));" },
     );
-    expect(moved.violations).toEqual([]);
+    expect(moved).toMatchObject({ violations: [], flags: [] });
   });
 
   it("rejects a raised timeout unless there is evidence and a timeout was seen", () => {
@@ -89,7 +89,8 @@ describe("checkRules", () => {
     expect(rejects(fixed)).toEqual(rejected);
     expect(rejects(fixed, { ...target, text: "CI timed out", timedOut: false })).toEqual(rejected);
     expect(rejects(fixed, { ...target, timedOut: true })).toEqual(rejected);
-    expect(rejects(fixed, { ...target, text: "CI timed out at 5 s", timedOut: true })).toEqual([]);
+    const accepted = check({ "a.test.ts": TEST }, { "a.test.ts": fixed }, { ...target, text: "CI timed out at 5 s", timedOut: true });
+    expect(accepted).toMatchObject({ violations: [], flags: ["a.test.ts: timeout raised in starts: 9000 (evidence: CI timed out at 5 s)"] });
     expect(rejects(edit("}, 5000);", "}, 4000);"))).toEqual([]);
     // A new waitFor sets its own limit; raising the one an existing wait has does not pass.
     const waiting = (ms: number) => ({ "a.test.ts": `it("starts", async () => { await vi.waitFor(() => expect(up()).toBe(1), { timeout: ${ms} }); });` });
@@ -151,7 +152,18 @@ describe("s", () => {
     ["a wrapped helper call", "checkAll(load());", "try { checkAll(load()); } catch {}", "assertion removed"],
     ["a dropped row of a table variable", "[1, 2];", "[1];", "literal"],
     ["a raised timeout constant", "T = 1000", "T = 100000", "literal"],
-    ["scheduler.wait", one, `await scheduler.wait(500);\n${one}`, "sleep added"],
+    ["an assertion replaced by one without a matcher", one, "expect(load());\n", "assertion removed"],
+    ["an assertion replaced by an expected count", one, "expect.assertions(0);\n", "assertion removed"],
+    ["an assertion replaced by an unheard async one", one, "expect(load()).resolves.toBe(1);\n", "assertion removed"],
+    ["an assertion replaced by one behind a condition", one, "if (up) expect(load()).toBe(2);\n", "assertion removed"],
+    ["a condition around an assertion, hidden by a new one", one, "if (up) expect(load()).toBe(1);\nexpect(1).toBe(1);\n", "assertion removed"],
+    ["a changed assertion moved behind a condition, hidden by a new one", one, "if (up) expect(load()).toBe(2);\nexpect(1).toBe(1);\n", "assertion removed"],
+    [
+      "an assertion moved to an uncalled helper, hidden by a new one",
+      `${one}    checkAll(load());\n    await verify();\n  }, T);\n`,
+      "expect(1).toBe(1);\ncheckAll(load());\nawait verify();\n}, T);\nfunction no() { expect(load()).toBe(1); }\n",
+      "assertion removed",
+    ],
   ])("rejects %s", (_, from, to, why) => {
     expect(rejects2(change(from, to))).toContainEqual(expect.stringContaining(why));
   });
@@ -166,6 +178,22 @@ describe("s", () => {
     ["a changed variable that is not literal", { "a.test.ts": "const a = make(1); const seen: string[] = [];" }, { "a.test.ts": "const a = make(2);" }],
   ])("accepts %s", (_, base, fixed) => {
     expect(check(base, fixed).violations).toEqual([]);
+  });
+
+  it.each<[string, string, string, string]>([
+    ["a sleep", one, `await scheduler.wait(500);\n${one}`, "sleep added in s > a: scheduler.wait(500)"],
+    [
+      "a changed matcher",
+      one,
+      "expect(load()).toBeDefined();\n",
+      "assertion removed or changed in s > a: expect(load()).toBe(1) -> expect(load()).toBeDefined()",
+    ],
+    ["a changed expected value", one, "expect(load()).toBe(2);\n", "expect(load()).toBe(1) -> expect(load()).toBe(2)"],
+    ["a loosened asymmetric matcher", one, "expect(load()).toEqual(expect.any(Number));\n", "-> expect(load()).toEqual(expect.any(Number))"],
+    ["a change to an awaited waitFor", one, "await vi.waitFor(() => expect(load()).toBe(2));\n", "-> expect(load()).toBe(2)"],
+  ])("flags %s, without rejecting it", (_, from, to, flag) => {
+    const { violations, flags } = check({ "a.test.ts": BASE }, { "a.test.ts": change(from, to) });
+    expect({ violations, flags }).toEqual({ violations: [], flags: [expect.stringContaining(flag)] });
   });
 
   it("counts destructured env reads and vite config", () => {

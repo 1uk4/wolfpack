@@ -13,6 +13,12 @@ export interface Fact {
 
 export interface Assertion extends Fact {
   awaited: boolean;
+  /** The assertion without its `await`. */
+  code: string;
+  /** What decides whether it runs and is heard. */
+  context: string;
+  /** Whether it can stand in for a removed one. */
+  checks: boolean;
 }
 
 export interface Timeout {
@@ -72,6 +78,30 @@ function isChildEnv(node: ts.Node): boolean {
 
 const isAssigned = (node: ts.Node): boolean =>
   ts.isBinaryExpression(node.parent) && node.parent.left === node && node.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+
+/** `expect(x).toBe(y)` and `expect(x).not.toThrow()`, not `expect(x)`, `expect.any(String)` or `expect.assertions(1)`. */
+const hasMatcher = (node: ts.CallExpression): boolean => {
+  const { root, tables } = chain(node.expression);
+  return root !== "expect" || tables.length > 0;
+};
+
+/** A call that checks something, and whose failure the test hears: an async one has to be awaited or returned. */
+function checks(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || !hasMatcher(node)) return false;
+  const { root, members } = chain(node.expression);
+  const async = members.some((m) => ["resolves", "rejects", "doesNotReject"].includes(m)) || (root === "expect" && members[0] === "poll");
+  return !async || ts.isAwaitExpression(node.parent) || ts.isReturnStatement(node.parent) || (ts.isArrowFunction(node.parent) && node.parent.body === node);
+}
+
+/** An asymmetric matcher handed to a matcher is part of that assertion, not one of its own. */
+function isMatcherArgument(node: ts.Node): boolean {
+  if (!ts.isCallExpression(node) || chain(node.expression).root !== "expect" || hasMatcher(node)) return false;
+  for (let at: ts.Node = node; at.parent; at = at.parent) {
+    const p = at.parent;
+    if (ts.isCallExpression(p) && p.expression !== at && chain(p.expression).root === "expect" && hasMatcher(p)) return true;
+  }
+  return false;
+}
 
 export const emptyFacts = (): Facts => ({
   tests: [],
@@ -136,10 +166,13 @@ export function readFacts(path: string, text: string): Facts {
 
   const assertion = (start: ts.Node): void => {
     const node = whole(start);
-    if (!hasCall(node)) return;
+    if (!hasCall(node) || isMatcherArgument(node)) return;
     const awaited = ts.isAwaitExpression(node.parent);
     const owner = owned(node);
-    facts.asserts.push({ owner, key: `${owner}\n${guards(node, roots)}\n${canon(node)}`, awaited, text: `${awaited ? "await " : ""}${show(node)}` });
+    const context = guards(node, roots);
+    const code = canon(node);
+    const shown = `${awaited ? "await " : ""}${show(node)}`;
+    facts.asserts.push({ owner, key: `${owner}\n${context}\n${code}`, awaited, code, context, checks: checks(node), text: shown });
   };
 
   const called = (node: ts.CallExpression): void => {

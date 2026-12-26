@@ -11,7 +11,7 @@ import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
 import { claimRun, type DelayPlan, markerFile, planDelay, restoreDelay } from "./delay.js";
 import { interrupted, measure, type ModeResult } from "./modes.js";
-import { type Proof, writeProof } from "./proof.js";
+import { flagBlock, type Proof, writeProof } from "./proof.js";
 import { ciTimedOut, delayed, type Mode, readRepros, type Repro, type ReproPort } from "./repro.js";
 import { checkRules } from "./rules.js";
 import { packageRebuild, setUpRun } from "./start.js";
@@ -160,6 +160,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
     after: { runs: after.runs, medianMs: after.medianMs },
     changed: rules.changed,
     unchecked: rules.unchecked,
+    flags: rules.flags,
     ...(opts.evidence && { timeoutEvidence: opts.evidence }),
   };
   writeProof(dir, proof);
@@ -169,6 +170,9 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
       : [
           `proven: ${after.runs}/${required} passes in ${condition.mode} mode (before: ${proof.before.failures}/${proof.before.runs} failed)`,
           ...(rules.unchecked.length ? [`not checked by any rule: ${rules.unchecked.join(", ")}`] : []),
+          ...(rules.flags.length
+            ? ["", "FLAGS: finish accepts this fix only as a DRAFT PR with these lines in its description:", "", flagBlock(rules.flags)]
+            : []),
         ].join("\n"),
   );
 }

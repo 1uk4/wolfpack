@@ -9,6 +9,8 @@ import type { Git } from "./state.js";
 
 export interface RulesResult {
   violations: string[];
+  /** What may be a fix or a weakening: prove records them, and finish accepts them only listed in a draft PR. One line each. */
+  flags: string[];
   changed: string[];
   /** Changed files no rule reads. */
   unchecked: string[];
@@ -59,15 +61,29 @@ function extra<T extends Fact>(a: T[], b: T[]): T[] {
   });
 }
 
-/** Base assertions that are gone. Adding a missing `await` is not a change; dropping one is. */
-function removed(base: Assertion[], fixed: Assertion[]): Assertion[] {
+/** Base assertions that are gone and fixed ones that are new. Adding a missing `await` is not a change; dropping one is. */
+function changedAsserts(base: Assertion[], fixed: Assertion[]): { gone: Assertion[]; added: Assertion[] } {
   const keyed = (list: Assertion[]): Assertion[] => list.map((a) => ({ ...a, key: `${a.awaited}\n${a.key}` }));
-  const gone = extra(keyed(base), keyed(fixed));
-  const spare = extra(keyed(fixed), keyed(base)).filter((a) => a.awaited);
-  return gone.filter((a) => {
-    const at = a.awaited ? -1 : spare.findIndex((s) => s.key === a.key.replace(/^false/, "true"));
-    if (at >= 0) spare.splice(at, 1);
+  const added = extra(keyed(fixed), keyed(base));
+  const gone = extra(keyed(base), keyed(fixed)).filter((a) => {
+    const at = a.awaited ? -1 : added.findIndex((s) => s.awaited && s.key === a.key.replace(/^false/, "true"));
+    if (at >= 0) added.splice(at, 1);
     return at < 0;
+  });
+  return { gone, added };
+}
+
+/**
+ * The new assertion that took each gone one's place: in the same test or function, under the same conditions, and awaited if it was.
+ * None when the code turns up elsewhere (it was moved), or that owner has a new assertion under other conditions.
+ */
+function replacements({ gone, added }: ReturnType<typeof changedAsserts>): [Assertion, Assertion | undefined][] {
+  const spare = added.filter((a) => a.checks);
+  return gone.map((a) => {
+    const contexts = new Set(gone.filter((g) => g.owner === a.owner).map((g) => g.context));
+    const moved = added.some((n) => n.code === a.code || (n.owner === a.owner && !contexts.has(n.context)));
+    const at = moved ? -1 : spare.findIndex((n) => n.owner === a.owner && n.context === a.context && (n.awaited || !a.awaited));
+    return [a, at < 0 ? undefined : spare.splice(at, 1)[0]];
   });
 }
 
@@ -88,14 +104,16 @@ const evidenced = (e: Evidence, file: string, t: Timeout): boolean =>
 
 export function checkRules(git: Git, worktree: string, base: string, tree: string, evidence: Evidence): RulesResult {
   const violations: string[] = [];
+  const flags: string[] = [];
   const unchecked: string[] = [];
   const found = changes(git, worktree, base, tree);
   const show = (rev: string, path: string): string => git(["-C", worktree, "show", `${rev}:${path}`]);
   const sleeps = { base: [] as (Fact & { file: string })[], fixed: [] as (Fact & { file: string })[] };
   const env = { base: [] as (Fact & { file: string })[], fixed: [] as (Fact & { file: string })[] };
-  const reject = (file: string, why: string, fact: { owner: string; text: string }): void => {
-    violations.push(`${file}: ${why} in ${fact.owner || "(top level)"}: ${fact.text}`);
-  };
+  const line = (file: string, why: string, fact: { owner: string; text: string }): string =>
+    `${file}: ${why} in ${fact.owner || "(top level)"}: ${fact.text}`.replace(/\s+/g, " ");
+  const reject = (file: string, why: string, fact: { owner: string; text: string }): void => void violations.push(line(file, why, fact));
+  const flag = (file: string, why: string, fact: { owner: string; text: string }): void => void flags.push(line(file, why, fact));
 
   for (const { status, from, to } of found) {
     const paths = from === to ? [to] : [from, to];
@@ -124,20 +142,24 @@ export function checkRules(git: Git, worktree: string, base: string, tree: strin
     for (const o of extra(is.options, was.options)) reject(to, "test options that are not a plain literal", o);
     for (const l of extra(was.literals, is.literals)) reject(to, "literal value in a test file removed or changed", l);
     for (const s of extra(is.skips, was.skips)) reject(to, "skip or retry added", s);
-    for (const a of removed(was.asserts, is.asserts)) reject(to, "assertion removed or changed", a);
+    for (const [a, by] of replacements(changedAsserts(was.asserts, is.asserts)))
+      if (by) flag(to, "assertion removed or changed", { owner: a.owner, text: `${a.text} -> ${by.text}` });
+      else reject(to, "assertion removed or changed", a);
     for (const r of extra(is.returns, was.returns)) reject(to, "early return added", r);
     // A wait that did not exist before may set its own limit; one that did may not raise it.
     const waits = new Set(was.waits);
-    for (const t of raised(was.timeouts, is.timeouts))
-      if (!(t.wait && !waits.has(t.wait)) && !evidenced(evidence, to, t))
-        reject(to, "timeout raised (needs --timeout-evidence and an observed timeout, on the flaky test or its file's hooks)", t);
+    for (const t of raised(was.timeouts, is.timeouts)) {
+      if (t.wait && !waits.has(t.wait)) continue;
+      if (evidenced(evidence, to, t)) flag(to, "timeout raised", { owner: t.owner, text: `${t.text} (evidence: ${evidence.text!.trim()})` });
+      else reject(to, "timeout raised (needs --timeout-evidence and an observed timeout, on the flaky test or its file's hooks)", t);
+    }
     const at = (list: Fact[], file: string) => list.map((f) => ({ ...f, file }));
     sleeps.base.push(...at(was.sleeps, from));
     sleeps.fixed.push(...at(is.sleeps, to));
     env.base.push(...at(was.env, from));
     env.fixed.push(...at(is.env, to));
   }
-  for (const s of extra(sleeps.fixed, sleeps.base)) reject(s.file, "sleep added", s);
+  for (const s of extra(sleeps.fixed, sleeps.base)) flag(s.file, "sleep added", s);
   for (const e of extra(env.fixed, env.base)) reject(e.file, "environment check added", e);
-  return { violations, changed: found.map((c) => c.to), unchecked };
+  return { violations, flags, changed: found.map((c) => c.to), unchecked };
 }

@@ -23,10 +23,15 @@ export interface Proof {
   after: { runs: number; medianMs: number };
   changed: string[];
   unchecked: string[];
+  /** One line each; `finish` accepts them only listed in a draft PR. */
+  flags?: string[] | undefined;
   timeoutEvidence?: string | undefined;
   /** sha256 of the JSON of all other fields. */
   digest: string;
 }
+
+/** A Markdown block to paste into the PR description; tildes, so that backticks in a flag cannot close it. */
+export const flagBlock = (flags: string[]): string => ["### Flake proof flags", "", "~~~~text", ...flags, "~~~~"].join("\n");
 
 const file = (dir: string): string => join(dir, "proof.json");
 const digest = (proof: Omit<Proof, "digest">): string => createHash("sha256").update(JSON.stringify(proof)).digest("hex");

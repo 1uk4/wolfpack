@@ -124,6 +124,17 @@ describe("ci flake prove", () => {
     expect(await prove()).toBe(0);
   });
 
+  it("proves a flagged fix, keeping the flags in the proof and printing them to paste into the PR", async () => {
+    const w = world();
+    w.record(2);
+    w.write("a.test.mjs", AWAITED.replace('toBe("ready")', 'toMatch("ready")'));
+    expect(await runProve([w.id], w.port)).toBe(0);
+    const flags = readProof(w.dir)!.flags!;
+    expect(flags).toEqual([expect.stringContaining('-> expect(box.value).toMatch("ready")')]);
+    expect(w.out.at(-1)).toContain(`DRAFT PR`);
+    expect(w.out.at(-1)).toContain(`~~~~text\n${flags[0]}\n~~~~`);
+  });
+
   it("builds a fix in compiled code before running it", async () => {
     const test = TEST.replace("./lib.mjs", "./dist/lib.mjs");
     const w = world({ files: { "a.test.mjs": test, ".gitignore": "node_modules\ndist\n" } });

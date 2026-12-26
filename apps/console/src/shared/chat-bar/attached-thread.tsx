@@ -21,6 +21,9 @@ import { threadSlug } from "../thread/thread-adapter";
 import type { AttachedRef, BarThread, KeyValueStore, SwitcherGroup, ThreadsByWolf, WolfLite } from "../thread/chat-bar";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
 import { useBarThread } from "../panes/bar-thread";
+import { useLayoutOptional } from "../panes/pane-context";
+import { useSystems } from "../shell/systems-context";
+import { focusedThread } from "./chat-bar-io";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 
 const CLOSED_PLAIN = "This thread is closed";
@@ -154,6 +157,8 @@ export function AttachedThreadState({
   const storeRef = useRef(store);
   storeRef.current = store;
   const barThread = useBarThread();
+  const layout = useLayoutOptional()?.layout ?? null;
+  const { systems } = useSystems();
   const [ready, setReady] = useState(false);
   const [minimized, setMinimizedState] = useState(false);
   // A deliberate attach: wins until the panes show another thread (`from` is the bar thread it was made over).
@@ -192,9 +197,10 @@ export function AttachedThreadState({
   );
   const attachedThread = attachedId ? row : undefined;
   // Over another page, a settled subagent is read-only like a closed thread: the bar must not quietly send to a finished child.
-  // On the child's own page the bar is the composer, and a message there resumes it.
+  // On the child's own page the bar is the composer, and a message there resumes it. Read from the focused pane: `barThread` outlives the page.
+  const onOwnPage = !!layout && focusedThread(layout, systems) === candidate;
   const child = !!row && (row.kind === "subagent" || !!row.parentThreadId);
-  const finished = child && (row.closed || (candidate !== barThread && isSettled(row as { state?: SubagentState })));
+  const finished = child && (row.closed || (!onOwnPage && isSettled(row as { state?: SubagentState })));
   const closedReason = !attachedId
     ? undefined
     : finished

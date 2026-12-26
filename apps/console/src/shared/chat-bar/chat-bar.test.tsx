@@ -1158,6 +1158,17 @@ describe("switching from the bar", () => {
     assert.ok(calls.includes("submit one more thing"));
   });
 
+  it("a finished subagent is read-only once its page is left, though the bar still holds it", async () => {
+    subRows = [{ ...subRow, state: "done" }];
+    await mount(`#/threads?id=${encodeURIComponent("howler/sub-1")}`);
+    assert.ok(q("chat-bar-field"));
+    await act(async () => ctl.navigate(0, "/work"));
+    await settle();
+    await click(q("chat-bar-expand")); // leaving a thread page minimises the bar
+    assert.equal(q("chat-bar-field") === null, true);
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /subagent has finished/);
+  });
+
   it("a subagent has no composer settings in the gear", async () => {
     subRows = [subRow];
     await onPageAttachedToBravo("howler/sub-1");

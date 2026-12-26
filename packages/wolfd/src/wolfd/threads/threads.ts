@@ -17,7 +17,7 @@ import {
 } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
-import { removeHeld } from "./held-store.js";
+import { removeHeld } from "./queue/held-store.js";
 import { removeSuperseded } from "../cards/superseded-store.js";
 import { HttpError } from "../http-error.js";
 

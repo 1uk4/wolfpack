@@ -4,7 +4,8 @@
  * Rules (v1, deliberately simple):
  * - AGENTS.md and CLAUDE.md: walk up from the workspace cwd to the home directory (inclusive); the NEAREST file of
  *   each name wins, files further up are not merged. If cwd is outside home the walk goes to the filesystem root.
- * - Skills: every `<den>/skills/<dir>/SKILL.md`. Only name + description (frontmatter `name:` / `description:`, name
+ * - Skills: every `<den>/skills/<dir>/SKILL.md`, then the pack-wide ones cached under `<den>/cache/pack-skills` that the
+ *   wolf's own do not override (same id or name). Only name + description (frontmatter `name:` / `description:`, name
  *   defaulting to the directory) plus the file path go into the prompt; the model reads the body on demand with its
  *   read tool. Skills without a readable SKILL.md are skipped.
  * - Identity: wolf.yaml `identity:` (else `<wolf-home>/agent/AGENTS.md`) is loaded first, labelled with its path; a
@@ -13,16 +14,17 @@
  *   feature threads get both; subagent threads use their own profile instructions and never come through here.
  * - Workspace instructions (0119): a hub doc (`workspace`) replaces the workspace-root AGENTS.md; nested AGENTS.md between
  *   cwd and the root still load (outermost first). Hub source without a doc loads no root AGENTS.md and warns.
- * - Composed at process start and again when the hub doc's revision changes (wolfd refreshes at turn start and
- *   reconfigures for the next turn); file edits still take effect on the next wolfd start.
+ * - Composed at process start and again when the hub doc or the skills index changes (wolfd checks at turn start and
+ *   reconfigures for the next turn); other file edits still take effect on the next wolfd start.
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
 import type { PromptBlock } from "@wolfpack/prompts";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";
+import { parseSkillFrontmatter } from "@wolfpack/protocol";
 import { hub as hubPort } from "../adapters/hub.js";
 const { packStateDir } = hubPort();
 
@@ -121,19 +123,49 @@ export function findUp(file: string, from: string, home: string = homedir()): Fo
   }
 }
 
-function frontmatter(text: string): Record<string, string> {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  const out: Record<string, string> = {};
-  if (!m) return out;
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([A-Za-z_-]+):\s*(.*)$/.exec(line);
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^(["'])(.*)\1$/, "$2");
+/** The text of a regular file (through a link), else it throws: opening a FIFO or a device would block the event loop. */
+export function readRegularFile(path: string): string {
+  // Checked and read on one descriptor, so the file cannot be swapped in between; O_NONBLOCK: opening a FIFO returns at once.
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${path} is not a regular file`);
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
   }
-  return out;
+}
+
+/** Where the hub's pack-wide skills are cached for `den`, as real SKILL.md files. */
+export const packSkillsCacheDir = (den: string): string => join(den, "cache", "pack-skills");
+
+export interface EffectiveSkill extends SkillSummary {
+  /** The folder name. */
+  id: string;
+  source: "wolf" | "pack";
+}
+
+/**
+ * The skills a wolf has: its own, then the pack's. An own skill hides a pack skill whose id or name it shares; of two
+ * pack skills with one name the first id is kept. A symlinked own folder is not loaded, so it hides nothing.
+ */
+export function effectiveSkills(den: string): EffectiveSkill[] {
+  const tag = (skills: SkillSummary[], source: EffectiveSkill["source"]) => skills.map((s) => ({ ...s, id: basename(dirname(s.path)), source }));
+  const own = tag(loadSkills(den), "wolf");
+  const taken = new Set(own.flatMap((s) => [s.id, s.name]));
+  const names = new Set<string>();
+  const pack = tag(loadSkillsIn(packSkillsCacheDir(den)), "pack").filter((s) => {
+    if (taken.has(s.id) || taken.has(s.name) || names.has(s.name)) return false;
+    names.add(s.name);
+    return true;
+  });
+  return [...own, ...pack];
 }
 
 export function loadSkills(den: string): SkillSummary[] {
-  const root = join(den, "skills");
+  return loadSkillsIn(join(den, "skills"));
+}
+
+function loadSkillsIn(root: string): SkillSummary[] {
   let dirs: string[];
   try {
     dirs = readdirSync(root, { withFileTypes: true })
@@ -147,7 +179,7 @@ export function loadSkills(den: string): SkillSummary[] {
   for (const d of dirs) {
     const path = join(root, d, "SKILL.md");
     try {
-      const fm = frontmatter(readFileSync(path, "utf8"));
+      const fm = parseSkillFrontmatter(readRegularFile(path));
       skills.push({ name: fm.name || d, description: fm.description ?? "", path });
     } catch {
       // no SKILL.md
@@ -220,7 +252,7 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
   const agents = kept[0];
   const claude = findUp("CLAUDE.md", input.cwd, input.home);
-  const skills = loadSkills(input.den);
+  const skills = effectiveSkills(input.den).map(({ name, description, path }) => ({ name, description, path }));
 
   const blocks: PromptBlock[] = [];
   const add = (id: string, label: string, source: string, text: string) => blocks.push({ id, label, source, text });

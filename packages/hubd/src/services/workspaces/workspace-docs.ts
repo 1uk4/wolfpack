@@ -21,11 +21,29 @@ interface DocFile {
   history: WorkspaceDoc[];
 }
 
-const fileOf = (dataDir: string, ws: string, name: string) =>
-  join(workspaceDocsDir(dataDir, ws), name === "instructions" ? "instructions.json" : `standard.${name}.json`);
+/** One directory of revisioned documents. `check` throws on a name the scope refuses. */
+export interface DocScope {
+  dir: string;
+  file(name: string): string;
+  check(name: string): void;
+  /** Says whose document it is, in warnings. */
+  label: string;
+  maxBytes: number;
+}
+
 const checkName = (name: string): void => {
   if (!InstructionsNameSchema.safeParse(name).success)
     throw new HubError("invalid_request", `document name "${name}" must be "instructions" or a lower-case standard name`);
+};
+const workspaceScope = (dataDir: string, ws: string): DocScope => {
+  const dir = workspaceDocsDir(dataDir, ws);
+  return {
+    dir,
+    file: (name) => join(dir, name === "instructions" ? "instructions.json" : `standard.${name}.json`),
+    check: checkName,
+    label: `workspace doc ${ws}`,
+    maxBytes: INSTRUCTIONS_MAX_BYTES,
+  };
 };
 const meta = ({ text: _t, ...m }: WorkspaceDoc): WorkspaceDocMeta => m;
 
@@ -44,70 +62,61 @@ function locked<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-async function load(d: WorkspaceDocsDeps, dataDir: string, ws: string, name: string): Promise<DocFile | undefined> {
-  const text = await d.files.read(fileOf(dataDir, ws, name));
+async function load(d: WorkspaceDocsDeps, s: DocScope, name: string): Promise<DocFile | undefined> {
+  const text = await d.files.read(s.file(name));
   return text === undefined ? undefined : (JSON.parse(text) as DocFile);
 }
 
 /** The current document, tombstones included; undefined when never written. */
-export async function getDoc(dataDir: string, ws: string, name: string, d: WorkspaceDocsDeps = realDeps()): Promise<WorkspaceDoc | undefined> {
-  checkName(name);
-  return (await load(d, dataDir, ws, name))?.current;
+export async function getScopedDoc(s: DocScope, name: string, d: WorkspaceDocsDeps = realDeps()): Promise<WorkspaceDoc | undefined> {
+  s.check(name);
+  return (await load(d, s, name))?.current;
 }
 
 /** Newest first, at most 20 (the current one included). */
-export async function listDocRevisions(dataDir: string, ws: string, name: string, d: WorkspaceDocsDeps = realDeps()): Promise<WorkspaceDoc[]> {
-  checkName(name);
-  const file = await load(d, dataDir, ws, name);
+export async function listScopedRevisions(s: DocScope, name: string, d: WorkspaceDocsDeps = realDeps()): Promise<WorkspaceDoc[]> {
+  s.check(name);
+  const file = await load(d, s, name);
   if (!file) throw new HubError("not_found", `no document "${name}"`);
   return [...file.history].reverse();
 }
 
-/** The manifest: the instructions doc and every standard, tombstones left out. Text is included when `withText`. */
-export async function listDocs(
-  dataDir: string,
-  ws: string,
-  withText: boolean,
-  d: WorkspaceDocsDeps = realDeps(),
-): Promise<{ instructions: (WorkspaceDocMeta & { text?: string }) | null; standards: (WorkspaceDocMeta & { text?: string })[] }> {
-  const files = (await d.files.listIfExists(workspaceDocsDir(dataDir, ws))) ?? [];
-  const shape = (d: WorkspaceDoc) => (withText ? d : meta(d));
-  let instructions: (WorkspaceDocMeta & { text?: string }) | null = null;
-  const standards: (WorkspaceDocMeta & { text?: string })[] = [];
+/** Every live document of the scope, tombstones and unreadable files left out, in file name order. */
+export async function listScopedDocs(s: DocScope, d: WorkspaceDocsDeps = realDeps()): Promise<WorkspaceDoc[]> {
+  const files = (await d.files.listIfExists(s.dir)) ?? [];
+  const out: WorkspaceDoc[] = [];
   for (const f of files.sort()) {
     if (!f.endsWith(".json")) continue;
     let doc: DocFile;
     try {
-      const text = await d.files.read(join(workspaceDocsDir(dataDir, ws), f));
+      const text = await d.files.read(join(s.dir, f));
       if (text === undefined) throw new Error("file vanished");
       doc = JSON.parse(text) as DocFile;
       if (!doc.current || typeof doc.name !== "string") throw new Error("not a document");
     } catch (e) {
-      console.warn(`hubd: skipping unreadable workspace doc ${ws}/${f}: ${(e as Error).message}`);
+      console.warn(`hubd: skipping unreadable ${s.label}/${f}: ${(e as Error).message}`);
       continue;
     }
-    if (doc.current.deleted) continue;
-    if (doc.name === "instructions") instructions = shape(doc.current);
-    else standards.push(shape(doc.current));
+    if (!doc.current.deleted) out.push({ ...doc.current, name: doc.name });
   }
-  return { instructions, standards };
+  return out;
 }
 
-async function commit(
-  d: WorkspaceDocsDeps,
-  dataDir: string,
-  ws: string,
+/** Write (or tombstone) the next revision; 409 when `based` is stale. */
+export async function commitScopedDoc(
+  s: DocScope,
   name: string,
   based: number,
   actor: string,
   text: string,
   deleted: boolean,
+  d: WorkspaceDocsDeps = realDeps(),
 ): Promise<WorkspaceDoc> {
-  checkName(name);
-  if (new TextEncoder().encode(text).length > INSTRUCTIONS_MAX_BYTES) throw new HubError("invalid_request", `text is over ${INSTRUCTIONS_MAX_BYTES} bytes`);
-  const file = fileOf(dataDir, ws, name);
+  s.check(name);
+  if (new TextEncoder().encode(text).length > s.maxBytes) throw new HubError("invalid_request", `text is over ${s.maxBytes} bytes`);
+  const file = s.file(name);
   return locked(file, async () => {
-    const cur = await load(d, dataDir, ws, name);
+    const cur = await load(d, s, name);
     const rev = cur?.current.revision ?? 0;
     if (deleted && (!cur || cur.current.deleted)) throw new HubError("not_found", `no document "${name}"`);
     // A tombstone means the doc is absent, so a create (base 0) on top of one is fine; the revision still continues from the tombstone.
@@ -124,14 +133,34 @@ async function commit(
       text,
     };
     const history = [...(cur?.history ?? []), next].slice(-INSTRUCTIONS_MAX_REVISIONS);
-    await d.files.ensureDir(workspaceDocsDir(dataDir, ws));
+    await d.files.ensureDir(s.dir);
     await d.files.writeAtomic(file, `${JSON.stringify({ name, current: next, history } satisfies DocFile, null, 2)}\n`);
     return next;
   });
 }
 
-export const putDoc = (dataDir: string, ws: string, name: string, text: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) =>
-  commit(d, dataDir, ws, name, based, actor, text, false);
+export const getDoc = (dataDir: string, ws: string, name: string, d?: WorkspaceDocsDeps) => getScopedDoc(workspaceScope(dataDir, ws), name, d);
+export const listDocRevisions = (dataDir: string, ws: string, name: string, d?: WorkspaceDocsDeps) => listScopedRevisions(workspaceScope(dataDir, ws), name, d);
+
+/** The manifest: the instructions doc and every standard, tombstones left out. Text is included when `withText`. */
+export async function listDocs(
+  dataDir: string,
+  ws: string,
+  withText: boolean,
+  d?: WorkspaceDocsDeps,
+): Promise<{ instructions: (WorkspaceDocMeta & { text?: string }) | null; standards: (WorkspaceDocMeta & { text?: string })[] }> {
+  let instructions: (WorkspaceDocMeta & { text?: string }) | null = null;
+  const standards: (WorkspaceDocMeta & { text?: string })[] = [];
+  for (const doc of await listScopedDocs(workspaceScope(dataDir, ws), d)) {
+    const shaped = withText ? doc : meta(doc);
+    if (doc.name === "instructions") instructions = shaped;
+    else standards.push(shaped);
+  }
+  return { instructions, standards };
+}
+
+export const putDoc = (dataDir: string, ws: string, name: string, text: string, based: number, actor: string, d?: WorkspaceDocsDeps) =>
+  commitScopedDoc(workspaceScope(dataDir, ws), name, based, actor, text, false, d);
 /** Tombstone: the next revision is empty and `deleted`. Same stale-base rule as a put (409), so a stale client cannot resurrect or delete a newer doc. */
-export const deleteDoc = (dataDir: string, ws: string, name: string, based: number, actor: string, d: WorkspaceDocsDeps = realDeps()) =>
-  commit(d, dataDir, ws, name, based, actor, "", true);
+export const deleteDoc = (dataDir: string, ws: string, name: string, based: number, actor: string, d?: WorkspaceDocsDeps) =>
+  commitScopedDoc(workspaceScope(dataDir, ws), name, based, actor, "", true, d);

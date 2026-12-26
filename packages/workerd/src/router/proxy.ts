@@ -17,7 +17,7 @@ import type { WolfRegistry } from "../adapters/registry.js";
 import { getJson, socketOf } from "../adapters/socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
 import { verifySignedToken } from "@wolfpack/client/node";
-import { DEVICE_WRITE_ROUTES, signedScopeAllows, wolfScopeOf, type CachedSigningKey } from "./signed-auth.js";
+import { DEVICE_WRITE_ROUTES, OWNER_WRITE_ROUTES, signedScopeAllows, wolfScopeOf, type CachedSigningKey } from "./signed-auth.js";
 import { readKbDirect, type KbDirectOptions } from "@wolfpack/kb-read";
 import { parseTokenScope, type TokenClaims } from "@wolfpack/protocol";
 
@@ -255,6 +255,7 @@ export class WorkerdServer {
         return sendError(res, "forbidden", "token scope does not cover this machine");
       if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name))
         return sendError(res, "forbidden", "a device token cannot change wolf configuration");
+      if (s?.kind !== "owner" && OWNER_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "only the owner can do this");
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "GET /v1/wolves") return this.listWolves(res, only);

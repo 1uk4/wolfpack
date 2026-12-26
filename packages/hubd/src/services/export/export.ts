@@ -11,6 +11,8 @@
  *                                    Keys are scoped by acting identity (wolf name / owner), not by device token, so they match after the move although tokens are not exported.
  *                                    The file is append-only and fsynced per add; export reads it under the work-writer lock (no hub running), and a torn last line is skipped on load, so a raw copy is safe.
  *                                    Imported 0600 (it holds stored answers), unlike the other files.
+ *   pack-skills/*.json               the pack-wide skills (current text, revisions, deleted records). Other files there (a killed write's *.tmp) are skipped.
+ *                                    A hubd from before this refuses such an archive ("disallowed") and writes nothing; formatVersion stays 1, since older archives still import unchanged.
  *   kb-rev/**                        KB revision counters, change logs and manifests (import gives each domain a NEW epoch, so workers resync)
  * EXCLUDED: run/ (locks, run file, KB commit journal: process state), tmp/ (write scratch), and anything else (e.g. a
  * DEV-SNAPSHOT marker, other kb/ops lanes, other ledger/ files); they are reported in `skipped`.
@@ -54,7 +56,8 @@ const IDEMPOTENCY = "link/work-idempotency.jsonl";
 const INCLUDE_FILES = [WORK_LEDGER, KB_LEDGER, KB_USAGE, "pack/pack.yaml", "pack/wolf-cwd.json", IDEMPOTENCY];
 /** Older archives carried the retired registry.json; import still accepts it (verified, then skipped: hubd reads pack.yaml only). */
 const IMPORT_ONLY_FILES = ["registry/registry.json"];
-const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev"];
+const PACK_SKILLS = "pack-skills";
+const INCLUDE_TREES = ["kb/base", "kb/ops/contributions", "kb-rev", PACK_SKILLS];
 
 export interface ManifestFile {
   path: string;
@@ -145,6 +148,9 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
     }
     for (const f of INCLUDE_FILES) walk(fs, dataDir, f, files, dirs);
     for (const t of INCLUDE_TREES) walk(fs, dataDir, t, files, dirs);
+    // Skill writes go through `<id>.json.<pid>.<hex>.tmp`; one left by a killed hub is not a skill.
+    const leftovers = [...files.keys()].filter((p) => p.startsWith(`${PACK_SKILLS}/`) && !p.endsWith(".json"));
+    for (const p of leftovers) files.delete(p);
     const manifest: ExportManifest = {
       formatVersion: EXPORT_FORMAT_VERSION,
       createdAt: (opts.now?.() ?? new Date()).toISOString(),
@@ -170,7 +176,7 @@ export function exportHub(opts: { dataDir: string; out: string; now?: () => Date
     } finally {
       fs.remove(tmp);
     }
-    const skipped: string[] = [];
+    const skipped: string[] = [...leftovers];
     const known = (p: string) =>
       INCLUDE_FILES.includes(p) ||
       INCLUDE_TREES.some((t) => p === t || t.startsWith(p + "/") || p.startsWith(t + "/")) ||

@@ -38,7 +38,11 @@ export interface HubPort extends Pick<
     target: HubTarget,
     onApproved: (r: ApprovedRequest) => void | Promise<void>,
     log?: (l: string) => void,
-    opts?: { retryMs?: number; onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void },
+    opts?: {
+      retryMs?: number;
+      onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
+      onPackSkillsChanged?: () => void;
+    },
   ): () => void;
   /** Pushes pooled observations for one work item (`POST /v1/work/:id/observations`). */
   postObservations(

@@ -40,6 +40,10 @@ import type {
   BatchPatchResponseSchema,
   PromptViewSchema,
   PutPromptBodySchema,
+  DeleteSkillResponseSchema,
+  ListSkillsResponseSchema,
+  PutSkillBodySchema,
+  SkillViewSchema,
   PutWolfSettingsBodySchema,
   RemoveThreadResponseSchema,
   RestartResponseSchema,
@@ -95,6 +99,7 @@ import type {
   GraphPositionsResponseSchema,
   PrefBodySchema,
   PackHealthSchema,
+  PackSkillListSchema,
   ModelCatalogSchema,
   ModelCatalogQuerySchema,
   NeedsYouSchema,
@@ -341,6 +346,13 @@ export const ops = {
       "PUT",
       "/v1/wolves/:name/prompts/:id",
     ),
+    /** The wolf's own skills (`<den>/skills`). */
+    listSkills: op<{ path: { name: string } }, I<typeof ListSkillsResponseSchema>>("GET", "/v1/wolves/:name/skills"),
+    getSkill: op<{ path: { name: string; id: string } }, I<typeof SkillViewSchema>>("GET", "/v1/wolves/:name/skills/:id"),
+    /** Owner. Create with `ifNoneMatch: "*"`, edit with the skill's etag as `ifMatch`. */
+    putSkill: op<{ path: { name: string; id: string }; body: I<typeof PutSkillBodySchema> }, I<typeof SkillViewSchema>>("PUT", "/v1/wolves/:name/skills/:id"),
+    /** Owner. Pass the skill's etag as `ifMatch`. */
+    deleteSkill: op<{ path: { name: string; id: string } }, I<typeof DeleteSkillResponseSchema>>("DELETE", "/v1/wolves/:name/skills/:id"),
     /** Session store size per thread type (wolf host). */
     sessionSizes: op<{ path: { name: string } }, SessionSizes>("GET", "/v1/wolves/:name/session-sizes"),
     /** Every pending card of the wolf (wolf host). */
@@ -560,6 +572,12 @@ export const ops = {
     /** Every link graded ok/degraded/down from the hub's presence store. */
     health: op<void, I<typeof PackHealthSchema>>("GET", "/v1/pack/health"),
     patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
+    /** Skills every wolf of the pack gets. Writes are owner only; a stale `basedOnRevision` is 409 `conflict`. */
+    skillsList: op<{ query?: { text?: "1" } } | void, I<typeof PackSkillListSchema>>("GET", "/v1/pack/skills"),
+    skillsGet: op<{ path: Id }, I<typeof WorkspaceDocSchema>>("GET", "/v1/pack/skills/:id"),
+    skillsPut: op<{ path: Id; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>("PUT", "/v1/pack/skills/:id"),
+    skillsDelete: op<{ path: Id; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>("DELETE", "/v1/pack/skills/:id"),
+    skillsRevisions: op<{ path: Id }, I<typeof WorkspaceDocRevisionsSchema>>("GET", "/v1/pack/skills/:id/revisions"),
     /** The pack-wide "Use for" ticks per provider; absent = on. */
     keyUses: op<void, KeyUsesMap>("GET", "/v1/pack/key-uses"),
     /** Owner. Merges `uses` over one provider's ticks and relays them to the machines. */

@@ -76,6 +76,7 @@ const PACK_WIDE_TYPES: ReadonlySet<string> = new Set([
   "presence.load",
   "kb.curated",
   "pack.revision",
+  "pack.skills-changed",
   "machine.online",
   "machine.offline",
   "wolf.state-changed",

@@ -43,6 +43,9 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
+import { invokedSkills } from "../context/skill-command.js";
+import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
+import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
@@ -59,8 +62,8 @@ import {
 import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/context-notice.js";
 import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
-import { HeldQueue } from "./held-queue.js";
-import type { HeldOrigin } from "./held-store.js";
+import { HeldQueue } from "./queue/held-queue.js";
+import type { HeldOrigin } from "./queue/held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
@@ -86,25 +89,16 @@ export const STALL_ERROR_PREFIX = "Turn stalled";
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
-/** An owner submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
-interface QueuedOwner {
-  text: string;
-  refs: readonly AttachmentRef[];
-  cardAnswers?: ReadyAnswer[];
-  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
-  origId?: number;
-}
-
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
 
-/** Who sent a message: see Thread.submit. */
-type SubmitOrigin = "owner" | "agent" | "system";
 export interface SubmitOpts {
   origin: SubmitOrigin;
   internal?: boolean;
   resubmit?: boolean;
   viaManager?: boolean;
+  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
+  typed?: readonly string[];
 }
 
 export class ThreadRuntime {
@@ -114,24 +108,8 @@ export class ThreadRuntime {
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
   private messages: ThreadMessage[] = [];
-  private queuedInputs = new Set<number>();
-  /** Owner steers/follow-ups the engine accepted as queued (submission id -> what was sent), until placed or withdrawn. */
-  private readonly ownerQueued = new Map<number, QueuedOwner>();
-  /** Submission ids the engine has placed (or finished): a submit that returns late must not track these. */
-  private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   private readonly cutFlag = new OwnerCutFlag();
   ownerInterrupting = (): boolean => this.cutFlag.on;
-  /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
-  private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
-  /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
-  private readonly resentAs = new Map<number, { id: number; merged: boolean }>();
-  /** The abort-resend being sent right now (from taking the batch until the engine acked or failed): a × in that window edits or waits for it. */
-  private inflight: { items: Array<QueuedOwner & { tries?: number }>; started: boolean; done: Promise<void> } | null = null;
-  /** Withdraw attempts the engine has not answered yet, per id: their settle event must not trigger a resend. */
-  private readonly withdrawing = new Map<number, number>();
-  /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
-  private readonly ownerWithdrawn = new Set<number>();
-  private resubmitting = false;
   private lastActivity = Date.now();
   private toolsInFlight = new Set<string>();
   /** Start time and name of each tool call in flight, for the long-tool report (work-wolfpack-mtoN31X). */
@@ -148,6 +126,7 @@ export class ThreadRuntime {
   private holdStatus = 0;
   private lastStatus: ThreadStatus = "idle";
   private readonly cardOps: ThreadCardOps;
+  private readonly ownerQueue: OwnerQueue;
   private attached = false;
   private watch?: EngineWatch;
   private mapper?: EventMapper;
@@ -178,10 +157,27 @@ export class ThreadRuntime {
       deliver: (h) =>
         this.deliver(h.text, h.whenBusy, h.refs, {
           origin: h.origin,
+          ...(h.typed ? { typed: h.typed } : {}),
           ...(h.internal ? { internal: true } : {}),
           ...(h.viaManager ? { viaManager: true } : {}),
         }),
       onError: (e) => host.onError(e),
+    });
+    this.ownerQueue = new OwnerQueue({
+      threadId: summary.id,
+      conv,
+      host,
+      isChild: () => this.isChild,
+      running: () => this.running,
+      submit: (text, refs, opts) => this.submit(text, "followUp", refs, opts),
+      resubmitCardAnswers: (ready) => this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }),
+      reopenCards: (ready) => {
+        this.cards.reraise(ready);
+        this.cardOps.syncCards();
+        this.notify();
+      },
+      sayUnread: (state, kept, texts, files) => this.sayUnread(state, kept, texts, files),
+      emit: (d) => this.emit(d),
     });
     this.cardOps = new ThreadCardOps({
       id: summary.id,
@@ -191,7 +187,7 @@ export class ThreadRuntime {
       running: () => this.running,
       turnStarts: () => this.turnStarts,
       submitTurn: (req) => this.submitTurn(req),
-      trackQueued: (r, item) => this.trackQueued(r, item),
+      trackQueued: (r, item) => this.ownerQueue.track(r, item),
       waitFor: (pred, label) => this.waitFor(pred, label),
       emit: (d) => this.emit(d),
       notify: () => this.notify(),
@@ -293,12 +289,12 @@ export class ThreadRuntime {
 
   /** A steer or follow-up the engine accepted but has not started yet: another run follows the one that is ending. */
   get hasQueuedInput(): boolean {
-    return this.queuedInputs.size > 0;
+    return this.ownerQueue.queuedCount > 0;
   }
 
   /** Messages the engine accepted at the submit entry and no turn has taken yet (a count only). */
   get waitingCount(): number {
-    return this.queuedInputs.size;
+    return this.ownerQueue.queuedCount;
   }
 
   get isRunning(): boolean {
@@ -423,184 +419,26 @@ export class ThreadRuntime {
     // After the mapped events: a turn-end in this batch is seen while the input that follows it still counts as queued.
     for (const ev of batch) {
       if (ev.type !== "submission" || ev.record.type !== "input") continue;
-      if (ev.record.status === "queued") this.queuedInputs.add(Number(ev.record.id));
-      else this.queuedInputs.delete(Number(ev.record.id));
-      this.trackOwnerRecord(ev.record as { id: unknown; status: string; reason?: string });
+      this.ownerQueue.record(ev.record as { id: unknown; status: string; reason?: string });
     }
-    this.maybeResubmit();
+    this.ownerQueue.maybeResubmit();
   }
 
-  /** Keep owner messages: a queued one that the engine withdraws (abort) is remembered, a placed one is forgotten. */
-  private trackOwnerRecord(r: { id: unknown; status: string; reason?: string }): void {
-    const id = Number(r.id);
-    if (r.status === "queued") return;
-    const kept = this.ownerQueued.get(id);
-    this.ownerQueued.delete(id);
-    if (kept) {
-      if (r.status === "unanswered" && r.reason === "aborted" && !this.isOwnerWithdrawn(id)) this.withdrawn.push(kept);
-      return;
-    }
-    // Not tracked (yet): a submit() may still be awaiting the engine. Remember the outcome for it, bounded.
-    this.settledIds.set(id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}) });
-    if (this.settledIds.size > 200) this.settledIds.delete(this.settledIds.keys().next().value as number);
+  /** Tell the owner what became of messages an ended sub-agent never read. */
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false): void {
+    const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
+    const said = JSON.stringify(texts.join("\n\n"));
+    this.emit({
+      type: "error",
+      message: kept
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}`
+        : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
+    });
   }
 
-  /** After an abort settled (nothing running), send the withdrawn owner messages as one next message. */
-  private maybeResubmit(): void {
-    if (this.withdrawn.length === 0 || this.running || this.resubmitting || this.host.closing()) return;
-    // Withdrawn card answers go back as card answers (the model must still get them as the card's answer), ahead of text.
-    const answerItem = this.withdrawn.find((i) => i.cardAnswers);
-    if (answerItem) {
-      this.withdrawn = this.withdrawn.filter((i) => i !== answerItem);
-      this.resubmitting = true;
-      const cardAnswers = answerItem.cardAnswers!;
-      setTimeout(() => {
-        this.resubmitCardAnswers(cardAnswers)
-          .catch((e) => {
-            this.host.onError(e);
-            const retry = (answerItem.tries ?? 0) < 1;
-            this.emit({
-              type: "error",
-              ...(this.running ? { turnId: this.running.turnId } : {}),
-              message: `Could not re-send your card answer after the abort${retry ? " (will retry once)" : ": the question is open again, please answer it again"}.`,
-            });
-            if (retry) this.withdrawn.unshift({ ...answerItem, tries: (answerItem.tries ?? 0) + 1 });
-            else {
-              this.cards.reraise(cardAnswers);
-              this.cardOps.syncCards();
-              this.notify();
-            }
-          })
-          .finally(() => {
-            this.resubmitting = false;
-            this.maybeResubmit();
-          });
-      }, 0);
-      return;
-    }
-    const batch = { items: this.withdrawn, started: false, done: Promise.resolve() };
-    let finish!: () => void;
-    batch.done = new Promise<void>((r) => (finish = r));
-    this.withdrawn = [];
-    this.resubmitting = true;
-    this.inflight = batch;
-    const end = (): void => {
-      this.resubmitting = false;
-      this.inflight = null;
-      finish();
-      this.maybeResubmit();
-    };
-    // Deferred: the batch that ended the turn is still being applied.
-    setTimeout(() => {
-      const items = batch.items; // a × may have removed some meanwhile
-      if (items.length === 0) return end();
-      batch.started = true;
-      const text = items.map((i) => i.text).join("\n\n");
-      const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
-      const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
-      const single = items.length === 1 ? items[0] : undefined;
-      this.submit(text, "followUp", refs, { origin: "owner", resubmit: true })
-        .then((ack) => {
-          if (ack.disposition === "queued" || ack.disposition === "steered") {
-            for (const i of items) {
-              if (i.origId === undefined) continue;
-              this.resentAs.set(i.origId, { id: Number(ack.messageId), merged: items.length > 1 });
-              if (this.resentAs.size > 200) this.resentAs.delete(this.resentAs.keys().next().value as number);
-            }
-          }
-        })
-        .catch((e) => {
-          this.host.onError(e);
-          const turnId = this.running?.turnId;
-          this.emit({
-            type: "error",
-            ...(turnId ? { turnId } : {}),
-            message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}`,
-          });
-          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
-        })
-        .finally(end);
-    }, 0);
-  }
-
-  private async resubmitCardAnswers(ready: ReadyAnswer[]): Promise<void> {
-    const r = await this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) });
-    this.trackQueued(r, { text: "", refs: [], cardAnswers: ready });
-  }
-
-  private isOwnerWithdrawn(id: number): boolean {
-    return this.ownerWithdrawn.has(id) || this.withdrawing.has(id);
-  }
-
-  /**
-   * Withdraw a queued owner submission (the × on a queued row). conflict once the engine took it (or the row was
-   * re-sent merged with others: one of a merged set can't be taken back alone), not_found if unknown.
-   */
-  async withdraw(messageId: string): Promise<void> {
-    let id = Number(messageId);
-    // An abort may have settled it already and queued it for resubmission: drop that pending resend.
-    const pending = this.withdrawn.findIndex((i) => i.origId === id);
-    if (pending >= 0) {
-      this.withdrawn.splice(pending, 1);
-      this.ownerQueued.delete(id);
-      this.queuedInputs.delete(id);
-      return;
-    }
-    // The resend is being sent right now.
-    const fl = this.inflight;
-    if (fl?.items.some((i) => i.origId === id)) {
-      if (!fl.started) {
-        fl.items = fl.items.filter((i) => i.origId !== id);
-        this.ownerQueued.delete(id);
-        this.queuedInputs.delete(id);
-        return;
-      }
-      if (fl.items.length > 1) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
-      await fl.done; // acked: it is now under a new id (or failed and is pending again)
-      return this.withdraw(messageId);
-    }
-    // Or the resend already went out under a new engine id: withdraw that one.
-    const resent = this.resentAs.get(id);
-    if (resent !== undefined) {
-      if (resent.merged) throw new HttpError("conflict", `submission ${messageId} was re-sent together with other messages`);
-      id = resent.id;
-    }
-    messageId = String(id);
-    this.withdrawing.set(id, (this.withdrawing.get(id) ?? 0) + 1); // before the engine acts: its settle event may be pumped before this returns
-    let out: string;
-    try {
-      out = await this.conv.withdraw(messageId);
-    } finally {
-      const n = (this.withdrawing.get(id) ?? 1) - 1;
-      if (n <= 0) this.withdrawing.delete(id);
-      else this.withdrawing.set(id, n);
-    }
-    if (out === "withdrawn") {
-      this.ownerWithdrawn.add(id);
-      // The cap only evicts settled marks; in-flight attempts live in `withdrawing`.
-      if (this.ownerWithdrawn.size > 200) this.ownerWithdrawn.delete(this.ownerWithdrawn.values().next().value as number);
-    }
-    if (out === "taken") throw new HttpError("conflict", `submission ${messageId} was already taken`);
-    if (out === "unknown") throw new HttpError("not_found", `submission ${messageId}`);
-    // Forget it, so it is never resubmitted as an aborted owner message.
-    this.ownerQueued.delete(id);
-    this.queuedInputs.delete(id);
-  }
-
-  /** Remember an accepted steer/queue so an abort's withdrawal can re-send it (shared by chat messages and card answers). */
-  private trackQueued(r: { messageId: string; disposition: string }, item: QueuedOwner): void {
-    if (r.disposition !== "steered" && r.disposition !== "queued") return;
-    const id = Number(r.messageId);
-    if (!Number.isFinite(id)) return;
-    const settled = this.settledIds.get(id);
-    this.settledIds.delete(id);
-    const tracked = { ...item, origId: item.origId ?? id };
-    if (!settled) this.ownerQueued.set(id, tracked);
-    else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.isOwnerWithdrawn(id)) {
-      // The withdrawal was pumped before this submit returned.
-      this.withdrawn.push(tracked);
-      this.maybeResubmit();
-    }
+  /** Withdraw a queued owner submission: see OwnerQueue.withdraw. */
+  withdraw(messageId: string): Promise<void> {
+    return this.ownerQueue.withdraw(messageId);
   }
 
   // --- stall watchdog ---
@@ -651,11 +489,11 @@ export class ThreadRuntime {
     }
     const idle = Date.now() - this.lastActivity;
     if (idle < limit) return this.armWatchdog(limit - idle);
-    const follow = this.ownerQueued.size > 0 || this.withdrawn.length > 0;
+    const follow = this.ownerQueue.pending();
     this.emit({
       type: "error",
       turnId: turn.turnId,
-      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}`,
+      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? (this.isChild ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends." : " Queued messages and card answers will follow.") : ""}`,
     });
     void this.abort()
       .catch((e) => this.host.onError(e))
@@ -955,6 +793,7 @@ export class ThreadRuntime {
         origin: opts.origin as HeldOrigin,
         ...(opts.internal ? { internal: true } : {}),
         ...(opts.viaManager ? { viaManager: true } : {}),
+        ...(opts.typed?.length ? { typed: opts.typed } : {}),
       });
       return { messageId: id, disposition: "held" };
     }
@@ -973,6 +812,10 @@ export class ThreadRuntime {
       }
     }
     const textOnly = text;
+    // Only what the owner typed invokes a skill. Its block goes right before the text, so the notes and notices below stay
+    // in front; everything else is escaped, so only that block is ever hidden (skill-block.ts).
+    const typed = opts.typed ?? (fromOwner ? [text] : []);
+    text = (this.host.den ? invokedSkills(this.host.den, typed) : "") + escapeSkillHeaders(text);
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
@@ -986,10 +829,11 @@ export class ThreadRuntime {
     const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
     if (this.running) {
       notice = undefined;
-      text = pagedNotes + text;
+      text = escapeSkillHeaders(pagedNotes) + text;
     } else {
       // Order: superseded notes, then the notice, then the text (stripSupersededNotes / stripTaskNotice peel them in that order).
-      text = supersededNotes(open.map((p) => this.cardOps.supersededOf(p))) + withTaskNotice(notice?.text ?? "", text);
+      const notes = supersededNotes(open.map((p) => this.cardOps.supersededOf(p)));
+      text = escapeSkillHeaders(notes) + withTaskNotice(escapeSkillHeaders(notice?.text ?? ""), text);
     }
     let input: SubmitOptions["input"] = text;
     // The questionnaires this message supersedes: their drafted images ride along (the note only says they are below).
@@ -1015,7 +859,7 @@ export class ThreadRuntime {
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
-    if (!opts.internal) this.trackQueued(r, { text: textOnly, refs });
+    if (!opts.internal) this.ownerQueue.track(r, { text: textOnly, typed, refs, origin: opts.origin });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();

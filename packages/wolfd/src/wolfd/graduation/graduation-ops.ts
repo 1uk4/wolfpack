@@ -146,7 +146,10 @@ export class GraduationHost {
       target,
       (r) => this.onApprovedRequest(r),
       (l) => this.d.opts.onError?.(new Error(l)),
-      { ...(this.d.opts.onInstructionsChanged ? { onInstructionsChanged: this.d.opts.onInstructionsChanged } : {}) },
+      {
+        ...(this.d.opts.onInstructionsChanged ? { onInstructionsChanged: this.d.opts.onInstructionsChanged } : {}),
+        ...(this.d.opts.onPackSkillsChanged ? { onPackSkillsChanged: this.d.opts.onPackSkillsChanged } : {}),
+      },
     );
   }
 

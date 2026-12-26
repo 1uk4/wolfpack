@@ -74,10 +74,46 @@ function releaseSlotOf(ctx: ChildCtx, id: string): void {
   if (ctx.held.delete(id)) ctx.pool.release(id);
 }
 
+/** A waiting message and who typed it. */
+interface PendingMessage {
+  text: string;
+  owner: boolean;
+}
+
 /** What a starting child is told: its brief (a child that never ran) and the messages that arrived while it queued. */
 export function startInput(ctx: ChildCtx, rec: ChildRecord, resume: boolean): string {
   return [...(resume ? [] : [rec.brief]), ...(rec.pending ?? [])].join("\n\n");
 }
+
+/** The waiting messages, each with whether the owner typed it. */
+export function pendingOf(rec: ChildRecord): PendingMessage[] {
+  const list = rec.pending ?? [];
+  const mark = rec.pendingOwner;
+  const valid = Array.isArray(mark?.of) && Array.isArray(mark.at) && mark.of.length === list.length && mark.of.every((t, i) => t === list[i]);
+  return list.map((text, i) => ({ text, owner: valid && mark!.at.includes(i) }));
+}
+
+export function setPending(rec: ChildRecord, messages: readonly PendingMessage[]): void {
+  delete rec.pending;
+  delete rec.pendingOwner;
+  if (messages.length === 0) return;
+  rec.pending = messages.map((m) => m.text);
+  const at = messages.flatMap((m, i) => (m.owner ? [i] : []));
+  if (at.length) rec.pendingOwner = { of: [...rec.pending], at };
+}
+
+/** Take off the record the messages a submit just delivered; whatever arrived meanwhile stays. */
+export function delivered(rec: ChildRecord, sent: readonly PendingMessage[]): void {
+  const left = pendingOf(rec);
+  for (const m of sent) {
+    const i = left.findIndex((x) => x.text === m.text && x.owner === m.owner);
+    if (i >= 0) left.splice(i, 1);
+  }
+  setPending(rec, left);
+}
+
+/** Of waiting messages, the ones the owner typed. */
+export const ownerTyped = (messages: readonly PendingMessage[]): string[] => messages.filter((m) => m.owner).map((m) => m.text);
 
 /** Start queued children, oldest first, while slots are free; then refresh their positions. Never rejects. */
 export function pump(ctx: ChildCtx): Promise<void> {

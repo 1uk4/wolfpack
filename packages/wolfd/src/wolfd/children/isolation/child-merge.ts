@@ -15,6 +15,7 @@ import { type Workspace } from "@wolfpack/workspaces";
 import { kb } from "../../adapters/kb.js";
 import { workspace } from "../../adapters/workspace.js";
 import { type ChildCtx, fail } from "../child-ctx.js";
+import { setPending } from "../child-slots.js";
 import { list, spawn } from "../child-spawn.js";
 import { stop } from "../child-start.js";
 import { tell } from "../child-delivery.js";
@@ -250,6 +251,7 @@ export async function abandonRec(ctx: ChildCtx, rec: ChildRecord, confirmed: boo
   }
   unfenceRoot(ws.path);
   delete rec.workspace;
+  setPending(rec, []); // it can never be resumed
   ctx.guard.releaseAll(rec.id);
   ctx.persist();
   ctx.log.append(rec.id, "parent", "child", "stop", `abandoned ${ws.branch}`);

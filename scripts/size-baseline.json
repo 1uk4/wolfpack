@@ -32,10 +32,6 @@
       "lines": 1206,
       "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
     },
-    "packages/wolfd/src/wolfd/threads/thread.ts": {
-      "lines": 1123,
-      "reason": "over 1000 lines since the oxfmt reformat; split when next touched"
-    },
     "packages/engine/src/guards/command-guard.ts": {
       "lines": 1108,
       "reason": "over 1000 lines since the oxfmt reformat; split when next touched"

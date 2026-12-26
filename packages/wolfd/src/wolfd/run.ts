@@ -11,7 +11,7 @@
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
  * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
- * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit); the next turn then runs with the new text.
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); the next turn then runs with the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */
@@ -53,7 +53,7 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
-import { composeProjectContext } from "./context/context.js";
+import { composeProjectContext, effectiveSkills } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
@@ -71,6 +71,8 @@ import { ThreadReviewBridge, createThreadReviewExtension } from "./threads/threa
 import { startLibrarianSweep, startSweepTimer } from "../sweep-host.js";
 import type { SweepManager, SweepWorkerConfig } from "@wolfpack/kb-curate/sweep-runner/sweep-worker";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
+import { PackSkills } from "./workspace/pack-skills.js";
+import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
 import { wolfToken } from "@wolfpack/client/node";
@@ -374,14 +376,23 @@ async function startConfigured(
         log,
       })
     : undefined;
+  const packSkills = hubTarget
+    ? new PackSkills({
+        client: createV1Client({ baseUrl: hubTarget.url.replace(/\/$/, ""), token: hubTarget.token, client: "wolfd/1.0.0" }),
+        den: config.den,
+        log,
+      })
+    : undefined;
   const withTimeout = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => setTimeout(r, ms))]);
-  if (wi) await withTimeout(wi.refresh(wsId), 3000);
+  await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), 3000);
   /** Last refresh time: a thread turn refreshes when the hub event marked the workspace dirty or this is older than a minute (a cheap revision check that also covers a missed event). */
   let lastRefresh = Date.now();
   const refreshNow = async (ms: number) => {
-    const r = await withTimeout(wi!.refresh(wsId), ms);
+    await withTimeout(Promise.all([wi?.refresh(wsId), packSkills?.refresh()]), ms);
     lastRefresh = Date.now();
-    return r;
+  };
+  const refreshIfDue = async (ms: number) => {
+    if (wi?.isDirty(wsId) || packSkills?.isDirty() || (hubTarget && Date.now() - lastRefresh > 60_000)) await refreshNow(ms);
   };
   /** The root whose AGENTS.md the hub doc replaces: the home workspace, or for a sibling worktree its own git top. */
   const rootCache = new Map<string, string>();
@@ -424,6 +435,13 @@ async function startConfigured(
       log,
       ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}),
     });
+  /** Every input of the prompt that can change while wolfd runs. Read it before composing, never after. */
+  const promptKey = () => {
+    const snap = wi?.snapshot(wsId);
+    const skills = effectiveSkills(config.den).map((s) => [s.name, s.description, s.path]);
+    return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
+  };
+  const bootKey = promptKey();
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
@@ -494,6 +512,11 @@ async function startConfigured(
       }
     };
     await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
+    const prompts = new PromptRefresh(
+      { key: promptKey, compose: (at) => contextFor(at).instructions, desired, onChanged: (conv) => dropProviderSession(conv)() },
+      bootKey,
+    );
+    prompts.mark(conversation, bootKey);
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
@@ -524,7 +547,12 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
-      create: () => engine.conversations.create(desired),
+      create: async () => {
+        const key = prompts.sync();
+        const conv = await engine.conversations.create({ ...desired });
+        prompts.mark(conv, key);
+        return conv;
+      },
       get: async (id) => {
         const conv = await engine.conversations.get(id);
         // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
@@ -537,8 +565,12 @@ async function startConfigured(
           setThreadWorkspace(config.den, saved.id, undefined);
           workspace = undefined;
         }
-        const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
-        if (conv) await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
+        const key = prompts.sync(); // read with no await between it and the composing of `want`
+        const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
+        if (conv) {
+          await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
+          prompts.mark(conv, key);
+        }
         return conv;
       },
       setTier: (conv, tier, stored) => conv.configure(modelForThread(tier, stored)),
@@ -589,9 +621,7 @@ async function startConfigured(
         ...(wi
           ? {
               hubStandards: () => wi.snapshot(wsId).standards,
-              beforeSpawn: async () => {
-                if (wi.isDirty(wsId) || Date.now() - lastRefresh > 60_000) await refreshNow(1500);
-              },
+              beforeSpawn: () => refreshIfDue(1500),
             }
           : {}),
         workspacesRoot: wsSettings.root,
@@ -638,24 +668,16 @@ async function startConfigured(
             onInstructionsChanged: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => {
               if (ev.workspace === wsId) wi.onChanged(ev);
             },
-            beforeSubmit: async (threadId: string) => {
-              if (!wi.isDirty(wsId) && Date.now() - lastRefresh < 60_000) return;
-              const snap = await refreshNow(2000);
-              const next = contextFor(cwd).instructions;
-              if (!snap || next === desired.instructions) return;
-              desired.instructions = next;
-              log(`workspace ${wsId}: instructions now r${snap.instructions?.revision ?? "none"}; applied to the next turn`);
-              // Read the home thread's tier and model now, not as of boot: a pick made since must survive the instructions change.
-              if (threadId === conversation.id)
-                await reconcile(
-                  conversation,
-                  withTier(desired, loadHomeSettings(config.den).tier, loadThreadModel(config.den, "", true)),
-                  dropProviderSession(conversation),
-                );
-              else await convs.get(threadId);
-            },
           }
         : {}),
+      ...(packSkills ? { onPackSkillsChanged: () => packSkills.onChanged() } : {}),
+      // Also without a hub: the wolf's own skills change while it runs.
+      beforeSubmit: async (threadId: string) => {
+        await refreshIfDue(2000);
+        const thread = server.threads.get(threadId);
+        // A running turn keeps its prompt; the next idle one picks the change up.
+        if (thread && !thread.isRunning) await prompts.apply(thread.conv);
+      },
       ...activityBag,
       onError: (e) => log(`server error: ${String(e)}`),
     });

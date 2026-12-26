@@ -33,6 +33,11 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPutConsolePresence: ["owner", "device"], // the handler keeps the tokenId binding
   hubPutPresenceWatch: ["owner", "device"], // a console lease, keyed by its token
   hubDeletePresenceWatch: ["owner", "device"],
+  hubListPackSkills: READERS, // every wolf loads them
+  hubGetPackSkill: READERS,
+  hubListPackSkillRevisions: READERS,
+  hubPutPackSkill: OWNER, // owner only (the handler also needs an owner device)
+  hubDeletePackSkill: OWNER,
   hubListWorkspaces: READERS,
   hubGetWorkspace: READERS,
   hubGetWorkspaceInstructions: READERS, // 0119: hub-held instructions and standards, readable like the shape
@@ -84,6 +89,9 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbDelete: OWNER,
   hubKbRestore: OWNER,
   hubKbHistory: OWNER_WOLF,
+  // a wolf's own skills, relayed to its host: writes are the owner's (work-wolfpack-1bFhZVj)
+  putSkill: OWNER,
+  deleteSkill: OWNER,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
@@ -156,6 +164,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
 };
 
 /**
+ * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, and a token keeps its "owner"
+ * scope after its owner flag is cleared, so ROUTE_SCOPES alone would still admit it (work-wolfpack-1bFhZVj). Add a relayed owner write here.
+ */
+export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set(["putSkill", "deleteSkill"]);
+
+/**
  * Wolf-token verb table (F14-5). EVERY non-public hub route has an entry: `allow` (a wolf token reaches the handler, which still makes it act as
  * itself: wolfActorFor, assignee rules) or `owner-only` (a wolf token gets 403 naming the action). A wolf token is never given more than the
  * route's ROUTE_SCOPES / handler checks allow; this table only adds refusals. The console talks to the hub with an owner console token, so it is
@@ -188,6 +202,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubDeleteWorkspace: "owner-only",
   hubPutWorkspaceShape: "owner-only",
   hubPutWorkspaceDoc: "owner-only",
+  hubPutPackSkill: "owner-only",
+  hubDeletePackSkill: "owner-only",
   hubDeleteWorkspaceDoc: "owner-only",
   hubFlushWorkObservations: "owner-only",
   // KB direct writes and management
@@ -284,6 +300,9 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubListWorkspaces: "allow",
   hubGetWorkspace: "allow",
   hubGetWorkspaceInstructions: "allow",
+  hubListPackSkills: "allow",
+  hubGetPackSkill: "allow",
+  hubListPackSkillRevisions: "allow",
   hubGetWorkspaceDoc: "allow",
   hubListWorkspaceDocRevisions: "allow",
   hubEvents: "allow",

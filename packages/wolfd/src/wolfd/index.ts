@@ -7,6 +7,7 @@ export {
   composeProjectContext,
   findUp,
   loadSkills,
+  effectiveSkills,
   type ProjectContext,
   type ProjectContextInput,
   type SkillSummary,

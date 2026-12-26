@@ -12,9 +12,12 @@ import type { AnyThreadSummary, WolfEvent } from "@wolfpack/protocol";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
 import { SlotPool } from "../subagent-slots.js";
 import type { ChildCtx } from "../child-ctx.js";
-import { cancelIfStopped } from "../child-start.js";
+import type { ThreadRuntime } from "../../threads/thread.js";
+import { cancelIfStopped, flushPending } from "../child-start.js";
+import { setPending } from "../child-slots.js";
 import { finishStopped } from "../child-turns.js";
 import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
+import { answerPaged, askCall } from "../../testing/test-ask-call.js";
 
 const wolves: TestWolf[] = [];
 const dirs: string[] = [];
@@ -563,5 +566,371 @@ describe("stop during start", () => {
     expect(await view(w)).toEqual(["a:done", "b:stopped"]);
     const ledger = await w.client.getLedger!(b.id);
     expect(ledger.filter((e) => e.kind === "stop")).toHaveLength(1);
+  });
+});
+
+describe("/<skill> to a child", () => {
+  /** The scripted agents, recording what each child model request was given by its user messages. */
+  function recording(gates: Record<string, Promise<void>> = {}) {
+    const a = agents(gates);
+    const given: string[] = [];
+    const step: FauxResponseStep = async (ctx, options, ...rest) => {
+      const child = JSON.stringify(ctx.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
+      if (child) given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
+      const last = ctx.messages[ctx.messages.length - 1];
+      if (child && last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK"))
+        return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      return (a.step as Extract<FauxResponseStep, Function>)(ctx, options, ...rest);
+    };
+    return { step, started: a.started, given };
+  }
+  const seedSkill = (w: TestWolf, id: string, body: string) => {
+    const dir = join(w.wolf.config.den!, "skills", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\ndescription: d\n---\n${body}\n`);
+  };
+  const childTexts = async (w: TestWolf, name: string) =>
+    (await w.client.getThread((await byName(w))[name].id)).messages.filter((m) => m.role === "user").map((m) => m.text);
+
+  it("expands the owner's message to a running child", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await settled(w, ["a:running"]);
+    await w.client.submit((await byName(w)).a.id, "/tidy now", { whenBusy: "steer" });
+    g.open();
+    await vi.waitFor(() => expect(ag.given.join()).toContain("TIDY-BODY"), { timeout: 8000 });
+    await settled(w, ["a:done"]);
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy now");
+  });
+
+  it("expands the owner's message to a waiting child at delivery, across a restart, and never the parent's", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const g = gate();
+    const w1 = await boot(recording({ a: g.p }), { root, yaml, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    seedSkill(w1, "other", "PARENT-BODY");
+    await say(w1, "spawn[a]: SLOW-a");
+    await parentIdle(w1);
+    await say(w1, "spawn[b]: quick");
+    await parentIdle(w1);
+    await settled(w1, ["a:running", "b:queued#1"]);
+    await say(w1, "message[b]: /other");
+    await parentIdle(w1);
+    await w1.client.submit((await byName(w1)).b.id, "/tidy please", { whenBusy: "reject" });
+    const den = w1.wolf.config.den!;
+    await w1.stop();
+    wolves.length = 0;
+    // What an older wolfd reads after a rollback: `pending` stays a list of plain strings.
+    const saved = join(den, "wolfd", "child-threads.json");
+    const file = readFileSync(saved, "utf8");
+    expect(file.replace(/\s/g, "")).toContain('"pending":["/other","/tidyplease"]');
+
+    const open = gate();
+    open.open();
+    const ag = recording({ a: open.p });
+    const w2 = await boot(ag, { root, yaml, slots });
+    await settled(w2, ["a:done", "b:done"]);
+    const given = ag.given.find((t) => t.includes("quick"))!;
+    expect(given).toContain("TIDY-BODY");
+    expect(given).not.toContain("PARENT-BODY");
+    expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/other\n\n/tidy please");
+  });
+
+  it("delivers a waiting message as not the owner's when the record of who typed it does not match", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const g = gate();
+    const w1 = await boot(recording({ a: g.p }), { root, yaml, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    await say(w1, "spawn[a]: SLOW-a");
+    await parentIdle(w1);
+    await say(w1, "spawn[b]: quick");
+    await parentIdle(w1);
+    await settled(w1, ["a:running", "b:queued#1"]);
+    await w1.client.submit((await byName(w1)).b.id, "/tidy please", { whenBusy: "reject" });
+    const den = w1.wolf.config.den!;
+    await w1.stop();
+    wolves.length = 0;
+    // As an older wolfd would leave it: the list changed, the record of who typed did not.
+    const saved = join(den, "wolfd", "child-threads.json");
+    writeFileSync(saved, readFileSync(saved, "utf8").replace(/("pending":\s*\[\s*)/, '$1"/tidy first",'));
+
+    const open = gate();
+    open.open();
+    const ag = recording({ a: open.p });
+    const w2 = await boot(ag, { root, yaml, slots });
+    await settled(w2, ["a:done", "b:done"]);
+    expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/tidy first\n\n/tidy please");
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
+  });
+
+  const childRec = (w: TestWolf, id: string) =>
+    (
+      w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; pending?: string[] }> } } }
+    ).registry.childSet.records.find((r) => r.id === id)!;
+  const childThread = (w: TestWolf, id: string) => (w.wolf.server as unknown as { subagents: { ctx: ChildCtx } }).subagents.ctx.port.thread(id)!;
+  const noticesOf = (w: TestWolf, id: string) => {
+    const notices: string[] = [];
+    childThread(w, id).observe((e) => {
+      if (e.type === "error" && e.message.startsWith("Not re-sent")) notices.push(e.message);
+    });
+    return notices;
+  };
+
+  /** Child `a` runs, with the owner's `/tidy later` and the parent's message queued in it. */
+  const queuedInRunningChild = async (w: TestWolf) => {
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    const id = (await byName(w)).a.id;
+    await w.client.submit(id, "/tidy later", { whenBusy: "followUp" });
+    await say(w, "message[a]: parent-says");
+    await parentIdle(w);
+    return { id, notices: noticesOf(w, id) };
+  };
+
+  const owner = (w: TestWolf) =>
+    (w.wolf.server as unknown as { subagents: { submitFromOwner(id: string, text: string, whenBusy: "followUp"): Promise<unknown> } }).subagents;
+
+  it("delivers a kept message once when two sends race into the ended child", async () => {
+    const w = await boot(recording({ a: gate().p }));
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const landing = gate();
+    const inputs: string[] = [];
+    vi.spyOn(thread, "submit").mockImplementation(async (...args) => {
+      inputs.push(args[0]);
+      if (inputs.length === 1) await landing.p;
+      return submit(...args);
+    });
+    const sends = [owner(w).submitFromOwner(id, "one", "followUp"), owner(w).submitFromOwner(id, "two", "followUp")];
+    await vi.waitFor(() => expect(inputs.length).toBeGreaterThan(0));
+    expect(childRec(w, id).pending).toEqual(["/tidy later"]); // still on the record for a crash
+    landing.open();
+    await Promise.all(sends);
+    expect(inputs).toEqual(["/tidy later\n\none", "two"]);
+    expect(childRec(w, id).pending).toBeUndefined();
+  });
+
+  it("keeps, and does not send, a message that waited behind another one when the owner stops the child", async () => {
+    const hold = gate();
+    const ag = recording({ a: hold.p });
+    const w = await boot(ag);
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const ack = gate();
+    const inputs: string[] = [];
+    vi.spyOn(thread, "submit").mockImplementation(async (...args) => {
+      inputs.push(args[0]);
+      const r = await submit(...args);
+      if (inputs.length === 1) await ack.p;
+      return r;
+    });
+    const sends = [owner(w).submitFromOwner(id, "SLOW-a one", "followUp"), owner(w).submitFromOwner(id, "two", "followUp")];
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("running"), { timeout: 8000 });
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("stopped"), { timeout: 8000 });
+    ack.open();
+    await Promise.all(sends);
+    expect(inputs).toEqual(["/tidy later\n\nSLOW-a one"]);
+    expect(childRec(w, id)).toMatchObject({ state: "stopped", pending: ["two"] });
+    expect(notices.at(-1)).toMatch(/sub-agent was stopped\. Kept, and delivered if it is resumed: "two"/);
+  });
+
+  it("says a message sent while a queued resume was landing is kept, when the turn ends first", async () => {
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const b = gate();
+    const w = await boot(recording({ b: b.p }), { yaml });
+    await say(w, "spawn[a]: quick");
+    await settled(w, ["a:done"]);
+    await parentIdle(w);
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await say(w, "message[a]: more");
+    await parentIdle(w);
+    await settled(w, ["a:queued#1", "b:running"]);
+    const id = (await byName(w)).a.id;
+    const notices = noticesOf(w, id);
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const go = gate();
+    const ack = gate();
+    let called = false;
+    vi.spyOn(thread, "submit").mockImplementationOnce(async (...args) => {
+      called = true;
+      await go.p;
+      const r = await submit(...args);
+      await ack.p;
+      return r;
+    });
+    b.open();
+    await vi.waitFor(() => expect(called).toBe(true), { timeout: 8000 });
+    await owner(w).submitFromOwner(id, "late words", "followUp");
+    go.open();
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("done"), { timeout: 8000 });
+    ack.open();
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringMatching(/Kept, and delivered if it is resumed: "late words"/)]), { timeout: 8000 });
+    expect(childRec(w, id).pending).toEqual(["late words"]);
+  });
+
+  it("keeps the owner's queued message when the child is stopped, across a failed resume and a restart, and delivers it once", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const w1 = await boot(recording({ a: gate().p }), { root, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    const { id, notices } = await queuedInRunningChild(w1);
+    await w1.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringMatching(/sub-agent was stopped\. Kept.*resumed.*\/tidy later/)]), { timeout: 8000 });
+    expect(childRec(w1, id)).toMatchObject({ state: "stopped", pending: ["/tidy later"] });
+
+    vi.spyOn(childThread(w1, id), "submit").mockRejectedValueOnce(new Error("engine down"));
+    await expect(w1.client.submit(id, "lost", { whenBusy: "followUp" })).rejects.toThrow();
+    expect(childRec(w1, id).pending).toEqual(["/tidy later"]);
+    await w1.stop();
+    wolves.length = 0;
+
+    const ag = recording();
+    const w2 = await boot(ag, { root, slots });
+    await say(w2, "message[a]: carry-on");
+    await settled(w2, ["a:done"]);
+    expect((await childTexts(w2, "a")).at(-1)).toBe("/tidy later\n\ncarry-on");
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect(childRec(w2, id).pending).toBeUndefined();
+    await say(w2, "message[a]: again");
+    await settled(w2, ["a:done"]);
+    await vi.waitFor(async () => expect((await childTexts(w2, "a")).at(-1)).toBe("again"), { timeout: 8000 });
+  });
+
+  it("puts a kept message ahead of the message of a resume that has to queue", async () => {
+    const b = gate();
+    const w = await boot(recording({ a: gate().p, b: b.p }), { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await say(w, "message[a]: again");
+    await parentIdle(w);
+    await settled(w, ["a:queued#1", "b:running"]);
+    expect(childRec(w, id).pending).toEqual(["/tidy later", "again"]);
+    b.open();
+    await settled(w, ["a:done", "b:done"]);
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy later\n\nagain");
+  });
+
+  it("keeps the owner's queued message when the child fails, and says it failed", async () => {
+    const w = await boot(recording({ a: gate().p }), { slots: tmp() });
+    const { id, notices } = await queuedInRunningChild(w);
+    await childThread(w, id).abort(); // an abort nobody asked for
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringContaining("sub-agent failed. Kept")]), { timeout: 8000 });
+    expect(childRec(w, id)).toMatchObject({ state: "failed", pending: ["/tidy later"] });
+  });
+
+  it("expands the owner's message that resumes a finished child from the queue", async () => {
+    const g = gate();
+    const ag = recording({ b: g.p });
+    const w = await boot(ag, { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: quick");
+    await settled(w, ["a:done"]);
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await w.client.submit((await byName(w)).a.id, "/tidy again", { whenBusy: "followUp" });
+    await settled(w, ["a:queued#1", "b:running"]);
+    g.open();
+    await settled(w, ["a:done", "b:done"]);
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy again");
+  });
+
+  it("expands only the owner's entries of the messages flushed to a child together", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    seedSkill(w, "other", "PARENT-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    const id = (await byName(w)).a.id;
+    const mgr = w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string }> } }; subagents: { ctx: ChildCtx } };
+    const ctx = mgr.subagents.ctx;
+    const rec = mgr.registry.childSet.records.find((r) => r.id === id) as Parameters<typeof flushPending>[1];
+    setPending(rec, [
+      { text: "/other", owner: false },
+      { text: "/tidy", owner: true },
+    ]);
+    await flushPending(ctx, rec, ctx.port.thread(id)!);
+    g.open();
+    await settled(w, ["a:done"]);
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect(ag.given.at(-1)).not.toContain("PARENT-BODY");
+    expect((await childTexts(w, "a")).at(-1)).toBe("/other\n\n/tidy");
+  });
+
+  it("a message held behind an open question keeps what the owner typed", async () => {
+    const ag = recording();
+    const given: string[] = [];
+    const step: FauxResponseStep = async (ctx, ...rest) => {
+      given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
+      const last = ctx.messages[ctx.messages.length - 1];
+      if (last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK"))
+        return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      return (ag.step as Extract<FauxResponseStep, Function>)(ctx, ...rest);
+    };
+    const w = await boot({ step }, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "PLEASE-ASK");
+    await vi.waitFor(async () => expect((await w.client.getThread(w.home)).pendingCards).toHaveLength(1), { timeout: 8000 });
+    await parentIdle(w);
+    const home = (w.wolf.server as unknown as { threads: Map<string, ThreadRuntime> }).threads.get(w.home)!;
+    expect((await home.submit("folder note\n\n/tidy", "followUp", [], { origin: "system", typed: ["/tidy"] })).disposition).toBe("held");
+    const card = (await w.client.getThread(w.home)).pendingCards![0]!;
+    await answerPaged(w.client, w.home, card.callId, { answer: { value: "yes" } });
+    await vi.waitFor(() => expect(given.join()).toContain("TIDY-BODY"), { timeout: 8000 });
+  });
+
+  it("the parent's reply to a child's question invokes nothing", async () => {
+    const ag = recording();
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: PLEASE-ASK");
+    await vi.waitFor(async () => expect((await w.client.getThread((await byName(w)).a.id)).pendingCards).toHaveLength(1), { timeout: 8000 });
+    await parentIdle(w);
+    await say(w, "message[a]: /tidy");
+    await vi.waitFor(() => expect(ag.given.join()).toContain('/tidy"'), { timeout: 8000 });
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
+  });
+  it("stopping a child never restarts it with the parent's queued /<skill>", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    await say(w, "message[a]: /tidy");
+    await parentIdle(w);
+    await say(w, "stop[a]");
+    await parentIdle(w);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await view(w)).toEqual(["a:stopped"]);
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
+    expect(ag.given).toHaveLength(1);
   });
 });

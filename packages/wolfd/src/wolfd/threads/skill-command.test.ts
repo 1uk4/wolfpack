@@ -1,5 +1,5 @@
 /** An owner message starting with /<skill> loads that skill's current text for the model; everyone else sees what was typed. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -190,6 +190,17 @@ describe("/<skill> in an owner message", () => {
     await view(1);
     expect(engine.got[0]).toContain("Skill /b2 is hidden by another skill with the same name");
     expect(engine.got[0]).not.toContain("Second.");
+  });
+
+  it("says why a symlinked own folder is not loaded, not that another skill hides it", async () => {
+    const { den, engine, post, view } = await boot();
+    seed(den, "real", md("Linked."), "elsewhere");
+    mkdirSync(join(den, "skills"), { recursive: true });
+    symlinkSync(join(den, "elsewhere", "real"), join(den, "skills", "linked"));
+    await post("/linked");
+    await view(1);
+    expect(engine.got[0]).toContain("Skill /linked was not loaded: its folder in skills/ is a symbolic link");
+    expect(engine.got[0]).not.toContain("hidden by another skill");
   });
 
   it("expands steered and queued messages", async () => {

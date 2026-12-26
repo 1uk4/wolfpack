@@ -1,5 +1,5 @@
 /** `/<skill> ...` typed by the owner: the skill's current text, read from disk at send time, as a block for the model. */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { skillBlock } from "@wolfpack/engine/notices/skill-block.js";
 import { SKILL_MAX_BYTES } from "@wolfpack/protocol";
@@ -28,13 +28,17 @@ const readable = (path: string) => {
 /** For a word no listed skill answers to: nothing, or why the skill folder of that id is not listed. */
 function unlisted(den: string, id: string): string {
   if (id === "." || id === "..") return "";
-  const path = [join(den, "skills"), packSkillsCacheDir(den)].map((root) => join(root, id, "SKILL.md")).find((p) => existsSync(p));
+  const own = join(den, "skills", id);
+  // The pack's first: an own folder that is not listed here is broken or a link, and a pack skill of its id would be.
+  const path = [join(packSkillsCacheDir(den), id), own].map((dir) => join(dir, "SKILL.md")).find((p) => existsSync(p));
   if (!path) return "";
   try {
     readable(path);
   } catch {
     return failed(id);
   }
+  if (path === join(own, "SKILL.md") && lstatSync(own).isSymbolicLink())
+    return `Skill /${id} was not loaded: its folder in skills/ is a symbolic link, which is not followed.\n\n`;
   // Readable but not listed: a pack skill that another skill's name hides (effectiveSkills).
   return `Skill /${id} is hidden by another skill with the same name, so it was not loaded.\n\n`;
 }

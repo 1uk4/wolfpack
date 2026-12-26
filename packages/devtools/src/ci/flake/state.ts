@@ -36,6 +36,10 @@ export interface RunState extends Holder {
   saved?: string | undefined;
   pr?: string | undefined;
   patch?: string | undefined;
+  /** The branch's commit when it was checked or saved; a rerun deletes no other. */
+  head?: string | undefined;
+  /** A git bundle of the given-up branch's commits beyond the base. */
+  commits?: string | undefined;
 }
 
 export type ProcessStart = (pid: number) => string | undefined;

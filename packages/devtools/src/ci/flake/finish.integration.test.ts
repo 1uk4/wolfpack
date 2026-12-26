@@ -100,6 +100,59 @@ describe("ci flake finish", () => {
     expect(fx.git(["write-tree"]).trim()).toBe(want);
   });
 
+  it("keeps the branch's commits in a bundle, even when the worktree took them back or is gone", async () => {
+    for (const gone of [false, true]) {
+      const w = world();
+      w.write("lib.mjs", "// the fix\n");
+      w.at(["commit", "-qam", "fix"]);
+      const head = w.at(["rev-parse", "HEAD"]);
+      w.at(["revert", "--no-commit", "HEAD"]);
+      if (gone) fx.git(["worktree", "remove", "--force", w.tree]);
+      await w.finish("failed");
+      expect(w.gone()).toBe(true);
+      const bundle = /^commits: (.+)$/m.exec(w.out.at(-1)!)![1]!;
+      fx.git(["reflog", "expire", "--expire=now", "--all"]);
+      fx.git(["gc", "-q", "--prune=now"]);
+      fx.git(["bundle", "unbundle", bundle]);
+      expect(fx.git(["log", "-1", "--format=%s", head]).trim()).toBe("fix");
+      fx.remove();
+      fx = flakeRepo();
+    }
+  });
+
+  it("keeps everything when the commits cannot be saved", async () => {
+    const w = world();
+    w.write("lib.mjs", "// the fix\n");
+    w.at(["commit", "-qam", "fix"]);
+    const git = w.port.git;
+    w.port.git = (args, env) => (args[0] === "bundle" ? "" : git(args, env));
+    await expect(w.finish("failed")).rejects.toMatchObject({ exitCode: 6 });
+    expect(w.kept()).toBe(true);
+    expect(w.attempts()).toEqual([]);
+  });
+
+  it("removes a branch left by a partial finish only while it is at the saved commit", async () => {
+    const w = world();
+    w.write("lib.mjs", "// the fix\n");
+    w.at(["commit", "-qam", "fix"]);
+    w.write("lib.mjs", "// an experiment on top\n");
+    const git = w.port.git;
+    w.port.git = (args, env) => {
+      if (args[0] === "branch" && args[1] === "-D") throw new Error("disk trouble");
+      return git(args, env);
+    };
+    await expect(w.finish("failed")).rejects.toThrow("disk trouble");
+    w.port.git = git;
+    const head = fx.git(["rev-parse", w.branch]).trim();
+    // Same content, one commit more: not in the bundle.
+    const more = fx.git(["commit-tree", `${head}^{tree}`, "-p", head, "-m", "more"]).trim();
+    fx.git(["update-ref", `refs/heads/${w.branch}`, more]);
+    await expect(w.finish("failed")).rejects.toMatchObject({ exitCode: 6 });
+    fx.git(["update-ref", `refs/heads/${w.branch}`, head]);
+    await w.finish("failed");
+    expect(w.gone()).toBe(true);
+  });
+
   it("parks nothing that has an open PR", async () => {
     const w = world();
     w.openPr();

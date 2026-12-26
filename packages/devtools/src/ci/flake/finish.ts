@@ -1,7 +1,7 @@
 /**
  * ci flake finish <id> --outcome <fixed|failed|parked> [--json] [--log <file>]
  * Ends a run: checks that nothing would be lost, logs the attempt, then removes the worktree and branch.
- * `fixed` needs a matching proof and a pushed open PR (a draft listing the flags, when the proof has any); `failed` and `parked` save the diff to <home>/patches/ first.
+ * `fixed` needs a matching proof and a pushed open PR (a draft listing the flags, when the proof has any); `failed` and `parked` first save to <home>/patches/ the diff, and the branch's commits as a git bundle.
  * Whenever a condition is unclear it refuses and keeps everything. Rerunning finishes what was left.
  */
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
@@ -98,6 +98,7 @@ interface Verified {
   head?: string | undefined;
   pr?: string | undefined;
   patch?: string | undefined;
+  commits?: string | undefined;
 }
 
 function verifyFixed(port: StartPort, run: RunState): Verified {
@@ -119,11 +120,31 @@ function verifyFixed(port: StartPort, run: RunState): Verified {
   return { saved: proof.tree, head, pr: pr.url };
 }
 
-/** The diff from the base to the content, as a patch outside the run directory, which a later `start` removes. */
-function savePatch(port: StartPort, run: RunState, tree: string): string {
+function savePath(port: StartPort, run: RunState, extension: string): string {
   const dir = join(port.home, "patches");
   mkdirSync(dir, { recursive: true });
-  const patch = join(dir, `${run.id}-${port.now().toISOString().replace(/[:.]/g, "-")}.patch`);
+  return join(dir, `${run.id}-${port.now().toISOString().replace(/[:.]/g, "-")}.${extension}`);
+}
+
+const commitsBeyondBase = (port: StartPort, run: RunState, head: string): boolean =>
+  port.git(["rev-list", "--count", `${run.baseSha}..${head}`]).trim() !== "0";
+
+/** The branch's own commits: the patch holds only the content, which may have dropped or changed what was committed. */
+function saveCommits(port: StartPort, run: RunState): string {
+  const bundle = savePath(port, run, "bundle");
+  // A bundle, not a mailbox: it keeps merges and empty commits. `git bundle unbundle <file>` restores them.
+  try {
+    port.git(["bundle", "create", bundle, `refs/heads/${run.branch}`, `^${run.baseSha}`]);
+  } catch (err) {
+    throw fail("leftover", `could not save the commits of ${run.branch}, nothing is removed: ${(err as Error).message}`);
+  }
+  if (!existsSync(bundle) || !statSync(bundle).size) throw fail("leftover", `could not save the commits to ${bundle}: nothing is removed`);
+  return bundle;
+}
+
+/** The diff from the base to the content, as a patch outside the run directory, which a later `start` removes. */
+function savePatch(port: StartPort, run: RunState, tree: string): string {
+  const patch = savePath(port, run, "patch");
   // Plumbing, so no diff setting of the user's can make the patch one that does not apply.
   port.git(["diff-tree", "-r", "-p", "--binary", `--output=${patch}`, run.baseSha, tree]);
   if (!existsSync(patch) || !statSync(patch).size) throw fail("error", `could not save the changes to ${patch}: nothing is removed`);
@@ -138,7 +159,8 @@ function verifyGivenUp(port: StartPort, run: RunState): Verified {
   if (pr) throw fail("openPr", `${pr.url} is open from ${run.branch}: close it, or finish as fixed`);
   const saved = exists ? contentHash(port.git, run.worktree) : head && treeOf(port, head);
   const patch = saved && saved !== treeOf(port, run.baseSha) ? savePatch(port, run, saved) : undefined;
-  return { saved, head, patch };
+  const commits = head && commitsBeyondBase(port, run, head) ? saveCommits(port, run) : undefined;
+  return { saved, head, patch, commits };
 }
 
 /** Logs the attempt once per run, however often finish is rerun. */
@@ -159,9 +181,9 @@ function remove(port: StartPort, run: RunState, rerun: boolean): void {
     if (contentHash(port.git, run.worktree) !== run.saved) throw changed();
   }
   if (head) {
-    // A fix is kept by its commits being pushed; a given-up one by the patch of its content.
+    // A fix is kept by its commits being pushed; a given-up one by the bundle of its commits.
     if (fixed && rerun && port.git(["rev-list", "--count", head, "--not", "--remotes"]).trim() !== "0") throw changed();
-    if (!fixed && !exists && treeOf(port, head) !== run.saved) throw changed();
+    if (!fixed && commitsBeyondBase(port, run, head) && (head !== run.head || !run.commits || !existsSync(run.commits))) throw changed();
   }
   // Without --force for a fix: git itself refuses a worktree with changes. A given-up one is in the patch.
   if (exists) port.git(["worktree", "remove", ...(fixed ? [] : ["--force"]), run.worktree]);
@@ -205,20 +227,21 @@ export async function runFinish(argv: string[], port: StartPort): Promise<void> 
       let state = find();
       if (state?.createdAt !== run.createdAt) throw fail("busy", `the run of flake ${opts.id} was replaced while finishing`);
       if (verified) {
-        const { head, ...kept } = verified;
-        if (branchHead(port, state.branch) !== head) throw fail("leftover", `${state.branch} moved while finishing: nothing is removed`);
+        if (branchHead(port, state.branch) !== verified.head) throw fail("leftover", `${state.branch} moved while finishing: nothing is removed`);
         record(port, opts.log, state, opts.outcome);
-        state = { ...state, ...kept, finished: port.now().toISOString(), outcome: opts.outcome };
+        state = { ...state, ...verified, finished: port.now().toISOString(), outcome: opts.outcome };
         writeRun(port.home, state);
       }
       remove(port, state, !verified);
       return state;
     });
-    const { id, outcome, pr, patch } = done;
+    const { id, outcome, pr, patch, commits } = done;
     port.print(
       opts.json
-        ? JSON.stringify({ id, outcome, pr, patch })
-        : [`finished ${id}: ${outcome}`, ...(pr ? [`PR: ${pr}`] : []), ...(patch ? [`patch: ${patch}`] : [])].join("\n"),
+        ? JSON.stringify({ id, outcome, pr, patch, commits })
+        : [`finished ${id}: ${outcome}`, ...(pr ? [`PR: ${pr}`] : []), ...(patch ? [`patch: ${patch}`] : []), ...(commits ? [`commits: ${commits}`] : [])].join(
+            "\n",
+          ),
     );
   } finally {
     release();

@@ -16,6 +16,7 @@ import type { AnyThreadSummary } from "@wolfpack/protocol";
 import { buildSwitcher, loadMinimized, saveAttached, saveMinimized } from "../thread/chat-bar";
 import { hasPagePendingAsk, subscribePagePending } from "../thread/page-pending";
 import { pickHomeThread } from "../thread/home-thread";
+import { isSettled, type SubagentState } from "../thread/subagents";
 import { threadSlug } from "../thread/thread-adapter";
 import type { AttachedRef, BarThread, KeyValueStore, SwitcherGroup, ThreadsByWolf, WolfLite } from "../thread/chat-bar";
 import { FEATURE_GRADUATED } from "../../systems/thread/model/thread-closed";
@@ -23,6 +24,8 @@ import { useBarThread } from "../panes/bar-thread";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 
 const CLOSED_PLAIN = "This thread is closed";
+/** Never the owner-closed reason, so no Reopen is offered for a subagent. */
+const SUBAGENT_FINISHED = "This subagent has finished";
 
 export interface AttachedThreadApi {
   attached: AttachedRef | null;
@@ -188,7 +191,17 @@ export function AttachedThreadState({
     [attachedId, wolf],
   );
   const attachedThread = attachedId ? row : undefined;
-  const closedReason = row?.closed && attachedId ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN)) : undefined;
+  // Over another page, a settled subagent is read-only like a closed thread: the bar must not quietly send to a finished child.
+  // On the child's own page the bar is the composer, and a message there resumes it.
+  const child = !!row && (row.kind === "subagent" || !!row.parentThreadId);
+  const finished = child && (row.closed || (candidate !== barThread && isSettled(row as { state?: SubagentState })));
+  const closedReason = !attachedId
+    ? undefined
+    : finished
+      ? SUBAGENT_FINISHED
+      : row?.closed
+        ? (closedReasons?.[attachedId] ?? (row.status === "busy" ? FEATURE_GRADUATED : CLOSED_PLAIN))
+        : undefined;
 
   const attach = useCallback<AttachedThreadApi["attach"]>(
     (ref) => {

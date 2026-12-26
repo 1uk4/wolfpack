@@ -13,18 +13,21 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { EyeIcon, MessageCircleQuestionIcon } from "lucide-react";
-import { useAttachedThread } from "./attached-thread";
-import { useLayoutOptional } from "../panes/pane-context";
-import { WorkingShimmer } from "../ui/working-shimmer";
-import { SubagentRow, wolfHex } from "../shell/sidebar-parts";
-import { Hint } from "../ui/hint";
-import { useFrameBadges } from "./frame-badges";
-import { cn } from "../ui/cn";
-import { WolfAvatar } from "./bar-head";
-import { buildDenSheet, buildDenStrip } from "../thread/den-strip";
-import { inFrozenOrder, switcherOrder } from "../thread/chat-bar";
-import type { DenRow, DenSheetThread } from "../thread/den-strip";
-import type { NeedsYouItem } from "../thread/needs-you";
+import { useAttachedThread } from "../attached-thread";
+import { useLayoutOptional } from "../../panes/pane-context";
+import { WorkingShimmer } from "../../ui/working-shimmer";
+import { SubagentRow, wolfHex } from "../../shell/sidebar-parts";
+import { Hint } from "../../ui/hint";
+import { useFrameBadges } from "../frame-badges";
+import { cn } from "../../ui/cn";
+import { WolfAvatar } from "../bar-head";
+import { WolfList } from "./wolf-list";
+import { buildDenSheet, buildDenStrip } from "../../thread/den-strip";
+import { threadSlug } from "../../thread/thread-adapter";
+import { inFrozenOrder, switcherOrder } from "../../thread/chat-bar";
+import type { DenRow, DenSheetThread } from "../../thread/den-strip";
+import type { NeedsYouItem } from "../../thread/needs-you";
+import type { AttachedRef } from "../../thread/chat-bar";
 
 interface Props {
   wolf: string;
@@ -32,11 +35,15 @@ interface Props {
   items: NeedsYouItem[];
   phone?: boolean;
   onClose: () => void;
+  /** Attach the chat (after a running dictation has landed); absent while switching is not possible. */
+  onAttach?: (ref: AttachedRef) => Promise<void>;
+  /** Visualization mode: the wolves only, no thread rows. */
+  wolvesOnly?: boolean;
   /** Leave for a thread's page (waits for a running dictation first); `viz` turns its visualization mode on. */
   onLeave: (wolf: string, threadId: string, viz: boolean) => void;
 }
 
-export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose, onLeave }: Props) {
+export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose, onLeave, onAttach, wolvesOnly = false }: Props) {
   const api = useAttachedThread()!;
   const value = useLayoutOptional();
   /** A card whose thread cannot hold the chat opens in a pane beside the focused one. */
@@ -58,6 +65,11 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       )
     : null;
 
+  // A wolf with only its home thread already has its wolf row: the section is left out unless that thread's row adds something.
+  const only = sheet?.threads.length === 1 && sheet.threads[0]!.kind === "home" ? sheet.threads[0]! : null;
+  const homeFrames = useFrameBadges(wolf, only?.threadId ?? "");
+  const redundant = !!only && !picked?.librarian && !subagents.length && !sheet?.other.length && !only.needsYou && only.status !== "busy" && !homeFrames.length;
+
   useEffect(() => {
     const key = (e: KeyboardEvent) => void (e.key === "Escape" && !e.defaultPrevented && onClose());
     const down = (e: Event) => {
@@ -75,21 +87,24 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
     };
   }, [onClose]);
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus({ preventScroll: true });
+    const at = (sel: string) => ref.current?.querySelector<HTMLElement>(sel);
+    (at('[data-testid="den-thread"][aria-current="true"]') ?? at('[aria-current="true"]'))?.focus({ preventScroll: true });
   }, []);
   if (!sheet) return null;
 
-  const attach = (threadId: string) => {
-    api.attach({ wolf, threadId });
-    onClose();
-  };
+  const attach =
+    onAttach &&
+    ((threadId: string, of = wolf) => {
+      onClose();
+      return onAttach({ wolf: of, threadId, slug: threadSlug(of, threadId) });
+    });
   /** Whether the thread that raised the card can hold the chat (home / feature, not a subagent). */
   const attachableRow = (row: DenRow) => {
     const t = api.threads[row.wolf]?.find((x) => x.id === row.threadId);
     return !!t && (t.kind === "home" || t.kind === "feature") && !t.parentThreadId;
   };
   const answer = (row: DenRow) => {
-    if (attachableRow(row)) attach(row.threadId);
+    if (attachableRow(row)) void attach?.(row.threadId, row.wolf);
     else {
       onClose();
       openRoute(row.href);
@@ -100,10 +115,12 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       <MessageCircleQuestionIcon aria-hidden className="size-3.5 shrink-0 text-status-attention" />
       <a
         href={row.href}
+        aria-disabled={!attach}
         onClick={(e) => {
           e.preventDefault();
-          // Opening a card's page also swaps the chat to the thread that raised it.
-          if (attachableRow(row)) api.attach({ wolf: row.wolf, threadId: row.threadId });
+          if (!attach) return;
+          // Opening a card's page also swaps the chat to the thread that raised it; the page opens after, so dictated words land first.
+          if (attachableRow(row)) return void attach(row.threadId, row.wolf).then(() => openRoute(row.href));
           onClose();
           openRoute(row.href);
         }}
@@ -115,8 +132,9 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       <button
         type="button"
         aria-label={`Answer ${row.title}`}
+        disabled={!attach}
         onClick={() => answer(row)}
-        className="shrink-0 rounded-md px-2 py-1 font-ui text-xs text-status-attention hover:bg-accent max-md:min-h-11"
+        className="disabled:opacity-60 shrink-0 rounded-md px-2 py-1 font-ui text-xs text-status-attention hover:bg-accent max-md:min-h-11"
       >
         Answer
       </button>
@@ -128,14 +146,14 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       <div
         ref={ref}
         role="dialog"
-        aria-label={`${wolf}: switch thread`}
+        aria-label={`${wolf}: switch wolf or thread`}
         id="den-sheet-panel"
         data-testid="den-sheet"
         data-layout="menu"
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
-          const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]') ?? []);
+          const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="wolf-chip"]:not([disabled]), [data-testid="den-thread"]') ?? []);
           const i = list.indexOf(document.activeElement as HTMLElement);
           list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
         }}
@@ -144,41 +162,53 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
           phone ? "mt-2 mb-0" : "mb-2",
         )}
       >
-        <div className="px-0">
-          {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
-          {sheet.threads.map((t, i) => (
-            <ThreadNode
-              key={t.threadId}
-              wolf={wolf}
-              hex={wolfHex(picked?.color)}
-              divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"}
-              t={t}
-              online={sheet.online}
-              onAttach={() => attach(t.threadId)}
-              onLeave={(viz) => onLeave(wolf, t.threadId, viz)}
-            >
-              {t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
-            </ThreadNode>
-          ))}
-          {subagents.map((x) => (
-            <SubagentRow
-              key={x.id}
-              t={x}
-              route={`/threads?id=${encodeURIComponent(x.id)}`}
-              active={false}
-              dot={wolfHex(picked?.color)}
-              wolf={picked}
-              go={(route) => openRoute(route)}
-              afterOpen={onClose}
-              testid="den-subagent"
-            />
-          ))}
-          {sheet.other.length > 0 && (
-            <div data-testid="den-other" className="ml-0">
-              {sheet.other.map((r) => card(r, true))}
-            </div>
-          )}
-        </div>
+        <WolfList
+          current={wolf}
+          onPick={
+            onAttach &&
+            ((to) => {
+              void onAttach(to);
+              onClose();
+            })
+          }
+        />
+        {!wolvesOnly && !redundant && (
+          <div data-testid="den-threads" className="mt-1 border-t pt-1">
+            {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
+            {sheet.threads.map((t, i) => (
+              <ThreadNode
+                key={t.threadId}
+                wolf={wolf}
+                hex={wolfHex(picked?.color)}
+                divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"}
+                t={t}
+                online={sheet.online}
+                onAttach={attach && (() => void attach(t.threadId))}
+                onLeave={(viz) => onLeave(wolf, t.threadId, viz)}
+              >
+                {t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
+              </ThreadNode>
+            ))}
+            {subagents.map((x) => (
+              <SubagentRow
+                key={x.id}
+                t={x}
+                route={`/threads?id=${encodeURIComponent(x.id)}`}
+                active={false}
+                dot={wolfHex(picked?.color)}
+                wolf={picked}
+                go={(route) => openRoute(route)}
+                afterOpen={onClose}
+                testid="den-subagent"
+              />
+            ))}
+            {sheet.other.length > 0 && (
+              <div data-testid="den-other" className="ml-0">
+                {sheet.other.map((r) => card(r, true))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </>
   );
@@ -200,7 +230,7 @@ function ThreadNode({
   divider: boolean;
   t: DenSheetThread;
   online: boolean;
-  onAttach: () => void;
+  onAttach: (() => void) | undefined;
   onLeave: (viz: boolean) => void;
   children?: React.ReactNode;
 }) {
@@ -220,9 +250,10 @@ function ThreadNode({
           data-status={t.status}
           data-needs-you={t.needsYou > 0 ? t.needsYou : undefined}
           aria-current={t.current ? "true" : undefined}
+          disabled={!onAttach}
           onClick={onAttach}
           className={cn(
-            "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left font-prose text-sm focus-visible:bg-accent focus-visible:outline-none",
+            "flex h-full min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 text-left font-prose text-sm focus-visible:bg-accent focus-visible:outline-none disabled:opacity-60",
             home && "font-semibold",
           )}
         >
@@ -230,7 +261,7 @@ function ThreadNode({
           <span className="min-w-0 truncate">{home ? wolf : t.title}</span>
           {home && !online && <em className="shrink-0 text-xs font-normal text-muted-foreground not-italic">offline</em>}
           <span className="flex-1" />
-          {!home && t.status === "busy" && (
+          {t.status === "busy" && (
             <span className="shrink-0">
               <WorkingShimmer size="inline" working color={hex ?? "currentColor"} />
             </span>

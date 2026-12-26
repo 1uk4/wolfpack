@@ -1,5 +1,5 @@
-/** Seam: the chat bar's thread rows section (src/shared/chat-bar/context-tree ContextTree) over AttachedThreadState: a wolf chooser on top, the chosen wolf's rows below in the sidebar's look, picking a row attaches. */
-import { dom, setWide } from "../../testing/dom.ts";
+/** Seam: the chat bar's thread rows section (src/shared/chat-bar/switcher/context-tree ContextTree) over AttachedThreadState: a wolf chooser on top, the chosen wolf's rows below in the sidebar's look, picking a row attaches. */
+import { dom, setWide } from "../../../testing/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,9 +17,9 @@ Object.assign(dom.window, { localStorage, location: loc, history: hist });
 
 Object.assign(globalThis, { requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0), cancelAnimationFrame: (h: number) => clearTimeout(h) });
 
-const { PaneProvider } = await import("../panes/pane-context.tsx");
-const { SystemsProvider } = await import("../shell/systems-context.tsx");
-const { AttachedThreadState, useAttachedThread } = await import("./attached-thread.tsx");
+const { PaneProvider } = await import("../../panes/pane-context.tsx");
+const { SystemsProvider } = await import("../../shell/systems-context.tsx");
+const { AttachedThreadState, useAttachedThread } = await import("../attached-thread.tsx");
 const { ContextTree } = await import("./context-tree.tsx");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
 type Threads = Parameters<typeof AttachedThreadState>[0]["threads"];
@@ -38,6 +38,7 @@ const threads = {
     t("howler/sub1", "Digging", { kind: "subagent", parentThreadId: "howler/f1", agent: "scout", state: "running" }),
     t("howler/home", "howler", { kind: "home" }),
   ],
+  solo: [t("solo/home", "solo", { kind: "home" })],
   scout: [t("scout/home", "scout", { kind: "home" }), t("scout/g1", "Scout feature")],
 } as unknown as Threads;
 
@@ -46,6 +47,7 @@ const Probe = () => ((api = useAttachedThread()!), null);
 let root: Root | null = null;
 let host: HTMLElement;
 let closed = 0;
+const picked: string[] = [];
 beforeEach(() => setWide(true));
 afterEach(() => {
   if (root) act(() => root!.unmount());
@@ -55,8 +57,21 @@ afterEach(() => {
 const q = (sel: string) => Array.from(host.querySelectorAll<HTMLElement>(sel));
 const rowTitles = () => q('[data-testid="den-thread"], [data-testid="den-subagent"]').map((e) => e.getAttribute("data-thread"));
 
-async function mount() {
+async function mount({
+  roster = wolves,
+  canSwitch = true,
+  wolf = "howler",
+  items = [],
+  lists = threads,
+}: {
+  roster?: Parameters<typeof AttachedThreadState>[0]["wolves"];
+  canSwitch?: boolean;
+  wolf?: string;
+  items?: Parameters<typeof ContextTree>[0]["items"];
+  lists?: Threads;
+} = {}) {
   closed = 0;
+  picked.length = 0;
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -64,9 +79,22 @@ async function mount() {
     root!.render(
       <SystemsProvider systems={systems} hidden={[]}>
         <PaneProvider systems={systems}>
-          <AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
+          <AttachedThreadState wolves={roster} threads={lists} loaded reload={() => {}} storage={localStorage}>
             <Probe />
-            <ContextTree wolf="howler" items={[]} onClose={() => void closed++} onLeave={() => {}} />
+            <ContextTree
+              wolf={wolf}
+              items={items}
+              onClose={() => void closed++}
+              onLeave={() => {}}
+              {...(canSwitch
+                ? {
+                    onAttach: async (r: { wolf: string; threadId: string }) => {
+                      picked.push(r.threadId);
+                      api.attach(r);
+                    },
+                  }
+                : {})}
+            />
           </AttachedThreadState>
         </PaneProvider>
       </SystemsProvider>,
@@ -91,7 +119,7 @@ describe("the chat bar's wolf chooser and thread rows", () => {
       setWide(wide);
       await mount();
       assert.equal(q('[data-testid="den-wolf"]').length, 0);
-      assert.equal(q('[data-testid="wolf-avatar"]').length, 1);
+      assert.equal(q('[data-testid="den-threads"] [data-testid="wolf-avatar"]').length, 1);
       const row = q('[data-testid="den-thread"][data-kind="home"]')[0]!;
       assert.equal(row.textContent?.trim(), "howler");
       assert.equal(row.querySelector('[data-testid="wolf-avatar"]')?.getAttribute("data-wolf"), "howler");
@@ -115,9 +143,9 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.match(q('[data-testid="den-subagent"]')[0]!.textContent ?? "", /Digging · scout/);
   });
 
-  it("arrow keys move focus between the thread rows and wrap around", async () => {
+  it("arrow keys move focus through the wolf rows and the thread rows and wrap around", async () => {
     await mount();
-    const rows = q('[data-testid="den-thread"]');
+    const rows = q('[data-testid="wolf-chip"], [data-testid="den-thread"]');
     const press = async (key: string) =>
       act(async () => {
         q('[data-testid="den-sheet"]')[0]!.dispatchEvent(
@@ -129,10 +157,10 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     for (const r of rows) r.focus = () => void (active = r);
     Object.defineProperty(document, "activeElement", { configurable: true, get: () => active });
     await press("ArrowDown");
-    assert.equal(active?.getAttribute("data-thread"), rows[1]!.getAttribute("data-thread"));
+    assert.equal(active, rows[1]);
     await press("ArrowUp");
     await press("ArrowUp");
-    assert.equal(active?.getAttribute("data-thread"), rows[rows.length - 1]!.getAttribute("data-thread"));
+    assert.equal(active, rows[rows.length - 1]);
   });
 
   it("picking a row attaches the chat to it and closes; the eye stays on the row", async () => {
@@ -154,8 +182,129 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.equal(lead("howler/f2").tagName.toLowerCase(), "span");
     assert.equal(lead("howler/f2").querySelector("[data-working]"), null, "busy indicator is at the right, not leading");
     assert.deepEqual(
-      q('[aria-current="true"]').map((e) => e.getAttribute("data-thread")),
+      q('[data-testid="den-threads"] [aria-current="true"]').map((e) => e.getAttribute("data-thread")),
       ["howler/f1"],
     );
+  });
+});
+
+describe("the switcher panel's wolf rows", () => {
+  const rows = () => q('[data-testid="wolf-chip"]') as HTMLButtonElement[];
+  // A wolf on another machine: no colour and no home thread here. The librarian is never listed.
+  const roster = [...wolves, { name: "remote", status: "offline" }, { name: "keeper", status: "online", librarian: true }];
+
+  it("lists every non-librarian wolf with the current one marked, offline ones and ones without a home thread labelled", async () => {
+    await mount({ roster });
+    assert.deepEqual(
+      rows().map((r) => r.dataset.wolf),
+      ["howler", "scout", "remote"],
+    );
+    assert.deepEqual(
+      rows().map((r) => r.getAttribute("aria-current")),
+      ["true", null, null],
+    );
+    assert.deepEqual(
+      rows().map((r) => r.textContent),
+      ["howler", "scoutoffline", "remoteofflineno home thread"],
+    );
+    assert.deepEqual(
+      rows().map((r) => r.disabled),
+      [false, false, true],
+    );
+  });
+
+  it("goes to the picked wolf's home thread and closes the panel", async () => {
+    await mount({ roster });
+    await act(async () => rows()[1]!.click());
+    assert.deepEqual(picked, ["scout/home"]);
+    assert.equal(closed, 1);
+  });
+
+  it("disables the rows while switching is not possible", async () => {
+    await mount({ canSwitch: false });
+    assert.deepEqual(
+      rows().map((r) => r.disabled),
+      [true, true],
+    );
+  });
+
+  it("paints a wolf with no colour and no home thread the Settings colour", async () => {
+    const { THREAD_COLORS } = await import("@wolfpack/protocol");
+    const { wolfColorOf } = await import("../../wolf-color.ts");
+    await mount({ roster });
+    const mark = host.querySelector('[data-testid="wolf-list"] [data-testid="wolf-avatar"][data-wolf="remote"] > span') as HTMLElement;
+    const settings = THREAD_COLORS[wolfColorOf({ name: "remote", color: undefined }, undefined)];
+    assert.equal(settings, "#8bd17c");
+    assert.equal(mark.style.background.toLowerCase(), settings);
+  });
+});
+
+const card = {
+  wolf: "howler",
+  threadId: "howler/f1",
+  threadTitle: "Feature one",
+  slug: "f1",
+  href: "#/threads?id=howler%2Ff1",
+  callId: "c1",
+  card: { tool: "ask", title: "Which lamp?", fields: [] },
+  raisedAt: "2026-01-01T00:00:00Z",
+} as unknown as Parameters<typeof ContextTree>[0]["items"][number];
+
+describe("the switcher panel during a send", () => {
+  it("blocks the thread rows, the card's Answer and the card link", async () => {
+    await mount({ canSwitch: false, items: [card] });
+    const before = api.attached?.threadId;
+    assert.deepEqual(
+      (q('[data-testid="den-thread"]') as HTMLButtonElement[]).map((b) => b.disabled),
+      [true, true, true],
+    );
+    const answer = q('[aria-label="Answer Feature one"]')[0] as HTMLButtonElement;
+    assert.equal(answer.disabled, true);
+    await act(async () => q('[data-testid="den-row"] a')[0]!.click());
+    assert.equal(api.attached?.threadId, before);
+    assert.equal(closed, 0);
+  });
+});
+
+describe("the threads section of a wolf with only a home thread", () => {
+  const solo = [...wolves, { name: "solo", status: "online" }];
+  const section = () => q('[data-testid="den-threads"]').length;
+  const home = (extra: Record<string, unknown>) =>
+    ({
+      ...threads,
+      solo: [t("solo/home", "solo", { kind: "home", ...extra })],
+    }) as unknown as Threads;
+
+  it("is left out: the wolf row already stands for it", async () => {
+    await mount({ roster: solo, wolf: "solo" });
+    assert.equal(section(), 0);
+  });
+
+  it("stays while the home thread is working or waits on the owner", async () => {
+    await mount({
+      roster: solo,
+      wolf: "solo",
+      lists: home({ status: "busy" }),
+    });
+    assert.equal(section(), 1);
+    assert.equal(q('[data-testid="den-thread"] [data-working]').length, 1);
+    act(() => root!.unmount());
+    host.remove();
+    await mount({
+      roster: solo,
+      wolf: "solo",
+      lists: home({ status: "needs-you" }),
+    });
+    assert.equal(q('[data-testid="den-thread-count"]').length, 1);
+  });
+
+  it("stays while the home thread has visualizations to open", async () => {
+    mem.set("wolfpack:frames:solo/home", JSON.stringify([{ objectId: "o1", path: "a.html", label: "A", fullTitle: "A" }]));
+    try {
+      await mount({ roster: solo, wolf: "solo" });
+      assert.equal((q('[data-testid="den-thread-viz"]')[0] as HTMLButtonElement).disabled, false);
+    } finally {
+      mem.delete("wolfpack:frames:solo/home");
+    }
   });
 });

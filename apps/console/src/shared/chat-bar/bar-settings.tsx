@@ -53,6 +53,11 @@ export function BarSettings({
     };
   }, [open, close]);
 
+  // A subagent thread has no composer settings (the wolf refuses them): only the caller's extra rows are left, else no gear at all.
+  const { load } = useFrameThreads();
+  const subagent = load.status === "ready" && load.data.find((t) => t.id === threadId)?.kind === "subagent";
+  if (subagent && !extra) return null;
+
   return (
     <div ref={box} className="relative flex items-center">
       <Hint label="Settings">
@@ -218,7 +223,7 @@ function SettingsMenu({
         )}
       >
         {extra?.(onClose)}
-        {loadFailed && !loaded ? (
+        {kind === "subagent" ? null : loadFailed && !loaded ? (
           <p data-testid="bar-settings-load-failed" className={cn(row, "text-muted-foreground")}>
             Couldn't load settings
           </p>
@@ -260,7 +265,7 @@ function SettingsMenu({
             </p>
           </div>
         )}
-        {loaded && (
+        {loaded && kind !== "subagent" && (
           <label htmlFor={steerId} className={cn(row, "cursor-pointer flex-wrap hover:bg-muted/60")}>
             <span className="min-w-0 flex-1">Steer</span>
             <Switch id={steerId} checked={state.steer !== false} onCheckedChange={(next) => void change({ steer: next })} aria-label="Steer" />

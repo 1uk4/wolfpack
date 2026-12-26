@@ -18,9 +18,9 @@ export interface TriggerMenuProps<T extends TriggerItem> {
   query: string;
   activeId: string | undefined;
   onPick: (item: T) => void;
-  /** A press or focus outside the menu and its anchor, or Escape. */
+  /** Escape. A press outside does not call it: the field loses focus, which closes the menu until it is focused again. */
   onClose: () => void;
-  /** The element the menu opens above and takes its width from: the field or a box around it. It must contain the field, or focusing the field closes the menu. */
+  /** The element the menu opens above and takes its width from: the field or a box around it. */
   anchor: RefObject<HTMLElement | null>;
   /** The listbox's accessible name. */
   label: string;
@@ -79,9 +79,8 @@ function Menu<T extends TriggerItem>({
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.isComposing && e.preventDefault()}
-        onInteractOutside={(e) => {
-          if (anchor.current?.contains(e.target as Node)) e.preventDefault();
-        }}
+        // Only Escape closes the word for good.
+        onInteractOutside={(e) => e.preventDefault()}
         onMouseDown={(e) => e.preventDefault()}
         // Set here: the popover's own inline maxHeight beats a class.
         style={{ maxHeight: "min(18rem, var(--radix-popover-content-available-height))" }}

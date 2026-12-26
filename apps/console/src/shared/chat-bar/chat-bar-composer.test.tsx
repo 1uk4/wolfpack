@@ -148,49 +148,54 @@ async function mount(
   };
   const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: wolvesApi, pack: { skillsList: async () => ({ skills: [] }) } } } };
   const queryClient = createQueryClient({ queries: { gcTime: 0 } });
-  const threads = opts.kind ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }] } : {};
+  const threads = opts.kind
+    ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }], alpha: [{ id: "alpha/h", title: "alpha", kind: "home" as const }] }
+    : {};
   const wolves = (opts.offline ?? []).map((name) => ({ name, status: "offline" as const }));
   const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
-  const render = () =>
-    act(async () =>
-      root!.render(
-        <QueryClientProvider client={queryClient}>
-          <RuntimeContext.Provider value={rt as never}>
-            <SystemsContext.Provider value={slotSystems}>
-              <SystemsProvider systems={systems} hidden={[]}>
-                <PaneProvider systems={systems}>
-                  <AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
-                    {opts.upload && <Probe />}
-                    <ChatBarComposer
-                      {...(opts.running ? { running: true } : {})}
-                      {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})}
-                      registerRestore={(fn) => {
-                        refusal = fn as never;
-                      }}
-                      {...(opts.sendError ? { sendError: opts.sendError } : {})}
-                      {...(opts.cards ? { openCards: opts.cards as never } : {})}
-                      {...(opts.noteMode ? { noteMode: opts.noteMode } : {})}
-                      {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})}
-                      phone={opts.phone ?? false}
-                      target={curTarget}
-                      title="A"
-                      dictation={opts.dictation ?? idle()}
-                      registerAppend={opts.onAppend ?? (() => {})}
-                      session={session as never}
-                      drafts={drafts}
-                    />
-                  </AttachedThreadState>
-                </PaneProvider>
-              </SystemsProvider>
-            </SystemsContext.Provider>
-          </RuntimeContext.Provider>
-        </QueryClientProvider>,
-      ),
-    );
+  const tree = () => (
+    <QueryClientProvider client={queryClient}>
+      <RuntimeContext.Provider value={rt as never}>
+        <SystemsContext.Provider value={slotSystems}>
+          <SystemsProvider systems={systems} hidden={[]}>
+            <PaneProvider systems={systems}>
+              <AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
+                {opts.upload && <Probe />}
+                <ChatBarComposer
+                  {...(opts.running ? { running: true } : {})}
+                  {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})}
+                  registerRestore={(fn) => {
+                    refusal = fn as never;
+                  }}
+                  {...(opts.sendError ? { sendError: opts.sendError } : {})}
+                  {...(opts.cards ? { openCards: opts.cards as never } : {})}
+                  {...(opts.noteMode ? { noteMode: opts.noteMode } : {})}
+                  {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})}
+                  phone={opts.phone ?? false}
+                  target={curTarget}
+                  title="A"
+                  dictation={opts.dictation ?? idle()}
+                  registerAppend={opts.onAppend ?? (() => {})}
+                  session={session as never}
+                  drafts={drafts}
+                />
+              </AttachedThreadState>
+            </PaneProvider>
+          </SystemsProvider>
+        </SystemsContext.Provider>
+      </RuntimeContext.Provider>
+    </QueryClientProvider>
+  );
+  const render = () => act(async () => root!.render(tree()));
   await render();
   await act(async () => void (await new Promise((r) => setTimeout(r, 5))));
   return {
     drafts,
+    /** A rerender from inside an event (no act of its own), the way a parent's state update lands with it. */
+    redraw: (patch: Partial<typeof opts>) => {
+      Object.assign(opts, patch);
+      root!.render(tree());
+    },
     rerender: async (patch: Partial<typeof opts> = {}) => {
       Object.assign(opts, patch);
       await render();
@@ -574,18 +579,43 @@ describe("ChatBarComposer @ mentions", () => {
   });
 
   it("does not open while the field answers a question", async () => {
-    const { dock } = dockOf({ text: "@be" });
-    await mount({ ...home, answerDock: dock });
+    const { dock } = dockOf();
+    let held = "";
+    let m: Awaited<ReturnType<typeof mount>> | null = null;
+    // The answer's owner: what is typed comes back as the dock's text, as the sheet does it.
+    const onText = (text: string) => {
+      held = text;
+      m!.redraw({ answerDock: { ...dock, text, onText } });
+    };
+    m = await mount({ ...home, answerDock: { ...dock, onText } });
     await typeAt("@b");
+    assert.equal(held, "@b");
+    assert.equal(field().value, "@b");
     assert.deepEqual(options(), []);
   });
 
-  it("closes when the bar moves to another thread", async () => {
+  it("closes when the bar moves to another wolf's home thread, even if that draft holds the same word", async () => {
     const m = await mount(home);
+    await m.drafts.set("alpha/h", "@be");
     await typeAt("@be");
-    curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+    assert.deepEqual(options(), ["beta"]);
+    curTarget = { wolf: "alpha", threadId: "alpha/h", slug: "h" };
     await m.rerender();
+    assert.equal(field().value, "@be");
     assert.deepEqual(options(), []);
+  });
+
+  it("opens again on the same word after a press outside, once the field has focus", async () => {
+    await mount(home);
+    await typeAt("@be");
+    await act(async () => {
+      document.body.dispatchEvent(new dom.window.Event("pointerdown", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    await fire("focusout");
+    assert.deepEqual(options(), []);
+    await fire("focusin");
+    assert.deepEqual(options(), ["beta"]);
   });
 });
 

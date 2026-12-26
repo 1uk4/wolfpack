@@ -2,6 +2,7 @@
 
 Standards reach wolves through the workspace instructions and standards lookup (hub copy first; see `docs/architecture/instructions.md`); the files named here are the shipped defaults.
 All tests in this repo follow the testing standard in `packages/agents/standards/testing.md`.
+Fixing a flaky test from CI follows `packages/agents/standards/flaky-tests.md`.
 All commits follow the git standard in `packages/agents/standards/git.md`.
 All UI changes are checked in a browser per the UI standard in `packages/agents/standards/verify-ui.md`.
 Every visual change the owner judges is shown as before/after screenshots in a frame per `packages/agents/standards/ui-review-frame.md`.

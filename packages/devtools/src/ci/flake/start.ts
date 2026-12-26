@@ -238,6 +238,7 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
     port.git(["fetch", "--quiet", ...(remote ? [remote] : [])]);
     run.baseSha = port.git(["rev-parse", "--verify", `${opts.base}^{commit}`]).trim();
     run.baseBranch = trackedBranch(port, opts.base, remotes);
+    if (!run.baseBranch) port.warn(`--base ${opts.base} is not a remote-tracking ref: \`finish --outcome fixed\` will refuse this run`);
     writeRun(port.home, run);
     // From the sha, so the branch gets no upstream and cannot be pushed onto the base by accident.
     port.git(["worktree", "add", "-b", branch, worktree, run.baseSha]);

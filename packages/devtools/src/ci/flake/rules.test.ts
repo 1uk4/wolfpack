@@ -97,7 +97,7 @@ describe("checkRules", () => {
     expect(check(waiting(1000), waiting(9000), { ...target, timedOut: false }).violations).toEqual(rejected);
   });
 
-  it("lets only as many waits set their own limit as an owner gained", () => {
+  it("lets a wait set its own limit only when it is new and its owner lost none", () => {
     const file = (...waits: [string, number][]) => ({
       "a.test.ts": `it("starts", async () => { ${waits.map(([c, ms]) => `await vi.waitFor(() => expect(${c}).toBe(1), { timeout: ${ms} });`).join(" ")} });`,
     });
@@ -113,24 +113,24 @@ describe("checkRules", () => {
         ],
       ),
     ).toMatchObject({ violations: [], flags: [] });
-    // One rewritten and one added: which is the new one cannot be told, so the one let through is flagged.
-    const both = run(
-      [["up()", 1000]],
-      [
-        ["app.up()", 100000],
-        ["ready()", 100],
-      ],
-    );
-    expect(both.violations.length + both.flags.filter((f) => f.includes("timeout")).length).toBeGreaterThan(0);
-    expect(
-      run(
-        [["up()", 1000]],
-        [
-          ["app.up()", 100000],
-          ["ready()", 90000],
-        ],
-      ).violations,
-    ).toEqual(rejected);
+  });
+
+  it.each<[string, string, string]>([
+    ["a raise hidden by an identical wait", "await vi.waitFor(up, { timeout: 1000 });", "await vi.waitFor(up, { timeout: 100000 }); await vi.waitFor(up);"],
+    [
+      "a raise on a rewritten wait beside a dummy one",
+      "await vi.waitFor(up, { timeout: 1000 });",
+      "await vi.waitFor(ready, { timeout: 100000 }); await vi.waitFor(() => 1);",
+    ],
+    [
+      "two waits trading limits",
+      "await vi.waitFor(up, { timeout: 5000 }); await vi.waitFor(ready, { timeout: 1000 });",
+      "await vi.waitFor(up, { timeout: 1000 }); await vi.waitFor(ready, { timeout: 5000 });",
+    ],
+    ["a limit on an added wait where another was rewritten", "await vi.waitFor(up);", "await vi.waitFor(ready); await vi.waitFor(more, { timeout: 100 });"],
+  ])("rejects %s", (_, base, fixed) => {
+    const test = (code: string) => ({ "a.test.ts": `it("starts", async () => { ${code} });` });
+    expect(check(test(base), test(fixed)).violations).toEqual([expect.stringContaining("timeout raised")]);
   });
 
   it("flags a new variable that shadows one of an enclosing scope in a test file", () => {

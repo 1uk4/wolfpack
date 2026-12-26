@@ -88,33 +88,33 @@ function replacements({ gone, added }: ReturnType<typeof changedAsserts>): [Asse
   });
 }
 
-/** Timeouts that are new, larger, or not a number and changed. */
-function raised(base: Timeout[], fixed: Timeout[]): Timeout[] {
-  const unused = [...base];
-  const take = (match: (b: Timeout) => boolean): boolean => {
-    const at = unused.findIndex(match);
+/**
+ * Timeouts that are new, larger, or not a number and changed. A wait's limit is compared with that wait's own; a rewritten
+ * wait, with those of the waits its owner no longer has.
+ */
+function raised(base: Facts, fixed: Facts): Timeout[] {
+  const had = new Set(base.waits.map((w) => w.key));
+  const has = new Set(fixed.waits.map((w) => w.key));
+  const unused = [...base.timeouts];
+  const comparable = (f: Timeout, b: Timeout): boolean => {
+    if (b.owner !== f.owner) return false;
+    if (!f.wait || !b.wait) return f.wait === b.wait;
+    return f.wait === b.wait || (!had.has(f.wait) && !has.has(b.wait));
+  };
+  const take = (f: Timeout, match: (b: Timeout) => boolean): boolean => {
+    const at = unused.findIndex((b) => comparable(f, b) && match(b));
     if (at >= 0) unused.splice(at, 1);
     return at >= 0;
   };
-  const changed = fixed.filter((f) => !take((b) => b.owner === f.owner && b.value === f.value));
-  return changed.filter((f) => !take((b) => b.owner === f.owner && f.ms !== undefined && b.ms !== undefined && b.ms >= f.ms));
+  const changed = fixed.timeouts.filter((f) => !take(f, (b) => b.value === f.value));
+  return changed.filter((f) => !take(f, (b) => f.ms !== undefined && b.ms !== undefined && b.ms >= f.ms));
 }
 
-/**
- * For each raised wait limit, whether it may go without evidence: an owner may set as many of them freely as it gained waits.
- * "flag" when that owner also lost or rewrote one, so which limit belongs to the new wait cannot be told.
- */
-function waitAllowance(base: Fact[], fixed: Fact[]): (t: Timeout) => "free" | "flag" | undefined {
-  const fresh = extra(fixed, base);
-  const gone = extra(base, fixed);
-  const count = (list: Fact[], owner: string): number => list.filter((w) => w.owner === owner).length;
-  const spare = new Map(fresh.map((w) => [w.owner, count(fixed, w.owner) - count(base, w.owner)]));
-  return (t) => {
-    const left = spare.get(t.owner) ?? 0;
-    if (left <= 0 || !fresh.some((w) => w.key === t.wait)) return undefined;
-    spare.set(t.owner, left - 1);
-    return count(gone, t.owner) ? "flag" : "free";
-  };
+/** A wait's limit goes without evidence only when the wait is new to its owner and that owner lost none. */
+function addedWait(base: Fact[], fixed: Fact[]): (t: Timeout) => boolean {
+  const had = new Set(base.map((w) => w.key));
+  const lost = new Set(extra(base, fixed).map((w) => w.owner));
+  return (t) => !!t.wait && !had.has(t.wait) && !lost.has(t.owner);
 }
 
 const evidenced = (e: Evidence, file: string, t: Timeout): boolean =>
@@ -165,12 +165,9 @@ export function checkRules(git: Git, worktree: string, base: string, tree: strin
       else reject(to, "assertion removed or changed", a);
     for (const r of extra(is.returns, was.returns)) reject(to, "early return added", r);
     for (const s of extra(is.shadows, was.shadows)) flag(to, "new variable shadows one of an enclosing scope", s);
-    // A wait that was added may set its own limit; one that was there before may not raise it, rewritten or not.
-    const allowed = waitAllowance(was.waits, is.waits);
-    for (const t of raised(was.timeouts, is.timeouts)) {
-      const free = t.wait ? allowed(t) : undefined;
-      if (free === "flag") flag(to, "timeout set on a wait that may be a rewritten one", t);
-      if (free) continue;
+    const added = addedWait(was.waits, is.waits);
+    for (const t of raised(was, is)) {
+      if (added(t)) continue;
       if (evidenced(evidence, to, t)) flag(to, "timeout raised", { owner: t.owner, text: `${t.text} (evidence: ${evidence.text!.trim()})` });
       else reject(to, "timeout raised (needs --timeout-evidence and an observed timeout, on the flaky test or its file's hooks)", t);
     }

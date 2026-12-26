@@ -56,6 +56,7 @@ function world(o: Opts = {}) {
         return `refs/remotes/${o.upstream ?? "origin/trunk"}\n`;
       }
       if (args[0] === "ls-tree") return file;
+      if (all.startsWith("rev-parse --symbolic-full-name")) return args[2]!.startsWith("origin/") ? `refs/remotes/${args[2]!}\n` : "\n";
       if (args[0] === "rev-parse") {
         if (all.includes("refs/heads/") && !branches.has(args.at(-1)!)) throw new Error("no such branch");
         return "basesha\n";
@@ -116,6 +117,13 @@ describe("ci flake start", () => {
     await runStart([w.id, "--base", "origin/other", "--minutes", "10", "--json"], w.port);
     expect(JSON.parse(w.out[0]!)).toMatchObject({ baseSha: "basesha", deadline: "2026-03-03T10:10:00.000Z" });
     expect(state(w.id).base).toBe("origin/other");
+  });
+
+  it("warns, and still starts, when the base is not a remote-tracking ref", async () => {
+    const w = world({ jobLog: " FAIL  pkg/src/alpha.test.ts > adds\nError: x" });
+    await runStart([w.id, "--base", "0a1b2c3"], w.port);
+    expect(w.warnings).toEqual([expect.stringContaining("finish --outcome fixed")]);
+    expect(state(w.id).status).toBe("ready");
   });
 
   it("runs the extra build a desktop supervisor flake needs and stores its env", async () => {

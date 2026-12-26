@@ -9,6 +9,7 @@ import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
 import { upstream } from "./flake.js";
 import { groupTests, idsWithOpenPr } from "./next.js";
+import { isMeasuring, type Rebuild, restoreDelay } from "./delay.js";
 import type { Sighting } from "./log.js";
 import { clean, failureExcerpt, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
@@ -28,6 +29,8 @@ export interface StartPort extends FlakePort {
   processStart(pid: number): string | undefined;
   /** Install and build commands of a checkout. */
   buildSteps(worktree: string): Step[];
+  /** The command that builds one package, run in its directory. */
+  packageBuild(worktree: string): Step;
   /** Run one command with its output appended to `log`, killed after `timeoutMs`. */
   step(step: Step, cwd: string, log: string, timeoutMs: number): Promise<"ok" | "failed" | "timeout">;
 }
@@ -46,6 +49,26 @@ const EXTRA_SETUP: { file: string; steps: Step[]; env: Record<string, string> }[
 const STEP_LIMIT_MS = 15 * 60_000;
 
 const fail = (code: keyof typeof EXIT, message: string): CliError => new CliError(code, message, { exitCode: EXIT[code] });
+
+/** Rebuilds a package of a run's worktree; a failing build is the caller's mistake, not a test result. */
+export function packageRebuild(port: StartPort, run: RunState, leftMs = STEP_LIMIT_MS): Rebuild {
+  return async (pkg) => {
+    const log = join(runDir(port.home, run.id), "rebuild.log");
+    const limit = Math.min(leftMs, STEP_LIMIT_MS);
+    const result = limit > 0 ? await port.step(port.packageBuild(run.worktree), join(run.worktree, pkg), log, limit) : "timeout";
+    if (result === "ok") return;
+    throw fail(result === "timeout" ? "outOfTime" : "usage", `the build of ${pkg} ${result === "timeout" ? "ran out of time" : "failed"}\n${tail(log)}`);
+  };
+}
+
+/** A repro that was killed may have left its delay in a dead run's file; it comes out before the run is judged. */
+async function restoreDeadRuns(port: StartPort): Promise<void> {
+  for (const { dir, run } of listRuns(port.home)) {
+    if (!run || isActive(run, port.now(), port.processStart)) continue;
+    if (isMeasuring(dir, port.processStart)) throw fail("busy", `a ci flake command is still measuring in ${dir}`);
+    await restoreDelay(dir, run.worktree, packageRebuild(port, run), port.warn);
+  }
+}
 
 /** git's output, or undefined when it fails. */
 function tryGit(port: StartPort, args: string[]): string | undefined {
@@ -174,6 +197,7 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
   const extra = EXTRA_SETUP.find((e) => e.file === test.file);
   const worktree = join(runDir(port.home, id), "worktree");
   const branch = `flake/${id}`;
+  await restoreDeadRuns(port);
   const run = withLock(port.home, port.self, port.processStart, (): RunState => {
     clearRuns(port, id);
     const now = port.now();

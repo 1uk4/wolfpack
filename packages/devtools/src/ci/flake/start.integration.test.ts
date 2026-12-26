@@ -49,6 +49,7 @@ function start(): Promise<void> {
     home: join(root, "flakes"),
     self: { pid: 100, pidStart: "me" },
     processStart: () => undefined,
+    packageBuild: () => ({ cmd: "build", args: [] }),
     buildSteps: () => [],
     step: async () => "ok",
     gh: () => "[]",

@@ -38,6 +38,7 @@ function world(o: Opts = {}) {
     home,
     self: { pid: 100, pidStart: "me" },
     processStart: (pid) => (pid === 100 ? "me" : pid === 200 ? "other" : undefined),
+    packageBuild: () => ({ cmd: "build", args: [] }),
     buildSteps: () => [{ cmd: "install", args: [] }],
     step: async (s: Step) => (steps.push([s.cmd, ...s.args].join(" ")), o.build ?? "ok"),
     gh(args) {

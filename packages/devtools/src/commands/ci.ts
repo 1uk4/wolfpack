@@ -1,17 +1,20 @@
 /**
- * wolfpack-dev ci flake scan|next|start
- * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) and runStart (ci/flake/start.ts), which hold the behaviour.
+ * wolfpack-dev ci flake scan|next|start|repro
+ * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts) and runRepro (ci/flake/repro.ts), which hold the behaviour.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { loadConfig } from "@wolfpack/cli/config";
 import { startOf } from "@wolfpack/engine";
 import { EXIT } from "../ci/exit.js";
 import type { FlakePort } from "../ci/flake/port.js";
 import { CliError } from "../errors.js";
 import { runFlake } from "../ci/flake/flake.js";
-import { runStart, type Step } from "../ci/flake/start.js";
+import { runRepro } from "../ci/flake/repro.js";
+import { runStart, type StartPort, type Step } from "../ci/flake/start.js";
+import { testSettings } from "../test-runner.js";
 import { buildCommands, detectPm } from "../pm.js";
 
 function run(cmd: "gh" | "git", args: string[], cwd?: string, env?: Record<string, string>): string {
@@ -60,7 +63,7 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
 
 export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
-  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start> [args…]", { exitCode: EXIT.usage });
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro> [args…]", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),
@@ -74,19 +77,22 @@ export async function ciCmd(argv: string[]): Promise<number> {
     print: (text) => console.log(text),
     warn: (text) => console.error(`warning: ${text}`),
   };
-  if (rest[0] !== "start") {
+  if (rest[0] !== "start" && rest[0] !== "repro") {
     runFlake(rest, port);
     return EXIT.ok;
   }
   const pidStart = startOf(process.pid, undefined, true);
   if (!pidStart) throw new CliError("ps", "cannot read this process's start time");
-  await runStart(rest.slice(1), {
+  const startPort: StartPort = {
     ...port,
     home: join(homedir(), ".wolfpack", "flakes"),
     self: { pid: process.pid, pidStart },
     processStart: (pid) => startOf(pid, undefined, true),
     buildSteps: (worktree) => buildCommands(detectPm(worktree)),
+    packageBuild: (worktree) => ({ cmd: detectPm(worktree), args: ["run", "build"] }),
     step,
-  });
+  };
+  if (rest[0] === "repro") return runRepro(rest.slice(1), { ...startPort, queue: { slots: testSettings(loadConfig(), process.env).slots } });
+  await runStart(rest.slice(1), startPort);
   return EXIT.ok;
 }

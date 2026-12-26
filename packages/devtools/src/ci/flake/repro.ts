@@ -1,0 +1,198 @@
+/**
+ * ci flake repro <id> [--delay <file> --before '<exact line>' --ms <1..2000>] [--json] [--log <file>]
+ * Measures how often the run's test fails on the original code: plainly, under CPU load, and with a timer before one line.
+ * The results and their exact conditions are added to <run dir>/repro.json.
+ */
+import type { EventEmitter } from "node:events";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { CliError } from "../../errors.js";
+import { EXIT } from "../exit.js";
+import { claimRun, type Delay, type DelayPlan, insertDelay, planDelay, restoreDelay } from "./delay.js";
+import { planLoad } from "./load.js";
+import { interrupted, measure, type Measure, type ModeResult } from "./modes.js";
+import { groupTests } from "./next.js";
+import { packageRebuild, type StartPort } from "./start.js";
+import { contentHash, isActive, listRuns, runDir, type RunState, withLock } from "./state.js";
+
+const USAGE = "Usage: ci flake repro <id> [--delay <file> --before '<exact line>' --ms <1..2000>] [--json] [--log <file>]";
+
+type Mode = "plain" | "load" | "delay";
+
+export interface ReproPort extends StartPort {
+  queue: { dir?: string; slots: number };
+  /** Runs per mode (20, 20, 10) and the limit of one run (120 s). */
+  runs?: Record<Mode, number>;
+  runLimitMs?: number;
+  cpus?: number;
+  signals?: EventEmitter;
+}
+
+interface Repro {
+  startedAt: string;
+  baseSha: string;
+  platform: string;
+  cpus: number;
+  /** False when the deadline or a failure ended it early. */
+  complete: boolean;
+  delay?: Delay;
+  modes: Partial<Record<Mode, ModeResult>>;
+}
+
+const RUNS: Record<Mode, number> = { plain: 20, load: 20, delay: 10 };
+const RUN_LIMIT_MS = 120_000;
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+const usage = (message: string): CliError => new CliError("usage", message, { exitCode: EXIT.usage });
+
+function options(argv: string[], port: ReproPort) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        delay: { type: "string" },
+        before: { type: "string" },
+        ms: { type: "string" },
+        json: { type: "boolean", default: false },
+        log: { type: "string", default: join(port.home, "log.jsonl") },
+      },
+    });
+  } catch {
+    throw usage(USAGE);
+  }
+  const [id = "", ...more] = parsed.positionals;
+  const { delay: file, before, ms, json, log } = parsed.values;
+  if (more.length || !/^[0-9a-f]{12}$/.test(id)) throw usage(USAGE);
+  if (file === undefined && before === undefined && ms === undefined) return { id, json, log };
+  const wait = Number(ms);
+  if (file === undefined || before === undefined || !Number.isInteger(wait) || wait < 1 || wait > 2000) throw usage(USAGE);
+  return { id, json, log, delay: { file, before, ms: wait } };
+}
+
+function requireOriginal(port: ReproPort, run: RunState): void {
+  const base = port.git(["-C", run.worktree, "rev-parse", `${run.baseSha}^{tree}`]).trim();
+  if (contentHash(port.git, run.worktree) !== base)
+    throw usage(`repro measures the original code, but ${run.worktree} differs from ${run.baseSha}: check git status and git log there`);
+}
+
+/** Whether CI's newest failure of this test was itself a timeout. */
+function ciTimedOut(port: ReproPort, log: string, run: RunState): boolean {
+  const test = groupTests(port, { log, base: run.baseSha }).find((t) => t.ids.has(run.id));
+  const newest = [...(test?.list ?? [])].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+  return /timed out/i.test(newest?.error ?? "");
+}
+
+/** Adds this repro to <run dir>/repro.json, or updates it there; written whole, then renamed into place. */
+function recorder(dir: string): (repro: Repro) => void {
+  const file = join(dir, "repro.json");
+  let earlier: Repro[] = [];
+  try {
+    earlier = (JSON.parse(readFileSync(file, "utf8")) as { repros: Repro[] }).repros;
+  } catch {
+    // the first one
+  }
+  return (repro) => {
+    writeFileSync(`${file}.tmp`, `${JSON.stringify({ version: 1, repros: [...earlier, repro] }, null, 2)}\n`);
+    renameSync(`${file}.tmp`, file);
+  };
+}
+
+const reproduced = (repro: Repro): boolean => Object.values(repro.modes).some((m) => m.failures >= 2);
+
+function report(repro: Repro): string {
+  const modes = Object.entries(repro.modes);
+  const head = modes.map(([mode, m]) => `${mode} ${m.failures}/${m.runs}${m.errors ? ` (${m.errors} errors)` : ""}`).join(" · ");
+  const details = modes.map(([mode, m]) =>
+    [
+      `${mode}: median ${m.medianMs} ms${m.ignoredTimeouts ? `, ${m.ignoredTimeouts} timeouts not counted` : ""}`,
+      ...m.errorLines.map((line) => `  ${line}`),
+    ].join("\n"),
+  );
+  return [head, ...details].join("\n");
+}
+
+/** The delay goes in once the test slot is held, and is taken out again whatever happens. */
+function delayed(port: ReproPort, run: RunState, plan: DelayPlan, deadline: number): NonNullable<Measure["around"]> {
+  const dir = runDir(port.home, run.id);
+  return async (runs) => {
+    try {
+      await insertDelay(dir, run.worktree, plan, packageRebuild(port, run, deadline - port.now().getTime()));
+      return await runs();
+    } finally {
+      await restoreDelay(dir, run.worktree, packageRebuild(port, run), port.warn);
+    }
+  };
+}
+
+async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeof options>, signal: AbortSignal): Promise<Repro> {
+  requireOriginal(port, run);
+  const plan = opts.delay && planDelay(run.worktree, opts.delay);
+  const cpus = port.cpus ?? availableParallelism();
+  const deadline = Date.parse(run.deadline);
+  const repro: Repro = {
+    startedAt: port.now().toISOString(),
+    baseSha: run.baseSha,
+    platform: process.platform,
+    cpus,
+    complete: false,
+    ...(opts.delay && { delay: opts.delay }),
+    modes: {},
+  };
+  const countDelayTimeouts = !!plan && ciTimedOut(port, opts.log, run);
+  const record = recorder(runDir(port.home, run.id));
+  const counts = port.runs ?? RUNS;
+  const modes: Mode[] = plan ? ["plain", "load", "delay"] : ["plain", "load"];
+  record(repro);
+  for (const mode of modes) {
+    const finished = await measure({
+      target: { worktree: run.worktree, file: run.file, name: run.name, env: run.env },
+      runs: counts[mode],
+      load: mode === "load" ? planLoad(cpus) : undefined,
+      countTimeouts: mode !== "delay" || countDelayTimeouts,
+      deadline,
+      now: port.now,
+      runLimitMs: port.runLimitMs ?? RUN_LIMIT_MS,
+      signal,
+      queue: port.queue,
+      save: (result) => {
+        repro.modes[mode] = result;
+        record(repro);
+      },
+      ...(mode === "delay" && plan && { around: delayed(port, run, plan, deadline) }),
+    });
+    if (!finished) return repro;
+  }
+  repro.complete = true;
+  record(repro);
+  return repro;
+}
+
+export async function runRepro(argv: string[], port: ReproPort): Promise<number> {
+  const opts = options(argv, port);
+  const run = listRuns(port.home).find((r) => r.id === opts.id)?.run;
+  if (!run) throw usage(`no run for flake ${opts.id}: run ci flake start ${opts.id} first`);
+  const dir = runDir(port.home, run.id);
+  const release = withLock(port.home, port.self, port.processStart, () => claimRun(dir, port.self, port.processStart));
+  const stop = new AbortController();
+  const abort = (): void => stop.abort();
+  const signals = port.signals ?? process;
+  SIGNALS.forEach((s) => signals.on(s, abort));
+  try {
+    await restoreDelay(dir, run.worktree, packageRebuild(port, run), port.warn);
+    if (run.status !== "ready" || !isActive(run, port.now(), port.processStart))
+      throw usage(`the run of flake ${run.id} is not ready and active (deadline ${run.deadline})`);
+    const repro = await measureAll(port, run, opts, stop.signal);
+    if (stop.signal.aborted) throw interrupted();
+    port.print(opts.json ? JSON.stringify({ id: run.id, reproduced: reproduced(repro), ...repro }) : report(repro));
+    if (!repro.complete)
+      throw new CliError("outOfTime", `the run's deadline passed; partial results are in ${join(dir, "repro.json")}`, { exitCode: EXIT.outOfTime });
+    return reproduced(repro) ? EXIT.ok : EXIT.notReproduced;
+  } finally {
+    SIGNALS.forEach((s) => signals.off(s, abort));
+    release();
+  }
+}

@@ -6,7 +6,7 @@
  * fades and slides up for a moment (the Motion setting shortens that to nothing) and goes. Withdraw / edit buttons render only
  * when their handler is given: hover-revealed on desktop, always visible on the phone.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ClockIcon, FileIcon, HandshakeIcon, ImageIcon, PencilIcon, XIcon } from "lucide-react";
 import type { Attachment } from "@wolfpack/protocol";
 import { localBlob } from "../../systems/thread/model/attachments";
@@ -73,13 +73,15 @@ export interface QueuedStackProps {
   onEdit?: (id: string) => void;
   /** Answer a hand-off row: Hand off (true) or ✕ (false, a decline). The row's buttons show only when given. */
   onHandoff?: (callId: string, yes: boolean) => void;
+  /** Rows waiting on the owner that bring their own component; drawn first, outside the three-row limit. */
+  lead?: ReactNode;
   className?: string;
 }
 
 // One slot width for every row (two 24px buttons on desktop, two 32px on the phone), so the "Queued" labels line up whether or not a row has actions.
 export const ACTION_SLOT = "w-12 max-md:w-16";
 
-export function QueuedStack({ rows, onRemove, onEdit, onHandoff, className }: QueuedStackProps) {
+export function QueuedStack({ rows, onRemove, onEdit, onHandoff, lead, className }: QueuedStackProps) {
   const [expanded, setExpanded] = useState(false);
   // Exit: a row that left `rows` stays mounted (same element, so its class change transitions) as "leaving" until LEAVE_MS passes.
   // State, not refs: the previous rows are compared during render (React's derived-state pattern), so StrictMode double renders are harmless.
@@ -104,7 +106,7 @@ export function QueuedStack({ rows, onRemove, onEdit, onHandoff, className }: Qu
     return () => clearTimeout(t);
   }, [leaving]);
 
-  if (rows.length + leaving.length === 0) return null;
+  if (rows.length + leaving.length === 0 && !lead) return null;
   // The limit counts the queued messages only.
   const handoffs = ordered.filter(isHandoffRow);
   const messages = ordered.filter((r) => !isHandoffRow(r));
@@ -185,6 +187,7 @@ export function QueuedStack({ rows, onRemove, onEdit, onHandoff, className }: Qu
   );
   return (
     <div data-testid="queued-stack" className={cn("mb-1.5 flex flex-col gap-1 rounded-2xl border bg-card p-1.5 shadow-lg", className)}>
+      {lead}
       {drawn.map(({ r, out }) => draw(r, out))}
       {hidden > 0 && (
         <button

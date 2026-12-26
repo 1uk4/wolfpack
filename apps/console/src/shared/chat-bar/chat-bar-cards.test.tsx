@@ -25,7 +25,7 @@ const hist = {
 };
 Object.assign(dom.window, { localStorage, location: loc, history: hist });
 
-const { lastReplyOf, useBarCards } = await import("./chat-bar-cards.ts");
+const { lastReplyOf, useBarCards, isSupersedable } = await import("./chat-bar-cards.ts");
 const { BarCardSurface } = await import("./bar-card-surface.tsx");
 const { PaneProvider, useLayout } = await import("../panes/pane-context.tsx");
 const { SystemsProvider } = await import("../shell/systems-context.tsx");
@@ -45,6 +45,13 @@ describe("lastReplyOf", () => {
     assert.equal(lastReplyOf([msg("user", "hi"), msg("assistant", "hello"), msg("assistant", "")] as Msgs), "hello");
     assert.equal(lastReplyOf([msg("assistant", "hello"), msg("user", "again")] as Msgs), null);
     assert.equal(lastReplyOf([] as Msgs), null);
+  });
+});
+
+describe("isSupersedable", () => {
+  it("leaves an owner action row open when the owner types a message: wolfd keeps it", () => {
+    assert.equal(isSupersedable({ card: { tool: "message_wolf", meta: { row: "message" } } }), false);
+    assert.equal(isSupersedable({ card: { tool: "task_done" } }), true);
   });
 });
 

@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isV1Error, type V1Api } from "@wolfpack/client";
+import type { V1Api } from "@wolfpack/client";
 import { WOLF_MESSAGE_TEXT_MAX, type Card, type WolfMessageDecision } from "@wolfpack/protocol";
 import { confirmCard } from "@wolfpack/engine/turn/cards.js";
 import type { MessageSender } from "./message-tool.js";
@@ -128,7 +128,9 @@ export function createMessageRows(d: {
   };
   /** The hub's own refusal as it said it; a request that never got an answer says so. */
   const hubError = (e: unknown, unanswered = ""): Error =>
-    isV1Error(e) && e.status !== undefined ? e : new Error(`the hub could not be reached (${e instanceof Error ? e.message : String(e)})${unanswered}`);
+    e instanceof Error && typeof (e as { status?: unknown }).status === "number"
+      ? e
+      : new Error(`the hub could not be reached (${e instanceof Error ? e.message : String(e)})${unanswered}`);
 
   return {
     async send(to, text) {

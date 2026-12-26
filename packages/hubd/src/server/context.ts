@@ -18,6 +18,7 @@ import type { KbRoots } from "@wolfpack/kb-store/shared";
 import type { createWorkWriter } from "../services/work/work-writes.js";
 import type { ConflictCtx } from "../services/work/work-conflict.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
+import type { WolfMessageStore } from "../services/messages/wolf-messages.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createGraduationJobs } from "../services/graduation/graduation-job.js";
 import type { createActivityStats } from "../services/activity/stats.js";
@@ -112,6 +113,8 @@ export interface HubCtx {
   readonly sweepOrphanRequests: () => void;
   readonly itemDomain: (id: string) => string | undefined;
   readonly approvals: ReturnType<typeof createApprovalStore>;
+  readonly wolfMessages: WolfMessageStore;
+  readonly announceMessageDecided: (out: any) => Promise<void>;
   readonly workObservations: ReturnType<typeof createWorkObservationStore>;
   readonly flushObservations: (itemId: string) => Promise<any>;
   readonly requireKbDomain: (id: AuthIdentity | undefined, domain: string) => void;

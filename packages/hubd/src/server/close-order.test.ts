@@ -29,6 +29,7 @@ it("closes the hub parts in the pinned order: curator drain starts first, sync s
     "writer",
     "kbWriter",
     "pendingPromotes",
+    "messageDelivery",
     "kbUsage",
   ]);
 });

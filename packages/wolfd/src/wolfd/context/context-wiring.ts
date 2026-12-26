@@ -22,6 +22,7 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusOps } from "../focus/focus-ops.js";
 import type { SettingsOps } from "../lifecycle/settings-ops.js";
 import { CLOSED_BY_OWNER, type GraduationHost } from "../graduation/graduation-ops.js";
+import { createWolfInbox } from "../wolf-messages/wolf-inbox.js";
 import type { LoopThreads } from "../loops/loop-thread.js";
 import type { FeatureHandoff } from "../threads/feature-handoff.js";
 import type { ClassifierOps } from "../focus/classifier-ops.js";
@@ -97,6 +98,12 @@ export function buildContext(m: ContextModules): WolfdContext {
     },
     streams: { activity: (req, res, url) => events.activityStream(req, res, url), memory: (req, res) => mem.stream(req, res) },
     ws: m.ws,
+    wolfInbox: createWolfInbox({
+      den: opts.den,
+      // "followUp": after the running turn, never cutting it. origin "agent": held while a card is open.
+      submitHome: (text) => registry.home.submit(text, "followUp", [], { origin: "agent" }),
+      onError: (e) => opts.onError?.(e),
+    }),
     threads: {
       all: () => [...threads.values()],
       home: () => registry.home,

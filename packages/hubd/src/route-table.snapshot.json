@@ -307,6 +307,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "GET /v1/messages": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "GET /v1/models": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -1077,6 +1084,27 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "POST /v1/messages/:id/decline": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "POST /v1/messages/:id/promote": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/messages/:id/send": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "POST /v1/pair": {
     "none": "handler",
     "browser": "handler",
@@ -1223,6 +1251,27 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
+  },
+  "POST /v1/wolves/:name/messages": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "POST /v1/wolves/:name/messages/decided": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/wolves/:name/messages/inbound": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
   },
   "POST /v1/wolves/:name/retire": {
     "none": "401 unauthenticated",

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, CheckCircle2, XCircle, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, type LucideIcon } from "lucide-react";
+import { Archive, CheckCircle2, XCircle, ArrowRightLeft, CircleHelp, GitMerge, GraduationCap, MessageSquare, type LucideIcon } from "lucide-react";
 import { APPROVAL_KINDS, type ApprovalKind } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { QueryView } from "../../../shared/query/query-view";
@@ -18,12 +18,19 @@ import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
 import { ageText } from "../../../shared/shell/needs-you-model";
 
-const KIND_TEXT: Record<ApprovalKind, string> = { graduate: "Graduate into the KB", archive: "Archive", reassign: "Reassign", conflict: "Resolve a conflict" };
+const KIND_TEXT: Record<ApprovalKind, string> = {
+  graduate: "Graduate into the KB",
+  archive: "Archive",
+  reassign: "Reassign",
+  conflict: "Resolve a conflict",
+  message: "Send a message",
+};
 const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   graduate: { Icon: GraduationCap, tone: "border-status-online/40 bg-status-online/10 text-status-online" },
   archive: { Icon: Archive, tone: "border-status-error/40 bg-status-error/10 text-status-error" },
   reassign: { Icon: ArrowRightLeft, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
+  message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
 };
 const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
 
@@ -175,7 +182,7 @@ function Requests({
   reject: (r: ApprovalRow) => void;
   onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean>;
 }): ReactNode {
-  for (const r of rows) seen.set(r.id, r.workId);
+  for (const r of rows) if (r.workId) seen.set(r.id, r.workId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
   const all = rows.length > 0 && chosen.length === rows.length;
@@ -233,7 +240,7 @@ function Requests({
               <label className="inline-flex size-11 items-center justify-center">
                 <input
                   type="checkbox"
-                  aria-label={`Select request ${shortWorkId(r.workId)}`}
+                  aria-label={`Select request ${r.workId ? shortWorkId(r.workId) : r.id}`}
                   className={box}
                   checked={picked.has(r.id)}
                   disabled={off}
@@ -244,7 +251,13 @@ function Requests({
             title={
               <span className="flex min-w-0 items-center gap-2">
                 <KindBadge kind={r.kind} />
-                <RequestTitle id={r.workId} load={facts} />
+                {r.kind === "message" ? (
+                  <span className="min-w-0 truncate font-medium" title={r.text}>
+                    To {r.to}: {r.text}
+                  </span>
+                ) : (
+                  <RequestTitle id={r.workId} load={facts} />
+                )}
               </span>
             }
             detail={

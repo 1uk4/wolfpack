@@ -554,6 +554,10 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
         : {
             wolves: wolfControl,
             observations: { flush: (wolf: string, workId: string) => supervisor.flushObservations(wolf, workId) },
+            messages: {
+              deliver: (wolf: string, m: { id: string; from: string; text: string }) => supervisor.wolfMessage(wolf, "inbound", m),
+              decided: (wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }) => supervisor.wolfMessage(wolf, "decided", m),
+            },
             loops: {
               run: (wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }) => supervisor.loopRun(wolf, a),
               draft: (wolf: string, a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }) =>

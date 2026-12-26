@@ -43,7 +43,9 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
-import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
+import { OwnerCutFlag, ownerSteer, resubmitAlone, type QueuedOwner } from "./thread-interrupt.js";
+import { parseWolfMessageMarker } from "./thread-message-marker.js";
+import { reportLongTools } from "../long-tools.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -60,7 +62,7 @@ import { excludeFromFreeze, forgetContext } from "@wolfpack/engine/notices/conte
 import { CardTracker, survivesMessage, sourceOf, type ReadyAnswer, supersededNotes } from "../cards/cards.js";
 import { cardAnswersOf, ThreadCardOps, type AnswerState } from "../cards/thread-cards.js";
 import { HeldQueue } from "./held-queue.js";
-import type { HeldOrigin } from "./held-store.js";
+import { QueuedInputs, type HeldOrigin } from "./held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
@@ -78,22 +80,11 @@ export type { ThreadHost, WolfEventDraft };
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** A tool call in flight this long (ms) is reported to the console and the log; then again at most this often per call. */
-const LONG_TOOL_MS = 5 * 60_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
-
-/** An owner submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
-interface QueuedOwner {
-  text: string;
-  refs: readonly AttachmentRef[];
-  cardAnswers?: ReadyAnswer[];
-  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
-  origId?: number;
-}
 
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
@@ -118,7 +109,7 @@ export class ThreadRuntime {
   private messages: ThreadMessage[] = [];
   private queuedInputs = new Set<number>();
   /** Owner steers/follow-ups the engine accepted as queued (submission id -> what was sent), until placed or withdrawn. */
-  private readonly ownerQueued = new Map<number, QueuedOwner>();
+  private readonly ownerQueued: QueuedInputs;
   /** Submission ids the engine has placed (or finished): a submit that returns late must not track these. */
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
   private readonly cutFlag = new OwnerCutFlag();
@@ -173,6 +164,7 @@ export class ThreadRuntime {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
     this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
+    this.ownerQueued = new QueuedInputs(host.den, summary.id);
     this.held = new HeldQueue({
       den: host.den,
       threadId: summary.id,
@@ -259,6 +251,7 @@ export class ThreadRuntime {
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
     this.compaction.setAuto(w.snapshot.compactions.length > 0);
     this.attached = true;
+    this.ownerQueued.load(); // before the pump: it settles them
     this.held.load();
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
@@ -480,10 +473,24 @@ export class ThreadRuntime {
       }, 0);
       return;
     }
-    const batch = { items: this.withdrawn, started: false, done: Promise.resolve() };
+    // A wolf message never joins the owner's text: the owner's go first, then each wolf message as its own turn.
+    const owners = this.withdrawn.filter((i) => !i.wolf);
+    if (owners.length === 0) {
+      this.resubmitting = true;
+      return resubmitAlone(this.withdrawn.shift()!, {
+        submit: (text) => this.submit(text, "followUp", [], { origin: "agent" }),
+        onError: (e) => this.host.onError(e),
+        requeue: (item) => this.withdrawn.push(item),
+        done: () => {
+          this.resubmitting = false;
+          this.maybeResubmit();
+        },
+      });
+    }
+    const batch = { items: owners, started: false, done: Promise.resolve() };
     let finish!: () => void;
     batch.done = new Promise<void>((r) => (finish = r));
-    this.withdrawn = [];
+    this.withdrawn = this.withdrawn.filter((i) => i.wolf);
     this.resubmitting = true;
     this.inflight = batch;
     const end = (): void => {
@@ -622,33 +629,14 @@ export class ThreadRuntime {
     this.stallTimer = undefined;
   }
 
-  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. Re-sent at most every LONG_TOOL_MS per call, whatever stallMs is. */
-  private reportLongTools(): void {
-    const now = Date.now();
-    for (const [callId, t] of this.toolStarts) {
-      if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
-      const last = this.longToolReported.get(callId);
-      if (last !== undefined && now - last < LONG_TOOL_MS) continue;
-      this.longToolReported.set(callId, now);
-      const seconds = Math.round((now - t.at) / 1000);
-      if (last === undefined) {
-        console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`);
-      }
-      try {
-        this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } });
-      } catch {
-        /* observer only */
-      }
-    }
-  }
-
   private checkStall(): void {
     const turn = this.running;
     if (!turn || this.host.closing()) return;
     const limit = this.stallMs();
     // A tool task running (a long bash command) is not silence from the model: check again later.
     if (this.toolsInFlight.size > 0) {
-      this.reportLongTools();
+      const running = [...this.toolStarts].filter(([callId]) => this.toolsInFlight.has(callId));
+      reportLongTools(this.summary.id, running, this.longToolReported, (e) => this.host.emitWolf(e));
       return this.armWatchdog(limit);
     }
     const idle = Date.now() - this.lastActivity;
@@ -946,7 +934,7 @@ export class ThreadRuntime {
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[delivery [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
@@ -1020,7 +1008,7 @@ export class ThreadRuntime {
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
-    if (!opts.internal) this.trackQueued(r, { text: textOnly, refs });
+    if (!opts.internal) this.trackQueued(r, { text: textOnly, refs, wolf: !fromOwner && !!parseWolfMessageMarker(textOnly) });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();

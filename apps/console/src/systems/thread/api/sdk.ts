@@ -63,11 +63,11 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       const deadline = now() + APPROVE_DEADLINE_MS;
       while (left.size && !signal?.aborted && now() < deadline) {
         try {
-          const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId));
+          const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId!));
           if (open.length && !signal?.aborted) {
             try {
               await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
-              for (const r of open) left.delete(r.workId);
+              for (const r of open) left.delete(r.workId!);
             } catch {
               console.warn("approveGraduations: deciding the graduation requests failed; retrying");
             }

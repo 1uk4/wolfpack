@@ -29,6 +29,8 @@ import {
   type CreateApprovalRequestBody,
   type DirectGraduateBody,
   type DirectGraduateResponse,
+  type MessageApprovalRequest,
+  type WorkApprovalRequest,
   type GraduationContribution,
 } from "@wolfpack/protocol";
 import { ContributionError, stageContributions, storeContribution, syncContributionDirs, type StagedContributions } from "../contributions/contributions.js";
@@ -206,11 +208,11 @@ export function createApprovalStore(d: ApprovalDeps) {
       throw e;
     }
   };
-  const approveConflict = (all: ApprovalRequest[], req: ApprovalRequest, by: Decider): ApprovalRequest => {
+  const approveConflict = (all: ApprovalRequest[], req: WorkApprovalRequest, by: Decider): WorkApprovalRequest => {
     const c = req.conflict!;
     const at = now().toISOString();
-    const decided = (status: "approved" | "rejected", reason?: string): ApprovalRequest => {
-      const done: ApprovalRequest = { ...req, status, decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
+    const decided = (status: "approved" | "rejected", reason?: string): WorkApprovalRequest => {
+      const done: WorkApprovalRequest = { ...req, status, decidedAt: at, decidedBy: { device: by.device, actor: by.actor }, ...(reason ? { reason } : {}) };
       delete done.applying;
       save(all.map((r) => (r.id === req.id ? done : r)));
       return done;
@@ -223,7 +225,7 @@ export function createApprovalStore(d: ApprovalDeps) {
         "invalid_request",
         `request ${req.id}: an earlier approve may have been applied before the hub stopped; check the item, then reject this card to close it`,
       );
-    const terminal = (status: number, error: string, code: V1ErrorCode, details?: Record<string, unknown>): ApprovalRequest => {
+    const terminal = (status: number, error: string, code: V1ErrorCode, details?: Record<string, unknown>): WorkApprovalRequest => {
       d.idempotency?.add(c.scope, {
         status,
         body: {
@@ -298,19 +300,22 @@ export function createApprovalStore(d: ApprovalDeps) {
 
   const GONE = "target gone: the work item no longer exists";
   /** Close (rejected, with the reason) the pending non-conflict requests whose item is gone; `all` is saved when any closes. */
-  const closeGone = (all: ApprovalRequest[], only?: string): ApprovalRequest[] => {
+  const closeGone = (all: ApprovalRequest[], only?: string): WorkApprovalRequest[] => {
     const items = loadWorkState(d.roots);
     const at = now().toISOString();
     const closed = all
-      .filter((r) => r.status === "pending" && r.kind !== "conflict" && (only === undefined || r.id === only) && !items.has(r.workId as never))
-      .map((r): ApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
+      .filter(
+        (r): r is WorkApprovalRequest =>
+          r.status === "pending" && r.kind !== "conflict" && r.kind !== "message" && (only === undefined || r.id === only) && !items.has(r.workId as never),
+      )
+      .map((r): WorkApprovalRequest => ({ ...r, status: "rejected", decidedAt: at, decidedBy: { device: "hub", actor: "hub" }, reason: GONE }));
     if (closed.length) save(all.map((r) => closed.find((c) => c.id === r.id) ?? r));
     return closed;
   };
 
   const store = {
     /** Inside the write queue (or before the hub serves). Closes every open request whose work item is gone; returns the closed ones. */
-    closeOrphans(): ApprovalRequest[] {
+    closeOrphans(): WorkApprovalRequest[] {
       return closeGone(load());
     },
     list(q: { status?: string; workId?: string } = {}): ApprovalRequest[] {
@@ -322,7 +327,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       return r;
     },
     /** Inside the write queue. */
-    create(workId: string, body: CreateApprovalRequestBody, requestedBy: { wolf: string; thread?: string }): ApprovalRequest {
+    create(workId: string, body: CreateApprovalRequestBody, requestedBy: { wolf: string; thread?: string }): WorkApprovalRequest {
       if ((body.kind as string) === "conflict") throw new HubError("invalid_request", "a conflict card is filed by the hub, not by a request");
       const item = itemOf(workId);
       const all = load();
@@ -343,7 +348,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (body.kind === "graduate" && item.graduated && item.archived === true) throw new HubError("invalid_request", `${workId} is already graduated`);
       if (body.kind === "archive" && item.archived === true) throw new HubError("invalid_request", `${workId} is already archived`);
       probeWorkStore(d.roots, String(item.domain));
-      const req: ApprovalRequest = {
+      const req: WorkApprovalRequest = {
         id: `req-${randomBytes(4).toString("hex")}`,
         workId,
         kind: body.kind,
@@ -356,17 +361,47 @@ export function createApprovalStore(d: ApprovalDeps) {
       save([...all, req]);
       return req;
     },
+    /** Inside the write queue. The request of a wolf message; `services/messages` files one per message. */
+    fileMessage(message: Pick<MessageApprovalRequest, "messageId" | "from" | "to" | "text">, thread?: string): MessageApprovalRequest {
+      const req: MessageApprovalRequest = {
+        id: `req-${randomBytes(4).toString("hex")}`,
+        kind: "message",
+        ...message,
+        requestedBy: { wolf: message.from, ...(thread ? { thread } : {}) },
+        requestedAt: now().toISOString(),
+        preview: null,
+        target: null,
+        status: "pending",
+      };
+      save([...load(), req]);
+      return req;
+    },
+    /** Inside the write queue, from `decideMessage` only. Closes a pending message request; undefined when it is not pending. */
+    settleMessage(rid: string, status: "approved" | "rejected", by: Decider, at: string, reason?: string): MessageApprovalRequest | undefined {
+      const all = load();
+      const req = all.find((r) => r.id === rid);
+      if (req?.kind !== "message" || req.status !== "pending") return undefined;
+      const done: MessageApprovalRequest = {
+        ...req,
+        status,
+        decidedAt: at,
+        decidedBy: { device: by.device, actor: by.actor },
+        ...(reason ? { reason } : {}),
+      };
+      save(all.map((r) => (r.id === rid ? done : r)));
+      return done;
+    },
     /**
      * Inside the write queue. The hub files a conflict card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS).
      * The same scope (actor + key) with a pending card returns that card: no second card. A card takes no one-pending-request slot: another
      * key gets its own card, and graduate/archive/reassign requests are not blocked by it.
      */
-    fileConflict(workId: string, conflict: ConflictPayload, requestedBy: { wolf: string }): ApprovalRequest {
+    fileConflict(workId: string, conflict: ConflictPayload, requestedBy: { wolf: string }): WorkApprovalRequest {
       const all = load();
-      const same = all.find((r) => r.kind === "conflict" && r.status === "pending" && r.conflict?.scope === conflict.scope);
+      const same = all.find((r): r is WorkApprovalRequest => r.kind === "conflict" && r.status === "pending" && r.conflict?.scope === conflict.scope);
       if (same) return same;
       probeWorkStore(d.roots, String(itemOf(workId).domain));
-      const req: ApprovalRequest = {
+      const req: WorkApprovalRequest = {
         id: `req-${randomBytes(4).toString("hex")}`,
         workId,
         kind: "conflict",
@@ -410,7 +445,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       fallbackWolf: string,
       tidy?: PendingTidy,
       staged?: StagedContributions & { at?: string },
-    ): { done: DirectGraduateResponse; closed: ApprovalRequest[] } {
+    ): { done: DirectGraduateResponse; closed: WorkApprovalRequest[] } {
       const item = itemOf(workId);
       // Graduated AND archived is done. Graduated but not archived is a half-finished earlier try (the archive failed): resume it.
       const resume = !!item.graduated && !item.archived;
@@ -434,8 +469,8 @@ export function createApprovalStore(d: ApprovalDeps) {
       // The item is graduated: any pending graduate request for it is moot (approving it later would send the set twice). Close it as rejected, with the reason.
       const all = load();
       const closed = all
-        .filter((r) => r.workId === workId && r.kind === "graduate" && r.status === "pending")
-        .map((r): ApprovalRequest => ({
+        .filter((r): r is WorkApprovalRequest => r.workId === workId && r.kind === "graduate" && r.status === "pending")
+        .map((r): WorkApprovalRequest => ({
           ...r,
           status: "rejected",
           decidedAt: at,
@@ -456,12 +491,13 @@ export function createApprovalStore(d: ApprovalDeps) {
       };
     },
     /** Inside the write queue. Returns the approved request. */
-    approve(rid: string, by: Decider, staged?: StagedContributions & { at?: string }): ApprovalRequest {
+    approve(rid: string, by: Decider, staged?: StagedContributions & { at?: string }): WorkApprovalRequest {
       const all = load();
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       if (req.kind === "conflict") return approveConflict(all, req, by);
+      if (req.kind === "message") throw new HubError("invalid_request", `request ${rid} is decided through its message`);
       if (closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
@@ -517,20 +553,21 @@ export function createApprovalStore(d: ApprovalDeps) {
         applyOps(d.roots, req.workId, [{ op: "assign", to: req.target! }]);
       }
       // (c) Mark it.
-      const done: ApprovalRequest = { ...req, status: "approved", decidedAt: at, decidedBy: { device: by.device, actor: by.actor } };
+      const done: WorkApprovalRequest = { ...req, status: "approved", decidedAt: at, decidedBy: { device: by.device, actor: by.actor } };
       save(all.map((r) => (r.id === rid ? done : r)));
       return done;
     },
     /** Inside the write queue. */
-    reject(rid: string, by: Decider, reason?: string): ApprovalRequest {
+    reject(rid: string, by: Decider, reason?: string): WorkApprovalRequest {
       const all = load();
       const req = all.find((r) => r.id === rid);
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
+      if (req.kind === "message") throw new HubError("invalid_request", `request ${rid} is decided through its message`);
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
       if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));
-      const done: ApprovalRequest = {
+      const done: WorkApprovalRequest = {
         ...req,
         status: "rejected",
         decidedAt: now().toISOString(),

@@ -73,6 +73,8 @@ class BufferedRes extends EventEmitter {
 /** The router fallback: every wolf-scoped route is tunnelled to the wolf's host over its link, or answered from the hub's own data where noted. */
 const relayFallback: Handler = async (ctx, { req, res, url, params, identity, m }) => {
   const { opts, relay, hostOf, packRoutes, registry, link } = ctx;
+  // Only the hub's own delivery command may hand a wolf a message or a decision: relayed for no token, the owner's included.
+  if (m.name === "wolfMessageInbound" || m.name === "wolfMessageDecided") throw new HubError("forbidden", "wolf messages are delivered by the hub only");
   // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
   // A worker token must not reach into any host's wolves; console/browser tokens may.
   let wolf = wolfForRoute(params, url.searchParams);

@@ -136,6 +136,11 @@ export interface CommandRunnerOptions {
     /** Enables graduation.promote (F9d): ask the wolf's wolfd to promote its topics for a graduated item, once. */
     promote?(wolf: string, workId: string): Promise<{ status: "started" | "already" | "failed"; error?: string }>;
   };
+  /** Enables message.deliver and message.decided (work-wolfpack-5lTvLWP): hand a wolf message, or the owner's decision on one, to the named wolf's wolfd. Rejects when the wolf cannot take it; the hub tries again. */
+  messages?: {
+    deliver(wolf: string, m: { id: string; from: string; text: string }): Promise<{ status: string }>;
+    decided(wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }): Promise<{ status: string }>;
+  };
   /** Enables loop.run (work-wolfpack-uQZeXFE): ask the named wolf's wolfd to start one loop run in its own thread. Rejects when the wolf cannot answer. */
   loops?: {
     run(wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply>;
@@ -351,6 +356,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.observations ? (["observations.flush"] as const) : []),
       ...(o.graduation ? (["graduation.busy"] as const) : []),
       ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
+      ...(o.messages ? (["message.deliver", "message.decided"] as const) : []),
       ...(o.loops ? (["loop.run", ...(o.loops.draft ? (["loop.draft"] as const) : [])] as const) : []),
       ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
       ...(o.keyUses ? (["key.uses"] as const) : []),
@@ -410,6 +416,24 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           } catch (e) {
             log(`graduation.busy ${a.workId} for ${a.wolf} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not say whether its thread is busy");
+          }
+        }
+        if (cmd.kind === "message.deliver" && o.messages) {
+          const { to, ...message } = cmd.args as { id: string; from: string; to: string; text: string };
+          try {
+            return ok(cmd.id, await o.messages.deliver(to, message));
+          } catch (e) {
+            log(`message.deliver ${message.id} for ${to} failed: ${(e as Error).message.split("\n")[0]}`);
+            return fail(cmd.id, "internal", "the wolf could not take the message");
+          }
+        }
+        if (cmd.kind === "message.decided" && o.messages) {
+          const { from, ...decision } = cmd.args as { id: string; from: string; decision: "sent" | "declined"; reason?: string };
+          try {
+            return ok(cmd.id, await o.messages.decided(from, decision));
+          } catch (e) {
+            log(`message.decided ${decision.id} for ${from} failed: ${(e as Error).message.split("\n")[0]}`);
+            return fail(cmd.id, "internal", "the wolf could not take the decision");
           }
         }
         if (cmd.kind === "loop.run" && o.loops) {

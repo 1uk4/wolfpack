@@ -22,7 +22,7 @@ import { watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
 import { featureWsOf } from "./isolation/child-merge.js";
 import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js";
-import { admit, ownerTyped, pendingOf, releaseSlot, setPending, startInput } from "./child-slots.js";
+import { admit, delivered, ownerTyped, pendingOf, releaseSlot, setPending, startInput } from "./child-slots.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
@@ -57,6 +57,23 @@ export async function canResend(ctx: ChildCtx, id: string): Promise<boolean> {
   await ctx.turnChain.get(id); // (a worktree child's turn end settles after its main-checkout check)
   const rec = ctx.records.find((r) => r.id === id);
   return rec?.state === "running" && !rec.stopping;
+}
+
+/**
+ * An ended child never read these messages of the owner's: they wait on its record for a resume. Not kept when the child
+ * cannot be resumed (gone, or its worktree abandoned).
+ */
+export async function keepPending(ctx: ChildCtx, id: string, texts: readonly string[]): Promise<{ state: string; kept: boolean }> {
+  await ctx.turnChain.get(id);
+  const rec = ctx.records.find((r) => r.id === id);
+  if (!rec) return { state: "gone", kept: false };
+  const resumable = rec.isolation !== "worktree" || !!(rec.workspace ?? rec.workspaceCleaned);
+  if (!resumable || texts.length === 0) return { state: rec.state, kept: false };
+  const kept = texts.map((text) => ({ text, owner: true }));
+  // A resume already waiting for its slot was sent after these.
+  setPending(rec, rec.state === "queued" && !rec.resuming ? [...kept, ...pendingOf(rec)] : [...pendingOf(rec), ...kept]);
+  ctx.persist();
+  return { state: rec.state, kept: true };
 }
 
 export async function send(
@@ -154,7 +171,7 @@ async function sendNow(
     const adm = await admit(ctx, rec.id);
     if (!adm.run) {
       rec.queuedSeq = adm.seq;
-      setPending(rec, [waiting]);
+      setPending(rec, [...pendingOf(rec), waiting]);
       ctx.reserved.delete(rec.id);
       setState(ctx, rec, "queued");
       ctx.log.append(rec.id, from, "child", "resume", text);
@@ -176,14 +193,20 @@ async function sendNow(
     void submitWhenInstalled(ctx, rec, token);
     return { messageId: randomUUID(), disposition: "queued" };
   }
+  const kept = live ? [] : pendingOf(rec); // what the owner said that the child never read goes in first
   if (!live) {
     // Not `running` until the submit has landed; `resuming` (persisted first) lets recover() tell whether it did.
-    rec.resuming = { at: thread.messageCount() };
+    rec.resuming = { at: thread.messageCount(), took: kept.length };
     delete rec.mergeTried; // (new work to merge when it finishes)
     ctx.persist();
   }
   try {
-    const ack = await thread.submit(text, whenBusy, refs, from === "owner" ? OPERATOR : thread.cards.pending().length > 0 ? MANAGER_REPLY : PARENT_AGENT);
+    const as = from === "owner" ? OPERATOR : thread.cards.pending().length > 0 ? MANAGER_REPLY : PARENT_AGENT;
+    const typed = [...ownerTyped(kept), ...(from === "owner" ? [text] : [])];
+    const input = [...kept.map((m) => m.text), text].join("\n\n");
+    const ack = await thread.submit(input, whenBusy, refs, kept.length ? { ...as, typed } : as);
+    delivered(rec, kept);
+    if (kept.length) ctx.persist();
     // (a child's cards are relayed to its manager, so while one is pending the manager's reply is the child's owner input)
     // If the turn already finished, settle() cleared `resuming` and set the final state: leave it.
     if (!live && rec.resuming) {
@@ -310,7 +333,7 @@ export async function deliverBrief(ctx: ChildCtx, rec: ChildRecord, conv: Engine
   // The owner's /<skill> goes in front of the whole input, where the view strips it; the brief and the parent's words never invoke.
   const input = invokedSkills(ctx.port.den, ownerTyped(waiting)) + escapeSkillHeaders(line + [rec.brief, ...waiting.map((m) => m.text)].join("\n\n"));
   await conv.submit({ input, whenBusy: "reject" });
-  setPending(rec, pendingOf(rec).slice(waiting.length));
+  delivered(rec, waiting);
   ctx.persist();
 }
 
@@ -354,14 +377,17 @@ export async function start(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   try {
     if (resume) {
       // As in send(): the marker (persisted first) tells recover() whether the submit landed.
-      rec.resuming = { at: thread.messageCount() };
+      const waiting = pendingOf(rec);
+      rec.resuming = { at: thread.messageCount(), took: waiting.length };
       ctx.persist();
-      await thread.submit(startInput(ctx, rec, true), "reject", [], { ...SYSTEM, typed: ownerTyped(pendingOf(rec)) });
-      setPending(rec, []);
+      await thread.submit(startInput(ctx, rec, true), "reject", [], { ...SYSTEM, typed: ownerTyped(waiting) });
+      delivered(rec, waiting);
+      ctx.persist();
       if (rec.resuming) {
         rec.runStartedAt = now;
         setState(ctx, rec, "running");
       }
+      await flushPending(ctx, rec, thread); // (said while the submit was in flight)
       await cancelIfStopped(ctx, rec, thread);
     } else {
       // Running is recorded before the brief goes in (recover() resubmits a brief that never landed).

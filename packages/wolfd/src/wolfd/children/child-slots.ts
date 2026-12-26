@@ -102,6 +102,16 @@ export function setPending(rec: ChildRecord, messages: readonly PendingMessage[]
   if (at.length) rec.pendingOwner = { of: [...rec.pending], at };
 }
 
+/** Take off the record the messages a submit just delivered; whatever arrived meanwhile stays. */
+export function delivered(rec: ChildRecord, sent: readonly PendingMessage[]): void {
+  const left = pendingOf(rec);
+  for (const m of sent) {
+    const i = left.findIndex((x) => x.text === m.text && x.owner === m.owner);
+    if (i >= 0) left.splice(i, 1);
+  }
+  setPending(rec, left);
+}
+
 /** Of waiting messages, the ones the owner typed. */
 export const ownerTyped = (messages: readonly PendingMessage[]): string[] => messages.filter((m) => m.owner).map((m) => m.text);
 

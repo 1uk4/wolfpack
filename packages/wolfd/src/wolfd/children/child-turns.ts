@@ -11,7 +11,7 @@ import { message } from "./child-spawn.js";
 import { start, stop } from "./child-start.js";
 import { cleanupFinished, mergeIfShipped, mergeRec } from "./isolation/child-merge.js";
 import { flush, tell } from "./child-delivery.js";
-import { pump, releaseSlot, setPending } from "./child-slots.js";
+import { pendingOf, pump, releaseSlot, setPending } from "./child-slots.js";
 
 const IDLE_GRACE_MS = 200;
 
@@ -321,7 +321,7 @@ export function setState(ctx: ChildCtx, rec: ChildRecord, state: SubagentState):
     rec.finishedAt = new Date().toISOString();
     delete rec.step;
     delete rec.queuedSeq;
-    setPending(rec, []);
+    setPending(rec, pendingOf(rec).filter((m) => m.owner)); // the owner's unread words wait for a resume
     releaseSlot(ctx, rec);
   } else if (state === "running") {
     delete rec.finishedAt;

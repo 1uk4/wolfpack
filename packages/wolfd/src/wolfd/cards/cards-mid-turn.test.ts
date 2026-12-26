@@ -178,6 +178,37 @@ describe("card answers while a turn runs", () => {
   });
 });
 
+describe("a sub-agent thread", () => {
+  async function childRig(stallTimeoutMs: number) {
+    const eng = fakeEngine({ run: { inputs: [1] }, entries: [toolEntry(10, "a")] });
+    const events: ThreadEvent[] = [];
+    const childOwner = { canResend: async () => false, keep: async () => ({ state: "stopped", kept: false }) };
+    const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs, childOwner };
+    const rt = new ThreadRuntime({ id: "w/sub-1", kind: "subagent", parentThreadId: "w/home" } as never, eng.conv as never, host as never);
+    rt.observe((e) => events.push(e));
+    await rt.attach();
+    return { eng, rt, events };
+  }
+
+  it("a card answer in a stopped child is not re-sent: the question is open again", async () => {
+    const { eng, rt } = await childRig(0);
+    await rt.answerCard("a", { answer: { value: "blue" } });
+    await rt.abort();
+    await tick(10);
+    expect(eng.submitted.length).toBe(1);
+    expect(rt.detail().pendingCards?.map((c) => c.callId)).toEqual(["a"]);
+  });
+
+  it("a stall does not promise that queued messages will be delivered", async () => {
+    const { rt, events } = await childRig(1000);
+    await rt.submit("later", "followUp", [], { origin: "owner", viaManager: true });
+    await tick(1500);
+    const stall = events.flatMap((e) => (e.type === "error" && e.message.includes("no activity") ? [e.message] : []))[0];
+    expect(stall).toContain("kept if the sub-agent ends");
+    expect(stall).not.toContain("will follow");
+  });
+});
+
 describe("a chat message mid-turn", () => {
   it("supersedes pending cards as soon as the engine accepts it", async () => {
     const { rt, events } = await rig(["a", "b"]);

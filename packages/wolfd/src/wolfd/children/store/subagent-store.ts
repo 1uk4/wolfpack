@@ -46,10 +46,13 @@ export interface ChildRecord {
   /** The work item this child serves. */
   taskId?: string;
   /** Set and persisted before a resume is submitted: the parent's message count then. Tells recover() whether the submit landed. */
-  resuming?: { at: number };
+  resuming?: { at: number; took?: number };
   /** Set while `queued`: orders the queue (FIFO) across spawns and queued resumes. */
   queuedSeq?: number;
-  /** Messages for a queued child, submitted when its slot comes (after the brief for a child that never ran). */
+  /**
+   * Messages for a queued child, submitted when its slot comes (after the brief for a child that never ran). On an ended
+   * child: the owner's messages it never read, delivered by the next resume.
+   */
   pending?: string[];
   /**
    * Which entries of `pending` the owner typed (their /<skill> is expanded at delivery). `of` is the list the indexes

@@ -669,6 +669,84 @@ describe("/<skill> to a child", () => {
     expect(ag.given.join()).not.toContain("TIDY-BODY");
   });
 
+  const childRec = (w: TestWolf, id: string) =>
+    (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; pending?: string[] }> } } }).registry.childSet.records.find(
+      (r) => r.id === id,
+    )!;
+  const childThread = (w: TestWolf, id: string) => (w.wolf.server as unknown as { subagents: { ctx: ChildCtx } }).subagents.ctx.port.thread(id)!;
+  const noticesOf = (w: TestWolf, id: string) => {
+    const notices: string[] = [];
+    childThread(w, id).observe((e) => {
+      if (e.type === "error" && e.message.startsWith("Not re-sent")) notices.push(e.message);
+    });
+    return notices;
+  };
+
+  /** Child `a` runs, with the owner's `/tidy later` and the parent's message queued in it. */
+  const queuedInRunningChild = async (w: TestWolf) => {
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    const id = (await byName(w)).a.id;
+    await w.client.submit(id, "/tidy later", { whenBusy: "followUp" });
+    await say(w, "message[a]: parent-says");
+    await parentIdle(w);
+    return { id, notices: noticesOf(w, id) };
+  };
+
+  it("keeps the owner's queued message when the child is stopped, across a failed resume and a restart, and delivers it once", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const w1 = await boot(recording({ a: gate().p }), { root, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    const { id, notices } = await queuedInRunningChild(w1);
+    await w1.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringMatching(/sub-agent was stopped\. Kept.*resumed.*\/tidy later/)]), { timeout: 8000 });
+    expect(childRec(w1, id)).toMatchObject({ state: "stopped", pending: ["/tidy later"] });
+
+    vi.spyOn(childThread(w1, id), "submit").mockRejectedValueOnce(new Error("engine down"));
+    await expect(w1.client.submit(id, "lost", { whenBusy: "followUp" })).rejects.toThrow();
+    expect(childRec(w1, id).pending).toEqual(["/tidy later"]);
+    await w1.stop();
+    wolves.length = 0;
+
+    const ag = recording();
+    const w2 = await boot(ag, { root, slots });
+    await say(w2, "message[a]: carry-on");
+    await settled(w2, ["a:done"]);
+    expect((await childTexts(w2, "a")).at(-1)).toBe("/tidy later\n\ncarry-on");
+    expect(ag.given.at(-1)).toContain("TIDY-BODY");
+    expect(childRec(w2, id).pending).toBeUndefined();
+    await say(w2, "message[a]: again");
+    await settled(w2, ["a:done"]);
+    await vi.waitFor(async () => expect((await childTexts(w2, "a")).at(-1)).toBe("again"), { timeout: 8000 });
+  });
+
+  it("puts a kept message ahead of the message of a resume that has to queue", async () => {
+    const b = gate();
+    const w = await boot(recording({ a: gate().p, b: b.p }), { yaml: "subagents:\n  maxRunning: 1\n", slots: tmp() });
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await say(w, "message[a]: again");
+    await parentIdle(w);
+    await settled(w, ["a:queued#1", "b:running"]);
+    expect(childRec(w, id).pending).toEqual(["/tidy later", "again"]);
+    b.open();
+    await settled(w, ["a:done", "b:done"]);
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy later\n\nagain");
+  });
+
+  it("keeps the owner's queued message when the child fails, and says it failed", async () => {
+    const w = await boot(recording({ a: gate().p }), { slots: tmp() });
+    const { id, notices } = await queuedInRunningChild(w);
+    await childThread(w, id).abort(); // an abort nobody asked for
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringContaining("sub-agent failed. Kept")]), { timeout: 8000 });
+    expect(childRec(w, id)).toMatchObject({ state: "failed", pending: ["/tidy later"] });
+  });
+
   it("expands the owner's message that resumes a finished child from the queue", async () => {
     const g = gate();
     const ag = recording({ b: g.p });

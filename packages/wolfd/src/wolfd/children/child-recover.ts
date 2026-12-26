@@ -4,7 +4,7 @@ import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, submit
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
 import { mergeIfShipped } from "./isolation/child-merge.js";
 import { flush } from "./child-delivery.js";
-import { hold, pump, setPending } from "./child-slots.js";
+import { delivered, hold, pendingOf, pump } from "./child-slots.js";
 
 /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
 export async function recover(ctx: ChildCtx): Promise<void> {
@@ -27,6 +27,7 @@ export async function recover(ctx: ChildCtx): Promise<void> {
       if (rec.resuming) {
         // A resume was submitted: did it land before the crash?
         const landed = thread.messageCount() > rec.resuming.at;
+        if (landed) delivered(rec, pendingOf(rec).slice(0, rec.resuming.took ?? 0));
         if (!landed) {
           delete rec.resuming; // no: the previous answer was already handled, nothing to redo (a queued resume stays queued)
           ctx.persist();
@@ -35,7 +36,6 @@ export async function recover(ctx: ChildCtx): Promise<void> {
           rec.state = "running";
           delete rec.finishedAt;
           delete rec.queuedSeq;
-          setPending(rec, []);
           ctx.persist();
         } else {
           await hold(ctx, rec);

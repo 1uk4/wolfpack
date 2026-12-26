@@ -503,14 +503,11 @@ export class ThreadRuntime {
       const stopped = this.isChild && !(await this.mayResend());
       const items = batch.items; // a × may have removed some meanwhile
       if (items.length === 0) return end();
+      batch.started = true;
       if (stopped) {
-        this.emit({
-          type: "error",
-          message: `Not re-sent, because the sub-agent was stopped: ${JSON.stringify(items.map((i) => i.text).join("\n\n"))}`,
-        });
+        await this.keepUnread(items);
         return end();
       }
-      batch.started = true;
       const text = items.map((i) => i.text).join("\n\n");
       const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
       const typed = items.flatMap((i) => i.typed ?? [i.text]);
@@ -548,6 +545,20 @@ export class ThreadRuntime {
         end();
       });
     }, 0);
+  }
+
+  /** The sub-agent ended before reading these: keep what the owner typed for a resume, and say what became of them. */
+  private async keepUnread(items: QueuedOwner[]): Promise<void> {
+    const owned = items.flatMap((i) => i.typed ?? []);
+    const { state, kept } = await this.host.childOwner!.keep(this.summary.id, owned);
+    const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
+    const files = items.some((i) => [...i.refs].length > 0) ? " (without attachments)" : "";
+    this.emit({
+      type: "error",
+      message: kept
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files}, and delivered if it is resumed: ${JSON.stringify(owned.join("\n\n"))}`
+        : `Not re-sent and not kept, because the sub-agent ${why}: ${JSON.stringify(items.map((i) => i.text).join("\n\n"))}`,
+    });
   }
 
   /** May an abort's re-send go out? Not into a sub-agent that was stopped meanwhile: it would start it again. */
@@ -694,7 +705,7 @@ export class ThreadRuntime {
     this.emit({
       type: "error",
       turnId: turn.turnId,
-      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? " Queued messages and card answers will follow." : ""}`,
+      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? (this.isChild ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends." : " Queued messages and card answers will follow.") : ""}`,
     });
     void this.abort()
       .catch((e) => this.host.onError(e))

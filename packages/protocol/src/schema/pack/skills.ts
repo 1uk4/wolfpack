@@ -64,7 +64,8 @@ export function validateSkillText(id: string, text: string): SkillCheck {
     const kv = /^(name|description):\s*(.*)$/.exec(line);
     if (!kv) continue;
     if (/^[>|][-+0-9]*(\s+#.*)?$/.test(kv[2]!.trim())) return no(`${kv[1]} must be on one line: block scalars (> or |) are not supported`);
-    if (/^\s+\S/.test(lines[i + 1] ?? "")) return no(`${kv[1]} must be on one line`);
+    // Blank lines do not end a YAML value: the next line with text decides.
+    if (/^\s+\S/.test(lines.slice(i + 1).find((l) => l.trim()) ?? "")) return no(`${kv[1]} must be on one line`);
   }
   const fm = parseSkillFrontmatter(text);
   if (!fm.description) return no("the frontmatter needs a description");

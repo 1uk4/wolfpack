@@ -20,7 +20,7 @@ describe("skill shape", () => {
   });
 
   it("refuses text without frontmatter or a single-line description", () => {
-    for (const text of ["just text", skill("name: x"), skill("description:"), skill("description: one\n  two")])
+    for (const text of ["just text", skill("name: x"), skill("description:"), skill("description: one\n  two"), skill("description: one\n\n  two")])
       expect(validateSkillText("x", text), text).toMatchObject({ ok: false, reason: "invalid" });
   });
 

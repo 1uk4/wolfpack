@@ -13,6 +13,11 @@ const ICON_MARGIN = 8;
 /** Pointer travel (px) up to which a press is still a tap; past it the press is a drag. */
 const DRAG_THRESHOLD = 6;
 
+/** How far the phone icon sits above the tab bar. */
+export const PHONE_ICON_LIFT = "0.75rem";
+/** Room a phone page leaves above the tab bar so its last control is clear of the icon: the lift, the 3rem (ICON_SIZE) icon and a 0.5rem gap. */
+export const PHONE_ICON_RESERVE = "4.25rem";
+
 export interface IconPos {
   x: number;
   y: number;

@@ -12,7 +12,7 @@ const TIMEOUT = /Test timed out in \d+ms/;
 const inRepo = (file: string): boolean => file !== "" && !file.startsWith("/") && !file.startsWith("-") && !file.split("/").includes("..");
 
 /** Ids named by a `flake-id: <id>` line in any open PR of this repository; anyone can open one from a fork. */
-function idsWithOpenPr(port: FlakePort): Set<string> {
+export function idsWithOpenPr(port: FlakePort): Set<string> {
   const out = port.gh(["pr", "list", "--state", "open", "--limit", "200", "--json", "body,isCrossRepository"]);
   const prs = (JSON.parse(out) as { body: string; isCrossRepository: boolean }[]).filter((pr) => !pr.isCrossRepository);
   return new Set(prs.flatMap((pr) => [...pr.body.matchAll(/flake-id:\s*([\w-]+)/g)].map((m) => m[1] ?? "")));
@@ -20,12 +20,12 @@ function idsWithOpenPr(port: FlakePort): Set<string> {
 
 const time = (record: { date: string }): number => Date.parse(record.date);
 
-export function nextFlake(port: FlakePort, opts: { log: string; base: string }): Dossier | undefined {
+/** The log's confirmed sightings, one entry per test: by its current path and name, whatever path each failure was seen under. */
+export function groupTests(port: FlakePort, opts: { log: string; base: string }) {
   const { sightings, attempts } = readFlakeLog(port, opts.log);
   const confirmed = [...sightings.values()].filter((s) => s.status === "confirmed" && inRepo(s.file));
-  if (!confirmed.length) return undefined;
+  if (!confirmed.length) return [];
 
-  // One test is its current path and name, whatever path each failure was seen under.
   const renames = readRenames(port, opts.base);
   const byTest = new Map<string, { file: string; name: string; list: Sighting[] }>();
   for (const s of confirmed) {
@@ -36,6 +36,18 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
     test.list.push(s);
     byTest.set(key, test);
   }
+  return [...byTest.values()].map((test) => {
+    const paths = renames.paths(test.file);
+    // A sighting's own id is left out when its path is in use again: it now names another test.
+    const ids = new Set([...paths.map((p) => testId(p, test.name)), ...test.list.filter((s) => paths.includes(s.file)).map((s) => s.testId)]);
+    return { ...test, ids, past: attempts.filter((a) => ids.has(a.testId)).sort((a, b) => time(a) - time(b)), renames };
+  });
+}
+
+export function nextFlake(port: FlakePort, opts: { log: string; base: string }): Dossier | undefined {
+  const tests = groupTests(port, opts);
+  const renames = tests[0]?.renames;
+  if (!renames) return undefined;
 
   const landed = readLanded(port, opts.base);
   // Each path is resolved as of just before the commit, so a path's later reuse is another file.
@@ -43,11 +55,7 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
     landed.filter((c) => time(c) > after && c.paths.some((p) => p === file || renames.current(p, time(c) - 1) === file));
   const withPr = idsWithOpenPr(port);
 
-  const candidates = [...byTest.values()].flatMap(({ file, name, list: all }) => {
-    const paths = renames.paths(file);
-    // A sighting's own id is left out when its path is in use again: it now names another test.
-    const ids = new Set([...paths.map((p) => testId(p, name)), ...all.filter((s) => paths.includes(s.file)).map((s) => s.testId)]);
-    const past: Attempt[] = attempts.filter((a) => ids.has(a.testId)).sort((a, b) => time(a) - time(b));
+  const candidates = tests.flatMap(({ file, name, list: all, ids, past }) => {
     // A fix wipes the slate: only what happened after it counts.
     const fixedAt = Math.max(-Infinity, ...past.filter((a) => a.outcome === "fixed").map(time));
     const since = past.filter((a) => time(a) > fixedAt);

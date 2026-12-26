@@ -15,7 +15,7 @@ import { scanRuns } from "./scan.js";
 const USAGE = "Usage: ci flake scan [--since <days>] [--json] [--log <file>] | ci flake next [--json] [--log <file>] [--base <ref>]";
 
 /** The remote-tracking ref of the current branch's upstream: the local branch can lag behind it. */
-function upstream(port: FlakePort): string {
+export function upstream(port: FlakePort): string {
   let ref = "";
   try {
     ref = port.git(["rev-parse", "--symbolic-full-name", "@{upstream}"]).trim();

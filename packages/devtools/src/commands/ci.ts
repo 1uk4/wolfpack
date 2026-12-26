@@ -1,16 +1,22 @@
 /**
- * wolfpack-dev ci flake scan|next
- * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts), which holds the behaviour.
+ * wolfpack-dev ci flake scan|next|start
+ * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) and runStart (ci/flake/start.ts), which hold the behaviour.
  */
-import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { startOf } from "@wolfpack/engine";
+import { EXIT } from "../ci/exit.js";
+import type { FlakePort } from "../ci/flake/port.js";
 import { CliError } from "../errors.js";
 import { runFlake } from "../ci/flake/flake.js";
+import { runStart, type Step } from "../ci/flake/start.js";
+import { buildCommands, detectPm } from "../pm.js";
 
-function run(cmd: "gh" | "git", args: string[], cwd?: string): string {
+function run(cmd: "gh" | "git", args: string[], cwd?: string, env?: Record<string, string>): string {
   try {
-    return execFileSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
   } catch (err) {
     const e = err as NodeJS.ErrnoException & { stderr?: string };
     if (e.code === "ENOENT") throw new CliError(cmd, `${cmd} is not installed`);
@@ -19,13 +25,46 @@ function run(cmd: "gh" | "git", args: string[], cwd?: string): string {
   }
 }
 
-export function ciCmd(argv: string[]): number {
+/** One setup command in its own process group, so a time limit or a signal takes its children with it. */
+function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number): Promise<"ok" | "failed" | "timeout"> {
+  const out = openSync(log, "a");
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { cwd, detached: true, stdio: ["ignore", out, out] });
+    let timedOut = false;
+    const kill = (): void => {
+      try {
+        if (child.pid) process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // already gone
+      }
+    };
+    const interrupted = (): void => {
+      kill();
+      process.exit(1);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
+    }, timeoutMs);
+    const done = (ok: boolean): void => {
+      clearTimeout(timer);
+      process.off("SIGINT", interrupted).off("SIGTERM", interrupted);
+      closeSync(out);
+      resolve(timedOut ? "timeout" : ok ? "ok" : "failed");
+    };
+    process.on("SIGINT", interrupted).on("SIGTERM", interrupted);
+    child.once("error", () => done(false));
+    child.once("exit", (code) => done(code === 0));
+  });
+}
+
+export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
-  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next> [args…]", { exitCode: 2 });
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start> [args…]", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
-  runFlake(rest, {
+  const port: FlakePort = {
     gh: (args) => run("gh", args, root),
-    git: (args) => run("git", args, root),
+    git: (args, env) => run("git", args, root, env),
     exists: (file) => existsSync(join(root, file)),
     readLog: (path) => (existsSync(path) ? readFileSync(path, "utf8") : ""),
     appendLog: (path, text) => {
@@ -35,6 +74,20 @@ export function ciCmd(argv: string[]): number {
     now: () => new Date(),
     print: (text) => console.log(text),
     warn: (text) => console.error(`warning: ${text}`),
+  };
+  if (rest[0] !== "start") {
+    runFlake(rest, port);
+    return EXIT.ok;
+  }
+  const pidStart = startOf(process.pid, undefined, true);
+  if (!pidStart) throw new CliError("ps", "cannot read this process's start time");
+  await runStart(rest.slice(1), {
+    ...port,
+    home: join(homedir(), ".wolfpack", "flakes"),
+    self: { pid: process.pid, pidStart },
+    processStart: (pid) => startOf(pid, undefined, true),
+    buildSteps: (worktree) => buildCommands(detectPm(worktree)),
+    step,
   });
-  return 0;
+  return EXIT.ok;
 }

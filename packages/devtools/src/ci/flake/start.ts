@@ -1,0 +1,202 @@
+/**
+ * ci flake start <id> [--base <ref>] [--minutes <n>] [--json] [--log <file>]
+ * Records the run and gives it a built worktree on flake/<id>. No branch name is assumed: the base is --base or the upstream.
+ */
+import { rmSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { CliError } from "../../errors.js";
+import { EXIT } from "../exit.js";
+import { upstream } from "./flake.js";
+import { groupTests, idsWithOpenPr } from "./next.js";
+import { testId } from "./parse.js";
+import type { FlakePort } from "./port.js";
+import { isActive, listRuns, runDir, type RunState, withLock, writeRun } from "./state.js";
+
+export interface Step {
+  cmd: string;
+  args: string[];
+}
+
+/** What `start` needs on top of scan and next. */
+export interface StartPort extends FlakePort {
+  /** The flakes directory: the log's folder, holding the runs and the lock. */
+  home: string;
+  self: { pid: number; pidStart: string };
+  processStart(pid: number): string | undefined;
+  /** Install and build commands of a checkout. */
+  buildSteps(worktree: string): Step[];
+  /** Run one command with its output appended to `log`, killed after `timeoutMs`. */
+  step(step: Step, cwd: string, log: string, timeoutMs: number): Promise<"ok" | "failed" | "timeout">;
+}
+
+const USAGE = "Usage: ci flake start <id> [--base <ref>] [--minutes <n>] [--json] [--log <file>]";
+
+/** What a flake's test needs beyond install and build. */
+const EXTRA_SETUP: { file: string; steps: Step[]; env: Record<string, string> }[] = [
+  {
+    file: "apps/desktop/electron/supervisor.integration.test.ts",
+    steps: [{ cmd: "node", args: ["apps/desktop/scripts/build-runtime.mjs"] }],
+    env: { WOLFPACK_DESKTOP_TEST_NODE: "1" },
+  },
+];
+
+const STEP_LIMIT_MS = 15 * 60_000;
+
+const fail = (code: keyof typeof EXIT, message: string): CliError => new CliError(code, message, { exitCode: EXIT[code] });
+
+/** git's output, or undefined when it fails. */
+function tryGit(port: StartPort, args: string[]): string | undefined {
+  try {
+    return port.git(args);
+  } catch {
+    return undefined;
+  }
+}
+
+const hasBranch = (port: StartPort, branch: string): boolean => tryGit(port, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) !== undefined;
+
+/** Uncommitted files, or commits that are on no remote and not in the base. Anything git cannot tell counts as work. */
+function hasWork(port: StartPort, run: RunState): boolean {
+  const unpushed = (at: string[], ref: string): boolean => tryGit(port, [...at, "rev-list", "--count", ref, "--not", "--remotes", run.baseSha])?.trim() !== "0";
+  if (!existsSync(run.worktree)) return hasBranch(port, run.branch) && unpushed([], `refs/heads/${run.branch}`);
+  const tree = ["-C", run.worktree];
+  if (tryGit(port, [...tree, "status", "--porcelain", "--untracked-files=all"]) !== "") return true;
+  return unpushed(tree, "HEAD") || (hasBranch(port, run.branch) && unpushed([], `refs/heads/${run.branch}`));
+}
+
+/** Without --force: git itself refuses a worktree that has gained work. */
+function removeRun(port: StartPort, run: RunState): void {
+  if (existsSync(run.worktree)) port.git(["worktree", "remove", run.worktree]);
+  else tryGit(port, ["worktree", "remove", "--force", run.worktree]);
+  if (hasBranch(port, run.branch)) port.git(["branch", "-D", run.branch]);
+  rmSync(runDir(port.home, run.id), { recursive: true, force: true });
+}
+
+/** Stops on an active run or leftover work, then removes dead clean runs (and a finished one of this id). */
+function clearRuns(port: StartPort, id: string): void {
+  const runs = listRuns(port.home);
+  const active = runs.find((r) => r.run && isActive(r.run, port.now(), port.processStart));
+  if (active?.run) throw fail("busy", `flake ${active.id} is being worked on until ${active.run.deadline}`);
+  const dead: RunState[] = [];
+  for (const { id: other, dir, run } of runs) {
+    if (!run) {
+      if (existsSync(join(dir, "worktree"))) throw fail("leftover", `a run without readable state: ${join(dir, "worktree")}`);
+      if (other === id) rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+    if (run.finished && other !== id) continue;
+    if (hasWork(port, run)) throw fail("leftover", `uncommitted or unpushed work from an earlier run: ${run.worktree}`);
+    dead.push(run);
+  }
+  for (const run of dead) removeRun(port, run);
+}
+
+function tail(log: string): string {
+  try {
+    return readFileSync(log, "utf8").trimEnd().split("\n").slice(-30).join("\n");
+  } catch {
+    return "";
+  }
+}
+
+async function setUp(port: StartPort, run: RunState, extra: Step[]): Promise<void> {
+  const log = join(runDir(port.home, run.id), "setup.log");
+  for (const step of [...port.buildSteps(run.worktree), ...extra]) {
+    const what = [step.cmd, ...step.args].join(" ");
+    const left = Date.parse(run.deadline) - port.now().getTime();
+    const result = left > 0 ? await port.step(step, run.worktree, log, Math.min(left, STEP_LIMIT_MS)) : "timeout";
+    if (result === "ok") continue;
+    throw fail(result === "timeout" ? "outOfTime" : "error", `${what} ${result === "timeout" ? "ran out of time" : "failed"}\n${tail(log)}`);
+  }
+}
+
+function options(argv: string[], port: StartPort) {
+  const usage = fail("usage", USAGE);
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        base: { type: "string" },
+        minutes: { type: "string", default: "55" },
+        json: { type: "boolean", default: false },
+        log: { type: "string", default: join(port.home, "log.jsonl") },
+      },
+    });
+  } catch {
+    throw usage;
+  }
+  const [id = "", ...more] = parsed.positionals;
+  const minutes = Number(parsed.values.minutes);
+  // The id goes into paths and a branch name: only the shape testId() makes is let through.
+  if (more.length || !/^[0-9a-f]{12}$/.test(id) || !(minutes > 0 && minutes <= 24 * 60)) throw usage;
+  const base = parsed.values.base ?? upstream(port);
+  if (base === "HEAD" && !parsed.values.base) throw fail("usage", `no upstream to start from: pass --base <ref>\n${USAGE}`);
+  if (base.startsWith("-")) throw usage;
+  return { id, minutes, base, json: parsed.values.json, log: parsed.values.log };
+}
+
+export async function runStart(argv: string[], port: StartPort): Promise<void> {
+  const opts = options(argv, port);
+  const test = groupTests(port, opts).find((t) => t.ids.has(opts.id));
+  if (!test) throw fail("usage", `no flake ${opts.id} in ${opts.log}`);
+  // An id from before a file moved is accepted; the run goes under the current one.
+  const id = testId(test.file, test.name);
+  const withPr = idsWithOpenPr(port);
+  if ([...test.ids].some((i) => withPr.has(i))) throw fail("openPr", `an open PR already carries flake-id ${id}`);
+
+  const extra = EXTRA_SETUP.find((e) => e.file === test.file);
+  const worktree = join(runDir(port.home, id), "worktree");
+  const branch = `flake/${id}`;
+  const run = withLock(port.home, port.self, port.processStart, (): RunState => {
+    clearRuns(port, id);
+    const now = port.now();
+    const record: RunState = {
+      version: 1,
+      id,
+      file: test.file,
+      name: test.name,
+      worktree,
+      branch,
+      base: opts.base,
+      baseSha: "",
+      createdAt: now.toISOString(),
+      deadline: new Date(now.getTime() + opts.minutes * 60_000).toISOString(),
+      status: "starting",
+      env: extra?.env ?? {},
+      ...port.self,
+    };
+    writeRun(port.home, record);
+    return record;
+  });
+
+  // A branch that was there before is not this run's to remove; a worktree there was already ruled out above.
+  const hadBranch = hasBranch(port, branch);
+  try {
+    const remote = port
+      .git(["remote"])
+      .split("\n")
+      .find((r) => r && opts.base.startsWith(`${r}/`));
+    port.git(["fetch", "--quiet", ...(remote ? [remote] : [])]);
+    run.baseSha = port.git(["rev-parse", "--verify", `${opts.base}^{commit}`]).trim();
+    writeRun(port.home, run);
+    // From the sha, so the branch gets no upstream and cannot be pushed onto the base by accident.
+    port.git(["worktree", "add", "-b", branch, worktree, run.baseSha]);
+    await setUp(port, run, extra?.steps ?? []);
+    writeRun(port.home, { ...run, status: "ready" });
+  } catch (err) {
+    tryGit(port, ["worktree", "remove", "--force", worktree]);
+    if (!hadBranch && hasBranch(port, branch)) port.git(["branch", "-D", branch]);
+    rmSync(runDir(port.home, id), { recursive: true, force: true });
+    throw err;
+  }
+
+  const { baseSha, deadline, env } = run;
+  port.print(
+    opts.json
+      ? JSON.stringify({ id, worktree, branch, baseSha, deadline, env })
+      : `worktree: ${worktree}\nbranch: ${branch}\nbase: ${baseSha}\ndeadline: ${deadline}`,
+  );
+}

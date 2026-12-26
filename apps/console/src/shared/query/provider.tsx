@@ -1,10 +1,12 @@
 "use client";
 // Mounts the data layer once per runtime: the QueryClient, the device cache and the event bridge. The app wraps its shell in this (shared/app/app.tsx).
 // The cache is scoped to the hub and the pairing (`identity`). When the console is not paired (an unpair, a revoked token, a 401 repair) or the
-// pairing changes, the in-memory cache and the stored copy are dropped.
+// pairing changes, the in-memory cache and the stored copy are dropped, and so is
+// what registered with cache-drop.ts.
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventHub } from "../events";
+import { cacheDropped } from "./cache-drop";
 import { startEventBridge } from "./event-bridge";
 import { createQueryClient } from "./query-client";
 import { idbKeyValue, startPersist, type KeyValue } from "./persist";
@@ -45,11 +47,15 @@ export function DataProvider({ hub, hubOrigin, identity, paired, client: given, 
     if (!paired) {
       // Dropped on the way out of a pairing: the in-memory answers and the stored copy.
       client.clear();
+      cacheDropped();
       void startPersist(client, { hubOrigin, identity, storage: store, throttleMs: 0 }).remove();
       last.current = { identity, paired };
       return;
     }
-    if (last.current.identity !== identity) client.clear();
+    if (last.current.identity !== identity) {
+      client.clear();
+      cacheDropped();
+    }
     last.current = { identity, paired };
     const p = startPersist(client, { hubOrigin, identity, storage: store, ...(throttleMs === undefined ? {} : { throttleMs }) });
     return p.stop;

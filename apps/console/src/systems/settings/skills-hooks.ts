@@ -4,8 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import { skillMutations, skillQueries, type SkillDoc, type SkillRow, type SkillVersion } from "./skills-service";
+import { mayHaveWritten, skillMutations, skillQueries, type SkillDoc, type SkillRow, type SkillVersion } from "./skills-service";
 
+export { mayHaveWritten };
 export type { SkillDoc, SkillRow, SkillVersion };
 
 function useApi() {

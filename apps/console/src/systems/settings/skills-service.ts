@@ -36,12 +36,18 @@ const EVENT = "pack.skills-changed";
 
 /** A wolf's page reads no pack route, so it asks for the pack list once, in the background, to learn whether the hub has pack skills. */
 function probeSupport(api: Api): void {
-  if (typeSupported(EVENT)) return;
-  void api.pack.skillsList({ query: {} }).then(
-    () => setTypeSupported(EVENT, true),
-    () => {}, // an older or unreachable hub: the type stays unasked
-  );
+  if (typeSupported(EVENT) || probing.has(api)) return;
+  probing.add(api);
+  void api.pack
+    .skillsList({ query: {} })
+    .then(
+      () => setTypeSupported(EVENT, true),
+      () => {}, // an older or unreachable hub: the type stays unasked
+    )
+    .finally(() => probing.delete(api));
 }
+/** The apps with a probe on its way: the list and the open skill start together and share it. */
+const probing = new WeakSet<Api>();
 
 export const skillQueries = {
   list: (api: Api, scope: string): QueryDef<SkillRow[]> => ({
@@ -90,9 +96,16 @@ export interface PutSkill {
 
 const changed = (): readonly QueryKey[] => [keys.lists];
 
-/** A refused write means the copy on screen is out of date, and a timed-out one may have gone through: read again. */
-const reread = (v: { scope: string; id: string }, e: { code?: string }): readonly QueryKey[] =>
-  e.code === "conflict" || e.code === "precondition_failed" || e.code === "machine_timeout" ? [keys.lists, keys.doc(v.scope, v.id)] : [];
+/** The request may have reached the wolf or the hub and been carried out: a timeout, a lost connection, an unreadable or failed answer. */
+export function mayHaveWritten(e: { status?: number; code?: string }): boolean {
+  // Refused before anything was sent to the machine that writes.
+  if (e.code === "machine_offline" || e.code === "invalid_local" || e.code === "unavailable") return false;
+  return e.code === "machine_timeout" || e.code === "timeout" || e.code === "bad_response" || !e.status || e.status >= 500;
+}
+
+/** A refused write means the copy on screen is out of date, and an unanswered one may have gone through: read again. */
+const reread = (v: { scope: string; id: string }, e: { status?: number; code?: string }): readonly QueryKey[] =>
+  e.code === "conflict" || e.code === "precondition_failed" || mayHaveWritten(e) ? [keys.lists, keys.doc(v.scope, v.id)] : [];
 
 export const skillMutations = {
   /** Resolves with the new version. A create of an existing id and an edit of a changed skill are refused, never overwritten. */

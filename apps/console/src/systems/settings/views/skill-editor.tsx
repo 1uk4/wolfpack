@@ -4,9 +4,19 @@ import { SKILL_MAX_BYTES, SkillIdSchema, validateSkillText } from "@wolfpack/pro
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { refusalText } from "../../../shared/app/refusal";
 import { Button, ConfirmButton, StateBlock } from "../../../shared/ui/page";
-import { dropSkillDraft, getSkillDraft, setSkillDraft, skillDraftKey, type SkillDraft } from "../model/skill-drafts";
+import {
+  addSkillSend,
+  dropSkillDraft,
+  dropSkillSend,
+  getSkillDraft,
+  getSkillSend,
+  setSkillDraft,
+  skillDraftKey,
+  type SkillDraft,
+  type SkillSend,
+} from "../model/skill-drafts";
 import { newSkillText, readSkillFields, writeSkillFields } from "../model/skill-text";
-import { useDeleteSkill, usePutSkill, useReadSkill, useSkill, type SkillDoc, type SkillVersion } from "../skills-hooks";
+import { mayHaveWritten, useDeleteSkill, usePutSkill, useReadSkill, useSkill, type SkillDoc, type SkillVersion } from "../skills-hooks";
 
 type Failure = { status?: number; code?: string; message?: string } | null;
 
@@ -102,7 +112,7 @@ function Form({
   scope,
   id,
   latest,
-  gone,
+  gone: missing,
   canWrite,
   onClose,
 }: {
@@ -119,6 +129,8 @@ function Form({
   const read = useReadSkill();
   const key = skillDraftKey(scope, id);
   const [stored] = useState(() => getSkillDraft(key));
+  /** A request an earlier editor of this skill started: still on its way, or failed and not yet shown. */
+  const [unseen] = useState(() => getSkillSend(key));
   const [restored, setRestored] = useState(stored !== undefined);
   const [base, setBase] = useState<SkillDoc | null>(stored ? stored.base : latest);
   const [draft, setDraft] = useState<SkillDraft>(() => stored?.draft ?? draftOf(latest));
@@ -128,8 +140,11 @@ function Form({
   const [refused, setRefused] = useState(false);
   const [saved, setSaved] = useState(false);
   /** The request in flight. The ref answers at once, so a second click or a keystroke can't slip in before the render. */
-  const [pending, setPending] = useState<"save" | "delete" | "load" | null>(null);
-  const sending = useRef(false);
+  const [pending, setPending] = useState<"save" | "delete" | "load" | null>(unseen?.what ?? null);
+  const sending = useRef(unseen !== undefined);
+  /** The skill was found to be gone by a read of our own. */
+  const [vanished, setVanished] = useState(false);
+  const gone = missing || vanished;
   const begin = (what: "save" | "delete" | "load"): void => {
     sending.current = true;
     setPending(what);
@@ -174,7 +189,12 @@ function Form({
       setRestored(false);
     }
   }, [newer, pending, latest, dirty, base, id, draft]);
-  const changedElsewhere = !creating && (refused || (newer && dirty && !pending));
+  const changedElsewhere = !creating && (refused || (newer && dirty && (!pending || pending === "load")));
+  // The notice can appear below the fold, or under the floating chat bar on a phone. Scrolling moves neither focus nor the caret.
+  const notice = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (gone || changedElsewhere) notice.current?.scrollIntoView?.({ block: "center" });
+  }, [gone, changedElsewhere]);
   const readOnly = !canWrite || latest?.readOnly === true;
   const locked = readOnly || pending !== null;
   const edit = (patch: Partial<SkillDraft>): void => {
@@ -218,26 +238,17 @@ function Form({
     return null;
   };
 
-  const save = async (): Promise<void> => {
-    if (sending.current) return;
-    const skillId = id ?? name.trim();
-    const ok = check(skillId);
-    if (!ok) return;
-    begin("save");
-    setFailed(null);
-    setSaved(false);
-    const r = await put.run({ scope, id: skillId, text: ok.text, base: base?.version ?? null });
-    if (r.ok) {
-      // Left meanwhile: forget only the text that was sent, and don't pull the owner back.
-      const kept = getSkillDraft(key);
-      if (kept && same(kept.draft, draft)) dropSkillDraft(key);
-    }
-    if (!mounted.current) return;
+  /** Applies the outcome of a save or delete, in the editor that started it or in one opened while it ran. */
+  const follow = async (send: SkillSend, here: () => boolean): Promise<void> => {
+    const r = await send.result;
+    if (!here()) return;
+    dropSkillSend(key);
     end();
     if (r.ok) {
-      if (creating) return onClose(`Skill ${skillId} created.`);
-      const next = { id: skillId, text: ok.text, version: r.data };
-      setReplaced((old) => [...old, base!.version]);
+      if (send.what === "delete") return onClose(`Skill ${send.skill} deleted.`);
+      if (send.create) return onClose(`Skill ${send.skill} created.`);
+      const next = { id: send.skill, text: send.text, version: r.data };
+      if (base) setReplaced((old) => [...old, base.version]);
       setBase(next);
       setDraft(draftOf(next));
       setRefused(false);
@@ -247,29 +258,52 @@ function Form({
     }
     if (stale(r.error)) {
       // A wolf says which name is taken (it may differ only by case); the hub's own text for this is about revisions.
-      if (creating) return setErrors({ name: scope ? r.error.message : "A skill with this name already exists." });
+      if (creating) return setErrors({ name: scope ? (r.error.message ?? "") : "A skill with this name already exists." });
       return setRefused(true);
     }
+    if (send.what === "delete") {
+      if (mayHaveWritten(r.error)) return setFailed(`${scope || "The hub"} did not answer, so it may have been deleted. Check before you try again.`);
+      return setFailed(`Not deleted. ${refusalText(r.error)}`);
+    }
     if (r.error.code === "machine_offline") return setFailed(`${scope} is offline, so it was not saved. Your text is kept here.`);
-    if (r.error.code === "machine_timeout")
-      return setFailed(`${scope || "The hub"} did not answer in time, so it may have been saved. Check before you save again. Your text is kept here.`);
+    if (mayHaveWritten(r.error))
+      return setFailed(`${scope || "The hub"} did not answer, so it may have been saved. Check before you save again. Your text is kept here.`);
     if (r.error.status === 404 && creating) return setFailed("Not saved: this hub or wolf is too old for skills. Update it from Pack.");
     setFailed(`Not saved. ${refusalText(r.error)}`);
+  };
+  useEffect(() => {
+    if (!unseen) return;
+    let live = true;
+    void follow(unseen, () => live);
+    return () => {
+      live = false;
+    };
+    // Only the request found when this editor opened; its own are followed where they start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unseen]);
+
+  const start = (send: SkillSend): Promise<void> => {
+    begin(send.what);
+    setFailed(null);
+    setSaved(false);
+    addSkillSend(key, send);
+    return follow(send, () => mounted.current);
+  };
+
+  /** `again`: the skill is gone, so create it anew from the text kept here. */
+  const save = async (again = false): Promise<void> => {
+    if (sending.current) return;
+    const skillId = id ?? name.trim();
+    const ok = check(skillId);
+    if (!ok) return;
+    const result = put.run({ scope, id: skillId, text: ok.text, base: again ? null : (base?.version ?? null) });
+    await start({ what: "save", create: creating || again, skill: skillId, text: ok.text, draft, result });
   };
 
   const del = async (): Promise<void> => {
     if (sending.current || !base) return;
-    begin("delete");
-    setFailed(null);
-    const r = await remove.run({ scope, id: id!, base: base.version });
-    if (r.ok) dropSkillDraft(key);
-    if (!mounted.current) return;
-    end();
-    if (r.ok) return onClose(`Skill ${id} deleted.`);
-    if (stale(r.error)) return setRefused(true);
-    if (r.error.code === "machine_timeout")
-      return setFailed(`${scope || "The hub"} did not answer in time, so it may have been deleted. Check before you try again.`);
-    setFailed(`Not deleted. ${refusalText(r.error)}`);
+    const result = remove.run({ scope, id: id!, base: base.version }).then((r) => (r.ok ? { ok: true as const, data: base.version } : r));
+    await start({ what: "delete", create: false, skill: id!, text: "", draft, result });
   };
 
   const loadNewer = async (): Promise<void> => {
@@ -285,7 +319,10 @@ function Form({
       setRefused(false);
       setRestored(false);
     } catch (e) {
-      if (mounted.current) setFailed(`The newer version was not loaded, and your text is kept. ${skillLoadError(e as Failure, scope)}`);
+      if (mounted.current) {
+        if ((e as Failure)?.status === 404) setVanished(true);
+        else setFailed(`The newer version was not loaded, and your text is kept. ${skillLoadError(e as Failure, scope)}`);
+      }
     }
     if (mounted.current) end();
   };
@@ -293,7 +330,7 @@ function Form({
   return (
     <div ref={box} tabIndex={-1} className="flex flex-col gap-3 outline-none">
       <div className="flex flex-wrap items-center gap-2">
-        {dirty ? (
+        {dirty && !pending ? (
           <ConfirmButton label="Back to skills" danger={false} confirmLabel="Confirm: discard my text" onConfirm={leave} />
         ) : (
           <Button onClick={() => onClose()}>Back to skills</Button>
@@ -303,7 +340,7 @@ function Form({
       {restored && dirty ? (
         <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
           <span>Your unsaved text was restored.</span>
-          <ConfirmButton label="Discard restored text" confirmLabel="Confirm: discard" onConfirm={discard} />
+          <ConfirmButton label="Discard restored text" confirmLabel="Confirm: discard" disabled={pending !== null} onConfirm={discard} />
         </div>
       ) : null}
       {latest?.readOnly ? <p className="text-sm text-muted-foreground">Read-only: this skill can only be changed on the wolf's machine.</p> : null}
@@ -361,13 +398,18 @@ function Form({
         </Field>
       )}
       {gone ? (
-        <p role="alert" className="text-sm text-destructive">
-          This skill was deleted meanwhile. Your text is kept here: copy it before you leave.
-        </p>
+        <div ref={notice} role="alert" className="flex flex-col items-start gap-2 text-sm text-destructive">
+          <p>This skill was deleted meanwhile.{dirty ? " Your text is kept here." : null}</p>
+          {dirty && !readOnly ? (
+            <Button busy={pending === "save"} disabled={pending !== null} onClick={() => void save(true)}>
+              Create it again
+            </Button>
+          ) : null}
+        </div>
       ) : changedElsewhere ? (
-        <div role="alert" className="flex flex-col items-start gap-2 rounded-md border border-border p-3 text-sm">
+        <div ref={notice} role="alert" className="flex flex-col items-start gap-2 rounded-md border border-border p-3 text-sm">
           <p>This skill changed since you opened it. Your text is kept and nothing was overwritten.</p>
-          <ConfirmButton label="Load the newer version" confirmLabel="Confirm: replace my text" onConfirm={() => void loadNewer()} />
+          <ConfirmButton label="Load the newer version" confirmLabel="Confirm: replace my text" busy={pending === "load"} onConfirm={() => void loadNewer()} />
         </div>
       ) : null}
       {failed ? (

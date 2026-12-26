@@ -3,7 +3,7 @@ import { type ChildCtx } from "./child-ctx.js";
 import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, submitWhenInstalled } from "./child-start.js";
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
 import { mergeIfShipped } from "./isolation/child-merge.js";
-import { flush } from "./child-delivery.js";
+import { flush, watchParent } from "./child-delivery.js";
 import { delivered, hold, pendingOf, pump } from "./child-slots.js";
 
 /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
@@ -68,5 +68,8 @@ export async function recover(ctx: ChildCtx): Promise<void> {
   void pump(ctx);
   // A ship that happened while wolfd was down (or before the child finished): merge what is ready.
   for (const rec of ctx.records) if (rec.state === "done") void mergeIfShipped(ctx, rec).catch((e) => ctx.port.onError(e));
-  for (const parentId of new Set(ctx.records.filter((r) => r.outbox.length > 0).map((r) => r.parentThreadId))) flush(ctx, parentId);
+  for (const parentId of new Set(ctx.records.filter((r) => r.outbox.length > 0).map((r) => r.parentThreadId))) {
+    watchParent(ctx, parentId); // (attaching a child registers it; here there may be none that attached)
+    flush(ctx, parentId);
+  }
 }

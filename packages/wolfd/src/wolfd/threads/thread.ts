@@ -283,11 +283,17 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
+  /** Owner Stops so far. */
+  private stops = 0;
+
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
+    if (was && opts.fromOwner) {
+      this.stops++;
+      this.host.holdDeliveries?.(this.summary.id); // before the turn can end
+    }
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -761,8 +767,9 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
+        const stops = this.stops;
         const r = await this.conv.submit(req);
-        this.host.releaseDeliveries?.(s.id);
+        if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
     );

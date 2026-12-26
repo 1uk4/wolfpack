@@ -77,6 +77,7 @@ export function createMessageRows(d: {
     d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
   const tellDeclined = (id: string, to: string | undefined, reason: string | undefined): void => {
+    // The console knows this notice by "The owner declined your message" and the marker (apps/console/src/systems/thread/model/thread-message.ts): change both sides.
     const said = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
     const text = withWolfDeclinedMarker(said, id);
     if (telling.has(id)) return;

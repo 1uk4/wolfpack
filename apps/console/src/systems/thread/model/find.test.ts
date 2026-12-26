@@ -97,3 +97,12 @@ describe("findInMessages on a wolf message", () => {
     assert.equal(findInMessages(messages, "green").length, 1);
   });
 });
+
+describe("findInMessages on a declined notice", () => {
+  it("searches the sentence, not the marker the notice hides, and can open it", () => {
+    const text = "The owner declined your message (msg-1). It was not delivered.\n\n[wolf-declined id=msg-1]";
+    const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+    assert.equal(findInMessages(messages, "wolf-declined").length, 0);
+    assert.deepEqual(findInMessages(messages, "delivered")[0]?.container, { kind: "delivery", key: "m1:d0" });
+  });
+});

@@ -19,9 +19,9 @@ import { SentAttachments } from "./attachment-chips";
 import { ViewCard } from "./view-card";
 import { ObjectCard } from "./cards/object-registry";
 import { SubagentMessage } from "./cards/subagent-message";
-import { ThreadMessage, WolfMessage } from "./cards/thread-message";
+import { ThreadMessage, WolfDeclined, WolfMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
-import { parseThreadMessage, parseWolfMessage } from "../model/thread-message";
+import { parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
@@ -163,7 +163,7 @@ function ToggleAnchor(): null {
 const ownerText = (m: ViewMessage): string | null => {
   if (m.role !== "user") return null;
   const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
-  if (texts.some((t) => parseWolfMessage(t) || parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+  if (texts.some((t) => parseWolfMessage(t) || parseWolfDeclined(t) || parseSubagentMessage(t) || parseThreadMessage(t))) return null;
   return texts.join("\n");
 };
 
@@ -200,6 +200,9 @@ function MessageBody({
       const key = `t${item.index}${found ? "-found" : ""}`;
       const wolf = parseWolfMessage(text);
       if (wolf) return <WolfMessage key={key} origin={wolf} defaultOpen={found} />;
+      const declined = parseWolfDeclined(text);
+      // Keyed by `found` too: find reopens a notice the reader closed.
+      if (declined) return <WolfDeclined key={key} origin={declined} />;
       const sub = parseSubagentMessage(text);
       if (sub)
         return (

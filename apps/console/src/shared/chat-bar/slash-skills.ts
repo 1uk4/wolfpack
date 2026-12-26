@@ -2,22 +2,19 @@
 import { hashRoute } from "../manifest";
 import { loadOf } from "../query/hooks";
 import { useWolfSkills, type SkillRow } from "../query/wolf-skills-hooks";
+import type { TriggerItem } from "./trigger-menu/trigger";
 
-export interface SlashSkill {
-  id: string;
-  label: string;
-  description: string;
+/** A menu row; `insert` is the word written after "/" when the name is not it. */
+export type SlashSkill = TriggerItem & {
   /** "wolf": the wolf's own; "pack": every wolf of the pack has it. */
   scope: SkillRow["source"];
-  /** What a pick puts in the field. */
-  insert: string;
-}
+};
 
 export type SlashSkills =
   /** The menu is closed, or there is no wolf: nothing asked. */
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | { status: "error" }
   | { status: "empty"; message: string; link: { label: string; href: string } }
   | { status: "ready"; items: SlashSkill[] };
 
@@ -42,7 +39,9 @@ const wordFor = (skills: readonly SkillRow[], skill: SkillRow): string | undefin
 function toItems(loaded: readonly SkillRow[]): SlashSkill[] {
   return loaded.flatMap((r) => {
     const word = wordFor(loaded, r);
-    return word ? [{ id: `${r.source}/${r.id}`, label: r.name, description: r.description, scope: r.source, insert: `/${word} ` }] : [];
+    return word
+      ? [{ id: `${r.source}/${r.id}`, label: r.name, description: r.description, scope: r.source, ...(word === r.name ? {} : { insert: word }) }]
+      : [];
   });
 }
 
@@ -50,7 +49,7 @@ function toItems(loaded: readonly SkillRow[]): SlashSkill[] {
 export function useSlashSkills(wolf: string | null, open: boolean): SlashSkills {
   const asked = open ? wolf : null;
   const load = loadOf(useWolfSkills(asked), !asked);
-  if (load.status === "error") return { status: "error", message: load.message };
+  if (load.status === "error") return { status: "error" };
   if (load.status !== "ready") return { status: load.status };
   // The wolf's list marks `overridden` on the copy wolfd does not load.
   const items = toItems(load.data.filter((r) => !r.overridden));

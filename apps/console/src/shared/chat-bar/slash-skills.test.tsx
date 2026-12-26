@@ -40,8 +40,8 @@ describe("the chat field's skill list", () => {
     assert.deepEqual(got, {
       status: "ready",
       items: [
-        { id: "wolf/ship", label: "ship", description: "about ship", scope: "wolf", insert: "/ship " },
-        { id: "pack/tidy", label: "tidy", description: "about tidy", scope: "pack", insert: "/tidy " },
+        { id: "wolf/ship", label: "ship", description: "about ship", scope: "wolf" },
+        { id: "pack/tidy", label: "tidy", description: "about tidy", scope: "pack" },
       ],
     });
   });
@@ -56,13 +56,13 @@ describe("the chat field's skill list", () => {
         row("wolf", "My Notes", "My Notes"),
       ],
     }));
-    assert.deepEqual(got.status === "ready" && got.items.map((i) => [i.id, i.insert]), [
+    assert.deepEqual(got.status === "ready" && got.items.map((i) => [i.id, i.insert ?? i.label]), [
       // A name with a space cannot be typed: the folder id can.
-      ["wolf/tidy", "/tidy "],
-      ["wolf/x1", "/Report "],
-      ["wolf/ship", "/Deploy "],
+      ["wolf/tidy", "tidy"],
+      ["wolf/x1", "Report"],
+      ["wolf/ship", "Deploy"],
       // "/ship" would load the folder "ship" (ids match first), so this one goes by its own id.
-      ["pack/y2", "/y2 "],
+      ["pack/y2", "y2"],
     ]);
   });
 
@@ -77,7 +77,7 @@ describe("the chat field's skill list", () => {
     const offline = await ask(async () => {
       throw new V1ClientError("forbidden", "not yours to read", undefined, undefined, 403);
     });
-    assert.deepEqual(offline.got, { status: "error", message: "not yours to read" });
+    assert.deepEqual(offline.got, { status: "error" });
   });
 
   it("says a wolf without skills has none, with the way to its Skills settings", async () => {

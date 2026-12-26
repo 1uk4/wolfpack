@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, 
 import type { TriggerItem } from "./trigger";
 import { TriggerMenu } from "./trigger-menu";
 import { useMentionMenu } from "./use-mention-menu";
+import { useSkillMenu } from "./use-skill-menu";
 import type { TriggerMenuOptions, TriggerMenuState } from "./use-trigger-menu";
 
 export type TriggerField = Pick<TriggerMenuOptions<TriggerItem>, "text" | "caret" | "onApply">;
@@ -53,7 +54,7 @@ export function useComposerTriggers({
       onText(next.text);
     },
   };
-  const menus = [useMentionMenu(target, field)];
+  const menus = [useMentionMenu(target, field), useSkillMenu(target, field)];
   return {
     /** The box the menus open above; it holds the field. */
     anchorRef,

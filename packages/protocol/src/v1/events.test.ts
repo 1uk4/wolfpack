@@ -29,6 +29,7 @@ const DATA: Record<string, unknown> = {
   "presence.load": { machine: "m", load: { cores: 4, cpuPct: 10, memPct: 20, memUsedMb: 1, memTotalMb: 2 }, at: 1 },
   "presence.changed": { subject: "console-1", kind: "device", online: true, focus: { workspace: "wolfpack", itemId: "a" } },
   "pack.revision": { revision: 4, previous: 3 },
+  "pack.skills-changed": { id: "notes", revision: 2, deleted: false },
   "machine.online": { machineId: "m" },
   "machine.offline": { machineId: "m", lastSeenAt: "2026-12-01T09:59:00.000Z" },
   "wolf.state-changed": { wolf: "wolf-a", machineId: "m", state: "offline" },

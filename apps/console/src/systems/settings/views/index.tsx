@@ -1,7 +1,20 @@
 "use client";
 // The Settings page: a System Settings-style shell. `#/settings?page=<id>[&sub=<id>][&wolf=<name>]`. A sidebar (search, six groups, then Preferences)
 // beside the page; on a phone the sidebar is the first screen and a page opens over it with a back chevron.
-import { ArrowLeftRight, BarChart3, ChevronLeft, Contrast, Keyboard, LayoutGrid, MoveHorizontal, Package, Settings2, Share2, Workflow } from "lucide-react";
+import {
+  ArrowLeftRight,
+  BarChart3,
+  BookOpen,
+  ChevronLeft,
+  Contrast,
+  Keyboard,
+  LayoutGrid,
+  MoveHorizontal,
+  Package,
+  Settings2,
+  Share2,
+  Workflow,
+} from "lucide-react";
 import { useState, type ComponentType, type ReactNode } from "react";
 import { hashRoute } from "../../../shared/manifest";
 import { useSystems } from "../../../shared/shell/systems-context";
@@ -17,6 +30,7 @@ import { HubSection } from "./hub";
 import { KeyboardSection } from "./keyboard";
 import { PaneWidthsSection } from "./pane-widths";
 import { PromptsSection } from "./prompts";
+import { SkillsSection } from "./skills";
 import { WolvesSection as WolfModelsSection } from "./wolves";
 
 const hrefOf = (q: Record<string, string>): string => hashRoute("/settings", q);
@@ -28,6 +42,7 @@ const GoRow = SettingsGoRow;
 const TILES: Record<string, { bg: string; icon: ReactNode }> = {
   pack: { bg: "#0d9488", icon: <Package className="size-3.5" /> },
   wolves: { bg: "#7c3aed", icon: <WolfpackMark className="size-3.5" /> },
+  skills: { bg: "#7c3aed", icon: <BookOpen className="size-3.5" /> },
   how: { bg: "#2563eb", icon: <Workflow className="size-3.5" /> },
   connections: { bg: "#d97706", icon: <ArrowLeftRight className="size-3.5" /> },
   workspaces: { bg: "#475569", icon: <LayoutGrid className="size-3.5" /> },
@@ -97,6 +112,7 @@ export function SettingsPage(): ReactNode {
                 <GoRow href={hrefOf({ page: "pack", sub: "this-device" })}>This device</GoRow>
                 <GoRow href={hrefOf({ page: "pack", sub: "hub" })}>Hub</GoRow>
                 <GoRow href={hrefOf({ page: "connections" })}>Keys</GoRow>
+                <GoRow href={hrefOf({ page: "skills" })}>Pack-wide skills</GoRow>
               </Group>
               <div data-slot="pack-machine-cards" />
               {embed("pack")}
@@ -111,12 +127,28 @@ export function SettingsPage(): ReactNode {
             back: own,
             body: (
               <>
+                <Group>
+                  <GoRow href={hrefOf({ page: "skills", wolf })}>Skills of {wolf}</GoRow>
+                </Group>
                 {embed("pack-wolves")}
                 <WolfModelsSection />
               </>
             ),
           };
-        return { title: "Wolves", back: null, body: embed("pack-wolves") };
+        return {
+          title: "Wolves",
+          back: null,
+          body: (
+            <>
+              <Group>
+                <GoRow href={hrefOf({ page: "skills" })}>Skills</GoRow>
+              </Group>
+              {embed("pack-wolves")}
+            </>
+          ),
+        };
+      case "skills":
+        return { title: "Skills", back: null, body: <SkillsSection /> };
       case "how":
         if (sub === "prompts") return { title: "Prompts", back: own, body: <PromptsSection /> };
         return { title: "How it works", back: null, wide: true, body: <HowItWorks promptsHref={hrefOf({ page: "how", sub: "prompts" })} /> };

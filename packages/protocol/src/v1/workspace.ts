@@ -137,6 +137,8 @@ export const WorkspaceDocSchema = WorkspaceDocMetaSchema.extend({ text: z.string
 const DocMaybeText = WorkspaceDocMetaSchema.extend({ text: z.string().optional() }).strict();
 /** `GET .../instructions`: a manifest; text only with `?text=1`. */
 export const WorkspaceInstructionsManifestSchema = z.object({ instructions: DocMaybeText.nullable(), standards: z.array(DocMaybeText) }).strict();
+/** `GET /v1/pack/skills`: the live pack-wide skills (a doc's `name` is the skill id); text only with `?text=1`. */
+export const PackSkillListSchema = z.object({ skills: z.array(DocMaybeText) }).strict();
 const DocText = z
   .string()
   .refine((t) => new TextEncoder().encode(t).length <= INSTRUCTIONS_MAX_BYTES, { message: `text over ${INSTRUCTIONS_MAX_BYTES} bytes` });

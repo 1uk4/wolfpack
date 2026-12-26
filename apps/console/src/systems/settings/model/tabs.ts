@@ -9,6 +9,7 @@ export interface PageDef {
 export const PAGES: readonly PageDef[] = [
   { id: "pack", label: "Pack", group: "main" },
   { id: "wolves", label: "Wolves", group: "main" },
+  { id: "skills", label: "Skills", group: "main" },
   { id: "how", label: "How it works", group: "main" },
   { id: "connections", label: "Connections", group: "main" },
   { id: "workspaces", label: "Workspaces & domains", group: "main" },

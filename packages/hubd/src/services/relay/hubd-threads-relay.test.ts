@@ -925,6 +925,21 @@ describe("hub v1 writes relayed to a machine", () => {
     expect(m.reqs()).toHaveLength(1);
   });
 
+  it("a skill write reaches the wolf's machine with its If-Match or If-None-Match", async () => {
+    const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, {}));
+    for (const tag of [{ "If-None-Match": "*" }, { "If-Match": "h1" }]) {
+      await fetch(`${hub.url}/v1/wolves/alpha/skills/notes`, {
+        method: "PUT",
+        headers: { ...OP, "Content-Type": "application/json", ...tag },
+        body: JSON.stringify({ text: "t" }),
+      });
+    }
+    expect(m.reqs().map((q) => [q.headers["if-none-match"], q.headers["if-match"]])).toEqual([
+      ["*", undefined],
+      [undefined, "h1"],
+    ]);
+  });
+
   it("the memory status and topics reads reach the wolf's machine at the older paths, keeping the query", async () => {
     const m = await machine("box", ["alpha"], (mm, r) => json(mm, r, 200, {}));
     await get("/v1/wolves/alpha/memory/status");

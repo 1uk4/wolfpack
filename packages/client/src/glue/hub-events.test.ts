@@ -139,6 +139,29 @@ describe("watchApprovals", () => {
   });
 });
 
+describe("events missed while away", () => {
+  it("reports the pack skills as changed when the hub says resync", async () => {
+    const target = await hubSending([{ type: "resync", id: 7, at: "2026-12-01T10:00:00.000Z" }]);
+    const changed = vi.fn();
+    stop = watchApprovals(target, () => {}, undefined, { onPackSkillsChanged: changed });
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled(), { timeout: 3000 });
+  });
+
+  it("keeps its resume point when the stream is started again", async () => {
+    const cursors: (string | undefined)[] = [];
+    server = createServer((req, res) => {
+      cursors.push(req.headers["last-event-id"] as string | undefined);
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      // one frame, then empty answers: the client's own stream gives up and the watcher starts a new one
+      res.end(cursors.length === 1 ? 'id: ab12cd34:9\ndata: {"type":"noop"}\n\n' : "");
+    });
+    await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+    stop = watchApprovals({ url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, token: "tok" }, () => {}, undefined, { retryMs: 10 });
+    await vi.waitFor(() => expect(cursors.length).toBeGreaterThanOrEqual(3), { timeout: 3000 });
+    expect(cursors[2]).toBe("ab12cd34:9");
+  });
+});
+
 describe("hubEventsTargetFrom", () => {
   const work = { endpoint: "http://work.test/", token: "wt" };
   it("uses WOLFPACK_HUB_URL with its token", () => {

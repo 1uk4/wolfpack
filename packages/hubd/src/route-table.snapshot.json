@@ -13,6 +13,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "DELETE /v1/pack/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "DELETE /v1/presence/watch": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -58,6 +65,13 @@
   "DELETE /v1/wolves/:name/prompts/:id": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "DELETE /v1/wolves/:name/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
@@ -341,6 +355,27 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
+  },
+  "GET /v1/pack/skills": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
+  "GET /v1/pack/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
+  },
+  "GET /v1/pack/skills/:id/revisions": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "404 not_found",
+    "wolfScoped": "404 not_found",
+    "owner": "404 not_found"
   },
   "GET /v1/prefs/:key": {
     "none": "401 unauthenticated",
@@ -672,6 +707,20 @@
     "owner": "404 not_found"
   },
   "GET /v1/wolves/:name/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/skills": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/skills/:id": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
     "worker": "403 forbidden",
@@ -1455,6 +1504,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "PUT /v1/pack/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "PUT /v1/prefs/:key": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -1521,6 +1577,13 @@
   "PUT /v1/wolves/:name/settings": {
     "none": "401 unauthenticated",
     "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/wolves/:name/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"

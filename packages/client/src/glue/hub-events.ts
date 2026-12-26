@@ -36,7 +36,11 @@ export function watchApprovals(
   target: HubEventsTarget,
   onApproved: (r: ApprovedRequest) => void | Promise<void>,
   log: (l: string) => void = () => {},
-  opts: { retryMs?: number; onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void } = {},
+  opts: {
+    retryMs?: number;
+    onInstructionsChanged?: (ev: { workspace: string; name: string; revision: number; deleted: boolean }) => void;
+    onPackSkillsChanged?: () => void;
+  } = {},
 ): () => void {
   const ctl = new AbortController();
   const retryMs = opts.retryMs ?? 5_000;
@@ -48,9 +52,12 @@ export function watchApprovals(
     let rejected = false;
     /** Approvals already handed over: a replayed frame after a reconnect is not handled twice. */
     const handled = new Set<string>();
+    /** Where the stream got to: a restarted one resumes there, and the hub replays or says `resync`. */
+    let lastEventId: string | undefined;
+    const onEventId = (id: string) => void (lastEventId = id);
     while (!ctl.signal.aborted) {
       try {
-        for await (const frame of client.events.stream(undefined, { signal: ctl.signal })) {
+        for await (const frame of client.events.stream(undefined, { signal: ctl.signal, onEventId, ...(lastEventId ? { lastEventId } : {}) })) {
           // A frame means the hub is up and the token works: the next failure starts a fresh backoff and is logged again.
           fails = 0;
           rejected = false;
@@ -62,6 +69,11 @@ export function watchApprovals(
               revision: Number(f.data.revision),
               deleted: f.data.deleted === true,
             });
+            continue;
+          }
+          // `resync`: the hub cannot replay what was missed, so a change may be among it.
+          if (f.type === "pack.skills-changed" || f.type === "resync") {
+            opts.onPackSkillsChanged?.();
             continue;
           }
           let ev: Partial<ApprovedRequest> & { type?: string };

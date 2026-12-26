@@ -75,7 +75,9 @@ const row = (id: string, title: string) => ({
 });
 let rowA: Record<string, unknown> = {};
 let hubBusy = false;
-const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo")];
+let subRows: Record<string, unknown>[] = [];
+const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo"), ...subRows];
+let holdSubmit = false;
 const calls: string[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
 
@@ -102,6 +104,7 @@ function fakeClient(cards: unknown[] = []) {
       calls.push(`submit ${a?.body?.input ?? ""}`);
       if (a?.body?.whenBusy) calls.push(`whenBusy ${a.body.whenBusy}`);
       if (hubBusy && a?.body?.whenBusy === "reject") throw new Error("A turn is already running — try again in a moment.");
+      if (holdSubmit) await new Promise(() => {});
       return { messageId: "m", disposition: "started" };
     },
     abort: async ({ path }: { path: { id: string } }) => void calls.push(`abort ${path.id}`),
@@ -115,7 +118,11 @@ function fakeClient(cards: unknown[] = []) {
     stt: { token: async () => ({ token: "t" }) },
     models: { list: async () => ({ models: [{ id: "opus-9", label: "Opus 9", default: true }], source: "builtin" }) },
   };
-  const prefs = { read: async () => ({ value: "sdk" }), write: async () => {} };
+  const kept = new Map<string, unknown>(); // what was written (the drafts) reads back
+  const prefs = {
+    read: async (key: string) => ({ value: kept.get(key) ?? "sdk" }),
+    write: async (key: string, value: unknown) => void kept.set(key, value),
+  };
   return { api, prefs, threads };
 }
 
@@ -154,6 +161,15 @@ const route = (id: string) => `%2Fthreads%3Fid%3D${encodeURIComponent(encodeURIC
 const TWO_THREADS = `#/~p=${route(THREAD_A)}~${route(THREAD_B)}&r=0.5&o=0`;
 const settle = () => act(async () => void (await tick(40)));
 
+const typeInto = async (f: HTMLTextAreaElement, v: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v);
+    f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
+    await tick(10);
+  });
+  await settle();
+};
+
 async function mount(hash: string, cards: unknown[] = []) {
   client = fakeClient(cards);
   await mountView(view, { hash, api: client.api, prefs: client.prefs });
@@ -166,6 +182,8 @@ beforeEach(() => {
   document.body.innerHTML = "";
   BAR_EXTRAS.cards = false;
   rowA = {};
+  subRows = [];
+  holdSubmit = false;
   calls.length = 0;
   resetSupersededAsks();
 });
@@ -584,15 +602,6 @@ describe("the floating chat bar in the shell", () => {
     await settle();
     assert.ok(document.querySelector('[data-testid="ask-sheet"]'), "one tap: the bar is open on the card");
   });
-
-  const typeInto = async (f: HTMLTextAreaElement, v: string) => {
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), "value")!.set!.call(f, v);
-      f.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
-      await tick(10);
-    });
-    await settle();
-  };
 
   it("on a phone, sending a message while the questions are put away closes them: no strip, no sheet (work-wolfpack-MxtERAW)", async () => {
     BAR_EXTRAS.cards = false;
@@ -1052,38 +1061,47 @@ describe("the floating chat bar before its thread has loaded", () => {
   });
 });
 
-describe("the icon beside the thread chip", () => {
-  const icons = () => ({
-    move: document.querySelector('[aria-label="Move chat to this thread"]') as HTMLElement | null,
-    focus: document.querySelector('[data-testid="focus-thread"]'),
+describe("switching from the bar", () => {
+  const q = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const click = async (el: HTMLElement | null) => {
+    await act(async () => el!.click());
+    await settle();
+  };
+  const threadRow = (title: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => (e.textContent ?? "").includes(title)) ??
+    assert.fail(`no ${title} row`);
+  /** On `page`'s thread, attach the bar to Bravo through the one trigger. */
+  async function onPageAttachedToBravo(page: string) {
+    await mount(`#/threads?id=${encodeURIComponent(page)}`);
+    assert.equal(q("thread-below"), null, "already attached");
+    await click(q("chat-bar-chip"));
+    await click(threadRow("Bravo"));
+    assert.match(chip(), /Bravo/);
+  }
+
+  it("opens wolves and threads from one trigger", async () => {
+    await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
+    await click(q("chat-bar-chip"));
+    assert.equal(document.querySelectorAll('[data-testid="chat-bar-chip"]').length, 1);
+    assert.equal(q("wolf-menu"), null);
+    assert.ok(q("den-sheet")!.querySelector('[data-testid="wolf-chip"][data-wolf="howler"]'));
+    assert.ok(q("den-sheet")!.querySelector('[data-testid="den-thread"]'));
   });
+
   for (const wide of [true, false]) {
-    it(`${wide ? "wide" : "phone"}: offers Move chat on another thread's page, and Focus thread once the bar is attached to the viewed thread`, async () => {
+    it(`${wide ? "wide" : "phone"}: a thread page offers its thread to a chat attached elsewhere`, async () => {
       setWide(wide);
       const was = win.matchMedia;
       if (!wide) {
-        win.matchMedia = (q: string) => ({ matches: /max-width:\s*767/.test(q), media: q, addEventListener() {}, removeEventListener() {} });
+        win.matchMedia = (m: string) => ({ matches: /max-width:\s*767/.test(m), media: m, addEventListener() {}, removeEventListener() {} });
         globalThis.matchMedia = win.matchMedia as never;
       }
       try {
-        await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
-        assert.equal(icons().move, null);
-        assert.ok(icons().focus, "matched: target icon");
-        await act(async () => (document.querySelector('[data-testid="chat-bar-chip"]') as HTMLElement).click());
-        await settle();
-        const bravo =
-          Array.from(document.querySelectorAll<HTMLElement>('[data-testid="den-thread"]')).find((e) => /Bravo/.test(e.textContent ?? "")) ??
-          assert.fail("no Bravo row");
-        await act(async () => bravo.click());
-        await settle();
-        assert.match(chip(), /Bravo/);
-        assert.ok(icons().move, "mismatched: chat icon");
-        assert.equal(icons().focus, null);
-        await act(async () => icons().move!.click());
-        await settle();
-        assert.match(chip(), /Alpha/, "retargeted to the viewed thread");
-        assert.equal(icons().move, null);
-        assert.ok(icons().focus);
+        await onPageAttachedToBravo(THREAD_A);
+        assert.ok(q("focus-thread"), "the target button stays");
+        await click(q("thread-below"));
+        assert.match(chip(), /Alpha/);
+        assert.equal(q("thread-below"), null);
       } finally {
         win.matchMedia = was;
         globalThis.matchMedia = was as never;
@@ -1091,4 +1109,186 @@ describe("the icon beside the thread chip", () => {
       }
     });
   }
+
+  it("a running subagent's page offers it, the chat attaches to it and sends to it", async () => {
+    subRows = [{ ...row("howler/sub-1", "Wire check"), kind: "subagent", parentThreadId: THREAD_A, state: "running" }];
+    await onPageAttachedToBravo("howler/sub-1");
+    await click(q("thread-below"));
+    assert.match(chip(), /Wire check/);
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "look again");
+    await click(q("chat-bar-send"));
+    assert.ok(calls.includes("submit look again"));
+  });
+
+  it("cannot switch while a send is in flight", async () => {
+    await onPageAttachedToBravo(THREAD_A);
+    holdSubmit = true;
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "slow one");
+    await click(q("chat-bar-send"));
+    assert.equal((q("thread-below") as HTMLButtonElement).disabled, true);
+    await click(q("chat-bar-chip"));
+    assert.equal((q("den-sheet")!.querySelector('[data-testid="wolf-chip"]') as HTMLButtonElement).disabled, true);
+    assert.equal((threadRow("Alpha") as HTMLButtonElement).disabled, true);
+  });
+
+  const subRow = {
+    ...row("howler/sub-1", "Wire check"),
+    kind: "subagent",
+    parentThreadId: THREAD_A,
+    state: "running",
+  };
+
+  it("an attached subagent that finishes leaves no composer and no Reopen", async () => {
+    subRows = [subRow];
+    await onPageAttachedToBravo("howler/sub-1");
+    // The list read that follows the attach already reports it finished.
+    subRows = [{ ...subRow, state: "done", closed: true, closedReason: "Closed by you" }];
+    await click(q("thread-below"));
+    assert.equal(q("chat-bar-field") === null, true);
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /subagent has finished/);
+    assert.equal(q("chat-bar-closed-reopen") === null, true);
+  });
+
+  it("a finished subagent's own page keeps the composer, so a message can resume it", async () => {
+    subRows = [{ ...subRow, state: "done" }];
+    await mount(`#/threads?id=${encodeURIComponent("howler/sub-1")}`);
+    assert.equal(q("chat-bar-closed") === null, true);
+    await typeInto(q("chat-bar-field") as HTMLTextAreaElement, "one more thing");
+    await click(q("chat-bar-send"));
+    assert.ok(calls.includes("submit one more thing"));
+  });
+
+  it("a finished subagent is read-only once its page is left, though the bar still holds it", async () => {
+    subRows = [{ ...subRow, state: "done" }];
+    await mount(`#/threads?id=${encodeURIComponent("howler/sub-1")}`);
+    assert.ok(q("chat-bar-field"));
+    await act(async () => ctl.navigate(0, "/work"));
+    await settle();
+    await click(q("chat-bar-expand")); // leaving a thread page minimises the bar
+    assert.equal(q("chat-bar-field") === null, true);
+    assert.match(q("chat-bar-closed")!.textContent ?? "", /subagent has finished/);
+  });
+
+  it("a subagent has no composer settings in the gear", async () => {
+    subRows = [subRow];
+    await onPageAttachedToBravo("howler/sub-1");
+    assert.ok(q("chat-bar-settings"));
+    await click(q("thread-below"));
+    assert.match(chip(), /Wire check/);
+    assert.equal(q("chat-bar-settings") === null, true);
+  });
+
+  it("ends a running dictation before switching", async () => {
+    const nav = globalThis.navigator;
+    const nodeCustomEvent = globalThis.CustomEvent;
+    Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent });
+    Object.defineProperty(nav, "mediaDevices", { value: { getUserMedia: () => new Promise(() => {}) }, configurable: true });
+    try {
+      await onPageAttachedToBravo(THREAD_A);
+      const press = (type: string) =>
+        act(
+          async () =>
+            void document.body.dispatchEvent(
+              Object.assign(new (window as unknown as { Event: typeof Event }).Event(type, { bubbles: true, cancelable: true }), {
+                key: " ",
+                code: "Space",
+                repeat: false,
+              }),
+            ),
+        );
+      await press("keydown");
+      await press("keyup");
+      await settle();
+      assert.ok(q("chat-bar-listening"), "a run is live");
+      await click(q("thread-below"));
+      assert.match(chip(), /Alpha/);
+      assert.equal(q("chat-bar-listening"), null);
+    } finally {
+      delete (nav as unknown as Record<string, unknown>).mediaDevices;
+      Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+    }
+  });
+
+  it("finishes a dictation before a thread row switches, so the words stay in the thread they were spoken to", async () => {
+    const nav = globalThis.navigator;
+    const saved = {
+      CustomEvent: globalThis.CustomEvent,
+      WebSocket: globalThis.WebSocket,
+      ctx: undefined as unknown,
+    };
+    const g = globalThis as unknown as Record<string, unknown>;
+    let socket!: {
+      onopen?: () => void;
+      onmessage?: (e: { data: string }) => void;
+      onclose?: (e: { code: number }) => void;
+    };
+    class Socket {
+      onopen?: () => void;
+      onmessage?: (e: { data: string }) => void;
+      onclose?: (e: { code: number }) => void;
+      constructor() {
+        socket = this;
+      }
+      send() {}
+      close() {}
+    }
+    class Ctx {
+      state = "suspended";
+      audioWorklet = { addModule: async () => {} };
+      resume = async () => {};
+      suspend = async () => {};
+      createMediaStreamSource = () => ({ connect() {}, disconnect() {} });
+    }
+    class Node {
+      port = { onmessage: null };
+      connect() {}
+      disconnect() {}
+    }
+    Object.assign(g, {
+      CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent,
+      WebSocket: Socket,
+      AudioContext: Ctx,
+      AudioWorkletNode: Node,
+    });
+    Object.defineProperty(nav, "mediaDevices", {
+      value: {
+        getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }),
+      },
+      configurable: true,
+    });
+    const field = () => (q("chat-bar-field") as HTMLTextAreaElement).value;
+    try {
+      await onPageAttachedToBravo(THREAD_A);
+      await click(document.querySelector<HTMLElement>('[data-testid="dictation-toggle"]'));
+      await act(async () => socket.onopen?.());
+      await settle();
+      await click(q("chat-bar-chip"));
+      await click(threadRow("Alpha"));
+      assert.match(chip(), /Bravo/, "not switched while the run is still finishing");
+      await act(async () => {
+        socket.onmessage?.({
+          data: JSON.stringify({
+            type: "Results",
+            is_final: true,
+            channel: { alternatives: [{ transcript: "carried words" }] },
+          }),
+        });
+        socket.onclose?.({ code: 1000 });
+      });
+      await settle();
+      assert.match(chip(), /Alpha/);
+      assert.equal(field(), "");
+      await click(q("chat-bar-chip"));
+      await click(threadRow("Bravo"));
+      assert.equal(field(), "carried words");
+    } finally {
+      delete (nav as unknown as Record<string, unknown>).mediaDevices;
+      delete g.AudioContext;
+      delete g.AudioWorkletNode;
+      Object.assign(g, {
+        CustomEvent: saved.CustomEvent,
+        WebSocket: saved.WebSocket,
+      });
+    }
+  });
 });

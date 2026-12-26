@@ -75,10 +75,10 @@ import { useBarHidden, useFocusedPaneId } from "./bar-visibility";
 import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
 import { isSupersedable, useBarCards, type BarCards } from "./chat-bar-cards";
-import { ContextTree } from "./context-tree";
+import { ContextTree } from "./switcher/context-tree";
 import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
-import { FocusThreadButton, MoveChatButton } from "./focus-button";
+import { FocusThreadButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
@@ -862,9 +862,7 @@ function Bar({
   // Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
   const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
   const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
-  const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
-  // Over another thread's page the icon moves the bar to that thread; on the bar's own thread (or a non-thread page) it locates the thread on the graph.
-  const locate = swap ? <MoveChatButton onMove={() => doSwap()} /> : <FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />;
+  const locate = <FocusThreadButton target={target} />;
   const head = (controls: React.ReactNode, isPhone: boolean) => (
     <BarHead
       wolf={target.wolf}
@@ -874,7 +872,8 @@ function Bar({
       open={switcher !== null}
       chipRef={chipRef}
       phone={isPhone}
-      onToggle={toggleSwitcher}
+      onToggle={() => setSwitcher((s) => (s ? null : target.wolf))}
+      onAttach={switchTo}
     >
       {working && (
         <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">
@@ -917,6 +916,8 @@ function Bar({
   const compact = !phone && geo.compact;
   // Not while a send's POST is in flight: a failed send puts the text back into this bar's composer, which a swap would have unmounted.
   const [sending, setSending] = useState(false);
+  // Switching (swap pill, wolf pick, thread below) is off during a send and lets a running dictation finish first.
+  const switchTo = sending ? undefined : (to: AttachedRef) => dictation.finish().then(() => api.attach(to));
   // Leaving for a thread's pane (the sheet's footer) waits for a running dictation, so its words land in the draft.
   const leave = (wolf: string, threadId: string, viz: boolean) => {
     setSwitcher(null); // the tree stays open until the run has finished and the pane opens
@@ -927,13 +928,11 @@ function Bar({
     });
   };
   const treeItems = useNeedsYouItems(switcher !== null);
-  const tree = (isPhone: boolean) =>
-    BAR_EXTRAS.switcher && switcher && !vizOn ? (
-      <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} />
-    ) : null;
+  const treeProps = { items: treeItems, onClose: closeSwitcher, onLeave: leave, onAttach: switchTo, wolvesOnly: vizOn };
+  const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher ? <ContextTree key={switcher} {...treeProps} wolf={switcher} phone={isPhone} /> : null);
   const phoneTree = tree(true);
   const deskTree = tree(false);
-  const doSwap = () => void (swap && !sending && dictation.finish().then(() => api.attach({ wolf: swap.wolf, threadId: swap.threadId, slug: swap.slug })));
+  const doSwap = () => swap && void switchTo?.(swap);
 
   const composer = (extra: { phone?: boolean }) =>
     api.closedReason !== undefined ? (

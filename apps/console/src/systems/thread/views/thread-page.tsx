@@ -1,4 +1,5 @@
 "use client";
+import { useAdvertiseThread } from "../../../shared/chat-bar/switcher/thread-below";
 import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
@@ -153,6 +154,7 @@ function ThreadPageBody({
   revealSeq,
 }: ThreadPageProps): ReactNode {
   const { session, snapshot, retry } = useSharedThreadSession(api, id);
+  useAdvertiseThread(id, active);
   // TH-01.31: no fade above the dock while an ask sheet covers it.
   const askCovers = useAskSheetOpen(id);
   const dragging = usePageDrop((files) => {

@@ -288,6 +288,14 @@ describe("flake next", () => {
     expect(picked({ log: two, ...o })).toBe("recent");
   });
 
+  it("passes over a flake in a file the rules protect, saying so", () => {
+    const mine = (runId: number) => sighting("often", runId, "2026-02-01T00:00:00Z", "confirmed", { file: "packages/devtools/src/ci/often.test.ts" });
+    const w = world({ log: logOf(mine(1), mine(2), sighting("recent", 3, "2026-02-09T00:00:00Z")) });
+    runFlake(["next", "--json"], w.port);
+    expect((JSON.parse(w.out.at(-1)!) as { test: Picked }).test.ciLogData.name).toBe("recent");
+    expect(w.warnings).toEqual([expect.stringContaining("passing over packages/devtools/src/ci/often.test.ts")]);
+  });
+
   it("ignores a flake-id marker in a PR from a fork", () => {
     expect(picked({ log: two, forkPrBodies: ["flake-id: often"] })).toBe("often");
   });

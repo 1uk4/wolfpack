@@ -4,6 +4,7 @@ import { type Change, readLanded, readRenames } from "./history.js";
 import { type Attempt, readFlakeLog, type Sighting } from "./log.js";
 import { clean, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
+import { isProtected } from "./protected.js";
 
 const CONFIG = "vitest.config.ts";
 const TIMEOUT = /Test timed out in \d+ms/;
@@ -65,6 +66,10 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
     const list = all.filter((s) => time(s) > fixedAt).sort((a, b) => time(b) - time(a));
     const last = list[0];
     if (!last || parked || [...ids].some((id) => withPr.has(id))) return [];
+    if (isProtected(file)) {
+      port.warn(`passing over ${clean(file)} > ${clean(name)}: a fix there cannot be proven (protected file)`);
+      return [];
+    }
     // Only the slow project's timeout has been raised in the config; a default-project timeout is still live.
     const reason: Dossier["reason"] = changesTo(file, time(last)).length
       ? "file changed"

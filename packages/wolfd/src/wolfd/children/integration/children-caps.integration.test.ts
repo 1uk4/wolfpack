@@ -694,6 +694,70 @@ describe("/<skill> to a child", () => {
     return { id, notices: noticesOf(w, id) };
   };
 
+  const owner = (w: TestWolf) =>
+    (w.wolf.server as unknown as { subagents: { submitFromOwner(id: string, text: string, whenBusy: "followUp"): Promise<unknown> } }).subagents;
+
+  it("delivers a kept message once when two sends race into the ended child", async () => {
+    const w = await boot(recording({ a: gate().p }));
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const landing = gate();
+    const inputs: string[] = [];
+    vi.spyOn(thread, "submit").mockImplementation(async (...args) => {
+      inputs.push(args[0]);
+      if (inputs.length === 1) await landing.p;
+      return submit(...args);
+    });
+    const sends = [owner(w).submitFromOwner(id, "one", "followUp"), owner(w).submitFromOwner(id, "two", "followUp")];
+    await vi.waitFor(() => expect(inputs.length).toBeGreaterThan(0));
+    expect(childRec(w, id).pending).toEqual(["/tidy later"]); // still on the record for a crash
+    landing.open();
+    await Promise.all(sends);
+    expect(inputs).toEqual(["/tidy later\n\none", "two"]);
+    expect(childRec(w, id).pending).toBeUndefined();
+  });
+
+  it("says a message sent while a queued resume was landing is kept, when the turn ends first", async () => {
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const b = gate();
+    const w = await boot(recording({ b: b.p }), { yaml });
+    await say(w, "spawn[a]: quick");
+    await settled(w, ["a:done"]);
+    await parentIdle(w);
+    await say(w, "spawn[b]: SLOW-b");
+    await parentIdle(w);
+    await say(w, "message[a]: more");
+    await parentIdle(w);
+    await settled(w, ["a:queued#1", "b:running"]);
+    const id = (await byName(w)).a.id;
+    const notices = noticesOf(w, id);
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const go = gate();
+    const ack = gate();
+    let called = false;
+    vi.spyOn(thread, "submit").mockImplementationOnce(async (...args) => {
+      called = true;
+      await go.p;
+      const r = await submit(...args);
+      await ack.p;
+      return r;
+    });
+    b.open();
+    await vi.waitFor(() => expect(called).toBe(true), { timeout: 8000 });
+    await owner(w).submitFromOwner(id, "late words", "followUp");
+    go.open();
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("done"), { timeout: 8000 });
+    ack.open();
+    await vi.waitFor(() => expect(notices).toEqual([expect.stringMatching(/Kept, and delivered if it is resumed: "late words"/)]), { timeout: 8000 });
+    expect(childRec(w, id).pending).toEqual(["late words"]);
+  });
+
   it("keeps the owner's queued message when the child is stopped, across a failed resume and a restart, and delivers it once", async () => {
     const root = tmp();
     const slots = tmp();

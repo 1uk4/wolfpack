@@ -549,15 +549,21 @@ export class ThreadRuntime {
 
   /** The sub-agent ended before reading these: keep what the owner typed for a resume, and say what became of them. */
   private async keepUnread(items: QueuedOwner[]): Promise<void> {
-    const owned = items.flatMap((i) => i.typed ?? []);
+    const owned = items.flatMap((i) => i.typed ?? []).filter((t) => t !== ""); // attachments alone: nothing to keep
     const { state, kept } = await this.host.childOwner!.keep(this.summary.id, owned);
+    const files = items.some((i) => [...i.refs].length > 0);
+    this.sayUnread(state, kept, kept ? owned : items.map((i) => i.text), files);
+  }
+
+  /** Tell the owner what became of messages an ended sub-agent never read. */
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false): void {
     const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
-    const files = items.some((i) => [...i.refs].length > 0) ? " (without attachments)" : "";
+    const said = JSON.stringify(texts.join("\n\n"));
     this.emit({
       type: "error",
       message: kept
-        ? `Not re-sent, because the sub-agent ${why}. Kept${files}, and delivered if it is resumed: ${JSON.stringify(owned.join("\n\n"))}`
-        : `Not re-sent and not kept, because the sub-agent ${why}: ${JSON.stringify(items.map((i) => i.text).join("\n\n"))}`,
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}`
+        : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
     });
   }
 

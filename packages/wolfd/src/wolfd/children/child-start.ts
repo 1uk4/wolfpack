@@ -126,7 +126,26 @@ async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
   ensureInstall(ctx, rec);
 }
 
-async function sendNow(
+/** The latest send to each child that was not running: the next one waits for it. */
+const resumes = new WeakMap<ChildRecord, Promise<unknown>>();
+
+/**
+ * Sends to a child that is not running go one at a time: the kept messages stay on the record (for a crash) until the
+ * submit lands, so a second resume meanwhile would deliver them again.
+ */
+function sendNow(...args: Parameters<typeof sendOne>): Promise<SubmitAck> {
+  const [ctx, rec] = args;
+  if (ctx.port.thread(rec.id)?.isRunning) return sendOne(...args);
+  const before = resumes.get(rec);
+  const sent = before ? before.then(() => sendNow(...args)) : sendOne(...args);
+  if (!before) {
+    const done: Promise<unknown> = sent.catch(() => {}).then(() => resumes.get(rec) === done && resumes.delete(rec));
+    resumes.set(rec, done);
+  }
+  return sent;
+}
+
+async function sendOne(
   ctx: ChildCtx,
   rec: ChildRecord,
   text: string,
@@ -389,6 +408,9 @@ export async function start(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
       }
       await flushPending(ctx, rec, thread); // (said while the submit was in flight)
       await cancelIfStopped(ctx, rec, thread);
+      // The turn ended before the submit returned: what the owner said meanwhile waits on the finished child.
+      const left = rec.state === "done" || rec.state === "failed" || rec.state === "stopped" ? ownerTyped(pendingOf(rec)) : [];
+      if (left.length) thread.sayUnread(rec.state, true, left);
     } else {
       // Running is recorded before the brief goes in (recover() resubmits a brief that never landed).
       const token = beginStarting(ctx, rec.id);

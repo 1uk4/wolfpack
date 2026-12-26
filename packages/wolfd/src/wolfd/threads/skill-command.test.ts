@@ -227,7 +227,7 @@ describe("/<skill> in an owner message", () => {
 });
 
 /** A thread over a fake engine: input 1 runs, later submits queue, abort withdraws them all. */
-async function rig(den: string, child?: { canResend: () => Promise<boolean> }) {
+async function rig(den: string, child?: { canResend: () => Promise<boolean>; keep?: (id: string, texts: readonly string[]) => Promise<{ state: string; kept: boolean }> }) {
   const inputs: string[] = [];
   const batches: unknown[][] = [];
   let wake: (() => void) | undefined;
@@ -348,5 +348,25 @@ describe("who and how often", () => {
     expect(again.split("Sweep.").length).toBe(2);
     expect(again.split("Publish.").length).toBe(2);
     expect(again.endsWith("/tidy\n\n/ship it")).toBe(true);
+  });
+
+  it("does not keep an attachment-only message of an ended child, and says it was not kept", async () => {
+    const offered: (readonly string[])[] = [];
+    const { rt } = await rig(tmpDen(), {
+      canResend: async () => false,
+      keep: async (_id, texts) => {
+        offered.push(texts);
+        return { state: "stopped", kept: texts.length > 0 };
+      },
+    });
+    const notices: string[] = [];
+    rt.observe((e) => {
+      if (e.type === "error") notices.push(e.message);
+    });
+    await rt.submit("", "followUp", [], { origin: "owner", viaManager: true });
+    await rt.abort();
+    for (let i = 0; i < 200 && notices.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(offered).toEqual([[]]);
+    expect(notices).toEqual(['Not re-sent and not kept, because the sub-agent was stopped: ""']);
   });
 });

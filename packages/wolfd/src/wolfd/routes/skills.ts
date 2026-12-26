@@ -9,7 +9,15 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptEtag } from "@wolfpack/agents";
-import { PutSkillBodySchema, SKILL_MAX_BYTES, SkillIdSchema, SkillReadIdSchema, parseSkillFrontmatter, validateSkillText, type SkillView } from "@wolfpack/protocol";
+import {
+  PutSkillBodySchema,
+  SKILL_MAX_BYTES,
+  SkillIdSchema,
+  SkillReadIdSchema,
+  parseSkillFrontmatter,
+  validateSkillText,
+  type SkillView,
+} from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteCtx, RouteDef } from "./router.js";
 

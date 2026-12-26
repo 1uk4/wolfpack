@@ -56,10 +56,10 @@ const exitOf = async (p: Promise<unknown>) => {
 };
 
 describe("update apply", () => {
-  it("sends update.apply to the machine and exits 0; --version is refused until pinned versions exist", async () => {
+  it("sends update.run to the machine and exits 0; --version is refused until pinned versions exist", async () => {
     const { d } = deps();
     expect(await exitOf(updateApply(d, io, "alpha"))).toBe(0);
-    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { kind: "update.apply" } });
+    expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { kind: "update.run" } });
     const before = calls.length;
     expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(2);
     expect(calls.length).toBe(before);

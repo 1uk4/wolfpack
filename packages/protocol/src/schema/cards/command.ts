@@ -16,7 +16,6 @@ export const COMMAND_KINDS = [
   "workerd.restart",
   "logs.fetch",
   "update.run",
-  "update.apply",
   "update.rollback",
   "rotate",
   "observations.flush",
@@ -28,12 +27,12 @@ export const COMMAND_KINDS = [
   "loop.run",
   "loop.draft",
 ] as const;
-// Decision 0033: the F3 command table names are canonical (`update.apply`, `update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` stay accepted aliases until F18.
-/** The components update.run may name (units wolfpack-auto-update-{now,retry}@<component>.service on the machine). */
+// Decision 0033: the F3 command table names are canonical (`update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` are accepted too.
+/** The components of a machine: update.run may name one (older workerds act on it; the bundle updater updates them all) and the subscription sets a mode per component. */
 export const UPDATE_COMPONENTS = ["console", "hubd", "wolfd", "workerd"] as const;
 /**
  * The machine's update subscription (work-wolfpack-j5cXJoQ): `/var/lib/wolfpack-subscription/subscription.json` (or WOLFPACK_SUBSCRIPTION_FILE)
- * `{schema:1, channel, mode}`, read by scripts/auto-update.mjs. subscription.get reads it, subscription.set writes it; both answer
+ * `{schema:1, channel, mode}`, read by the machine's updater. subscription.get reads it, subscription.set writes it; both answer
  * `not_managed` on a machine without the subscription directory (no updater there).
  */
 export const SUBSCRIPTION_CHANNELS = ["stable", "main"] as const;
@@ -66,9 +65,8 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   "wolves.restart": 15_000,
   "logs.fetch": 15_000,
   "workerd.restart": 5_000,
-  /** update.run answers once the update unit is started, not when it finishes. */
+  /** update.run answers once the update is started, not when it finishes. */
   "update.run": 8_000,
-  "update.apply": 8_000,
   "update.rollback": 8_000,
   rotate: 8_000,
   /** F7-8: the wolf pushes its pending tagged observations to the hub, then answers. */
@@ -99,7 +97,7 @@ export const CommandIdSchema = z.string().regex(/^c-[A-Za-z0-9-]{1,64}$/);
 export const CommandArgsSchemas = {
   "wolves.restart": z.object({ wolf: z.string().min(1).max(64).optional() }).strict(),
   "workerd.restart": z.object({}).strict(),
-  // channel set = an explicit channel switch (may go to a lower version); force = restart now even if wolves are busy. `component` is the root-host path until the systemd-system adapter lands.
+  // channel set = an explicit channel switch (may go to a lower version); force = restart now even if wolves are busy. `component` is sent for older workerds only.
   "update.run": z
     .object({
       component: z.enum(UPDATE_COMPONENTS).optional(),
@@ -108,7 +106,6 @@ export const CommandArgsSchemas = {
       force: z.boolean().optional(),
     })
     .strict(),
-  "update.apply": z.object({ component: z.enum(UPDATE_COMPONENTS).optional(), clearFailed: z.boolean().optional() }).strict(), // no `version` until pinned versions are implemented
   "update.rollback": z.object({}).strict(),
   rotate: z.object({}).strict(),
   "logs.fetch": z
@@ -159,7 +156,6 @@ const AnyArgs = z.union([
   CommandArgsSchemas["wolves.restart"],
   CommandArgsSchemas["workerd.restart"],
   CommandArgsSchemas["update.run"],
-  CommandArgsSchemas["update.apply"],
   CommandArgsSchemas["update.rollback"],
   CommandArgsSchemas.rotate,
   CommandArgsSchemas["observations.flush"],

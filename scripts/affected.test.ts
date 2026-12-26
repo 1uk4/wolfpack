@@ -17,7 +17,7 @@ const run = (files: string[] | null) =>
 describe("affected", () => {
   it("a scripts/ change builds the packages the scripts import from dist, so the scripts suite can load them", () => {
     // packages/devtools/src/preview/dev-stack-extensions.mjs loads packages/cli/dist and packages/engine/dist; CI ran scripts/ without building them
-    const r = computeAffected(["scripts/auto-update.test.ts"], ws, scriptsDistImports(new URL("..", import.meta.url).pathname)) as {
+    const r = computeAffected(["scripts/merge-green.test.ts"], ws, scriptsDistImports(new URL("..", import.meta.url).pathname)) as {
       tsProjects: string[];
       scriptsTests: boolean;
     };

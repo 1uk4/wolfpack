@@ -133,7 +133,7 @@ export interface PresenceReporterOptions {
   enabled: () => boolean;
   /** Key presence per slot for the workerd entry (masks only, never values). */
   keys?: () => InventoryEntry["keys"];
-  /** The host updater's failed or installing state (host-update.ts). Absent = not reported. */
+  /** The host updater's failed or installing state (services/updater). Absent = not reported. */
   updateState?: () => InventoryEntry["updateState"];
   /** Per-component versions of the running bundle (readBundleComponents); undefined when unknown. */
   components?: () => InventoryEntry["components"];

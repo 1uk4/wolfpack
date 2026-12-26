@@ -99,8 +99,12 @@ export const LinkHelloSchema = z.object({
   wolves: z.array(LinkWolfSchema).max(LINK_MAX_WOLVES),
   /** Per-domain KB cursors the worker has applied. */
   kbRevisions: Revisions.default({}),
-  /** Additive: the command kinds this worker can run (see command.ts). Absent = an older worker = none. */
-  commands: z.array(CommandKindSchema).max(16).optional(),
+  /** Additive: the command kinds this worker can run (see command.ts). Absent = an older worker = none. A kind this hub does not know (a removed or newer one) is dropped, never a refused hello. */
+  commands: z
+    .array(z.string().max(64))
+    .max(32)
+    .transform((kinds) => kinds.flatMap((k) => CommandKindSchema.safeParse(k).data ?? []))
+    .optional(),
   /** Additive: the machine's public key for sealed key delivery (used by the Keys task; the command channel only carries it). */
   pubkey: z.string().min(1).max(512).optional(),
   /** Additive: this worker accepts a streamed request body (`req.streamBody`, then hub -> worker `chunk`* + `end`). Absent = an older worker: the hub never sends it a streamed body. */

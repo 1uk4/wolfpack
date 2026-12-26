@@ -93,15 +93,15 @@ case "$CMD" in
     install_f -m 0755 "$CORE" "$UPD/core.mjs"
     install_f -m 0644 "$HERE/wolfpack-update@.service" "$UNITDIR/wolfpack-update@.service"
     run install ${OWN[@]+"${OWN[@]}"} -d -m 0755 "$(dirname "$POLKIT")"
-    if [ -e "$POLKIT" ] && ! cmp -s "$HERE/../auto-update/50-workerd-wolves.rules" "$POLKIT"; then
+    if [ -e "$POLKIT" ] && ! cmp -s "$HERE/50-workerd-wolves.rules" "$POLKIT"; then
       [ -e "$UPD/unit-backup/50-workerd-wolves.rules" ] || run cp -p "$POLKIT" "$UPD/unit-backup/50-workerd-wolves.rules" # the FIRST original is kept
     fi
-    install_f -m 0644 "$HERE/../auto-update/50-workerd-wolves.rules" "$POLKIT"
+    install_f -m 0644 "$HERE/50-workerd-wolves.rules" "$POLKIT"
     if [ ! -e "$ENVF" ]; then
       run install ${OWN[@]+"${OWN[@]}"} -d -m 0755 "$(dirname "$ENVF")"
       install_f -m 0600 "$HERE/update.env.example" "$ENVF"
     fi
-    # the subscription dir the workerd user writes subscription.json in (same owner/group/mode as deploy/auto-update prepare_subscription_dir); an existing file is never overwritten
+    # the subscription dir the workerd user writes subscription.json in (root:workerd-wolves 0775); an existing file is never overwritten
     SUBD="$R"/var/lib/wolfpack-subscription
     GRP=root
     [ -n "$R" ] || ! getent group workerd-wolves >/dev/null 2>&1 || GRP=workerd-wolves

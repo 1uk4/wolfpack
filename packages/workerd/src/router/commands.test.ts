@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type LinkCmd, type LinkCmdResult, UPDATE_COMPONENTS } from "@wolfpack/protocol";
+import { type LinkCmd, type LinkCmdResult } from "@wolfpack/protocol";
 import type { KeyHandler } from "../ports/key-handler.js";
 import type { Updater } from "../services/updater/updater.js";
 import { canRestartSelf, createCommandRunner, readWolfStatus, restartWolves, type WolfControl } from "./commands.js";
@@ -151,118 +151,6 @@ describe("logs.fetch", () => {
       "key.set",
       "key.remove",
     ]);
-  });
-});
-
-describe("update.run", () => {
-  const upd = (args: unknown): LinkCmd => ({ t: "cmd", id: "c-7", kind: "update.run", args }) as LinkCmd;
-  /** A fake systemctl: records argv; `active` is the ActiveState it reports for every unit. */
-  const fakeCtl = (active = "inactive", startCode = 0) => {
-    const calls: string[][] = [];
-    return {
-      calls,
-      update: {
-        systemctl: async (argv: string[]) => (calls.push(argv), argv[0] === "show" ? { code: 0, stdout: `${active}\n` } : { code: startCode, stdout: "" }),
-      },
-    };
-  };
-  const starts = (calls: string[][]) => calls.filter((a) => a.includes("start")).map((a) => a.at(-1));
-
-  it("puts systemctl's stderr in the update_failed message", async () => {
-    const update = {
-      systemctl: async (argv: string[]) => (argv[0] === "show" ? { code: 0, stdout: "inactive\n" } : { code: 1, stdout: "", stderr: "Access denied\n" }),
-    };
-    expect(await createCommandRunner({ update }).handle(upd({}))).toMatchObject({
-      ok: false,
-      code: "update_failed",
-      message: "systemctl exited 1: Access denied",
-    });
-  });
-
-  it("starts the normal unit, the retry unit when clearFailed, and the per-component template, by fixed name", async () => {
-    const c = fakeCtl();
-    const r = createCommandRunner({ update: c.update });
-    expect(await r.handle(upd({}))).toMatchObject({ ok: true });
-    await r.handle(upd({ clearFailed: true }));
-    await r.handle(upd({ component: "workerd" }));
-    await r.handle(upd({ component: "hubd", clearFailed: true }));
-    expect(starts(c.calls)).toEqual([
-      "wolfpack-auto-update-now.service",
-      "wolfpack-auto-update-retry.service",
-      "wolfpack-auto-update-now@workerd.service",
-      "wolfpack-auto-update-retry@hubd.service",
-    ]);
-    expect(c.calls.find((a) => a.includes("start"))).toEqual(["--no-ask-password", "--no-block", "start", "wolfpack-auto-update-now.service"]);
-  });
-
-  it("every unit it starts is one the host's polkit rule lets workerd-wolves start", async () => {
-    // Evaluate the real rule file (deploy/auto-update/50-workerd-wolves.rules) in a stand-in polkit, so the rule and runUpdate cannot drift.
-    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
-    const rules: Array<(a: unknown, s: unknown) => unknown> = [];
-    const polkit = { Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) };
-    new Function("polkit", src)(polkit);
-    const allows = (unit: string, verb: string) => {
-      const action = { id: "org.freedesktop.systemd1.manage-units", lookup: (k: string) => (k === "unit" ? unit : k === "verb" ? verb : undefined) };
-      return rules.some((f) => f(action, { user: "workerd-wolves" }) === "yes");
-    };
-    const c = fakeCtl();
-    const r = createCommandRunner({ update: c.update });
-    for (const component of [undefined, ...UPDATE_COMPONENTS])
-      for (const clearFailed of [false, true]) expect(await r.handle(upd({ component, clearFailed }))).toMatchObject({ ok: true });
-    const units = starts(c.calls);
-    expect(units).toHaveLength(10);
-    expect(units.filter((u) => !allows(u!, "start"))).toEqual([]);
-    expect([
-      allows("wolfpack-auto-update-retry@hubd.service", "stop"),
-      allows("wolfpack-rollback@hubd.service", "start"),
-      allows("wolfpack-auto-update.service", "start"),
-    ]).toEqual([false, false, false]);
-  });
-
-  it("refuses a component outside the allowlist without running systemctl", async () => {
-    const c = fakeCtl();
-    for (const component of ["../x", "console;rm"])
-      expect(await createCommandRunner({ update: c.update }).handle(upd({ component }))).toMatchObject({ ok: false, code: "internal" });
-    expect(c.calls).toEqual([]);
-  });
-
-  it("checks the three units' ActiveState together with exact systemctl argv, and a hung systemctl does not hold the command up", async () => {
-    const calls: string[][] = [];
-    const update = {
-      showTimeoutMs: 30,
-      systemctl: (argv: string[]) => (
-        calls.push(argv),
-        argv[0] === "show" ? new Promise<{ code: number; stdout: string }>(() => {}) : Promise.resolve({ code: 0, stdout: "" })
-      ),
-    };
-    const t0 = Date.now();
-    expect(await createCommandRunner({ update }).handle(upd({ component: "hubd" }))).toMatchObject({
-      ok: true,
-      data: { unit: "wolfpack-auto-update-now@hubd.service" },
-    });
-    expect(Date.now() - t0).toBeLessThan(100); // three hung reads waited together, not one after another
-    expect(calls).toEqual([
-      ["show", "wolfpack-auto-update-now.service", "-p", "ActiveState", "--value"],
-      ["show", "wolfpack-auto-update-retry.service", "-p", "ActiveState", "--value"],
-      ["show", "wolfpack-auto-update-now@hubd.service", "-p", "ActiveState", "--value"],
-      ["--no-ask-password", "--no-block", "start", "wolfpack-auto-update-now@hubd.service"],
-    ]);
-  });
-
-  it("answers update_busy while an update unit is activating, and update_failed when systemctl fails", async () => {
-    const busy = fakeCtl("activating");
-    expect(await createCommandRunner({ update: busy.update }).handle(upd({}))).toMatchObject({ ok: false, code: "update_busy" });
-    expect(starts(busy.calls)).toEqual([]);
-    expect(await createCommandRunner({ update: fakeCtl("inactive", 1).update }).handle(upd({}))).toMatchObject({
-      ok: false,
-      code: "update_failed",
-      message: "systemctl exited 1",
-    });
-  });
-
-  it("is advertised only when an updater is injected", () => {
-    expect(createCommandRunner().supported()).not.toContain("update.run");
-    expect(createCommandRunner({ update: fakeCtl().update }).supported()).toContain("update.run");
   });
 });
 
@@ -471,17 +359,10 @@ describe("key.set / key.remove", () => {
 
 describe("F3 command names (work-wolfpack-hsWKiSN, decision 0033)", () => {
   const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-9", kind, args }) as LinkCmd;
-  const ctl = () => ({ systemctl: async (argv: string[]) => (argv[0] === "show" ? { code: 0, stdout: "inactive\n" } : { code: 0, stdout: "" }) });
 
-  it("update.apply runs the same updater as update.run", async () => {
-    const r = createCommandRunner({ update: ctl() });
-    expect(await r.handle(cmd("update.apply", {}))).toEqual({ t: "cmd.result", id: "c-9", ok: true, data: { unit: "wolfpack-auto-update-now.service" } });
-    expect(r.supported()).toEqual(expect.arrayContaining(["update.run", "update.apply"]));
-  });
-
-  it("rotate and update.rollback answer a structured unsupported result, not a crash, and are not advertised", async () => {
-    const r = createCommandRunner({ update: ctl() });
-    for (const kind of ["rotate", "update.rollback"]) {
+  it("a machine with no updater refuses update.run and update.rollback and rotate as unsupported, and does not advertise them", async () => {
+    const r = createCommandRunner();
+    for (const kind of ["rotate", "update.run", "update.rollback"]) {
       expect(await r.handle(cmd(kind))).toMatchObject({ t: "cmd.result", id: "c-9", ok: false, code: "unsupported" });
       expect(r.supported()).not.toContain(kind);
     }
@@ -750,17 +631,10 @@ describe("update.run / update.rollback with the bundle updater", () => {
     }) as Updater;
   const cmd = (kind: string, args: unknown = {}): LinkCmd => ({ t: "cmd", id: "c-90", kind, args }) as LinkCmd;
 
-  it("advertises update.run and update.rollback (not update.apply) and answers update_busy while a job runs", async () => {
+  it("advertises update.run and update.rollback and answers update_busy while a job runs", async () => {
     const r = createCommandRunner({ updater: upd({ run: () => ({ ok: false, code: "update_busy", message: "an update is already running" }) }) });
     expect(r.supported()).toEqual(expect.arrayContaining(["update.run", "update.rollback"]));
-    expect(r.supported()).not.toContain("update.apply");
     expect(await r.handle(cmd("update.run"))).toMatchObject({ ok: false, code: "update_busy" });
-  });
-
-  it("the root-unit path rejects channel and force instead of ignoring them", async () => {
-    const r = createCommandRunner({ update: { systemctl: async () => ({ code: 0, stdout: "" }) } });
-    expect(await r.handle(cmd("update.run", { channel: "main" }))).toMatchObject({ ok: false, code: "unsupported" });
-    expect(await r.handle(cmd("update.run", { force: true }))).toMatchObject({ ok: false, code: "unsupported" });
   });
 
   it("root host: update.run refuses while a wolf runs, then writes the strict request and starts only the run oneshot", async () => {
@@ -785,7 +659,7 @@ describe("update.run / update.rollback with the bundle updater", () => {
   });
 
   it("the polkit rule lets workerd-wolves start only the run and rollback oneshot instances", () => {
-    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "auto-update", "50-workerd-wolves.rules"), "utf8");
+    const src = readFileSync(join(import.meta.dirname, "..", "..", "..", "..", "deploy", "update", "50-workerd-wolves.rules"), "utf8");
     const rules: Array<(a: unknown, s: unknown) => unknown> = [];
     new Function("polkit", src)({ Result: { YES: "yes" }, addRule: (f: (a: unknown, s: unknown) => unknown) => rules.push(f) });
     const ok = (unit: string, verb = "start", user = "workerd-wolves") =>

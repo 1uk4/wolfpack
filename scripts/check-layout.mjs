@@ -10,12 +10,10 @@ export const APPS = ["console", "desktop"];
 export const DECISIONS = "docs/architecture/decisions";
 export const GLUE_MAX = 150;
 // Forwarding shims, allowed until the next stable release.
-export const SHIMS = ["scripts/runtime-update.mjs", "scripts/stack.mjs", "scripts/runtime-preview.mjs"];
+export const SHIMS = ["scripts/stack.mjs", "scripts/runtime-preview.mjs"];
 const BANNED = /^scripts\/(runtime-|dev-stack|stack|gen-)/;
 // Scripts over GLUE_MAX lines that are allowed, with the reason.
 export const BIG_GLUE = {
-  "scripts/auto-update.mjs": "release: the auto-updater installed on hosts",
-  "scripts/auto-update-mac.mjs": "release: the Mac auto-updater",
   "scripts/merge-green.mjs": "CI: merges a green PR",
   "scripts/check-deps.mjs": "CI check: dependency guard",
   "scripts/affected.mjs": "CI: selects the affected workspaces",

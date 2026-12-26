@@ -17,7 +17,6 @@ import { readStatus, toUpdateState } from "../services/updater/status.js";
 import { checkedUpdateState, startChannelCheck } from "../services/updater/channel-check.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
-import { autoUpdateStatusFile, readHostUpdateState } from "../services/host-update-state/host-update.js";
 import { createKeyStore, readKeyPresence } from "../services/key-store.js";
 import { KeyChecker, type FetchLike } from "@wolfpack/client/runtime";
 import { insecureHubWarning, loadHubConfig, withHubEnv, withMachineId, withUsagePrices, workerdConfigDir, type HubConfig } from "../adapters/hub-config.js";
@@ -467,7 +466,6 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           }
         : {}),
       components: () => bundleComponents,
-      // A machine with the bundle updater reports only its state (never the old host-update file: a converted Mac would show a stale launchd updater).
       updateState: () => {
         const host = machineName();
         const channel = readMachineChannel() ?? null;
@@ -489,7 +487,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               channel,
               auto: false,
             })
-          : readHostUpdateState(autoUpdateStatusFile(opts.env ?? process.env), channel);
+          : undefined;
       },
     });
     // The machine key is created on first start; the public half goes in every hello.
@@ -532,11 +530,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // Each supervised wolf's wolfd log is readable by the wolf's name (never by path: the hub only names a service).
       logSources: () => Object.fromEntries(supervisor.status().map((c) => [c.name, { file: c.logFile }])),
       ...(keys ? { keys, hostId: hubCfg.hostId } : {}),
-      // update.run: whenever workerd runs under systemd (no status file needed at start-up: the file only appears after the first run); polkit lets the workerd user start the update units, and a host without them answers update_failed.
-      // Root hosts keep the auto-update units (update.run/update.apply) until the systemd-system adapter lands; a systemd --user workerd uses the bundle updater.
-      ...(hasRootUpdateUnits() ? { update: { systemctl: execSystemctl } } : {}),
       ...(updater ? { updater } : {}),
-      // Root host past the cutover (setup.sh writes update/cutover-complete once hubd, every wolfd and workerd run from the bundle path): update.run and update.rollback go through the root oneshot; update.apply keeps the old units.
+      // Root host past the cutover (setup.sh writes update/cutover-complete once hubd, every wolfd and workerd run from the bundle path): update.run and update.rollback go through the root oneshot.
       ...(rootCut()
         ? {
             rootUpdate: {

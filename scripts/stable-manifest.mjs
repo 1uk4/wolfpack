@@ -62,7 +62,7 @@ export function buildManifest(tags, { repo, components, now = new Date().toISOSt
 
 /**
  * Schema 2 (work-wolfpack-WSlke7K): the schema-1 manifest unchanged (`components` keep their real per-component tag, version, sha, publishedAt
- * and notesUrl, which scripts/auto-update.mjs still validates) plus a top-level `bundle` = { version, url, sha256, publishedAt }.
+ * and notesUrl, which already-installed updaters validate) plus a top-level `bundle` = { version, url, sha256, publishedAt }.
  * versions.json inside the bundle is the bundle's own reporting; it never feeds `components`.
  */
 export function withBundle(manifest, { repo, versions, sha256, publishedAt }) {

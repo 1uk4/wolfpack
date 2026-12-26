@@ -1,4 +1,4 @@
-/** Fetch, verify and unpack a bundle. Ported from deploy/release/deploy-release.sh and scripts/auto-update.mjs (createReleaseVerifier). */
+/** Fetch, verify and unpack a bundle. */
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {

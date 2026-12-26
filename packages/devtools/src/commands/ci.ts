@@ -1,5 +1,5 @@
 /**
- * wolfpack-dev ci flake scan|next|start|repro|prove|finish
+ * wolfpack-dev ci flake scan|next|start|repro|prove|finish, or ci check (ci/check.ts)
  * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts), runRepro (ci/flake/repro.ts), runProve (ci/flake/prove.ts) and runFinish (ci/flake/finish.ts), which hold the behaviour.
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -64,7 +64,8 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
 
 export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
-  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro|prove|finish> [args…]", { exitCode: EXIT.usage });
+  if (group === "check") return (await import("../ci/check.js")).runCheck(rest);
+  if (group !== "flake") throw new CliError("usage", "Usage: ci <flake scan|next|start|repro|prove|finish|check> [args…]", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),

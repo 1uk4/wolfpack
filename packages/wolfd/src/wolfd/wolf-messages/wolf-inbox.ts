@@ -65,14 +65,9 @@ export function createWolfInbox(d: { den: string | undefined; submitHome: (text:
     },
     async decided(x) {
       if (handled.decided.includes(x.id)) return { status: "already" };
+      // Remembered (and acked) only once handled: after a crash or a throw the hub sends it again, so listeners take a repeat.
+      for (const fn of listeners) fn(x);
       remember("decided", x.id);
-      for (const fn of listeners) {
-        try {
-          fn(x);
-        } catch (e) {
-          d.onError(e);
-        }
-      }
       return { status: "accepted" };
     },
     onDecided(fn) {

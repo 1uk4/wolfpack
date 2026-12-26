@@ -249,8 +249,8 @@ export class CardTracker {
    * from the transcript cards. It is pending and listed like any card, but a plain submit does not supersede it and it
    * takes no part in the turn-completion rule; the server answers it (`closeExternal`).
    */
-  raiseExternal(callId: string, card: Card): void {
-    this.external.set(callId, { card, raisedAt: new Date().toISOString() });
+  raiseExternal(callId: string, card: Card, raisedAt = new Date().toISOString()): void {
+    this.external.set(callId, { card, raisedAt });
   }
 
   isExternal(callId: string): boolean {

@@ -3,7 +3,7 @@ import { Type, defineTool, type Tool, type ToolContext, type ToolResult } from "
 
 export interface MessageSender {
   /** Post to the hub and raise the owner's row. Throws an Error the model can read; no row is left behind. */
-  send(to: string, text: string): Promise<{ id: string }>;
+  send(to: string, text: string): Promise<{ id: string; decided?: "sent" | "declined" }>;
   /** File the "message" request in Needs you for a row still unanswered. */
   promote(id: string): Promise<void>;
 }
@@ -37,7 +37,8 @@ export function createMessageTool(bridge: { require(): { threadOf(conversationId
           return result(`Message ${a.promote.trim()} is now also an approval request in Needs you. Answering either one settles it.`);
         }
         if (!to || !a.text?.trim()) return refuse("message_wolf needs `to` and a non-empty `text` (or `promote`).");
-        const { id } = await sender.send(to, a.text);
+        const { id, decided } = await sender.send(to, a.text);
+        if (decided) return result(`Message ${id} to ${to} was already ${decided} by the owner. Do not send it again.`);
         return result(`Message ${id} to ${to} waits for the owner: it is sent only when they press Send. Do not wait for it or poll.`);
       } catch (e) {
         return refuse(`${a.promote ? "Not promoted" : "Not sent"}: ${e instanceof Error ? e.message : String(e)}`);

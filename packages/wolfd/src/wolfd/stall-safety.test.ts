@@ -232,6 +232,18 @@ describe("owner messages survive an abort", () => {
     expect(eng.state.attempts - base).toBe(2);
   });
 
+  it("shows the owner an error when another wolf's message could not be sent again", async () => {
+    const { eng, rt, events } = await rig(0);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("peer note", "followUp", [], { origin: "agent" });
+    eng.state.failSubmits = 2;
+    await rt.abort();
+    await tick(100);
+    expect(events.flatMap((e) => (e.type === "error" ? [e.message] : []))).toEqual([
+      "Could not re-send a queued message after the abort: it stays on file and is tried again after a restart.",
+    ]);
+  });
+
   it("carries attachments through a resubmit (same-named files from two messages)", async () => {
     const den = mkdtempSync(join(tmpdir(), "stall-att-"));
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 1, 2, 3, 4]);

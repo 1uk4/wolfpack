@@ -457,8 +457,8 @@ export class ThreadCardOps {
   }
 
   /** A card wolfd raises itself (the focus classifier): announced like any card, answered by the server, never sent to the agent. */
-  raiseClassifierCard(callId: string, card: Card): void {
-    this.cards.raiseExternal(callId, card);
+  raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void {
+    this.cards.raiseExternal(callId, card, raisedAt);
     this.syncCards();
     this.port.notify();
   }

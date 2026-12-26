@@ -13,13 +13,15 @@ interface Row {
   id: string;
   to: string;
   text: string;
+  /** When its row was first raised; a restart raises it with the same time. */
+  raisedAt?: string;
   /** Declined, and the home thread has not been told yet. */
   declined?: { reason?: string };
 }
 
 /** The home thread as this side uses it. */
 interface RowHome {
-  raiseClassifierCard(callId: string, card: Card): void;
+  raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void;
   closeClassifierCard(callId: string, closed: "answered" | "skipped"): void;
   submit(text: string, whenBusy: "followUp", refs: [], opts: { origin: "system" }): Promise<unknown>;
 }
@@ -32,6 +34,41 @@ export interface MessageRows extends MessageSender {
 
 const callIdOf = (id: string) => `wolf-message-${id}`;
 
+const isRow = (r: unknown): r is Row => {
+  const v = r as Partial<Row> | null;
+  return (
+    typeof v?.id === "string" &&
+    typeof v.to === "string" &&
+    typeof v.text === "string" &&
+    (v.raisedAt === undefined || typeof v.raisedAt === "string") &&
+    (v.declined === undefined || (typeof v.declined === "object" && v.declined !== null))
+  );
+};
+
+/** The rows on file. A file that does not hold only rows is moved aside (never overwritten) and reported; its good rows are kept. */
+function loadRows(file: string | undefined, onError: (e: unknown) => void): Row[] {
+  if (!file) return [];
+  let rows: Row[] = [];
+  let problem: string;
+  try {
+    const list = (JSON.parse(readFileSync(file, "utf8")) as { rows?: unknown } | null)?.rows;
+    if (Array.isArray(list)) rows = list.filter(isRow);
+    if (Array.isArray(list) && rows.length === list.length) return rows;
+    problem = "it does not hold a list of rows";
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    problem = e instanceof Error ? e.message : String(e);
+  }
+  const aside = `${file}.bad-${Date.now()}`;
+  try {
+    renameSync(file, aside);
+    onError(new Error(`wolf message rows: ${file} was moved to ${aside}: ${problem}`));
+  } catch (e) {
+    onError(new Error(`wolf message rows: ${file} is unusable (${problem}) and could not be moved aside: ${(e as Error).message}`));
+  }
+  return rows;
+}
+
 export function createMessageRows(d: {
   den: string | undefined;
   wolf: string;
@@ -40,19 +77,21 @@ export function createMessageRows(d: {
   onError: (e: unknown) => void;
 }): MessageRows {
   const file = d.den ? join(d.den, "wolf-message-rows.json") : undefined;
-  let rows: Row[] = [];
-  try {
-    rows = JSON.parse(readFileSync(file!, "utf8")).rows ?? [];
-  } catch {
-    /* none, or unreadable */
-  }
+  let rows = loadRows(file, d.onError);
   /** Decided before the post that made them returned: no row is raised for these. */
-  const early = new Set<string>();
+  const early = new Map<string, WolfMessageDecision>();
+  /** Decline notices on their way to the home thread, so a repeated decision does not send a second one. */
+  const telling = new Set<string>();
+  /** Never throws: the hub already holds what a row stands for, so a full disk must not undo the row or the notice. */
   const save = (): void => {
     if (!file) return;
-    mkdirSync(d.den!, { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify({ rows }), { mode: 0o600 });
-    renameSync(`${file}.tmp`, file);
+    try {
+      mkdirSync(d.den!, { recursive: true });
+      writeFileSync(`${file}.tmp`, JSON.stringify({ rows }), { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+    } catch (e) {
+      d.onError(e);
+    }
   };
   const forget = (id: string): void => {
     rows = rows.filter((r) => r.id !== id);
@@ -67,14 +106,18 @@ export function createMessageRows(d: {
       confirmLabel: "Send",
       rejectLabel: "✕",
     });
-    d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta: { row: "message", messageId: r.id, from: d.wolf, to: r.to, text: r.text } });
+    const meta = { row: "message", messageId: r.id, from: d.wolf, to: r.to, text: r.text };
+    d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
   const tellDeclined = (id: string, to: string | undefined, reason: string | undefined): void => {
     const text = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
+    if (telling.has(id)) return;
+    telling.add(id);
     d.home()
       .submit(text, "followUp", [], { origin: "system" })
       .then(() => forget(id))
-      .catch(d.onError);
+      .catch(d.onError)
+      .finally(() => telling.delete(id));
   };
   const hub = (): V1Api => {
     const api = d.hub();
@@ -82,8 +125,8 @@ export function createMessageRows(d: {
     return api;
   };
   /** The hub's own refusal as it said it; a request that never got an answer says so. */
-  const hubError = (e: unknown): Error =>
-    isV1Error(e) && e.status !== undefined ? e : new Error(`the hub could not be reached (${e instanceof Error ? e.message : String(e)})`);
+  const hubError = (e: unknown, unanswered = ""): Error =>
+    isV1Error(e) && e.status !== undefined ? e : new Error(`the hub could not be reached (${e instanceof Error ? e.message : String(e)})${unanswered}`);
 
   return {
     async send(to, text) {
@@ -91,12 +134,18 @@ export function createMessageRows(d: {
       if (text.length > WOLF_MESSAGE_TEXT_MAX) throw new Error(`the text is ${text.length} characters; at most ${WOLF_MESSAGE_TEXT_MAX}`);
       const api = hub();
       const res = await api.messages.post({ path: { name: d.wolf }, body: { to, text, thread: `${d.wolf}/home` } }).catch((e) => {
-        throw hubError(e);
+        // The hub returns the same undecided message for the same text, so a lost answer can be repeated.
+        throw hubError(e, ". The hub may have received it; calling message_wolf again with the same text is safe");
       });
       const id = res.message?.id;
       if (!id) throw new Error("the hub did not take the message");
-      if (!early.delete(id)) {
-        const row = { id, to, text };
+      const decided = early.get(id);
+      if (decided) {
+        early.delete(id);
+        return { id, decided };
+      }
+      if (!rows.some((r) => r.id === id)) {
+        const row = { id, to, text, raisedAt: new Date().toISOString() };
         rows.push(row);
         save();
         raise(row);
@@ -113,7 +162,7 @@ export function createMessageRows(d: {
     },
     decided({ id, decision, reason }) {
       const row = rows.find((r) => r.id === id);
-      if (!row) early.add(id);
+      if (!row) early.set(id, decision);
       else d.home().closeClassifierCard(callIdOf(id), decision === "sent" ? "answered" : "skipped");
       if (decision === "sent") {
         if (row) forget(id);

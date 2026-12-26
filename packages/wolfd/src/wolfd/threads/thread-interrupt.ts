@@ -43,15 +43,15 @@ export interface QueuedOwner {
   tries?: number;
 }
 
-/** Send a withdrawn non-owner message again as its own turn, retried once. */
+/** Send a withdrawn non-owner message again as its own turn, retried once. `lost`: what to show the owner when both tries failed. */
 export function resubmitAlone(
   item: QueuedOwner,
-  d: { submit: (item: QueuedOwner) => Promise<unknown>; onError: (e: unknown) => void; requeue: (item: QueuedOwner) => void; done: () => void },
+  d: { submit: (item: QueuedOwner) => Promise<unknown>; onError: (e: unknown, lost?: string) => void; requeue: (item: QueuedOwner) => void; done: () => void },
 ): void {
   setTimeout(() => {
     d.submit(item)
       .catch((e) => {
-        d.onError(e);
+        d.onError(e, item.tries ? "Could not re-send a queued message after the abort: it stays on file and is tried again after a restart." : undefined);
         if (!item.tries) d.requeue({ ...item, tries: 1 });
       })
       .finally(d.done);

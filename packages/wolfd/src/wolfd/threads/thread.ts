@@ -485,7 +485,7 @@ export class ThreadRuntime {
           await this.submit(item.text, "followUp", item.refs, { origin: item.origin! });
           if (item.fileId !== undefined) this.ownerQueued.delete(item.fileId);
         },
-        onError: (e) => this.host.onError(e),
+        onError: (e, lost) => (this.host.onError(e), lost && this.emit({ type: "error", message: lost })),
         requeue: (item) => this.withdrawn.push(item),
         done,
       });
@@ -1092,8 +1092,8 @@ export class ThreadRuntime {
     return this.cardOps.answerCard(callId, rawAnswers, tool);
   }
 
-  raiseClassifierCard(callId: string, card: Card): void {
-    this.cardOps.raiseClassifierCard(callId, card);
+  raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void {
+    this.cardOps.raiseClassifierCard(callId, card, raisedAt);
   }
 
   isClassifierCard(callId: string): boolean {

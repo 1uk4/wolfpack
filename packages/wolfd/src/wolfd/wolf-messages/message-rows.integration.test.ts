@@ -17,13 +17,13 @@ afterEach(async () => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-/** The hub: takes messages for alpha, refuses any other wolf. */
-async function fakeHub() {
+/** The hub: takes messages for alpha, refuses any other wolf. `beforeReply` runs between taking a message and answering. */
+async function fakeHub(beforeReply?: () => Promise<unknown>) {
   const calls: { path: string; body: unknown }[] = [];
   const server = createServer((req, res) => {
     let raw = "";
     req.on("data", (c) => (raw += c));
-    req.on("end", () => {
+    req.on("end", async () => {
       const json = (status: number, body: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
       if (req.method !== "POST") return json(404, { error: { code: "not_found", message: "no", requestId: "r" } });
       const body = raw ? (JSON.parse(raw) as { to?: string; text?: string }) : {};
@@ -31,6 +31,7 @@ async function fakeHub() {
       const message = { id: "msg-1", from: "beta", to: "alpha", text: "x", createdAt: "2026-01-01T00:00:00Z", status: "pending" };
       if (req.url === "/v1/wolves/beta/messages") {
         if (body.to !== "alpha") return json(404, { error: { code: "not_found", message: `unknown wolf ${body.to}`, requestId: "r" } });
+        await beforeReply?.();
         return json(201, { message: { ...message, text: body.text } });
       }
       if (req.url === "/v1/messages/msg-1/promote")
@@ -108,6 +109,59 @@ describe("message_wolf", () => {
     expect(await rows(offline)).toEqual([]);
   }, 30_000);
 
+  it("says the hub may have the message when it gave no answer, and that calling again is safe", async () => {
+    const offline = await start([DRAFT, fauxAssistantMessage("ok")], "http://127.0.0.1:1");
+    await offline.submit("go");
+    expect(await transcript(offline)).toContain("The hub may have received it; calling message_wolf again with the same text is safe");
+  }, 30_000);
+
+  it("raises one row when the same message is drafted again", async () => {
+    const { tw } = await drafted([DRAFT, fauxAssistantMessage("still waiting")]);
+    await tw.submit("again");
+    expect(await rows(tw)).toHaveLength(1);
+    await decided(tw, { id: "msg-1", decision: "sent" });
+    await vi.waitFor(async () => expect(await rows(tw)).toEqual([]), { timeout: 10_000 });
+  }, 30_000);
+
+  it("does not say it waits for the owner when the decision came before the hub's answer", async () => {
+    let tw: TestWolf | undefined;
+    const hub = await fakeHub(() => decided(tw!, { id: "msg-1", decision: "sent" }));
+    tw = await start([DRAFT, fauxAssistantMessage("ok")], hub.url);
+    await tw.submit("go");
+    const said = await transcript(tw);
+    expect(said).toContain("Message msg-1 to alpha was already sent by the owner");
+    expect(said).not.toContain("waits for the owner");
+    expect(await rows(tw)).toEqual([]);
+  }, 30_000);
+
+  it("tells the home thread of a decline once when wolfd restarts before the notice was read", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wolf-rows-"));
+    dirs.push(root);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { tw, hub } = await drafted(
+      [
+        async (_c, o) => {
+          await Promise.race([gate, new Promise<void>((r) => o?.signal?.addEventListener("abort", () => r(), { once: true }))]);
+          return fauxAssistantMessage("busy done");
+        },
+      ],
+      root,
+    );
+    await tw.client.submit(tw.home, "work", { whenBusy: "reject" });
+    await decided(tw, { id: "msg-1", decision: "declined" });
+    await tw.stop();
+    wolves.splice(0);
+    release();
+    const again = await start([fauxAssistantMessage("one"), fauxAssistantMessage("two"), fauxAssistantMessage("three")], hub.url, root);
+    await decided(again, { id: "msg-1", decision: "declined" });
+    const notices = async () => (await texts(again)).filter((t) => t.includes("declined your message"));
+    await vi.waitFor(async () => expect(await notices()).toHaveLength(1), { timeout: 15_000 });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await notices()).toHaveLength(1);
+    expect(await rows(again)).toEqual([]);
+  }, 40_000);
+
   it("is refused to a feature thread", async () => {
     const hub = await fakeHub();
     const tw = await start([DRAFT, fauxAssistantMessage("ok")], hub.url);
@@ -124,10 +178,12 @@ describe("message_wolf", () => {
     const { tw, hub } = await drafted([fauxAssistantMessage("noted")], root);
     await tw.submit("something else");
     expect((await rows(tw)).map((r) => r.callId)).toEqual(["wolf-message-msg-1"]);
+    const [before] = await rows(tw);
     await tw.stop();
     wolves.splice(0);
+    await new Promise((r) => setTimeout(r, 20));
     const again = await start([], hub.url, root);
-    expect((await rows(again)).map((r) => r.callId)).toEqual(["wolf-message-msg-1"]);
+    expect((await rows(again)).map((r) => [r.callId, r.raisedAt])).toEqual([["wolf-message-msg-1", before!.raisedAt]]);
     const path = { id: again.home, callId: "wolf-message-msg-1" };
     await expect(again.client.v1.threads.answerCard({ path, body: { answers: { confirm: { value: true } } } })).rejects.toThrow(/your sign-in/);
     await expect(again.client.v1.threads.skipCard({ path })).rejects.toThrow(/your sign-in/);

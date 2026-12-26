@@ -117,10 +117,11 @@ const neverRan = (repro: Repro): boolean => Object.values(repro.modes).every((m)
 function earlierUnloaded(repros: Repro[], now: Repro, counts: Record<Mode, number>): Repro | undefined {
   const whole = (mode: "plain" | "load", m: ModeResult | undefined): boolean =>
     !!m && m.errors < m.runs && (m.runs >= counts[mode] || m.failures >= 5 || m.errors >= 5);
-  return repros.findLast(
-    (r) =>
-      r.baseSha === now.baseSha && r.platform === now.platform && r.cpus === now.cpus && whole("plain", r.modes.plain) && whole("load", r.modes.load),
-  );
+  return [...repros]
+    .reverse()
+    .find(
+      (r) => r.baseSha === now.baseSha && r.platform === now.platform && r.cpus === now.cpus && whole("plain", r.modes.plain) && whole("load", r.modes.load),
+    );
 }
 
 /** The repro as reported: reused plain and load results in front of what it measured, always in the same order. */

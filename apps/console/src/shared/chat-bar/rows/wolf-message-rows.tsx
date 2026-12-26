@@ -8,7 +8,8 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { isWolfMessage, wolfMessageOf, type WolfMessageCard } from "./wolf-message";
-import { useRuntime, useWritesEnabled } from "../../app/app";
+import { useWritesEnabled } from "../../app/app";
+import { useMessageDecision } from "../../query/needs-you-hooks";
 import { demoDecision, isDemoMessage, messageDemoCards } from "./message-demo";
 import { OwnerActionRow } from "./owner-action-row";
 
@@ -48,11 +49,11 @@ async function decide(id: string, action: "send" | "decline", call: () => Promis
 }
 
 function WolfMessageRow({ message, state }: { message: WolfMessageCard; state: RowState | undefined }) {
-  const { client } = useRuntime();
+  const hub = useMessageDecision();
   const writes = useWritesEnabled();
   const { id } = message;
-  const send = () => (isDemoMessage(id) ? demoDecision(id, "sent") : client.api.messages.send({ path: { id } }));
-  const decline = () => (isDemoMessage(id) ? demoDecision(id, "declined") : client.api.messages.decline({ path: { id }, body: {} }));
+  const send = () => (isDemoMessage(id) ? demoDecision(id, "sent") : hub(id, "send"));
+  const decline = () => (isDemoMessage(id) ? demoDecision(id, "declined") : hub(id, "decline"));
   return (
     <OwnerActionRow
       from={message.from}

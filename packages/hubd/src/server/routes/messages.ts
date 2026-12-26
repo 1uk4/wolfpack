@@ -50,7 +50,7 @@ export function createHubMessageRoutes(): Record<Name, Handler> {
       const limit = Number(url.searchParams.get("limit") ?? 100);
       if (!Number.isInteger(limit) || limit < 1 || limit > 200) throw new HubError("invalid_request", "limit must be 1 to 200");
       const wolf = url.searchParams.get("wolf") ?? undefined;
-      return send(res, 200, { messages: ctx.wolfMessages.list({ wolf, status: status as WolfMessageStatus | undefined, limit }) });
+      return send(res, 200, { messages: ctx.wolfMessages.list({ wolf, status: status as WolfMessageStatus | undefined, limit }), live: true });
     },
     hubSendMessage: decide,
     hubDeclineMessage: decide,

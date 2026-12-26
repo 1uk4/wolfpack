@@ -463,7 +463,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       thread: opts.threadRelay,
     });
     revokeListeners.add((id) => link.closeByToken(id));
-    const wolfMessages = createWolfMessageStore({ dataDir: opts.dataDir, approvals, now: () => new Date(opts.now?.() ?? Date.now()) });
+    const wolfMessages = createWolfMessageStore({
+      dataDir: opts.dataDir,
+      approvals,
+      now: () => new Date(opts.now?.() ?? Date.now()),
+      onChange: (m) => void bus.emitV1("message.changed", { messageId: m.id, status: m.status }, { kind: "system", id: "hub" }),
+    });
     wolfMessages.reconcile();
     const delivery = createMessageDelivery({
       store: wolfMessages,

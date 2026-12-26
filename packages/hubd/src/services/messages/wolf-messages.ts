@@ -23,6 +23,8 @@ export interface WolfMessageStoreDeps {
   approvals: ReturnType<typeof createApprovalStore>;
   files?: SyncFilePort;
   now?: () => Date;
+  /** A message was posted, or its status or delivery changed (the sender being told changes neither). */
+  onChange?: (m: WolfMessage) => void;
 }
 
 export function createWolfMessageStore(d: WolfMessageStoreDeps) {
@@ -47,6 +49,7 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
   const patch = (id: string, change: Partial<WolfMessage>): WolfMessage => {
     const next = { ...get(id), ...change };
     save(load().map((m) => (m.id === id ? next : m)));
+    if (change.status !== undefined || change.deliveredAt !== undefined) d.onChange?.(next);
     return next;
   };
 
@@ -94,6 +97,7 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
         throw new HubError("conflict", `${body.from} already has ${OPEN_PER_SENDER} messages waiting for the owner; wait for a decision first`);
       const made: WolfMessage = { id: `msg-${randomBytes(6).toString("hex")}`, ...body, createdAt: now(), status: "pending" };
       save([...all, made]);
+      d.onChange?.(made);
       return made;
     },
     /** File the approval request of a message. Idempotent: a promoted message keeps its one request. */

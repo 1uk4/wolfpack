@@ -45,6 +45,7 @@ export const DEFAULT_TOPIC_TYPES: TopicTypes = {
   // Live machine load (about 1 s per machine while a console watches). Its own topic: pack.machines re-reads the lists on every event.
   "pack.load": ["presence.load"],
   "workspace.instructions": ["workspace.instructions-changed"],
+  "pack.skills": ["pack.skills-changed"],
   "graph.changed": ["graph.changed"],
   "updates.status": ["update.*", "presence.changed"],
   "thread.events": ["thread.*"],

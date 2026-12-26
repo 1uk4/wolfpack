@@ -6,7 +6,7 @@ const { visiblePages, landingFor, dedupeExtras } = await import("./index.ts");
 describe("settings shell pages", () => {
   it("lists the groups in order and leaves out Usage when its system is off", () => {
     const on = visiblePages(new Set(["usage"])).map((p) => p.label);
-    assert.deepEqual(on, ["Pack", "Wolves", "How it works", "Connections", "Workspaces & domains", "Usage", "Appearance", "Keyboard", "Pane widths"]);
+    assert.deepEqual(on, ["Pack", "Wolves", "Skills", "How it works", "Connections", "Workspaces & domains", "Usage", "Appearance", "Keyboard", "Pane widths"]);
     assert.equal(
       visiblePages(new Set()).some((p) => p.id === "usage"),
       false,

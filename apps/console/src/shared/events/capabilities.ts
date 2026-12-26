@@ -1,10 +1,10 @@
 // Event types an older hub does not know: asking for one makes `GET /v1/events` answer 400 "unknown event type" and kills the whole shared stream.
-// A gated type is left out of the `types` query until a feature proves the hub supports it (for presence.load: a watch PUT answered 2xx).
+// A gated type is left out of the `types` query until a feature proves the hub supports it (presence.load: a watch PUT answered 2xx; pack.skills-changed: the pack skill list answered).
 const supported = new Set<string>();
 const listeners = new Set<() => void>();
 
 /** Event types that are only asked for once the hub is known to support them. */
-export const GATED_TYPES: ReadonlySet<string> = new Set(["presence.load"]);
+export const GATED_TYPES: ReadonlySet<string> = new Set(["presence.load", "pack.skills-changed"]);
 
 export const typeSupported = (type: string): boolean => !GATED_TYPES.has(type) || supported.has(type);
 export function setTypeSupported(type: string, on: boolean): void {

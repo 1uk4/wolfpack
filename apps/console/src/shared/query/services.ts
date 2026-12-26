@@ -4,6 +4,7 @@ import { graphEvents } from "../../systems/graph/service";
 import { frameEvents } from "./frame-service";
 import { needsYouEvents } from "./needs-you-service";
 import { knowledgeEvents } from "../../systems/knowledge/service";
+import { settingsEvents } from "../../systems/settings/skills-service";
 import { packEvents } from "../../systems/pack/service";
 import { updatesEvents } from "../../systems/updates/service";
 import { threadEvents } from "../../systems/thread/service";
@@ -13,6 +14,7 @@ export const SERVICE_EVENTS: readonly ServiceEvents[] = [
   workEvents,
   updatesEvents,
   packEvents,
+  settingsEvents,
   knowledgeEvents,
   graphEvents,
   needsYouEvents,

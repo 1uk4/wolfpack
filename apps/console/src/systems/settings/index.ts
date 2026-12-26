@@ -22,7 +22,7 @@ export default defineSystem({
   },
   nav: [{ label: "Settings", icon: Settings, route: "settings", group: "settings" }],
   palette: [{ id: "open-settings", label: "Open Settings", route: "settings" }],
-  topics: [],
+  topics: ["pack.skills"],
   consumes: [],
   slots: { "viewer.reader": PromptViewerReader },
   settings: [

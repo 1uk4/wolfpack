@@ -40,6 +40,7 @@ import { FeatureHandoff } from "./threads/feature-handoff.js";
 import { ClassifierOps } from "./focus/classifier-ops.js";
 import { wireChildren } from "./children/child-host.js";
 import { buildContext } from "./context/context-wiring.js";
+import { createMessageRows } from "./wolf-messages/message-rows.js";
 import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();
 const { baseHealth, stampedVersion } = hubPort();
@@ -134,28 +135,38 @@ export class WolfServer {
     const checkWolf = (n: string): void => {
       if (n !== name) throw new HttpError("not_found", `wolf ${n}`);
     };
+    const messageRows = createMessageRows({
+      den: opts.den,
+      wolf: name,
+      hub: () => hubPort().work(opts.work ?? {}, 8000, name),
+      home: () => registry.home,
+      onError: (e) => opts.onError?.(e),
+    });
+    if (opts.threadBridge) opts.threadBridge.messages = messageRows;
+    const svc = buildContext({
+      focusStore,
+      settings,
+      name,
+      host: opts.host ?? "local",
+      opts,
+      threads,
+      subagents: this.subagents,
+      gitInfo,
+      events,
+      registry,
+      focus,
+      grad,
+      handoff,
+      loops,
+      cls,
+      mem,
+      ws,
+      checkWolf,
+    });
+    svc.wolfInbox.onDecided(messageRows.decided);
     const router = new Router({
       defs: allRouteDefs({ ...(opts.env ? { env: opts.env } : {}), ...(opts.keysFetch ? { keysFetch: opts.keysFetch } : {}) }),
-      svc: buildContext({
-        focusStore,
-        settings,
-        name,
-        host: opts.host ?? "local",
-        opts,
-        threads,
-        subagents: this.subagents,
-        gitInfo,
-        events,
-        registry,
-        focus,
-        grad,
-        handoff,
-        loops,
-        cls,
-        mem,
-        ws,
-        checkWolf,
-      }),
+      svc,
       checkWolf,
       health: () => ({
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
@@ -192,6 +203,7 @@ export class WolfServer {
       mem,
       ws,
       subagents: () => this.subagents,
+      restoreRows: () => messageRows.restore(),
       recoverChildren: async () => void (await this.subagents?.recover()),
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->

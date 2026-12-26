@@ -88,8 +88,11 @@ export function sourceOf(card: Card, thread: { kind: string; agent?: string; tit
   return { kind: "self", label: "you" };
 }
 
-/** A hand-off confirmation stays until the owner clicks it: a message, a steer or a turn ending does not close it. */
-export const survivesMessage = (card: { tool: string }): boolean => card.tool === "thread_open";
+/**
+ * A row that stays until the owner clicks it: a message, a steer or a turn ending does not close it. That is a hand-off confirmation
+ * and any card that names a row kind in `meta.row` (a wolf message; decided on the hub, never here).
+ */
+export const survivesMessage = (card: { tool: string; meta?: Card["meta"] }): boolean => card.tool === "thread_open" || card.meta?.row !== undefined;
 
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
@@ -265,7 +268,7 @@ export class CardTracker {
 
   /** Close the unclaimed external cards `pick` selects (a chat message supersedes them); returns their ids. */
   dismissExternal(pick: (card: Card) => boolean): string[] {
-    const ids = [...this.external].filter(([id, r]) => !this.externalClaimed.has(id) && pick(r.card)).map(([id]) => id);
+    const ids = [...this.external].filter(([id, r]) => !this.externalClaimed.has(id) && !survivesMessage(r.card) && pick(r.card)).map(([id]) => id);
     for (const id of ids) this.external.delete(id);
     return ids;
   }

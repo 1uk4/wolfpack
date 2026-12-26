@@ -887,7 +887,7 @@ export class ThreadRuntime {
       return list.length ? { attachments: list } : {};
     };
     const ownCards = this.cards.pending();
-    const pendingCards = [...ownCards, ...this.descendantCards()]
+    const pendingCards = [...this.cards.pendingAll(), ...this.descendantCards()]
       .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);

@@ -66,6 +66,15 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 - Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
 - This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.
 
+## Running a skill with /
+
+An owner message that starts with `/<skill>` (console, Telegram, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
+
+- **Match.** `/word` at the very start of what was typed, against a skill's id, then its frontmatter name (exact, then ignoring case), over `effectiveSkills`. No match: the message goes unchanged. Agent, system, hand-off and loop messages never invoke a skill.
+- **Read at send time**, also for steered and queued messages, so an edit applies to the next message with no restart. A skill that cannot be read or is over 64 KB becomes one line telling the model so.
+- **Block.** wolfd puts `[skill-invocation chars=N sha256=HEX16]` and exactly N characters (name, source, path, body without frontmatter) before the typed text (`packages/engine/src/notices/skill-block.ts`). The thread view and the memory observer remove it only when length and hash match.
+- **Not covered.** A subagent that is still waiting for a slot or its install gets the message as typed.
+
 ## Pack-wide skills
 
 Skills every wolf of the pack gets (work-wolfpack-8enz1bf). Same shape and validator as a wolf's own, at most 64 KB, id a slug.

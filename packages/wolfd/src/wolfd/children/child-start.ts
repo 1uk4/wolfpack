@@ -27,6 +27,8 @@ const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
 
 /** The human operator typing into a child: answers (and supersedes) the child's open question. The parent agent's messages and wolfd's own prompts never do. */
 const OPERATOR = { origin: "owner", viaManager: true } as const;
+// The manager's reply to a relayed card counts as the owner's, but the owner did not type it: it invokes no /<skill>.
+const MANAGER_REPLY = { ...OPERATOR, typed: [] } as const;
 const PARENT_AGENT = { origin: "agent", viaManager: true } as const;
 const SYSTEM = { origin: "system", viaManager: true } as const;
 
@@ -171,7 +173,7 @@ async function sendNow(
     ctx.persist();
   }
   try {
-    const ack = await thread.submit(text, whenBusy, refs, from === "owner" || thread.cards.pending().length > 0 ? OPERATOR : PARENT_AGENT);
+    const ack = await thread.submit(text, whenBusy, refs, from === "owner" ? OPERATOR : thread.cards.pending().length > 0 ? MANAGER_REPLY : PARENT_AGENT);
     // (a child's cards are relayed to its manager, so while one is pending the manager's reply is the child's owner input)
     // If the turn already finished, settle() cleared `resuming` and set the final state: leave it.
     if (!live && rec.resuming) {

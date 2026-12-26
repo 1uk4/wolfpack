@@ -43,6 +43,7 @@ import {
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
+import { invokedSkills } from "../context/skill-command.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
@@ -89,6 +90,7 @@ const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 /** An owner submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
 interface QueuedOwner {
   text: string;
+  typed?: readonly string[];
   refs: readonly AttachmentRef[];
   cardAnswers?: ReadyAnswer[];
   /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
@@ -105,6 +107,8 @@ export interface SubmitOpts {
   internal?: boolean;
   resubmit?: boolean;
   viaManager?: boolean;
+  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send): /<skill> is judged on it. Default: `[text]`. */
+  typed?: readonly string[];
 }
 
 export class ThreadRuntime {
@@ -497,9 +501,10 @@ export class ThreadRuntime {
       batch.started = true;
       const text = items.map((i) => i.text).join("\n\n");
       const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
+      const typed = items.flatMap((i) => i.typed ?? [i.text]);
       const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
       const single = items.length === 1 ? items[0] : undefined;
-      this.submit(text, "followUp", refs, { origin: "owner", resubmit: true })
+      this.submit(text, "followUp", refs, { origin: "owner", resubmit: true, typed })
         .then((ack) => {
           if (ack.disposition === "queued" || ack.disposition === "steered") {
             for (const i of items) {
@@ -517,7 +522,7 @@ export class ThreadRuntime {
             ...(turnId ? { turnId } : {}),
             message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}`,
           });
-          if (tries < 1) this.withdrawn.unshift({ text, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
+          if (tries < 1) this.withdrawn.unshift({ text, typed, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
         .finally(end);
     }, 0);
@@ -973,6 +978,9 @@ export class ThreadRuntime {
       }
     }
     const textOnly = text;
+    const typed = opts.typed ?? [text];
+    // Only the owner invokes a skill; its block goes right before the text, so the notes and notices below stay in front.
+    if (fromOwner && this.host.den) text = invokedSkills(this.host.den, typed) + text;
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
@@ -1015,7 +1023,7 @@ export class ThreadRuntime {
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
-    if (!opts.internal) this.trackQueued(r, { text: textOnly, refs });
+    if (!opts.internal) this.trackQueued(r, { text: textOnly, typed, refs });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();

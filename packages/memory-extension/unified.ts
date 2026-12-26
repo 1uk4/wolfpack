@@ -23,6 +23,7 @@ import {
   type AssistantMessage,
   type ConversationMessage,
 } from "@wolfpack/engine/extension";
+import { stripSkillBlock } from "@wolfpack/engine/notices/skill-block.js";
 import {
   observe,
   renderDenContext,
@@ -204,15 +205,15 @@ const CRAWL_CHATTER = new Set(["crawl_run", "crawl_status", "crawl_stop", "crawl
 /** The message without crawl run/status/stop/release calls and results; undefined when nothing is left of it. */
 function withoutCrawlChatter(m: ConversationMessage["message"]): ConversationMessage["message"] | undefined {
   const msg = m as { role: string; toolName?: string; content?: unknown };
-  // A user message that superseded pending cards carries wolfd's note at its head: memory records what the user said.
+  // A user message that superseded pending cards carries wolfd's note at its head, and a /<skill> message the skill's text: memory records what the user said.
   if (msg.role === "user" && typeof msg.content === "string") {
-    const text = stripSupersededNotes(msg.content);
+    const text = stripSkillBlock(stripSupersededNotes(msg.content));
     if (text !== msg.content) return { ...m, content: text } as ConversationMessage["message"];
   } else if (msg.role === "user" && Array.isArray(msg.content)) {
     const blocks = msg.content as { type?: string; text?: string }[];
     const first = blocks.findIndex((b) => b.type === "text" && typeof b.text === "string");
     if (first >= 0) {
-      const text = stripSupersededNotes(blocks[first].text!);
+      const text = stripSkillBlock(stripSupersededNotes(blocks[first].text!));
       if (text !== blocks[first].text) return { ...m, content: blocks.map((b, i) => (i === first ? { ...b, text } : b)) } as ConversationMessage["message"];
     }
   }

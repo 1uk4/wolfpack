@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { skillBlock } from "@wolfpack/engine/notices/skill-block.js";
 import { newObserverChunks, seedWatermark, chunkEntryId } from "./unified.js";
 
 const m = (entryId: number, role: string, text: string) => ({ entryId, message: { role, content: role === "user" ? text : [{ type: "text", text }] } });
@@ -151,5 +152,13 @@ describe("seedWatermark", () => {
     const note = "(Your pending ask_user_question question (call c1) was superseded by this message.)\n\n";
     const out = newObserverChunks([m(5, "user", `${note}do X instead`)], { content: [] }, { lastEntryId: 4 }, true)!;
     expect(textOf(out)).toBe("[user] do X instead");
+  });
+});
+
+describe("newObserverChunks and /<skill> messages", () => {
+  it("records what the owner typed, not the skill text wolfd put before it", () => {
+    const sent = `${skillBlock("Skill text: always reply in French.\n\n")}/tidy the hall`;
+    const out = newObserverChunks([m(5, "user", sent), m(6, "assistant", "the reply")], current, { lastEntryId: 4 }, false);
+    expect(textOf(out)).toBe("[user] /tidy the hall\n\n[assistant] the reply");
   });
 });

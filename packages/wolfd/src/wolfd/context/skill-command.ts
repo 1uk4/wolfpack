@@ -1,0 +1,40 @@
+/** `/<skill> ...` typed by the owner: the skill's current text, read from disk at send time, as a block for the model. */
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { skillBlock } from "@wolfpack/engine/notices/skill-block.js";
+import { SKILL_MAX_BYTES } from "@wolfpack/protocol";
+import { effectiveSkills, packSkillsCacheDir, type EffectiveSkill } from "./context.js";
+
+const COMMAND = /^\/([^\s/]+)(?=\s|$)/;
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
+function find(skills: readonly EffectiveSkill[], word: string): EffectiveSkill | undefined {
+  const lower = word.toLowerCase();
+  return skills.find((s) => s.id === word) ?? skills.find((s) => s.name === word) ?? skills.find((s) => s.name.toLowerCase() === lower);
+}
+
+/** A SKILL.md that is there but could not be listed (unreadable). */
+const present = (den: string, id: string) =>
+  id !== "." && id !== ".." && [join(den, "skills"), packSkillsCacheDir(den)].some((root) => existsSync(join(root, id, "SKILL.md")));
+
+const failed = (word: string) => `Skill /${word} could not be loaded (unreadable or over the size limit).\n\n`;
+
+function section(den: string, skills: readonly EffectiveSkill[], word: string): string {
+  const skill = find(skills, word);
+  if (!skill) return present(den, word) ? failed(word) : "";
+  try {
+    if (statSync(skill.path).size > SKILL_MAX_BYTES) return failed(word);
+    const body = readFileSync(skill.path, "utf8").replace(FRONTMATTER, "").trim();
+    return `The owner invoked the skill "${skill.name}" (${skill.source} skill, ${skill.path}) for this message with /${word}. Follow it.\n\n${body}\n\n--- end of skill "${skill.name}"; the owner's message follows ---\n\n`;
+  } catch {
+    return failed(word);
+  }
+}
+
+/** The block for the skills these typed messages invoke, each once; "" when none does. */
+export function invokedSkills(den: string, typed: readonly string[]): string {
+  const words = typed.flatMap((t) => COMMAND.exec(t)?.[1] ?? []);
+  if (words.length === 0) return "";
+  const skills = effectiveSkills(den);
+  return skillBlock([...new Set(words.map((w) => section(den, skills, w)))].join(""));
+}

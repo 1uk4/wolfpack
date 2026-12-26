@@ -66,6 +66,15 @@ describe("export / import disk bytes", () => {
     ]);
   });
 
+  it("leaves a pack skill write's temp leftover out and reports it as skipped", () => {
+    const dir = source();
+    put(dir, "pack-skills/notes.json", "{}\n");
+    put(dir, "pack-skills/notes.json.123.0a1b2c3d.tmp", "{");
+    const { manifest, skipped } = exportHub({ dataDir: dir, out: join(mk(), "hub.tar"), now: NOW });
+    expect(manifest.files.map((f) => f.path).filter((p) => p.startsWith("pack-skills/"))).toEqual(["pack-skills/notes.json"]);
+    expect(skipped).toContain("pack-skills/notes.json.123.0a1b2c3d.tmp");
+  });
+
   it("imports into a new path: files 0644 (idempotency 0600), dirs 0755, state.json keeps its fields with a new epoch, no .import- leftover", () => {
     const out = join(mk(), "hub.tar");
     exportHub({ dataDir: source(), out, now: NOW });

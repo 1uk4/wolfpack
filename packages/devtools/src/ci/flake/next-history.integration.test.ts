@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -61,7 +61,6 @@ function next(lines: string[], args: string[] = [], prBodies: string[] = []) {
   const port: FlakePort = {
     gh: () => JSON.stringify(prBodies.map((text) => ({ body: text, isCrossRepository: false }))),
     git: (a) => git(a),
-    exists: (file) => existsSync(join(repo, file)),
     readLog: () => lines.join("\n"),
     appendLog: () => {},
     now: () => new Date(day(28)),
@@ -140,7 +139,7 @@ describe("flake next against git history", () => {
     expect(next([sighting("a.test.ts", "waits", 1, 2)]).test).toMatchObject({ file: "b.test.ts", possiblyFixed: true, reason: "file changed" });
   });
 
-  it("does not offer a file the base moved or deleted just because a stale checkout still has it", () => {
+  it("judges files on the base alone: a stale checkout still finds a moved test and is not offered a deleted one", () => {
     write("a.test.ts", body("moved"));
     write("gone.test.ts", body("gone"));
     commit(1, "add");
@@ -151,6 +150,6 @@ describe("flake next against git history", () => {
     commit(4, "delete");
     git(["checkout", "-q", "stale"]);
     const lines = [sighting("a.test.ts", "waits", 1, 2), sighting("gone.test.ts", "gone", 2, 2)];
-    expect(next(lines, ["--base", "main"]).test).toBeNull();
+    expect(next(lines, ["--base", "main"]).test).toMatchObject({ file: "b.test.ts", sightingsTotal: 1 });
   });
 });

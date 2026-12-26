@@ -47,7 +47,7 @@ function listRuns(port: FlakePort, repo: string, workflow: string, from: string)
   return runs;
 }
 
-function listJobs(port: FlakePort, repo: string, runId: number, attempt: number): Job[] {
+export function listJobs(port: FlakePort, repo: string, runId: number, attempt: number): Job[] {
   const jobs: Job[] = [];
   for (let page = 1; ; page++) {
     const out = port.gh(["api", `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`]);

@@ -47,7 +47,8 @@ export function readRenames(port: FlakePort, base: string): Renames {
   const all = renamesIn(port.git([...LOG, "--diff-filter=R", "--format=%x01%cI", base]));
   const renames = new Map([...all, ...renamesIn(port.git([...LOG, "--diff-filter=R", "--first-parent", "--format=%x01%cI", base]))]);
   const tracked = new Set(port.git(["ls-tree", "-r", "-z", "--name-only", "--full-tree", base]).split("\0"));
-  const exists = (file: string): boolean => tracked.has(file) && port.exists(file);
+  // Only the base counts: the checkout this runs in may be behind it.
+  const exists = (file: string): boolean => tracked.has(file);
 
   const current = (file: string, date: number, seen = new Set<string>()): string | undefined => {
     const key = `${date}\n${file}`;

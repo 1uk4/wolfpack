@@ -65,7 +65,6 @@ export async function ciCmd(argv: string[]): Promise<number> {
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),
     git: (args, env) => run("git", args, root, env),
-    exists: (file) => existsSync(join(root, file)),
     readLog: (path) => (existsSync(path) ? readFileSync(path, "utf8") : ""),
     appendLog: (path, text) => {
       mkdirSync(dirname(path), { recursive: true });

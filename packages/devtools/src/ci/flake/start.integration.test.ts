@@ -53,7 +53,6 @@ function start(): Promise<void> {
     step: async () => "ok",
     gh: () => "[]",
     git,
-    exists: (file) => existsSync(join(repo, file)),
     readLog: () => `${line}\n`,
     appendLog: () => {},
     now: () => new Date(clock),

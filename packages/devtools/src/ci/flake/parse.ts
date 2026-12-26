@@ -69,14 +69,42 @@ function nodeFailures(lines: string[]): Failure[] {
   return found;
 }
 
-export function parseFailures(log: string, job: string): Failure[] {
-  const lines = log.split("\n").map((l) =>
+const logLines = (log: string): string[] =>
+  log.split("\n").map((l) =>
     l
       .replace(TIMESTAMP, "")
       .replace(ANSI, "")
       .replace(/\r$/, "")
       .replace(/^apps\/console test: /, ""),
   );
+
+export function parseFailures(log: string, job: string): Failure[] {
+  const lines = logLines(log);
   const all = [...vitestFailures(lines), ...(job.includes("console-tests") ? nodeFailures(lines) : [])];
   return [...new Map(all.map((f) => [`${f.file}\n${f.name}`, f])).values()];
+}
+
+const EXCERPT_LINES = 80;
+
+/** The log's lines about one failed test, from its heading to the end of its block: cleaned, at most 80. */
+export function failureExcerpt(log: string, test: { file: string; name: string }): string[] {
+  const lines = logLines(log);
+  let start = lines.findIndex((line) => {
+    const m = VITEST_FAIL.exec(line);
+    if (!m || m[3] !== test.file) return false;
+    return (m[4]?.startsWith(" > ") ? clean(m[4].slice(3)) : "(file)") === test.name;
+  });
+  let ends = (line: string): boolean => line.includes("⎯⎯");
+  if (start < 0) {
+    // node:test: the entry in the closing "failing tests" list.
+    const list = lines.findIndex((l) => l.includes("✖ failing tests:"));
+    start = lines.findIndex((line, i) => list >= 0 && i > list && clean(NODE_FAIL.exec(line)?.[1] ?? "") === test.name);
+    ends = (line) => NODE_AT.test(line);
+  }
+  if (start < 0) return [];
+  const end = lines.findIndex((line, i) => i > start && ends(line));
+  return lines
+    .slice(start, end < 0 ? undefined : end)
+    .slice(0, EXCERPT_LINES)
+    .map(clean);
 }

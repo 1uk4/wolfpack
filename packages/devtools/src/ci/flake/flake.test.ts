@@ -110,7 +110,6 @@ function world(o: Opts = {}) {
       }
       return (args.includes("--first-parent") ? o.landed : o.renames) ?? "";
     },
-    exists: (file) => !o.missing?.includes(file),
     readLog: () => log,
     appendLog: (_path, text) => void (log += text),
     now: () => new Date(o.now ?? "2026-03-03T00:00:00Z"),

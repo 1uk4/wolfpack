@@ -2,7 +2,7 @@
  * The sending side of wolf messages: one owner row on the home thread per message still waiting, kept in `<den>/wolf-message-rows.json`
  * so a restart raises it again. The owner decides on the hub with their sign-in; this side only posts, promotes and hears the decision.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isV1Error, type V1Api } from "@wolfpack/client";
 import { WOLF_MESSAGE_TEXT_MAX, type Card, type WolfMessageDecision } from "@wolfpack/protocol";
@@ -93,6 +93,8 @@ export function createMessageRows(d: {
       d.onError(e);
     }
   };
+  // The file was moved aside: write its good rows back, or the next restart would lose them.
+  if (file && rows.length > 0 && !existsSync(file)) save();
   const forget = (id: string): void => {
     rows = rows.filter((r) => r.id !== id);
     save();

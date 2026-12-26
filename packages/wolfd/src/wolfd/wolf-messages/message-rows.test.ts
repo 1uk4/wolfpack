@@ -79,13 +79,17 @@ describe("the row file", () => {
     expect(aside.map((f) => readFileSync(join(den, f), "utf8"))).toEqual([content]);
   });
 
-  it("keeps the good rows of a file with a broken one", () => {
+  it("keeps the good rows of a file with a broken one, also over the next restart", () => {
     const den = tempDen();
     writeFileSync(rowFile(den), JSON.stringify({ rows: [null, { id: "msg-2", to: "alpha", text: "kept" }, { id: 3 }] }));
     const r = rig(den);
     r.rows.restore();
     expect(r.raised).toEqual(["wolf-message-msg-2"]);
     expect(r.errors).toHaveLength(1);
+    const next = rig(den);
+    next.rows.restore();
+    expect(next.raised).toEqual(["wolf-message-msg-2"]);
+    expect(next.errors).toEqual([]);
   });
 });
 

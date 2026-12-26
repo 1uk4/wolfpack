@@ -39,6 +39,8 @@ const { default: ChatBarComposer } = await import("./chat-bar-composer.tsx");
 const { RuntimeContext } = await import("../app/app.tsx");
 const { SystemsContext } = await import("../slots.tsx");
 const { useAttachedThread } = await import("./attached-thread.tsx");
+const { QueryClientProvider } = await import("@tanstack/react-query");
+const { createQueryClient } = await import("../query/query-client.ts");
 const { createDrafts } = await import("../../systems/thread/model/drafts.ts");
 const { createAttachments } = await import("../../systems/thread/model/attachments.ts");
 type Systems = Parameters<typeof PaneProvider>[0]["systems"];
@@ -105,6 +107,9 @@ async function mount(
     running?: boolean;
     answerDock?: unknown;
     onAppend?: (fn: ((t: string) => void) | null) => void;
+    /** The pack's wolf names, and what kind of thread the bar is on (none: the lists know no thread). */
+    wolfNames?: string[];
+    kind?: "home" | "feature";
   } = {},
 ) {
   const store = new Map<string, unknown>();
@@ -132,40 +137,45 @@ async function mount(
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  const rt = { client: { prefs: { read: async () => ({ value: null }) } } };
+  const items = (opts.wolfNames ?? []).map((name) => ({ name, status: "online" }));
+  const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: { list: async () => ({ items }) } } } };
+  const queryClient = createQueryClient({ queries: { gcTime: 0 } });
+  const threads = opts.kind ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }] } : {};
   const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
   const render = () =>
     act(async () =>
       root!.render(
-        <RuntimeContext.Provider value={rt as never}>
-          <SystemsContext.Provider value={slotSystems}>
-            <SystemsProvider systems={systems} hidden={[]}>
-              <PaneProvider systems={systems}>
-                <AttachedThreadState wolves={[]} threads={{}} loaded reload={() => {}} storage={localStorage}>
-                  {opts.upload && <Probe />}
-                  <ChatBarComposer
-                    {...(opts.running ? { running: true } : {})}
-                    {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})}
-                    registerRestore={(fn) => {
-                      refusal = fn as never;
-                    }}
-                    {...(opts.sendError ? { sendError: opts.sendError } : {})}
-                    {...(opts.cards ? { openCards: opts.cards as never } : {})}
-                    {...(opts.noteMode ? { noteMode: opts.noteMode } : {})}
-                    {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})}
-                    phone={opts.phone ?? false}
-                    target={curTarget}
-                    title="A"
-                    dictation={opts.dictation ?? idle()}
-                    registerAppend={opts.onAppend ?? (() => {})}
-                    session={session as never}
-                    drafts={drafts}
-                  />
-                </AttachedThreadState>
-              </PaneProvider>
-            </SystemsProvider>
-          </SystemsContext.Provider>
-        </RuntimeContext.Provider>,
+        <QueryClientProvider client={queryClient}>
+          <RuntimeContext.Provider value={rt as never}>
+            <SystemsContext.Provider value={slotSystems}>
+              <SystemsProvider systems={systems} hidden={[]}>
+                <PaneProvider systems={systems}>
+                  <AttachedThreadState wolves={[]} threads={threads} loaded reload={() => {}} storage={localStorage}>
+                    {opts.upload && <Probe />}
+                    <ChatBarComposer
+                      {...(opts.running ? { running: true } : {})}
+                      {...(opts.upload ? { upload: () => new Promise<never>(() => {}) } : {})}
+                      registerRestore={(fn) => {
+                        refusal = fn as never;
+                      }}
+                      {...(opts.sendError ? { sendError: opts.sendError } : {})}
+                      {...(opts.cards ? { openCards: opts.cards as never } : {})}
+                      {...(opts.noteMode ? { noteMode: opts.noteMode } : {})}
+                      {...(opts.answerDock ? { answerDock: opts.answerDock as never } : {})}
+                      phone={opts.phone ?? false}
+                      target={curTarget}
+                      title="A"
+                      dictation={opts.dictation ?? idle()}
+                      registerAppend={opts.onAppend ?? (() => {})}
+                      session={session as never}
+                      drafts={drafts}
+                    />
+                  </AttachedThreadState>
+                </PaneProvider>
+              </SystemsProvider>
+            </SystemsContext.Provider>
+          </RuntimeContext.Provider>
+        </QueryClientProvider>,
       ),
     );
   await render();
@@ -448,5 +458,76 @@ describe("ChatBarComposer", () => {
     await enter();
     assert.equal(aborted, 1);
     assert.deepEqual(sent, ["first"]);
+  });
+});
+
+/** Types with the caret at the end, the way a browser reports it. */
+const typeAt = async (text: string) => {
+  // React wants focus (and, with this DOM, IE's listeners) to have been seen before it reads a textarea's keys.
+  Object.assign(field(), { selectionStart: text.length, selectionEnd: text.length, attachEvent: () => {}, detachEvent: () => {} });
+  await act(async () => void field().dispatchEvent(new dom.window.Event("focusin", { bubbles: true })));
+  await type(text);
+  await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+};
+const options = () => [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+
+describe("ChatBarComposer @ mentions", () => {
+  const home = { kind: "home" as const, wolfNames: ["howler", "alpha", "beta"] };
+
+  it("on a home thread lists the other wolves; Enter writes @name into the draft and sends nothing", async () => {
+    const { drafts } = await mount(home);
+    await typeAt("ask @");
+    assert.deepEqual(options(), ["alpha", "beta"]);
+    await typeAt("ask @be");
+    await enter();
+    assert.equal(field().value, "ask @beta ");
+    assert.equal(await drafts.load("howler/a"), "ask @beta ");
+    assert.deepEqual(options(), []);
+    assert.deepEqual(sent, []);
+    await enter();
+    assert.deepEqual(sent, ["ask @beta"]);
+  });
+
+  it("sends the text on Enter when no wolf matches", async () => {
+    await mount(home);
+    await typeAt("@zz");
+    await enter();
+    assert.deepEqual(sent, ["@zz"]);
+  });
+
+  it("says so when there are no other wolves", async () => {
+    await mount({ kind: "home", wolfNames: ["howler"] });
+    await typeAt("@");
+    assert.match(document.body.textContent ?? "", /No other wolves yet\./);
+  });
+
+  it("leaves @ as plain text on a thread that is not a home thread", async () => {
+    await mount({ ...home, kind: "feature" });
+    await typeAt("@be");
+    assert.deepEqual(options(), []);
+    await enter();
+    assert.deepEqual(sent, ["@be"]);
+  });
+
+  it("does not open for a restored draft, only for text typed in the focused field", async () => {
+    await mount({ ...home, draft: "ask @be" });
+    Object.assign(field(), { selectionStart: 7, selectionEnd: 7, attachEvent: () => {}, detachEvent: () => {} });
+    await act(async () => void field().dispatchEvent(new dom.window.Event("focusin", { bubbles: true })));
+    assert.deepEqual(options(), []);
+    await typeAt("ask @b");
+    assert.deepEqual(options(), ["beta"]);
+  });
+
+  it("closes when the field loses focus", async () => {
+    await mount(home);
+    await typeAt("@be");
+    await act(async () => void field().dispatchEvent(new dom.window.Event("focusout", { bubbles: true })));
+    assert.deepEqual(options(), []);
+  });
+
+  it("stays closed while dictation is active", async () => {
+    await mount({ ...home, dictation: idle({ phase: "recording", active: true }) });
+    await typeAt("@be");
+    assert.deepEqual(options(), []);
   });
 });

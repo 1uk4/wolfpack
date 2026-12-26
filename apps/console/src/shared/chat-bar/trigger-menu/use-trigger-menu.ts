@@ -53,7 +53,7 @@ export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret
 
   const onPick = (item: T) => {
     if (!trigger) return;
-    const name = item.label;
+    const name = item.insert ?? item.label;
     setPicked([...intact, { start: trigger.start, word: `${trigger.char}${name}` }]);
     onApply(applyPick(text, trigger, name));
   };

@@ -33,14 +33,17 @@ export interface TriggerItem {
   id: string;
   /** The name: what the query matches and what a pick writes after the trigger character. */
   label: string;
+  /** The word a pick writes after the trigger character when it differs from the label; the query matches it too. */
+  insert?: string;
   description?: string;
 }
 
-/** Names starting with the query, then names containing it; each group keeps the given order. */
+/** Items whose label or inserted word starts with the query, then those where one contains it; each group keeps the given order. */
 export function filterItems<T extends TriggerItem>(items: readonly T[], query: string): T[] {
   const q = query.toLowerCase();
-  const rank = (i: T) => i.label.toLowerCase().indexOf(q);
-  return [...items.filter((i) => rank(i) === 0), ...items.filter((i) => rank(i) > 0)];
+  const found = (i: T) => [i.label, i.insert ?? i.label].map((w) => w.toLowerCase().indexOf(q));
+  const prefix = (i: T) => found(i).includes(0);
+  return [...items.filter(prefix), ...items.filter((i) => !prefix(i) && found(i).some((at) => at > 0))];
 }
 
 /** The DOM id of a listed option, shared by the menu (which renders it) and the field (which points at it). */

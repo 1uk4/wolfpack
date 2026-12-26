@@ -121,6 +121,24 @@ async function mount(start: string, items: readonly TriggerItem[] = skills, care
   return { doc, field, fell, press, options, active, value, type, setItems, click };
 }
 
+describe("an item with its own inserted word", () => {
+  afterEach(() => unmountView());
+
+  it("is matched by that word as well as its label, prefixes first, and the pick writes it", async () => {
+    const items = [
+      { id: "1", label: "Old beta notes" },
+      { id: "2", label: "Review", insert: "beta-review" },
+    ];
+    assert.deepEqual(
+      filterItems(items, "beta").map((i) => i.id),
+      ["2", "1"],
+    );
+    const m = await mount("/beta-r", items);
+    await m.press("Enter");
+    assert.deepEqual(m.value(), ["/beta-review ", 13]);
+  });
+});
+
 describe("trigger menu", () => {
   afterEach(() => unmountView());
 

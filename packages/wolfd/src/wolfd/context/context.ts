@@ -23,6 +23,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";
+import { parseSkillFrontmatter } from "@wolfpack/protocol";
 import { hub as hubPort } from "../adapters/hub.js";
 const { packStateDir } = hubPort();
 
@@ -121,17 +122,6 @@ export function findUp(file: string, from: string, home: string = homedir()): Fo
   }
 }
 
-function frontmatter(text: string): Record<string, string> {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
-  const out: Record<string, string> = {};
-  if (!m) return out;
-  for (const line of m[1].split(/\r?\n/)) {
-    const kv = /^([A-Za-z_-]+):\s*(.*)$/.exec(line);
-    if (kv) out[kv[1]] = kv[2].trim().replace(/^(["'])(.*)\1$/, "$2");
-  }
-  return out;
-}
-
 export function loadSkills(den: string): SkillSummary[] {
   const root = join(den, "skills");
   let dirs: string[];
@@ -147,7 +137,7 @@ export function loadSkills(den: string): SkillSummary[] {
   for (const d of dirs) {
     const path = join(root, d, "SKILL.md");
     try {
-      const fm = frontmatter(readFileSync(path, "utf8"));
+      const fm = parseSkillFrontmatter(readFileSync(path, "utf8"));
       skills.push({ name: fm.name || d, description: fm.description ?? "", path });
     } catch {
       // no SKILL.md

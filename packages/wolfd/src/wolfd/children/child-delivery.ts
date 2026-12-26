@@ -16,6 +16,30 @@ export function watchParent(ctx: ChildCtx, parentId: string): void {
   );
 }
 
+/** The parent was stopped: what waits for it must not start it again. */
+export function holdDeliveries(ctx: ChildCtx, parentId: string): void {
+  setHeld(ctx, parentId, true);
+}
+
+/** The parent got another turn: what was held goes out when that turn ends. */
+export function releaseDeliveries(ctx: ChildCtx, parentId: string): void {
+  setHeld(ctx, parentId, false);
+}
+
+function setHeld(ctx: ChildCtx, parentId: string, held: boolean): void {
+  let changed = false;
+  for (const rec of ctx.records) {
+    if (rec.parentThreadId !== parentId) continue;
+    for (const d of rec.outbox) {
+      if (!!d.held === held) continue;
+      if (held) d.held = true;
+      else delete d.held;
+      changed = true;
+    }
+  }
+  if (changed) ctx.persist();
+}
+
 /** Tell the parent something about a child (exactly once, in order, like a result). */
 export function tell(ctx: ChildCtx, rec: ChildRecord, text: string): void {
   ctx.outbox.add(rec, text);
@@ -38,11 +62,16 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
     if (ctx.closed) return;
     if (dropStaleMergeNotices(ctx.records, parentId)) ctx.persist();
     let next: { rec: ChildRecord; d: Delivery } | undefined;
+    // Held ones go out only with something newer (which starts a turn anyway), oldest first.
+    let fresh = false;
     for (const rec of ctx.records) {
       if (rec.parentThreadId !== parentId) continue;
-      for (const d of rec.outbox) if (!next || d.n < next.d.n) next = { rec, d };
+      for (const d of rec.outbox) {
+        fresh ||= !d.held;
+        if (!next || d.n < next.d.n) next = { rec, d };
+      }
     }
-    if (!next) return;
+    if (!next || !fresh) return;
     const parent = ctx.port.thread(parentId);
     // Registered but not attached (it failed at boot): keep the outbox, deliver once it attaches.
     if (!parent && ctx.port.knownThread(parentId)) return;
@@ -62,7 +91,9 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
     // Deliver only to an idle parent with no unanswered card: a steer into a running turn is not wanted, and a message
     // to an idle parent would supersede its card. Held ones go out when a turn ends (the answer to a card starts a
     // turn, so they follow it rather than interrupt it).
-    if (parent.isRunning || parent.hasQueuedInput || parent.cards.pending().length > 0) return;
+    if (parent.isRunning || parent.cards.pending().length > 0) return;
+    // The record that takes a queued input away can follow the turn's end: no event would bring us back.
+    if (parent.hasQueuedInput) return retryLater(ctx, parentId);
     const { rec, d } = next;
     // Exactly once: the id travels in the steer text. A crash after the submit but before the removal below leaves the
     // entry here; the parent already holds the id, so it is only removed.

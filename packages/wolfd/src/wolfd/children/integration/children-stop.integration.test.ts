@@ -1,5 +1,6 @@
 /** A child that finishes after a steer is `done`, never stopped by the operator (regression for a spurious owner stop). */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../../testing/scripted-model.js";
@@ -276,4 +277,68 @@ describe("an owner steer that cuts a child's running tool", () => {
     expect((await w.client.listChildren!(w.home))[0]!.state).toBe("done");
     expect((await entries(w, child!.id)).filter((e) => e.endsWith(":stop") || e.endsWith(":error"))).toEqual([]);
   }, 30_000);
+});
+
+describe("a sub-agent's result queued into the turn the owner stops", () => {
+  it("waits, also over a restart, for the parent's next turn and then arrives once", async () => {
+    let finishChild!: () => void;
+    const childGate = new Promise<void>((r) => (finishChild = r));
+    let parentBusy = false;
+    let turns = 0;
+    const step: FauxResponseStep = async (ctx, options) => {
+      const child = JSON.stringify(ctx.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
+      const last = ctx.messages[ctx.messages.length - 1]!;
+      const text = typeof last.content === "string" ? last.content : (last.content as Array<{ type: string; text?: string }>).map((b) => b.text ?? "").join("");
+      if (child) {
+        await childGate;
+        return fauxAssistantMessage("CHILD_REPORT");
+      }
+      turns++;
+      if (last.role === "toolResult") return fauxAssistantMessage("spawned");
+      if (text.startsWith("spawn:"))
+        return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "work", name: "tester" }), { stopReason: "toolUse" });
+      if (text.startsWith("busy:")) {
+        parentBusy = true;
+        await new Promise<void>((r) => options?.signal?.addEventListener("abort", () => r()));
+        return fauxAssistantMessage("", { stopReason: "aborted" });
+      }
+      return fauxAssistantMessage("parent ack");
+    };
+    const root = mkdtempSync(join(tmpdir(), "stop-delivery-"));
+    const boot = async () => (tw = await startTestWolf({ root, script: Array.from({ length: 20 }, () => step) }));
+    const userTexts = async () => (await tw!.client.getThread(tw!.home)).messages.filter((m) => m.role === "user").map((m) => m.text);
+    const delivered = async () => (await userTexts()).filter((t) => t.includes("CHILD_REPORT")).length;
+    const pause = () => new Promise((r) => setTimeout(r, 800));
+    try {
+      let w = await boot();
+      mkdirSync(join(root, "agent", "agents"), { recursive: true });
+      writeFileSync(join(root, "agent", "agents", "tester.md"), PROFILE);
+      await w.client.submit(w.home, "spawn: x", { whenBusy: "reject" });
+      for await (const _ of w.client.watchTurn(w.home));
+      const [c] = await w.client.listChildren!(w.home);
+      await w.client.submit(w.home, "busy: y", { whenBusy: "reject" });
+      await vi.waitFor(() => expect(parentBusy).toBe(true));
+      // the result comes in while the parent's turn runs
+      finishChild();
+      await vi.waitFor(async () => expect((await w.client.listChildren!(w.home))[0]!.id).toBe(c!.id));
+      await vi.waitFor(async () => expect((await w.client.getLedger!(c!.id)).some((e) => e.kind === "result")).toBe(true));
+      await pause();
+      await fetch(`${w.url}/v1/threads/${encodeURIComponent(w.home)}/abort`, { method: "POST" });
+      const before = turns;
+      await pause();
+      expect([turns - before, await delivered()]).toEqual([0, 0]);
+      await w.stop();
+      w = await boot();
+      await pause();
+      expect(await delivered()).toBe(0);
+      await w.client.submit(w.home, "carry on", { whenBusy: "reject" });
+      await vi.waitFor(async () => expect(await delivered()).toBe(1), { timeout: 10_000 });
+      const texts = await userTexts();
+      expect(texts.findIndex((t) => t.includes("carry on"))).toBeLessThan(texts.findIndex((t) => t.includes("CHILD_REPORT")));
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
 });

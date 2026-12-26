@@ -70,6 +70,12 @@ export class OwnerQueue {
     for (const [fileId, i] of this.ownerQueued) if (i.withdrawn) this.withdrawn.push({ ...i, fileId });
   }
 
+  /** The engine's own queue, from a snapshot (attach, resync): it outlives a restart, and replaces what was counted before. */
+  seed(inbox: readonly unknown[] | undefined): void {
+    const items = (inbox ?? []) as readonly { id: unknown; mode?: string }[];
+    this.queuedInputs = new Set(items.filter((i) => i.mode !== "write").map((i) => Number(i.id)));
+  }
+
   /** An input submission changed state in the engine. */
   record(r: { id: unknown; status: string; reason?: string }): void {
     if (r.status === "queued") this.queuedInputs.add(Number(r.id));

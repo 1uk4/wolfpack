@@ -25,6 +25,7 @@ function fakeEngine() {
   const queued: number[] = [];
   const submitted: string[] = [];
   const fail = { submits: false };
+  const inbox: { id: number; mode: string }[] = [];
   const push = (b: unknown[]) => {
     batches.push(b);
     wake?.();
@@ -47,7 +48,7 @@ function fakeEngine() {
       push([{ type: "turn_end" }, { type: "run_end", inputs: [1] }, aborted(1), ...queued.splice(0).map(aborted)]);
     },
     async watch() {
-      const snapshot = { type: "snapshot", run: { inputs: [1] }, entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {} };
+      const snapshot = { type: "snapshot", run: { inputs: [1] }, entries: [], tools: [], nestedTools: [], compactions: [], inbox: [...inbox], agent: {} };
       return {
         snapshot: { ...snapshot, usage: { models: {}, tools: {} } },
         batches: (async function* () {
@@ -61,11 +62,10 @@ function fakeEngine() {
       };
     },
   };
-  return { conv, submitted, fail };
+  return { conv, submitted, fail, inbox, push };
 }
 
-async function rig(den = tempDen(), extra: object = {}, summary: object = { id: "w/home" }) {
-  const eng = fakeEngine();
+async function rig(den = tempDen(), extra: object = {}, summary: object = { id: "w/home" }, eng = fakeEngine()) {
   const base = { name: "w", den, focus: createFocusStore(undefined), settleMs: 20, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs: 0 };
   const rt = new ThreadRuntime(summary as never, eng.conv as never, { ...base, ...extra } as never);
   await rt.attach();
@@ -110,5 +110,17 @@ describe("a non-owner message in the queue", () => {
     const { rt } = await rig(den);
     await rt.submit("from a wolf", "followUp", [], { origin: "agent" });
     expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+});
+
+describe("input the engine still has queued", () => {
+  it("counts as queued after a restart, until a resync shows it gone", async () => {
+    const eng = fakeEngine();
+    eng.inbox.push({ id: 7, mode: "followUp" });
+    const { rt } = await rig(tempDen(), {}, { id: "w/home" }, eng);
+    expect(rt.hasQueuedInput).toBe(true);
+    eng.push([{ type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } }]);
+    await settle();
+    expect(rt.hasQueuedInput).toBe(false);
   });
 });

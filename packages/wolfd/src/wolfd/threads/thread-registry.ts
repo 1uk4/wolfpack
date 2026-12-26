@@ -181,6 +181,8 @@ export class ThreadRegistry {
       ...(summary.kind === "subagent" && this.summaryEnv
         ? { child: new ThreadChild(summary.id, this.summaryEnv, this.ledger, (id, n) => this.addTokens(id, n)) }
         : {}),
+      holdDeliveries: (id) => this.d.subagents()?.holdDeliveries(id),
+      releaseDeliveries: (id) => this.d.subagents()?.releaseDeliveries(id),
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),

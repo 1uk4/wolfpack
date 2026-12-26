@@ -2,7 +2,7 @@
  * The sending side of wolf messages: one owner row on the home thread per message still waiting, kept in `<den>/wolf-message-rows.json`
  * so a restart raises it again. The owner decides on the hub with their sign-in; this side only posts, promotes and hears the decision.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { V1Api } from "@wolfpack/client";
 import { WOLF_MESSAGE_TEXT_MAX, type Card, type WolfMessageDecision } from "@wolfpack/protocol";
@@ -24,7 +24,7 @@ interface Row {
 interface RowHome {
   raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void;
   closeClassifierCard(callId: string, closed: "answered" | "skipped"): void;
-  hasUserText(needle: string): boolean;
+  hasUserMessage(start: string, end: string): boolean;
   submit(text: string, whenBusy: "followUp", refs: [], opts: { origin: "system" }): Promise<unknown>;
 }
 
@@ -89,6 +89,7 @@ export function createMessageRows(d: {
     if (!file) return;
     try {
       mkdirSync(d.den!, { recursive: true });
+      rmSync(`${file}.tmp`, { force: true }); // a leftover would keep its own mode
       writeFileSync(`${file}.tmp`, JSON.stringify({ rows }), { mode: 0o600 });
       renameSync(`${file}.tmp`, file);
     } catch (e) {
@@ -118,7 +119,7 @@ export function createMessageRows(d: {
     const text = withWolfDeclinedMarker(said, id);
     if (telling.has(id)) return;
     // A crash after the thread took it and before the row was forgotten: the marker is in its history.
-    if (d.home().hasUserText(wolfDeclinedMarker(id))) return forget(id);
+    if (d.home().hasUserMessage("The owner declined your message", wolfDeclinedMarker(id))) return forget(id);
     telling.add(id);
     d.home()
       .submit(text, "followUp", [], { origin: "system" })

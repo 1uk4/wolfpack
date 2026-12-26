@@ -1,5 +1,5 @@
 /** The sending side's bookkeeping under failures: the row file, and a decision the hub sends twice. */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,7 +32,8 @@ function rig(den = tempDen()) {
     home: () => ({
       raiseClassifierCard: (callId) => void raised.push(callId),
       closeClassifierCard: () => {},
-      hasUserText: (needle) => notices.some((n) => n.includes(needle)),
+      hasUserText: (needle: string) => notices.some((n) => n.includes(needle)),
+      hasUserMessage: (start: string, end: string) => notices.some((n) => n.startsWith(start) && n.endsWith(end)),
       submit: async (text) => void notices.push(text),
     }),
     onError: (e) => errors.push(e),
@@ -45,6 +46,14 @@ const unwritable = (den: string) => mkdirSync(`${rowFile(den)}.tmp`);
 describe("the row file", () => {
   it("is readable by its owner only", async () => {
     const r = rig();
+    await r.rows.send("alpha", "hi");
+    expect(statSync(rowFile(r.den)).mode & 0o777).toBe(0o600);
+  });
+
+  it("is readable by its owner only even over a leftover temp file", async () => {
+    const r = rig();
+    writeFileSync(`${rowFile(r.den)}.tmp`, "");
+    chmodSync(`${rowFile(r.den)}.tmp`, 0o644);
     await r.rows.send("alpha", "hi");
     expect(statSync(rowFile(r.den)).mode & 0o777).toBe(0o600);
   });
@@ -95,6 +104,15 @@ describe("the row file", () => {
 });
 
 describe("a decision that arrives twice", () => {
+  it("still tells the sender when another message merely quotes the decline marker", async () => {
+    const r = rig();
+    await r.rows.send("alpha", "hi");
+    r.notices.push("Report: the log ends with [wolf-declined id=msg-1]");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await settle();
+    expect(r.notices).toHaveLength(2);
+  });
+
   it("tells the sender of a decline once", async () => {
     const r = rig();
     await r.rows.send("alpha", "hi");

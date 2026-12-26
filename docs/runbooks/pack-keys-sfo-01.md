@@ -55,7 +55,7 @@ If the list has none of these names (or the file is absent), nothing to do.
 ```
 # the release with Pack keys is installed (workerd, hubd and console all at the new version)
 curl -s http://127.0.0.1:7143/healthz | head -c 300; echo          # workerd-wolves version (port 7143 per deploy/proofs/wolves/README.md; check on the box)
-ls -l /opt/wolfpack-workerd-wolves/current /opt/wolfpack-hubd/current /opt/wolfpack-console/current
+readlink /opt/wolfpack/wolfpack                                    # the version installed on the host
 # backups of units, drop-ins and env files (copies stay root-only; do not open them)
 d=/root/pack-keys-backup-$(date +%Y%m%d-%H%M); mkdir -m 700 $d
 cp -a /etc/systemd/system $d/systemd-system

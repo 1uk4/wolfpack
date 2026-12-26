@@ -22,6 +22,7 @@ interface Step {
 
 interface Job {
   env?: Record<string, unknown>;
+  defaults?: unknown;
   steps: Step[];
 }
 
@@ -35,19 +36,45 @@ interface Check {
 }
 
 /** Step conditions that always hold locally. */
-const CONDITIONS = [undefined, "env.ANY == 'true'", "(success() || failure()) && env.ANY == 'true'"];
+const CONDITIONS = [undefined, "env.ANY == 'true'", "(success() || failure()) && env.ANY == 'true'", "always() && env.ANY == 'true'"];
+/** Actions that only prepare the runner; a local checkout already has what they set up. */
+const SETUP_ACTIONS = /^(actions\/checkout@.+|\.\/\.github\/actions\/(affected|setup))$/;
+/** The only scripts reading CI's affected list that have a local form, matched whole (comments aside). */
+const AFFECTED_FORMS = [
+  {
+    ci: [
+      `mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\\n")')`,
+      `if [ \${#P[@]} -gt 0 ]; then pnpm exec tsc --build "\${P[@]}"; else echo "no TS projects affected"; fi`,
+    ],
+    local: "pnpm exec tsc --build",
+  },
+  {
+    ci: [
+      `if node -e 'process.exit(JSON.parse(process.env.A).packages.includes("@wolfpack/memory") ? 0 : 1)'; then pnpm --filter @wolfpack/memory typecheck; else echo "memory not affected"; fi`,
+    ],
+    local: "pnpm --filter @wolfpack/memory typecheck",
+  },
+];
+const TIME_LIMIT_MS = 10 * 60_000;
 const KEYS = ["name", "run", "env", "if", "id", "continue-on-error"];
 
 export function planChecks(ciYml: string): Check[] {
-  const doc = parse(ciYml) as { env?: Record<string, unknown>; jobs: Record<string, Job | undefined> };
+  const doc = parse(ciYml) as { env?: Record<string, unknown>; defaults?: unknown; jobs: Record<string, Job | undefined> };
   return ["checks", "typecheck"].flatMap((jobName) => {
     const job = doc.jobs[jobName];
     if (!job) throw new CliError("ci.yml", `ci.yml has no "${jobName}" job; update ci check`);
-    // The final gate step: a continue-on-error step it reads through `steps.<id>.outcome` still fails CI.
-    const gates = job.steps.filter((s) => s.if?.includes("always()"));
-    const gated = gates.flatMap((s) => Object.values(s.env ?? {})).join(" ");
+    if (doc.defaults !== undefined || job.defaults !== undefined)
+      throw new CliError("ci.yml", `ci.yml sets defaults for "${jobName}", which ci check does not apply; update packages/devtools/src/ci/check.ts`);
+    // The gate step reads other steps' outcomes: a continue-on-error step it reads still fails CI.
+    const outcomes = (s: Step): string[] => [s.run ?? "", ...Object.values(s.env ?? {}).map(String)].join(" ").match(/steps\.[\w-]+\.outcome/g) ?? [];
+    const gated = new Set(job.steps.flatMap(outcomes));
     return job.steps
-      .filter((s) => s.run !== undefined && !gates.includes(s))
+      .filter((s) => {
+        if (s.run === undefined && !SETUP_ACTIONS.test(String(s.uses))) {
+          throw new CliError("ci.yml", `cannot run the ci.yml action "${String(s.uses)}" locally; update packages/devtools/src/ci/check.ts`);
+        }
+        return s.run !== undefined && outcomes(s).length === 0;
+      })
       .map((s) => {
         const name = s.name ?? s.run!;
         const refuse = (why: string): never => {
@@ -63,7 +90,7 @@ export function planChecks(ciYml: string): Check[] {
           name,
           run,
           env,
-          warnOnly: s["continue-on-error"] === true && !(s.id && gated.includes(`steps.${s.id}.outcome`)),
+          warnOnly: s["continue-on-error"] === true && !gated.has(`steps.${s.id}.outcome`),
           first: /\btsc --build\b/.test(run),
         };
       });
@@ -73,9 +100,11 @@ export function planChecks(ciYml: string): Check[] {
 /** Steps that read CI's affected list get a local form; the root `tsc --build` is incremental, so it only redoes what changed. */
 function localCommand(run: string): string | undefined {
   if (!/process\.env\.A\b/.test(run)) return run;
-  if (run.includes("tsc --build")) return "pnpm exec tsc --build";
-  if (run.includes("@wolfpack/memory typecheck")) return "pnpm --filter @wolfpack/memory typecheck";
-  return undefined;
+  const lines = run
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  return AFFECTED_FORMS.find((f) => f.ci.join("\n") === lines.join("\n"))?.local;
 }
 
 interface Signals {
@@ -85,8 +114,11 @@ interface Signals {
 
 const INTERRUPTS = ["SIGINT", "SIGTERM", "SIGHUP"];
 
-export async function runCheck(argv: string[], deps: { cwd?: string; print?: (text: string) => void; signals?: Signals } = {}): Promise<number> {
-  const { cwd = process.cwd(), print = (t: string) => console.log(t), signals = process } = deps;
+export async function runCheck(
+  argv: string[],
+  deps: { cwd?: string; print?: (text: string) => void; signals?: Signals; timeoutMs?: number } = {},
+): Promise<number> {
+  const { cwd = process.cwd(), print = (t: string) => console.log(t), signals = process, timeoutMs = TIME_LIMIT_MS } = deps;
   if (argv.length) throw new CliError("usage", "Usage: ci check (no arguments)", { exitCode: EXIT.usage });
   const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" }).trim();
   const checks = planChecks(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
@@ -111,18 +143,24 @@ export async function runCheck(argv: string[], deps: { cwd?: string; print?: (te
     if (interrupted) return;
     const started = Date.now();
     const chunks: Buffer[] = [];
+    let timedOut = false;
     const ok = await new Promise<boolean>((resolve) => {
       // its own process group, so an interrupt takes the whole tree
       const child = spawn("bash", ["-e", "-c", check.run], {
         cwd: root,
-        env: { ...process.env, ...check.env },
+        env: { ...process.env, CI: "true", ...check.env },
         detached: true,
         stdio: ["ignore", "pipe", "pipe"],
       });
       if (child.pid) groups.add(child.pid);
+      const timer = setTimeout(() => {
+        timedOut = true;
+        if (child.pid) killGroup(child.pid);
+      }, timeoutMs);
       child.stdout.on("data", (d: Buffer) => chunks.push(d));
       child.stderr.on("data", (d: Buffer) => chunks.push(d));
       child.once("error", (err) => {
+        clearTimeout(timer);
         chunks.push(Buffer.from(err.message));
         resolve(false);
       });
@@ -131,13 +169,14 @@ export async function runCheck(argv: string[], deps: { cwd?: string; print?: (te
         if (child.pid) killGroup(child.pid);
       });
       child.once("close", (code) => {
+        clearTimeout(timer);
         if (child.pid) groups.delete(child.pid);
-        resolve(code === 0);
+        resolve(!timedOut && code === 0);
       });
     });
     if (interrupted) return;
     const status = ok ? "ok  " : check.warnOnly ? "warn" : "FAIL";
-    print(`${status}  ${check.name}  ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    print(`${status}  ${check.name}  ${((Date.now() - started) / 1000).toFixed(1)}s${timedOut ? " (timed out)" : ""}`);
     if (!ok) failed.push({ check, output: Buffer.concat(chunks).toString() });
   };
 
@@ -159,6 +198,7 @@ export async function runCheck(argv: string[], deps: { cwd?: string; print?: (te
   }
   for (const { check, output } of failed) print(`\n--- ${check.name}${check.warnOnly ? " (warn only)" : ""}: ${check.run.trim()}\n${output.trimEnd()}`);
   const errors = failed.filter((f) => !f.check.warnOnly).length;
-  print(`\n${errors ? `${errors} of ${checks.length} checks failed` : "all checks passed"}`);
+  const summary = errors ? `${errors} of ${checks.length} checks failed` : "all checks passed";
+  print(`\n${summary}; vitest, console tests and install e2e run only in CI`);
   return errors ? EXIT.error : EXIT.ok;
 }

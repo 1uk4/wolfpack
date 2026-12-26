@@ -64,4 +64,19 @@ describe("ci check: running", () => {
       })
       .toBe("gone");
   });
+
+  it("stops a check that exceeds its time limit and reports it as timed out", async () => {
+    const root = repo([{ name: "hang", run: "sleep 5" }]);
+    let out = "";
+    expect(await runCheck([], { cwd: root, print: (t) => (out += `${t}\n`), timeoutMs: 200 })).toBe(1);
+    expect(out).toMatch(/FAIL +hang .*timed out/);
+  });
+
+  it("sets CI=true as CI does, and says what only CI runs", async () => {
+    const root = repo([{ name: "env", run: 'echo "$CI" > ci-value' }]);
+    let out = "";
+    await runCheck([], { cwd: root, print: (t) => (out += `${t}\n`) });
+    expect(readFileSync(join(root, "ci-value"), "utf8")).toBe("true\n");
+    expect(out.trimEnd().split("\n").at(-1)).toContain("vitest, console tests and install e2e run only in CI");
+  });
 });

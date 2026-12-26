@@ -200,6 +200,8 @@ describe("pack update", () => {
     await settle();
     assert.equal(headBtn(host)!.textContent, "Updating…");
     assert.equal(headBtn(host)!.disabled, true);
+    assert.equal(headBtn(host)!.getAttribute("aria-busy"), "true");
+    assert.ok(headBtn(host)!.querySelector("[data-spinner]"), "a loader spins beside the label");
   });
 
   it("an open Pack shows the quiet line and a failed machine's row says update failed with Retry (clearFailed)", async () => {

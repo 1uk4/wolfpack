@@ -1,7 +1,7 @@
 "use client";
 // Pack updates in one place, kept minimal. `usePackUpdate` reads the update data once; the Pack header shows one text button
 // (Update / Reload / Updating…), the open Pack body shows one quiet line, and a failed machine says so on its own row.
-import { ArrowUpCircle } from "lucide-react";
+import { ArrowUpCircle, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { planUpdateAll, releaseVersion, buildChanged, type UpdateRow } from "../../../shared/app/updates-model";
@@ -170,11 +170,13 @@ export function PackUpdateButton({ u }: { u: PackUpdate }): ReactNode {
         type="button"
         data-testid="pack-update-button"
         disabled={u.kind === "updating"}
+        aria-busy={u.kind === "updating" || undefined}
         onClick={() => (u.kind === "reload" ? window.location.reload() : u.updateAll())}
-        className={`flex min-h-11 shrink-0 items-center px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
+        className={`flex min-h-11 shrink-0 items-center gap-1 px-2 text-xs font-medium hover:underline disabled:pointer-events-none disabled:opacity-60 ${
           u.kind === "retry" ? "text-destructive" : "text-primary"
         }`}
       >
+        {u.kind === "updating" ? <Loader2 data-spinner className="size-3 animate-spin" aria-hidden="true" /> : null}
         {label}
       </button>
     </>

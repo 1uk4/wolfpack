@@ -5,11 +5,13 @@ keys/
 *.env
 .vault_pass
 
-# Wolf dens — living workspaces synced via Syncthing, not source
+# Wolf dens — living workspaces, not source
 dens/
 
 # Live knowledge bases — synced, not committed
 knowledge/
+# ...but the console's Knowledge system folder is source
+!apps/console/src/systems/knowledge/
 
 # JS/TS
 node_modules/
@@ -54,8 +56,12 @@ viz/
 .next/
 dist-release/
 
-# tracer --console output (screenshots)
-infra/tracer/out/
-
 # Desktop app runtime bundles (apps/desktop/scripts/build-runtime.mjs)
 /apps/desktop/runtime/
+
+
+# Static console build (apps/console/static-shell)
+/apps/console/static-shell/out/
+/apps/console/static-shell/.next/
+/apps/console/static-shell/next-env.d.ts
+packages/cli/.rebuild.lock

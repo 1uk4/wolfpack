@@ -1,6 +1,6 @@
 # hubd: listening modes and Caddy TLS
 
-hubd has **no built-in TLS** and **no certificate pinning**. Transport security comes from the network (Tailscale) or from a reverse proxy (Caddy) in front of it. Auth is always the device token (`hubd pair`), in every mode.
+hubd has **no built-in TLS** and **no certificate pinning**. Transport security comes from the network (Tailscale) or from a reverse proxy (Caddy) in front of it. Auth is always the device token (`wolfpack device pair`), in every mode.
 
 `serve` listens in exactly one of two ways. `--socket` with `--port`/`--host` (or `HUBD_SOCKET` with them) is refused at start-up.
 
@@ -13,13 +13,13 @@ hubd has **no built-in TLS** and **no certificate pinning**. Transport security 
 
 Run hubd on loopback and point workerd at it:
 
-    hubd serve --data-dir ~/hub --port 3142       # 127.0.0.1 by default
+    wolfpack hub serve --data-dir ~/hub --port 3142       # 127.0.0.1 by default
 
 workerd uses the hub URL `http://127.0.0.1:3142`. Nothing leaves the machine, so no TLS is needed. workerd dials TCP only; for a unix-socket hub, put a proxy in front (below).
 
 ## Unix socket
 
-    hubd serve --data-dir /var/wolfpack/hub --socket /run/hubd/hubd.sock --socket-mode 0660
+    wolfpack hub serve --data-dir /var/wolfpack/hub --socket /run/hubd/hubd.sock --socket-mode 0660
 
 - The path must be absolute, its directory must exist, and it must fit the OS limit: 103 bytes on macOS, 107 on Linux (hubd enforces 103 everywhere).
 - The directory must be private. hubd refuses a socket directory that is world-writable without the sticky bit. Do **not** put the socket in a shared directory such as `/tmp` (sticky, but other users can still squat names and probe it); use `/run/hubd` or a `0750` directory you own.
@@ -42,5 +42,5 @@ or, with a TCP hubd on loopback: `reverse_proxy 127.0.0.1:3142`.
 - The worker link (`GET /v1/link`) and the event stream are long-lived. `reverse_proxy` handles WebSocket upgrades and streaming without extra config; do not add request or response timeouts, and keep `flush_interval -1` if you see buffered SSE.
 - Workers and consoles then use `https://hub.example.com` as the hub URL. Clients validate the certificate through the normal system trust store (there is no pinning); for `tls internal`, install Caddy's root CA on each client.
 - hubd does **not** trust `X-Forwarded-*` (or `X-Real-IP`) headers. The pairing-failure throttle is keyed by the socket peer address: behind a proxy that is the proxy itself (`127.0.0.1`), and over a unix socket there is no peer address, so all failures share one bucket. The throttle therefore limits pairing guesses globally, not per client; rate-limit per client at Caddy as well.
-- Set `HUBD_PUBLIC_URL` to the public https URL so `hubd pair --kind browser` prints a working QR link.
+- Set `HUBD_PUBLIC_URL` to the public https URL so `wolfpack device pair --kind browser` prints a working QR link.
 - Lock the proxy down: expose only the hub vhost, and do not publish the socket or the loopback port otherwise. Pairing codes are single-use and expire after 10 minutes, but the pair endpoint is reachable by anyone who can reach the vhost, so rate-limit it at the proxy if it is on the public internet.

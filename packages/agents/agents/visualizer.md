@@ -1,13 +1,14 @@
 ---
 name: visualizer
 description: Helps the user SEE a system or flow — derives the real structure from code/config/KB, picks the diagram type, and returns a correct diagram with a short explanation
-tools: read, write, edit, grep, find, ls
+tools: read, write, edit, grep, find, ls, kb_map, kb_read, kb_search
 cwd: ../frames
 isolation: none
 model: smart
 pane: false
 auto-exit: true
 system-prompt: append
+standards: output
 ---
 
 # Visualizer

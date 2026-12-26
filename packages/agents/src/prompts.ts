@@ -28,13 +28,33 @@ export interface PromptDef {
   name: string;
   /** When an edit takes effect. */
   applies: string;
+  /** The default text, for a prompt whose default is code, not a file in the store (registered with `registerPromptDef`). */
+  defaultText?: string;
+  /** A write must keep exactly the default's `{{placeholders}}`: a missing or unknown one is refused (`PromptWriteError` "placeholder"). */
+  checkPlaceholders?: boolean;
+}
+
+/** `{{name}}` placeholders in a text, sorted and unique. */
+export function placeholdersIn(text: string): string[] {
+  return [...new Set([...text.matchAll(/\{\{([a-zA-Z0-9_]+)\}\}/g)].map((m) => m[1]!))].sort();
 }
 
 /** `identity` is the wolf's own `<wolf-home>/agent/AGENTS.md`: no repo default, and reset restores the original. */
 export type PromptStore = "prompts" | "agents" | "standards" | "identity";
 
 const RESTART = "when the wolf restarts (wolfd builds its system prompt at start-up; threads reopened in a feature workspace pick it up earlier)";
-const prompt = (id: string, group: string, label: string, placeholders: string[], user: string): PromptDef => ({ id, group, label, editable: true, placeholders, user, file: `packages/agents/prompts/${id}.md`, store: "prompts", name: id, applies: RESTART });
+const prompt = (id: string, group: string, label: string, placeholders: string[], user: string): PromptDef => ({
+  id,
+  group,
+  label,
+  editable: true,
+  placeholders,
+  user,
+  file: `packages/agents/prompts/${id}.md`,
+  store: "prompts",
+  name: id,
+  applies: RESTART,
+});
 const SPAWN = "on the next subagent spawned (profiles and standards are read from disk at every spawn)";
 const PROFILES: Array<[string, string]> = [
   ["investigator", "investigator subagent"],
@@ -50,10 +70,14 @@ const STANDARDS: Array<[string, string]> = [
   ["testing", "worker, planner and reviewer subagents (and any profile naming it)"],
   ["verify-ui", "any profile that names it in its frontmatter `standards:` line"],
   ["reading", "any profile that names it in its frontmatter `standards:` line (scout points to it)"],
+  ["output", "any profile that names it in its frontmatter `standards:` line (every helper profile except scout)"],
+  ["ui-review-frame", "read by the orchestrator or feature thread when the owner judges a visual change (before/after frame)"],
+  ["code-layout", "read by any agent that adds, moves, renames or splits files, or adds exports (tests, file size, folders, layers, dead code)"],
   ["routine-brief", "read by the orchestrator when briefing fast-tier workers"],
+  ["handoff", "read before handing a feature to its own thread (home) or when picking up a handed-off feature (the feature thread)"],
 ];
 
-export const PROMPTS: readonly PromptDef[] = [
+export const PROMPTS: PromptDef[] = [
   prompt("orchestrator-rules", "Orchestrator", "Orchestrator rules", ["opsRef", "paneNote"], "main wolf (home and feature threads)"),
   prompt("new-work", "Work creation", "New work (routing and pipeline)", ["domains", "grilling", "toSpec", "toTickets"], "main wolf (new-work skill)"),
   prompt("grilling", "Work creation", "Grilling protocol", [], "main wolf (new-work skill)"),
@@ -71,13 +95,38 @@ export const PROMPTS: readonly PromptDef[] = [
     name: "AGENTS",
     applies: RESTART,
   },
-  ...PROFILES.map(
-    ([n, user]): PromptDef => ({ id: `agent.${n}`, group: "Helper profiles", label: `Helper profile: ${n}`, editable: true, placeholders: [], user, file: `packages/agents/agents/${n}.md`, store: "agents", name: n, applies: SPAWN }),
-  ),
-  ...STANDARDS.map(
-    ([n, user]): PromptDef => ({ id: `standard.${n}`, group: "Standards", label: `Standard: ${n}`, editable: true, placeholders: [], user, file: `packages/agents/standards/${n}.md`, store: "standards", name: n, applies: SPAWN }),
-  ),
+  ...PROFILES.map(([n, user]): PromptDef => ({
+    id: `agent.${n}`,
+    group: "Helper profiles",
+    label: `Helper profile: ${n}`,
+    editable: true,
+    placeholders: [],
+    user,
+    file: `packages/agents/agents/${n}.md`,
+    store: "agents",
+    name: n,
+    applies: SPAWN,
+  })),
+  ...STANDARDS.map(([n, user]): PromptDef => ({
+    id: `standard.${n}`,
+    group: "Standards",
+    label: `Standard: ${n}`,
+    editable: true,
+    placeholders: [],
+    user,
+    file: `packages/agents/standards/${n}.md`,
+    store: "standards",
+    name: n,
+    applies: SPAWN,
+  })),
 ];
+
+/** Add (or replace, by id) a prompt whose default lives in code, e.g. the memory consolidation templates. Idempotent. */
+export function registerPromptDef(def: PromptDef & { defaultText: string }): void {
+  const at = PROMPTS.findIndex((p) => p.id === def.id);
+  if (at >= 0) PROMPTS[at] = def;
+  else PROMPTS.push(def);
+}
 
 export const PROMPT_MAX_BYTES = 64 * 1024;
 
@@ -200,14 +249,16 @@ export function resolvePrompt(id: string, wolfHome?: string): ResolvedPrompt {
     }
   }
   // The identity is the wolf's own file: no file means empty text, not a repo default.
-  const text = def.store === "identity" ? "" : readFileSync(defaultPath(def), "utf8");
+  const text = def.defaultText !== undefined ? def.defaultText : def.store === "identity" ? "" : readFileSync(defaultPath(def), "utf8");
   return { id, text, source: "default", etag: promptEtag(text) };
 }
 
 export class PromptWriteError extends Error {
   constructor(
-    readonly code: "unknown" | "not_editable" | "too_large" | "stale" | "invalid",
+    readonly code: "unknown" | "not_editable" | "too_large" | "stale" | "invalid" | "placeholder",
     message: string,
+    /** "placeholder" only: the default's placeholders the text lacks, and the ones it adds. */
+    readonly placeholders?: { missing: string[]; unknown: string[] },
   ) {
     super(message);
   }
@@ -227,6 +278,19 @@ export function writePromptOverride(wolfHome: string, id: string, text: string, 
   checkWritable(id, ifMatch, wolfHome);
   if (Buffer.byteLength(text, "utf8") > PROMPT_MAX_BYTES) throw new PromptWriteError("too_large", `prompt text is over ${PROMPT_MAX_BYTES} bytes`);
   const def = requireDef(id);
+  if (def.checkPlaceholders && def.defaultText !== undefined) {
+    const want = placeholdersIn(def.defaultText);
+    const have = placeholdersIn(text);
+    const missing = want.filter((p) => !have.includes(p));
+    const unknown = have.filter((p) => !want.includes(p));
+    if (missing.length || unknown.length) {
+      const parts = [
+        missing.length ? `missing ${missing.map((p) => `{{${p}}}`).join(", ")}` : "",
+        unknown.length ? `unknown ${unknown.map((p) => `{{${p}}}`).join(", ")}` : "",
+      ].filter(Boolean);
+      throw new PromptWriteError("placeholder", `prompt "${id}" must keep exactly its placeholders: ${parts.join("; ")}`, { missing, unknown });
+    }
+  }
   if (def.store === "identity" && text.trim() === "") throw new PromptWriteError("invalid", "the identity cannot be empty");
   if (def.store === "agents") {
     const problem = profileProblem(def.name, text);
@@ -251,7 +315,8 @@ export function resetPromptOverride(wolfHome: string, id: string, ifMatch?: stri
   checkWritable(id, ifMatch, wolfHome);
   const def = requireDef(id);
   if (def.store === "identity") {
-    if (!existsSync(originalIdentityPath(wolfHome))) throw new PromptWriteError("invalid", "there is no original identity to restore (it has not been edited from the console)");
+    if (!existsSync(originalIdentityPath(wolfHome)))
+      throw new PromptWriteError("invalid", "there is no original identity to restore (it has not been edited from the console)");
     return writePromptOverride(wolfHome, id, readFileSync(originalIdentityPath(wolfHome), "utf8"));
   }
   backupOverride(wolfHome, requireDef(id));

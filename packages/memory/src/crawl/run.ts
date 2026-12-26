@@ -8,7 +8,7 @@
 import { statSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createEngine, engineSteps, loadModelTable, type Engine } from "@wolfpack/engine";
-import type { ContextDigest } from "@wolfpack/kb/shared";
+import type { ContextDigest } from "@wolfpack/kb-core";
 import { discoverSources } from "./discover.js";
 import { resolveDates, isGitRepo } from "./dates.js";
 import { readPlan, writePlan, gatePlan } from "./plan.js";
@@ -78,12 +78,7 @@ export function topicsInPlanOrder(plan: CrawlPlan, byName: Map<string, CrawlTopi
 export const DEFAULT_CRAWL_CONCURRENCY = 5;
 
 /** Lifecycle of one batch as it moves through the per-batch pipeline. */
-export type CrawlBatchStage =
-  | "extract"
-  | "consolidate"
-  | "done"
-  | "skipped"
-  | "error";
+export type CrawlBatchStage = "extract" | "consolidate" | "done" | "skipped" | "error";
 
 export interface CrawlBatchProgress {
   /** Batch topic (slug). */
@@ -163,11 +158,7 @@ export interface RunCrawlOptions {
  * for side effects is not guaranteed; callers that need deterministic output
  * reassemble results by a stable key afterwards.
  */
-export async function mapWithConcurrencyLimit<TIn>(
-  items: TIn[],
-  concurrency: number,
-  fn: (item: TIn, index: number) => Promise<void>
-): Promise<void> {
+export async function mapWithConcurrencyLimit<TIn>(items: TIn[], concurrency: number, fn: (item: TIn, index: number) => Promise<void>): Promise<void> {
   if (items.length === 0) return;
   const limit = Math.max(1, Math.min(concurrency, items.length));
   let nextIndex = 0;
@@ -191,23 +182,15 @@ export interface RunCrawlResult {
 
 /** Execute a reviewed plan. Returns a result (never process.exits) so it is safe
  *  to call from the pi extension. */
-export async function runCrawl(
-  planPath: string,
-  opts: RunCrawlOptions = {}
-): Promise<RunCrawlResult> {
+export async function runCrawl(planPath: string, opts: RunCrawlOptions = {}): Promise<RunCrawlResult> {
   const plan = readPlan(planPath);
   // Reuse-dir mode (rerun failed batches / resume an interrupted run) merges
   // into the prior run dir; otherwise start a fresh, self-describing run dir.
   const rerun = !!opts.runDir;
-  const sink = opts.runDir
-    ? createSink("", opts.runDir)
-    : createSink(`run-${Date.now()}`, opts.sinkBase);
+  const sink = opts.runDir ? createSink("", opts.runDir) : createSink(`run-${Date.now()}`, opts.sinkBase);
   opts.onSink?.(sink.dir);
   const onlyCount = opts.only?.length ?? 0;
-  sink.log(
-    `run start: plan=${planPath} domain=${plan.domain}` +
-      (rerun ? ` (reuse ${opts.runDir}; ${onlyCount || "journey-only"})` : "")
-  );
+  sink.log(`run start: plan=${planPath} domain=${plan.domain}` + (rerun ? ` (reuse ${opts.runDir}; ${onlyCount || "journey-only"})` : ""));
 
   let sourceExists = false;
   try {
@@ -231,27 +214,17 @@ export async function runCrawl(
     return { ok: false, failures: fails, dir: sink.dir };
   }
   opts.onProgress?.({ phase: "gate", ok: true });
-  sink.log(
-    `gate passed (declared-domain check ${declared ? "on" : "skipped (unconstrained)"})`
-  );
+  sink.log(`gate passed (declared-domain check ${declared ? "on" : "skipped (unconstrained)"})`);
 
   const { engine, fastModel, smartModel } = opts.engine ?? createCrawlEngine();
   const byPath = datedByPath(plan, files);
 
-  const limited =
-    opts.limit && opts.limit > 0
-      ? { ...plan, batches: plan.batches.slice(0, opts.limit) }
-      : plan;
+  const limited = opts.limit && opts.limit > 0 ? { ...plan, batches: plan.batches.slice(0, opts.limit) } : plan;
   // Reuse-dir mode processes only the named batches (empty = journey-only,
   // for resuming a run that finished extraction but not the journey). A normal
   // run processes every batch.
-  const onlySet =
-    opts.only && opts.only.length ? new Set(opts.only) : null;
-  const batchesToRun = rerun
-    ? onlySet
-      ? limited.batches.filter((b) => onlySet.has(b.topic))
-      : []
-    : limited.batches;
+  const onlySet = opts.only && opts.only.length ? new Set(opts.only) : null;
+  const batchesToRun = rerun ? (onlySet ? limited.batches.filter((b) => onlySet.has(b.topic)) : []) : limited.batches;
   // Self-describing run dir so `resume` can reuse it. Rerun keeps the original
   // full plan — don't clobber it with the filtered subset.
   if (!rerun) writePlan(join(sink.dir, "plan.yaml"), limited);
@@ -266,7 +239,7 @@ export async function runCrawl(
     `run: ${total} batch(es), up to ${concurrency} at once ` +
       `(extract ${fastModel} → consolidate ${smartModel})` +
       (published ? " (digest-primed)" : "") +
-      (domainContext ? " (domain-context primed)" : "")
+      (domainContext ? " (domain-context primed)" : ""),
   );
 
   // Shared checkpoint: push cumulative engine usage to the monitor header.
@@ -291,9 +264,7 @@ export async function runCrawl(
   // and so reran batches are primed with them via the running digest.
   if (rerun) {
     try {
-      const prior = JSON.parse(
-        readFileSync(join(sink.dir, "topics.json"), "utf-8")
-      ) as [string, CrawlTopic][];
+      const prior = JSON.parse(readFileSync(join(sink.dir, "topics.json"), "utf-8")) as [string, CrawlTopic][];
       for (const [k, v] of prior) {
         topicByName.set(k, v);
         const batch = limited.batches.find((b) => b.topic === k);
@@ -316,9 +287,7 @@ export async function runCrawl(
   const signal = opts.signal;
   await mapWithConcurrencyLimit(batchesToRun, concurrency, async (b, index) => {
     if (signal?.aborted) return; // don't start new batches after a cancel
-    const bFiles = b.files
-      .map((rel) => byPath.get(rel))
-      .filter((f): f is DatedFile => !!f);
+    const bFiles = b.files.map((rel) => byPath.get(rel)).filter((f): f is DatedFile => !!f);
     const report = (stage: CrawlBatchStage, extra: Partial<CrawlBatchProgress> = {}) =>
       onProgress?.({
         phase: "batch",
@@ -390,7 +359,7 @@ export async function journeyTail(
   topics: Map<string, CrawlTopic>,
   sink: CrawlSink,
   smartModel: string,
-  onProgress?: (p: CrawlProgress) => void
+  onProgress?: (p: CrawlProgress) => void,
 ): Promise<void> {
   // Structured dump so `resume --from topics` can re-journey without re-consolidating.
   sink.file("topics.json", JSON.stringify([...topics.entries()], null, 2));
@@ -401,9 +370,7 @@ export async function journeyTail(
   sink.file("topics/_history.md", renderHistoryDoc(plan.domain, jr));
   // Structured dump so `emit` can release the history entry deterministically.
   sink.file("history.json", JSON.stringify(jr, null, 2));
-  sink.log(
-    `journey done: ${jr.datedCount} dated, ${jr.undatedCount} undated → journey.md`
-  );
+  sink.log(`journey done: ${jr.datedCount} dated, ${jr.undatedCount} undated → journey.md`);
   onProgress?.({
     phase: "journey",
     status: "done",

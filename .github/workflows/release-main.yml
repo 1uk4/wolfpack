@@ -1,5 +1,5 @@
-# Main channel: on demand (`wolfpack release publish`), tag each component changed since its last tag as <component>/vX.Y.Z-main.N at the
-# tip of `ref` (default wolf/1uk4), build each tag with release.yml (GitHub prereleases), then write main.json (top-level sha/channel/ref,
+# Main channel: on demand (`wolfpack run release -- publish`), tag each component changed since its last tag as <component>/vX.Y.Z-main.N at the
+# tip of `ref` (default wolf/1uk4), publish each tag's GitHub prerelease (notes only) with release.yml, then write main.json (top-level sha/channel/ref,
 # newest version per component across both channels) to the `main-manifest` release. Same planner as release-stable.yml.
 # No PAT, no new secrets. Deploying stays with the pack panel.
 name: release-main
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: release-stable   # shared with release-stable.yml: never tag two channels at once
+  group: release-stable # shared with release-stable.yml: never tag two channels at once
   cancel-in-progress: false
 
 jobs:
@@ -24,12 +24,20 @@ jobs:
       tags: ${{ steps.tag.outputs.tags }}
       sha: ${{ steps.tag.outputs.sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.ref }}
           fetch-depth: 0
           fetch-tags: true
-      - uses: actions/setup-node@v6
+      - name: require the dispatched workflow ref to match the release ref
+        # `uses: ./.github/workflows/release.yml` below runs the copy from the ref this workflow was dispatched on, not from `inputs.ref`.
+        # A dispatch without --ref runs on stable and releases with stable's release.yml (main.10). Stop before tagging anything.
+        run: |
+          if ! git diff --quiet "$GITHUB_SHA" HEAD -- .github/workflows; then
+            echo "::error::dispatched on $GITHUB_REF_NAME but publishing ${{ inputs.ref }}: workflows differ. Run: gh workflow run release-main.yml --ref ${{ inputs.ref }} -f ref=${{ inputs.ref }}"
+            exit 1
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
@@ -54,33 +62,67 @@ jobs:
     with:
       tag: ${{ matrix.tag }}
 
-  manifest:
+  # Worker install bundle (work-wolfpack-wUaTZft): the tarball GET /v1/install on a hub downloads (CLI + workerd + wolfd, prebuilt JS).
+  # Fixed asset URL: https://github.com/<repo>/releases/download/install-bundle-main/wolfpack-bundle.tar.gz (plus a versioned copy).
+  install-bundle:
+    permissions:
+      contents: write
     needs: [tag, build]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ needs.tag.outputs.sha }}
           fetch-depth: 0
-          fetch-tags: true
+          fetch-tags: true # the manifest lists the tags the tag job just pushed
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
-      - name: build main.json from the published releases
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:packages
+      - name: build the install bundle
+        run: node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --channel main --ref "$GITHUB_REF_NAME"
+      - name: prove the bundle runs from an empty dir (no node_modules, no repo)
+        run: node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: scan the bundle for .env files and token-like strings
+        run: node scripts/release-guard.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: publish to the install-bundle-main release
         env:
           GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref }}
         run: |
-          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --channel main --ref "$REF" --out "$RUNNER_TEMP/main.json"
+          gh release view install-bundle-main >/dev/null 2>&1 || gh release create install-bundle-main --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "install bundle (main)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-main.yml."
+          gh release upload install-bundle-main "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz.sha256 --clobber
+      # The only publisher of main.json (work-wolfpack-Zz3JTyy): it runs after the versioned bundle asset is up, so a failure above keeps the
+      # previous manifest. Schema 2 (work-wolfpack-WSlke7K): points at that asset.
+      - name: publish the schema 2 manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xzf "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" -C "$RUNNER_TEMP" wolfpack/versions.json
+          cp "$RUNNER_TEMP/wolfpack/versions.json" "$RUNNER_TEMP/bundle/versions.json"
+          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --channel main --ref "$GITHUB_REF_NAME" --bundle-dir "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/main.json"
           cat "$RUNNER_TEMP/main.json"
-      - name: publish to the main-manifest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           gh release view main-manifest >/dev/null 2>&1 || gh release create main-manifest --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "main manifest" --notes "Machine-readable latest main-channel version per component (main.json). Rewritten by release-main.yml."
           gh release upload main-manifest "$RUNNER_TEMP/main.json" --clobber
+      - name: prune old main pre-releases (keep the last 3 per component)
+        # A failed or slow prune is a warning, never a failed or cancelled release: it has its own 3-minute cap and
+        # deletes at most 60 tags per run; the rest go on the next run.
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.tag.outputs.sha }}
+        run: node scripts/prune-main-releases.mjs --apply --max-deletes 60 --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"
+      - name: prune old versioned bundles (keep the last 5)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view install-bundle-main --json assets --jq '.assets | map(.name) | map(select(test("^wolfpack-bundle-.+\\.tar\\.gz(\\.sha256)?$"))) | .[]' \
+            | sed -E 's/\.sha256$//' | sort -u | sed -E 's/^wolfpack-bundle-(.+)\.tar\.gz$/\1 &/' | sort -k1,1 -Vr | awk '{print $2}' | tail -n +6 | while read -r f; do gh release delete-asset install-bundle-main "$f" "$f.sha256" --yes || echo "::warning::could not delete old bundle asset $f"; done

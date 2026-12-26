@@ -25,14 +25,8 @@ export const JourneyResultSchema = z.object({
   journey: z.string().describe("The full, updated markdown journey (chronological)"),
 });
 
-export function buildJourneyPrompt(
-  domain: string,
-  current: string,
-  eventLines: string
-): string {
-  const currentBlock = current
-    ? `===== CURRENT JOURNEY (extend this) =====\n${current}\n===== END CURRENT JOURNEY =====`
-    : "(no journey yet — begin it)";
+export function buildJourneyPrompt(domain: string, current: string, eventLines: string): string {
+  const currentBlock = current ? `===== CURRENT JOURNEY (extend this) =====\n${current}\n===== END CURRENT JOURNEY =====` : "(no journey yet — begin it)";
 
   return fillPromptTemplate(CRAWL_JOURNEY_USER_PROMPT, {
     domain,
@@ -64,7 +58,7 @@ export async function buildJourney(
   plan: CrawlPlan,
   topicsByBatch: Map<string, CrawlTopic>,
   sink: CrawlSink,
-  opts: { chunkSize?: number } = {}
+  opts: { chunkSize?: number } = {},
 ): Promise<JourneyResult> {
   const chunkSize = opts.chunkSize ?? 150;
 
@@ -81,10 +75,7 @@ export async function buildJourney(
 
   sink.log(`journey: ${dated.length} dated event(s), ${undatedCount} undated`);
   // Persist the raw event timeline for inspection.
-  sink.file(
-    "events.json",
-    JSON.stringify(dated, null, 2)
-  );
+  sink.file("events.json", JSON.stringify(dated, null, 2));
 
   if (dated.length === 0) {
     const empty = `# ${plan.domain} — history\n\n(No dated events; a timeline could not be reconstructed.)\n`;
@@ -96,24 +87,18 @@ export async function buildJourney(
   for (let i = 0; i < dated.length; i += chunkSize) {
     const slice = dated.slice(i, i + chunkSize);
     const eventLines = slice.map((e) => `${e.date}  ${e.change}`).join("\n");
-    const { journey: updated } = await sink.heartbeat(
-      `journey chunk ${Math.floor(i / chunkSize) + 1}`,
-      () =>
-        engine.call("consolidate", JourneyResultSchema, {
-          system: CRAWL_JOURNEY_SYSTEM,
-          prompt: buildJourneyPrompt(plan.domain, journey, eventLines),
-        })
+    const { journey: updated } = await sink.heartbeat(`journey chunk ${Math.floor(i / chunkSize) + 1}`, () =>
+      engine.call("consolidate", JourneyResultSchema, {
+        system: CRAWL_JOURNEY_SYSTEM,
+        prompt: buildJourneyPrompt(plan.domain, journey, eventLines),
+      }),
     );
     journey = updated.trim();
-    sink.log(
-      `journey: folded ${Math.min(i + chunkSize, dated.length)}/${dated.length} events`
-    );
+    sink.log(`journey: folded ${Math.min(i + chunkSize, dated.length)}/${dated.length} events`);
   }
 
   if (undatedCount > 0) {
-    journey +=
-      `\n\n## Undated\n${undatedCount} decision(s)/change(s) carried no date and ` +
-      `are not placed on this timeline (see the topic entries).\n`;
+    journey += `\n\n## Undated\n${undatedCount} decision(s)/change(s) carried no date and ` + `are not placed on this timeline (see the topic entries).\n`;
   }
 
   sink.file("journey.md", journey + "\n");
@@ -124,10 +109,7 @@ export async function buildJourney(
 }
 
 /** Render the per-domain history entry (staged like a topic; emitted in step 6). */
-export function renderHistoryDoc(
-  domain: string,
-  result: JourneyResult
-): string {
+export function renderHistoryDoc(domain: string, result: JourneyResult): string {
   const fm = [
     "---",
     `id: crawl-${domain}-history`,

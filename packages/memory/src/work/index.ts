@@ -1,6 +1,6 @@
 /**
  * @wolfpack/memory/work — Work item lifecycle integration
- * 
+ *
  * Unified system for:
  * - Stage-aware context injection
  * - Stage transition detection + confirmation prompts
@@ -10,15 +10,10 @@
  */
 
 // Stage detection and transitions
-export {
-  detectTransition,
-  extractTransitionContext,
-  type TransitionSignal,
-  type BreakdownSuggestion,
-} from "./stage-detection.js";
+export { detectTransition, extractTransitionContext, type TransitionSignal, type BreakdownSuggestion } from "./stage-detection.js";
 
 // Ship policy (confirm vs. auto for agent loops)
-export { resolveShipPolicy, shouldConfirmShip, type ShipPolicy } from "./ship-policy.js";
+export { resolveShipPolicy, shouldConfirmShip, type ShipPolicy } from "@wolfpack/work/node";
 
 // /task workspace browser (pure state + key reducer)
 export {
@@ -57,9 +52,10 @@ export {
   type FileChange,
   type WorkFileSession,
   type WorkPattern,
-} from "./file-observation.js";
+} from "@wolfpack/work";
 
 export { finalFeaturePass, runFinalPass, type FinalPassResult } from "./final-pass.js";
+export { tidyRecord, finalPassId, type TidyRecordResult } from "./record-tidy.js";
 export { distillTaskToFeature, sweepPendingDistills, type SweepClient, type ShipDistillResult } from "./ship-distill.js";
 
 // Rollup (child → parent feature body)
@@ -99,9 +95,14 @@ export {
   prepareGraduation,
   drainScope,
   loadGraduationScope,
+  graduationDistillInput,
+  graduationExistingQuery,
+  assembleGraduationPreview,
+  type GraduationDistillRequest,
   type DrainWork,
   type GraduationInput,
   type GraduationClient,
+  type DirectGraduationClient,
   type GraduationPreview,
   type PreviewContribution,
   type ConfirmedGraduation,
@@ -124,10 +125,10 @@ export {
   type SummarizeTaskInput,
   type SummarizeTaskResult,
   type WorkEventContext,
-} from "../work-memory.js";
+} from "../work-log/work-memory.js";
 
 // A feature follows its tasks into build
-export { syncFeatureStage, BEFORE_BUILD, type StageSyncClient } from "./stage-sync.js";
+export { syncFeatureStage, type StageSyncClient } from "./stage-sync.js";
 
 // Binding: rules text, unbound notice, auto-bind, heads-up
 export {

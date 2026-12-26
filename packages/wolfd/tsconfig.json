@@ -1,0 +1,51 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": [
+    "src"
+  ],
+  "references": [
+    {
+      "path": "../protocol"
+    },
+    {
+      "path": "../hubd"
+    },
+    {
+      "path": "../agents"
+    },
+    {
+      "path": "../work"
+    },
+    {
+      "path": "../workspaces"
+    },
+    {
+      "path": "../memory"
+    },
+    {
+      "path": "../prompts"
+    },
+    {
+      "path": "../client"
+    },
+    {
+      "path": "../engine"
+    },
+    {
+      "path": "../usage"
+    },
+    {
+      "path": "../kb-store"
+    },
+    {
+      "path": "../kb-curate"
+    },
+    {
+      "path": "../kb-read"
+    }
+  ]
+}

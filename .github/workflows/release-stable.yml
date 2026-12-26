@@ -1,6 +1,6 @@
 # Auto-release: every push to stable tags each component changed since its last <component>/vX.Y.Z tag at +1 patch
-# (scripts/auto-tag.mjs, same planner as `wolfpack release`), pushing each tag separately, then builds each tag by
-# calling release.yml directly (tags pushed with GITHUB_TOKEN trigger no workflows), then rewrites the stable.json update manifest.
+# (scripts/auto-tag.mjs, same planner as `wolfpack run release`), pushing each tag separately, then publishes each tag's release (notes only) by
+# calling release.yml directly (tags pushed with GITHUB_TOKEN trigger no workflows), then rewrites the stable.json update manifest (after the install bundle).
 # No PAT, no new secrets.
 # Deploying stays manual.
 name: release-stable
@@ -11,7 +11,7 @@ permissions:
   contents: write
 concurrency:
   group: release-stable
-  cancel-in-progress: false   # queue, never cancel a half-tagged run
+  cancel-in-progress: false # queue, never cancel a half-tagged run
 
 jobs:
   tag:
@@ -20,13 +20,13 @@ jobs:
     outputs:
       tags: ${{ steps.tag.outputs.tags }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0   # full history and all tags
+          fetch-depth: 0 # full history and all tags
           fetch-tags: true
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22   # >= 22.18: runs the planner's .ts directly
+          node-version: 22 # >= 22.18: runs the planner's .ts directly
           package-manager-cache: false
       - name: configure git identity
         run: |
@@ -58,34 +58,58 @@ jobs:
     permissions:
       contents: write
 
-  # Update notices: after the builds (even if one failed), publish the latest PUBLISHED release per component as stable.json on the
-  # fixed `stable-manifest` release: https://github.com/<repo>/releases/download/stable-manifest/stable.json (no auth on a public
-  # repo; read by @wolfpack/protocol createManifestFetcher). Logic: scripts/stable-manifest.mjs (unit-tested); this job is glue.
-  manifest:
+  # Worker install bundle (work-wolfpack-wUaTZft): the tarball GET /v1/install on a hub downloads (CLI + workerd + wolfd, prebuilt JS).
+  # Fixed asset URL: https://github.com/<repo>/releases/download/install-bundle-stable/wolfpack-bundle.tar.gz (plus a versioned copy).
+  install-bundle:
+    permissions:
+      contents: write
     needs: [tag, build]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0   # all tags, including the ones the tag job just pushed
-          fetch-tags: true
-          persist-credentials: false   # gh uses GH_TOKEN
-      - uses: actions/setup-node@v6
+          fetch-depth: 0
+          fetch-tags: true # the manifest lists the tags the tag job just pushed
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22
           package-manager-cache: false
-      - name: build stable.json from the published releases
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:packages
+      - name: build the install bundle
+        run: node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --channel stable --ref "$GITHUB_REF_NAME"
+      - name: prove the bundle runs from an empty dir (no node_modules, no repo)
+        run: node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: scan the bundle for .env files and token-like strings
+        run: node scripts/release-guard.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: publish to the install-bundle-stable release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --out "$RUNNER_TEMP/stable.json"
+          gh release view install-bundle-stable >/dev/null 2>&1 || gh release create install-bundle-stable --target "$GITHUB_SHA" --latest=false \
+            --title "install bundle (stable)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-stable.yml."
+          gh release upload install-bundle-stable "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz.sha256 --clobber
+      # Update notices and updates: the only publisher of stable.json (work-wolfpack-Zz3JTyy), on the fixed `stable-manifest` release:
+      # https://github.com/<repo>/releases/download/stable-manifest/stable.json (no auth on a public repo). It runs after the versioned bundle
+      # asset is up, so a failure above keeps the previous manifest. Logic: scripts/stable-manifest.mjs (unit-tested); schema 2.
+      - name: publish the schema 2 manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xzf "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" -C "$RUNNER_TEMP" wolfpack/versions.json
+          cp "$RUNNER_TEMP/wolfpack/versions.json" "$RUNNER_TEMP/bundle/versions.json"
+          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --bundle-dir "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/stable.json"
           cat "$RUNNER_TEMP/stable.json"
-      - name: publish to the stable-manifest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
           gh release view stable-manifest >/dev/null 2>&1 || gh release create stable-manifest --target "$GITHUB_SHA" --latest=false \
             --title "stable manifest" --notes "Machine-readable latest stable version per component (stable.json). Rewritten by release-stable.yml on every stable release."
           gh release upload stable-manifest "$RUNNER_TEMP/stable.json" --clobber
+      - name: prune old versioned bundles (keep the last 5)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view install-bundle-stable --json assets --jq '.assets | map(.name) | map(select(test("^wolfpack-bundle-.+\\.tar\\.gz(\\.sha256)?$"))) | .[]' \
+            | sed -E 's/\.sha256$//' | sort -u | sed -E 's/^wolfpack-bundle-(.+)\.tar\.gz$/\1 &/' | sort -k1,1 -Vr | awk '{print $2}' | tail -n +6 | while read -r f; do gh release delete-asset install-bundle-stable "$f" "$f.sha256" --yes || echo "::warning::could not delete old bundle asset $f"; done

@@ -1,38 +1,45 @@
 /**
- * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day] [--json] [--no-ingest]
+ * wolfpack usage [wolf] [--since 7d|30d|24h|YYYY-MM-DD|all] [--by wolf|model|billing|source|use|day|thread] [--thread <id>] [--json]
  * wolfpack usage context [--since 7d] [--json]
- * wolfpack usage ingest
- * wolfpack usage install-schedule | uninstall-schedule
+ * wolfpack usage hub [wolf] ...   (usage-hub.ts)
  *
- * Totals model calls, tokens and cost for every wolf. Ingest copies new calls
- * from the logs on this machine — local wolves' pi session files, VPS wolves'
- * mirrored pi-durable stores, engine usage logs in each den — into the usage
- * ledger (~/.wolfpack/usage); the report reads only the ledger, so deleted
- * sessions never shrink history. Reading, ingest and grouping live in
- * ../usage/; this file only prints.
+ * Totals model calls, tokens and cost for every wolf, from the usage ledger (WOLFPACK_USAGE_DIR, else ~/.wolfpack/usage).
+ * The report only reads the ledger: wolfd is the one process that ingests into it (F10-5), so deleted sessions never shrink
+ * history. Grouping lives in @wolfpack/usage; this file only prints.
  *
  * --by use splits main / subagent[:<agent>] / step:<step>. The ledger keeps old
  * events as ingested (plain "subagent"); only new ingests carry the agent name.
  * `usage context` reads live session files (not the ledger): per tool, how
  * much result text landed in the main agent's context, vs subagent sessions.
  */
-import { loadConfig, LOCAL_HOST } from "../config.js";
-import { c } from "../render.js";
-import { aggregate, isGroupBy, parseSince, GROUP_BYS, type UsageReport, type UsageRow } from "../usage/aggregate.js";
-import type { SourceReport } from "../usage/collect.js";
-import type { ContextGroup } from "../usage/context.js";
-import { collectContext } from "../usage/context-read.js";
-import { appendIngestLog } from "@wolfpack/engine";
-import { formatIngest, ingestUsage, type IngestResult } from "../usage/ingest.js";
-import { defaultLedgerDir, readLedger } from "../usage/ledger.js";
-import { installUsageSchedule, uninstallUsageSchedule } from "../usage-schedule.js";
+import { costCells } from "./cost-cells.js";
+import path from "node:path";
+import { loadConfig, localWolfDir, LOCAL_HOST } from "../core/config.js";
+import { c } from "../core/render.js";
+import {
+  aggregate,
+  collectContext,
+  defaultLedgerDir,
+  GROUP_BYS,
+  isGroupBy,
+  parseSince,
+  readLedger,
+  convThreadsFile,
+  createConvThreadMap,
+  resolveThreads,
+  type ContextGroup,
+  type UsageReport,
+  type UsageRow,
+} from "@wolfpack/usage";
 
 export interface UsageOptions {
   since?: string;
   by?: string;
+  /** Only rows of this thread id. */
+  thread?: string;
   json?: boolean;
-  /** Report from the ledger as it stands, without ingesting first. */
-  noIngest?: boolean;
+  /** The den of a local wolf (tests); default <wolvesRoot>/local/<wolf>/den. */
+  denOf?: (wolf: string) => string;
   /** Ledger location (tests). */
   ledgerDir?: string;
 }
@@ -47,9 +54,7 @@ export function shortNumber(v: number): string {
   return String(v);
 }
 
-const usd = (v: number): string => `$${v.toFixed(2)}`;
-
-const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "API $", "NOTIONAL $", "OTHER $"];
+const HEADERS = ["", "CALLS", "INPUT", "OUTPUT", "CACHE READ", "CACHE WRITE", "TOTAL", "COST API", "PLUG-IN · EST.", "COST OTHER"];
 
 function cells(r: UsageRow): string[] {
   return [
@@ -60,14 +65,12 @@ function cells(r: UsageRow): string[] {
     shortNumber(r.cacheRead),
     shortNumber(r.cacheWrite),
     shortNumber(r.totalTokens),
-    usd(r.apiUsd),
-    usd(r.notionalUsd),
-    usd(r.otherUsd),
+    ...costCells(r),
   ];
 }
 
 /** The report as a table: key column left-aligned, numbers right-aligned. */
-export function formatReport(report: UsageReport): string {
+function formatReport(report: UsageReport): string {
   const headers = [report.by.toUpperCase(), ...HEADERS.slice(1)];
   const body = report.rows.map(cells);
   const total = cells(report.total);
@@ -77,45 +80,7 @@ export function formatReport(report: UsageReport): string {
   return [c.bold(line(headers)), ...body.map(line), rule, c.bold(line(total))].join("\n");
 }
 
-export function formatSources(s: SourceReport): string {
-  const parts: string[] = [];
-  const piFiles = Object.values(s.pi).reduce((a, b) => a + b, 0);
-  const piWolves = Object.keys(s.pi);
-  parts.push(`pi: ${piFiles} session file${piFiles === 1 ? "" : "s"}${piWolves.length ? ` (${piWolves.join(", ")})` : ""}`);
-  parts.push(`durable: ${s.durable.length ? s.durable.join(", ") : "none"}`);
-  parts.push(`engine: ${s.engineDens.length} den${s.engineDens.length === 1 ? "" : "s"}`);
-  const lines = [parts.join(" · ")];
-  for (const skip of s.skipped) lines.push(`skipped: ${skip}`);
-  return lines.join("\n");
-}
-
-async function ingest(ledgerDir: string): Promise<IngestResult> {
-  const config = loadConfig();
-  return ingestUsage({
-    wolvesRoot: config.wolvesRoot,
-    hosts: Object.keys(config.hosts),
-    localHost: LOCAL_HOST,
-    ledgerDir,
-  });
-}
-
-/**
- * Ingest new usage into the ledger as a side step of another command (launch,
- * sync) — the ledger stays current without a background job. Never fails or
- * delays the caller beyond the ingest itself (~0.3s when nothing changed).
- */
-export async function ingestUsageQuietly(): Promise<void> {
-  try {
-    const r = await ingest(defaultLedgerDir());
-    console.log(c.dim(`  ${formatIngest(r).split("\n")[0]}`));
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.log(c.dim(`  usage ingest skipped: ${msg} (see ~/.wolfpack/logs/usage-ingest.log)`));
-    appendIngestLog(msg);
-  }
-}
-
-export function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
+function formatContextGroup(title: string, g: ContextGroup, top = 15): string {
   const head = `${title}: ${g.sessions} session file(s), ${g.toolCalls} tool calls (${g.spawns} subagent spawns), ${shortNumber(g.resultChars)} chars of tool output`;
   if (g.tools.length === 0) return c.bold(head);
   const rows = g.tools.slice(0, top).map((t) => [t.tool, String(t.calls), `${t.callShare.toFixed(1)}%`, shortNumber(t.chars), `${t.charShare.toFixed(1)}%`]);
@@ -146,20 +111,10 @@ async function contextCmd(opts: UsageOptions): Promise<void> {
 export async function usageCmd(arg: string | undefined, opts: UsageOptions): Promise<void> {
   const ledgerDir = opts.ledgerDir ?? defaultLedgerDir();
   switch (arg) {
-    case "ingest": {
-      const r = await ingest(ledgerDir);
-      if (opts.json) process.stdout.write(JSON.stringify(r, null, 2) + "\n");
-      else console.log(`${new Date().toISOString()} ${formatIngest(r)}`);
-      return;
-    }
     case "context":
       return contextCmd(opts);
-    case "install-schedule":
-      for (const note of installUsageSchedule()) console.log(`  ${note}`);
-      return;
-    case "uninstall-schedule":
-      for (const note of uninstallUsageSchedule()) console.log(`  ${note}`);
-      return;
+    case "ingest":
+      throw new Error("usage ingest is gone: wolfd ingests into the ledger after each turn (nothing else reads the session sources)");
   }
   const wolf = arg;
   const by = opts.by ?? "wolf";
@@ -167,11 +122,17 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   const sinceArg = opts.since ?? "7d";
   const since = parseSince(sinceArg);
 
-  const ingested = opts.noIngest ? undefined : await ingest(ledgerDir);
-  const report = aggregate(readLedger(ledgerDir, since), by, { since, wolf });
+  // Old rows carry only `conv-<id>`: resolve their thread from each wolf's map at read time (the ledger is not touched).
+  const denOf = opts.denOf ?? ((w: string) => path.join(localWolfDir(loadConfig(), w), "den"));
+  const maps = new Map<string, ReturnType<typeof createConvThreadMap>>();
+  const mapFor = (w: string) => {
+    if (!maps.has(w)) maps.set(w, createConvThreadMap({ file: convThreadsFile(denOf(w)) }));
+    return maps.get(w);
+  };
+  const report = aggregate(resolveThreads(readLedger(ledgerDir, since), mapFor), by, { since, wolf, ...(opts.thread ? { thread: opts.thread } : {}) });
 
   if (opts.json) {
-    process.stdout.write(JSON.stringify({ ...report, ingest: ingested }, null, 2) + "\n");
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
     return;
   }
 
@@ -183,12 +144,9 @@ export async function usageCmd(arg: string | undefined, opts: UsageOptions): Pro
   const unpriced = report.total.unpriced;
   console.log();
   if (unpriced > 0) console.log(c.yellow(`  ${unpriced} call(s) unpriced (model not in the pi-ai catalog)`));
-  if (ingested) {
-    console.log(c.dim(`  ${formatIngest(ingested)}`));
-    console.log(c.dim(formatSources(ingested.sources).replace(/^/gm, "  ")));
-  } else {
-    console.log(c.dim("  ledger only (--no-ingest)"));
-  }
   console.log(c.dim(`  ledger: ${ledgerDir}`));
-  console.log(c.dim("  API $ = metered spend · notional $ = API-equivalent of subscription calls") + "\n");
+  console.log(
+    c.dim("  Cost API = real price paid · Plug-in · est. = API-equivalent of plug-in calls (not paid) · local models are free · the kinds are never summed") +
+      "\n",
+  );
 }

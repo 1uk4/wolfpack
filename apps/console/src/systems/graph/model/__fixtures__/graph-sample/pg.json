@@ -1,0 +1,402 @@
+{
+ "v": 1,
+ "pack": "default",
+ "at": 1,
+ "nodes": [
+  {
+   "id": "ws:acme",
+   "kind": "workspace",
+   "label": "acme",
+   "counts": {
+    "workItems": 4,
+    "threads": 0,
+    "kbEntries": 0
+   }
+  },
+  {
+   "id": "dom:acme",
+   "kind": "kb-domain",
+   "label": "acme",
+   "counts": {
+    "entries": 3
+   }
+  },
+  {
+   "id": "ent:kb-acme-e0",
+   "kind": "kb-entry",
+   "label": "Entry 0"
+  },
+  {
+   "id": "ent:kb-acme-e1",
+   "kind": "kb-entry",
+   "label": "Entry 1"
+  },
+  {
+   "id": "ent:kb-acme-e2",
+   "kind": "kb-entry",
+   "label": "Entry 2"
+  },
+  {
+   "id": "work:work-acme-W0abcde",
+   "kind": "work-item",
+   "label": "Task 0",
+   "workspace": "acme"
+  },
+  {
+   "id": "work:work-acme-W1abcde",
+   "kind": "work-item",
+   "label": "Task 1",
+   "workspace": "acme"
+  },
+  {
+   "id": "work:work-acme-W2abcde",
+   "kind": "work-item",
+   "label": "Task 2",
+   "workspace": "acme"
+  },
+  {
+   "id": "work:work-acme-W3abcde",
+   "kind": "work-item",
+   "label": "Task 3",
+   "workspace": "acme"
+  },
+  {
+   "id": "ws:alpha",
+   "kind": "workspace",
+   "label": "alpha",
+   "counts": {
+    "workItems": 4,
+    "threads": 0,
+    "kbEntries": 0
+   }
+  },
+  {
+   "id": "dom:alpha",
+   "kind": "kb-domain",
+   "label": "alpha",
+   "counts": {
+    "entries": 3
+   }
+  },
+  {
+   "id": "ent:kb-alpha-e0",
+   "kind": "kb-entry",
+   "label": "Entry 0"
+  },
+  {
+   "id": "ent:kb-alpha-e1",
+   "kind": "kb-entry",
+   "label": "Entry 1"
+  },
+  {
+   "id": "ent:kb-alpha-e2",
+   "kind": "kb-entry",
+   "label": "Entry 2"
+  },
+  {
+   "id": "work:work-alpha-W0abcde",
+   "kind": "work-item",
+   "label": "Task 0",
+   "workspace": "alpha"
+  },
+  {
+   "id": "work:work-alpha-W1abcde",
+   "kind": "work-item",
+   "label": "Task 1",
+   "workspace": "alpha"
+  },
+  {
+   "id": "work:work-alpha-W2abcde",
+   "kind": "work-item",
+   "label": "Task 2",
+   "workspace": "alpha"
+  },
+  {
+   "id": "work:work-alpha-W3abcde",
+   "kind": "work-item",
+   "label": "Task 3",
+   "workspace": "alpha"
+  },
+  {
+   "id": "ws:beta",
+   "kind": "workspace",
+   "label": "beta",
+   "counts": {
+    "workItems": 4,
+    "threads": 0,
+    "kbEntries": 0
+   }
+  },
+  {
+   "id": "dom:beta",
+   "kind": "kb-domain",
+   "label": "beta",
+   "counts": {
+    "entries": 3
+   }
+  },
+  {
+   "id": "ent:kb-beta-e0",
+   "kind": "kb-entry",
+   "label": "Entry 0"
+  },
+  {
+   "id": "ent:kb-beta-e1",
+   "kind": "kb-entry",
+   "label": "Entry 1"
+  },
+  {
+   "id": "ent:kb-beta-e2",
+   "kind": "kb-entry",
+   "label": "Entry 2"
+  },
+  {
+   "id": "work:work-beta-W0abcde",
+   "kind": "work-item",
+   "label": "Task 0",
+   "workspace": "beta"
+  },
+  {
+   "id": "work:work-beta-W1abcde",
+   "kind": "work-item",
+   "label": "Task 1",
+   "workspace": "beta"
+  },
+  {
+   "id": "work:work-beta-W2abcde",
+   "kind": "work-item",
+   "label": "Task 2",
+   "workspace": "beta"
+  },
+  {
+   "id": "work:work-beta-W3abcde",
+   "kind": "work-item",
+   "label": "Task 3",
+   "workspace": "beta"
+  },
+  {
+   "id": "ws:gamma",
+   "kind": "workspace",
+   "label": "gamma",
+   "counts": {
+    "workItems": 4,
+    "threads": 0,
+    "kbEntries": 0
+   }
+  },
+  {
+   "id": "dom:gamma",
+   "kind": "kb-domain",
+   "label": "gamma",
+   "counts": {
+    "entries": 3
+   }
+  },
+  {
+   "id": "ent:kb-gamma-e0",
+   "kind": "kb-entry",
+   "label": "Entry 0"
+  },
+  {
+   "id": "ent:kb-gamma-e1",
+   "kind": "kb-entry",
+   "label": "Entry 1"
+  },
+  {
+   "id": "ent:kb-gamma-e2",
+   "kind": "kb-entry",
+   "label": "Entry 2"
+  },
+  {
+   "id": "work:work-gamma-W0abcde",
+   "kind": "work-item",
+   "label": "Task 0",
+   "workspace": "gamma"
+  },
+  {
+   "id": "work:work-gamma-W1abcde",
+   "kind": "work-item",
+   "label": "Task 1",
+   "workspace": "gamma"
+  },
+  {
+   "id": "work:work-gamma-W2abcde",
+   "kind": "work-item",
+   "label": "Task 2",
+   "workspace": "gamma"
+  },
+  {
+   "id": "work:work-gamma-W3abcde",
+   "kind": "work-item",
+   "label": "Task 3",
+   "workspace": "gamma"
+  },
+  {
+   "id": "wolf:beta",
+   "kind": "wolf",
+   "label": "beta"
+  }
+ ],
+ "edges": [
+  {
+   "from": "ent:kb-acme-e0",
+   "to": "dom:acme",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-acme-e1",
+   "to": "dom:acme",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-acme-e2",
+   "to": "dom:acme",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-acme-W0abcde",
+   "to": "ws:acme",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-acme-W1abcde",
+   "to": "ws:acme",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-acme-W2abcde",
+   "to": "ws:acme",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-acme-W3abcde",
+   "to": "ws:acme",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-alpha-e0",
+   "to": "dom:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-alpha-e1",
+   "to": "dom:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-alpha-e2",
+   "to": "dom:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-alpha-W0abcde",
+   "to": "ws:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-alpha-W1abcde",
+   "to": "ws:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-alpha-W2abcde",
+   "to": "ws:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-alpha-W3abcde",
+   "to": "ws:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-beta-e0",
+   "to": "dom:beta",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-beta-e1",
+   "to": "dom:beta",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-beta-e2",
+   "to": "dom:beta",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-beta-W0abcde",
+   "to": "ws:beta",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-beta-W1abcde",
+   "to": "ws:beta",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-beta-W2abcde",
+   "to": "ws:beta",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-beta-W3abcde",
+   "to": "ws:beta",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-gamma-e0",
+   "to": "dom:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-gamma-e1",
+   "to": "dom:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "ent:kb-gamma-e2",
+   "to": "dom:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-gamma-W0abcde",
+   "to": "ws:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-gamma-W1abcde",
+   "to": "ws:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-gamma-W2abcde",
+   "to": "ws:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "work:work-gamma-W3abcde",
+   "to": "ws:gamma",
+   "kind": "in"
+  },
+  {
+   "from": "wolf:beta",
+   "to": "ws:acme",
+   "kind": "in"
+  },
+  {
+   "from": "wolf:beta",
+   "to": "ws:alpha",
+   "kind": "in"
+  },
+  {
+   "from": "wolf:beta",
+   "to": "ws:beta",
+   "kind": "in"
+  },
+  {
+   "from": "wolf:beta",
+   "to": "ws:gamma",
+   "kind": "in"
+  }
+ ]
+}

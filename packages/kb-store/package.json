@@ -1,0 +1,40 @@
+{
+  "name": "@wolfpack/kb-store",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The on-disk side of the KB: entries, sections, ledger, history, locks, receipts, sync. Imports only kb-core.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./store": "./dist/store/index.js",
+    "./sync": "./dist/sync/index.js",
+    "./shared": "./dist/shared/index.js",
+    "./client": "./dist/client/index.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/kb-store/src",
+    "lint": "echo \"no lint configured for @wolfpack/kb-store\""
+  },
+  "dependencies": {
+    "@wolfpack/client": "*",
+    "@wolfpack/engine": "*",
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/protocol": "*",
+    "@wolfpack/work": "*",
+    "croner": "^11.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vite-node": "^3.2.4",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

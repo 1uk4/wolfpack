@@ -7,10 +7,14 @@
   "references": [
     { "path": "../protocol" },
     { "path": "../engine" },
-    { "path": "../kb" },
+    { "path": "../kb-curate" },
+    { "path": "../kb-read" },
+    { "path": "../kb-store" },
+    { "path": "../usage" },
+    { "path": "../work" },
     { "path": "../client" },
-    { "path": "../harness" },
-    { "path": "../hubd" }
+    { "path": "../hubd" },
+    { "path": "../workspaces" }
   ],
   "include": ["src"],
   "exclude": ["**/*.test.ts", "src/testing/**"]

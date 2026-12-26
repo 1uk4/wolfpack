@@ -16,7 +16,7 @@ export interface ResolvedSandbox {
   kbDenLocal: string;
   /** The sandbox's KB copy (KB_BASE); undefined when the snapshot has none (KB_BASE then stays ambient, read-only). */
   kbBase?: string;
-  /** Local work server ledger dir (pass to startLocalWorkServer). */
+  /** The sandbox work server's data dir: the in-process hubd runs on it (its ledger is `<dir>/ledger`). */
   workLedgerDir: string;
   /** The local Work server's base URL (clients append `/work`, like the live WORK_ENDPOINT); undefined until the local work server is up. */
   workEndpoint?: string;
@@ -105,10 +105,7 @@ export function assertSandboxedPaths(root: string, actual: { den?: string; kbOps
  * Fail closed: throw unless every outward root is inside the (real) dev root and WORK_ENDPOINT is set and
  * loopback. `actual` is what the process will really use (den, env), not what we meant to configure.
  */
-export function assertSandboxed(
-  root: string,
-  actual: { den?: string; kbOps?: string; kbDenLocal?: string; kbBase?: string; workEndpoint?: string },
-): void {
+export function assertSandboxed(root: string, actual: { den?: string; kbOps?: string; kbDenLocal?: string; kbBase?: string; workEndpoint?: string }): void {
   const { workEndpoint: ep, ...paths } = actual;
   assertSandboxedPaths(root, paths);
   if (!ep) throw new SandboxError("WORK_ENDPOINT is not set (Record writes would fall back to the live Work API)");
@@ -120,10 +117,7 @@ export function assertSandboxed(
  * KB_BASE, KB_OPS, the den-local state and every other path the sweep writes (sweep lock, vectors, ledger: `extra`)
  * must resolve inside the (real) root. Otherwise it throws; there is no fallback to the live KB.
  */
-export function assertLibrarianSandboxed(
-  root: string,
-  actual: { kbBase?: string; kbOps?: string; denLocal?: string; extra?: Record<string, string> },
-): void {
+export function assertLibrarianSandboxed(root: string, actual: { kbBase?: string; kbOps?: string; denLocal?: string; extra?: Record<string, string> }): void {
   const p = sandboxPaths(resolve(root));
   if (!existsSync(p.kbBase)) {
     throw new SandboxError("librarian mode mutates KB_BASE and needs a KB copy in the sandbox (snapshot with --kb-base); refusing to run it on the live KB");
@@ -136,7 +130,8 @@ export function assertLibrarianSandboxed(
   }
   const link = findSymlink(p.kbBase);
   if (link) throw new SandboxError(`librarian: the KB copy contains a symlink (${link}); a sweep could write through it outside the root`);
-  if (realPathLoose(roots.kbBase!) !== realPathLoose(p.kbBase)) throw new SandboxError(`librarian kbBase ${roots.kbBase} is not the sandbox KB copy ${p.kbBase}`);
+  if (realPathLoose(roots.kbBase!) !== realPathLoose(p.kbBase))
+    throw new SandboxError(`librarian kbBase ${roots.kbBase} is not the sandbox KB copy ${p.kbBase}`);
 }
 
 /** First symlink anywhere under `dir` (lstat walk; links are never followed), or undefined. */
@@ -167,6 +162,6 @@ export function sandboxEnv(r: ResolvedSandbox, token?: string): Record<string, s
 /** A sandbox root must be a dev root made by `takeSnapshot` (carries the manifest) — never an arbitrary dir. */
 export function requireSnapshotRoot(root: string): void {
   if (!existsSync(sandboxPaths(resolve(root)).manifest)) {
-    throw new SandboxError(`${root} is not a snapshot dev root (no snapshot.json); run \`wolfpack sandbox snapshot\` first`);
+    throw new SandboxError(`${root} is not a snapshot dev root (no snapshot.json); run \`wolfpack run sandbox -- snapshot\` first`);
   }
 }

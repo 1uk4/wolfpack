@@ -4,12 +4,12 @@ Electron shell for the Wolfpack Console.
 
 ## Remote console mode
 
-By default the app starts its bundled local server. To open a console served
+By default the app starts its own hubd, workerd and wolfd; hubd serves the bundled static console (`Resources/console`). To open a console served
 elsewhere (e.g. the VPS behind tailscale serve) instead, set the URL either way:
 
-- env: `WOLFPACK_CONSOLE_URL=https://sfo-01.<tailnet>.ts.net` (wins over the file)
+- env: `WOLFPACK_CONSOLE_URL=https://my-hub.example.ts.net` (wins over the file)
 - file: `~/Library/Application Support/Wolfpack Console/console.json`
-  `{ "consoleUrl": "https://sfo-01.<tailnet>.ts.net" }`
+  `{ "consoleUrl": "https://my-hub.example.ts.net" }`
 
 Clear it (delete the file / unset the env) to return to local mode. Restart the app after changing.
 
@@ -21,7 +21,7 @@ Pairing (remote mode only): run `hubd pair --kind browser` on the hub to get a c
 
 ## Local mode (default)
 
-With no `WOLFPACK_CONSOLE_URL` and no `console.json`, the app spawns its bundled server and runs everything on this Mac (git graph, data, auth). A fresh install starts with an empty `~/Library/Application Support/Wolfpack Console` folder; nothing is imported from any other app. To confirm local mode, check that folder has no `console.json` with a `consoleUrl`.
+With no `WOLFPACK_CONSOLE_URL` and no `console.json`, the app starts its bundled hub and runs everything on this Mac (git graph, data, auth). A fresh install starts with an empty `~/Library/Application Support/Wolfpack Console` folder; nothing is imported from any other app. To confirm local mode, check that folder has no `console.json` with a `consoleUrl`.
 
 ## Building
 
@@ -31,9 +31,9 @@ From the repo root (`pnpm install && pnpm build` first):
 - `pnpm desktop:dist:signed`: Developer ID signed, notarized and stapled. Needs a `Developer ID Application` identity in the keychain (`security find-identity -v -p codesigning`) and a notarytool profile: `xcrun notarytool store-credentials WOLFPACK_NOTARY`. It fails early with a clear message if either is missing; `node scripts/dist.mjs --signed --check` runs only that preflight.
 - `pnpm desktop:dist:sign-only` (`node scripts/dist.mjs --sign-only`): a rehearsal before the first notarization. Developer ID signed with hardened runtime and `build/entitlements.mac.plist`, but never notarized: no notary profile probe, no `APPLE_*` env, `-c.mac.notarize=false`, nothing is uploaded to Apple (codesign's secure timestamp still contacts timestamp.apple.com). Needs only the keychain identity; `--sign-only --check` runs that preflight. Gatekeeper rejects the result ("Unnotarized Developer ID"), as expected.
 
-`pnpm dist` builds everything in order: `pnpm -r --filter "./packages/*" build`, `scripts/build-runtime.mjs` (hubd, workerd, wolfd, memory extension into `runtime/`), `scripts/stage-runtime-assets.mjs` (darwin-arm64 onnxruntime-node natives, tokenizers, and the pinned fp32 embedding model, SHA-256 checked by `scripts/fetch-embed-model.mjs`), the console server, then electron-builder. `WOLFPACK_EMBED_MODEL_SRC=<dir>` reuses already-downloaded model files; `WOLFPACK_SKIP_RUNTIME=1` reuses `runtime/` as it is. Apple-silicon Mac only.
+`pnpm dist` builds everything in order: `pnpm -r --filter "./packages/*" build`, `scripts/build-runtime.mjs` (hubd, workerd, wolfd, memory extension into `runtime/`), `scripts/stage-runtime-assets.mjs` (darwin-arm64 onnxruntime-node natives, tokenizers, and the pinned fp32 embedding model, SHA-256 checked by `scripts/fetch-embed-model.mjs`), the static console export (`pnpm --filter @wolfpack/console build:static`), then electron-builder. `WOLFPACK_EMBED_MODEL_SRC=<dir>` reuses already-downloaded model files; `WOLFPACK_SKIP_RUNTIME=1` reuses `runtime/` as it is. Apple-silicon Mac only.
 
-Inside the app (`Contents/Resources/`): `app.asar` (the shell only, ~2 MB), `server/` (console, ~134 MB), `runtime/` (bundles, `node_modules/` with the onnx natives, and `embed-model/`, ~600 MB), licences. The model is bundled rather than fetched on first run, so the app contacts no host besides the model provider, and the update feed. Result: about 985 MB installed, ~640 MB dmg/zip.
+Inside the app (`Contents/Resources/`): `app.asar` (the shell only, ~2 MB), `console/` (static export), `runtime/` (bundles, `node_modules/` with the onnx natives, and `embed-model/`, ~600 MB), licences. The model is bundled rather than fetched on first run, so the app contacts no host besides the model provider, and the update feed. Result: about 985 MB installed, ~640 MB dmg/zip.
 
 `dist.mjs` ends with `scripts/check-app.mjs <app>`: it checks the natives and the model are inside the app, that neither the Agent SDK nor the subscription bridge is in the runtime, and that every bare import of the runtime bundles (list in `scripts/runtime-externals.mjs`) resolves from inside `Resources/runtime`, using the app's own binary as Node. Signed builds also run `codesign --verify --deep --strict`, `spctl -a -vv` and `xcrun stapler validate`. `--sign-only` builds run `check-app.mjs --sign-only` instead: deep/strict verify, Developer ID Application authority, hardened runtime flag, embedded entitlements equal to `build/entitlements.mac.plist`, every nested helper, framework, `.node` and `.dylib` validly signed by the same team, and `spctl --assess` reported as information only (its rejection is expected); no stapler. `WOLFPACK_SKIP_RUNTIME=1` fails unless `runtime/` already has the onnx binding and `embed-model/model.onnx`.
 
@@ -42,7 +42,7 @@ CI: `.github/workflows/desktop.yml` has two jobs on a `macos-15` runner.
 - `release` (manual runs only): runs in the protected environment `desktop-release` (the owner creates it and stores `CSC_LINK`, `CSC_KEY_PASSWORD`, `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` there). It runs `node apps/desktop/scripts/dist.mjs --ci` (the same build chain, signing, notarising and stapling, credentials from env, the `.p8` written under `umask 077` and deleted afterwards) and uploads a DRAFT release.
 - Two channels, chosen by the `channel` input of the manual run. `stable` (default, only from the `stable` ref): DRAFT release `desktop/vX.Y.Z` with `latest-mac.yml`; the owner publishes it. `main` (from `stable` or `wolf/1uk4`): the runner sets the version to `X.Y.Z-main.<run number>` (nothing is committed), electron-builder writes `main-mac.yml` (it takes the channel from the semver prerelease tag, `appInfo.channel` in app-builder-lib), and the job auto-publishes a PRE-RELEASE `desktop/vX.Y.Z-main.N` and refreshes `desktop-latest` with `main-mac.yml` in the same run. Main pre-releases never become releases/latest, a main run never touches `latest-mac.yml`, and a stable run never touches `main-mac.yml`. Run: `gh workflow run desktop.yml --ref wolf/1uk4 -f channel=main`.
 - The `desktop-release` environment's deployment-branch policy must allow `stable` and `wolf/1uk4` (the job's `if` also checks the ref and channel).
-- The app is API-key only: the Claude subscription bridge and the Agent SDK are not built in (`check-app.mjs` fails if either is in the runtime); a subscription can be added as a provider plug-in (`packages/harness/src/providers/README.md`).
+- The app is API-key only: the Claude subscription bridge and the Agent SDK are not built in (`check-app.mjs` fails if either is in the runtime); a subscription can be added as a provider plug-in (`packages/wolfd/src/providers/README.md`).
 
 Publishing the draft creates a `v<version>` tag on the default branch's HEAD. Bump the version in `apps/desktop/package.json` first and publish from the commit that was built.
 

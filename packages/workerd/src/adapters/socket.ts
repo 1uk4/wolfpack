@@ -1,0 +1,81 @@
+import { request } from "node:http";
+
+/** Upstream strings are `http://host:port` (TCP) or `unix:<path>` (socket). */
+export const UNIX_PREFIX = "unix:";
+export const socketOf = (upstream: string): string | undefined => (upstream.startsWith(UNIX_PREFIX) ? upstream.slice(UNIX_PREFIX.length) : undefined);
+
+/** True when a live /v1 server answers GET /v1/wolves on the unix socket at `path`. */
+export function probeSocket(path: string, timeoutMs = 1000): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = request({ socketPath: path, path: "/v1/wolves", method: "GET", timeout: timeoutMs }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on("timeout", () => req.destroy());
+    req.on("error", () => resolve(false));
+    req.end();
+  });
+}
+
+/** The message of wolfd's error envelope, as ": <message>" (empty when the body has none). */
+function errorMessage(buf: string): string {
+  try {
+    const m = (JSON.parse(buf) as { error?: { message?: unknown } }).error?.message;
+    return typeof m === "string" ? `: ${m}` : "";
+  } catch {
+    return "";
+  }
+}
+
+/** POST a JSON body to <path> on an upstream (TCP or unix) and parse the JSON answer. A status of 400 or more rejects with the status in the message, followed by wolfd's own error message when the body carries one. */
+export function postJson(upstream: string, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const sock = socketOf(upstream);
+    const target = sock ? { socketPath: sock } : { hostname: new URL(upstream).hostname, port: new URL(upstream).port };
+    const payload = JSON.stringify(body);
+    const req = request(
+      { ...target, path, method: "POST", timeout: timeoutMs, headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(payload) } },
+      (res) => {
+        let buf = "";
+        res.setEncoding("utf8");
+        res.on("data", (d) => (buf += d));
+        res.on("end", () => {
+          if ((res.statusCode ?? 500) >= 400) return reject(new Error(`wolfd answered ${res.statusCode}${errorMessage(buf)}`));
+          try {
+            resolve(JSON.parse(buf));
+          } catch (e) {
+            reject(e);
+          }
+        });
+        res.on("error", reject);
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
+/** GET <path> on an upstream (TCP or unix) and parse the JSON body. */
+export function getJson(upstream: string, path: string, timeoutMs: number): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const sock = socketOf(upstream);
+    const target = sock ? { socketPath: sock } : { hostname: new URL(upstream).hostname, port: new URL(upstream).port };
+    const req = request({ ...target, path, method: "GET", timeout: timeoutMs }, (res) => {
+      let buf = "";
+      res.setEncoding("utf8");
+      res.on("data", (d) => (buf += d));
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(buf));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}

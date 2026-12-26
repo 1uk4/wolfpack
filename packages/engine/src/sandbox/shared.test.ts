@@ -8,9 +8,33 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  assertLibrarianSandboxed, assertSafeRemoteSpec, crossCheckWork, formatCommand, INSTALL_MARKER, liveWorkWriterPid, TORN_LOCK_MAX_AGE_MS, assertReadOnlyRsyncArgv, assertSandboxed, acquireWorkWriterLock, dryRunRemote, parseSha256sum,
-  readWorkServerRunFile, remotePlan, remoteSha256Argv, resolveSandbox, rsyncArgv, sandboxEnv, sandboxPaths, SandboxError, splitRemote,
-  seedLibrarianState, takeSnapshot, wolfDenDir, RSYNC_RULES, type Runner, type SnapshotSource,
+  assertLibrarianSandboxed,
+  assertSafeRemoteSpec,
+  crossCheckWork,
+  formatCommand,
+  INSTALL_MARKER,
+  liveWorkWriterPid,
+  TORN_LOCK_MAX_AGE_MS,
+  assertReadOnlyRsyncArgv,
+  assertSandboxed,
+  acquireWorkWriterLock,
+  dryRunRemote,
+  parseSha256sum,
+  readWorkServerRunFile,
+  remotePlan,
+  remoteSha256Argv,
+  resolveSandbox,
+  rsyncArgv,
+  sandboxEnv,
+  sandboxPaths,
+  SandboxError,
+  splitRemote,
+  seedLibrarianState,
+  takeSnapshot,
+  wolfDenDir,
+  RSYNC_RULES,
+  type Runner,
+  type SnapshotSource,
 } from "./index.js";
 
 const dirs: string[] = [];
@@ -50,10 +74,17 @@ function fixture() {
   put(join(root, "kb/domains.yaml"), "domains: [wolfpack]\n");
   put(join(root, "kb/.DS_Store"), "x");
   put(join(root, "den/memory/t1.md"), "topic\n");
-  put(join(root, "ops/inbox/1uk4-dev/c1.md"), "mine\n");
-  put(join(root, "ops/inbox/hal/c2.md"), "not mine\n");
-  put(join(root, "ops/receipts/1uk4-dev/r1.json"), "{}\n");
-  const source: SnapshotSource = { workDir: join(root, "work"), workBaseDir: join(root, "work/base"), denDir: join(root, "den"), kbBaseDir: join(root, "kb"), opsDir: join(root, "ops"), opsLanes: ["1uk4-dev"] };
+  put(join(root, "ops/inbox/howler-dev/c1.md"), "mine\n");
+  put(join(root, "ops/inbox/alpha/c2.md"), "not mine\n");
+  put(join(root, "ops/receipts/howler-dev/r1.json"), "{}\n");
+  const source: SnapshotSource = {
+    workDir: join(root, "work"),
+    workBaseDir: join(root, "work/base"),
+    denDir: join(root, "den"),
+    kbBaseDir: join(root, "kb"),
+    opsDir: join(root, "ops"),
+    opsLanes: ["howler-dev"],
+  };
   return { root, source };
 }
 
@@ -85,9 +116,9 @@ describe("KB copy in the snapshot", () => {
     const { source } = fixture();
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev });
-    expect(existsSync(join(dev, "ops/inbox/1uk4-dev/c1.md"))).toBe(true);
-    expect(existsSync(join(dev, "ops/receipts/1uk4-dev/r1.json"))).toBe(true);
-    expect(existsSync(join(dev, "ops/inbox/hal"))).toBe(false);
+    expect(existsSync(join(dev, "ops/inbox/howler-dev/c1.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/receipts/howler-dev/r1.json"))).toBe(true);
+    expect(existsSync(join(dev, "ops/inbox/alpha"))).toBe(false);
   });
 
   it("refuses a dev root that overlaps a protected/synced path (either way), before copying anything", () => {
@@ -126,14 +157,14 @@ describe("resolveSandbox with a KB copy and per-wolf dens", () => {
   it("a shared root gives each wolf its own den under dens/<wolf>; a single-wolf root keeps den/", () => {
     const { source } = fixture();
     const dev = join(tmp("dev"), "box");
-    takeSnapshot({ source, devRoot: dev, denName: "1uk4-dev" });
-    expect(existsSync(join(dev, "dens/1uk4-dev/memory/t1.md"))).toBe(true);
-    expect(JSON.parse(readFileSync(join(dev, "snapshot.json"), "utf8")).den).toBe("dens/1uk4-dev");
-    const a = resolveSandbox(dev, { wolf: "1uk4-dev" });
-    const b = resolveSandbox(dev, { wolf: "dewey-dev" });
-    expect(a.den).toBe(wolfDenDir(dev, "1uk4-dev"));
-    expect(b.den).toBe(join(dev, "dens", "dewey-dev"));
-    expect(b.kbDenLocal).toBe(join(dev, "dens", "dewey-dev", "kb"));
+    takeSnapshot({ source, devRoot: dev, denName: "howler-dev" });
+    expect(existsSync(join(dev, "dens/howler-dev/memory/t1.md"))).toBe(true);
+    expect(JSON.parse(readFileSync(join(dev, "snapshot.json"), "utf8")).den).toBe("dens/howler-dev");
+    const a = resolveSandbox(dev, { wolf: "howler-dev" });
+    const b = resolveSandbox(dev, { wolf: "librarian-dev" });
+    expect(a.den).toBe(wolfDenDir(dev, "howler-dev"));
+    expect(b.den).toBe(join(dev, "dens", "librarian-dev"));
+    expect(b.kbDenLocal).toBe(join(dev, "dens", "librarian-dev", "kb"));
     expect(a.den).not.toBe(b.den);
     // single-wolf layout: no dens/ -> den/ whatever the name
     const single = tmp("single");
@@ -153,7 +184,12 @@ describe("librarian on a KB copy only", () => {
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev });
     const r = resolveSandbox(dev);
-    const good = { kbBase: r.kbBase, kbOps: r.kbOps, denLocal: r.kbDenLocal, extra: { sweepLock: join(r.kbDenLocal, "sweep.lock"), vectors: join(r.kbDenLocal, "vectors") } };
+    const good = {
+      kbBase: r.kbBase,
+      kbOps: r.kbOps,
+      denLocal: r.kbDenLocal,
+      extra: { sweepLock: join(r.kbDenLocal, "sweep.lock"), vectors: join(r.kbDenLocal, "vectors") },
+    };
     expect(() => assertLibrarianSandboxed(dev, good)).not.toThrow();
     expect(() => assertLibrarianSandboxed(dev, { ...good, kbBase: join(live(), "base") })).toThrow(/outside|not the sandbox KB copy/);
     expect(() => assertLibrarianSandboxed(dev, { ...good, kbOps: join(live(), "ops") })).toThrow(/kbOps .* outside/);
@@ -199,15 +235,27 @@ describe("exactly one work-ledger writer", () => {
 
 describe("remote ledger: read-only by construction", () => {
   const HOST = "root@100.1.2.3";
-  const remoteSource = (src: SnapshotSource): SnapshotSource => ({ ...src, workDir: `${HOST}:/var/wolfpack/kb/work`, workBaseDir: `${HOST}:/var/wolfpack/kb/base` });
+  const remoteSource = (src: SnapshotSource): SnapshotSource => ({
+    ...src,
+    workDir: `${HOST}:/var/wolfpack/kb/work`,
+    workBaseDir: `${HOST}:/var/wolfpack/kb/base`,
+  });
 
   it("builds the exact rsync argv: source remote, -- before paths, filters, no --delete; -n for a dry run", () => {
     const argv = rsyncArgv(`${HOST}:/var/wolfpack/kb/work`, "/dev/x", [...RSYNC_RULES.ledger], "/k/id", { dryRun: true });
     expect(argv).toEqual([
-      "-a", "--no-links", "-n", "--itemize-changes",
-      "-e", "ssh -o BatchMode=yes -o ConnectTimeout=5 -i '/k/id' -o IdentitiesOnly=yes -o IdentityAgent=none",
-      "--include=/ledger/", "--include=/ledger/work-events.jsonl", "--exclude=*",
-      "--", `${HOST}:/var/wolfpack/kb/work/`, "/dev/x/",
+      "-a",
+      "--no-links",
+      "-n",
+      "--itemize-changes",
+      "-e",
+      "ssh -o BatchMode=yes -o ConnectTimeout=5 -i '/k/id' -o IdentitiesOnly=yes -o IdentityAgent=none",
+      "--include=/ledger/",
+      "--include=/ledger/work-events.jsonl",
+      "--exclude=*",
+      "--",
+      `${HOST}:/var/wolfpack/kb/work/`,
+      "/dev/x/",
     ]);
     expect(argv.some((a) => a.startsWith("--delete"))).toBe(false);
     expect(() => assertReadOnlyRsyncArgv(argv)).not.toThrow();
@@ -225,8 +273,18 @@ describe("remote ledger: read-only by construction", () => {
 
   it("the hash command is one read-only sha256sum over ssh, path quoted", () => {
     expect(remoteSha256Argv(`${HOST}:/var/wolfpack/kb/work/ledger/work-events.jsonl`, "/k/id")).toEqual([
-      "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-i", "/k/id", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",
-      HOST, "sha256sum -- '/var/wolfpack/kb/work/ledger/work-events.jsonl'",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ConnectTimeout=5",
+      "-i",
+      "/k/id",
+      "-o",
+      "IdentitiesOnly=yes",
+      "-o",
+      "IdentityAgent=none",
+      HOST,
+      "sha256sum -- '/var/wolfpack/kb/work/ledger/work-events.jsonl'",
     ]);
     expect(splitRemote(`${HOST}:/a/b`)).toEqual({ host: HOST, path: "/a/b" });
     expect(parseSha256sum(`${"a".repeat(64)}  /x\n`)).toBe("a".repeat(64));
@@ -334,12 +392,12 @@ describe("refresh and re-snapshot never delete", () => {
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev, denName: "w" });
     put(join(dev, "dens/w/local-edit.md"), "dev edit");
-    put(join(dev, "kb-base/domains/wolfpack/entries/kb-dewey-made.md"), "made by the sandbox librarian");
+    put(join(dev, "kb-base/domains/wolfpack/entries/kb-librarian-made.md"), "made by the sandbox librarian");
     takeSnapshot({ source, devRoot: dev, denName: "w", force: true, now: () => new Date("2026-10-26T00:00:00Z") });
     expect(existsSync(join(dev, "dens/w/local-edit.md"))).toBe(false);
     const aside = readdirSync(dev).find((n) => n.startsWith(".replaced-"))!;
     expect(readFileSync(join(dev, aside, "dens/w/local-edit.md"), "utf8")).toBe("dev edit");
-    expect(readFileSync(join(dev, aside, "kb-base/domains/wolfpack/entries/kb-dewey-made.md"), "utf8")).toBe("made by the sandbox librarian");
+    expect(readFileSync(join(dev, aside, "kb-base/domains/wolfpack/entries/kb-librarian-made.md"), "utf8")).toBe("made by the sandbox librarian");
     expect(existsSync(join(dev, aside, "ledger/work-events.jsonl"))).toBe(true);
   });
 
@@ -357,13 +415,13 @@ describe("refresh and re-snapshot never delete", () => {
     const dev = join(tmp("dev"), "box");
     takeSnapshot({ source, devRoot: dev, denName: "w" });
     put(join(dev, "dens/w/memory/new.md"), "wolf made");
-    put(join(dev, "ops/inbox/1uk4-dev/c-new.md"), "queued");
+    put(join(dev, "ops/inbox/howler-dev/c-new.md"), "queued");
     put(join(root, "work/ledger/work-events.jsonl"), '{"id":"a"}\n{"id":"b"}\n{"id":"c"}\n');
     const m = takeSnapshot({ source: { ...source, kbBaseDir: undefined }, devRoot: dev, workOnly: true, now: () => new Date("2026-10-26T01:00:00Z") });
     expect(m.counts.ledgerEvents).toBe(3);
     expect(m.den).toBe("dens/w");
     expect(existsSync(join(dev, "dens/w/memory/new.md"))).toBe(true);
-    expect(existsSync(join(dev, "ops/inbox/1uk4-dev/c-new.md"))).toBe(true);
+    expect(existsSync(join(dev, "ops/inbox/howler-dev/c-new.md"))).toBe(true);
     expect(existsSync(join(dev, "kb-base/domains.yaml"))).toBe(true);
     const aside = readdirSync(dev).find((n) => n.startsWith(".replaced-"))!;
     expect(readFileSync(join(dev, aside, "ledger/work-events.jsonl"), "utf8")).toBe('{"id":"a"}\n{"id":"b"}\n');
@@ -389,7 +447,7 @@ describe("refresh and re-snapshot never delete", () => {
 
 describe("seedLibrarianState", () => {
   it("copies the KB ledger/vectors/sections/bookkeeping (no backups) from a librarian den, read-only, never overwriting", () => {
-    const src = tmp("dewey-den");
+    const src = tmp("librarian-den");
     put(join(src, "kb/ledger/events.jsonl"), '{"e":1}\n');
     put(join(src, "kb/ledger/events.jsonl.bak-2026"), "backup");
     put(join(src, "kb/vectors/cache.jsonl"), "v\n");
@@ -398,7 +456,7 @@ describe("seedLibrarianState", () => {
     put(join(src, "kb/pass1-backup-x/old.md"), "old");
     put(join(src, "session.sqlite"), "SQLITE");
     const before = hashTree(src);
-    const dest = join(tmp("dest"), "dens/dewey-dev");
+    const dest = join(tmp("dest"), "dens/librarian-dev");
     expect(seedLibrarianState(src, dest)).toBe(4);
     expect(readFileSync(join(dest, "kb/ledger/events.jsonl"), "utf8")).toBe('{"e":1}\n');
     expect(existsSync(join(dest, "kb/vectors/cache.jsonl"))).toBe(true);
@@ -456,7 +514,14 @@ describe("remote ledger + local work-md mirror", () => {
     const mirror = join(root, "empty-mirror");
     mkdirSync(mirror, { recursive: true });
     const dev = join(tmp("dev"), "box");
-    expect(() => takeSnapshot({ source: { workDir: `${HOST}:/var/wolfpack/kb/work`, workBaseDir: mirror, denDir: join(root, "den") }, devRoot: dev, runner: runnerFor(LEDGER).runner, requireWorkItems: true })).toThrow(/0 work item \.md files/);
+    expect(() =>
+      takeSnapshot({
+        source: { workDir: `${HOST}:/var/wolfpack/kb/work`, workBaseDir: mirror, denDir: join(root, "den") },
+        devRoot: dev,
+        runner: runnerFor(LEDGER).runner,
+        requireWorkItems: true,
+      }),
+    ).toThrow(/0 work item \.md files/);
     expect(existsSync(join(dev, "snapshot.json"))).toBe(false);
     expect(existsSync(join(dev, "ledger"))).toBe(false);
   });
@@ -518,7 +583,9 @@ describe("install safety", () => {
     const before = readFileSync(join(dev, "ledger/work-events.jsonl"), "utf8");
     const lockPath = sandboxPaths(dev).workServerLock;
     // a writer that only has the LOCK (no run file yet) appears after the first check passed
-    expect(() => takeSnapshot({ source, devRoot: dev, denName: "w", force: true, hooks: { beforeInstall: () => put(lockPath, JSON.stringify({ pid: process.ppid })) } })).toThrow(/started during the snapshot/);
+    expect(() =>
+      takeSnapshot({ source, devRoot: dev, denName: "w", force: true, hooks: { beforeInstall: () => put(lockPath, JSON.stringify({ pid: process.ppid })) } }),
+    ).toThrow(/started during the snapshot/);
     expect(readFileSync(join(dev, "ledger/work-events.jsonl"), "utf8")).toBe(before);
     expect(existsSync(join(dev, INSTALL_MARKER))).toBe(false);
     expect(readdirSync(dev).some((n) => n.startsWith(".replaced-"))).toBe(false);
@@ -538,7 +605,18 @@ describe("install safety", () => {
     takeSnapshot({ source, devRoot: dev, denName: "w" });
     let err = "";
     try {
-      takeSnapshot({ source, devRoot: dev, denName: "w", force: true, now: () => new Date("2026-10-27T00:00:00Z"), hooks: { afterStep: (rel) => { if (rel === "base") throw new Error("disk went away"); } } });
+      takeSnapshot({
+        source,
+        devRoot: dev,
+        denName: "w",
+        force: true,
+        now: () => new Date("2026-10-27T00:00:00Z"),
+        hooks: {
+          afterStep: (rel) => {
+            if (rel === "base") throw new Error("disk went away");
+          },
+        },
+      });
     } catch (e) {
       err = (e as Error).message;
     }
@@ -610,7 +688,10 @@ describe("--print-plan is what takeSnapshot runs", () => {
     };
     const src: SnapshotSource = { ...source, workDir: "root@100.1.2.3:/var/wolfpack/kb/work/", workBaseDir: mirror };
     takeSnapshot({ source: src, devRoot: join(tmp("dev"), "box"), runner, sshIdentity: "/k/my key", requireWorkItems: true });
-    const stage = ran.find((r) => r.cmd === "rsync")!.argv.at(-1)!.replace(/\/$/, "");
+    const stage = ran
+      .find((r) => r.cmd === "rsync")!
+      .argv.at(-1)!
+      .replace(/\/$/, "");
     const plan = remotePlan(src, "/k/my key", stage);
     expect(plan.map((p) => p.command)).toEqual(ran.map((r) => formatCommand(r.cmd, r.argv)));
     // and the default placeholder dest is shown quoted, with no doubled slash

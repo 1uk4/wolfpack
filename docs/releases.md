@@ -1,17 +1,19 @@
 # Releases: the owner-merged PR flow
 
+> **Optional and advanced.** You do not need this for the [quickstart](quickstart.md). It describes running or releasing Wolfpack on your own hosts.
+
 Agents never merge a PR and never push `stable`. They open a PR that explains itself, and the owner merges it on GitHub. (`prepare` pushes only the `wolf/<wolf>` branch, without force.)
 
 ## The flow
-1. **Task**: a worker finishes a task on its `feat/...` branch (see the [git standard](../packages/agents/standards/git.md)).
+1. **Task**: in a git-adapter workspace, a worker finishes a task on its `feat/...` branch (a folder workspace has no branches; its tasks end with `task_done` and no merge) (see the [git standard](../packages/agents/standards/git.md)).
 2. **Auto-merge** into `wolf/<wolf>` when the task is done. This is the integration branch.
-3. **`wolfpack pr prepare`**, run from the `wolf/<wolf>` worktree. It checks that the tree is clean and `gh` is authenticated, looks up an open PR for the branch, merges `origin/stable` into the wolf branch (a merge commit, aborted on conflict), builds and tests it, then pushes the wolf branch (no force) and opens or updates the PR into `stable`.
+3. **`wolfpack run pr -- prepare`**, run from the `wolf/<wolf>` worktree. It checks that the tree is clean and `gh` is authenticated, looks up an open PR for the branch, merges `origin/stable` into the wolf branch (a merge commit, aborted on conflict), builds and tests it, then pushes the wolf branch (no force) and opens or updates the PR into `stable`.
 4. **The owner merges** the PR on GitHub with a **merge commit**. The release keeps its history, so it is not squashed.
-5. **`wolfpack pr post-merge --apply`**: bookkeeping only.
+5. **`wolfpack run pr -- post-merge --apply`**: bookkeeping only.
 
 `prepare --dry-run` and `post-merge` without `--apply` only print what would happen; use them first when unsure.
 
-### `wolfpack pr prepare [--full] [--skip-live] [--dry-run] [--base stable]`
+### `wolfpack run pr -- prepare [--full] [--skip-live] [--dry-run] [--base stable]`
 - Title: `Release <wolf> <date>: N features`. Features come from the work item IDs in the commit subjects (`origin/stable..HEAD`); commits with no readable ID go under **Other commits**.
 - Body, in order: the **Decide** header (what merging does, per-feature risk, rollback, per-feature manual checks, a warning for work items that could not be read), **Tests and CI** totals, one section per feature (diagram, before/after screenshots linked from `docs/pr-assets/<id>/` (**commit the screenshots**: only tracked files are linked; an untracked or ignored image is not shown), the full feature document), then Other commits.
 - Without `--full` it tests the affected packages; `--full` runs everything. It then runs `pnpm run test:live` (real Claude through your login, so run it on your Mac). `--skip-live` omits that, and the PR body's live/eval line says it was skipped.
@@ -19,7 +21,7 @@ Agents never merge a PR and never push `stable`. They open a PR that explains it
 - Refuses before changing anything on a dirty tree (the console's generated `apps/console/next-env.d.ts` does not count), a branch that is not `wolf/*`, no `gh` login, a missing Work API config, a base other than `stable`, a failed or unreadable lookup of the existing PR, a failed ancestor check against `origin/stable` (anything other than "not an ancestor"), nothing to release, or a failing build or test.
 - It never calls `gh pr merge` and never pushes `stable`.
 
-### `wolfpack pr post-merge [--dry-run] [--apply]`
+### `wolfpack run pr -- post-merge [--dry-run] [--apply]`
 - Without `--apply` it fetches `refs/remotes/origin/stable` and prints the plan; nothing else changes. `--dry-run` does not fetch.
 - **It moves only `stable` and the current wolf's branch.** The current wolf is read from the worktree you run it in (real path of `git rev-parse --show-toplevel`, and the branch of its HEAD). Run from a `wolf/<name>` worktree, it fast-forwards `stable` and that worktree. Run from any other branch (for example a `feat/*` worktree) or a detached HEAD, it fast-forwards only `stable` and says the wolf branch was not touched. Other wolves' `wolf/*` branches are never moved. There is no `--wolf` flag.
 - Fast-forwards use `git merge --ff-only origin/stable` in the worktree (found with `git worktree list`). A dirty worktree is skipped; one that has diverged is skipped; one that is ahead of `origin/stable` is left as it is. It builds only the worktrees it moved.
@@ -29,15 +31,29 @@ Agents never merge a PR and never push `stable`. They open a PR that explains it
 - The build is `pnpm install --frozen-lockfile --prefer-offline` then `node scripts/turbo.mjs run build` in each worktree that moved (a checkout without `pnpm-lock.yaml`, or without pnpm, keeps `npx turbo run build`): the same commands as `runtime:update`. (The root `pnpm run build` is plain `tsc --build`, which is not what the runtime uses.)
 - It never merges a PR, pushes or rebases.
 - `pnpm runtime:update` then follows `origin/stable` for the live stack (fetch, fast-forward, build, refresh extensions); it no longer merges or pushes. **It needs to reach `origin`**: offline, only `pnpm runtime:update --dry-run` works (it does not fetch). `post-merge` also fetches, so offline only `--dry-run` works there too.
-- `runtime:update` stamps each component's `VERSION` (`scripts/release-version.mjs --stamp-runtime`) from the newest `<component>/vX.Y.Z` tag reachable from the checkout. A working branch (e.g. `wolf/1uk4`) only sees tags merged back into it, so until stable is merged back the console sidebar shows "update available". That is correct: the Mac really is behind stable. Merge stable back and re-run `runtime:update` to clear it.
-- **Automatic updates (opt-in, UNVERIFIED on hosts):** each host polls the stable manifest and updates itself. sfo-01 uses a systemd timer and `scripts/auto-update.mjs`, which verifies the asset against GitHub's digest, runs `deploy-release.sh --sha256 <that digest>` and health-checks. The Mac uses launchd and `scripts/auto-update-mac.mjs`, which runs `runtime:update`, then `stack restart`, then health-checks. A failure is recorded and left as it is, and the same version is never retried by itself, not even after a pause and resume. Status: console `/api/updates` (`updateStatus`, sfo-01) and `pnpm stack status` (Mac). Setup and the kill switch: `deploy/auto-update/RUNBOOK.md`.
+- `runtime:update` stamps each component's `VERSION` (`scripts/release-version.mjs --stamp-runtime`) from the newest `<component>/vX.Y.Z` tag reachable from the checkout. A working branch (e.g. `wolf/<wolf>`) only sees tags merged back into it, so until stable is merged back the console sidebar shows "update available". That is correct: the Mac really is behind stable. Merge stable back and re-run `runtime:update` to clear it.
+
+## What a tag publishes
+1. `release-stable.yml` (or `release-main.yml`) tags each changed component.
+2. `release.yml` publishes a GitHub release per tag with its notes and **no assets** (`-main.N` tags as prereleases). The hub's update view and the console's "What's new" read these versions and notes.
+3. The `install-bundle` job builds `wolfpack-bundle-<version>.tar.gz`, checks it runs from an empty directory, uploads it to `install-bundle-<channel>`, then publishes `stable.json` / `main.json` (component versions plus the top-level `bundle`). Every machine updates from that bundle.
 
 ## The `main` testing channel (work-wolfpack-pr6t1Y9)
 A second channel for trying work before it reaches `stable`. Tags are `<component>/vX.Y.Z-main.N` (GitHub prereleases); stable ignores them.
-- **Publish:** `wolfpack release publish [--ref wolf/1uk4]` runs the `release-main.yml` workflow (workflow_dispatch). It tags, builds and uploads the prerelease assets, and publishes `main.json` to the `main-manifest` release (next to `stable.json` on `stable-manifest`). `main.json` also carries `channel`, `ref` and `sha`.
-- **Subscribe:** each host has `{schema:1, channel: stable|main, mode: off|button|auto}`. sfo-01: `/var/lib/wolfpack-subscription/subscription.json` (its own root:console 0775 directory, so the console never writes the root-only updater state dir); Mac: `~/.wolfpack/release-channel.json`. No file means stable + button (today's behaviour, with `WOLFPACK_AUTO_UPDATE=1` still the opt-in; a corrupt file is logged and treated as no file). `GET` reports the effective mode: with no file, `auto` if `WOLFPACK_AUTO_UPDATE=1` is in the console's env, else `button`, or `unknown` when the console cannot tell (the panel shows "not set (host default)"). The pack panel writes it through `PUT /api/health/subscription` (device bearer).
-- **Pack panel:** one card per service (console, hubd, wolfd, workerd) with Update and Roll back; an auto switch and, under Advanced, the channel picker. `POST /api/health/update` takes an optional `{component}`.
-- **Rules:** wolfd is never updated by a timer run (button only), including the no-settings-file `WOLFPACK_AUTO_UPDATE=1` path. A manual rollback holds the version rolled back from, so timer runs do not reinstall it; any manual Update (Update all, a card's button, `--now [--only]`) bypasses every hold, including one from a failed install, because the owner asked; a hold is cleared only by a successful install of that unit. The rollback unit records its hold after the swap (`ExecStartPost=-`): a refused rollback holds nothing, and a failed hold prints a WARNING to the journal but never fails the rollback. `WOLFPACK_SUBSCRIPTION_FILE` must keep its default, or be set identically for the updater and the console. `mode: off` blocks manual updates too. The stable planner skips commits already tagged `-main` (fine for merge commits). `wolfpack release publish` dispatches `release-main.yml` from `--ref` (default `wolf/1uk4`), so it works before the workflow reaches stable; the workflow shares the `release-stable` concurrency group, so a second dispatch while one runs stays pending and a third replaces it. A failed health check does not switch channel back. The Mac checks out the exact `sha` of `main.json` (`runtime-update.mjs --sha`).
+- **Publish:** `wolfpack run release -- publish [--ref wolf/1uk4]` runs the `release-main.yml` workflow (workflow_dispatch). It tags, publishes the prereleases, builds and uploads the bundle, and publishes `main.json` to the `main-manifest` release (next to `stable.json` on `stable-manifest`). `main.json` also carries `channel`, `ref` and `sha`. On both channels a failed bundle build also holds back the component update notices, because the previous manifest stays.
+- **Subscribe:** each machine has `{schema:1, channel: stable|main, mode: off|button|auto}`. Linux hosts: `/var/lib/wolfpack-subscription/subscription.json` (root:workerd-wolves 0775 directory, file 0664; `deploy/update/setup.sh` creates the directory); Mac: `~/.wolfpack/release-channel.json`. No file means stable + button. Set the channel and the auto switch on the machine's card in the Pack panel. A channel switch installs that channel's bundle and is the only update that may go to a lower version.
+- **Pack panel:** one Update per machine, plus Retry after a failure, Roll back when a previous version exists, an auto switch and the channel picker. Update goes through the hub's machine command channel (`update.run`, optional `{channel, force, clearFailed}`); Roll back is `update.rollback`. The CLI verbs are `wolfpack update apply|rollback <machine>` and `wolfpack update status`.
+- **Rules:** an update replaces the whole bundle: download, verify the sha256, switch, restart, check health, and go back to the previous version if unhealthy. Updates wait for idle wolves unless forced. Auto mode (off by default) runs on user installs only; a root Linux host updates when the owner asks (`deploy/update/RUNBOOK.md`). Auto never runs while a failed or rolled-back update is unacknowledged. The stable planner skips commits already tagged `-main` (fine for merge commits). `wolfpack run release -- publish` dispatches `release-main.yml` from `--ref` (default `wolf/1uk4`), so it works before the workflow reaches stable; the workflow shares the `release-stable` concurrency group, so a second dispatch while one runs stays pending and a third replaces it. A failed health check does not switch channel back.
+
+**`releaseVersion` (one tag set).** `scripts/release-components.json` may carry a top-level `releaseVersion` (now `0.2.0`). On the stable path, every component without a `<component>/v<releaseVersion>` tag is tagged at that version, changed or not, so the release is one set. It must be above each component's last stable tag, or the tagger fails. Once a component has that tag, merges go back to patch bumps of changed components (0.2.1, ...). Desktop is versioned separately (next patch, computed in `release-stable.yml`).
+
+## Desktop feed and switch day (work-wolfpack-0OfXCfQ)
+The installed Mac app updates from the rolling GitHub release `desktop-latest` (`latest-mac.yml` for stable, `main-mac.yml` for main), refreshed by `desktop.yml`. The app carries its own console, so a new console reaches it only through a desktop release. Publish it BEFORE switch day:
+1. Merge the release PR into `stable`. `release-stable.yml` tags, then calls `desktop.yml`, which signs, notarises and publishes `desktop/vX.Y.Z` and refreshes `desktop-latest` (binaries first, `latest-mac.yml` last). It needs the `desktop-release` environment approved.
+2. For a pre-check on the main channel: Actions > desktop > Run workflow, channel `main`, ref the branch to check (publishes a pre-release and refreshes `main-mac.yml`).
+3. Check the `desktop` run is green and that `latest-mac.yml` on `desktop-latest` shows the new version. Then switch hubs.
+Risk: once `desktop-latest` publishes, the installed Mac app updates itself to the new console, which expects the new hub. Publish it in the switch-day window (merge, desktop run, hub switch done) before relying on the Mac app. The old console stays reachable as the fallback.
+Ordering: desktop-latest published and verified, then the switch. Agents never run these steps.
 
 ## The `## Release notes` format
 Put this in the feature document. `prepare` reads it to fill the Decide header; the notes also stay in the document.
@@ -64,11 +80,22 @@ Running `prepare` again updates the same PR. It **overwrites the PR body** and *
 ## One-commit fixes: the `fixes` branch
 A fix that belongs to no feature does not get its own PR. A standing `fixes` branch, cut from `stable`, collects those one-commit fixes and is opened as **one rolling PR** weekly, or when it holds 5 commits. A lone PR is only for a fix the owner calls urgent. This is a convention; there is no command for it.
 
+## Public and private repositories
+The private repo keeps full history and its working branch. The public repo has a fresh single-commit history and takes outside PRs, checked by the fork-safe CI. Merged public PRs are imported into the private repo and ship with the next release; after a release, the private tree minus `public-export.exclude` is exported to the public repo as one commit. The sync tool and its steps are private-side tooling and are not part of the public export.
+
 ## Owner actions (agents never do these)
 - On the `stable` ruleset: require a pull request and the `ci` check, allow merge commits, keep the owner as the bypass actor.
-- The `ci` check is affected-only for feature work. For a PR into `stable` (and a push to `stable`) it runs everything: full vitest default project, console tests, tracer, release-smoke and the `eval` job. Live tests are not in CI; `wolfpack pr prepare` runs them. See `docs/testing.md`.
+- The `ci` check is affected-only for feature work. For a PR into `stable` (and a push to `stable`) it runs everything: full vitest default project, console tests, tracer and the `eval` job. Live tests are not in CI; `wolfpack run pr -- prepare` runs them. See `docs/testing.md`.
 - Confirm that agent tokens cannot merge pull requests.
 
 ## Before the repository goes public (owner checklist)
-- **Rewrite history once** for the personal values that were scrubbed from the tree but remain in earlier commits: the owner's Telegram user id in `infra/inventory/hosts.yml` (now `${OWNER_TELEGRAM_ID}`, work-wolfpack-hO2A5br), the tailnet IP and hostname, and `/Users/<owner>` paths. Do it in one coordinated window together with any other scrub: it force-pushes every branch and invalidates every clone (sfo-01 deploys, every wolf worktree). Decided 2026-11-20: not before release prep.
-- Run `packages/agents/src/repo-hygiene.test.ts` on the rewritten history (`git log -p | grep` for the same fragments) before the first public push.
+- **Publish from a fresh history.** Cut the public repository as a single fresh commit so no earlier private values remain in history.
+- Run `packages/agents/src/repo-hygiene.integration.test.ts` on the rewritten history (`git log -p | grep` for the same fragments) before the first public push.
+
+## Launch: 0.2.0
+
+- The four release components (wolfd, workerd, hubd, console) share one version: `releaseVersion` 0.2.0 in `scripts/release-components.json`. The first stable merge tags all four `v0.2.0`; later merges bump the patch (`v0.2.1`). Main tags are `v0.2.0-main.N`.
+- `retiredVersions` in `scripts/release-components.json` lists X.Y.Z cores from earlier pre-release builds: tags whose core is listed are ignored as previous tag and base when planning, and by both manifests, even with an explicit `--version`. The tags stay in git.
+- The updater never installs a lower version, so a host still running a retired pre-release build stays idle (no install, no failure, no retry loop). An explicit channel switch is the exception: it may install a lower version. Otherwise reinstall 0.2.0 on such a host once by hand; after that updates work normally.
+- The desktop app keeps its own 0.4.x line.
+

@@ -7,24 +7,35 @@
  *   kb sweep <domain>   Run sweep
  */
 
-import { loadConfig, getHost } from "../config.js";
-import { c } from "../render.js";
+import { loadConfig, getHost } from "../core/config.js";
+import { c } from "../core/render.js";
+import { CliError } from "../cli/errors.js";
 import { spawn } from "node:child_process";
-import { remotePaths } from "../paths.js";
-import { sshKeyArgs } from "../ssh-helper.js";
+import { remotePaths, remotePathsFrom } from "../core/paths.js";
+import type { CliConfig } from "../core/config.js";
+import { sshKeyArgs } from "../core/ssh-helper.js";
 
-export async function kbCmd(argv: string[]): Promise<void> {
+/** Wrap `remoteCmd` to run as the librarian wolf's unix user (honours remote.wolfUserPrefix). */
+export function asLibrarianUser(config: Pick<CliConfig, "remote">, libId: string, remoteCmd: string): string {
+  if (!libId) throw new Error("config.librarian.id is missing: set librarian.id in ~/.wolfpack/config.yaml (run `wolfpack pack init`)");
+  return `sudo -u ${remotePathsFrom(config).user(libId)} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The process exit code for a finished ssh: the remote command's own code, and a signal-killed ssh is a failure. */
+export function remoteExitCode(code: number | null, signal: NodeJS.Signals | null): number {
+  return code ?? (signal ? 1 : 0);
+}
+
+export async function kbCmd(argv: string[]): Promise<number> {
   const config = loadConfig();
   const lib = config.librarian;
   if (!lib) {
-    console.error(c.red("No librarian configured. Run wolfpack setup."));
-    process.exit(1);
+    throw new CliError("failed", "No librarian configured. Run wolfpack pack init.");
   }
 
   const host = getHost(config, lib.host);
   if (!host) {
-    console.error(c.red(`Librarian host '${lib.host}' not found.`));
-    process.exit(1);
+    throw new CliError("failed", `Librarian host '${lib.host}' not found.`);
   }
 
   const cmd = argv[0];
@@ -46,8 +57,6 @@ export async function kbCmd(argv: string[]): Promise<void> {
     // Usage events from manual runs are attributed to the librarian by name.
     `export WOLF_NAME=$(grep ^WOLF_NAME= ${rp.home(libId)}/.env | cut -d= -f2-)`,
     `export ANTHROPIC_API_KEY=$(grep ^ANTHROPIC_API_KEY= ${rp.home(libId)}/.env | cut -d= -f2-)`,
-    // Max transport: the Agent SDK authenticates with this token.
-    `export CLAUDE_CODE_OAUTH_TOKEN=$(grep ^CLAUDE_CODE_OAUTH_TOKEN= ${rp.home(libId)}/.env | cut -d= -f2-)`,
   ].join(" && ");
 
   const kbCli = "/opt/wolfpack-kb/cli.cjs";
@@ -58,20 +67,25 @@ export async function kbCmd(argv: string[]): Promise<void> {
       remoteCmd = `${envSetup} && node ${kbCli} status`;
       break;
     case "reorg":
-      if (!domain) { console.error("Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]"); process.exit(1); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb reorg <domain> [--dry-run] [--resummarize-all]");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} reorg ${domain} ${extraFlags}`.trim();
       break;
     case "rebuild":
-      if (!domain) { console.error("Usage: wolfpack kb rebuild <domain>"); process.exit(1); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb rebuild <domain>");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} rebuild ${domain} ${extraFlags}`.trim();
       break;
     case "sweep":
-      if (!domain) { console.error("Usage: wolfpack kb sweep <domain>"); process.exit(1); }
+      if (!domain) {
+        throw new CliError("usage", "Usage: wolfpack kb sweep <domain>");
+      }
       remoteCmd = `${envSetup} && node ${kbCli} sweep ${domain} ${extraFlags}`.trim();
       break;
     default:
-      console.error("Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
-      process.exit(1);
+      throw new CliError("failed", "Usage: wolfpack kb <status|reorg|rebuild|sweep> [domain]");
   }
 
   console.log(c.dim(`Running on ${lib.host}...`));
@@ -79,15 +93,11 @@ export async function kbCmd(argv: string[]): Promise<void> {
   // Run as the librarian wolf's own user, not the SSH user (root): the KB
   // engine writes into the wolf's den (lock, sections, ledger) and its
   // knowledge folder, and root-owned files there block the wolf's own sweep.
-  const asWolf = `sudo -u wolf-${lib.id} bash -c '${remoteCmd.replace(/'/g, `'\\''`)}'`;
+  const asWolf = asLibrarianUser(config, lib.id ?? "", remoteCmd);
   const sshKey = host.ssh?.key;
   const sshUser = host.ssh?.user ?? "root";
-  const sshArgs = [
-    ...(sshKey ? sshKeyArgs(sshKey) : []),
-    `${sshUser}@${host.address}`,
-    asWolf,
-  ];
+  const sshArgs = [...(sshKey ? sshKeyArgs(sshKey) : []), `${sshUser}@${host.address}`, asWolf];
 
   const child = spawn("ssh", sshArgs, { stdio: "inherit" });
-  child.on("exit", (code) => process.exit(code ?? 0));
+  return new Promise<number>((resolve) => child.on("exit", (code, signal) => resolve(remoteExitCode(code, signal))));
 }

@@ -30,8 +30,8 @@ Change:
 <exact before -> after, or a precise instruction>
 
 Verify (exact commands, and what passing looks like):
-- wolfpack test run <file>   -> all tests pass
-- tsc --noEmit -p <pkg>      -> no output
+- wolfpack run test -- run <file>   -> all tests pass
+- pnpm typecheck            -> no output (whole repo, cached; for one package: node scripts/turbo.mjs run typecheck --filter=<pkg>)
 
 Commit: `<scope>: <what> (work-<domain>-<id>)` (one commit, only the listed files)
 
@@ -59,8 +59,8 @@ Files:
 Change: in both files replace the identifier `pollMs` with `pollIntervalMs`. No other edits.
 
 Verify:
-- wolfpack test run packages/hub/src/client.test.ts -> all pass
-- tsc --noEmit -p packages/hub -> no output
+- wolfpack run test -- run packages/hub/src/client.test.ts -> all pass
+- pnpm typecheck -> no output
 
 Commit: `hub: rename pollMs to pollIntervalMs (work-wolfpack-AbC1234)`
 
@@ -68,3 +68,17 @@ Stop conditions: `pollMs` is used in any other file; verify fails after one fix 
 
 Return: commit hash, last 10 lines of verify output, anything unexpected.
 ```
+
+## 4. Polish brief
+
+For a UI polish fix, add these lines to the brief. Polish rounds recur when a fix lands on one surface and its siblings keep the bug.
+
+```
+Sibling surfaces (name them up front; same pattern, other page or panel):
+- <surface 1>
+- <surface 2>
+
+Fix the same issue on each sibling, not only the one reported.
+Report, per surface: how it was checked, or why it was not (checks: `packages/agents/standards/verify-ui.md` section 7).
+```
+- Name the expected worktree and base (`pwd`, `git log -1`, base branch) so the worker can check it first.

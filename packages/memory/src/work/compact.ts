@@ -18,15 +18,27 @@
  *
  * Never throws.
  */
+import { roleOfWorkKind } from "@wolfpack/kb-core";
+import { recordOverCap, recordVisibleLength } from "@wolfpack/protocol";
 import { z } from "zod";
 import { WORK_COMPACT_SYSTEM, buildWorkCompactPrompt, parseWorkCompactOutput, type Engine } from "@wolfpack/engine";
-import { APPEND_CAP_FEATURE, APPEND_CAP_TASK, RECORD_HEADING, WorkApiError, extractRecord, type AppendRecordResult, type RecordAppendLine, type WorkRecordStore } from "../work-record.js";
-import { noComments } from "../record-sources.js";
+import {
+  APPEND_CAP_FEATURE,
+  APPEND_CAP_TASK,
+  RECORD_HEADING,
+  WorkApiError,
+  extractRecord,
+  type AppendRecordResult,
+  type RecordAppendLine,
+  type WorkRecordStore,
+} from "../work-log/work-record.js";
+import { noComments } from "@wolfpack/work/node";
 
 export type CompactResult = { ok: true; before: number; after: number; mode: "model" | "trim" } | { ok: false; reason: string };
 
-export const recordCap = (kind: string): number => (kind === "feature" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
+const recordCap = (kind: string): number => (roleOfWorkKind(kind) === "deliverable" ? APPEND_CAP_FEATURE : APPEND_CAP_TASK);
 
+/** The `log_full` reason text says which limit tripped; see `recordFullMessage` (protocol). */
 const COMPACTED = "earlier lines compacted";
 const GROUP_KIND: Record<string, string> = { Decisions: "decision", Changes: "change", Findings: "finding", "Problems & fixes": "problem" };
 
@@ -50,13 +62,20 @@ function parse(record: string): Line[] {
   let group = "";
   for (const raw of record.split("\n")) {
     const h = /^### (.+?)\s*$/.exec(raw);
-    if (h) { group = h[1]!; continue; }
+    if (h) {
+      group = h[1]!;
+      continue;
+    }
     if (!raw.startsWith("- ")) continue;
     const c = COMMENT.exec(raw);
     const ids = c ? c[1]!.split(/[,\s]+/).filter(Boolean) : [];
     const body = c ? raw.slice(0, c.index) : raw;
     const m = LINE.exec(body);
-    out.push(m ? { group, time: m[1]!, src: m[2]!, kind: m[3]!, text: m[4]!.trim(), ids } : { group, time: "00:00", src: "", kind: GROUP_KIND[group] ?? "change", text: body.slice(2).trim(), ids });
+    out.push(
+      m
+        ? { group, time: m[1]!, src: m[2]!, kind: m[3]!, text: m[4]!.trim(), ids }
+        : { group, time: "00:00", src: "", kind: GROUP_KIND[group] ?? "change", text: body.slice(2).trim(), ids },
+    );
   }
   return out;
 }
@@ -69,14 +88,18 @@ const render = (lines: Line[]): string => {
   return [RECORD_HEADING, "", parts.join("\n\n")].join("\n");
 };
 
-const modelKind = (l: Line): string => GROUP_KIND[l.kind] ?? (["decision", "change", "finding", "problem"].includes(l.kind) ? l.kind : GROUP_KIND[l.group] ?? "change");
+const modelKind = (l: Line): string =>
+  GROUP_KIND[l.kind] ?? (["decision", "change", "finding", "problem"].includes(l.kind) ? l.kind : (GROUP_KIND[l.group] ?? "change"));
 
 /** The model's answer applied to the input lines; null when it is unusable. */
 function applyModel(lines: Line[], answer: unknown): Line[] | null {
   const parsed = parseWorkCompactOutput(JSON.stringify(answer));
   const out: Array<Line & { cited: Line[] }> = [];
   for (const p of parsed) {
-    const cited = uniq(p.from).flatMap((f) => { const l = lines[Number(f.slice(1)) - 1]; return l ? [l] : []; });
+    const cited = uniq(p.from).flatMap((f) => {
+      const l = lines[Number(f.slice(1)) - 1];
+      return l ? [l] : [];
+    });
     if (!cited.length) continue;
     const first = cited[0]!;
     out.push({ group: first.group, time: first.time, src: first.src, kind: p.kind, text: noComments(p.text), ids: uniq(cited.flatMap((l) => l.ids)), cited });
@@ -100,7 +123,10 @@ function applyModel(lines: Line[], answer: unknown): Line[] | null {
 function trim(lines: Line[], cap: number): Line[] {
   const limit = Math.floor(cap * 0.6);
   const feature = lines.some((l) => l.group);
-  const order = [...lines.map((l, i) => ({ l, i })).filter((x) => !x.l.ids.some(isMarker)), ...lines.map((l, i) => ({ l, i })).filter((x) => x.l.ids.some(isMarker))];
+  const order = [
+    ...lines.map((l, i) => ({ l, i })).filter((x) => !x.l.ids.some(isMarker)),
+    ...lines.map((l, i) => ({ l, i })).filter((x) => x.l.ids.some(isMarker)),
+  ];
   const dropped = new Set<Line>();
   const build = (): Line[] => {
     const kept = lines.filter((l) => !dropped.has(l));
@@ -115,10 +141,21 @@ function trim(lines: Line[], cap: number): Line[] {
     return at < 0 ? [...kept, mark] : [...kept.slice(0, at), mark, ...kept.slice(at)];
   };
   for (const { l } of order) {
-    if (render(build()).length <= limit) break;
+    if (recordVisibleLength(render(build())) <= limit) break;
     dropped.add(l);
   }
-  return build();
+  let out = build();
+  // Text is within the limit but the id comments may still pass the id bound: strip the plain ids of the oldest lines
+  // (their `distilled:<id>` markers are distinct per item and stay) until the Record is under the bound.
+  const kind = feature ? "feature" : "task";
+  if (recordOverCap(render(out), kind)) {
+    out = out.map((l) => ({ ...l }));
+    for (const l of out) {
+      if (!recordOverCap(render(out), kind)) break;
+      l.ids = uniq(l.ids.filter(isMarker));
+    }
+  }
+  return out;
 }
 
 export async function compactRecord(opts: {
@@ -128,7 +165,7 @@ export async function compactRecord(opts: {
   cap: number;
   src: string;
 }): Promise<CompactResult> {
-  // A write refused because the item changed since the re-read (hub 409 conflict) is retried once on the fresh Record.
+  // A write refused because the item changed since the re-read (hub 412 precondition_failed) is retried once on the fresh Record.
   const first = await compactOnce(opts);
   if (first !== "conflict") return first;
   const second = await compactOnce(opts);
@@ -148,7 +185,7 @@ async function compactOnce(opts: {
   try {
     const item = await store.get(id);
     if (!item) return { ok: false, reason: "not found" };
-    if (item.stage === "archived") return { ok: false, reason: "archived" };
+    if (item.archived) return { ok: false, reason: "archived" };
     const before = extractRecord(item.body);
     if (!before) return { ok: false, reason: "empty" };
     const lines = parse(before);
@@ -157,7 +194,7 @@ async function compactOnce(opts: {
     const target = Math.floor(cap * 0.5);
     let next: Line[] | null = null;
     try {
-      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).passthrough(), {
+      const raw = await engine.call("workCompact", z.object({ lines: z.array(z.unknown()) }).loose(), {
         system: WORK_COMPACT_SYSTEM,
         prompt: buildWorkCompactPrompt({ lines: lines.map((l) => ({ kind: modelKind(l), text: l.text })), targetChars: target }),
       });
@@ -166,7 +203,7 @@ async function compactOnce(opts: {
       next = null;
     }
     let mode: "model" | "trim" = "model";
-    if (!next || render(next).length > target) {
+    if (!next || recordVisibleLength(render(next)) > target || recordOverCap(render(next), lines.some((l) => l.group) ? "feature" : "task")) {
       next = trim(lines, cap);
       mode = "trim";
     }
@@ -178,12 +215,27 @@ async function compactOnce(opts: {
     await store.setRecord(id, rendered, again.etag ? { ifMatch: again.etag } : {});
     return { ok: true, before: before.length, after: rendered.length, mode };
   } catch (err) {
-    if (err instanceof WorkApiError && err.status === 409 && err.code === "conflict") return "conflict";
+    if (err instanceof WorkApiError && err.status === 412 && err.code === "precondition_failed") return "conflict";
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }
 }
 
-/** Append; on `log_full` compact once and retry once. Still full (or compaction failed): the original result. */
+/** Most hub appends one call may make (bounds the chunk loop); a batch needing more stays pending as log_full. */
+const MAX_APPEND_CALLS = 24;
+/** Rendered characters a line adds beyond its text (`- HH:MM [src·kind] ` and the id comment), a deliberate over-estimate. */
+const LINE_OVERHEAD = 40;
+
+/** A line whose text alone would not fit `budget` is cut deterministically (with an ellipsis). */
+function fitLine(l: RecordAppendLine, budget: number): RecordAppendLine {
+  const room = Math.max(1, budget - LINE_OVERHEAD - l.src.length - l.kind.length - l.ids.join(",").length);
+  return l.text.length <= room ? l : { ...l, text: `${l.text.slice(0, Math.max(1, room - 1)).trimEnd()}\u2026` };
+}
+
+/**
+ * Append; on `log_full` compact and append the batch in chunks that each fit the room a compaction leaves (about cap/2), compacting
+ * again when a chunk finds the Record full. At most MAX_APPEND_CALLS hub appends; a line bigger than the room is trimmed. Still
+ * full, or compaction failed: the `log_full` (or other) result of the failing append, so the caller keeps the observations pending.
+ */
 export async function appendCompacting(opts: {
   store: WorkRecordStore;
   engine: Pick<Engine, "call">;
@@ -193,11 +245,55 @@ export async function appendCompacting(opts: {
   lines: RecordAppendLine[];
   group?: string;
 }): Promise<AppendRecordResult> {
-  const { store, id, lines } = opts;
+  const { store, id } = opts;
   const o = opts.group ? { group: opts.group } : undefined;
-  const first = await store.appendRecord(id, lines, o);
+  const cap = recordCap(opts.kind);
+  const budget = Math.floor(cap * 0.5);
+  let calls = 1;
+  const first = await store.appendRecord(id, opts.lines, o);
   if (first.ok || first.code !== "log_full") return first;
-  const c = await compactRecord({ store, engine: opts.engine, id, cap: recordCap(opts.kind), src: opts.src });
-  if (!c.ok) return first;
-  return store.appendRecord(id, lines, o);
+
+  const queue = opts.lines.map((l) => fitLine(l, budget));
+  const sizeOf = (l: RecordAppendLine) => l.text.length + LINE_OVERHEAD + l.src.length + l.kind.length + l.ids.join(",").length;
+  let last: AppendRecordResult = first;
+  // Each round: read the room the Record has now, append what fits it, and compact when nothing fits (a compaction that frees nothing ends the loop).
+  let lastVisible = Infinity;
+  let squeezed = false;
+  while (queue.length) {
+    if (calls >= MAX_APPEND_CALLS) return last;
+    const rec = extractRecord((await store.get(id))?.body ?? "") ?? "";
+    const visible = recordVisibleLength(rec);
+    const room = cap - visible;
+    const chunk: RecordAppendLine[] = [];
+    let used = 0;
+    for (const l of queue) {
+      if (chunk.length >= 20 || used + sizeOf(l) > room) break;
+      chunk.push(l);
+      used += sizeOf(l);
+    }
+    if (!chunk.length) {
+      // A compaction that freed nothing is repeated once with half the cap (the trim then keeps only half); freeing nothing again: stop.
+      if (visible >= lastVisible) {
+        if (squeezed) return last;
+        squeezed = true;
+      }
+      lastVisible = visible;
+      const c = await compactRecord({ store, engine: opts.engine, id, cap: squeezed ? Math.floor(cap / 2) : cap, src: opts.src });
+      if (!c.ok) return last;
+      calls++; // a compaction costs hub calls too (read and write): count it against the bound
+      continue;
+    }
+    calls++;
+    last = await store.appendRecord(id, chunk, o);
+    if (last.ok) {
+      queue.splice(0, chunk.length);
+      lastVisible = Infinity;
+    } else if (last.code === "log_full") {
+      // The estimate was too generous (id comments, group headings): compact and size the next chunk from the room then (bounded by the call count).
+      const c = await compactRecord({ store, engine: opts.engine, id, cap, src: opts.src });
+      if (!c.ok) return last;
+      calls++;
+    } else return last;
+  }
+  return { ok: true };
 }

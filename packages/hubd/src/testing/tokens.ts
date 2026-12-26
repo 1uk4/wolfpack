@@ -1,10 +1,11 @@
-/** Test helpers: mint device tokens the way `hubd pair` does (straight into the token store) and register wolves on hosts. No production mint route. */
+/** Test helpers: mint device tokens the way `hubd pair` does (straight into the token store) and add wolves on machines. No production mint route. */
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { createTokenStore, OWNER, type TokenRecord } from "../auth.js";
-import { tokensFile } from "../layout.js";
+import { createTokenStore, OWNER, type TokenRecord } from "../services/auth/auth.js";
+import { tokensFile } from "../ports/layout.js";
 import type { HubServer } from "../server.js";
+import { packSeeder } from "./pack-seed.js";
 
 /** Mint a console (operator) token in `dataDir`. */
 export function mintOperatorToken(dataDir: string): string {
@@ -20,35 +21,54 @@ export function mintWorkerToken(dataDir: string, hostId: string): string {
   return s.redeem(s.mintPairingCode({ kind: "worker", hostId }).code, `test-${hostId}`, "worker", hostId).token;
 }
 
+/** Mint a machine-scoped worker token (scope `machine:<hostId>`), as a re-paired host gets. Plain mintWorkerToken stays scope-less (legacy). */
+export function mintScopedWorkerToken(dataDir: string, hostId: string): string {
+  const s = createTokenStore(dataDir);
+  return s.redeem(s.mintPairingCode({ kind: "worker", hostId, scope: `machine:${hostId}` }).code, `test-${hostId}`, "worker", hostId).token;
+}
+
 export const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 
 /**
- * Register `wolf` on `hostId` (host created if needed) through the registry API with `operator`'s token. A worker token of that host
- * may then act for the wolf. Returns that worker token's headers.
+ * Add `wolf` on machine `hostId` (the machine added if needed) through the v1 pack routes with `operator`'s token. A worker token of that
+ * machine may then act for the wolf. `extra.domains` are its subscriptions (contributor roles). Returns that worker token's headers.
  */
-export async function registerWolfOnHost(hub: Pick<HubServer, "url" | "dataDir">, operator: Record<string, string>, wolf: string, hostId: string, extra: Record<string, unknown> = {}): Promise<Record<string, string>> {
-  const post = (path: string, body: unknown) => fetch(`${hub.url}${path}`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify(body) });
-  const h = await post("/v1/registry/hosts", { name: hostId });
-  if (h.status !== 201 && h.status !== 200 && h.status !== 409) throw new Error(`registering host ${hostId}: ${h.status}`);
-  const w = await post("/v1/registry/wolves", { name: wolf, host: hostId, ...extra });
-  if (w.status !== 201 && w.status !== 200 && w.status !== 409) throw new Error(`registering wolf ${wolf}: ${w.status} ${await w.text()}`);
+export async function registerWolfOnHost(
+  hub: Pick<HubServer, "url" | "dataDir">,
+  operator: Record<string, string>,
+  wolf: string,
+  hostId: string,
+  extra: Record<string, unknown> = {},
+): Promise<Record<string, string>> {
+  const seed = packSeeder(hub.url, operator);
+  await seed.must(seed.machine(hostId), `adding machine ${hostId}`, true);
+  // A wolf with no workspace may not contribute (no role is no access), so a test wolf defaults to the "wolfpack" workspace the contribution tests use.
+  if (extra.domains === undefined) await seed.must(seed.workspace("wolfpack"), "adding workspace wolfpack", true);
+  await seed.must(seed.wolf(wolf, { host: hostId, ...(extra.domains === undefined ? { domains: ["wolfpack"] } : {}), ...extra }), `adding wolf ${wolf}`, true);
   return bearer(mintWorkerToken(hub.dataDir, hostId));
 }
 
 /** Headers for the standard test cast: operator + wolves w1 (host h1) and w2 (host h2). */
-export async function standardCast(hub: Pick<HubServer, "url" | "dataDir">, domain?: string): Promise<{ operator: Record<string, string>; wolf: Record<string, string>; wolf2: Record<string, string> }> {
+export async function standardCast(
+  hub: Pick<HubServer, "url" | "dataDir">,
+  domain?: string,
+): Promise<{ operator: Record<string, string>; wolf: Record<string, string>; wolf2: Record<string, string> }> {
   const operator = bearer(mintOperatorToken(hub.dataDir));
-  // Registry writes regenerate domains.yaml from the registry, so a test's domain must be registered here to stay declared.
-  if (domain) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ name: domain }) });
+  // The pack's workspaces are the declared domains, so a test's domain is a workspace here to be declared.
+  if (domain) await packSeeder(hub.url, operator).workspace(domain);
   const wolf = await registerWolfOnHost(hub, operator, "w1", "h1");
   const wolf2 = await registerWolfOnHost(hub, operator, "w2", "h2");
   return { operator, wolf, wolf2 };
 }
 
-/** Operator headers plus one worker-token header set per wolf; each wolf is registered on its own host `h-<wolf>`. */
-export async function wolfCast(hub: Pick<HubServer, "url" | "dataDir">, wolves: string[], domain?: string): Promise<{ operator: Record<string, string>; wolves: Record<string, Record<string, string>> }> {
+/** Operator headers plus one worker-token header set per wolf; each wolf is added on its own machine `h-<wolf>`. */
+export async function wolfCast(
+  hub: Pick<HubServer, "url" | "dataDir">,
+  wolves: string[],
+  domain?: string,
+): Promise<{ operator: Record<string, string>; wolves: Record<string, Record<string, string>> }> {
   const operator = bearer(mintOperatorToken(hub.dataDir));
-  if (domain) await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: { "Content-Type": "application/json", ...operator }, body: JSON.stringify({ name: domain }) });
+  if (domain) await packSeeder(hub.url, operator).workspace(domain);
   const out: Record<string, Record<string, string>> = {};
   for (const w of wolves) out[w] = await registerWolfOnHost(hub, operator, w, `h-${w}`);
   return { operator, wolves: out };
@@ -69,7 +89,15 @@ export function seedTokens(dataDir: string, hostIds: string[] = []): void {
   const at = new Date().toISOString();
   const tokens: TokenRecord[] = [
     { id: "tok-test-operator", hash: sha(OP_TOKEN), label: "test-operator", kind: "console", owner: OWNER, isOwner: true, createdAt: at },
-    ...hostIds.map((h): TokenRecord => ({ id: `tok-test-${h}`, hash: sha(workerTokenFor(h)), label: `test-${h}`, kind: "worker", hostId: h, owner: OWNER, createdAt: at })),
+    ...hostIds.map((h): TokenRecord => ({
+      id: `tok-test-${h}`,
+      hash: sha(workerTokenFor(h)),
+      label: `test-${h}`,
+      kind: "worker",
+      hostId: h,
+      owner: OWNER,
+      createdAt: at,
+    })),
   ];
   const file = tokensFile(dataDir);
   mkdirSync(dirname(file), { recursive: true });

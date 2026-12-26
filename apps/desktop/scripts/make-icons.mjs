@@ -1,58 +1,39 @@
-// Regenerate the Windows/Linux icon set from the flat design source
-// (build/icon-flat.svg — generated from brand/wolf-head.svg by
-// scripts/gen-wolf-icons.mjs at the repo root: dark rounded square with
-// transparent corners).
-//
-//   build/icon.ico  — Windows (.ico with 16/24/32/48/64/128/256 PNG entries)
-//   build/icon.png  — Linux (512×512; AppImage/deb/desktop entry)
-//
-// macOS does NOT come from here: build/icon.icon (the Icon Composer
-// document) is the mac source of truth, compiled by actool at package
-// time into Assets.car (macOS 26 Liquid Glass) + a fallback icns; the
-// hand-packed build/icon.icns replaces that fallback's 256px cap via
-// scripts/after-pack.cjs (pre-Tahoe keeps full-res).
-//
-// Renders each size DIRECTLY from the SVG (resvg) — sharper squircle
-// edges than downsampling a raster. Committed outputs; rerun only when
-// the design changes: `node scripts/make-icons.mjs [dir]` (dir defaults to build/; it is
-// both where icon-flat.svg is read and where icon.ico / icon.png are written).
-import { Resvg } from "@resvg/resvg-js";
+// Renders icon.ico and icon.png from icon-flat.svg.
+//   node scripts/make-icons.mjs [dir]
+// dir (default: ../build) holds icon-flat.svg (made by packages/devtools/src/gen/gen-wolf-icons.mjs at the repo root) and receives the outputs.
 import { readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const { Resvg } = createRequire(import.meta.url)("@resvg/resvg-js");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, "build");
 const svg = readFileSync(path.join(dir, "icon-flat.svg"), "utf8");
-
 const render = (size) => new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
 
-// ---- build/icon.ico: ICONDIR + PNG entries ------------------------------
-const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
-const pngs = ICO_SIZES.map(render);
-// Header (6) + one 16-byte directory entry per image, then the PNGs.
-const header = Buffer.alloc(6 + ICO_SIZES.length * 16);
-header.writeUInt16LE(0, 0); // reserved
+// ICO: 6-byte header, 16-byte directory entry per image, then the PNG payloads.
+const sizes = [16, 24, 32, 48, 64, 128, 256];
+const images = sizes.map(render);
+const header = Buffer.alloc(6);
 header.writeUInt16LE(1, 2); // type: icon
-header.writeUInt16LE(ICO_SIZES.length, 4);
-let offset = header.length;
-ICO_SIZES.forEach((size, i) => {
-	const e = 6 + i * 16;
-	header.writeUInt8(size === 256 ? 0 : size, e); // 0 encodes 256
-	header.writeUInt8(size === 256 ? 0 : size, e + 1);
-	header.writeUInt8(0, e + 2); // colors
-	header.writeUInt8(0, e + 3); // reserved
-	header.writeUInt16LE(1, e + 4); // planes
-	header.writeUInt16LE(32, e + 6); // bpp
-	header.writeUInt32LE(pngs[i].length, e + 8);
-	header.writeUInt32LE(offset, e + 12);
-	offset += pngs[i].length;
+header.writeUInt16LE(sizes.length, 4);
+let offset = header.length + 16 * sizes.length;
+const entries = sizes.map((size, i) => {
+  const e = Buffer.alloc(16);
+  e.writeUInt8(size === 256 ? 0 : size, 0);
+  e.writeUInt8(size === 256 ? 0 : size, 1);
+  e.writeUInt16LE(1, 4); // planes
+  e.writeUInt16LE(32, 6); // bits per pixel
+  e.writeUInt32LE(images[i].length, 8);
+  e.writeUInt32LE(offset, 12);
+  offset += images[i].length;
+  return e;
 });
-const ico = Buffer.concat([header, ...pngs]);
+const ico = Buffer.concat([header, ...entries, ...images]);
 writeFileSync(path.join(dir, "icon.ico"), ico);
-console.log(`build/icon.ico  ${ICO_SIZES.join("/")} — ${(ico.length / 1024).toFixed(1)} KB`);
+console.log(`icon.ico ${ico.length} bytes`);
 
-// ---- build/icon.png: the Linux icon -------------------------------------
-const png512 = render(512);
-writeFileSync(path.join(dir, "icon.png"), png512);
-console.log(`build/icon.png  512×512 — ${(png512.length / 1024).toFixed(1)} KB`);
+const png = render(512);
+writeFileSync(path.join(dir, "icon.png"), png);
+console.log(`icon.png ${png.length} bytes`);

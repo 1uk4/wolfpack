@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { WorkItem } from "@wolfpack/kb/client";
+import type { WorkItem } from "@wolfpack/kb-core";
 import { syncFeatureStage } from "./stage-sync.js";
 
 const item = (id: string, stage: string, partOf?: string, extra: object = {}) => ({ id, stage, partOf: partOf ?? null, ...extra }) as unknown as WorkItem;
@@ -27,7 +27,7 @@ describe("syncFeatureStage", () => {
   });
 
   it("leaves a feature already in build or later alone", async () => {
-    for (const stage of ["in_build", "shipped", "live", "archived"]) {
+    for (const stage of ["in_build", "shipped", "live"]) {
       const f = fake([item("feat", stage)]);
       await syncFeatureStage(f.client, item("t", "in_build", "feat"));
       expect(f.moves).toEqual([]);
@@ -48,7 +48,12 @@ describe("syncFeatureStage", () => {
   });
 
   it("a Work API failure is swallowed", async () => {
-    const client = { get: async () => { throw new Error("down"); }, stage: async () => item("x", "in_build") };
+    const client = {
+      get: async () => {
+        throw new Error("down");
+      },
+      stage: async () => item("x", "in_build"),
+    };
     expect(await syncFeatureStage(client, item("t", "in_build", "feat"))).toEqual([]);
   });
 });

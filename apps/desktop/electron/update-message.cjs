@@ -7,12 +7,12 @@ const FEED_MISSING = /Cannot find channel|HttpError: 404|\b404\b/;
 const OFFLINE = /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENETUNREACH/;
 
 function updateCheckMessage(err, version) {
-	const raw = err == null ? "" : typeof err === "string" ? err : String(err.message ?? err);
-	const first = raw.split("\n")[0].trim();
-	if (!first) return "Couldn't check for updates.";
-	if (FEED_MISSING.test(raw)) return `No update is published yet. Wolfpack ${version} is the newest version.`;
-	if (OFFLINE.test(raw)) return "Couldn't reach the update server. Check your internet connection and try again.";
-	return first.length > 160 ? `${first.slice(0, 157)}...` : first;
+  const raw = err == null ? "" : typeof err === "string" ? err : String(err.message ?? err);
+  const first = raw.split("\n")[0].trim();
+  if (!first) return "Couldn't check for updates.";
+  if (FEED_MISSING.test(raw)) return `No update is published yet. Wolfpack ${version} is the newest version.`;
+  if (OFFLINE.test(raw)) return "Couldn't reach the update server. Check your internet connection and try again.";
+  return first.length > 160 ? `${first.slice(0, 157)}...` : first;
 }
 
 module.exports = { updateCheckMessage };

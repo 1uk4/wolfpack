@@ -1,14 +1,15 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "concurrency": "3",
-  "globalDependencies": ["tsconfig*.json", "vitest.config.ts", "vitest.setup.ts", "package-lock.json", "pnpm-lock.yaml"],
+  "globalDependencies": ["tsconfig*.json", "vitest.config.ts", "vitest.setup.ts", "pnpm-lock.yaml"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "tsconfig.tsbuildinfo", ".next/**", "!.next/cache/**"]
+      "outputs": ["dist/**", "tsconfig.tsbuildinfo", "static-shell/out/**"]
     },
     "typecheck": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "outputs": []
     },
     "lint": {
       "dependsOn": ["^build"]

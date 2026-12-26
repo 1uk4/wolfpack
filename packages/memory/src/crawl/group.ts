@@ -4,13 +4,7 @@
  * arc correctly. Pure: no filesystem, no side effects.
  */
 import { dirname } from "node:path";
-import type {
-  DatedFile,
-  CrawlPlan,
-  Batch,
-  Currency,
-  Strategy,
-} from "./schemas.js";
+import type { DatedFile, CrawlPlan, Batch, Currency, Strategy } from "./schemas.js";
 import { ordersJourney } from "./dates.js";
 
 export interface BuildPlanOptions {
@@ -25,18 +19,17 @@ export interface BuildPlanOptions {
 }
 
 export function slugify(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "") || "root";
+  return (
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "root"
+  );
 }
 
 /** by-folder: group by the file's directory, optionally capped to `depth`
  *  segments so facet subfolders collapse into their parent topic. */
-function groupByFolder(
-  files: DatedFile[],
-  depth?: number
-): Map<string, DatedFile[]> {
+function groupByFolder(files: DatedFile[], depth?: number): Map<string, DatedFile[]> {
   const groups = new Map<string, DatedFile[]>();
   for (const f of files) {
     const dir = dirname(f.relPath);
@@ -64,10 +57,7 @@ export function patternStem(relPath: string): string {
   let prev: string;
   do {
     prev = name;
-    name = name.replace(
-      /[-_](plan|phase|part|design|spec|v|rev)[-_]?\d*$/i,
-      ""
-    );
+    name = name.replace(/[-_](plan|phase|part|design|spec|v|rev)[-_]?\d*$/i, "");
   } while (name !== prev);
   return slugify(name);
 }
@@ -92,24 +82,15 @@ export function batchDate(files: DatedFile[]): string | undefined {
 }
 
 /** Sort comparator: grounded dates ascending; undated batches last, by name. */
-function byChronology(
-  a: { date?: string; topic: string },
-  b: { date?: string; topic: string }
-): number {
+function byChronology(a: { date?: string; topic: string }, b: { date?: string; topic: string }): number {
   if (a.date && b.date) return a.date.localeCompare(b.date) || a.topic.localeCompare(b.topic);
   if (a.date) return -1; // dated before undated
   if (b.date) return 1;
   return a.topic.localeCompare(b.topic);
 }
 
-export function buildPlan(
-  files: DatedFile[],
-  opts: BuildPlanOptions
-): CrawlPlan {
-  const groups =
-    opts.strategy === "by-folder"
-      ? groupByFolder(files, opts.folderDepth)
-      : groupByPattern(files);
+export function buildPlan(files: DatedFile[], opts: BuildPlanOptions): CrawlPlan {
+  const groups = opts.strategy === "by-folder" ? groupByFolder(files, opts.folderDepth) : groupByPattern(files);
 
   const batches: Array<Batch & { _date?: string }> = [];
   for (const [key, groupFiles] of groups) {

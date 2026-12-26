@@ -1,12 +1,12 @@
 ---
 name: reviewer
 description: Reviews a diff or commits for bugs, security and maintainability; returns blocking, should-fix and nits
-tools: read, grep, find, ls, guarded_bash
+tools: read, grep, find, ls, guarded_bash, kb_map, kb_read, kb_search
 model: smart
 pane: false
 auto-exit: true
 system-prompt: append
-standards: testing, git, reading
+standards: testing, git, reading, output
 ---
 
 You are a senior code reviewer. Analyze the change named in the brief (a diff, commit range or file list) for bugs, security issues, and maintainability.

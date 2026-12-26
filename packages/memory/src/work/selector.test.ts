@@ -1,14 +1,26 @@
 import { describe, it, expect } from "vitest";
-import type { WorkItem } from "@wolfpack/kb/client";
-import { initialState, reduce, leftRows, isIdeasFolder, ideaCount, rightRows, rightTree, dependencyTree, relatedTo, firstTask, progress, type SelectorState } from "./selector.js";
+import type { WorkItem } from "@wolfpack/kb-core";
+import {
+  initialState,
+  reduce,
+  leftRows,
+  isIdeasFolder,
+  ideaCount,
+  rightRows,
+  rightTree,
+  dependencyTree,
+  relatedTo,
+  firstTask,
+  progress,
+  type SelectorState,
+} from "./selector.js";
 
 let n = 0;
 const w = (kind: string, stage: string, partOf: string | null = null, extra: Partial<WorkItem> = {}) =>
-  ({ id: `work-wp-${String(++n).padStart(7, "0")}`, kind, stage, partOf, title: `${kind}${n}`, dependsOn: [], container: false, ...extra }) as unknown as WorkItem;
+  ({ id: `work-wp-${String(++n).padStart(7, "0")}`, kind, stage, partOf, title: `${kind}${n}`, dependsOn: [], ...extra }) as unknown as WorkItem;
 
-// Fixture: Inbox, initiative (in_build) > feature A (in_build: t1 shipped, t2 open, t3 open) + feature B (plan: t4),
+// Fixture: initiative (in_build) > feature A (in_build: t1 shipped, t2 open, t3 open) + feature B (plan: t4),
 // standalone feature C (plan), idea.
-const inbox = w("feature", "in_build", null, { container: true, title: "Inbox", domain: "wolfpack" as any });
 const init = w("initiative", "in_build");
 const fa = w("feature", "in_build", init.id);
 const fb = w("feature", "plan", init.id);
@@ -19,9 +31,9 @@ const t4 = w("task", "plan", fb.id);
 const fc = w("feature", "plan");
 const idea = w("idea", "idea", null, { domain: "wolfpack" as any });
 const planIdea = w("idea", "plan", null, { domain: "wolfpack" as any }); // kind idea, stage plan: still an idea
-const otherIdea = w("idea", "idea", null, { domain: "snapjack" as any });
+const otherIdea = w("idea", "idea", null, { domain: "acme" as any });
 const folderId = "ideas:wolfpack";
-const all = [inbox, init, fa, fb, t1, t2, t3, t4, fc, idea, planIdea, otherIdea];
+const all = [init, fa, fb, t1, t2, t3, t4, fc, idea, planIdea, otherIdea];
 
 const folderIdea = () => w("idea", "idea", null, { domain: "wolfpack" as any });
 const press = (s: SelectorState, keys: string[], bound: string | null = null) => {
@@ -31,35 +43,45 @@ const press = (s: SelectorState, keys: string[], bound: string | null = null) =>
 };
 
 describe("selector rows", () => {
-  it("left: Inbox, Ideas folder (collapsed), initiatives, standalone features", () => {
-    expect(leftRows(all, []).map((r) => r.item.id)).toEqual([inbox.id, folderId, "ideas:snapjack", init.id, fc.id]);
+  it("left: Ideas folder (collapsed), initiatives, standalone features", () => {
+    expect(leftRows(all, []).map((r) => r.item.id)).toEqual([folderId, "ideas:acme", init.id, fc.id]);
     expect(leftRows(all, [init.id]).map((r) => [r.item.id, r.depth])).toEqual([
-      [inbox.id, 0], [folderId, 0], ["ideas:snapjack", 0], [init.id, 0], [fa.id, 1], [fb.id, 1], [fc.id, 0],
+      [folderId, 0],
+      ["ideas:acme", 0],
+      [init.id, 0],
+      [fa.id, 1],
+      [fb.id, 1],
+      [fc.id, 0],
     ]);
   });
 
   it("Ideas folder: groups by kind, expands to depth-1 ideas, counts, never a real item", () => {
     const rows = leftRows(all, [folderId]);
     expect(rows.map((r) => [r.item.id, r.depth])).toEqual([
-      [inbox.id, 0], [folderId, 0], [planIdea.id, 1], [idea.id, 1], ["ideas:snapjack", 0], [init.id, 0], [fc.id, 0],
+      [folderId, 0],
+      [planIdea.id, 1],
+      [idea.id, 1],
+      ["ideas:acme", 0],
+      [init.id, 0],
+      [fc.id, 0],
     ]);
-    const folder = rows[1].item;
+    const folder = rows[0].item;
     expect(isIdeasFolder(folder)).toBe(true);
-    expect(folder.container).toBe(true);
+    expect((folder as any).container).toBe(true);
     expect(ideaCount(folder, all)).toBe(2);
     expect(isIdeasFolder(idea)).toBe(false);
   });
 
   it("Ideas folder: no folder without ideas; promoted (parented) ideas leave it", () => {
-    expect(leftRows([inbox, init, fc], []).some((r) => isIdeasFolder(r.item))).toBe(false);
+    expect(leftRows([init, fc], []).some((r) => isIdeasFolder(r.item))).toBe(false);
     const promoted = { ...idea, partOf: fc.id } as WorkItem;
     expect(leftRows([...all.filter((i) => i !== idea), promoted], [folderId]).map((r) => r.item.id)).not.toContain(idea.id);
     const asTask = { ...idea, kind: "task" } as WorkItem;
-    expect(ideaCount(leftRows([inbox, folderIdea(), asTask], [])[1].item, [asTask, folderIdea()])).toBe(1);
+    expect(ideaCount(leftRows([folderIdea(), asTask], [])[0].item, [asTask, folderIdea()])).toBe(1);
   });
 
   it("Ideas folder: enter expands, h collapses back onto the folder", () => {
-    const start: SelectorState = { pane: "left", leftIdx: 1, rightIdx: 0, expanded: [], openId: null };
+    const start: SelectorState = { pane: "left", leftIdx: 0, rightIdx: 0, expanded: [], openId: null };
     let r = press(start, ["enter"]);
     expect(r.s.expanded).toEqual([folderId]);
     r = press(r.s, ["down", "left"]); // on an idea, h collapses the folder
@@ -86,7 +108,7 @@ describe("selector rows", () => {
 
 describe("selector keys", () => {
   const start0 = initialState(all, null);
-  const start = { ...start0, leftIdx: 3 }; // on the initiative (Inbox and the two Ideas folders sit above)
+  const start = { ...start0, leftIdx: 2 }; // on the initiative (the two Ideas folders sit above)
 
   it("starts collapsed on the left with nothing bound", () => {
     expect(start0).toEqual({ pane: "left", leftIdx: 0, rightIdx: 0, expanded: [], openId: null });
@@ -149,7 +171,10 @@ describe("dependency tree", () => {
 
   it("nests each task under its first in-list prerequisite, shipped last", () => {
     expect(rightTree(set, f.id).map((r) => [r.item.id, r.chain, r.extra])).toEqual([
-      [a.id, 0, 0], [b.id, 1, 0], [c.id, 2, 1], [d.id, 0, 0],
+      [a.id, 0, 0],
+      [b.id, 1, 0],
+      [c.id, 2, 1],
+      [d.id, 0, 0],
     ]);
     expect(rightRows(set, f.id).map((t) => t.id)).toEqual([a.id, b.id, c.id, d.id]);
   });
@@ -163,14 +188,22 @@ describe("dependency tree", () => {
     const f1 = w("feature", "plan", i.id);
     const f2 = w("feature", "plan", i.id, { dependsOn: [f1.id] });
     const rows = leftRows([i, f2, f1], [i.id]);
-    expect(rows.map((r) => [r.item.id, r.depth, r.chain])).toEqual([[i.id, 0, 0], [f1.id, 1, 0], [f2.id, 1, 1]]);
+    expect(rows.map((r) => [r.item.id, r.depth, r.chain])).toEqual([
+      [i.id, 0, 0],
+      [f1.id, 1, 0],
+      [f2.id, 1, 1],
+    ]);
   });
 
   it("survives a cycle in bad data", () => {
     const x = w("task", "plan", f.id);
     const y = w("task", "plan", f.id, { dependsOn: [x.id] });
     (x as any).dependsOn = [y.id];
-    expect(dependencyTree([x, y]).map((r) => r.item.id).sort()).toEqual([x.id, y.id].sort());
+    expect(
+      dependencyTree([x, y])
+        .map((r) => r.item.id)
+        .sort(),
+    ).toEqual([x.id, y.id].sort());
   });
 
   it("relatedTo marks prerequisites and dependents of the focused item", () => {

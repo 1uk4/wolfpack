@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/workspaces",
+  "description": "Git workspace handling for wolves: discovery, folders and worktrees, branch health, snapshots, cleanup and manifests.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
@@ -11,8 +12,25 @@
     "lint": "echo \"no lint configured for @wolfpack/workspaces\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/workspaces/src"
   },
+  "dependencies": {
+    "@wolfpack/protocol": "*",
+    "@wolfpack/work": "*",
+    "yaml": "^2.6.0",
+    "zod": "^4.6.7"
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
   }
 }

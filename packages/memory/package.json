@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/memory",
+  "description": "The wolf memory pipeline: observing, consolidating into den topics, promoting contributions to the KB, work-item memory and the history crawl.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
@@ -7,19 +8,38 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc --build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "echo \"no lint configured for @wolfpack/memory\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/memory/src"
   },
   "dependencies": {
+    "@wolfpack/agents": "*",
+    "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/kb": "*",
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
+    "@wolfpack/kb-read": "*",
     "@wolfpack/protocol": "*",
-    "zod": "^3.24.0",
-    "yaml": "^2.6.0"
+    "@wolfpack/work": "*",
+    "yaml": "^2.6.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./consolidation": {
+      "types": "./dist/consolidation/index.d.ts",
+      "default": "./dist/consolidation/index.js"
+    }
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

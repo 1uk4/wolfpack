@@ -1,19 +1,20 @@
-/** In-process link harness: a real hubd (port 0, small timers), a real workerd with the fake wolf, and an HttpConsoleClient. */
+/** In-process link harness: a real hubd (port 0, small timers), a real workerd with the fake wolf, and a v1 client on the hub. */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { WebSocket as WsClient } from "ws";
-import { HttpConsoleClient } from "@wolfpack/client";
+import { createV1Client, type V1Api } from "@wolfpack/client";
 import { createHubServer, createTokenStore, type HubServer } from "@wolfpack/hubd";
 import { LINK_PROTOCOL_VERSION, type LinkFrame, type LinkPresence, parseLinkFrame } from "@wolfpack/protocol";
-import type { KbSyncOptions } from "../kb-sync.js";
-import { runWorkerd, type RunningWorkerd } from "../run.js";
+import type { KbSyncOptions } from "@wolfpack/kb-store/sync";
+import { runWorkerd, type RunningWorkerd } from "../core/run.js";
+import { packSeeder } from "../../../hubd/src/testing/pack-seed.js";
 import { FAKE_COMMAND, makeWolves, until } from "./helpers.js";
 
 export interface LinkRig {
   hub: HubServer;
   workerd: RunningWorkerd;
-  client: HttpConsoleClient;
+  client: V1Api;
   hostId: string;
   token: string;
   tokenId: string;
@@ -48,7 +49,7 @@ export interface LinkRig {
   restartWorkerd(): Promise<void>;
   /** Where workerd mirrors the hub KB. */
   kbMirrorDir: string;
-  /** Write a file into the hub's KB domain folder like Dewey does (backdated), then scan so it becomes a revision. */
+  /** Write a file into the hub's KB domain folder like the librarian does (backdated), then scan so it becomes a revision. */
   kbWrite(domain: string, path: string, text: string): Promise<void>;
   kbRemove(domain: string, path: string): Promise<void>;
   /** Operator: set the registry's granted domains for a wolf. */
@@ -84,12 +85,20 @@ export interface LinkRigOptions {
   feed?: boolean;
   /** Pass as workerd's hubInboxRoot; "hub" = the rig hub's inbox root. */
   hubInboxRoot?: string;
-  linkOptions?: { retryBaseMs?: number; maxItemRetries?: number; parkedRetryMs?: number; foreignRetries?: number; sendWindow?: number };
+  linkOptions?: {
+    retryBaseMs?: number;
+    maxItemRetries?: number;
+    parkedRetryMs?: number;
+    foreignRetries?: number;
+    sendWindow?: number;
+    knowledgeOffRetryMs?: number;
+    noRoleRetryMs?: number;
+  };
   /** Registry domains created up front (the registry must know a domain before a wolf can be granted it). */
   kbDomains?: string[];
   /** Registry-granted domains per wolf (operator side). */
   grants?: Record<string, string[]>;
-  /** `domains:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
+  /** `workspaces:` written into each wolf's wolf.yaml (what the worker reports). Default: the grants. */
   wolfDomains?: Record<string, string[]>;
   /** KB sync timing seams. */
   kbSync?: Partial<Omit<KbSyncOptions, "hubUrl" | "token" | "mirrorDir">>;
@@ -106,7 +115,19 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const kbOps = join(ops, "worker", "librarian");
   const outboxDir = join(ops, "worker", "outbox");
   mkdirSync(receiptsRoot, { recursive: true });
-  const hubOpts = { dataDir, port: 0, authPollMs: 30, kbPollMs: 0, kbSettleMs: -1, inboxRoot, receiptsRoot, receiptPollMs: 40, receiptAckTimeoutMs: 300, linkTimers: o.hubTimers ?? { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 }, ...o.hubOptions };
+  const hubOpts = {
+    dataDir,
+    port: 0,
+    authPollMs: 30,
+    kbPollMs: 0,
+    kbSettleMs: -1,
+    inboxRoot,
+    receiptsRoot,
+    receiptPollMs: 40,
+    receiptAckTimeoutMs: 300,
+    linkTimers: o.hubTimers ?? { heartbeatMs: 100, deadAfterMs: 1000, helloTimeoutMs: 500, asleepOfflineMs: 60_000 },
+    ...o.hubOptions,
+  };
   const hub = await createHubServer(hubOpts);
   const hubPort = hub.port;
   const store = createTokenStore(dataDir);
@@ -117,11 +138,8 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const opTok = store.redeem(store.mintPairingCode({ kind: "console" }).code, "rig-operator", "console");
   store.setOwner(opTok.tokenId, true); // registry domain writes need an owner device (hubd ownerCaller)
   const operator = { Authorization: `Bearer ${opTok.token}` };
-  const op = { ...operator, "Content-Type": "application/json" };
-  const addDomain = async (name: string) => {
-    const r = await fetch(`${hub.url}/v1/registry/domains`, { method: "POST", headers: op, body: JSON.stringify({ name }) });
-    if (!r.ok) throw new Error(`create domain ${name} failed: ${r.status} ${await r.text()}`);
-  };
+  const seed = packSeeder(hub.url, operator);
+  const addDomain = async (name: string) => void (await seed.must(seed.workspace(name), `create workspace ${name}`));
   await addDomain("wolfpack");
   for (const name of o.kbDomains ?? []) {
     await addDomain(name);
@@ -134,19 +152,15 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
   const kbMirrorDir = o.kbMirrorDir ?? mkdtempSync(join(tmpdir(), "link-rig-mirror-"));
   for (const n of wolfNames) {
     const ds = o.wolfDomains?.[n] ?? o.grants?.[n] ?? [];
-    if (ds.length) writeFileSync(join(root, n, "wolf.yaml"), `name: ${n}\ndomains: [${ds.join(", ")}]\nserve:\n  socket: ${join(root, `${n}.sock`)}\n`);
+    if (ds.length) writeFileSync(join(root, n, "wolf.yaml"), `name: ${n}\nworkspaces: [${ds.join(", ")}]\nserve:\n  socket: ${join(root, `${n}.sock`)}\n`);
   }
   // The operator pre-registers wolves; a worker cannot create them.
-  const registerWolf = async (name: string) => {
-    const r = await fetch(`${hub.url}/v1/registry/wolves`, { method: "POST", headers: op, body: JSON.stringify({ name, domains: [] }) });
-    if (!r.ok) throw new Error(`pre-register ${name} failed: ${r.status}`);
-  };
+  const registerWolf = async (name: string) => void (await seed.must(seed.wolf(name), `pre-register ${name}`));
   for (const n of [...wolfNames, ...(o.preRegister ?? [])]) await registerWolf(n);
-  const grant = async (wolf: string, domains: string[]) => {
-    const r = await fetch(`${hub.url}/v1/registry/wolves/${wolf}`, { method: "PATCH", headers: op, body: JSON.stringify({ domains }) });
-    if (!r.ok) throw new Error(`grant ${wolf} failed: ${r.status} ${await r.text()}`);
-  };
-  for (const [w, ds] of Object.entries(o.grants ?? {})) await grant(w, ds);
+  const grant = async (wolf: string, domains: string[]) => void (await seed.must(seed.subscribe(wolf, domains), `grant ${wolf}`));
+  // A wolf with no grant at all may not contribute (an empty list is no access), so the contribution tests get the default workspace unless a test grants otherwise.
+  for (const n of wolfNames) await grant(n, o.grants?.[n] ?? ["wolfpack"]);
+  for (const [w, ds] of Object.entries(o.grants ?? {})) if (!wolfNames.includes(w)) await grant(w, ds);
   const kbFile = (d: string, p: string) => join(dataDir, "kb", "base", "domains", d, ...p.split("/"));
   let bump = 0;
   const logs: string[] = [];
@@ -170,7 +184,7 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
       log: (m) => void logs.push(m),
     });
   const workerd = await startWorkerd(hub.url);
-  const client = new HttpConsoleClient({ baseUrl: workerd.url, hub: { baseUrl: hub.url, token } });
+  const client = createV1Client({ baseUrl: hub.url, token });
   const raws: WsClient[] = [];
   const rig: LinkRig = {
     hub,
@@ -184,10 +198,7 @@ export async function startLinkRig(o: LinkRigOptions = {}): Promise<LinkRig> {
     store,
     presence: () => rig.hub.link.presence(hostId),
     waitPresence: (p, ms = 8000) => until(() => rig.hub.link.presence(hostId) === p, ms, `presence ${p} (is ${rig.hub.link.presence(hostId)})`),
-    async registry(c) {
-      const r = await fetch(`${hub.url}/v1/registry/${c}`, { headers: operator });
-      return ((await r.json()) as Record<string, any[]>)[c]!;
-    },
+    registry: (c) => seed.list(c === "hosts" ? "machines" : "wolves"),
     mintWorker,
     operator,
     registerWolf,

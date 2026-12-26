@@ -1,6 +1,6 @@
-# hubd on sfo-01. Installed by deploy/hubd/setup.sh (it substitutes @NODE@; the bind comes from /etc/wolfpack/hubd.env).
+# hubd on my-hub. Installed by deploy/hubd/setup.sh (it substitutes @NODE@; the bind comes from /etc/wolfpack/hubd.env).
 # Runs as the dedicated user "hubd", never as a wolf user. Everything hubd owns (ledger, KB, curator lanes and receipts) lives under
-# /var/lib/hubd; no wolf's home is bound (Dewey and his paths are retired, 2026-11-06).
+# /var/lib/hubd; no wolf's home is bound (the librarian and his paths are retired, 2026-11-06).
 [Unit]
 Description=Wolfpack hub (hubd)
 Documentation=file:///opt/wolfpack-hubd/current/RUNBOOK.md
@@ -31,6 +31,9 @@ WatchdogSignal=SIGKILL
 TimeoutStartSec=300
 User=hubd
 Group=hubd
+# hubd hosts the static console from the console release's `current` dir (work-wolfpack-HGo7YBr). Without an index.html there hubd still starts
+# (warns, API up, / answers 503) until the console release is installed (deploy/console/RUNBOOK.md). hubd.env may override it.
+Environment=HUBD_STATIC_DIR=/opt/wolfpack-console/current
 # Root-owned, mode 600; systemd reads it as root before dropping privileges.
 EnvironmentFile=/etc/wolfpack/hubd.env
 # Guards (bash; $$ is a literal $ for systemd): port is numeric, 1024-65535 and not 3141 (wolfpack-agent); bind is IPv4 and not a wildcard.

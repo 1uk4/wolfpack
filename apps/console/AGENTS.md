@@ -1,15 +1,10 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Console: working notes for agents
 
-## This is NOT the Next.js you know
+`apps/console` is the Wolfpack Console UI. The repo-root `AGENTS.md` holds the standards (tests, git, UI checks); this file only covers what is specific to the console.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
-# No guessing
-
-All design authority belongs to the human. **Never guess a design or implementation decision.** If anything is ambiguous — naming, behavior, data shapes, UX, defaults, scope boundaries, prompt wording — STOP and ask with the `ask` tool before proceeding. If you are "a little unsure," you are unsure: ask. A wrong guess is far more expensive than a question. Ask early, ask specific, one question per call.
-
-Concretely: first investigate and plan rigorously (asking the user design questions along the way), get the plan approved by the user, and only then implement. Implementation should be mechanical execution of an approved plan — not interpretation.
+- Layout: `src/shared` (cross-cutting code), `src/systems/<name>` (feature areas), `static-shell/` (the only Next app, a static export), `eslint-rules/` (local oxlint JS-plugin rules), `scripts/` (test runner, UI guard, 390px smoke), tests sit next to their sources (`*.test.ts(x)`, fixtures in `__fixtures__/`, shared helpers in `src/testing/`).
+- A system imports only its own folder and `src/shared`; lint enforces it. Architecture notes: `docs/architecture/console.md`.
+- Visible UI changes follow the UI check standard: look at them in a browser at desktop and 390px width before you report done.
+- Run console tests only as `wolfpack run test -- run apps/console/src/<file>`; never the whole suite, never `tsx --test` directly.
+- Typecheck: `node scripts/turbo.mjs run typecheck --filter=@wolfpack/console`. Lint and format: `pnpm lint`, `pnpm format` from the repo root.
+- Design decisions are the owner's. When naming, behaviour, defaults or scope are unclear, ask with the `ask` tool instead of guessing.

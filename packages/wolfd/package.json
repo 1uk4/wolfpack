@@ -1,0 +1,66 @@
+{
+  "name": "@wolfpack/wolfd",
+  "description": "The wolf daemon: a durable process hosting one wolf, its threads, subagents, memory pipeline and API, driving the turn engine.",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./memory": {
+      "types": "./dist/memory/index.d.ts",
+      "default": "./dist/memory/index.js"
+    },
+    "./package.json": "./package.json",
+    "./sandbox": {
+      "types": "./dist/wolfd/workspace/sandbox.d.ts",
+      "default": "./dist/wolfd/workspace/sandbox.js"
+    },
+    "./wolfd": {
+      "types": "./dist/wolfd/index.d.ts",
+      "default": "./dist/wolfd/index.js"
+    }
+  },
+  "bin": {
+    "wolfd": "dist/bin/wolfd.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo \"no lint configured for @wolfpack/wolfd\"",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/wolfd/src"
+  },
+  "dependencies": {
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
+    "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
+    "@earendil-works/pi-ai": "^1.4.0",
+    "@earendil-works/pi-durable": "^1.4.0",
+    "@wolfpack/hubd": "*",
+    "@wolfpack/agents": "*",
+    "@wolfpack/engine": "*",
+    "@wolfpack/usage": "*",
+    "@wolfpack/memory": "*",
+    "@wolfpack/prompts": "*",
+    "@wolfpack/protocol": "*",
+    "@wolfpack/workspaces": "*",
+    "croner": "^11.2.0",
+    "yaml": "^2.6.0",
+    "typebox": "^1.3.27"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@wolfpack/client": "*",
+    "typescript": "^5.7.0",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  }
+}

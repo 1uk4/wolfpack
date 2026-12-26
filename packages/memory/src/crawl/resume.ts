@@ -23,10 +23,7 @@ import {
   DEFAULT_CRAWL_CONCURRENCY,
 } from "./run.js";
 
-export async function resumeCrawl(
-  runDir: string,
-  opts: { from?: "observations" | "topics"; sinkBase?: string } = {}
-): Promise<{ dir: string }> {
+export async function resumeCrawl(runDir: string, opts: { from?: "observations" | "topics"; sinkBase?: string } = {}): Promise<{ dir: string }> {
   const from = opts.from ?? "observations";
   const plan = readPlan(join(runDir, "plan.yaml"));
   const sink = createSink(`resume-${Date.now()}`, opts.sinkBase);
@@ -35,9 +32,7 @@ export async function resumeCrawl(
   const { engine, smartModel } = createCrawlEngine();
 
   if (from === "topics") {
-    const entries = JSON.parse(
-      readFileSync(join(runDir, "topics.json"), "utf-8")
-    ) as [string, CrawlTopic][];
+    const entries = JSON.parse(readFileSync(join(runDir, "topics.json"), "utf-8")) as [string, CrawlTopic][];
     const topics = new Map(entries);
     sink.log(`loaded ${topics.size} topic(s) from topics.json`);
     await journeyTail(engine, plan, topics, sink, smartModel);
@@ -55,17 +50,14 @@ export async function resumeCrawl(
   }
   sink.log(`loaded ${rawObs.length} observation(s) across ${obsByBatch.size} batch(es)`);
 
-  const byPath = datedByPath(
-    plan,
-    discoverSources(plan.source, { include: plan.include, exclude: plan.exclude })
-  );
+  const byPath = datedByPath(plan, discoverSources(plan.source, { include: plan.include, exclude: plan.exclude }));
   const published = loadPublishedDigest(plan.domain);
   const digest = createRunningDigest(plan.domain, published);
   const domainContext = buildCrawlDomainContext(plan.domain, process.env.KB_BASE);
   sink.log(
     `consolidate: ${plan.batches.length} batch(es) on ${smartModel}` +
       (published ? ` (digest-primed)` : "") +
-      (domainContext ? ` (domain-context primed)` : "")
+      (domainContext ? ` (domain-context primed)` : ""),
   );
 
   const topicByName = new Map<string, CrawlTopic>();

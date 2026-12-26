@@ -61,6 +61,23 @@ describe("runTurbo: runs turbo through pnpm with the shared cache", () => {
     run(["run", "build"], f, { env: { CI: "true", PATH: "/bin" } });
     expect(f.calls[0]!.opts.env.TURBO_CACHE_DIR).toBeUndefined();
   });
+  it("has turbo evict the shared cache past 14 days or 10 GB", () => {
+    const f = fake({ status: 0 });
+    run(["run", "build"], f);
+    expect(f.calls[0]!.opts.env).toMatchObject({ TURBO_CACHE_MAX_AGE: "14d", TURBO_CACHE_MAX_SIZE: "10GB" });
+  });
+  it("keeps eviction limits the user set", () => {
+    const f = fake({ status: 0 });
+    run(["run", "build"], f, { env: { TURBO_CACHE_MAX_AGE: "0", TURBO_CACHE_MAX_SIZE: "50GB" } });
+    expect(f.calls[0]!.opts.env).toMatchObject({ TURBO_CACHE_MAX_AGE: "0", TURBO_CACHE_MAX_SIZE: "50GB" });
+  });
+  it("never evicts in CI or from a folder the user set through TURBO_CACHE_DIR", () => {
+    for (const env of [{ CI: "true" }, { TURBO_CACHE_DIR: "/tmp/c" }]) {
+      const f = fake({ status: 0 });
+      run(["run", "build"], f, { env });
+      expect(f.calls[0]!.opts.env).toEqual(env);
+    }
+  });
   it("returns the child's exit code", () => {
     expect(run(["run", "build"], fake({ status: 2 })).code).toBe(2);
   });

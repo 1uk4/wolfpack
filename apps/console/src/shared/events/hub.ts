@@ -89,7 +89,7 @@ export interface EventHub {
   close(): void;
 }
 
-import { onSupportChange, typeSupported } from "./capabilities";
+import { GATED_TYPES, onSupportChange, setTypeSupported, typeSupported } from "./capabilities";
 
 const ACTIVITY_TOPIC = "pack.activity";
 /** The `types` asked when only activity frames are wanted: absent types means every event type to the hub, so ask for the rarest cheap one. */
@@ -168,6 +168,12 @@ export function createEventHub(opts: EventHubOptions): EventHub {
       } catch (e) {
         if (cur.ctl.signal.aborted) return;
         opts.onError?.(e);
+        // A 400 with optional types asked: this hub does not know one of them. Drop them; each is asked again once a feature proves it.
+        const optional = cur.types.split(",").filter((t) => GATED_TYPES.has(t));
+        if (optional.length > 0 && (e as { status?: unknown } | null)?.status === 400) {
+          for (const t of optional) setTypeSupported(t, false);
+          return;
+        }
         if (isFatalError(e)) {
           paused = true;
           if (running === cur) running = undefined;

@@ -1,0 +1,214 @@
+/**
+ * ci flake finish <id> --outcome <fixed|failed|parked> [--json] [--log <file>]
+ * Ends a run: checks that nothing would be lost, logs the attempt, then removes the worktree and branch.
+ * `fixed` needs a matching proof and a pushed open PR; `failed` and `parked` save the diff to <home>/patches/ first.
+ * Whenever a condition is unclear it refuses and keeps everything. Rerunning finishes what was left.
+ */
+import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { CliError } from "../../errors.js";
+import { EXIT } from "../exit.js";
+import { claimRun, restoreDelay } from "./delay.js";
+import { appendRecords, type Attempt, readFlakeLog } from "./log.js";
+import { flakeIds } from "./next.js";
+import { readProof } from "./proof.js";
+import { packageRebuild, type StartPort } from "./start.js";
+import { contentHash, listRuns, runDir, type RunState, withLock, writeRun } from "./state.js";
+
+const USAGE = "Usage: ci flake finish <id> --outcome <fixed|failed|parked> [--json] [--log <file>]";
+
+type Outcome = Attempt["outcome"];
+
+const fail = (code: keyof typeof EXIT, message: string): CliError => new CliError(code, message, { exitCode: EXIT[code] });
+
+function options(argv: string[], port: StartPort) {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        outcome: { type: "string" },
+        json: { type: "boolean", default: false },
+        log: { type: "string", default: join(port.home, "log.jsonl") },
+      },
+    });
+  } catch {
+    throw fail("usage", USAGE);
+  }
+  const [id = "", ...more] = parsed.positionals;
+  const { outcome, json, log } = parsed.values;
+  if (more.length || !/^[0-9a-f]{12}$/.test(id) || (outcome !== "fixed" && outcome !== "failed" && outcome !== "parked")) throw fail("usage", USAGE);
+  return { id, outcome: outcome as Outcome, json, log };
+}
+
+const real = (path: string): string => (existsSync(path) ? realpathSync(path) : path);
+const toplevel = (port: StartPort, at: string[]): string => real(port.git([...at, "rev-parse", "--show-toplevel"]).trim());
+const commonDir = (port: StartPort, at: string[]): string => real(port.git([...at, "rev-parse", "--path-format=absolute", "--git-common-dir"]).trim());
+const treeOf = (port: StartPort, ref: string): string => port.git(["rev-parse", `${ref}^{tree}`]).trim();
+
+/** The branch's commit, or undefined when there is no such branch. */
+function branchHead(port: StartPort, branch: string): string | undefined {
+  try {
+    return port.git(["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The run's worktree must be this repository's own checkout of the run's branch. */
+function requireWorktree(port: StartPort, run: RunState): void {
+  const at = ["-C", run.worktree];
+  if (toplevel(port, at) !== real(run.worktree)) throw fail("leftover", `not a git worktree: ${run.worktree}`);
+  if (commonDir(port, at) !== commonDir(port, [])) throw fail("usage", `run finish from the repository that ${run.worktree} belongs to`);
+  const branch = port.git([...at, "rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  if (branch !== run.branch) throw fail("leftover", `${run.worktree} is on ${branch}, not on ${run.branch}: nothing is removed`);
+}
+
+interface OpenPr {
+  url: string;
+  body: string;
+  headRefOid: string;
+  isCrossRepository: boolean;
+}
+
+/** The open PR of this repository from the branch; a fork's branch of the same name is not ours. */
+function openPr(port: StartPort, branch: string): OpenPr | undefined {
+  const out = port.gh(["pr", "list", "--state", "open", "--head", branch, "--json", "url,body,headRefOid,isCrossRepository"]);
+  return (JSON.parse(out) as OpenPr[]).find((pr) => !pr.isCrossRepository);
+}
+
+/** What has been checked or saved before the run may be closed. */
+interface Verified {
+  /** The content that is safe to remove. */
+  saved?: string | undefined;
+  /** The branch's commit when it was checked. */
+  head?: string | undefined;
+  pr?: string | undefined;
+  patch?: string | undefined;
+}
+
+function verifyFixed(port: StartPort, run: RunState): Verified {
+  if (!existsSync(run.worktree)) throw fail("error", `the worktree is gone: ${run.worktree}`);
+  requireWorktree(port, run);
+  const at = ["-C", run.worktree];
+  const proof = readProof(runDir(port.home, run.id));
+  if (!proof) throw fail("weakProof", `no valid proof: run ci flake prove ${run.id}`);
+  if (proof.id !== run.id || proof.baseSha !== run.baseSha || proof.tree !== contentHash(port.git, run.worktree))
+    throw fail("weakProof", `the proof is not of what is in ${run.worktree}: run ci flake prove ${run.id} again`);
+  if (port.git([...at, "status", "--porcelain", "--untracked-files=all"]) !== "") throw fail("leftover", `uncommitted changes in ${run.worktree}`);
+  const head = port.git([...at, "rev-parse", "HEAD"]).trim();
+  if (treeOf(port, head) !== proof.tree) throw fail("weakProof", `HEAD of ${run.worktree} is not what was proven`);
+  const pr = openPr(port, run.branch);
+  if (!pr) throw fail("error", `no open PR from ${run.branch}`);
+  if (!flakeIds(pr.body).includes(run.id)) throw fail("error", `${pr.url} has no line "flake-id: ${run.id}" in its description`);
+  if (pr.headRefOid !== head) throw fail("leftover", `${pr.url} is not at ${head}: push the branch first`);
+  return { saved: proof.tree, head, pr: pr.url };
+}
+
+/** The diff from the base to the content, as a patch outside the run directory, which a later `start` removes. */
+function savePatch(port: StartPort, run: RunState, tree: string): string {
+  const dir = join(port.home, "patches");
+  mkdirSync(dir, { recursive: true });
+  const patch = join(dir, `${run.id}-${port.now().toISOString().replace(/[:.]/g, "-")}.patch`);
+  // Plumbing, so no diff setting of the user's can make the patch one that does not apply.
+  port.git(["diff-tree", "-r", "-p", "--binary", `--output=${patch}`, run.baseSha, tree]);
+  if (!existsSync(patch) || !statSync(patch).size) throw fail("error", `could not save the changes to ${patch}: nothing is removed`);
+  return patch;
+}
+
+function verifyGivenUp(port: StartPort, run: RunState): Verified {
+  const head = branchHead(port, run.branch);
+  const exists = existsSync(run.worktree);
+  if (exists) requireWorktree(port, run);
+  const pr = openPr(port, run.branch);
+  if (pr) throw fail("openPr", `${pr.url} is open from ${run.branch}: close it, or finish as fixed`);
+  const saved = exists ? contentHash(port.git, run.worktree) : head && treeOf(port, head);
+  const patch = saved && saved !== treeOf(port, run.baseSha) ? savePatch(port, run, saved) : undefined;
+  return { saved, head, patch };
+}
+
+/** Logs the attempt once per run, however often finish is rerun. */
+function record(port: StartPort, log: string, run: RunState, outcome: Outcome): void {
+  const logged = readFlakeLog(port, log).attempts.find((a) => a.testId === run.id && Date.parse(a.date) >= Date.parse(run.createdAt));
+  if (logged && logged.outcome !== outcome) throw fail("usage", `this run is already logged as ${logged.outcome}: finish with --outcome ${logged.outcome}`);
+  if (!logged) appendRecords(port, log, [{ type: "attempt", testId: run.id, date: port.now().toISOString(), outcome }]);
+}
+
+/** Removes the worktree and branch, after checking both, so a refusal keeps both. */
+function remove(port: StartPort, run: RunState, rerun: boolean): void {
+  const fixed = run.outcome === "fixed";
+  const exists = existsSync(run.worktree);
+  const head = branchHead(port, run.branch);
+  const changed = (): CliError => fail("leftover", `${run.branch} has work that finish did not check or save: nothing is removed`);
+  if (exists) {
+    requireWorktree(port, run);
+    if (contentHash(port.git, run.worktree) !== run.saved) throw changed();
+  }
+  if (head) {
+    // A fix is kept by its commits being pushed; a given-up one by the patch of its content.
+    if (fixed && rerun && port.git(["rev-list", "--count", head, "--not", "--remotes"]).trim() !== "0") throw changed();
+    if (!fixed && !exists && treeOf(port, head) !== run.saved) throw changed();
+  }
+  // Without --force for a fix: git itself refuses a worktree with changes. A given-up one is in the patch.
+  if (exists) port.git(["worktree", "remove", ...(fixed ? [] : ["--force"]), run.worktree]);
+  else {
+    try {
+      port.git(["worktree", "remove", "--force", run.worktree]);
+    } catch {
+      // git no longer knows it
+    }
+  }
+  if (head) port.git(["branch", "-D", run.branch]);
+}
+
+export async function runFinish(argv: string[], port: StartPort): Promise<void> {
+  const opts = options(argv, port);
+  const find = (): RunState | undefined => listRuns(port.home).find((r) => r.id === opts.id)?.run;
+  const found = find();
+  if (!found) throw fail("usage", `no run for flake ${opts.id}`);
+  const dir = runDir(port.home, found.id);
+  // `start` writes exactly these; anything else is not ours to delete.
+  if (found.id !== opts.id || found.worktree !== join(dir, "worktree") || found.branch !== `flake/${opts.id}`)
+    throw fail("leftover", `unexpected worktree or branch in ${join(dir, "state.json")}: nothing is removed`);
+  if (toplevel(port, []) === real(found.worktree)) throw fail("usage", `run finish from outside ${found.worktree}`);
+
+  const release = withLock(port.home, port.self, port.processStart, () => {
+    const now = find();
+    if (now?.status === "starting" && port.processStart(now.pid) === now.pidStart) throw fail("busy", `flake ${opts.id} is still being set up`);
+    return claimRun(dir, port.self, port.processStart);
+  });
+  try {
+    const run = find()!;
+    if (run.finished && run.outcome !== opts.outcome) throw fail("usage", `flake ${run.id} is already finished as ${run.outcome}`);
+    let verified: Verified | undefined;
+    if (!run.finished) {
+      const rebuild = packageRebuild(port, run);
+      // A broken fix may not build; its worktree is about to go, and `prove` builds everything anyway.
+      await restoreDelay(dir, run.worktree, (pkg) => rebuild(pkg).catch((err: Error) => port.warn(err.message)), port.warn);
+      verified = opts.outcome === "fixed" ? verifyFixed(port, run) : verifyGivenUp(port, run);
+    }
+    const done = withLock(port.home, port.self, port.processStart, (): RunState => {
+      let state = find();
+      if (state?.createdAt !== run.createdAt) throw fail("busy", `the run of flake ${opts.id} was replaced while finishing`);
+      if (verified) {
+        const { head, ...kept } = verified;
+        if (branchHead(port, state.branch) !== head) throw fail("leftover", `${state.branch} moved while finishing: nothing is removed`);
+        record(port, opts.log, state, opts.outcome);
+        state = { ...state, ...kept, finished: port.now().toISOString(), outcome: opts.outcome };
+        writeRun(port.home, state);
+      }
+      remove(port, state, !verified);
+      return state;
+    });
+    const { id, outcome, pr, patch } = done;
+    port.print(
+      opts.json
+        ? JSON.stringify({ id, outcome, pr, patch })
+        : [`finished ${id}: ${outcome}`, ...(pr ? [`PR: ${pr}`] : []), ...(patch ? [`patch: ${patch}`] : [])].join("\n"),
+    );
+  } finally {
+    release();
+  }
+}

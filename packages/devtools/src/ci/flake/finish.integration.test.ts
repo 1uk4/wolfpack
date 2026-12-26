@@ -1,0 +1,122 @@
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { flakeRepo } from "./__fixtures__/flake-world.js";
+import { runFinish } from "./finish.js";
+import { writeProof } from "./proof.js";
+import type { StartPort } from "./start.js";
+import { contentHash } from "./state.js";
+
+let fx: ReturnType<typeof flakeRepo>;
+beforeEach(() => void (fx = flakeRepo()));
+afterEach(() => fx.remove());
+
+/** A ready run with its own worktree on flake/<id>, an in-memory log and a fake `gh` listing `prs`. */
+function world() {
+  const w = fx.world();
+  const branch = `flake/${w.id}`;
+  const tree = join(w.dir, "worktree");
+  fx.git(["worktree", "add", "-q", "-b", branch, tree]);
+  const state = JSON.parse(readFileSync(join(w.dir, "state.json"), "utf8")) as { baseSha: string };
+  writeFileSync(join(w.dir, "state.json"), JSON.stringify({ ...state, worktree: tree, branch }));
+  let log = "";
+  const prs: object[] = [];
+  const port: StartPort = { ...w.port, gh: () => JSON.stringify(prs), readLog: () => log, appendLog: (_, text) => void (log += text) };
+  const at = (args: string[]) => fx.git(["-C", tree, ...args]).trim();
+  const write = (file: string, text: string) => writeFileSync(join(tree, file), text);
+  const openPr = (head = at(["rev-parse", "HEAD"])) =>
+    prs.push({ url: "https://example.test/pr/1", body: `Fix.\n\nflake-id: ${w.id}`, headRefOid: head, isCrossRepository: false });
+  /** Commits a fix and records the proof `prove` would have written for it. */
+  const proven = () => {
+    write("lib.mjs", "export async function load(box) {\n  box.value = 'ready';\n}\n");
+    at(["commit", "-qam", "fix"]);
+    const proof = { id: w.id, baseSha: state.baseSha, tree: contentHash(fx.git, tree) };
+    writeProof(w.dir, proof as Parameters<typeof writeProof>[1]);
+  };
+  const finish = (outcome: string) => runFinish([w.id, "--outcome", outcome], port);
+  const attempts = () =>
+    log
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => (JSON.parse(l) as { outcome: string }).outcome);
+  const kept = () => existsSync(tree) && fx.git(["branch", "--list", branch]).trim() !== "";
+  const gone = () => !existsSync(tree) && fx.git(["branch", "--list", branch]).trim() === "";
+  return { ...w, port, branch, tree, base: state.baseSha, at, write, openPr, proven, finish, attempts, kept, gone };
+}
+
+describe("ci flake finish", () => {
+  it("removes a proven, pushed fix's worktree and branch and logs one attempt, however often it is rerun", async () => {
+    const w = world();
+    w.proven();
+    w.openPr();
+    await w.finish("fixed");
+    await w.finish("fixed");
+    expect(w.gone()).toBe(true);
+    expect(w.attempts()).toEqual(["fixed"]);
+    expect(w.out.at(-1)).toContain("https://example.test/pr/1");
+    await expect(w.finish("parked")).rejects.toMatchObject({ exitCode: 2 });
+  });
+
+  it("keeps everything when the worktree was edited after prove, or the PR is behind it", async () => {
+    const w = world();
+    w.proven();
+    w.openPr(w.base);
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 6 });
+    w.write("late.txt", "after the proof\n");
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4 });
+    expect(w.kept()).toBe(true);
+    expect(w.attempts()).toEqual([]);
+  });
+
+  it("saves a failed fix, untracked files included, as a patch that applies to the base", async () => {
+    const w = world();
+    w.write("lib.mjs", "// half a fix\n");
+    w.write("new.txt", "untracked\n");
+    const want = contentHash(fx.git, w.tree);
+    await w.finish("failed");
+    expect(w.gone()).toBe(true);
+    expect(w.attempts()).toEqual(["failed"]);
+    const patches = join(w.port.home, "patches");
+    fx.git(["apply", "--index", join(patches, readdirSync(patches)[0]!)]);
+    expect(fx.git(["write-tree"]).trim()).toBe(want);
+  });
+
+  it("parks nothing that has an open PR", async () => {
+    const w = world();
+    w.openPr();
+    await expect(w.finish("parked")).rejects.toMatchObject({ exitCode: 5 });
+    expect(w.kept()).toBe(true);
+  });
+
+  it("does not remove work added after a finish that stopped before removing", async () => {
+    const w = world();
+    w.write("lib.mjs", "// half a fix\n");
+    const git = w.port.git;
+    w.port.git = (args, env) => {
+      if (args[0] === "worktree") throw new Error("disk trouble");
+      return git(args, env);
+    };
+    await expect(w.finish("failed")).rejects.toThrow("disk trouble");
+    w.port.git = git;
+    w.write("lib.mjs", "// more work, in no patch\n");
+    await expect(w.finish("failed")).rejects.toMatchObject({ exitCode: 6 });
+    expect(w.kept()).toBe(true);
+    w.write("lib.mjs", "// half a fix\n");
+    await w.finish("failed");
+    expect(w.gone()).toBe(true);
+    expect(w.attempts()).toEqual(["failed"]);
+  });
+
+  it("refuses while start is still setting up, and from inside the worktree", async () => {
+    const w = world();
+    const file = join(w.dir, "state.json");
+    const state = JSON.parse(readFileSync(file, "utf8")) as object;
+    writeFileSync(file, JSON.stringify({ ...state, status: "starting", ...w.port.self }));
+    await expect(w.finish("parked")).rejects.toMatchObject({ exitCode: 75 });
+    writeFileSync(file, JSON.stringify(state));
+    const git = w.port.git;
+    w.port.git = (args, env) => (args.join(" ") === "rev-parse --show-toplevel" ? `${w.tree}\n` : git(args, env));
+    await expect(w.finish("parked")).rejects.toMatchObject({ exitCode: 2 });
+    expect(w.kept()).toBe(true);
+  });
+});

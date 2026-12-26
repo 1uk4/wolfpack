@@ -1,4 +1,4 @@
-/** The flake log: JSONL of sightings and fully read runs (written by `flake scan`) and attempts at a fix. Append only. */
+/** The flake log: JSONL of sightings and fully read runs (written by `flake scan`) and attempts at a fix (by `flake finish`). Append only. */
 import type { Failure } from "./parse.js";
 import type { FlakePort } from "./port.js";
 
@@ -65,7 +65,7 @@ export function readFlakeLog(port: FlakePort, path: string): { sightings: Map<st
 }
 
 /** One write for all new records; a partial last line is closed first so it cannot swallow them. */
-export function appendRecords(port: FlakePort, path: string, records: (Sighting | Scanned)[]): void {
+export function appendRecords(port: FlakePort, path: string, records: (Sighting | Scanned | Attempt)[]): void {
   if (!records.length) return;
   const before = port.readLog(path);
   const lead = before && !before.endsWith("\n") ? "\n" : "";

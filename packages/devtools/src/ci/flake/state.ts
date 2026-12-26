@@ -29,8 +29,13 @@ export interface RunState extends Holder {
   status: "starting" | "ready";
   /** Extra environment this flake's test needs. */
   env: Record<string, string>;
-  /** Set by `finish`. */
+  /** These are set by `finish`. */
   finished?: string;
+  outcome?: "fixed" | "failed" | "parked";
+  /** The tree whose removal loses nothing: proven and pushed, or saved in `patch`. */
+  saved?: string | undefined;
+  pr?: string | undefined;
+  patch?: string | undefined;
 }
 
 export type ProcessStart = (pid: number) => string | undefined;

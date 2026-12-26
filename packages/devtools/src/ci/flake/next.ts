@@ -11,11 +11,13 @@ const TIMEOUT = /Test timed out in \d+ms/;
 /** The file comes from a CI log: only a plain path inside the repo is ever looked up. */
 const inRepo = (file: string): boolean => file !== "" && !file.startsWith("/") && !file.startsWith("-") && !file.split("/").includes("..");
 
+export const flakeIds = (body: string): string[] => [...body.matchAll(/flake-id:\s*([\w-]+)/g)].map((m) => m[1] ?? "");
+
 /** Ids named by a `flake-id: <id>` line in any open PR of this repository; anyone can open one from a fork. */
 export function idsWithOpenPr(port: FlakePort): Set<string> {
   const out = port.gh(["pr", "list", "--state", "open", "--limit", "200", "--json", "body,isCrossRepository"]);
   const prs = (JSON.parse(out) as { body: string; isCrossRepository: boolean }[]).filter((pr) => !pr.isCrossRepository);
-  return new Set(prs.flatMap((pr) => [...pr.body.matchAll(/flake-id:\s*([\w-]+)/g)].map((m) => m[1] ?? "")));
+  return new Set(prs.flatMap((pr) => flakeIds(pr.body)));
 }
 
 const time = (record: { date: string }): number => Date.parse(record.date);

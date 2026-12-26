@@ -17,13 +17,7 @@ export interface Proof {
   tree: string;
   platform: string;
   cpus: number;
-  condition: {
-    mode: Mode;
-    load?: LoadPlan | undefined;
-    delay?: Delay | undefined;
-    /** The recorded place of the delay, when the fix changed that line and --before named another. */
-    delayMoved?: { file: string; before: string } | undefined;
-  };
+  condition: { mode: Mode; load?: LoadPlan | undefined; delay?: Delay | undefined };
   before: { startedAt: string; runs: number; failures: number };
   required: number;
   after: { runs: number; medianMs: number };

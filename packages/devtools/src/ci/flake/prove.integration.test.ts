@@ -69,18 +69,39 @@ describe("ci flake prove", () => {
     expect(w.pids()).toEqual([]);
   });
 
-  it("needs --before once the fix changed the delayed line, and records the move", async () => {
+  it("exits 4 once the fix changed the delayed line, even by a comment: the delay is never moved", async () => {
     const w = world();
     w.port.runs = { plain: 0, load: 0, delay: 2 };
     await runRepro([w.id, ...DELAY], w.port);
     w.write("a.test.mjs", AWAITED);
-    w.write("lib.mjs", LIB.replace('box.value = "ready";', 'box.value = ["ready"][0];'));
-    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("--before") });
-    expect(await runProve([w.id, "--before", 'box.value = ["ready"][0];'], w.port)).toBe(0);
-    expect(readProof(w.dir)!.condition).toMatchObject({
-      delay: { before: 'box.value = ["ready"][0];', ms: 900 },
-      delayMoved: { file: "lib.mjs", before: 'box.value = "ready";' },
-    });
+    w.write("lib.mjs", LIB.replace('box.value = "ready";', 'box.value = "ready"; // fixed'));
+    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("no longer fits") });
+    await expect(runProve([w.id, "--before", 'box.value = "ready"; // fixed'], w.port)).rejects.toMatchObject({ exitCode: 2 });
+  });
+
+  it("removes an older proof even when it exits for the deadline", async () => {
+    const w = world({ minutes: -1 });
+    writeFileSync(join(w.dir, "proof.json"), "{}");
+    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 124 });
+    expect(existsSync(join(w.dir, "proof.json"))).toBe(false);
+  });
+
+  it("takes a timeout as seen from the plain and load modes, not from the delay mode", async () => {
+    const w = world();
+    const slower = AWAITED.replace("}, 60_000);", "}, 90_000);");
+    const timedOut = { runs: 2, failures: 2, errors: 0, ignoredTimeouts: 0, errorLines: ["Test timed out in 60000ms"], medianMs: 500, durationsMs: [500] };
+    const run = JSON.parse(readFileSync(join(w.dir, "state.json"), "utf8")) as { baseSha: string };
+    const record = (mode: string) => {
+      const modes = { plain: { ...timedOut, errorLines: [] }, [mode]: timedOut };
+      const repro = { startedAt: "2026-01-01T00:00:00Z", baseSha: run.baseSha, platform: process.platform, cpus: 2, complete: true, modes };
+      writeFileSync(join(w.dir, "repro.json"), JSON.stringify({ version: 1, repros: [repro] }));
+    };
+    w.write("a.test.mjs", slower);
+    const prove = () => runProve([w.id, "--timeout-evidence", "timed out at 60 s"], w.port);
+    record("delay");
+    await expect(prove()).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("timeout raised") });
+    record("load");
+    expect(await prove()).toBe(0);
   });
 
   it("builds a fix in compiled code before running it", async () => {

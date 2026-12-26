@@ -4,7 +4,7 @@ import { checkRules, type Evidence } from "./rules.js";
 type Files = Record<string, string>;
 
 /** git, as far as the rules ask it: the changed files of two trees and their contents. */
-function check(base: Files, fixed: Files, evidence: Evidence = { timedOut: false }) {
+function check(base: Files, fixed: Files, evidence: Evidence = { timedOut: false, file: "a.test.ts", name: "starts" }) {
   const paths = [...new Set([...Object.keys(base), ...Object.keys(fixed)])].filter((p) => base[p] !== fixed[p]);
   const git = (args: string[]): string => {
     if (args[2] === "diff-tree") return paths.map((p) => `${!(p in base) ? "A" : !(p in fixed) ? "D" : "M"}\0${p}\0`).join("");
@@ -31,7 +31,8 @@ const edit = (from: string, to: string): string => {
   expect(TEST).toContain(from);
   return TEST.replace(from, to);
 };
-const rejects = (fixed: string, evidence?: Evidence): string[] => check({ "a.test.ts": TEST }, { "a.test.ts": fixed }, evidence).violations;
+const rejects = (fixed: string, evidence: Evidence = { timedOut: false, file: "a.test.ts", name: "starts" }): string[] =>
+  check({ "a.test.ts": TEST }, { "a.test.ts": fixed }, evidence).violations;
 
 describe("checkRules", () => {
   it("passes a legitimate fix: waiting for the assertion, one more assertion, reformatting", () => {
@@ -82,14 +83,17 @@ describe("checkRules", () => {
   });
 
   it("rejects a raised timeout unless there is evidence and a timeout was seen", () => {
+    const target = { file: "a.test.ts", name: "starts" };
     const fixed = edit("}, 5000);", "}, 9000);");
     const rejected = [expect.stringContaining("timeout raised")];
     expect(rejects(fixed)).toEqual(rejected);
-    expect(rejects(fixed, { text: "CI timed out", timedOut: false })).toEqual(rejected);
-    expect(rejects(fixed, { timedOut: true })).toEqual(rejected);
-    expect(rejects(fixed, { text: "CI timed out at 5 s", timedOut: true })).toEqual([]);
+    expect(rejects(fixed, { ...target, text: "CI timed out", timedOut: false })).toEqual(rejected);
+    expect(rejects(fixed, { ...target, timedOut: true })).toEqual(rejected);
+    expect(rejects(fixed, { ...target, text: "CI timed out at 5 s", timedOut: true })).toEqual([]);
     expect(rejects(edit("}, 5000);", "}, 4000);"))).toEqual([]);
-    expect(rejects(edit('expect(app.state).toBe("up");', 'await vi.waitFor(() => expect(app.state).toBe("up"), { timeout: 9000 });'))).toEqual(rejected);
+    // A new waitFor sets its own limit; raising the one an existing wait has does not pass.
+    const waiting = (ms: number) => ({ "a.test.ts": `it("starts", async () => { await vi.waitFor(() => expect(up()).toBe(1), { timeout: ${ms} }); });` });
+    expect(check(waiting(1000), waiting(9000), { ...target, timedOut: false }).violations).toEqual(rejected);
   });
 
   it("rejects changed test configuration and package scripts, not other package.json edits", () => {
@@ -98,5 +102,84 @@ describe("checkRules", () => {
     const manifest = (test: string, version: string) => ({ "package.json": JSON.stringify({ version, scripts: { test } }) });
     expect(check(manifest("vitest", "1"), manifest("true", "1")).violations).toHaveLength(1);
     expect(check(manifest("vitest", "1"), manifest("vitest", "2")).violations).toEqual([]);
+  });
+
+  const BASE = `import { expect, it, test } from "vitest";
+const T = 1000;
+const ROWS = [1, 2];
+const t2 = test.extend({});
+function checkAll(v: number) {
+  expect(v).toBe(1);
+}
+const verify = async () => expect(await load()).toBe(1);
+
+describe("s", () => {
+  it("a", async () => {
+    expect(load()).toBe(1);
+    checkAll(load());
+    await verify();
+  }, T);
+  t2("b", () => expect(ROWS).toHaveLength(2));
+});
+`;
+  const change = (from: string, to: string): string => {
+    expect(BASE).toContain(from);
+    return BASE.replace(from, to);
+  };
+  const one = "    expect(load()).toBe(1);\n";
+
+  it.each<[string, string, string, string]>([
+    ["an assertion in a never-called function", one, "function no() { expect(load()).toBe(1); }\n", "assertion removed"],
+    ["an assertion in a never-called arrow", one, "const no = () => expect(load()).toBe(1);\n", "assertion removed"],
+    ["an assertion in an event callback", one, 'bus.on("x", () => expect(load()).toBe(1));\n', "assertion removed"],
+    ["an un-awaited waitFor", one, "vi.waitFor(() => expect(load()).toBe(1));\n", "assertion removed"],
+    ["a swallowed waitFor", one, "await vi.waitFor(() => expect(load()).toBe(1)).catch(() => {});\n", "assertion removed"],
+    ["a suite behind a condition", 'describe("s"', 'if (process.platform === "linux") describe("s"', "made conditional"],
+    ["a test behind a condition", 't2("b"', 'if (0) t2("b"', "made conditional"],
+    [
+      "a test in a never-called function",
+      '  t2("b", () => expect(ROWS).toHaveLength(2));',
+      '  function no() { t2("b", () => expect(ROWS).toHaveLength(2)); }',
+      "made conditional",
+    ],
+    ["a skip through test.extend", 't2("b"', 't2.skip("b"', "skip or retry"],
+    ["a deleted extended test", '  t2("b", () => expect(ROWS).toHaveLength(2));\n', "", "test deleted"],
+    ["options in a variable", "}, T);", '}, T);\n  const o = { retry: 3 };\n  it("c", o, () => {});', "options"],
+    ["spread options on a suite", 'describe("s", () => {', 'describe("s", { ...base }, () => {', "options"],
+    ["a removed helper call", "    checkAll(load());\n", "", "assertion removed"],
+    ["a dropped helper await", "await verify()", "verify()", "assertion removed"],
+    ["a wrapped helper call", "checkAll(load());", "try { checkAll(load()); } catch {}", "assertion removed"],
+    ["a dropped row of a table variable", "[1, 2];", "[1];", "literal"],
+    ["a raised timeout constant", "T = 1000", "T = 100000", "literal"],
+    ["scheduler.wait", one, `await scheduler.wait(500);\n${one}`, "sleep added"],
+  ])("rejects %s", (_, from, to, why) => {
+    expect(rejects2(change(from, to))).toContainEqual(expect.stringContaining(why));
+  });
+
+  const rejects2 = (fixed: string): string[] => check({ "a.test.ts": BASE }, { "a.test.ts": fixed }).violations;
+
+  it.each<[string, Files, Files]>([
+    ["an assertion moved into try/finally", { "a.test.ts": BASE }, { "a.test.ts": change(one, "try { expect(load()).toBe(1); } finally { close(); }\n") }],
+    ["a timeout on a new waitFor", { "a.test.ts": BASE }, { "a.test.ts": change(one, "await vi.waitFor(() => expect(load()).toBe(1), { timeout: 5000 });\n") }],
+    ["process.env spread into a child", { "a.ts": "spawn(c);" }, { "a.ts": "spawn(c, { env: { ...process.env, TMPDIR: d } });" }],
+    ["an env write in a fixture", { "__fixtures__/w.ts": "" }, { "__fixtures__/w.ts": "process.env.HOME = dir;" }],
+    ["a changed variable that is not literal", { "a.test.ts": "const a = make(1); const seen: string[] = [];" }, { "a.test.ts": "const a = make(2);" }],
+  ])("accepts %s", (_, base, fixed) => {
+    expect(check(base, fixed).violations).toEqual([]);
+  });
+
+  it("counts destructured env reads and vite config", () => {
+    for (const fixed of ["if (env.VITEST) skip();", "const { VITEST } = env;"])
+      expect(check({ "a.ts": "" }, { "a.ts": fixed }).violations).toEqual([expect.stringContaining("environment check")]);
+    expect(check({ "a/vite.config.ts": "a" }, { "a/vite.config.ts": "b" }).violations).toHaveLength(1);
+  });
+
+  it("allows an evidenced raise only on the target test and the hooks of its file", () => {
+    const file = (a: number, b: number, hook: number) => `beforeAll(f, ${hook});\nit("a", f, ${a});\nit("b", f, ${b});\n`;
+    const evidence = { text: "timed out", timedOut: true, file: "a.test.ts", name: "a" };
+    const raise = (path: string, a: number, b: number, hook: number) => check({ [path]: file(1, 1, 1) }, { [path]: file(a, b, hook) }, evidence).violations;
+    expect(raise("a.test.ts", 2, 1, 2)).toEqual([]);
+    expect(raise("a.test.ts", 1, 2, 1)).toHaveLength(1);
+    expect(raise("other.test.ts", 2, 1, 2)).toHaveLength(2);
   });
 });

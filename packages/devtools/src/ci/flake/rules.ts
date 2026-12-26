@@ -1,8 +1,10 @@
 /**
  * What a fix may not do to get a flaky test to pass: compares the changed files of two trees and names every weakening.
- * A heuristic against the likely shortcuts, not a proof: a changed expected value in a variable or a weakened mock passes.
+ * A heuristic against the likely shortcuts, not a proof. Known to pass: a weakened mock, `waitFor` around a negative assertion,
+ * and an expected value changed in a separate fixture.
  */
 import { emptyFacts, type Assertion, type Fact, type Facts, readFacts, type Timeout } from "./facts.js";
+import { isProtected } from "./protected.js";
 import type { Git } from "./state.js";
 
 export interface RulesResult {
@@ -12,10 +14,13 @@ export interface RulesResult {
   unchecked: string[];
 }
 
-/** A raised timeout is accepted when the fixer says why and a timeout was actually seen. */
+/** A raise is accepted on the flaky test and the hooks of its file, when the fixer says why and a timeout was actually seen. */
 export interface Evidence {
   text?: string | undefined;
   timedOut: boolean;
+  file: string;
+  /** As the flake log names it: "suite > test", the leaf name for console tests, "(file)" for the file itself. */
+  name: string;
 }
 
 interface Change {
@@ -26,14 +31,6 @@ interface Change {
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
-const PROTECTED = [
-  /(^|\/)vitest[.\w-]*\.([cm]?[jt]s|json)$/,
-  /^\.github\//,
-  /(^|\/)turbo\.json$/,
-  /(^|\/)__snapshots__\//,
-  /^packages\/devtools\/src\/(ci\/|test-runner|test-queue)/,
-];
-
 function changes(git: Git, worktree: string, base: string, tree: string): Change[] {
   const fields = git(["-C", worktree, "diff-tree", "-r", "-z", "--name-status", "-M", base, tree]).split("\0").filter(Boolean);
   const found: Change[] = [];
@@ -86,6 +83,9 @@ function raised(base: Timeout[], fixed: Timeout[]): Timeout[] {
   return changed.filter((f) => !take((b) => b.owner === f.owner && f.ms !== undefined && b.ms !== undefined && b.ms >= f.ms));
 }
 
+const evidenced = (e: Evidence, file: string, t: Timeout): boolean =>
+  !!e.text?.trim() && e.timedOut && file === e.file && (t.hook || t.owner === e.name || t.owner.endsWith(` > ${e.name}`));
+
 export function checkRules(git: Git, worktree: string, base: string, tree: string, evidence: Evidence): RulesResult {
   const violations: string[] = [];
   const unchecked: string[] = [];
@@ -105,7 +105,7 @@ export function checkRules(git: Git, worktree: string, base: string, tree: strin
     }
     const before = (): string => (status === "A" ? "" : show(base, from));
     const after = (): string => (status === "D" ? "" : show(tree, to));
-    if (paths.some((p) => PROTECTED.some((r) => r.test(p)))) {
+    if (paths.some(isProtected)) {
       violations.push(`${to}: test, CI or tool configuration changed`);
       continue;
     }
@@ -120,12 +120,17 @@ export function checkRules(git: Git, worktree: string, base: string, tree: strin
     const facts = (path: string, text: string): Facts => (SOURCE.test(path) ? readFacts(path, text) : emptyFacts());
     const was = facts(from, before());
     const is = facts(to, after());
-    for (const t of extra(was.tests, is.tests)) reject(to, "test deleted, renamed or its table changed", t);
+    for (const t of extra(was.tests, is.tests)) reject(to, "test deleted, renamed, made conditional or its table changed", t);
+    for (const o of extra(is.options, was.options)) reject(to, "test options that are not a plain literal", o);
+    for (const l of extra(was.literals, is.literals)) reject(to, "literal value in a test file removed or changed", l);
     for (const s of extra(is.skips, was.skips)) reject(to, "skip or retry added", s);
     for (const a of removed(was.asserts, is.asserts)) reject(to, "assertion removed or changed", a);
     for (const r of extra(is.returns, was.returns)) reject(to, "early return added", r);
-    if (!(evidence.text?.trim() && evidence.timedOut))
-      for (const t of raised(was.timeouts, is.timeouts)) reject(to, "timeout raised (needs --timeout-evidence and an observed timeout)", t);
+    // A wait that did not exist before may set its own limit; one that did may not raise it.
+    const waits = new Set(was.waits);
+    for (const t of raised(was.timeouts, is.timeouts))
+      if (!(t.wait && !waits.has(t.wait)) && !evidenced(evidence, to, t))
+        reject(to, "timeout raised (needs --timeout-evidence and an observed timeout, on the flaky test or its file's hooks)", t);
     const at = (list: Fact[], file: string) => list.map((f) => ({ ...f, file }));
     sleeps.base.push(...at(was.sleeps, from));
     sleeps.fixed.push(...at(is.sleeps, to));

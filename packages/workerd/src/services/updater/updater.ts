@@ -305,7 +305,13 @@ export function createUpdater(d: UpdaterDeps): Updater {
         pendingIdle: false,
         startedAt,
       });
-      let entry: ManifestBundle = await fetchBundleEntry(d.manifestUrl(channel), f);
+      const first = await fetchBundleEntry(d.manifestUrl(channel), f);
+      if (!first) {
+        log(`updater: the ${channel} manifest has no bundle; no update available`);
+        set({ state: "idle", step: null, pendingIdle: false });
+        return;
+      }
+      let entry: ManifestBundle = first;
       for (let round = 0; round < 3; round++) {
         if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
         const cmp = from ? compareVersions(from, entry.version) : -1;
@@ -342,7 +348,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
         }
         if (idle.waited) {
           const fresh = await fetchBundleEntry(d.manifestUrl(channel), f);
-          if (fresh.version !== entry.version) {
+          // A manifest without a bundle offers nothing newer: keep the verified one.
+          if (fresh && fresh.version !== entry.version) {
             log(`updater: a newer release (${fresh.version}) appeared while waiting; using it`);
             entry = fresh;
             continue;

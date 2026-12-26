@@ -192,6 +192,13 @@ describe("migrate leaves the machine untouched when it cannot start", () => {
     await expect(migrateRuntime(x.o)).rejects.toThrow(/could not fetch the bundle/);
     untouched(x, original);
   });
+  it("a manifest without a bundle, saying there is nothing to install", async () => {
+    const x = fixture();
+    const original = readFileSync(x.stack, "utf8");
+    x.o.fetch = (async () => new Response(JSON.stringify({ schema: 1, components: { cli: {} } }))) as unknown as typeof fetch;
+    await expect(migrateRuntime(x.o)).rejects.toThrow(/has no bundle, so there is nothing to install/);
+    untouched(x, original);
+  });
   it("a bundle missing a part", async () => {
     const x = fixture({ parts: ["workerd.mjs", "wolfd/wolfd.mjs", "hubd/hubd.mjs"] });
     const original = readFileSync(x.stack, "utf8");

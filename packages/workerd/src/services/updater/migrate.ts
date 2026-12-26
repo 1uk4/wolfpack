@@ -341,7 +341,9 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
   const sub = readUpdaterSubscription(o.subscriptionFile);
   let entry: ManifestBundle | undefined;
   try {
-    entry = await fetchBundleEntry(o.manifestUrl(sub.channel), o.fetch ?? fetch);
+    const found = await fetchBundleEntry(o.manifestUrl(sub.channel), o.fetch ?? fetch);
+    if (!found) throw new Error(`the ${sub.channel} manifest has no bundle, so there is nothing to install; try again after the release finishes`);
+    entry = found;
     if (!safeVersion(entry.version)) throw new Error("the manifest names an unusable bundle version");
   } catch (e) {
     if (!o.dryRun) throw e;
@@ -354,7 +356,7 @@ export async function migrateRuntime(o: MigrateOptions): Promise<MigrateResult> 
         ? installed
           ? `bundle ${entry.version} (${sub.channel}) is already installed under ${o.root}`
           : `install bundle ${entry.version} (${sub.channel}) under ${o.root}`
-        : `install the ${sub.channel} bundle under ${o.root} (the manifest could not be read just now)`,
+        : `install the ${sub.channel} bundle under ${o.root} (the manifest offers no usable bundle just now)`,
       `check it has ${REQUIRED_PARTS.join(", ")} and that its workerd starts`,
       `set runtime: bundle in ${o.subscriptionFile}`,
       ...todo.map((t) => `rewrite ${t.file} (backup ${bak(t.file)})`),

@@ -208,7 +208,8 @@ export async function seedRoot(o: RootUpdateOptions & { file?: { path: string; s
       });
       if (code !== 0) return code;
       const to = readStatus(o.root)?.to;
-      if (!to || !safeVersion(to)) throw new UpdateError("version", "the dry run did not name a version");
+      if (!to || !safeVersion(to))
+        throw new UpdateError("manifest", "the channel manifest has no bundle, so there is nothing to install; try again after the release finishes");
       switchTo(o.root, to);
       log(`seeded ${to} from the channel`);
       return 0;

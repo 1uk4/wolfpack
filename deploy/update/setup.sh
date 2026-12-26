@@ -69,7 +69,7 @@ case "$CMD" in
       [ -z "$SHA" ] || die "--sha256 goes with --bundle-file; with a manifest the sha256 comes from it"
       log "reading the manifest $MURL"
       curl -fsSL --proto "$PROTO" --proto-redir "$PROTO" --max-time 30 -o "$WORK/manifest.json" "$MURL" || die "cannot fetch the manifest"
-      read -r BURL SHA < <(node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).bundle||{};if(!/^https:\/\/|^http:\/\/127\.0\.0\.1[:\/]/.test(b.url||"")||!/^[0-9a-f]{64}$/.test(b.sha256||""))process.exit(1);console.log(b.url,b.sha256)' "$WORK/manifest.json") || die "the manifest has no usable bundle entry"
+      read -r BURL SHA < <(node -e 'const b=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).bundle||{};if(!/^https:\/\/|^http:\/\/127\.0\.0\.1[:\/]/.test(b.url||"")||!/^[0-9a-f]{64}$/.test(b.sha256||""))process.exit(1);console.log(b.url,b.sha256)' "$WORK/manifest.json") || die "the manifest has no usable bundle entry, so there is nothing to install; try again after the release finishes, or use --bundle-file F --sha256 H"
       log "downloading $BURL"
       curl -fsSL --proto "$PROTO" --proto-redir "$PROTO" --max-time 900 -o "$WORK/bundle.tar.gz" "$BURL" || die "cannot download the bundle"
       FILE="$WORK/bundle.tar.gz"

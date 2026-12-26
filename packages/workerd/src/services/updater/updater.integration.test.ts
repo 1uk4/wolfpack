@@ -1,6 +1,6 @@
 // wolfpack-test: no-cache
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -215,6 +215,38 @@ describe("updater install", () => {
     await u.done();
     writeStatus(root, { state: "failed", errorCode: "checksum" });
     expect(u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: false });
+  });
+
+  it("a manifest without a bundle is no update, not a failure", async () => {
+    const { u, root } = mk();
+    manifest = { schema: 1, components: { cli: {} } } as typeof manifest;
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "idle", to: null, error: null, errorCode: null });
+    expect(JSON.parse(readFileSync(path.join(root, "wolfpack", "versions.json"), "utf8"))).toMatchObject({ version: "1.0.0" });
+    expect(launched).toHaveLength(0);
+  });
+
+  it.each([{}, []])("a manifest without a bundle whose components are %j is malformed", async (components) => {
+    const { u, root } = mk();
+    manifest = { schema: 1, components } as typeof manifest;
+    await failedWith(u, root, "manifest");
+  });
+
+  it("installs the verified bundle when the bundle leaves the manifest during the idle wait", async () => {
+    publish("1.1.0");
+    let busy = true;
+    const { u, root } = mk({
+      wolves: { names: () => ["w"], busy: async () => busy },
+      sleep: async () => {
+        busy = false;
+        manifest = { schema: 1, components: { cli: {} } } as typeof manifest;
+      },
+    });
+    u.run();
+    await u.done();
+    expect(cur(root)).toBe("1.1.0");
+    expect(launched).toHaveLength(1);
   });
 
   it("a user rollback goes back to the previous version through the watchdog", async () => {

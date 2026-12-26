@@ -51,6 +51,20 @@ describe("pack skills cache", () => {
     expect(existsSync(join(deploy!.path, "..", "..", "notes"))).toBe(false);
   });
 
+  it("keeps refreshing the other skills when one cannot be written, and warns once", async () => {
+    const { den, hub, make, names, logs } = boot();
+    const cache = make();
+    hub.skills = [skill("old")];
+    await cache.refresh();
+    mkdirSync(join(den, "cache", "pack-skills", "bad", "SKILL.md"), { recursive: true });
+    hub.skills = [skill("bad"), skill("notes")];
+    await cache.refresh();
+    await cache.refresh();
+    expect(names()).toEqual(["pack:notes"]);
+    expect(existsSync(join(den, "cache", "pack-skills", "old"))).toBe(false);
+    expect(logs).toHaveLength(1);
+  });
+
   it("serves the cache while the hub is down, also after a restart", async () => {
     const { hub, make, names, logs } = boot();
     hub.skills = [skill("notes")];

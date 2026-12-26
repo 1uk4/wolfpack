@@ -26,7 +26,7 @@ function unlinkNonDirectory(path: string): void {
 export class PackSkills {
   private dirty = false;
   /** The warnings already logged; a good refresh forgets them. */
-  private readonly warned = new Set<"hub" | "link" | "write">();
+  private readonly warned = new Set<string>();
   private running: Promise<void> = Promise.resolve();
 
   constructor(private readonly opts: { client: PackSkillsClient; den: string; log?: (line: string) => void; timeoutMs?: number }) {}
@@ -45,7 +45,7 @@ export class PackSkills {
     return this.running;
   }
 
-  private warn(kind: "hub" | "link" | "write", message: string, err?: unknown): void {
+  private warn(kind: "hub" | "link" | "write" | `skill:${string}`, message: string, err?: unknown): void {
     if (this.warned.has(kind)) return;
     this.warned.add(kind);
     try {
@@ -77,30 +77,42 @@ export class PackSkills {
     unlinkNonDirectory(dir);
     if (skills) this.replace(dir, skills);
     else rmSync(dir, { recursive: true, force: true });
-    this.warned.clear();
+    for (const kind of ["hub", "link", "write"]) this.warned.delete(kind);
   }
 
   /** Each file is renamed into place, so a reader sees the old text or the new, never part of one. */
   private replace(dir: string, skills: Map<string, string>): void {
     mkdirSync(dir, { recursive: true });
-    for (const [id, text] of skills) {
-      const folder = join(dir, id);
-      const file = join(folder, "SKILL.md");
-      unlinkNonDirectory(folder);
-      if (lstat(file)?.isFile() && readFileSync(file, "utf8") === text) continue;
-      mkdirSync(folder, { recursive: true });
-      const tmp = join(folder, `.SKILL.md.${randomUUID()}.tmp`);
-      try {
-        writeFileSync(tmp, text, { flag: "wx" });
-        renameSync(tmp, file);
-      } finally {
-        rmSync(tmp, { force: true });
-      }
-    }
+    for (const [id, text] of skills) this.attempt(id, () => this.put(join(dir, id), text));
     for (const id of readdirSync(dir))
-      if (!skills.has(id)) {
-        unlinkNonDirectory(join(dir, id));
-        rmSync(join(dir, id), { recursive: true, force: true });
-      }
+      if (!skills.has(id))
+        this.attempt(id, () => {
+          unlinkNonDirectory(join(dir, id));
+          rmSync(join(dir, id), { recursive: true, force: true });
+        });
+  }
+
+  /** One skill that cannot be written or removed does not stop the others; it is logged once until it succeeds. */
+  private attempt(id: string, change: () => void): void {
+    try {
+      change();
+      this.warned.delete(`skill:${id}`);
+    } catch (err) {
+      this.warn(`skill:${id}`, `pack skill "${id}" not refreshed`, err);
+    }
+  }
+
+  private put(folder: string, text: string): void {
+    const file = join(folder, "SKILL.md");
+    unlinkNonDirectory(folder);
+    if (lstat(file)?.isFile() && readFileSync(file, "utf8") === text) return;
+    mkdirSync(folder, { recursive: true });
+    const tmp = join(folder, `.SKILL.md.${randomUUID()}.tmp`);
+    try {
+      writeFileSync(tmp, text, { flag: "wx" });
+      renameSync(tmp, file);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
   }
 }

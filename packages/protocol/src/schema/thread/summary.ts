@@ -22,6 +22,8 @@ export const ThreadSummarySchema = z.object({
   status: ThreadStatusSchema.optional(),
   /** Additive: when the turn now running began; present only while a turn runs (steers do not reset it). */
   turnStartedAt: z.iso.datetime({ offset: true }).optional(),
+  /** Additive: when the thread last started or finished a turn. Absent before its first turn, on subagent threads and on older servers. */
+  lastActiveAt: z.iso.datetime({ offset: true }).optional(),
   /** Additive (header git tree): the thread's git workspace. Absent for a non-git thread, or an older server. */
   workspace: ThreadWorkspaceSchema.optional(),
   /** Name of the workspace (under the wolf's workspaces root) this thread belongs to; "*" for the home thread, which belongs to every workspace. */

@@ -5,7 +5,7 @@
  * name, it is the top section of the bar's own card (same border, same width): the height animates open (reduced motion: instantly), capped at about
  * 50vh, scrolling inside. It replaces both the old Switcher popover and the den popover sheet, there is no floating element.
  *
- * Hierarchy: a wolf chooser (each wolf's mark in its colour, name, presence; the attached wolf is chosen first) > the chosen wolf's threads in the
+ * Hierarchy: a horizontal row of wolves, most recently active first (the attached wolf is selected first; picking one only lists it) > the selected wolf's threads in the
  * sidebar's look (home first with the wolf row, then feature threads with the wolf mark/shimmer, then its subagents nested and compact; a count badge
  * for the cards waiting in it; the attached thread highlighted) > the waiting cards (card icon, headline, Answer).
  * A thread row attaches the chat to it and collapses the tree; its eye and open-page icon buttons (hover or focus, always on the phone) open that
@@ -24,7 +24,7 @@ import { WolfAvatar } from "../bar-head";
 import { WolfList } from "./wolf-list";
 import { buildDenSheet, buildDenStrip } from "../../thread/den-strip";
 import { threadSlug } from "../../thread/thread-adapter";
-import { inFrozenOrder, switcherOrder } from "../../thread/chat-bar";
+import { inFrozenOrder, switcherOrder, wolvesByActivity } from "../../thread/chat-bar";
 import type { DenRow, DenSheetThread } from "../../thread/den-strip";
 import type { NeedsYouItem } from "../../thread/needs-you";
 import type { AttachedRef } from "../../thread/chat-bar";
@@ -49,7 +49,9 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
   /** A card whose thread cannot hold the chat opens in a pane beside the focused one. */
   const openRoute = (href: string) => void (value && value.ctl.openInOther(value.layout.focus, href));
   const ref = useRef<HTMLDivElement | null>(null);
-  const wolf = attachedWolf; // only the selected wolf's threads list; the other wolves are chips in the name row
+  const [browsed, setWolf] = useState(attachedWolf); // whose threads list below; selecting does not move the chat
+  const wolf = api.wolves.some((w) => w.name === browsed) ? browsed : attachedWolf; // a browsed wolf can leave the roster while the tree is open
+  const [wolfOrder] = useState(() => wolvesByActivity(api.wolves, api.threads));
   // The order is frozen while the tree is open (nothing jumps under the pointer); statuses and counts stay live, the next open re-sorts.
   const [frozen] = useState(() => switcherOrder(api.groups));
   const groups = useMemo(() => inFrozenOrder(api.groups, frozen), [api.groups, frozen]);
@@ -64,11 +66,6 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         api.attached,
       )
     : null;
-
-  // A wolf with only its home thread already has its wolf row: the section is left out unless that thread's row adds something.
-  const only = sheet?.threads.length === 1 && sheet.threads[0]!.kind === "home" ? sheet.threads[0]! : null;
-  const homeFrames = useFrameBadges(wolf, only?.threadId ?? "");
-  const redundant = !!only && !picked?.librarian && !subagents.length && !sheet?.other.length && !only.needsYou && only.status !== "busy" && !homeFrames.length;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => void (e.key === "Escape" && !e.defaultPrevented && onClose());
@@ -88,7 +85,7 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
   }, [onClose]);
   useEffect(() => {
     const at = (sel: string) => ref.current?.querySelector<HTMLElement>(sel);
-    (at('[data-testid="den-thread"][aria-current="true"]') ?? at('[aria-current="true"]'))?.focus({ preventScroll: true });
+    (at('[data-testid="den-thread"][aria-current="true"]') ?? at('[data-testid="wolf-chip"][aria-selected="true"]'))?.focus({ preventScroll: true });
   }, []);
   if (!sheet) return null;
 
@@ -153,9 +150,13 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         onKeyDown={(e) => {
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
-          const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="wolf-chip"]:not([disabled]), [data-testid="den-thread"]') ?? []);
-          const i = list.indexOf(document.activeElement as HTMLElement);
-          list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+          const at = document.activeElement as HTMLElement | null;
+          const rows = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]:not([disabled])') ?? []);
+          const i = rows.indexOf(at!);
+          if (at?.getAttribute("data-testid") === "wolf-chip") {
+            if (e.key === "ArrowDown") rows[0]?.focus();
+          } else if (e.key === "ArrowUp" && i <= 0) ref.current?.querySelector<HTMLElement>('[data-testid="wolf-chip"][aria-selected="true"]')?.focus();
+          else rows[Math.min(i + (e.key === "ArrowDown" ? 1 : -1), rows.length - 1)]?.focus();
         }}
         className={cn(
           "max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none",
@@ -163,16 +164,21 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         )}
       >
         <WolfList
-          current={wolf}
-          onPick={
-            onAttach &&
-            ((to) => {
-              void onAttach(to);
-              onClose();
-            })
-          }
+          order={wolfOrder}
+          selected={wolf}
+          {...(wolvesOnly
+            ? {
+                goHome: true as const,
+                onPick:
+                  onAttach &&
+                  ((to: AttachedRef) => {
+                    void onAttach(to);
+                    onClose();
+                  }),
+              }
+            : { onSelect: setWolf })}
         />
-        {!wolvesOnly && !redundant && (
+        {!wolvesOnly && (
           <div data-testid="den-threads" className="mt-1 border-t pt-1">
             {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
             {sheet.threads.map((t, i) => (
@@ -241,7 +247,7 @@ function ThreadNode({
   return (
     <div data-testid="den-thread-group">
       {divider && <div data-testid="den-divider" role="separator" className="mx-2 my-1 h-px bg-border" />}
-      <div className={cn("group/row flex h-(--control-h) items-center gap-1 rounded-md pr-1 hover:bg-accent/60", t.current && "bg-accent")}>
+      <div className={cn("group/row flex h-(--control-h) items-center max-md:h-11 gap-1 rounded-md pr-1 hover:bg-accent/60", t.current && "bg-accent")}>
         <button
           type="button"
           data-testid="den-thread"

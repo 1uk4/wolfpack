@@ -218,12 +218,26 @@ describe("feature threads survive a restart", () => {
       const created = await post(first.url);
       expect(created.status).toBe(201);
       const summary = await created.json();
+      expect(summary.lastActiveAt).toBeUndefined();
+      const activity = async (url: string): Promise<string | undefined> =>
+        (await (await fetch(`${url}/v1/threads?wolf=w`)).json()).items.find((t: { id: string }) => t.id === summary.id).lastActiveAt;
+      const sentAt = Date.now();
+      await fetch(`${first.url}/v1/threads/${encodeURIComponent(summary.id)}/submit`, {
+        method: "POST",
+        body: JSON.stringify({ input: "hi", whenBusy: "reject" }),
+      });
+      await vi.waitFor(async () => expect(Date.parse((await activity(first.url))!)).toBeGreaterThanOrEqual(sentAt));
+      await vi.waitFor(async () => expect((await (await fetch(`${first.url}/v1/threads/${encodeURIComponent(summary.id)}`)).json()).busy).toBe(false));
+      const finishedAt = Date.parse((await activity(first.url))!);
       await first.s.close();
       expect(JSON.parse(readFileSync(join(den, "wolfd", "threads.json"), "utf8")).threads).toHaveLength(1);
 
       const second = await boot();
       const list = await (await fetch(`${second.url}/v1/threads?wolf=w`)).json();
       expect(list.items.map((t: { id: string }) => t.id)).toEqual(["w/home", summary.id]);
+      const kept = Date.parse((await activity(second.url))!);
+      expect(kept).toBeGreaterThanOrEqual(sentAt);
+      expect(kept).toBeLessThanOrEqual(finishedAt);
       expect((await post(second.url)).status).toBe(200); // idempotent across the restart
       await second.s.close();
     } finally {

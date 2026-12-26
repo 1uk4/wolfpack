@@ -42,9 +42,10 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { OwnerCutFlag, ownerSteer, resubmitAlone, type QueuedOwner } from "./thread-interrupt.js";
 import { parseWolfMessageMarker } from "./thread-message-marker.js";
+import { reportLongTools } from "../long-tools.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -79,8 +80,6 @@ export type { ThreadHost, WolfEventDraft };
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** A tool call in flight this long (ms) is reported to the console and the log; then again at most this often per call. */
-const LONG_TOOL_MS = 5 * 60_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
@@ -105,6 +104,8 @@ export class ThreadRuntime {
   private readonly compaction: ThreadCompaction;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
+  /** Newest turn start or end; after a restart, the newest message of the stored history. */
+  private lastActiveAt?: string;
   private messages: ThreadMessage[] = [];
   private queuedInputs = new Set<number>();
   /** Owner steers/follow-ups the engine accepted as queued (submission id -> what was sent), until placed or withdrawn. */
@@ -628,33 +629,14 @@ export class ThreadRuntime {
     this.stallTimer = undefined;
   }
 
-  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. Re-sent at most every LONG_TOOL_MS per call, whatever stallMs is. */
-  private reportLongTools(): void {
-    const now = Date.now();
-    for (const [callId, t] of this.toolStarts) {
-      if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
-      const last = this.longToolReported.get(callId);
-      if (last !== undefined && now - last < LONG_TOOL_MS) continue;
-      this.longToolReported.set(callId, now);
-      const seconds = Math.round((now - t.at) / 1000);
-      if (last === undefined) {
-        console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`);
-      }
-      try {
-        this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } });
-      } catch {
-        /* observer only */
-      }
-    }
-  }
-
   private checkStall(): void {
     const turn = this.running;
     if (!turn || this.host.closing()) return;
     const limit = this.stallMs();
     // A tool task running (a long bash command) is not silence from the model: check again later.
     if (this.toolsInFlight.size > 0) {
-      this.reportLongTools();
+      const running = [...this.toolStarts].filter(([callId]) => this.toolsInFlight.has(callId));
+      reportLongTools(this.summary.id, running, this.longToolReported, (e) => this.host.emitWolf(e));
       return this.armWatchdog(limit);
     }
     const idle = Date.now() - this.lastActivity;
@@ -706,6 +688,7 @@ export class ThreadRuntime {
   private resetMessages(entries: EngineSnapshot["entries"]): void {
     this.messages = messagesFromEntries(entries);
     this.seenEntries = new Set(entries.map((e) => e.id));
+    this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
     this.cards.reset(entries);
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
@@ -772,6 +755,7 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.lastActiveAt = startedAt;
       this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
@@ -785,6 +769,7 @@ export class ThreadRuntime {
     this.replay.push(full);
     if (draft.type === "turn-end") {
       this.running = null;
+      this.lastActiveAt = new Date().toISOString();
       this.disarmWatchdog();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
@@ -859,7 +844,7 @@ export class ThreadRuntime {
       status: this.status(),
       ...this.turnStartedField(),
       ...this.boundItemField(),
-      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }),
+      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings), ...(this.lastActiveAt ? { lastActiveAt: this.lastActiveAt } : {}) }),
     };
   }
 

@@ -83,6 +83,7 @@ export function barThreadOf(t: AnyThreadSummary): BarThread {
     ...((t as { state?: string }).state ? { state: (t as { state?: string }).state } : {}),
     ...(t.taskId ? { taskId: t.taskId } : {}),
     ...(t.openerThreadId ? { openerThreadId: t.openerThreadId } : {}),
+    ...(t.lastActiveAt ? { lastActiveAt: t.lastActiveAt } : {}),
     ...(t.settings && "color" in t.settings && typeof (t.settings as { color?: unknown }).color === "string"
       ? { settings: { color: (t.settings as { color: string }).color } }
       : {}),

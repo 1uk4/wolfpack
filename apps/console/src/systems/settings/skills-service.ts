@@ -99,8 +99,9 @@ const changed = (): readonly QueryKey[] => [keys.lists];
 /** The request may have reached the wolf or the hub and been carried out: a timeout, a lost connection, an unreadable or failed answer. */
 export function mayHaveWritten(e: { status?: number; code?: string }): boolean {
   // Refused before anything was sent to the machine that writes.
-  if (e.code === "machine_offline" || e.code === "invalid_local" || e.code === "unavailable") return false;
-  return e.code === "machine_timeout" || e.code === "timeout" || e.code === "bad_response" || !e.status || e.status >= 500;
+  if (e.code === "invalid_local" || e.code === "unavailable") return false;
+  // machine_offline also means the link dropped mid-write, so it may have gone through.
+  return e.code === "machine_offline" || e.code === "machine_timeout" || e.code === "timeout" || e.code === "bad_response" || !e.status || e.status >= 500;
 }
 
 /** A refused write means the copy on screen is out of date, and an unanswered one may have gone through: read again. */

@@ -418,17 +418,70 @@ describe("settings skills", () => {
     assert.match(text(m.host), /may have been deleted/);
   });
 
-  it("keeps the text when the wolf is offline at save time", async () => {
-    const { api } = fake({
-      putSkill: async () => {
-        throw fail("machine_offline", 503);
-      },
-    });
+  it("says a save or delete cut off by an offline wolf may not have gone through, and reads again", async () => {
+    let reads = 0;
+    const drop = async () => {
+      throw fail("machine_offline", 503);
+    };
+    const { api } = fake({ getSkill: async () => (reads++, { etag: "e1", text: TEXT }), putSkill: drop, deleteSkill: drop });
     const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
     await type(field(m.host, "Description"), "Mine");
     await click(btn(m.host, /^Save$/));
-    assert.match(text(m.host), /alpha is offline, so it was not saved/);
+    assert.match(text(m.host), /alpha is offline, so your change may not have been saved/);
     assert.equal(value(m.host, "Description"), "Mine");
+    assert.equal(reads, 2);
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    assert.match(text(m.host), /alpha is offline, so it may not have been deleted/);
+  });
+
+  it("shows the server's message for a failed save or delete that may have gone through", async () => {
+    const broke = async () => {
+      throw fail("engine_error", 502, "git commit failed");
+    };
+    const { api } = fake({ putSkill: broke, deleteSkill: broke });
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    assert.match(text(m.host), /git commit failed\. It may have been saved/);
+    assert.doesNotMatch(text(m.host), /did not answer/);
+    await click(btn(m.host, /Delete skill/));
+    await click(btn(m.host, /Confirm: delete skill/));
+    assert.match(text(m.host), /git commit failed\. It may have been deleted/);
+    assert.doesNotMatch(text(m.host), /did not answer/);
+  });
+
+  it("drops the deleted notice when the skill is recreated elsewhere, keeping the text", async () => {
+    let doc: { etag: string; text: string } | null = { etag: "e1", text: TEXT };
+    const { api } = fake({
+      getSkill: async () => {
+        if (!doc) throw fail("not_found", 404);
+        return doc;
+      },
+      putSkill: async () => {
+        throw fail("precondition_failed", 412);
+      },
+    });
+    const hub = fakeHub();
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api, hub });
+    await type(field(m.host, "Description"), "Mine");
+    await click(btn(m.host, /^Save$/));
+    // Deleted after the refused save, so only loading the newer version finds out.
+    doc = null;
+    await click(btn(m.host, /Load the newer version/));
+    await click(btn(m.host, /Confirm: replace my text/));
+    assert.match(text(m.host), /was deleted meanwhile/);
+    doc = { etag: "e7", text: TEXT.replace("Keep notes", "Theirs") };
+    await act(async () => {
+      hub.emit("pack.skills", "pack.skills-changed");
+      await tick();
+    });
+    assert.doesNotMatch(text(m.host), /was deleted meanwhile/);
+    assert.match(text(m.host), /changed since you opened it/);
+    assert.equal(value(m.host, "Description"), "Mine");
+    await click(btn(m.host, /Load the newer version/));
+    await click(btn(m.host, /Confirm: replace my text/));
+    assert.equal(value(m.host, "Description"), "Theirs");
   });
 
   it("does not delete a skill that changed meanwhile", async () => {
@@ -661,7 +714,7 @@ describe("settings skills", () => {
       await tick();
     });
     await go(`${WOLF}&skill=notes`);
-    assert.match(text(m.host), /alpha is offline, so it was not saved/);
+    assert.match(text(m.host), /alpha is offline, so your change may not have been saved/);
     assert.equal(value(m.host, "Description"), "One");
     assert.equal(locked(field(m.host, "Description")), false);
   });

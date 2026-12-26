@@ -28,6 +28,16 @@ export function skillLoadError(e: Failure, scope: string): string {
 
 const stale = (e: Failure): boolean => e?.code === "conflict" || e?.code === "precondition_failed";
 
+/** The first words about a write that may or may not have gone through. */
+function unsure(e: NonNullable<Failure>, scope: string, offline: string, unknown: string): string {
+  const who = scope || "The hub";
+  if (e.code === "machine_offline") return `${who} is offline, so ${offline}.`;
+  // server_error is the client's own text for an answer that gave no reason.
+  const said = (e.status ?? 0) >= 500 && !["machine_timeout", "timeout", "bad_response", "server_error"].includes(e.code ?? "") && e.message?.trim();
+  if (said) return `${who} answered with an error: ${said.replace(/\.$/, "")}. ${unknown[0]!.toUpperCase()}${unknown.slice(1)}.`;
+  return `${who} did not answer, so ${unknown}.`;
+}
+
 export function SkillEditor({
   scope,
   id,
@@ -112,7 +122,7 @@ function Form({
   scope,
   id,
   latest,
-  gone: missing,
+  gone,
   canWrite,
   onClose,
 }: {
@@ -142,9 +152,6 @@ function Form({
   /** The request in flight. The ref answers at once, so a second click or a keystroke can't slip in before the render. */
   const [pending, setPending] = useState<"save" | "delete" | "load" | null>(unseen?.what ?? null);
   const sending = useRef(unseen !== undefined);
-  /** The skill was found to be gone by a read of our own. */
-  const [vanished, setVanished] = useState(false);
-  const gone = missing || vanished;
   const begin = (what: "save" | "delete" | "load"): void => {
     sending.current = true;
     setPending(what);
@@ -262,12 +269,14 @@ function Form({
       return setRefused(true);
     }
     if (send.what === "delete") {
-      if (mayHaveWritten(r.error)) return setFailed(`${scope || "The hub"} did not answer, so it may have been deleted. Check before you try again.`);
+      if (mayHaveWritten(r.error))
+        return setFailed(`${unsure(r.error, scope, "it may not have been deleted", "it may have been deleted")} Check before you try again.`);
       return setFailed(`Not deleted. ${refusalText(r.error)}`);
     }
-    if (r.error.code === "machine_offline") return setFailed(`${scope} is offline, so it was not saved. Your text is kept here.`);
     if (mayHaveWritten(r.error))
-      return setFailed(`${scope || "The hub"} did not answer, so it may have been saved. Check before you save again. Your text is kept here.`);
+      return setFailed(
+        `${unsure(r.error, scope, "your change may not have been saved", "it may have been saved")} Check before you save again. Your text is kept here.`,
+      );
     if (r.error.status === 404 && creating) return setFailed("Not saved: this hub or wolf is too old for skills. Update it from Pack.");
     setFailed(`Not saved. ${refusalText(r.error)}`);
   };
@@ -320,8 +329,8 @@ function Form({
       setRestored(false);
     } catch (e) {
       if (mounted.current) {
-        if ((e as Failure)?.status === 404) setVanished(true);
-        else setFailed(`The newer version was not loaded, and your text is kept. ${skillLoadError(e as Failure, scope)}`);
+        // A 404 is on the query too: it shows as deleted until a later read succeeds.
+        if ((e as Failure)?.status !== 404) setFailed(`The newer version was not loaded, and your text is kept. ${skillLoadError(e as Failure, scope)}`);
       }
     }
     if (mounted.current) end();

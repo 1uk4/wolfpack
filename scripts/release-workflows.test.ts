@@ -7,7 +7,10 @@ import { parse } from "yaml";
 type Job = { if?: string };
 const jobs = (file: string) => (parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8")) as { jobs: Record<string, Job> }).jobs;
 
-describe.each(["release-main.yml", "release-stable.yml"])("%s", (file) => {
+describe.each([
+  ["release-main.yml", "install-bundle"],
+  ["release-stable.yml", "manifest"],
+])("%s", (file, publisher) => {
   const j = jobs(file);
 
   it("builds only when the tag job produced tags", () => {
@@ -15,7 +18,7 @@ describe.each(["release-main.yml", "release-stable.yml"])("%s", (file) => {
   });
 
   it("rebuilds the manifest even when nothing was tagged (build skipped), but not after a failed build", () => {
-    const cond = j.manifest.if ?? "";
+    const cond = j[publisher].if ?? "";
     expect(cond).not.toContain("tags != '[]'");
     expect(cond).toContain("needs.tag.result == 'success'");
     expect(cond).toContain("needs.build.result != 'failure'");
@@ -33,6 +36,22 @@ describe("release-main.yml workflow ref", () => {
     expect(guard?.run).toContain("git diff --quiet");
     expect(guard?.run).toContain("--ref");
     expect(tagSteps.indexOf(guard!)).toBeLessThan(tagSteps.findIndex((s) => s.run?.includes("auto-tag.mjs")));
+  });
+});
+
+describe("release-main.yml main.json", () => {
+  type S = { run?: string };
+  const all = Object.values(
+    (parse(readFileSync(new URL("../.github/workflows/release-main.yml", import.meta.url), "utf8")) as { jobs: Record<string, { steps?: S[] }> }).jobs,
+  ).flatMap((job) => job.steps ?? []);
+  const at = (re: RegExp) => all.flatMap((s, i) => (re.test(s.run ?? "") ? [i] : []));
+
+  it("is uploaded by one step only, with the bundle entry, after the bundle assets and before the prune that reads it", () => {
+    const manifest = at(/release upload main-manifest/);
+    expect(manifest).toHaveLength(1);
+    expect(all[manifest[0]].run).toContain("--bundle-dir");
+    expect(manifest[0]).toBeGreaterThan(at(/release upload install-bundle-main/)[0]);
+    expect(at(/prune-main-releases\.mjs/)[0]).toBeGreaterThan(manifest[0]);
   });
 });
 

@@ -62,52 +62,12 @@ jobs:
     with:
       tag: ${{ matrix.tag }}
 
-  manifest:
-    needs: [tag, build]
-    if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ needs.tag.outputs.sha }}
-          fetch-depth: 0
-          fetch-tags: true
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - name: build main.json from the published releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REF: ${{ inputs.ref }}
-        run: |
-          node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --channel main --ref "$REF" --out "$RUNNER_TEMP/main.json"
-          cat "$RUNNER_TEMP/main.json"
-      - name: publish to the main-manifest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view main-manifest >/dev/null 2>&1 || gh release create main-manifest --target "$GITHUB_SHA" --latest=false --prerelease \
-            --title "main manifest" --notes "Machine-readable latest main-channel version per component (main.json). Rewritten by release-main.yml."
-          gh release upload main-manifest "$RUNNER_TEMP/main.json" --clobber
-      - name: prune old main pre-releases (keep the last 3 per component)
-        # A failed or slow prune is a warning, never a failed or cancelled release: it has its own 3-minute cap and
-        # deletes at most 60 tags per run; the rest go on the next run.
-        timeout-minutes: 3
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ needs.tag.outputs.sha }}
-        run: node scripts/prune-main-releases.mjs --apply --max-deletes 60 --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"
-
   # Worker install bundle (work-wolfpack-wUaTZft): the tarball GET /v1/install on a hub downloads (CLI + workerd + wolfd, prebuilt JS).
   # Fixed asset URL: https://github.com/<repo>/releases/download/install-bundle-main/wolfpack-bundle.tar.gz (plus a versioned copy).
   install-bundle:
     permissions:
       contents: write
-    needs: [tag, build, manifest]
+    needs: [tag, build]
     if: ${{ always() && needs.tag.result == 'success' && needs.build.result != 'failure' && needs.build.result != 'cancelled' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -116,6 +76,7 @@ jobs:
         with:
           ref: ${{ needs.tag.outputs.sha }}
           fetch-depth: 0
+          fetch-tags: true # the manifest lists the tags the tag job just pushed
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -135,7 +96,8 @@ jobs:
           gh release view install-bundle-main >/dev/null 2>&1 || gh release create install-bundle-main --target "$GITHUB_SHA" --latest=false --prerelease \
             --title "install bundle (main)" --notes "Worker install bundle for GET /v1/install. Rewritten by release-main.yml."
           gh release upload install-bundle-main "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz "$RUNNER_TEMP"/bundle/wolfpack-bundle*.tar.gz.sha256 --clobber
-      # Schema 2 manifest (work-wolfpack-WSlke7K): points at the versioned bundle asset; overwrites the per-component main.json the manifest job wrote.
+      # The only publisher of main.json (work-wolfpack-Zz3JTyy): it runs after the versioned bundle asset is up, so a failure above keeps the
+      # previous manifest. Schema 2 (work-wolfpack-WSlke7K): points at that asset.
       - name: publish the schema 2 manifest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -144,7 +106,18 @@ jobs:
           cp "$RUNNER_TEMP/wolfpack/versions.json" "$RUNNER_TEMP/bundle/versions.json"
           node scripts/stable-manifest.mjs --repo "$GITHUB_REPOSITORY" --check-releases --channel main --ref "$GITHUB_REF_NAME" --bundle-dir "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/main.json"
           cat "$RUNNER_TEMP/main.json"
+          gh release view main-manifest >/dev/null 2>&1 || gh release create main-manifest --target "$GITHUB_SHA" --latest=false --prerelease \
+            --title "main manifest" --notes "Machine-readable latest main-channel version per component (main.json). Rewritten by release-main.yml."
           gh release upload main-manifest "$RUNNER_TEMP/main.json" --clobber
+      - name: prune old main pre-releases (keep the last 3 per component)
+        # A failed or slow prune is a warning, never a failed or cancelled release: it has its own 3-minute cap and
+        # deletes at most 60 tags per run; the rest go on the next run.
+        timeout-minutes: 3
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ needs.tag.outputs.sha }}
+        run: node scripts/prune-main-releases.mjs --apply --max-deletes 60 --repo "$GITHUB_REPOSITORY" || echo "::warning::prune of old main pre-releases failed"
       - name: prune old versioned bundles (keep the last 5)
         env:
           GH_TOKEN: ${{ github.token }}

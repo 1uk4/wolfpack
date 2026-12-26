@@ -24,7 +24,11 @@ function unlinkNonDirectory(path: string): void {
 }
 
 export class PackSkills {
-  private dirty = false;
+  /** Changes heard of, and how many of them the cache has: behind means dirty, also while the fetch is still out. */
+  private changes = 0;
+  private applied = 0;
+  /** A refresh that has not started: whoever asks meanwhile gets this one, so a burst of events costs one more fetch. */
+  private queued: Promise<void> | undefined;
   /** The warnings already logged; a good refresh forgets them. */
   private readonly warned = new Set<string>();
   private running: Promise<void> = Promise.resolve();
@@ -32,16 +36,25 @@ export class PackSkills {
   constructor(private readonly opts: { client: PackSkillsClient; den: string; log?: (line: string) => void; timeoutMs?: number }) {}
 
   isDirty(): boolean {
-    return this.dirty;
+    return this.changes > this.applied;
   }
 
+  /** Fetches at once: a running thread reads the files by path. A failed fetch leaves the cache dirty for the next turn. */
   onChanged(): void {
-    this.dirty = true;
+    this.changes++;
+    void this.refresh();
   }
 
   /** Never rejects. Refreshes run one after another, so an older answer never lands on top of a newer one. */
   refresh(): Promise<void> {
-    this.running = this.running.then(() => this.fetch()).catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err));
+    if (this.queued) return this.queued;
+    this.queued = this.running
+      .then(() => {
+        this.queued = undefined;
+        return this.fetch();
+      })
+      .catch((err: unknown) => this.warn("write", "pack skills cache not refreshed", err));
+    this.running = this.queued;
     return this.running;
   }
 
@@ -57,7 +70,7 @@ export class PackSkills {
 
   private async fetch(): Promise<void> {
     const dir = packSkillsCacheDir(this.opts.den);
-    this.dirty = false;
+    const seen = this.changes;
     let skills: Map<string, string> | undefined;
     try {
       const signal = AbortSignal.timeout(this.opts.timeoutMs ?? 5000);
@@ -77,6 +90,7 @@ export class PackSkills {
     unlinkNonDirectory(dir);
     if (skills) this.replace(dir, skills);
     else rmSync(dir, { recursive: true, force: true });
+    this.applied = seen;
     for (const kind of ["hub", "link", "write"]) this.warned.delete(kind);
   }
 

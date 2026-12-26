@@ -4,7 +4,7 @@ import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { fauxAssistantMessage, fauxText } from "./testing/scripted-model.js";
+import { fauxAssistantMessage, fauxText, fauxToolCall, type FauxResponseStep } from "./testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "./testing/test-wolf.js";
 
 const live: TestWolf[] = [];
@@ -21,7 +21,7 @@ const md = (description: string) => `---\ndescription: ${description}\n---\nBody
 
 /** A stand-in hub: pack skills, one workspace instructions doc (when set) and the event stream. */
 async function fakeHub() {
-  const state = { skills: [] as { name: string; text: string }[], instructions: undefined as string | undefined };
+  const state = { skills: [] as { name: string; text: string }[], instructions: undefined as string | undefined, fail: false, failed: 0 };
   const streams: ServerResponse[] = [];
   let seq = 0;
   const doc = (name: string, text: string) => ({
@@ -43,6 +43,9 @@ async function fakeHub() {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(":ok\n\n");
       streams.push(res);
+    } else if (path === "/v1/pack/skills" && state.fail) {
+      state.failed++;
+      json({ error: { code: "internal", message: "down" } }, 500);
     } else if (path === "/v1/pack/skills") json({ skills: state.skills.map((s) => doc(s.name, s.text)) });
     else if (/\/instructions$/.test(path) && state.instructions) json({ instructions: doc("instructions", state.instructions), standards: [] });
     else if (/^\/v1\/workspaces\/[^/]+$/.test(path)) json({});
@@ -75,9 +78,9 @@ async function prompt(w: TestWolf, conv = w.wolf.conversation) {
   return watch.snapshot.agent.instructions as string;
 }
 
-async function boot(hub: Awaited<ReturnType<typeof fakeHub>>) {
+async function boot(hub: Awaited<ReturnType<typeof fakeHub>>, step: FauxResponseStep | ReturnType<typeof reply> = reply()) {
   const released: string[] = [];
-  const w = await startTestWolf({ script: Array.from({ length: 64 }, reply), env: hub.env, modelRelease: (id) => void released.push(id) });
+  const w = await startTestWolf({ script: Array.from({ length: 64 }, () => step), env: hub.env, modelRelease: (id) => void released.push(id) });
   live.push(w);
   await until(hub.connected);
   return { w, released };
@@ -128,5 +131,53 @@ describe("skill changes reach the next turn", () => {
     const conv = await w.wolf.engine.conversations.get(w.wolf.server.threads.get(feat.id)!.conv.id);
     expect(await prompt(w, conv!)).toContain("written after boot");
     expect(await prompt(w, conv!)).toContain("hub rules");
+  });
+
+  it("an event alone updates the skill list and what /name gives a sub-agent", async () => {
+    const hub = await fakeHub();
+    hub.state.skills = [{ name: "deploy", text: md("old") + "OLD-BODY\n" }];
+    const given: string[] = [];
+    const { w } = await boot(hub, (ctx) => {
+      const last = ctx.messages[ctx.messages.length - 1]!;
+      const text = typeof last.content === "string" ? last.content : last.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+      given.push(text);
+      return last.role === "user" && text === "spawn"
+        ? fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "look", name: "tester" }), { stopReason: "toolUse" })
+        : reply();
+    });
+    const agents = join(w.root, "agent", "agents");
+    mkdirSync(agents, { recursive: true });
+    writeFileSync(join(agents, "tester.md"), "---\nname: tester\ndescription: t\nmodel: fast\ntools: read\n---\n\nYou test.\n");
+    await w.submit("spawn");
+    const child = async () => (await w.client.listChildren!(w.home))[0]!;
+    await until(async () => (await child()).state === "done");
+    // the parent's turn over the child's result is over too: no turn is left to refresh anything
+    await until(() => given.some((t) => t.includes("completed")));
+    await until(async () => !(await w.client.getThread(w.home)).busy);
+
+    hub.state.skills = [
+      { name: "deploy", text: md("new") + "NEW-BODY\n" },
+      { name: "added", text: md("fresh") },
+    ];
+    hub.emit("pack.skills-changed", { id: "deploy", revision: 2, deleted: false });
+    await until(async () => (await w.client.v1.wolves.listSkills({ path: { name: "testwolf" } })).skills.some((s) => s.id === "added"));
+    await w.client.submit((await child()).id, "/deploy", { whenBusy: "reject" });
+    await until(() => given.some((t) => t.includes("NEW-BODY")));
+    expect(given.join()).not.toContain("OLD-BODY");
+  });
+
+  it("a refresh that failed is retried on the next turn", async () => {
+    const hub = await fakeHub();
+    const { w } = await boot(hub);
+    hub.state.fail = true;
+    hub.state.skills = [{ name: "deploy", text: md("shipped by the pack") }];
+    hub.emit("pack.skills-changed", { id: "deploy", revision: 1, deleted: false });
+    await until(async () => {
+      await w.submit("one");
+      return hub.state.failed > 0;
+    });
+    hub.state.fail = false;
+    await w.submit("two");
+    expect(await prompt(w)).toContain("shipped by the pack");
   });
 });

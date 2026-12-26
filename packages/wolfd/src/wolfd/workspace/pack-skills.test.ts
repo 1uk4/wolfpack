@@ -203,3 +203,38 @@ describe("pack skills cache", () => {
     expect(names()).toEqual(["pack:notes"]);
   });
 });
+
+describe("pack skills changed events", () => {
+  it("fetches at most twice for a burst: the one running and one after it", async () => {
+    const { den } = boot();
+    const answers: (() => void)[] = [];
+    let fetches = 0;
+    let text = "v1";
+    const cache = new PackSkills({
+      den,
+      client: {
+        pack: {
+          skillsList: () => {
+            const res = { skills: [skill("deploy", "deploy", text)] };
+            fetches++;
+            return new Promise((r) => answers.push(() => r(res)));
+          },
+        },
+      },
+    });
+    cache.onChanged();
+    await Promise.resolve();
+    text = "v2";
+    for (let i = 0; i < 5; i++) cache.onChanged();
+    const done = cache.refresh();
+    let settled = false;
+    void done.then(() => (settled = true));
+    while (!settled) {
+      answers.shift()?.();
+      await new Promise((r) => setImmediate(r));
+    }
+    expect(effectiveSkills(den)[0]).toMatchObject({ description: "v2" });
+    expect(cache.isDirty()).toBe(false);
+    expect(fetches).toBe(2);
+  });
+});

@@ -11,7 +11,7 @@
  * resolves flags + config into these options; see bin/wolfd.ts.)
  * Agent state is only rewritten when it differs from what config + context say (configure appends a history entry).
  * The context is composed at boot and again at the start of a turn when the workspace's hub instructions changed revision
- * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills); the next turn then runs with the new text.
+ * (WorkspaceInstructions.refresh in WolfServer's beforeSubmit, with the pack skills, which also refresh on their own event); the next turn then runs with the new text.
  * Tiers: each thread has a saved model tier (main/smart/fast; composer controls, see threads.ts). A thread's conversation is
  * configured with its tier's model at boot/resume (reconcile) and on a tier change (ThreadConversations.setTier).
  */

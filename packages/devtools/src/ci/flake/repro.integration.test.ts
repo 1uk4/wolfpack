@@ -127,13 +127,31 @@ describe("ci flake repro", () => {
     expect(burners()).toBe("");
   });
 
-  it("counts a target that never ran as an error, not a pass, and adds to earlier results", async () => {
+  it("exits 1 when the target never ran, after printing and saving the results, adding to earlier ones", async () => {
     const w = world({ name: "is not there" });
     w.port.runs = { plain: 1, load: 0, delay: 0 };
-    expect(await runRepro([w.id], w.port)).toBe(3);
-    expect(await runRepro([w.id], w.port)).toBe(3);
+    const neverRan = { exitCode: 1, message: expect.stringMatching(/never ran: the target test did not run.*repro\.json/) };
+    await expect(runRepro([w.id], w.port)).rejects.toMatchObject(neverRan);
+    await expect(runRepro([w.id, "--json"], w.port)).rejects.toMatchObject(neverRan);
+    expect(w.out).toHaveLength(2);
+    expect(w.out[0]).toContain("plain 0/1 (1 errors)");
+    expect(JSON.parse(w.out[1]!)).toMatchObject({ reproduced: false, complete: true, modes: { plain: { errors: 1 } } });
     expect(w.results()).toHaveLength(2);
     expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 1, errors: 1, failures: 0 });
+  });
+
+  it("exits 3 when some run reached the test, even if others did not", async () => {
+    // Registers the test in the first run only.
+    const once = `import { existsSync, writeFileSync } from "node:fs";
+import { expect, it } from "vitest";
+if (!existsSync(process.env.SEEN)) it("loads in time", () => expect(1).toBe(1));
+else it("renamed", () => {});
+writeFileSync(process.env.SEEN, "");
+`;
+    const w = world({ files: { "a.test.mjs": once } });
+    w.port.runs = { plain: 2, load: 0, delay: 0 };
+    expect(await runRepro([w.id], w.port)).toBe(3);
+    expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 2, errors: 1, failures: 0 });
   });
 
   it("refuses a changed worktree, a line that is not unique, a symlink and a path outside, running nothing", async () => {

@@ -103,6 +103,9 @@ function recorder(dir: string): (repro: Repro) => void {
 
 const reproduced = (repro: Repro): boolean => Object.values(repro.modes).some((m) => m.failures >= 2);
 
+/** Every run so far was an error: the target test never ran, so nothing was measured. */
+const neverRan = (repro: Repro): boolean => Object.values(repro.modes).every((m) => m.errors === m.runs);
+
 function report(repro: Repro): string {
   const modes = Object.entries(repro.modes);
   const head = modes.map(([mode, m]) => `${mode} ${m.failures}/${m.runs}${m.errors ? ` (${m.errors} errors)` : ""}`).join(" · ");
@@ -190,6 +193,10 @@ export async function runRepro(argv: string[], port: ReproPort): Promise<number>
     port.print(opts.json ? JSON.stringify({ id: run.id, reproduced: reproduced(repro), ...repro }) : report(repro));
     if (!repro.complete)
       throw new CliError("outOfTime", `the run's deadline passed; partial results are in ${join(dir, "repro.json")}`, { exitCode: EXIT.outOfTime });
+    if (neverRan(repro)) {
+      const first = Object.values(repro.modes).flatMap((m) => m.errorLines)[0];
+      throw new CliError("error", `the target test never ran: ${first}; see ${join(dir, "repro.json")}`, { exitCode: EXIT.error });
+    }
     return reproduced(repro) ? EXIT.ok : EXIT.notReproduced;
   } finally {
     SIGNALS.forEach((s) => signals.off(s, abort));

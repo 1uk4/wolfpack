@@ -34,6 +34,8 @@ Thread stream SSE ids are `<boot>:<seq>`. A `Last-Event-ID` or `?from=` from ano
 
 After each turn of a thread with a focus, a fast-tier classifier says stay or switch. A switch raises a switch card (after 2 confident turns, with a 5-turn cooldown after Stay); anything else raises no card and the thread just works on it. One classifier card is pending per thread; the owner's messages are held while it is. Settings: `focusClassifier` (default on) and `focusClassifierModel` in `home-settings.json`; the prompt is `focus-classifier-prompt.md`.
 
+A wolf message waiting for the owner is also a card on the sender's home thread, drawn as a row. It survives owner messages and turns, and only the hub decides it ([0125](decisions/0125-wolf-to-wolf-messages.md)).
+
 ## Subagents
 
 `SubagentSummary` (a `ThreadSummary` plus `parentThreadId` and the run fields) is what `/children` returns. Depth is 1: a child cannot spawn. Spawning from home needs a workspace (a `cwd`, a profile cwd or a focus). Caps (per wolf 3, per host 6) are read-only in wolf settings (`subagentCaps`). wolfd sets `WOLFPACK_THREAD_ID` in agent shells; the CLI defaults `--workspace` to it.

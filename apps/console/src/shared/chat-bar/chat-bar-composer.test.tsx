@@ -549,7 +549,7 @@ describe("ChatBarComposer / skills", () => {
     assert.deepEqual(asked, []);
     await typeAt("/");
     assert.deepEqual(asked, ["howler"]);
-    assert.deepEqual(options(), ["shipabout ship", "Tidy Upabout tidy"]);
+    assert.deepEqual(options(), ["shipabout ship", "Tidy Up/tidy · about tidy"]);
     await typeAt("/ti");
     await enter();
     assert.equal(field().value, "/tidy ");

@@ -4,19 +4,13 @@ import { loadOf } from "../query/hooks";
 import { useWolfSkills, type SkillRow } from "../query/wolf-skills-hooks";
 import type { TriggerItem } from "./trigger-menu/trigger";
 
-/** A menu row; `insert` is the word written after "/" when the name is not it. */
-export type SlashSkill = TriggerItem & {
-  /** "wolf": the wolf's own; "pack": every wolf of the pack has it. */
-  scope: SkillRow["source"];
-};
-
 export type SlashSkills =
   /** The menu is closed, or there is no wolf: nothing asked. */
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error" }
   | { status: "empty"; message: string; link: { label: string; href: string } }
-  | { status: "ready"; items: SlashSkill[] };
+  | { status: "ready"; items: TriggerItem[] };
 
 /** What `/word` may hold (wolfd context/skill-command.ts). */
 const TYPEABLE = /^[^\s/]+$/;
@@ -36,12 +30,14 @@ function resolve(skills: readonly SkillRow[], word: string): SkillRow | undefine
 const wordFor = (skills: readonly SkillRow[], skill: SkillRow): string | undefined =>
   [skill.name, skill.id].find((w) => TYPEABLE.test(w) && resolve(skills, w) === skill);
 
-function toItems(loaded: readonly SkillRow[]): SlashSkill[] {
+function toItems(loaded: readonly SkillRow[]): TriggerItem[] {
   return loaded.flatMap((r) => {
     const word = wordFor(loaded, r);
-    return word
-      ? [{ id: `${r.source}/${r.id}`, label: r.name, description: r.description, scope: r.source, ...(word === r.name ? {} : { insert: word }) }]
-      : [];
+    if (!word) return [];
+    const item = { id: `${r.source}/${r.id}`, label: r.name };
+    if (word === r.name) return [{ ...item, description: r.description }];
+    // The row shows the other word, which the menu also matches.
+    return [{ ...item, insert: word, description: [`/${word}`, r.description].filter(Boolean).join(" · ") }];
   });
 }
 
@@ -51,8 +47,8 @@ export function useSlashSkills(wolf: string | null, open: boolean): SlashSkills 
   const load = loadOf(useWolfSkills(asked), !asked);
   if (load.status === "error") return { status: "error" };
   if (load.status !== "ready") return { status: load.status };
-  // The wolf's list marks `overridden` on the copy wolfd does not load.
-  const items = toItems(load.data.filter((r) => !r.overridden));
+  // The wolf's list marks the rows wolfd does not load: a hidden copy (`overridden`), or one it never loads (`notLoaded`).
+  const items = toItems(load.data.filter((r) => !r.overridden && !r.notLoaded));
   if (items.length > 0 || !wolf) return { status: "ready", items };
   return {
     status: "empty",

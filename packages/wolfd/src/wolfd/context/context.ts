@@ -19,7 +19,7 @@
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
 import type { PromptBlock } from "@wolfpack/prompts";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
@@ -125,8 +125,14 @@ export function findUp(file: string, from: string, home: string = homedir()): Fo
 
 /** The text of a regular file (through a link), else it throws: opening a FIFO or a device would block the event loop. */
 export function readRegularFile(path: string): string {
-  if (!statSync(path).isFile()) throw new Error(`${path} is not a regular file`);
-  return readFileSync(path, "utf8");
+  // Checked and read on one descriptor, so the file cannot be swapped in between; O_NONBLOCK: opening a FIFO returns at once.
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${path} is not a regular file`);
+    return readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Where the hub's pack-wide skills are cached for `den`, as real SKILL.md files. */

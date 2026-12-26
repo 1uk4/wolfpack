@@ -29,7 +29,7 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
   const renames = readRenames(port, opts.base);
   const byTest = new Map<string, { file: string; name: string; list: Sighting[] }>();
   for (const s of confirmed) {
-    const file = renames.current(s.file);
+    const file = renames.current(s.file, time(s));
     if (!file) continue;
     const key = `${file}\n${s.name}`;
     const test = byTest.get(key) ?? { file, name: s.name, list: [] };
@@ -38,12 +38,15 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
   }
 
   const landed = readLanded(port, opts.base);
-  const changesTo = (paths: string[], after: number): Change[] => landed.filter((c) => time(c) > after && c.paths.some((p) => paths.includes(p)));
+  // Each path is resolved as of just before the commit, so a path's later reuse is another file.
+  const changesTo = (file: string, after: number): Change[] =>
+    landed.filter((c) => time(c) > after && c.paths.some((p) => p === file || renames.current(p, time(c) - 1) === file));
   const withPr = idsWithOpenPr(port);
 
   const candidates = [...byTest.values()].flatMap(({ file, name, list: all }) => {
     const paths = renames.paths(file);
-    const ids = new Set([...paths.map((p) => testId(p, name)), ...all.map((s) => s.testId)]);
+    // A sighting's own id is left out when its path is in use again: it now names another test.
+    const ids = new Set([...paths.map((p) => testId(p, name)), ...all.filter((s) => paths.includes(s.file)).map((s) => s.testId)]);
     const past: Attempt[] = attempts.filter((a) => ids.has(a.testId)).sort((a, b) => time(a) - time(b));
     // A fix wipes the slate: only what happened after it counts.
     const fixedAt = Math.max(-Infinity, ...past.filter((a) => a.outcome === "fixed").map(time));
@@ -53,12 +56,12 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
     const last = list[0];
     if (!last || parked || [...ids].some((id) => withPr.has(id))) return [];
     // Only the slow project's timeout has been raised in the config; a default-project timeout is still live.
-    const reason: Dossier["reason"] = changesTo(paths, time(last)).length
+    const reason: Dossier["reason"] = changesTo(file, time(last)).length
       ? "file changed"
-      : last.project === "slow" && TIMEOUT.test(last.error) && changesTo([CONFIG], time(last)).length
+      : last.project === "slow" && TIMEOUT.test(last.error) && changesTo(CONFIG, time(last)).length
         ? "test config changed"
         : undefined;
-    return [{ file, name, list, last, past, commits: changesTo(paths, time(list.at(-1)!)), reason }];
+    return [{ file, name, list, last, past, commits: changesTo(file, time(list.at(-1)!)), reason }];
   });
   candidates.sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || b.list.length - a.list.length || time(b.last) - time(a.last));
 

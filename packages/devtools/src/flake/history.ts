@@ -2,9 +2,6 @@
 import { clean } from "./parse.js";
 import type { FlakePort } from "./port.js";
 
-/** A rename this similar is a move alone, not a change to the file. */
-const MOVE_SCORE = 90;
-
 export interface Commit {
   sha: string;
   date: string;
@@ -17,28 +14,52 @@ export interface Change extends Commit {
 }
 
 export interface Renames {
-  /** The path a file is at now, following chains of renames; undefined when it was deleted. */
-  current(file: string): string | undefined;
-  /** Every path that leads to the same file as `current`, itself included. */
+  /** Where the file seen at this path on this date is on the base now; undefined when it was deleted. */
+  current(file: string, date: number): string | undefined;
+  /** Every earlier path of the file now at `current`, itself included; a path in use again is left out. */
   paths(current: string): string[];
+}
+
+interface Rename {
+  to: string;
+  date: number;
 }
 
 const LOG = ["log", "--diff-merges=first-parent", "-M", "-l0", "--name-status"];
 
-/** Reads every rename in the history once. */
-export function readRenames(port: FlakePort, base: string): Renames {
-  const next = new Map<string, string[]>(); // old path -> new paths, newest first
-  for (const line of port.git([...LOG, "--diff-filter=R", "--format=", base]).split("\n")) {
-    const [status = "", from, to] = line.split("\t");
-    if (!status.startsWith("R") || !from || !to) continue;
-    next.set(from, [...(next.get(from) ?? []), to]);
+/** The renames of a log whose blocks start with `%x01%cI`, keyed by old path. */
+function renamesIn(log: string): Map<string, Rename[]> {
+  const found = new Map<string, Rename[]>();
+  for (const block of log.split("\u0001")) {
+    const [head = "", ...lines] = block.split("\n");
+    const date = Date.parse(head.split("\u001f")[0] ?? "");
+    for (const line of lines) {
+      const [status = "", from, to] = line.split("\t");
+      if (status.startsWith("R") && from && to) found.set(from, [...(found.get(from) ?? []), { to, date }]);
+    }
   }
+  return found;
+}
 
-  const current = (file: string, seen = new Set<string>()): string | undefined => {
-    if (port.exists(file)) return file;
-    seen.add(file);
-    for (const to of next.get(file) ?? []) {
-      const found = seen.has(to) ? undefined : current(to, seen);
+/** Reads every rename in the history once, dated by when it landed on the base branch. */
+export function readRenames(port: FlakePort, base: string): Renames {
+  // A path renamed only inside a merged branch never landed by itself: it keeps its commit's date.
+  const all = renamesIn(port.git([...LOG, "--diff-filter=R", "--format=%x01%cI", base]));
+  const renames = new Map([...all, ...renamesIn(port.git([...LOG, "--diff-filter=R", "--first-parent", "--format=%x01%cI", base]))]);
+  const tracked = new Set(port.git(["ls-tree", "-r", "-z", "--name-only", "--full-tree", base]).split("\0"));
+  const exists = (file: string): boolean => tracked.has(file) && port.exists(file);
+
+  const current = (file: string, date: number, seen = new Set<string>()): string | undefined => {
+    const key = `${date}\n${file}`;
+    if (seen.has(key)) return undefined;
+    seen.add(key);
+    const events = [...(renames.get(file) ?? [])].sort((a, b) => a.date - b.date);
+    const later = events.find((e) => e.date > date);
+    if (later) return current(later.to, later.date, seen);
+    if (exists(file)) return file;
+    // A branch cut before a move still names the old path after it.
+    for (const e of events.reverse()) {
+      const found = current(e.to, e.date, seen);
       if (found) return found;
     }
     return undefined;
@@ -46,13 +67,15 @@ export function readRenames(port: FlakePort, base: string): Renames {
 
   let groups: Map<string, string[]> | undefined;
   return {
-    current: (file) => current(file),
+    current: (file, date) => current(file, date),
     paths(target) {
       if (!groups) {
         groups = new Map();
-        for (const from of next.keys()) {
-          const to = current(from);
-          if (to && to !== from) groups.set(to, [...(groups.get(to) ?? []), from]);
+        for (const [from, events] of renames) {
+          if (exists(from)) continue;
+          for (const to of new Set(events.map((e) => current(e.to, e.date)))) {
+            if (to && to !== from) groups.set(to, [...(groups.get(to) ?? []), from]);
+          }
         }
       }
       return [target, ...(groups.get(target) ?? [])];
@@ -71,7 +94,8 @@ export function readLanded(port: FlakePort, base: string): Change[] {
       const [sha = "", date = "", subject = ""] = head.split("\u001f");
       const paths = lines.flatMap((line) => {
         const [status = "", ...files] = line.split("\t");
-        return status.startsWith("R") && Number(status.slice(1)) >= MOVE_SCORE ? [] : files;
+        // Only an identical rename is a move alone.
+        return status === "R100" ? [] : files;
       });
       return { sha, date, subject: clean(subject), paths };
     });

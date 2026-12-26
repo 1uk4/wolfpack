@@ -117,4 +117,40 @@ describe("flake next against git history", () => {
     expect(next(lines)).toMatchObject({ base: "origin/main", test: { possiblyFixed: true, reason: "file changed", commits: [{ subject: "merge the fix" }] } });
     expect(next(lines, ["--base", "HEAD"])).toMatchObject({ base: "HEAD", test: { possiblyFixed: false } });
   });
+
+  it("gives a reused path's old failures to the file that moved away, also those dated after the move", () => {
+    write("a.test.ts", body("first"));
+    commit(1, "add");
+    move("a.test.ts", "b.test.ts", 3);
+    // A run of a branch cut before the move is dated after it and still names the old path.
+    const late = [sighting("a.test.ts", "waits", 2, 4)];
+    expect(next(late).test).toMatchObject({ file: "b.test.ts", movedFrom: ["a.test.ts"] });
+    write("a.test.ts", body("second"));
+    commit(5, "reuse the path");
+    expect(next([sighting("a.test.ts", "waits", 1, 2)]).test).toMatchObject({ file: "b.test.ts", possiblyFixed: false, commitsTotal: 0 });
+    expect(next([sighting("a.test.ts", "waits", 3, 7)]).test).toMatchObject({ file: "a.test.ts" });
+  });
+
+  it("counts a move that also edits the file as a change to it", () => {
+    write("a.test.ts", body("edited"));
+    commit(1, "add");
+    git(["mv", "a.test.ts", "b.test.ts"]);
+    write("b.test.ts", body("edited") + "// fixed\n");
+    commit(3, "move and fix");
+    expect(next([sighting("a.test.ts", "waits", 1, 2)]).test).toMatchObject({ file: "b.test.ts", possiblyFixed: true, reason: "file changed" });
+  });
+
+  it("does not offer a file the base moved or deleted just because a stale checkout still has it", () => {
+    write("a.test.ts", body("moved"));
+    write("gone.test.ts", body("gone"));
+    commit(1, "add");
+    git(["checkout", "-q", "-b", "stale"]);
+    git(["checkout", "-q", "main"]);
+    move("a.test.ts", "b.test.ts", 3);
+    git(["rm", "-q", "gone.test.ts"]);
+    commit(4, "delete");
+    git(["checkout", "-q", "stale"]);
+    const lines = [sighting("a.test.ts", "waits", 1, 2), sighting("gone.test.ts", "gone", 2, 2)];
+    expect(next(lines, ["--base", "main"]).test).toBeNull();
+  });
 });

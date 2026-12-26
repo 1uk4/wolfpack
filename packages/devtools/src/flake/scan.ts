@@ -24,8 +24,11 @@ interface Job {
   started_at: string;
 }
 
+/** A 404 can also mean the token lacks access, so it is final only once the run is this old. */
+const NOT_FOUND_IS_GONE_MS = 7 * 86_400_000;
+
 /** A log GitHub no longer has: asking again will not bring it back. */
-const GONE = /HTTP (404|410)/;
+const isGone = (why: string, runAgeMs: number): boolean => why.includes("HTTP 410") || (why.includes("HTTP 404") && runAgeMs > NOT_FOUND_IS_GONE_MS);
 
 const message = (err: unknown): string => clean(err instanceof Error ? err.message : String(err));
 
@@ -88,7 +91,7 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
           log = port.gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]);
         } catch (err) {
           const why = message(err);
-          if (!GONE.test(why)) complete = false;
+          if (!isGone(why, port.now().getTime() - Date.parse(run.created_at))) complete = false;
           port.warn(`job ${job.id} (${clean(job.name)}): no log: ${why}`);
           continue;
         }

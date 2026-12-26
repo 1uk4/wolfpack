@@ -35,6 +35,7 @@ interface Opts {
   upstream?: string;
   expired?: number[];
   gone?: string;
+  now?: string;
   forkPrBodies?: string[];
   /** Run 7 comes from a fork. */
   fork?: boolean;
@@ -103,12 +104,16 @@ function world(o: Opts = {}) {
         if (!o.upstream) throw new Error("no upstream configured");
         return `${o.upstream}\n`;
       }
+      if (args[0] === "ls-tree") {
+        const logged = [...log.matchAll(/"file":"([^"]*)"/g)].map((m) => m[1] ?? "");
+        return logged.filter((file) => !o.missing?.includes(file)).join("\0");
+      }
       return (args.includes("--first-parent") ? o.landed : o.renames) ?? "";
     },
     exists: (file) => !o.missing?.includes(file),
     readLog: () => log,
     appendLog: (_path, text) => void (log += text),
-    now: () => new Date("2026-03-03T00:00:00Z"),
+    now: () => new Date(o.now ?? "2026-03-03T00:00:00Z"),
     print: (t) => out.push(t),
     warn: (t) => {
       if (o.interrupted && t.startsWith("job 81")) throw new Error("interrupted");
@@ -172,8 +177,11 @@ describe("flake scan", () => {
     expect(panel()).toContainEqual(expect.objectContaining({ attempt: 1, status: "confirmed" }));
   });
 
-  it.each(["404", "410"])("counts a job log answering %s as read, with a warning", (status) => {
-    const w = world({ expired: [11], gone: status });
+  it.each([
+    ["410", "2026-03-03T00:00:00Z"],
+    ["404", "2026-03-10T09:00:01Z"],
+  ])("counts a job log answering %s as read, with a warning (scanned %s)", (status, now) => {
+    const w = world({ expired: [11], gone: status, now });
     expect(scan(w).added).toBe(1);
     expect(w.warnings.join()).toContain(status);
     expect(w.scanned().map((r) => r.runId)).toEqual([7]);
@@ -199,6 +207,7 @@ describe("flake scan", () => {
 
   it.each([
     ["a job log failed to load", { expired: [11], gone: "502" }],
+    ["a run under 7 days old answers 404, which may be a token without access", { expired: [11], gone: "404" }],
     ["the run is not completed", { status: "in_progress" }],
   ])("does not mark a run scanned when %s", (_why, o) => {
     const w = world(o);

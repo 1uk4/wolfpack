@@ -112,6 +112,8 @@ async function mount(
     kind?: "home" | "feature";
     /** How the hub answers the wolf's skill list. */
     skills?: (wolf: string) => Promise<unknown>;
+    /** Wolves the hub reports as offline. */
+    offline?: string[];
   } = {},
 ) {
   const store = new Map<string, unknown>();
@@ -140,13 +142,14 @@ async function mount(
   document.body.appendChild(host);
   root = createRoot(host);
   const items = (opts.wolfNames ?? []).map((name) => ({ name, status: "online" }));
-  const wolves = {
+  const wolvesApi = {
     list: async () => ({ items }),
     listSkills: async (a: { path: { name: string } }) => (opts.skills ?? (async () => ({ skills: [] })))(a.path.name),
   };
-  const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves, pack: { skillsList: async () => ({ skills: [] }) } } } };
+  const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: wolvesApi, pack: { skillsList: async () => ({ skills: [] }) } } } };
   const queryClient = createQueryClient({ queries: { gcTime: 0 } });
   const threads = opts.kind ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }] } : {};
+  const wolves = (opts.offline ?? []).map((name) => ({ name, status: "offline" as const }));
   const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
   const render = () =>
     act(async () =>
@@ -156,7 +159,7 @@ async function mount(
             <SystemsContext.Provider value={slotSystems}>
               <SystemsProvider systems={systems} hidden={[]}>
                 <PaneProvider systems={systems}>
-                  <AttachedThreadState wolves={[]} threads={threads} loaded reload={() => {}} storage={localStorage}>
+                  <AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
                     {opts.upload && <Probe />}
                     <ChatBarComposer
                       {...(opts.running ? { running: true } : {})}
@@ -536,10 +539,60 @@ describe("ChatBarComposer @ mentions", () => {
     await typeAt("@be");
     assert.deepEqual(options(), []);
   });
+
+  const fire = (type: string) => act(async () => void field().dispatchEvent(new dom.window.Event(type, { bubbles: true })));
+  const press = (key: string) =>
+    act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key })));
+
+  it("stays closed after Escape when the field is left and focused again, and Enter then sends", async () => {
+    await mount(home);
+    await typeAt("@be");
+    await press("Escape");
+    await fire("focusout");
+    await fire("focusin");
+    assert.deepEqual(options(), []);
+    await enter();
+    assert.deepEqual(sent, ["@be"]);
+  });
+
+  it("marks an offline wolf", async () => {
+    await mount({ ...home, offline: ["beta"] });
+    await typeAt("@");
+    assert.deepEqual(options(), ["betaoffline", "alpha"]);
+  });
+
+  it("puts the caret after a picked name, keeping the text that follows", async () => {
+    await mount(home);
+    await typeAt("");
+    // Typed in front of existing text: the caret stands after "@be", not at the end.
+    const placed: number[][] = [];
+    Object.assign(field(), { selectionEnd: 3, setSelectionRange: (from: number, to: number) => void placed.push([from, to]) });
+    await type("@be tail");
+    await enter();
+    assert.equal(field().value, "@beta tail");
+    assert.deepEqual(placed, [[6, 6]]);
+  });
+
+  it("does not open while the field answers a question", async () => {
+    const { dock } = dockOf({ text: "@be" });
+    await mount({ ...home, answerDock: dock });
+    await typeAt("@b");
+    assert.deepEqual(options(), []);
+  });
+
+  it("closes when the bar moves to another thread", async () => {
+    const m = await mount(home);
+    await typeAt("@be");
+    curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+    await m.rerender();
+    assert.deepEqual(options(), []);
+  });
 });
 
 describe("ChatBarComposer / skills", () => {
   const skill = (id: string, name = id) => ({ source: "wolf", id, name, description: `about ${id}` });
+  /** What the menus announce; each has its own live region, empty while it is closed. */
+  const said = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).join("");
 
   it("on any thread lists the wolf's skills, asked for only once / is typed; a pick writes /word and Enter sends it with its arguments", async () => {
     const asked: string[] = [];
@@ -563,7 +616,7 @@ describe("ChatBarComposer / skills", () => {
   it("says it is loading, and Enter still sends", async () => {
     await mount({ skills: () => new Promise(() => {}) });
     await typeAt("/sh");
-    assert.equal(document.querySelector('[role="status"]')?.textContent, "Loading skills…");
+    assert.equal(said(), "Loading skills…");
     await enter();
     assert.deepEqual(sent, ["/sh"]);
   });
@@ -574,7 +627,7 @@ describe("ChatBarComposer / skills", () => {
     };
     await mount({ skills });
     await typeAt("/sh");
-    assert.equal(document.querySelector('[role="status"]')?.textContent, "Skills can't be loaded right now.");
+    assert.equal(said(), "Skills can't be loaded right now.");
     await enter();
     assert.deepEqual(sent, ["/sh"]);
   });
@@ -582,14 +635,14 @@ describe("ChatBarComposer / skills", () => {
   it("links a wolf without skills to its Skills settings, and says when none matches", async () => {
     await mount();
     await typeAt("/");
-    assert.equal(document.querySelector('[role="status"] a')?.getAttribute("href"), "#/settings?page=skills&wolf=howler");
-    assert.equal(document.querySelector('[role="status"]')?.textContent, "howler has no skills. Add one in Settings");
+    assert.equal(document.querySelector('a[href*="page=skills"]')?.getAttribute("href"), "#/settings?page=skills&wolf=howler");
+    assert.equal(said(), "howler has no skills. Add one in Settings");
     act(() => root!.unmount());
     root = null;
     host.remove();
     await mount({ skills: async () => ({ skills: [skill("ship")] }) });
     await typeAt("/zz");
-    assert.equal(document.querySelector('[role="status"]')?.textContent, "No skill matches.");
+    assert.equal(said(), "No skill matches.");
     await enter();
     assert.deepEqual(sent, ["/zz"]);
   });

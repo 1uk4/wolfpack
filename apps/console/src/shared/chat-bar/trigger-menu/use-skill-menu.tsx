@@ -1,8 +1,8 @@
 // `/` as the first character: the skills of the thread's wolf, which wolfd loads for an owner's `/<skill>` on any thread. Read only while it is typed.
 import type { ReactNode } from "react";
 import { useSlashSkills, type SlashSkills } from "../slash-skills";
+import type { ComposerMenu, TriggerField } from "./composer-menu";
 import { findTrigger } from "./trigger";
-import type { ComposerMenu, TriggerField } from "./use-composer-triggers";
 import { useTriggerMenu } from "./use-trigger-menu";
 
 const rule = { char: "/", at: "start" } as const;

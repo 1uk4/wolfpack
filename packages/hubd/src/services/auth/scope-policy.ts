@@ -164,6 +164,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
 };
 
 /**
+ * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, and a token keeps its "owner"
+ * scope after its owner flag is cleared, so ROUTE_SCOPES alone would still admit it (work-wolfpack-1bFhZVj). Add a relayed owner write here.
+ */
+export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set(["putSkill", "deleteSkill"]);
+
+/**
  * Wolf-token verb table (F14-5). EVERY non-public hub route has an entry: `allow` (a wolf token reaches the handler, which still makes it act as
  * itself: wolfActorFor, assignee rules) or `owner-only` (a wolf token gets 403 naming the action). A wolf token is never given more than the
  * route's ROUTE_SCOPES / handler checks allow; this table only adds refusals. The console talks to the hub with an owner console token, so it is

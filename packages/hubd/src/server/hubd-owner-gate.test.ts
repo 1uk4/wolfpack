@@ -144,4 +144,14 @@ describe("wolf skills over the relay", () => {
       expect((await call(consoleToken(true).token, method, path, body)).status, method).toBe(404);
     }
   });
+
+  it("refuses a demoted device a skill write, though its token keeps the owner scope", async () => {
+    const store = createTokenStore(dir);
+    const boss = store.issue("owner", "boss");
+    const write = async (token: string, method: string) =>
+      (await call(token, method, "/v1/wolves/ranger/skills/notes", method === "PUT" ? { text: "t" } : undefined)).status;
+    for (const token of [boss.token, boss.signedToken]) expect(await write(token, "PUT")).toBe(404); // past the gates, no such wolf
+    store.setOwner(boss.tokenId, false);
+    for (const method of ["PUT", "DELETE"]) for (const token of [boss.token, boss.signedToken]) expect(await write(token, method), method).toBe(403);
+  });
 });

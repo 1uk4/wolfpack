@@ -1,7 +1,13 @@
-/** The held non-owner messages of one thread, kept on disk so a restart does not lose them: `<den>/held/<threadId>.json`. */
+/**
+ * A thread's waiting messages, kept on disk so a restart does not lose them: the held non-owner ones in `<den>/held/<threadId>.json`, and
+ * the inputs the engine has queued but not started (so an abort can still send them again) in `<den>/queued/<threadId>.json`.
+ * Queued card answers stay in memory only.
+ */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { atomicWrite } from "@wolfpack/agents";
 import type { AttachmentRef } from "@wolfpack/protocol";
+import type { QueuedOwner } from "./thread-interrupt.js";
 
 export type HeldOrigin = "agent" | "system";
 export interface HeldMessage {
@@ -45,3 +51,57 @@ export function saveHeld(den: string, threadId: string, items: readonly HeldMess
 }
 /** Delete a thread's held file: only for a thread that will never load again (removed or discarded), never on close. */
 export const removeHeld = (den: string, threadId: string) => rmSync(fileOf(den, threadId), { force: true });
+
+const queuedFileOf = (den: string, threadId: string) => join(den, "queued", `${encodeURIComponent(threadId)}.json`);
+
+/** Submission id -> what was sent; every change is written through. A missing or corrupt file loads as empty. */
+export class QueuedInputs extends Map<number, QueuedOwner> {
+  constructor(
+    private readonly den: string | undefined,
+    private readonly threadId: string,
+  ) {
+    super();
+  }
+
+  load(): void {
+    if (!this.den) return;
+    try {
+      const v: unknown = JSON.parse(readFileSync(queuedFileOf(this.den, this.threadId), "utf8"));
+      for (const e of Array.isArray(v) ? v : [])
+        if (typeof e?.id === "number" && typeof e.text === "string" && Array.isArray(e.refs))
+          super.set(e.id, { text: e.text, refs: e.refs, wolf: e.wolf === true, origId: typeof e.origId === "number" ? e.origId : e.id });
+    } catch {
+      /* none, or unreadable */
+    }
+  }
+
+  override set(id: number, item: QueuedOwner): this {
+    super.set(id, item);
+    this.save();
+    return this;
+  }
+
+  override delete(id: number): boolean {
+    const had = super.delete(id);
+    if (had) this.save();
+    return had;
+  }
+
+  private save(): void {
+    if (!this.den) return;
+    const file = queuedFileOf(this.den, this.threadId);
+    // A failed write costs only the restart case: the live queue still works.
+    try {
+      const items = [...this].filter(([, i]) => !i.cardAnswers).map(([id, i]) => ({ id, text: i.text, refs: i.refs, wolf: i.wolf, origId: i.origId }));
+      if (items.length === 0) rmSync(file, { force: true });
+      else {
+        mkdirSync(dirname(file), { recursive: true });
+        atomicWrite(file, JSON.stringify(items));
+      }
+    } catch (e) {
+      console.warn(`[thread ${this.threadId}] could not save the queued inputs: ${e instanceof Error ? e.message : e}`);
+    }
+  }
+}
+
+export const removeQueued = (den: string, threadId: string) => rmSync(queuedFileOf(den, threadId), { force: true });

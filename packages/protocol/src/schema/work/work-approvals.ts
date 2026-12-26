@@ -1,10 +1,11 @@
-/** Owner-approval requests for graduate, archive and reassign (hubd). A worker token files a request; only a non-worker token decides it. */
+/** Owner-approval requests for graduate, archive, reassign and wolf messages (hubd). A worker token files a request; only a non-worker token decides it. */
 import { z } from "zod";
 import { GraduationContributionSchema } from "../index.js";
 import { ConflictCardSchema } from "../../v1/conflict-card.js";
 import { parseEtag } from "../../v1/revision.js";
+import { WolfMessageSchema } from "./wolf-messages.js";
 
-export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict"] as const;
+export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict", "message"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 export const ApprovalStatusSchema = z.enum(["pending", "approved", "rejected"]);
@@ -81,10 +82,8 @@ export function migrateConflictPayload(raw: unknown, ctx: { wolf: string; workId
   };
 }
 
-export const ApprovalRequestSchema = z.object({
+const requestShape = {
   id: z.string(),
-  workId: z.string(),
-  kind: ApprovalKindSchema,
   requestedBy: z.object({ wolf: z.string(), thread: z.string().optional() }),
   requestedAt: z.iso.datetime({ offset: true }),
   /** graduate: the stored distilled contribution set; null for archive and reassign. */
@@ -100,12 +99,34 @@ export const ApprovalRequestSchema = z.object({
   conflict: ConflictPayloadSchema.optional(),
   /** kind "conflict": set while an approve writes (crash guard); an approve on a card still marked is refused, the owner rejects it. */
   applying: z.boolean().optional(),
+};
+/** A request about a work item: every kind but `message`. */
+export const WorkApprovalRequestSchema = z.object({
+  ...requestShape,
+  workId: z.string(),
+  kind: ApprovalKindSchema.exclude(["message"]),
 });
+export type WorkApprovalRequest = z.infer<typeof WorkApprovalRequestSchema>;
+/** Kind "message": a wolf asks the owner to send a message to another wolf. It has no work item. */
+export const MessageApprovalRequestSchema = z.object({
+  ...requestShape,
+  kind: z.literal("message"),
+  workId: z.undefined().optional(),
+  messageId: z.string(),
+  from: z.string(),
+  to: z.string(),
+  /** The whole message text: the owner approves what they can read. */
+  text: z.string(),
+});
+export type MessageApprovalRequest = z.infer<typeof MessageApprovalRequestSchema>;
+/** `POST /v1/messages/:id/promote`. */
+export const PromoteWolfMessageResponseSchema = z.object({ message: WolfMessageSchema, request: MessageApprovalRequestSchema });
+export const ApprovalRequestSchema = z.union([WorkApprovalRequestSchema, MessageApprovalRequestSchema]);
 export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
 
 /** `POST /v1/work/:id/requests`. `preview` is required for graduate; `target` for reassign. 409 `request_pending` (details.requestId) when one is already pending for the item. */
 export const CreateApprovalRequestBodySchema = z.object({
-  kind: ApprovalKindSchema,
+  kind: ApprovalKindSchema.exclude(["message"]),
   wolf: z.string().min(1).optional(),
   thread: z.string().optional(),
   preview: ApprovalPreviewSchema.nullable().optional(),

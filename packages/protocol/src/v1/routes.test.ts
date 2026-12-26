@@ -49,6 +49,14 @@ const EXPECTED = [
   "PUT /v1/workspaces/:id/instructions/:name",
   "DELETE /v1/workspaces/:id/instructions/:name",
   "GET /v1/workspaces/:id/instructions/:name/revisions",
+  // Wolf-to-wolf messages (work-wolfpack-5lTvLWP)
+  "POST /v1/wolves/:name/messages",
+  "GET /v1/messages",
+  "POST /v1/messages/:id/send",
+  "POST /v1/messages/:id/decline",
+  "POST /v1/messages/:id/promote",
+  "POST /v1/wolves/:name/messages/inbound",
+  "POST /v1/wolves/:name/messages/decided",
   // Work
   "GET /v1/work",
   "POST /v1/work",

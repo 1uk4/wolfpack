@@ -673,3 +673,33 @@ describe("update.run / update.rollback with the bundle updater", () => {
     ).toBe(false);
   });
 });
+
+describe("wolf messages", () => {
+  it("relays a delivery to the recipient and a decision to the sender, and fails (to be retried) when the wolf cannot take it", async () => {
+    const calls: unknown[] = [];
+    const r = createCommandRunner({
+      messages: {
+        deliver: async (wolf, m) => (calls.push(["deliver", wolf, m]), { status: "accepted" }),
+        decided: async (wolf, m) => (calls.push(["decided", wolf, m]), { status: "accepted" }),
+      },
+    });
+    expect(r.supported()).toEqual(expect.arrayContaining(["message.deliver", "message.decided"]));
+    expect(createCommandRunner({}).supported()).not.toContain("message.deliver");
+    const deliver = { id: "msg-1", from: "alpha", to: "beta", text: "hi" };
+    expect(await r.handle({ t: "cmd", id: "c-60", kind: "message.deliver", args: deliver })).toMatchObject({ ok: true, data: { status: "accepted" } });
+    await r.handle({ t: "cmd", id: "c-61", kind: "message.decided", args: { id: "msg-1", from: "alpha", decision: "declined", reason: "no" } });
+    expect(calls).toEqual([
+      ["deliver", "beta", { id: "msg-1", from: "alpha", text: "hi" }],
+      ["decided", "alpha", { id: "msg-1", decision: "declined", reason: "no" }],
+    ]);
+    const down = createCommandRunner({
+      messages: {
+        deliver: async () => {
+          throw new Error("wolfd down");
+        },
+        decided: async () => ({ status: "accepted" }),
+      },
+    });
+    expect(await down.handle({ t: "cmd", id: "c-62", kind: "message.deliver", args: deliver })).toMatchObject({ ok: false, code: "internal" });
+  });
+});

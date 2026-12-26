@@ -122,6 +122,15 @@ export function createNeedsYou(deps: {
   }
 
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
+    if (r.kind === "message")
+      return {
+        key: `approval:${r.id}`,
+        kind: "approval",
+        raisedAt: r.requestedAt,
+        headline: `Message from ${r.from} to ${r.to}`,
+        requestId: r.id,
+        approvalKind: r.kind,
+      };
     if (r.kind === "conflict") {
       const c = r.conflict?.card;
       return {
@@ -193,11 +202,14 @@ export function createNeedsYou(deps: {
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
         items.push(...cardItems(name, c.answer));
       }
-      const pendingAll = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
-      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.map((r) => r.workId))]) : undefined;
-      const visible = alive ? pendingAll.filter((r) => alive.has(r.workId)) : pendingAll;
-      const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
-      for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
+      // A message request has no work item, so no domain: only a caller who reads everything sees it.
+      const pendingAll = deps
+        .pendingRequests()
+        .filter((r) => r.status === "pending" && (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)));
+      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
+      const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
+      const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;
+      for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];
       const loopAlive = loopIds.length ? deps.existing?.(loopIds) : undefined;

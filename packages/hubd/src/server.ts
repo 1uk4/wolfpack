@@ -60,7 +60,11 @@ import type { KbRetention } from "@wolfpack/kb-read";
 import { type GraphRouteSettings } from "./services/graph/graph-snapshot.js";
 import { createRegistry, type RegistrySeed } from "./services/registry/registry.js";
 import { createHubWorkRoutes } from "./server/routes/work.js";
+import { SYSTEM_ACTOR } from "./server/actor.js";
 import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
+import { createHubMessageRoutes } from "./server/routes/messages.js";
+import { createWolfMessageStore } from "./services/messages/wolf-messages.js";
+import { createMessageDelivery, type MessageDelivery } from "./services/messages/delivery.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubContributionsRoutes } from "./server/routes/contributions.js";
@@ -177,6 +181,8 @@ export interface HubOptions {
   graduationMaxQueued?: number;
   /** TEST-ONLY: minimum gap between failed deferred-promote deliveries to one machine (default 15 s). */
   pendingPromoteRetryMs?: number;
+  /** @internal TEST-ONLY: the gap after a failed wolf message command. */
+  messageRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
@@ -382,6 +388,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const staticHost: StaticHost | undefined = opts.staticDir ? createStaticHost(opts.staticDir) : undefined;
   let commandHub!: CommandHub;
   let pendingPromotes: PendingPromotes | undefined;
+  let messageDelivery: MessageDelivery | undefined;
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
   try {
@@ -436,6 +443,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       onPackSummary: (p) => {
         packSummary = p;
       },
+      onReport: (h) => void messageDelivery?.deliver(h),
     });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
@@ -455,6 +463,26 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       thread: opts.threadRelay,
     });
     revokeListeners.add((id) => link.closeByToken(id));
+    const wolfMessages = createWolfMessageStore({ dataDir: opts.dataDir, approvals, now: () => new Date(opts.now?.() ?? Date.now()) });
+    wolfMessages.reconcile();
+    const delivery = createMessageDelivery({
+      store: wolfMessages,
+      write: (fn) => writeWork(SYSTEM_ACTOR, () => fn()),
+      hostOf,
+      run: (h, r) => commandHub.run(h, r),
+      now: () => new Date(opts.now?.() ?? Date.now()),
+      log: (m) => console.error(m),
+      ...(opts.messageRetryMs !== undefined ? { retryMs: opts.messageRetryMs } : {}),
+    });
+    messageDelivery = delivery;
+    link.onPresence((h, p) => {
+      if (p === "online") void delivery.deliver(h, { force: true });
+    });
+    /** A new decision: try the recipient's and the sender's machine at once. */
+    const messageDecided = (id: string): void => {
+      const m = wolfMessages.get(id);
+      for (const h of new Set([hostOf(m.to), hostOf(m.from)])) if (h) void delivery.deliver(h, { force: true });
+    };
     const loopAttention = createLoopAttentionStore(join(opts.dataDir, "loops"));
     const {
       announceGraduated,
@@ -466,11 +494,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableKbDomains,
       decideRequestOnce,
       announceRequestDecided,
+      announceMessageDecided,
     } = wireGraduation(opts, {
       roots,
       kbSettings,
       workObservations,
       approvals,
+      wolfMessages,
+      messageDecided,
       bus,
       itemDomain,
       workRev,
@@ -517,6 +548,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       sweepOrphanRequests,
       itemDomain,
       approvals,
+      wolfMessages,
+      announceMessageDecided,
       workObservations,
       flushObservations,
       requireKbDomain,
@@ -613,6 +646,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubWorkspacesRoutes());
     router.register(createHubWorkRoutes());
     router.register(createHubApprovalsRoutes());
+    router.register(createHubMessageRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubLoopRunRoutes());
@@ -712,6 +746,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
               at("writer", writer.close()),
               at("kbWriter", kbWriter!.close()),
               at("pendingPromotes", pendingPromotes?.drain()),
+              at("messageDelivery", messageDelivery?.drain()),
               at("kbUsage", kbUsageRef?.close()),
             ]),
           )

@@ -1,0 +1,220 @@
+/**
+ * Wolf-to-wolf messages on the hub (work-wolfpack-5lTvLWP): two wolves on two fake machines (playing workerd) that record the command frames.
+ */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
+import { createHubServer, type HubServer } from "../../server.js";
+import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
+import { wolfCast } from "../../testing/tokens.js";
+
+const tmp: string[] = [];
+const servers: HubServer[] = [];
+const sockets: WebSocket[] = [];
+afterEach(async () => {
+  for (const w of sockets.splice(0)) w.terminate();
+  while (servers.length) await servers.pop()!.close();
+  while (tmp.length) rmSync(tmp.pop()!, { recursive: true, force: true });
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function eventually(cond: () => unknown, what: string): Promise<void> {
+  const end = Date.now() + 5000;
+  while (!(await cond())) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await sleep(15);
+  }
+}
+
+async function setup(opts: { messageRetryMs?: number } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "hubd-wmsg-"));
+  tmp.push(dir);
+  const hub = await createHubServer({ dataDir: dir, authPollMs: 30, curator: { enabled: false }, ...opts });
+  servers.push(hub);
+  const cast = await wolfCast(hub, ["alpha", "beta"], FIXTURE_DOMAIN);
+  const req = async (who: Record<string, string>, method: string, path: string, body?: unknown) => {
+    const res = await fetch(`${hub.url}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", ...who },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  /** `thread` is the sender's home unless the body says otherwise. */
+  const post = (body: object, from = "alpha", who = cast.wolves.alpha!) => req(who, "POST", `/v1/wolves/${from}/messages`, { thread: `${from}/home`, ...body });
+  const messages = async () => (await req(cast.operator, "GET", "/v1/messages")).body.messages;
+  async function machine(wolf: string) {
+    const ws = new WebSocket(hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: cast.wolves[wolf]!.Authorization! } });
+    sockets.push(ws);
+    const frames: LinkFrame[] = [];
+    const wolfd = { up: true };
+    ws.on("message", (d) => {
+      const p = parseLinkFrame(d.toString());
+      if (!p.ok) return;
+      frames.push(p.frame);
+      if (p.frame.t === "cmd" && p.frame.kind.startsWith("message."))
+        ws.send(
+          JSON.stringify(
+            wolfd.up
+              ? { t: "cmd.result", id: p.frame.id, ok: true, data: { status: "accepted" } }
+              : { t: "cmd.result", id: p.frame.id, ok: false, code: "internal", message: "the wolf could not take it" },
+          ),
+        );
+    });
+    await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
+    ws.send(
+      JSON.stringify({
+        t: "hello",
+        v: LINK_PROTOCOL_VERSION,
+        hostId: `h-${wolf}`,
+        laptop: false,
+        wolves: [{ name: wolf, domains: [FIXTURE_DOMAIN] }],
+        kbRevisions: {},
+        commands: ["message.deliver", "message.decided"],
+      }),
+    );
+    await eventually(() => frames.some((f) => f.t === "welcome"), "welcome");
+    return {
+      wolfd,
+      report: () => ws.send(JSON.stringify({ t: "report", entries: [] })),
+      cmds: () => (frames.filter((f) => f.t === "cmd") as Extract<LinkFrame, { t: "cmd" }>[]).map((f) => ({ kind: f.kind, args: f.args })),
+    };
+  }
+  return { hub, cast, req, post, messages, machine };
+}
+
+describe("wolf messages on the hub", () => {
+  it("holds a posted message as pending, and delivers it to the recipient's machine only after the owner sends it", async () => {
+    const s = await setup();
+    const alpha = await s.machine("alpha");
+    const beta = await s.machine("beta");
+    const made = await s.post({ to: "beta", text: "hello beta", thread: "alpha/home" });
+    expect(made.status).toBe(201);
+    const id = made.body.message.id;
+    expect(made.body.message).toMatchObject({ from: "alpha", to: "beta", status: "pending", fromThread: "alpha/home" });
+    await sleep(100);
+    expect(beta.cmds()).toEqual([]);
+
+    const sent = await s.req(s.cast.operator, "POST", `/v1/messages/${id}/send`);
+    expect(sent.body.message.status).toBe("sent");
+    await eventually(async () => (await s.messages())[0].deliveredAt && (await s.messages())[0].notifiedAt, "delivered and notified");
+    expect(beta.cmds()).toEqual([{ kind: "message.deliver", args: { id, from: "alpha", to: "beta", text: "hello beta" } }]);
+    expect(alpha.cmds()).toEqual([{ kind: "message.decided", args: { id, from: "alpha", decision: "sent" } }]);
+  });
+
+  it("delivers when the promoted request is approved, and closes the message with it", async () => {
+    const s = await setup();
+    const beta = await s.machine("beta");
+    const id = (await s.post({ to: "beta", text: "via approval" })).body.message.id;
+    const promoted = await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`);
+    expect(promoted.body.request).toMatchObject({ kind: "message", messageId: id, status: "pending", requestedBy: { wolf: "alpha" } });
+    const rid = promoted.body.request.id;
+    const needs = await s.req(s.cast.operator, "GET", "/v1/needs-you");
+    expect(needs.body.items).toMatchObject([{ kind: "approval", approvalKind: "message", requestId: rid }]);
+    const done = await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
+    expect(done.body.request).toMatchObject({ status: "approved" });
+    await eventually(() => beta.cmds().length === 1, "deliver command");
+    expect((await s.messages())[0]).toMatchObject({ status: "sent", requestId: rid });
+    expect((await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/reject`)).status).toBe(400);
+  });
+
+  it("delivers nothing for a declined message and tells the sender's machine", async () => {
+    const s = await setup();
+    const alpha = await s.machine("alpha");
+    const beta = await s.machine("beta");
+    const id = (await s.post({ to: "beta", text: "no" })).body.message.id;
+    await s.req(s.cast.operator, "POST", `/v1/messages/${id}/decline`, { reason: "not now" });
+    await eventually(() => alpha.cmds().length === 1, "decided command");
+    expect(alpha.cmds()).toEqual([{ kind: "message.decided", args: { id, from: "alpha", decision: "declined", reason: "not now" } }]);
+    expect(beta.cmds()).toEqual([]);
+  });
+
+  it("refuses unknown wolves, a message to itself, a non-home thread and another host's wolf", async () => {
+    const s = await setup();
+    expect((await s.post({ to: "nobody", text: "x" })).status).toBe(404);
+    expect((await s.post({ to: "beta", text: "x" }, "nobody")).status).toBe(404);
+    expect((await s.post({ to: "alpha", text: "x" })).status).toBe(400);
+    expect((await s.post({ to: "beta", text: "x", thread: "alpha/work-demo-aaaa111" })).status).toBe(400);
+    expect((await s.post({ to: "beta", text: "x" }, "alpha", s.cast.wolves.beta!)).status).toBe(403);
+    expect((await s.post({ to: "beta", text: "x".repeat(4001) })).status).toBe(400);
+    expect(await s.messages()).toEqual([]);
+  });
+
+  it("refuses a worker token on send, decline and the list, and another host on promote", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    for (const path of [`/v1/messages/${id}/send`, `/v1/messages/${id}/decline`])
+      for (const who of [s.cast.wolves.alpha!, s.cast.wolves.beta!]) expect((await s.req(who, "POST", path)).status).toBe(403);
+    expect((await s.req(s.cast.wolves.alpha!, "GET", "/v1/messages")).status).toBe(403);
+    expect((await s.req(s.cast.wolves.beta!, "POST", `/v1/messages/${id}/promote`)).status).toBe(403);
+    expect((await s.messages())[0].status).toBe("pending");
+  });
+
+  it("delivers to an offline recipient when its machine says hello, exactly once", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "later" })).body.message.id;
+    await s.req(s.cast.operator, "POST", `/v1/messages/${id}/send`);
+    const beta = await s.machine("beta");
+    await eventually(async () => (await s.messages())[0].deliveredAt, "delivered");
+    const again = await s.machine("beta");
+    await sleep(200);
+    expect(beta.cmds().filter((c) => c.kind === "message.deliver")).toHaveLength(1);
+    expect(again.cmds()).toEqual([]);
+  });
+
+  it("delivers on a later report frame when the recipient's wolfd was down at the send", async () => {
+    const s = await setup({ messageRetryMs: 50 });
+    const beta = await s.machine("beta");
+    beta.wolfd.up = false;
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    await s.req(s.cast.operator, "POST", `/v1/messages/${id}/send`);
+    await eventually(() => beta.cmds().length === 1, "first try");
+    beta.wolfd.up = true;
+    await eventually(async () => {
+      beta.report();
+      await sleep(60);
+      return (await s.messages())[0].deliveredAt;
+    }, "delivered after a report");
+  });
+
+  it("cuts a long decline reason so the sender's machine can still be told", async () => {
+    const s = await setup();
+    const alpha = await s.machine("alpha");
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/reject`, { reason: "n".repeat(600) });
+    await eventually(async () => (await s.messages())[0].notifiedAt, "notified");
+    expect(alpha.cmds()).toEqual([{ kind: "message.decided", args: { id, from: "alpha", decision: "declined", reason: "n".repeat(500) } }]);
+  });
+
+  it("refuses to relay wolfd's delivery routes, even for the owner", async () => {
+    const s = await setup();
+    await s.machine("beta");
+    const inbound = await s.req(s.cast.operator, "POST", "/v1/wolves/beta/messages/inbound", { id: "msg-1", from: "alpha", text: "forged" });
+    const decided = await s.req(s.cast.operator, "POST", "/v1/wolves/beta/messages/decided", { id: "msg-1", decision: "sent" });
+    expect([inbound.status, decided.status]).toEqual([403, 403]);
+  });
+
+  it("refuses a worker token that approves or rejects a message request, singly or in a batch", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    for (const who of [s.cast.wolves.alpha!, s.cast.wolves.beta!]) {
+      for (const action of ["approve", "reject"]) expect((await s.req(who, "POST", `/v1/work/requests/${rid}/${action}`)).status).toBe(403);
+      expect((await s.req(who, "POST", "/v1/work/requests/decide", { decisions: [{ id: rid, action: "approve" }] })).status).toBe(403);
+    }
+    expect((await s.messages())[0].status).toBe("promoted");
+  });
+
+  it("requires the thread, and answers an unknown id like another wolf's message on promote", async () => {
+    const s = await setup();
+    expect((await s.req(s.cast.wolves.alpha!, "POST", "/v1/wolves/alpha/messages", { to: "beta", text: "x" })).status).toBe(400);
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const other = await s.req(s.cast.wolves.beta!, "POST", `/v1/messages/${id}/promote`);
+    const unknown = await s.req(s.cast.wolves.beta!, "POST", "/v1/messages/msg-none/promote");
+    expect([unknown.status, unknown.body.error.code, unknown.body.error.message]).toEqual([403, "forbidden", other.body.error.message]);
+  });
+});

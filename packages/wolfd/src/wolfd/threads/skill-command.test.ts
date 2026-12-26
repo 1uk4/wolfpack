@@ -216,7 +216,7 @@ describe("/<skill> in an owner message", () => {
 });
 
 /** A thread over a fake engine: input 1 runs, later submits queue, abort withdraws them all. */
-async function rig(den: string) {
+async function rig(den: string, child?: { canResend: () => Promise<boolean> }) {
   const inputs: string[] = [];
   const batches: unknown[][] = [];
   let wake: (() => void) | undefined;
@@ -275,8 +275,18 @@ async function rig(den: string) {
     emitWolf() {},
     onError() {},
     stallTimeoutMs: 0,
+    ...(child
+      ? {
+          childOwner: {
+            ...child,
+            // As the manager does with an owner's message: a fresh send, which knows nothing of what was typed.
+            submit: async (_id: string, text: string) => rt.submit(text, "followUp", [], { origin: "owner", viaManager: true }),
+            abort: async () => {},
+          },
+        }
+      : {}),
   } as never;
-  const rt = new ThreadRuntime({ id: "w/home" } as never, conv as never, host);
+  const rt: ThreadRuntime = new ThreadRuntime((child ? { id: "w/sub-1", kind: "subagent", parentThreadId: "w/home" } : { id: "w/home" }) as never, conv as never, host);
   await rt.attach();
   return { rt, inputs };
 }
@@ -299,6 +309,19 @@ describe("who and how often", () => {
     await rt.abort();
     for (let i = 0; i < 200 && inputs.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
     expect(inputs).toEqual(["/tidy", "/tidy"]);
+  });
+
+  it("a re-send in a child keeps who typed what: the owner's message expands, the parent's never does", async () => {
+    const den = tmpDen();
+    seed(den, "tidy", md("Sweep."));
+    seed(den, "ship", md("Publish."));
+    const { rt, inputs } = await rig(den, { canResend: async () => true });
+    await rt.submit("/ship", "followUp", [], { origin: "agent", viaManager: true });
+    await rt.submit("/tidy", "followUp", [], { origin: "owner", viaManager: true });
+    await rt.abort();
+    for (let i = 0; i < 200 && inputs.length < 3; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(inputs[2]).toContain("Sweep.");
+    expect(inputs[2]).not.toContain("Publish.");
   });
 
   it("a re-send after an abort carries each invoked skill once", async () => {

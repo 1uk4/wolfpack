@@ -184,6 +184,7 @@ export class ThreadRegistry {
       childOwner: {
         submit: (id, text, whenBusy, refs) => this.d.subagents()!.submitFromOwner(id, text, whenBusy, refs),
         abort: (id) => this.d.subagents()!.abortFromOwner(id),
+        canResend: (id) => this.d.subagents()!.canResend(id),
       },
       onError: (e) => this.d.opts.onError?.(e),
       ...(this.d.opts.beforeSubmit ? { beforeTurn: (id: string) => this.d.opts.beforeSubmit?.(id) } : {}),

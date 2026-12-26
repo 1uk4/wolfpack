@@ -47,6 +47,8 @@ export interface ThreadHost {
   childOwner?: {
     submit(id: string, text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[]): Promise<SubmitAck>;
     abort(id: string): Promise<void>;
+    /** False once the child is stopped or settled: an abort's re-send must not start it again. */
+    canResend(id: string): Promise<boolean>;
   };
 }
 

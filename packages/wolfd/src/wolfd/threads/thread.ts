@@ -93,6 +93,8 @@ interface QueuedOwner {
   text: string;
   typed?: readonly string[];
   refs: readonly AttachmentRef[];
+  /** Who sent it: a re-send keeps it. Unset for card answers. */
+  origin?: SubmitOrigin;
   cardAnswers?: ReadyAnswer[];
   /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
   origId?: number;
@@ -461,7 +463,11 @@ export class ThreadRuntime {
       this.resubmitting = true;
       const cardAnswers = answerItem.cardAnswers!;
       setTimeout(() => {
-        this.resubmitCardAnswers(cardAnswers)
+        this.mayResend()
+          .then((may) => {
+            if (may) return this.resubmitCardAnswers(cardAnswers);
+            this.reopenCards(cardAnswers); // the sub-agent was stopped: an answer must not restart it
+          })
           .catch((e) => {
             this.host.onError(e);
             const retry = (answerItem.tries ?? 0) < 1;
@@ -471,11 +477,7 @@ export class ThreadRuntime {
               message: `Could not re-send your card answer after the abort${retry ? " (will retry once)" : ": the question is open again, please answer it again"}.`,
             });
             if (retry) this.withdrawn.unshift({ ...answerItem, tries: (answerItem.tries ?? 0) + 1 });
-            else {
-              this.cards.reraise(cardAnswers);
-              this.cardOps.syncCards();
-              this.notify();
-            }
+            else this.reopenCards(cardAnswers);
           })
           .finally(() => {
             this.resubmitting = false;
@@ -496,17 +498,28 @@ export class ThreadRuntime {
       finish();
       this.maybeResubmit();
     };
-    // Deferred: the batch that ended the turn is still being applied.
-    setTimeout(() => {
+    const send = async (): Promise<void> => {
+      // (A home thread does not await here: its re-send goes out in the same tick.)
+      const stopped = this.isChild && !(await this.mayResend());
       const items = batch.items; // a × may have removed some meanwhile
       if (items.length === 0) return end();
+      if (stopped) {
+        this.emit({
+          type: "error",
+          message: `Not re-sent, because the sub-agent was stopped: ${JSON.stringify(items.map((i) => i.text).join("\n\n"))}`,
+        });
+        return end();
+      }
       batch.started = true;
       const text = items.map((i) => i.text).join("\n\n");
       const refs = [...new Map(items.flatMap((i) => [...i.refs]).map((r) => [r.id, r])).values()];
       const typed = items.flatMap((i) => i.typed ?? [i.text]);
       const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
       const single = items.length === 1 ? items[0] : undefined;
-      this.submit(text, "followUp", refs, { origin: "owner", resubmit: true, typed })
+      // Merged with anyone else's words it is not the owner's message; `typed` still carries what the owner wrote.
+      const origin = items.find((i) => i.origin !== "owner")?.origin ?? "owner";
+      // A child's re-send goes to its own engine (viaManager): the owner entry would take it as newly typed by the owner.
+      this.submit(text, "followUp", refs, { origin, resubmit: true, typed, ...(this.isChild ? { viaManager: true } : {}) })
         .then((ack) => {
           if (ack.disposition === "queued" || ack.disposition === "steered") {
             for (const i of items) {
@@ -524,10 +537,29 @@ export class ThreadRuntime {
             ...(turnId ? { turnId } : {}),
             message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}`,
           });
-          if (tries < 1) this.withdrawn.unshift({ text, typed, refs, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
+          if (tries < 1) this.withdrawn.unshift({ text, typed, refs, origin, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
         })
         .finally(end);
+    };
+    // Deferred: the batch that ended the turn is still being applied.
+    setTimeout(() => {
+      void send().catch((e) => {
+        this.host.onError(e);
+        end();
+      });
     }, 0);
+  }
+
+  /** May an abort's re-send go out? Not into a sub-agent that was stopped meanwhile: it would start it again. */
+  private async mayResend(): Promise<boolean> {
+    if (!this.isChild || !this.host.childOwner) return true;
+    return this.host.childOwner.canResend(this.summary.id);
+  }
+
+  private reopenCards(cardAnswers: ReadyAnswer[]): void {
+    this.cards.reraise(cardAnswers);
+    this.cardOps.syncCards();
+    this.notify();
   }
 
   private async resubmitCardAnswers(ready: ReadyAnswer[]): Promise<void> {
@@ -1028,7 +1060,7 @@ export class ThreadRuntime {
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
-    if (!opts.internal) this.trackQueued(r, { text: textOnly, typed, refs });
+    if (!opts.internal) this.trackQueued(r, { text: textOnly, typed, refs, origin: opts.origin });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();

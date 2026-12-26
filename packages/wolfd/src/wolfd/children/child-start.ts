@@ -52,6 +52,13 @@ export async function abortFromOwner(ctx: ChildCtx, threadId: string): Promise<v
   await stop(ctx, threadId, "owner");
 }
 
+/** Whether an abort's re-send may go into this child: only while it is still running (a finished one is not restarted). */
+export async function canResend(ctx: ChildCtx, id: string): Promise<boolean> {
+  await ctx.turnChain.get(id); // (a worktree child's turn end settles after its main-checkout check)
+  const rec = ctx.records.find((r) => r.id === id);
+  return rec?.state === "running" && !rec.stopping;
+}
+
 export async function send(
   ctx: ChildCtx,
   rec: ChildRecord,

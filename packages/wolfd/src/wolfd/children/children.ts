@@ -18,7 +18,7 @@ import { children, closeChildrenOf, liveWorktrees } from "./child-views.js";
 import { abandonInfo, mergeByName, watchShips } from "./isolation/child-merge.js";
 import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./isolation/child-isolation.js";
 import { discard, list, message, spawn, stopByName } from "./child-spawn.js";
-import { abortFromOwner, send, submitFromOwner } from "./child-start.js";
+import { abortFromOwner, canResend, send, submitFromOwner } from "./child-start.js";
 import { releaseParent } from "./child-turns.js";
 import { recover } from "./child-recover.js";
 
@@ -38,6 +38,7 @@ export interface Children {
   stopByName(callerConversationId: string, name: string, abandon?: boolean, confirmed?: boolean): Promise<ToolOutcome>;
   submitFromOwner(threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck>;
   abortFromOwner(threadId: string): Promise<void>;
+  canResend(threadId: string): Promise<boolean>;
   /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
   recover(): Promise<void>;
   watchShips(thread: ThreadRuntime): void;
@@ -93,6 +94,7 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
     stopByName: (caller, name, abandon = false, confirmed = false) => stopByName(ctx, caller, name, abandon, confirmed),
     submitFromOwner: (id, text, whenBusy, refs) => submitFromOwner(ctx, id, text, whenBusy, refs),
     abortFromOwner: (id) => abortFromOwner(ctx, id),
+    canResend: (id) => canResend(ctx, id),
     recover: () => recover(ctx),
     watchShips: (thread) => watchShips(ctx, thread),
     releaseParent: (id) => releaseParent(ctx, id),

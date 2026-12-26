@@ -644,4 +644,21 @@ describe("/<skill> to a child", () => {
     await vi.waitFor(() => expect(ag.given.join()).toContain('/tidy"'), { timeout: 8000 });
     expect(ag.given.join()).not.toContain("TIDY-BODY");
   });
+  it("stopping a child never restarts it with the parent's queued /<skill>", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await parentIdle(w);
+    await settled(w, ["a:running"]);
+    await say(w, "message[a]: /tidy");
+    await parentIdle(w);
+    await say(w, "stop[a]");
+    await parentIdle(w);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(await view(w)).toEqual(["a:stopped"]);
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
+    expect(ag.given).toHaveLength(1);
+  });
 });

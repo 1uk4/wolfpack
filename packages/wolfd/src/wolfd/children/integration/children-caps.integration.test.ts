@@ -619,8 +619,13 @@ describe("/<skill> to a child", () => {
     await say(w1, "message[b]: /other");
     await parentIdle(w1);
     await w1.client.submit((await byName(w1)).b.id, "/tidy please", { whenBusy: "reject" });
+    const den = w1.wolf.config.den!;
     await w1.stop();
     wolves.length = 0;
+    // What an older wolfd reads after a rollback: `pending` stays a list of plain strings.
+    const saved = join(den, "wolfd", "child-threads.json");
+    const file = readFileSync(saved, "utf8");
+    expect(file.replace(/\s/g, "")).toContain('"pending":["/other","/tidyplease"]');
 
     const open = gate();
     open.open();
@@ -631,6 +636,35 @@ describe("/<skill> to a child", () => {
     expect(given).toContain("TIDY-BODY");
     expect(given).not.toContain("PARENT-BODY");
     expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/other\n\n/tidy please");
+  });
+
+  it("delivers a waiting message as not the owner's when the record of who typed it does not match", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const g = gate();
+    const w1 = await boot(recording({ a: g.p }), { root, yaml, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    await say(w1, "spawn[a]: SLOW-a");
+    await parentIdle(w1);
+    await say(w1, "spawn[b]: quick");
+    await parentIdle(w1);
+    await settled(w1, ["a:running", "b:queued#1"]);
+    await w1.client.submit((await byName(w1)).b.id, "/tidy please", { whenBusy: "reject" });
+    const den = w1.wolf.config.den!;
+    await w1.stop();
+    wolves.length = 0;
+    // As an older wolfd would leave it: the list changed, the record of who typed did not.
+    const saved = join(den, "wolfd", "child-threads.json");
+    writeFileSync(saved, readFileSync(saved, "utf8").replace(/("pending":\s*\[\s*)/, '$1"/tidy first",'));
+
+    const open = gate();
+    open.open();
+    const ag = recording({ a: open.p });
+    const w2 = await boot(ag, { root, yaml, slots });
+    await settled(w2, ["a:done", "b:done"]);
+    expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/tidy first\n\n/tidy please");
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
   });
 
   it("the parent's reply to a child's question invokes nothing", async () => {

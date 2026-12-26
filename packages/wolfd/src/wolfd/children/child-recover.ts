@@ -4,7 +4,7 @@ import { attach, beginStarting, deliverBrief, endStarting, ensureInstall, submit
 import { endTurn, releaseOwnerOf } from "./child-turns.js";
 import { mergeIfShipped } from "./isolation/child-merge.js";
 import { flush } from "./child-delivery.js";
-import { hold, pump } from "./child-slots.js";
+import { hold, pump, setPending } from "./child-slots.js";
 
 /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
 export async function recover(ctx: ChildCtx): Promise<void> {
@@ -35,7 +35,7 @@ export async function recover(ctx: ChildCtx): Promise<void> {
           rec.state = "running";
           delete rec.finishedAt;
           delete rec.queuedSeq;
-          delete rec.pending;
+          setPending(rec, []);
           ctx.persist();
         } else {
           await hold(ctx, rec);

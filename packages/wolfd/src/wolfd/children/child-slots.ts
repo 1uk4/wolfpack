@@ -1,5 +1,4 @@
 /** Slots: the per-wolf and per-host caps, the FIFO queue of children waiting for one, and the pump that starts them. */
-import type { PendingMessage } from "./store/subagent-store.js";
 import { positionOf } from "./store/child-records.js";
 import type { ChildRecord } from "./store/subagent-store.js";
 import { type ChildCtx } from "./child-ctx.js";
@@ -75,14 +74,36 @@ function releaseSlotOf(ctx: ChildCtx, id: string): void {
   if (ctx.held.delete(id)) ctx.pool.release(id);
 }
 
-/** What a starting child is told: its brief (a child that never ran) and the messages that arrived while it queued. */
-export function startInput(ctx: ChildCtx, rec: ChildRecord, resume: boolean): string {
-  return [...(resume ? [] : [rec.brief]), ...(rec.pending ?? []).map(pendingText)].join("\n\n");
+/** A waiting message and who typed it. */
+interface PendingMessage {
+  text: string;
+  owner: boolean;
 }
 
-export const pendingText = (p: PendingMessage): string => (typeof p === "string" ? p : p.owner);
+/** What a starting child is told: its brief (a child that never ran) and the messages that arrived while it queued. */
+export function startInput(ctx: ChildCtx, rec: ChildRecord, resume: boolean): string {
+  return [...(resume ? [] : [rec.brief]), ...(rec.pending ?? [])].join("\n\n");
+}
+
+/** The waiting messages, each with whether the owner typed it. */
+export function pendingOf(rec: ChildRecord): PendingMessage[] {
+  const list = rec.pending ?? [];
+  const mark = rec.pendingOwner;
+  const valid = Array.isArray(mark?.of) && Array.isArray(mark.at) && mark.of.length === list.length && mark.of.every((t, i) => t === list[i]);
+  return list.map((text, i) => ({ text, owner: valid && mark!.at.includes(i) }));
+}
+
+export function setPending(rec: ChildRecord, messages: readonly PendingMessage[]): void {
+  delete rec.pending;
+  delete rec.pendingOwner;
+  if (messages.length === 0) return;
+  rec.pending = messages.map((m) => m.text);
+  const at = messages.flatMap((m, i) => (m.owner ? [i] : []));
+  if (at.length) rec.pendingOwner = { of: [...rec.pending], at };
+}
+
 /** Of waiting messages, the ones the owner typed. */
-export const ownerTyped = (pending: readonly PendingMessage[] = []): string[] => pending.flatMap((p) => (typeof p === "string" ? [] : [p.owner]));
+export const ownerTyped = (messages: readonly PendingMessage[]): string[] => messages.filter((m) => m.owner).map((m) => m.text);
 
 /** Start queued children, oldest first, while slots are free; then refresh their positions. Never rejects. */
 export function pump(ctx: ChildCtx): Promise<void> {

@@ -62,6 +62,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "DELETE /v1/wolves/:name/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "DELETE /v1/wolves/:name/workspace/rebuild/:jobId": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -672,6 +679,20 @@
     "owner": "404 not_found"
   },
   "GET /v1/wolves/:name/settings": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/skills": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
+  "GET /v1/wolves/:name/skills/:id": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
     "worker": "403 forbidden",
@@ -1521,6 +1542,13 @@
   "PUT /v1/wolves/:name/settings": {
     "none": "401 unauthenticated",
     "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/wolves/:name/skills/:id": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"

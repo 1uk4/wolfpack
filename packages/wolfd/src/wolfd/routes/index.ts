@@ -7,6 +7,7 @@ import { loopsRoutes } from "./loops.js";
 import { memoryRoutes } from "./memory.js";
 import { messagesRoutes } from "./messages.js";
 import { settingsRoutes } from "./settings.js";
+import { skillsRoutes } from "./skills.js";
 import { streamsRoutes } from "./streams.js";
 import { threadMetaRoutes } from "./thread-meta.js";
 import { threadsRoutes } from "./threads.js";
@@ -26,6 +27,7 @@ export function allRouteDefs(o: { env?: NodeJS.ProcessEnv; keysFetch?: KeysRoute
         })
       : []),
     ...settingsRoutes(),
+    ...skillsRoutes(),
     ...wolvesRoutes(),
     ...cardsRoutes(),
     ...threadsRoutes(),

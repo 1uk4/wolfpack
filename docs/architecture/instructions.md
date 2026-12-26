@@ -53,3 +53,14 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 ## Console
 
 Pack › Domains row opens an Instructions panel (`apps/console/src/systems/pack/views/instructions.tsx`): source toggle, edit, a "changed elsewhere" state on 409, standards list and history. See [console.md](console.md).
+
+## Wolf skills over the API
+
+A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and validator are `packages/protocol/src/schema/pack/skills.ts`.
+
+- Routes: `GET /v1/wolves/:name/skills`, `GET|PUT|DELETE /v1/wolves/:name/skills/:id` (SDK `wolves.listSkills`, `getSkill`, `putSkill`, `deleteSkill`).
+- The id is the folder name, a slug. A folder with another name still loads into the prompt and is listed `readOnly`.
+- Create is a PUT with `If-None-Match: *` (existing: 409). Edit and delete need `If-Match: <etag>` (missing: 400; stale: 412).
+- The text needs frontmatter with a one-line `description` (block scalars are refused) and is at most 64 KB; it is stored verbatim. Symlinked folders and files are refused. Delete removes `SKILL.md`, and the folder only when empty.
+- Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
+- This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.

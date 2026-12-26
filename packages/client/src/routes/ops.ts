@@ -40,6 +40,10 @@ import type {
   BatchPatchResponseSchema,
   PromptViewSchema,
   PutPromptBodySchema,
+  DeleteSkillResponseSchema,
+  ListSkillsResponseSchema,
+  PutSkillBodySchema,
+  SkillViewSchema,
   PutWolfSettingsBodySchema,
   RemoveThreadResponseSchema,
   RestartResponseSchema,
@@ -341,6 +345,13 @@ export const ops = {
       "PUT",
       "/v1/wolves/:name/prompts/:id",
     ),
+    /** The wolf's own skills (`<den>/skills`). */
+    listSkills: op<{ path: { name: string } }, I<typeof ListSkillsResponseSchema>>("GET", "/v1/wolves/:name/skills"),
+    getSkill: op<{ path: { name: string; id: string } }, I<typeof SkillViewSchema>>("GET", "/v1/wolves/:name/skills/:id"),
+    /** Owner. Create with `ifNoneMatch: "*"`, edit with the skill's etag as `ifMatch`. */
+    putSkill: op<{ path: { name: string; id: string }; body: I<typeof PutSkillBodySchema> }, I<typeof SkillViewSchema>>("PUT", "/v1/wolves/:name/skills/:id"),
+    /** Owner. Pass the skill's etag as `ifMatch`. */
+    deleteSkill: op<{ path: { name: string; id: string } }, I<typeof DeleteSkillResponseSchema>>("DELETE", "/v1/wolves/:name/skills/:id"),
     /** Session store size per thread type (wolf host). */
     sessionSizes: op<{ path: { name: string } }, SessionSizes>("GET", "/v1/wolves/:name/session-sizes"),
     /** Every pending card of the wolf (wolf host). */

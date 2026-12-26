@@ -34,7 +34,7 @@ export interface CallOptions {
   idempotencyKey?: string;
   /** Streams: resume point, sent as `Last-Event-ID`. */
   lastEventId?: string;
-  /** A conditional GET (`frames.fileConditional`): sent as If-None-Match; a 304 is the answer, not an error. */
+  /** Sent as If-None-Match: a conditional GET (`frames.fileConditional`, where a 304 is the answer), or `*` to create (`wolves.putSkill`). */
   ifNoneMatch?: string;
   /** Streams: called with the id of every frame as it arrives (keepalives included), so a caller that restarts the stream can resume. */
   onEventId?: (id: string) => void;

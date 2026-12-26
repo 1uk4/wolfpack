@@ -84,6 +84,9 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubKbDelete: OWNER,
   hubKbRestore: OWNER,
   hubKbHistory: OWNER_WOLF,
+  // a wolf's own skills, relayed to its host: writes are the owner's (work-wolfpack-1bFhZVj)
+  putSkill: OWNER,
+  deleteSkill: OWNER,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,

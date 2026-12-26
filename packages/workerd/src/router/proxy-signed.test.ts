@@ -78,6 +78,19 @@ describe("direct path with signed tokens and the KB mirror", () => {
   }
   const get = (url: string, token: string, method = "GET") => fetch(url, { method, headers: { authorization: `Bearer ${token}` } });
 
+  it("lets only the owner change skills: signed wolf, machine and device tokens are refused", async () => {
+    const r = await rig();
+    const put = async (headers: Record<string, string>, method: string) =>
+      (await fetch(`${r.url}/direct/v1/wolves/alpha/skills/notes`, { method, headers })).status;
+    for (const method of ["PUT", "DELETE"]) {
+      for (const scope of ["wolf:alpha@howler", "machine:howler", "device"])
+        expect(await put({ authorization: `Bearer ${mint(r.hub, { scope })}` }, method), `${scope} ${method}`).toBe(403);
+      expect(await put({ authorization: `Bearer ${mint(r.hub, { scope: "owner" })}` }, method)).toBe(200);
+      expect(await put({ [DIRECT_TOKEN_HEADER]: r.localToken }, method)).toBe(200);
+    }
+    expect((await get(`${r.url}/direct/v1/wolves/alpha/skills/notes`, mint(r.hub, { scope: "wolf:alpha@howler" }))).status).toBe(200);
+  });
+
   it("accepts a valid signed token with no hub; refuses it once expired, accepting it 1 s before exp", async () => {
     const early = await rig({ now: NOW - 1000 });
     expect(early.cached).toBe(true);

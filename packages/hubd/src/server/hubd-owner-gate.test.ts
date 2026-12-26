@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../server.js";
-import { seedTokens } from "../testing/tokens.js";
+import { seedTokens, workerTokenFor } from "../testing/tokens.js";
 import { writePack } from "../ports/pack-file.js";
 import { loadOrCreateSigningKey } from "../adapters/signing-key.js";
 import type { PackFile } from "@wolfpack/protocol";
@@ -130,5 +130,18 @@ describe("owner-only routes", () => {
     expect((await addMachine(phone.token, "late")).status).toBe(401);
     const owner = browserToken(true);
     expect(await machineNames(owner.token)).not.toContain("late");
+  });
+});
+
+describe("wolf skills over the relay", () => {
+  it("refuses a non-owner device a skill write and lets the owner reach the wolf host", async () => {
+    const path = "/v1/wolves/ranger/skills/notes";
+    for (const method of ["PUT", "DELETE"]) {
+      const body = method === "PUT" ? { text: "t" } : undefined;
+      for (const t of [consoleToken(false), browserToken(false), { token: workerTokenFor("hA") }])
+        expect((await call(t.token, method, path, body)).status, method).toBe(403);
+      // No such wolf in this pack: the 404 comes from the relay, past the scope check.
+      expect((await call(consoleToken(true).token, method, path, body)).status, method).toBe(404);
+    }
   });
 });

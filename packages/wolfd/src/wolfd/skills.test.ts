@@ -100,6 +100,17 @@ describe("wolfd /skills", () => {
     expect(existsSync(join(den, "skills", "notes"))).toBe(false);
   });
 
+  // A case-insensitive disk would open `Notes` for `notes`, so the folder listing decides, not the disk.
+  it("never reaches a folder whose name differs only by case, and refuses to create beside it", async () => {
+    const { url, den } = await boot();
+    seed(den, "Notes", md("theirs"));
+    expect(await create(url, "notes", md("mine"))).toMatchObject({ status: 409, body: { error: { code: "conflict" } } });
+    expect((await send(`${url}/notes`, "GET")).status).toBe(404);
+    for (const method of ["PUT", "DELETE"])
+      expect((await send(`${url}/notes`, method, method === "PUT" ? { text: md("mine") } : undefined, { "If-Match": "x" })).status, method).toBe(404);
+    expect(readdirSync(join(den, "skills"))).toEqual(["Notes"]);
+  });
+
   it("refuses a create over an existing skill, and writes with a missing or stale tag", async () => {
     const { url } = await boot();
     const made = await create(url, "notes", md("one"));

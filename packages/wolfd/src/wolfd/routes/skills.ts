@@ -139,15 +139,20 @@ async function skill(c: RouteCtx): Promise<void> {
   // The body is read first: from the checks below to the write nothing awaits, so no other request can slip in between.
   const text = method === "PUT" ? await readText(c) : undefined;
   if (method !== "GET" && linkedRoot(den)) throw new HttpError("forbidden", "the skills folder is a symlink: skills are read-only");
-  // A name that is not a slug only reaches a path when it is, byte for byte, one of the folders listed.
-  if (!SkillIdSchema.safeParse(id).success && !folders(den).includes(id)) throw new HttpError("not_found", `unknown skill "${id}"`);
+  const ifMatch = header(c, "if-match");
+  const create = method === "PUT" && header(c, "if-none-match") === "*" && ifMatch === undefined;
+  // The listing decides, not the disk (a case-insensitive one opens `Notes` for `notes`): an existing folder is reached by its exact name only.
+  const names = folders(den);
+  if (!names.includes(id)) {
+    const twin = names.find((n) => n.toLowerCase() === id.toLowerCase());
+    if (twin !== undefined && create) throw new HttpError("conflict", `skill "${id}" differs only by case from the folder "${twin}"`);
+    if (twin !== undefined || !SkillIdSchema.safeParse(id).success) throw new HttpError("not_found", `unknown skill "${id}"`);
+  }
   const { dir, file, exists } = locate(den, id);
   if (method === "GET") {
     if (!exists) throw new HttpError("not_found", `unknown skill "${id}"`);
     return c.json(200, { ...view(id, readFileSync(file, "utf8")), ...(writable(den, id) ? {} : { readOnly: true }) });
   }
-  const ifMatch = header(c, "if-match");
-  const create = method === "PUT" && header(c, "if-none-match") === "*" && ifMatch === undefined;
   if (create) {
     if (exists) throw new HttpError("conflict", `skill "${id}" already exists`);
   } else {

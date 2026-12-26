@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { setPriority, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 /** True when the repo's vitest config (or a workspace file) defines projects, so `--project default` can match. */
-function configDefinesProjects(root: string): boolean {
+export function configDefinesProjects(root: string): boolean {
   for (const ext of ["ts", "mts", "js", "mjs", "cts", "cjs"]) {
     if (existsSync(join(root, `vitest.workspace.${ext}`))) return true;
     const f = join(root, `vitest.config.${ext}`);
@@ -200,7 +200,7 @@ function vitestRunArgs(args: string[], tests: string[]): string[] {
   return ["run", ...tests, ...flags];
 }
 
-function resolveTsx(root: string): { bin: string; version: string } {
+export function resolveTsx(root: string): { bin: string; version: string } {
   const pkgPath = createRequire(join(root, CONSOLE, "package.json")).resolve("tsx/package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version: string; bin?: string | Record<string, string> };
   const rel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.tsx;
@@ -208,7 +208,7 @@ function resolveTsx(root: string): { bin: string; version: string } {
   return { bin: resolve(dirname(pkgPath), rel), version: pkg.version };
 }
 
-function resolveVitest(root: string): { bin: string; version: string } {
+export function resolveVitest(root: string): { bin: string; version: string } {
   const pkgPath = createRequire(join(root, "package.json")).resolve("vitest/package.json");
   const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version: string; bin?: string | Record<string, string> };
   const rel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.vitest;
@@ -538,6 +538,6 @@ export async function runTests(o: RunOptions): Promise<number> {
 }
 
 /** Spawn args that start node with WOLFPACK_KEEP=<its own pid> (sh execs node, so the pid stays): the runner root is exempt from the bash reaper, its workers and leaks are not. */
-function keepRoot(args: string[]): [string, string[]] {
+export function keepRoot(args: string[]): [string, string[]] {
   return ["/bin/sh", ["-c", 'WOLFPACK_KEEP=$$ exec "$@"', "sh", process.execPath, ...args]];
 }

@@ -490,6 +490,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      yaml:
+        specifier: ^2.6.0
+        version: 2.9.1
     devDependencies:
       '@resvg/resvg-js':
         specifier: ^2.6.2

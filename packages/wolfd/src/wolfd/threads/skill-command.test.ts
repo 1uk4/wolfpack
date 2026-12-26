@@ -147,6 +147,24 @@ describe("/<skill> in an owner message", () => {
     expect(engine.got[0]).toContain("--- end of skill ---");
   });
 
+  it("matches the folder id ignoring case", async () => {
+    const { den, engine, post, view } = await boot();
+    seed(den, "Release-Notes", md("By id.", "Changelog"));
+    await post("/release-notes");
+    await view(1);
+    expect(engine.got[0]).toContain("By id.");
+  });
+
+  it("says a pack skill whose name another skill took is hidden, not unreadable", async () => {
+    const { den, engine, post, view } = await boot();
+    seed(den, "a1", md("First.", "Same"), PACK);
+    seed(den, "b2", md("Second.", "Same"), PACK);
+    await post("/b2");
+    await view(1);
+    expect(engine.got[0]).toContain("Skill /b2 is hidden by another skill with the same name");
+    expect(engine.got[0]).not.toContain("Second.");
+  });
+
   it("expands steered and queued messages", async () => {
     const { den, engine, post, view } = await boot(40);
     seed(den, "tidy", md("Sweep."));

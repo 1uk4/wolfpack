@@ -19,7 +19,7 @@
  * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
  */
 import type { PromptBlock } from "@wolfpack/prompts";
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
@@ -123,6 +123,12 @@ export function findUp(file: string, from: string, home: string = homedir()): Fo
   }
 }
 
+/** The text of a regular file (through a link), else it throws: opening a FIFO or a device would block the event loop. */
+export function readRegularFile(path: string): string {
+  if (!statSync(path).isFile()) throw new Error(`${path} is not a regular file`);
+  return readFileSync(path, "utf8");
+}
+
 /** Where the hub's pack-wide skills are cached for `den`, as real SKILL.md files. */
 export const packSkillsCacheDir = (den: string): string => join(den, "cache", "pack-skills");
 
@@ -167,7 +173,7 @@ function loadSkillsIn(root: string): SkillSummary[] {
   for (const d of dirs) {
     const path = join(root, d, "SKILL.md");
     try {
-      const fm = parseSkillFrontmatter(readFileSync(path, "utf8"));
+      const fm = parseSkillFrontmatter(readRegularFile(path));
       skills.push({ name: fm.name || d, description: fm.description ?? "", path });
     } catch {
       // no SKILL.md

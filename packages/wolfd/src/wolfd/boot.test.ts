@@ -169,6 +169,7 @@ describe("startWolf", () => {
       "kb_map",
       "kb_read",
       "kb_search",
+      "message_wolf",
       "pin",
       "read",
       "report_home",

@@ -287,11 +287,12 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
     loadThreads(den, onError).filter((t) => t.id !== id),
   );
   // The thread never loads again (deleted or discarded), so its held messages have nowhere to go. close() keeps them.
-  try {
-    removeHeld(den, id);
-    removeQueued(den, id);
-  } catch (e) {
-    onError?.(e);
+  for (const remove of [removeHeld, removeQueued]) {
+    try {
+      remove(den, id);
+    } catch (e) {
+      onError?.(e);
+    }
   }
   try {
     removeSuperseded(den, id);

@@ -45,6 +45,8 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
+  /** Raise the wolf message rows again, once the home thread is attached. */
+  restoreRows(): void;
 }
 
 /** Boot and shutdown: attaching the threads, listening on a port or a unix socket, and closing everything in order. */
@@ -72,6 +74,7 @@ export class Lifecycle {
   /** Attach every thread's watcher (home, then the persisted feature threads) and start pumping. Call before listen(). */
   async attach(): Promise<void> {
     await this.d.registry.home.attach();
+    this.d.restoreRows();
     this.d.settings.mirrorAutoShip(this.d.registry.home);
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.d.registry.setHomeCreated(this.d.registry.home.hadHistory);

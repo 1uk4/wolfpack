@@ -8,6 +8,7 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn/cards.js";
 import { Type, defineExtension, defineTool, type Tool, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import type { Extension } from "@earendil-works/pi-durable";
+import { createMessageTool, type MessageSender } from "../wolf-messages/message-tool.js";
 
 /** What the server offers the tools; set late (the tools are installed before the server exists). */
 interface HandoffPreview {
@@ -44,6 +45,8 @@ export interface ThreadHost {
 
 export class ThreadBridge {
   host?: ThreadHost;
+  /** The sending side of wolf messages (message_wolf). */
+  messages?: MessageSender;
   require(): ThreadHost {
     if (!this.host) throw new Error("feature threads are not available on this wolf");
     return this.host;
@@ -73,6 +76,7 @@ function threadState(s: Pick<ThreadSummary, "closed" | "status">): "working" | "
 
 export function createThreadTools(bridge: ThreadBridge, config: { domains: string[] }): Tool[] {
   return [
+    createMessageTool(bridge),
     defineTool({
       name: "thread_open",
       raisesCard: true,

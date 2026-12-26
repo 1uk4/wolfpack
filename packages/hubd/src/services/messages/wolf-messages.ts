@@ -84,7 +84,11 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
         .reverse()
         .slice(0, q.limit ?? 100);
     },
+    /** An undecided message with the same sender, recipient and text is returned as it is: a sender repeating a post whose answer it lost. */
     create(body: { from: string; to: string; text: string; fromThread?: string }): WolfMessage {
+      const same = load().filter((m) => isOpen(m) && m.from === body.from && m.to === body.to && m.text === body.text);
+      const open = same.map((m) => converge(m, requestOf(m))).find(isOpen);
+      if (open) return open;
       const all = load();
       if (all.filter((m) => m.from === body.from && (m.status === "pending" || m.status === "promoted")).length >= OPEN_PER_SENDER)
         throw new HubError("conflict", `${body.from} already has ${OPEN_PER_SENDER} messages waiting for the owner; wait for a decision first`);

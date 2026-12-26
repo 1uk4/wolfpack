@@ -1,0 +1,126 @@
+/** The sending side's bookkeeping under failures: the row file, and a decision the hub sends twice. */
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { V1Api } from "@wolfpack/client";
+import { createMessageRows } from "./message-rows.js";
+import { createWolfInbox } from "./wolf-inbox.js";
+
+const dirs: string[] = [];
+afterEach(() => {
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+const tempDen = () => {
+  const den = mkdtempSync(join(tmpdir(), "wolf-rows-"));
+  dirs.push(den);
+  return den;
+};
+const rowFile = (den: string) => join(den, "wolf-message-rows.json");
+const settle = () => new Promise((r) => setTimeout(r, 10));
+
+/** beta's sending side with a home thread and a hub that record what reaches them. */
+function rig(den = tempDen()) {
+  const errors: unknown[] = [];
+  const raised: string[] = [];
+  const notices: string[] = [];
+  const api = { messages: { post: async () => ({ message: { id: "msg-1" } }), promote: async () => ({}) } } as unknown as V1Api;
+  const rows = createMessageRows({
+    den,
+    wolf: "beta",
+    hub: () => api,
+    home: () => ({
+      raiseClassifierCard: (callId) => void raised.push(callId),
+      closeClassifierCard: () => {},
+      submit: async (text) => void notices.push(text),
+    }),
+    onError: (e) => errors.push(e),
+  });
+  return { den, rows, errors, raised, notices };
+}
+/** A directory where the temp file goes: every write of the row file fails. */
+const unwritable = (den: string) => mkdirSync(`${rowFile(den)}.tmp`);
+
+describe("the row file", () => {
+  it("is readable by its owner only", async () => {
+    const r = rig();
+    await r.rows.send("alpha", "hi");
+    expect(statSync(rowFile(r.den)).mode & 0o777).toBe(0o600);
+  });
+
+  it("raises the row and reports the error when it cannot be written after the hub took the message", async () => {
+    const r = rig();
+    unwritable(r.den);
+    await expect(r.rows.send("alpha", "hi")).resolves.toMatchObject({ id: "msg-1" });
+    expect(r.raised).toEqual(["wolf-message-msg-1"]);
+    expect(r.errors).toHaveLength(1);
+  });
+
+  it("still tells the sender of a decline when it cannot be written", async () => {
+    const r = rig();
+    await r.rows.send("alpha", "hi");
+    unwritable(r.den);
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await settle();
+    expect(r.notices).toEqual(["The owner declined your message to wolf alpha (msg-1). It was not delivered."]);
+    expect(r.errors.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["not JSON", "{oops"],
+    ["rows that are not a list", '{"rows":{}}'],
+  ])("is set aside and reported when it holds %s", async (_name, content) => {
+    const den = tempDen();
+    writeFileSync(rowFile(den), content);
+    const r = rig(den);
+    expect(r.errors).toHaveLength(1);
+    await r.rows.send("alpha", "hi");
+    const aside = readdirSync(den).filter((f) => f.startsWith("wolf-message-rows.json.bad"));
+    expect(aside.map((f) => readFileSync(join(den, f), "utf8"))).toEqual([content]);
+  });
+
+  it("keeps the good rows of a file with a broken one, also over the next restart", () => {
+    const den = tempDen();
+    writeFileSync(rowFile(den), JSON.stringify({ rows: [null, { id: "msg-2", to: "alpha", text: "kept" }, { id: 3 }] }));
+    const r = rig(den);
+    r.rows.restore();
+    expect(r.raised).toEqual(["wolf-message-msg-2"]);
+    expect(r.errors).toHaveLength(1);
+    const next = rig(den);
+    next.rows.restore();
+    expect(next.raised).toEqual(["wolf-message-msg-2"]);
+    expect(next.errors).toEqual([]);
+  });
+});
+
+describe("a decision that arrives twice", () => {
+  it("tells the sender of a decline once", async () => {
+    const r = rig();
+    await r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await settle();
+    expect(r.notices).toHaveLength(1);
+  });
+
+  it("is left for the hub to send again when handling it failed", async () => {
+    let fail = true;
+    const seen: string[] = [];
+    const inbox = createWolfInbox({ den: tempDen(), submitHome: async () => {}, onError: () => {} });
+    inbox.onDecided((d) => {
+      if (fail) throw new Error("not now");
+      seen.push(d.id);
+    });
+    await expect(inbox.decided({ id: "msg-1", decision: "declined" })).rejects.toThrow("not now");
+    fail = false;
+    expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "accepted" });
+    expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "already" });
+    expect(seen).toEqual(["msg-1"]);
+  });
+});
+
+describe("promote", () => {
+  it("refuses an id that has no unanswered row", async () => {
+    await expect(rig().rows.promote("msg-9")).rejects.toThrow("no unanswered message msg-9");
+  });
+});

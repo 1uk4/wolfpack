@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeTempRepo } from "@wolfpack/workspaces";
 import { fauxAssistantMessage, type FauxResponseStep } from "../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 import { answerPaged, askCall } from "../testing/test-ask-call.js";
@@ -131,6 +132,7 @@ describe("a wolf message the thread has queued or held", () => {
     const message = { id: "msg-6", from: "alpha", text: "behind the card" };
     expect(await first.post("inbound", message)).toEqual({ status: "accepted" });
     expect((await texts(first.tw)).join("|")).not.toContain("behind the card");
+    expect(statSync(join(first.tw.wolf.config.den, "held", "beta%2Fhome.json")).mode & 0o777).toBe(0o600);
     await first.tw.stop();
     wolves.splice(0);
     // The crash: the message is held on disk, its id was never written down.
@@ -182,7 +184,9 @@ describe("a message still queued when wolfd restarts", () => {
 
   it("sends a wolf's message again after an owner Stop, once and alone with its marker", async () => {
     const { tw } = await restartWith(async (s) => {
+      await s.tw.client.submit(s.tw.home, "owner note", { whenBusy: "followUp" });
       await s.post("inbound", { id: "msg-8", from: "alpha", text: "peer note" });
+      expect(statSync(join(s.tw.wolf.config.den, "queued", "beta%2Fhome.json")).mode & 0o777).toBe(0o600);
     });
     const sent = await stopAndSettle(tw, "peer note");
     expect(sent).toHaveLength(1);
@@ -195,5 +199,45 @@ describe("a message still queued when wolfd restarts", () => {
       await s.tw.client.submit(s.tw.home, "second note", { whenBusy: "followUp" });
     });
     expect(await stopAndSettle(tw, "first note")).toEqual(["first note\n\nsecond note"]);
+  }, 40_000);
+
+  it("keeps a wolf's message when wolfd restarts while the owner's resent turn is still running", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wolf-inbox-"));
+    dirs.push(root);
+    const first = await start([gated().step, gated().step], root);
+    await first.tw.client.submit(first.tw.home, "go", { whenBusy: "reject" });
+    await first.tw.client.submit(first.tw.home, "owner note", { whenBusy: "followUp" });
+    await first.post("inbound", { id: "msg-9", from: "alpha", text: "peer note" });
+    await first.tw.client.v1.threads.abort({ path: { id: first.tw.home } });
+    await vi.waitFor(() => expect(first.tw.scripted.faux.state.callCount).toBe(2), { timeout: 10_000 }); // the owner's resent turn
+    expect((await texts(first.tw)).join("|")).not.toContain("peer note");
+    await first.tw.stop();
+    wolves.splice(0);
+    const again = await start([fauxAssistantMessage("one"), fauxAssistantMessage("two"), fauxAssistantMessage("three")], root);
+    await vi.waitFor(async () => expect(occurrences(await texts(again.tw), "peer note")).toBe(1), { timeout: 15_000 });
+  }, 40_000);
+
+  it("sends a hand-off brief again after a Stop as its own message, not as the owner's words", async () => {
+    const repo = makeTempRepo("demo");
+    try {
+      const tw = await startTestWolf({
+        script: [gated().step, fauxAssistantMessage("one"), fauxAssistantMessage("two"), fauxAssistantMessage("three")],
+        workspace: repo.dir,
+        yaml: `worktree:\n  root: ${repo.root}\n`,
+      });
+      wolves.push(tw);
+      const open = (firstPrompt: string) => tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001", firstPrompt });
+      const thread = await open("start");
+      await vi.waitFor(() => expect(tw.scripted.faux.state.callCount).toBe(1));
+      await tw.client.submit(thread.id, "owner note", { whenBusy: "followUp" });
+      await open("system brief");
+      await tw.client.v1.threads.abort({ path: { id: thread.id } });
+      const users = async () => (await tw.client.getThread(thread.id)).messages.filter((m) => m.role === "user").map((m) => m.text);
+      await vi.waitFor(async () => expect((await users()).join("|")).toContain("system brief"), { timeout: 10_000 });
+      expect(await users()).toEqual(["start", "owner note", "system brief"]);
+    } finally {
+      for (const w of wolves.splice(0)) await w.stop();
+      repo.cleanup();
+    }
   }, 40_000);
 });

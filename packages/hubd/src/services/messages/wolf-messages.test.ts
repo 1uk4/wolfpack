@@ -50,6 +50,18 @@ describe("wolf message store", () => {
     expect(s.messages.create({ from: "alpha", to: "beta", text: "more" }).status).toBe("pending");
   });
 
+  it("returns the undecided message for the same sender, recipient and text, even at the cap", () => {
+    const s = setup();
+    const first = s.messages.create({ from: "alpha", to: "beta", text: "0" });
+    for (let i = 1; i < 20; i++) s.messages.create({ from: "alpha", to: "beta", text: String(i) });
+    expect(s.messages.create({ from: "alpha", to: "beta", text: "0" }).id).toBe(first.id);
+    s.messages.promote(first.id);
+    expect(s.messages.create({ from: "alpha", to: "beta", text: "0" })).toMatchObject({ id: first.id, status: "promoted" });
+    expect(s.messages.list({ wolf: "alpha" })).toHaveLength(20);
+    s.messages.decideMessage(first.id, "sent", BY);
+    expect(s.messages.create({ from: "alpha", to: "beta", text: "0" }).id).not.toBe(first.id);
+  });
+
   it("lets the first decision win", () => {
     const s = setup();
     const { id } = s.messages.create({ from: "alpha", to: "beta", text: "hello" });

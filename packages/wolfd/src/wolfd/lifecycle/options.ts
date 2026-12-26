@@ -14,6 +14,7 @@ import type { ActivityPublisher } from "../activity/activity-publisher.js";
 import { workspace } from "../adapters/workspace.js";
 import type { ThreadCostSource } from "../threads/thread-cost.js";
 import type { ThreadHost } from "../threads/thread-tools.js";
+import type { MessageSender } from "../wolf-messages/message-tool.js";
 import type { Children } from "../children/children.js";
 import type { SubagentOptions } from "../children/child-types.js";
 import type { ThreadReviewBridge } from "../threads/thread-review-tool.js";
@@ -35,7 +36,7 @@ export interface WolfServerOptions {
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
   subagents?: SubagentOptions & { bridge?: { manager?: Children; recordUsage?: (conversationId: string, tokens: number) => void } };
   /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
-  threadBridge?: { host?: ThreadHost };
+  threadBridge?: { host?: ThreadHost; messages?: MessageSender };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
   /** thread_review's view of the feature threads (status, branch, last reply, open asks). Unset: the tool finds no threads. */

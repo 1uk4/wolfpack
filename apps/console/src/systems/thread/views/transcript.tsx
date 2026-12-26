@@ -201,7 +201,7 @@ function MessageBody({
       const wolf = parseWolfMessage(text);
       if (wolf) return <WolfMessage key={key} origin={wolf} defaultOpen={found} />;
       const declined = parseWolfDeclined(text);
-      // Keyed by `found` too: find reopens a notice the reader closed.
+      // Keyed by `found` too: find reopens a closed notice the first time only (a revealed key stays revealed).
       if (declined) return <WolfDeclined key={key} origin={declined} />;
       const sub = parseSubagentMessage(text);
       if (sub)

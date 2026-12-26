@@ -23,8 +23,9 @@ export function WolfDeclined({ origin }: { origin: WolfDeclinedOrigin }): ReactN
         </span>
       </div>
       {open && (
-        <div id={bodyId} data-testid="thread-message-body" className="wp-prose text-foreground">
-          <MessageResponse>{origin.body}</MessageResponse>
+        // Plain text, as the owner block: the reason is the owner's own words, not markdown.
+        <div id={bodyId} data-testid="thread-message-body" className="wp-prose whitespace-pre-wrap text-foreground">
+          {origin.body}
         </div>
       )}
     </div>

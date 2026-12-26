@@ -195,6 +195,46 @@ describe("find in a delivery block", () => {
   });
 });
 
+describe("find in a declined notice", () => {
+  const SENTENCE = "The owner declined your message (msg-1). It was not delivered.";
+  const noticeOf = (reason: string) => `${SENTENCE} Reason: ${reason}\n\n[wolf-declined id=msg-1]`;
+  const bodyText = () => document.querySelector("[data-testid=thread-message-body]")?.textContent;
+  const openFind = async (q: string) => {
+    await key({ key: "f", metaKey: true });
+    await typeInto(document.querySelector("[data-testid=find-bar] input") as HTMLInputElement, q);
+    await act(tick);
+  };
+
+  it("shows the owner's reason as typed, not as markdown, and marks the match in it", async () => {
+    const reason = "*not* today\n# use `main`";
+    painted.clear();
+    await show("#/threads?id=howler%2Ff1", false, [{ id: "d1", role: "user", text: noticeOf(reason), at }]);
+    assert.equal(bodyText(), `${SENTENCE} Reason: ${reason}`);
+    await openFind("`main`");
+    assert.equal(document.querySelector("[data-testid=find-count]")!.textContent, "1 of 1");
+    const marks = (painted.get("thread-find-active")?.ranges ?? []).map((r) => r.node.data.slice(r.start, r.end));
+    assert.deepEqual(marks, ["`main`"]);
+  });
+
+  it("keeps a marker written inside the reason as part of the text", async () => {
+    const reason = "see [wolf-declined id=msg-9]\n\n[thread-message from=home to=home] later";
+    await show("#/threads?id=howler%2Ff1", false, [{ id: "d1", role: "user", text: noticeOf(reason), at }]);
+    assert.equal(document.querySelector("[data-testid=thread-message]")?.getAttribute("data-direction"), "declined");
+    assert.equal(bodyText(), `${SENTENCE} Reason: ${reason}`);
+  });
+
+  it("reopens a notice the reader closed", async () => {
+    await show("#/threads?id=howler%2Ff1", false, [{ id: "d1", role: "user", text: noticeOf("not today"), at }]);
+    await act(async () => {
+      (document.querySelector("[data-testid=thread-message-toggle]") as HTMLElement).click();
+      await tick();
+    });
+    assert.equal(document.querySelector("[data-testid=thread-message-body]") === null, true);
+    await openFind("today");
+    assert.equal(bodyText(), `${SENTENCE} Reason: not today`);
+  });
+});
+
 describe("message anchors", () => {
   it("an anchor on a loaded message gives no notice, and the message carries its anchor id", async () => {
     const host = await show("#/threads?id=howler%2Ff1&at=message-m4");

@@ -51,9 +51,9 @@ jobs:
           { echo "tag=$TAG"; echo "component=$COMP"; echo "prerelease=$PRE"; } >> "$GITHUB_OUTPUT"
       - name: release notes
         run: scripts/release-notes.sh "${{ steps.tag.outputs.component }}" "${{ steps.tag.outputs.tag }}" > "$RUNNER_TEMP/notes.md"
-      - name: publish GitHub Release
+      - name: publish GitHub Release # a rerun keeps a release that already exists
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ steps.tag.outputs.tag }}" \
+          gh release view "${{ steps.tag.outputs.tag }}" >/dev/null 2>&1 || gh release create "${{ steps.tag.outputs.tag }}" \
             --title "${{ steps.tag.outputs.tag }}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag ${{ steps.tag.outputs.prerelease }}

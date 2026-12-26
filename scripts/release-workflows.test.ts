@@ -55,6 +55,12 @@ describe.each([
     expect(steps.findIndex((s) => s.run?.includes(`release upload ${release}`))).toBeGreaterThan(assets);
   });
 
+  it("uploads the bundle only after the secret scan", () => {
+    const scan = steps.findIndex((s) => s.run?.includes("release-guard.mjs"));
+    expect(scan).toBeGreaterThanOrEqual(0);
+    expect(scan).toBeLessThan(steps.findIndex((s) => s.run?.includes(`release upload ${bundles}`)));
+  });
+
   it("is built from a checkout that fetches the tags the tag job just pushed", () => {
     expect(steps.find((s) => s.uses?.startsWith("actions/checkout"))?.with?.["fetch-tags"]).toBe(true);
   });
@@ -81,6 +87,7 @@ describe("release.yml", () => {
   it("publishes the component's GitHub release with notes and no asset files (machines update from the install bundle)", () => {
     const create = runs.find((r) => r.includes("release create"))!.replace(/\s*\\\n\s*/g, " ");
     expect(create).toMatch(/release create "\$\{\{ steps\.tag\.outputs\.tag \}\}" --title /);
+    expect(create, "a rerun keeps an existing release").toMatch(/release view .* \|\| gh release create/);
     expect(create).toContain("--notes-file");
     expect(runs.join("\n")).not.toMatch(/release upload|tar\.gz|\.sha256/);
   });

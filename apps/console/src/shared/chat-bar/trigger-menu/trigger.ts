@@ -40,12 +40,17 @@ export interface TriggerItem {
   description?: string;
 }
 
-/** Items whose label or inserted word starts with the query, then those where one contains it; each group keeps the given order. */
+/** Items whose label or inserted word is the query, then those where one starts with it, then those where one contains it; each group keeps the given order. */
 export function filterItems<T extends TriggerItem>(items: readonly T[], query: string): T[] {
   const q = query.toLowerCase();
-  const found = (i: T) => [i.label, i.insert ?? i.label].map((w) => w.toLowerCase().indexOf(q));
-  const prefix = (i: T) => found(i).includes(0);
-  return [...items.filter(prefix), ...items.filter((i) => !prefix(i) && found(i).some((at) => at > 0))];
+  // 0 exact, 1 prefix, 2 contains, 3 no match. An empty query is every item's prefix, never its exact name.
+  const rank = (i: T) => {
+    const words = [i.label, i.insert ?? i.label].map((w) => w.toLowerCase());
+    if (words.includes(q)) return 0;
+    if (words.some((w) => w.startsWith(q))) return 1;
+    return words.some((w) => w.includes(q)) ? 2 : 3;
+  };
+  return items.filter((i) => rank(i) < 3).sort((a, b) => rank(a) - rank(b));
 }
 
 /** The DOM id of a listed option, shared by the menu (which renders it) and the field (which points at it). */

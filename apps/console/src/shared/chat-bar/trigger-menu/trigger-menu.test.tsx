@@ -39,6 +39,18 @@ describe("findTrigger", () => {
 });
 
 describe("filterItems", () => {
+  it("puts an exact label or inserted word ahead of earlier prefix matches, ignoring case", () => {
+    const items = [
+      { id: "1", label: "ship-it" },
+      { id: "2", label: "Release", insert: "shipper" },
+      { id: "3", label: "Ship" },
+      { id: "4", label: "Send", insert: "shi" },
+    ];
+    const ids = (q: string) => filterItems(items, q).map((i) => i.id);
+    assert.deepEqual(ids("ship"), ["3", "1", "2"]);
+    assert.deepEqual(ids("SHI"), ["4", "1", "2", "3"]);
+    assert.deepEqual(ids(""), ["1", "2", "3", "4"]);
+  });
   it("lists name prefixes first, then names containing the query, ignoring case and descriptions", () => {
     const items = ["gamma-al", "Alpha", "beta", "albeta"].map((label) => ({ id: label, label, description: "al" }));
     assert.deepEqual(

@@ -13,7 +13,7 @@ import { explainWorkError, useApprovals, useDecideRequest, useDecideRequests, ty
 import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
-import { messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
+import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
 import { MessageText } from "../../../shared/shell/message-text";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
@@ -34,6 +34,8 @@ const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
   message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
 };
+/** A dev-only sample: shown, never decided (the hub knows no such request). */
+const isDemo = (r: ApprovalRow): boolean => r.kind === "message" && isDemoMessage(r.messageId);
 const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
 
 /** The request kind as an icon-only coloured pill; the label is its aria-label and hover text. */
@@ -191,8 +193,9 @@ function Requests({
 }): ReactNode {
   for (const r of rows) seen.set(r.id, r.kind === "message" ? `Message from ${r.from} to ${r.to}` : r.workId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
-  const all = rows.length > 0 && chosen.length === rows.length;
+  const selectable = rows.filter((r) => !isDemo(r));
+  const chosen = selectable.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
+  const all = selectable.length > 0 && chosen.length === selectable.length;
   const toggle = (id: string): void =>
     setPicked((p) => {
       const n = new Set(p);
@@ -210,7 +213,13 @@ function Requests({
       <div className="mb-2 flex flex-wrap items-center gap-2 px-4">
         <label className="inline-flex min-h-11 items-center gap-2 pr-2 text-sm">
           <span className="inline-flex size-11 items-center justify-center">
-            <input type="checkbox" className={box} checked={all} disabled={off} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+            <input
+              type="checkbox"
+              className={box}
+              checked={all}
+              disabled={off || selectable.length === 0}
+              onChange={() => setPicked(all ? new Set() : new Set(selectable.map((r) => r.id)))}
+            />
           </span>
           Select all
         </label>
@@ -250,7 +259,7 @@ function Requests({
                   aria-label={r.kind === "message" ? `Select message from ${r.from} to ${r.to}` : `Select request ${shortWorkId(r.workId)}`}
                   className={box}
                   checked={picked.has(r.id)}
-                  disabled={off}
+                  disabled={off || isDemo(r)}
                   onChange={() => toggle(r.id)}
                 />
               </label>
@@ -281,10 +290,15 @@ function Requests({
               </>
             }
           >
-            <Button disabled={off} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
+            <Button disabled={off || isDemo(r)} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
               Approve
             </Button>
-            <ConfirmButton label="Reject" disabled={off} busy={inflight?.rid === r.id && inflight.decision === "reject"} onConfirm={() => reject(r)} />
+            <ConfirmButton
+              label="Reject"
+              disabled={off || isDemo(r)}
+              busy={inflight?.rid === r.id && inflight.decision === "reject"}
+              onConfirm={() => reject(r)}
+            />
           </Row>
         ))}
       </List>

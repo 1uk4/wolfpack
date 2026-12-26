@@ -20,6 +20,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
   const clear = useNeedsYouClearLoop();
   const isMessage = item.approvalKind === "message";
   const message = useMessageRequestText(isMessage ? item.requestId : undefined);
+  const unread = isMessage && (message.data === undefined || message.error !== null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [sent, setSent] = useState<"approve" | "reject" | null>(null);
@@ -69,9 +70,19 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</div>
         )}
       </div>
-      {isMessage && message !== undefined ? (
+      {message.data !== undefined ? (
         <div className="pl-6">
-          <MessageText text={message} />
+          <MessageText text={message.data} />
+        </div>
+      ) : null}
+      {message.error ? (
+        <div className="flex flex-wrap items-center gap-2 pl-6">
+          <p role="alert" className="min-w-0 text-xs break-words text-destructive">
+            {message.error.message}
+          </p>
+          <Button label="Retry loading the message" busy={message.isFetching} onClick={() => void message.refresh()}>
+            Retry
+          </Button>
         </div>
       ) : null}
       {askable ? (
@@ -92,11 +103,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
             </>
           ) : (
             <>
-              <Button
-                disabled={!canAct || act.busy || (isMessage && message === undefined)}
-                busy={sent === "approve"}
-                onClick={() => void decide("approve", "Approved")}
-              >
+              <Button disabled={!canAct || act.busy || unread} busy={sent === "approve"} onClick={() => void decide("approve", "Approved")}>
                 Approve
               </Button>
               <Button danger disabled={!canAct || act.busy} onClick={() => setRejecting(true)}>

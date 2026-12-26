@@ -195,7 +195,7 @@ export function createNeedsYou(deps: {
       const got = await sharedRead();
       const t = now();
       const stale = [...new Set(got.unavailable)].sort();
-      const items: NeedsYouItem[] = [];
+      let items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
       for (const [name, c] of cache) {
         if (!visibleWolf(name)) continue;
@@ -209,6 +209,9 @@ export function createNeedsYou(deps: {
       const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
       const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;
+      // A promoted message is both a card on the sender's thread and a request: keep the request, and only one this caller sees.
+      const asked = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
+      items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && asked.has(i.card.meta["messageId"])));
       for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];

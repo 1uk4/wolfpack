@@ -2,7 +2,7 @@
 
 /**
  * The wolf message rows of the chat bar (work-wolfpack-4M8l0cf). Send and ✕ go to the hub with the owner's sign-in, never to wolfd. What a row
- * is doing lives here, not in the component: the queued list remounts (dock, sheet, switcher) and a second press must still be refused.
+ * is doing lives here, not in the component: the queued list remounts (dock, sheet, switcher) and the buttons must still be disabled.
  * A decided row says so for a moment and goes, without waiting for wolfd to close its card.
  */
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -36,7 +36,6 @@ const snapshot = () => states;
 
 /** The hub's answer is the message as it now is: an earlier decision elsewhere comes back as that decision, which settles the row too. */
 async function decide(id: string, action: "send" | "decline", call: () => Promise<{ message: { status: string } }>): Promise<void> {
-  if (states.get(id)?.busy || states.get(id)?.outcome) return;
   set(id, { busy: action });
   try {
     const { message } = await call();
@@ -78,7 +77,16 @@ export function useMessageRows<T extends { pending: PendingCard[] }>(bundle: T):
   const cards = { ...bundle, pending: bundle.pending.filter((p) => !isWolfMessage(p)) };
   const lead =
     found.length === 0 ? undefined : (
-      <div data-testid="wolf-message-rows" className="flex max-h-[calc(var(--dvh)*0.4)] flex-col gap-1 overflow-y-auto">
+      // The one scroll container of these rows; focusable so the keyboard can scroll a long text.
+      <div
+        data-testid="wolf-message-rows"
+        role="region"
+        aria-label="Messages waiting for you"
+        // A scroll container: the keyboard needs focus on it to scroll.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        className="flex max-h-[calc(var(--dvh)*0.4)] flex-col gap-1 overflow-y-auto"
+      >
         {found.map((m) => (
           <WolfMessageRow key={m.id} message={m} state={now.get(m.id)} />
         ))}

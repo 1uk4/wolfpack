@@ -11,10 +11,10 @@ export function useNeedsYou(): QueryShape<NeedsYouList> {
   return useServiceQuery(queries.list(useRuntime().client.api));
 }
 
-/** The whole text of a pending message request; undefined until it is read (or for no request). */
-export function useMessageRequestText(requestId: string | undefined): string | undefined {
+/** The whole text of a pending message request: no data until it is read (or for no request), an error when it cannot be. */
+export function useMessageRequestText(requestId: string | undefined): QueryShape<string> {
   const api = useRuntime().client.api;
-  return useServiceQuery(requestId ? queries.messageText(api, requestId) : null).data;
+  return useServiceQuery(requestId ? queries.messageText(api, requestId) : null);
 }
 
 /** Approve or reject one approval row; `run({ rid, decision, reason }, "Approved")` shows the note on success and the hub's refusal on failure. */

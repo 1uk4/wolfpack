@@ -325,3 +325,20 @@ describe("pack Use-for ticks catch-up", () => {
     expect(m.cmds().map((c) => ({ kind: c.kind, args: c.args }))).toEqual([{ kind: "key.uses", args: { provider: "anthropic", uses: { memory: false } } }]);
   });
 });
+
+describe("wolf message commands (work-wolfpack-5lTvLWP)", () => {
+  it("refuses message.* from an owner, so no message reaches a wolf without the store and the approval", async () => {
+    const c = mint("console");
+    const m = await machine("box", { commands: ["message.deliver", "message.decided", "logs.fetch"] });
+    for (const body of [
+      { kind: "message.deliver", args: { id: "msg-1", from: "alpha", to: "beta", text: "hi" } },
+      { kind: "message.decided", args: { id: "msg-1", from: "alpha", decision: "sent" } },
+    ])
+      expect((await post("box", c.token, body)).status).toBe(400);
+    expect(m.cmds()).toEqual([]);
+    const logs = post("box", c.token, LOGS);
+    await eventually(() => m.cmds().length === 1, "logs cmd");
+    m.ws.send(JSON.stringify({ t: "cmd.result", id: m.cmds()[0]!.id, ok: true, data: { lines: [], truncated: false } }));
+    expect((await logs).status).toBe(200);
+  });
+});

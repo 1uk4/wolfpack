@@ -24,6 +24,7 @@ for (const r of [
   "GET /v1/wolves/:name/memory/status",
   "GET /v1/wolves/:name/memory/topics",
   "PATCH /v1/wolves/:name",
+  "POST /v1/wolves/:name/messages",
   "POST /v1/wolves/:name/retire",
   "GET /v1/wolves/:name",
   "GET /v1/wolves/:name/prompts",
@@ -180,7 +181,14 @@ afterAll(async () => {
 // hubd is not a wolf host: the wolf-runtime groups are skipped, the transport checks (unknown routes, protocol version) run.
 runContractSuite(() => url, { wolfRuntime: false, headers: operator });
 // Conformance, strict (decision 0106) over every route in V1_ROUTES: no exemptions. A route that cannot be probed needs a fixture above, not an entry here.
-// The one exception is by kind: the local key routes are served only by a hubless wolfd (`wolfpack up`), never by a hub, so a hub cannot answer them.
-const WOLFD_ONLY = new Set(["GET /v1/keys", "PUT /v1/keys/:slot", "DELETE /v1/keys/:slot"]);
+// The exceptions are by kind. The local key routes are served only by a hubless wolfd (`wolfpack up`), never by a hub, so a hub cannot answer them.
+// The wolf message delivery routes are wolfd's too: the hub refuses them for every token (hubd-wolf-messages.integration.test.ts checks the 403).
+const WOLFD_ONLY = new Set([
+  "GET /v1/keys",
+  "PUT /v1/keys/:slot",
+  "DELETE /v1/keys/:slot",
+  "POST /v1/wolves/:name/messages/inbound",
+  "POST /v1/wolves/:name/messages/decided",
+]);
 runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`)) });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

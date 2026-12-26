@@ -44,6 +44,9 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubPatchWorkspace: OWNER, // label, color and the hub-owned gates (roles are derived from pack.yaml, not settable)
   hubDeleteWorkspace: OWNER,
   hubPutWorkspaceShape: OWNER, // a shape push
+  hubListMessages: OWNER, // wolf messages: the owner reads and decides them (handlers: ownerCaller)
+  hubSendMessage: OWNER,
+  hubDeclineMessage: OWNER,
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
@@ -167,6 +170,9 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubDecideApprovals: "owner-only",
   hubRejectApproval: "owner-only",
   hubListApprovals: "owner-only",
+  hubListMessages: "owner-only",
+  hubSendMessage: "owner-only",
+  hubDeclineMessage: "owner-only",
   hubIssueToken: "owner-only",
   hubGateToken: "owner-only",
   hubMintPairingCode: "owner-only",
@@ -251,6 +257,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubClearLoopAttention: "allow",
   hubGetWorkObservations: "allow",
   hubCreateApproval: "allow",
+  hubPostWolfMessage: "allow",
+  hubPromoteMessage: "allow",
   hubGetApproval: "allow",
   submitContribution: "allow",
   hubContributions: "allow",
@@ -330,6 +338,8 @@ export const HANDLER_CHECKED: ReadonlySet<string> = new Set([
   "hubClearLoopAttention",
   "hubGetWorkObservations",
   "hubCreateApproval",
+  "hubPostWolfMessage",
+  "hubPromoteMessage",
   "hubGetApproval",
   "hubKbGraph",
   "hubGraph",

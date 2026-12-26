@@ -40,6 +40,8 @@ import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { messageRoutes } from "./message-routes.js";
+import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -107,7 +109,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LOOP_WOLFD_ROUTES, loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
+import { loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -174,14 +176,6 @@ import {
   WorkListResponseSchema,
   WorkspaceStatusSchema,
 } from "../schema/index.js";
-import {
-  WolfFlushObservationsBodySchema,
-  WolfFlushObservationsResponseSchema,
-  WolfGraduationBusyBodySchema,
-  WolfGraduationBusyResponseSchema,
-  WolfGraduationPromoteBodySchema,
-  WolfGraduationPromoteResponseSchema,
-} from "../schema/work/work-observations.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../schema/activity/activity-record.js";
 import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
 import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
@@ -715,6 +709,8 @@ export const V1_ROUTES: readonly V1Route[] = [
     minimal: true,
   }),
 
+  ...messageRoutes(r),
+
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
     query: PageQuerySchema.extend({ wolf: z.string().optional(), all: z.enum(["0", "1"]).optional(), archived: z.enum(["0", "1"]).optional() }),
@@ -1065,10 +1061,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
-  loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
-  loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
-  ...LOOP_WOLFD_ROUTES.map((x) => loose("POST", x.path, x)),
-  loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
+  ...WOLFD_COMMAND_ROUTES.map((x) => loose("POST", x.path, x)),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
   loose("GET", "/v1/wolves/:name/memory/session-topics", { response: MemoryTopicsSchema }),
@@ -1167,10 +1160,7 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/threads/:id/attachments/:attachmentId",
   "GET /v1/threads/:id/diagrams/:diagramId",
   "GET /v1/wolves/:name/prompts/:id",
-  "POST /v1/wolves/:name/work/observations/flush",
-  "POST /v1/wolves/:name/work/graduation/busy",
-  ...LOOP_WOLFD_ROUTES.map((x) => `POST ${x.path}`),
-  "POST /v1/wolves/:name/work/graduation/promote",
+  ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",

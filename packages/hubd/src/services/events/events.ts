@@ -396,12 +396,12 @@ export function createEventBus(opts: EventBusOptions = {}) {
       typedWork(events, domains);
     },
     /** F7-7: a request was filed (`request.created`; a graduate request also `work.graduation-requested`). */
-    requestFiled(r: { id: string; workId: string; kind: string; preview?: unknown }, domain?: string): void {
+    requestFiled(r: { id: string; workId?: string; kind: string; preview?: unknown }, domain?: string): void {
       const actor = opts.actorNow?.() ?? SYSTEM_ACTOR;
-      emitV1("request.created", { requestId: r.id, itemId: r.workId, kind: r.kind }, actor, domain);
+      emitV1("request.created", { requestId: r.id, ...(r.workId ? { itemId: r.workId } : {}), kind: r.kind }, actor, domain);
       emitV1("needs-you.changed", {}, SYSTEM_ACTOR); // a request (conflict cards too) is waiting: consoles refetch GET /v1/needs-you
       // `previewId`: the stored preview is the request's own, so its id is the request id until F7-9 makes previews jobs.
-      if (r.kind === "graduate")
+      if (r.kind === "graduate" && r.workId)
         emitV1(
           "work.graduation-requested",
           { itemId: r.workId, requestId: r.id, previewId: (r.preview as { previewId?: string } | null | undefined)?.previewId ?? r.id },
@@ -410,9 +410,14 @@ export function createEventBus(opts: EventBusOptions = {}) {
         );
     },
     /** F7-7: a request was approved or rejected. */
-    requestDecided(r: { id: string; workId: string; kind: string; status: string }, domain?: string): void {
+    requestDecided(r: { id: string; workId?: string; kind: string; status: string }, domain?: string): void {
       if (r.status !== "approved" && r.status !== "rejected") return;
-      emitV1("request.decided", { requestId: r.id, itemId: r.workId, kind: r.kind, decision: r.status }, opts.actorNow?.() ?? SYSTEM_ACTOR, domain);
+      emitV1(
+        "request.decided",
+        { requestId: r.id, ...(r.workId ? { itemId: r.workId } : {}), kind: r.kind, decision: r.status },
+        opts.actorNow?.() ?? SYSTEM_ACTOR,
+        domain,
+      );
       emitV1("needs-you.changed", {}, SYSTEM_ACTOR);
     },
     /** work-wolfpack-7RBM8p3: a graduation preview job finished or failed; consoles refetch the status instead of polling. */

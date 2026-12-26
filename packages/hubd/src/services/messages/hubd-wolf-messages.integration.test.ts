@@ -139,6 +139,7 @@ describe("wolf messages on the hub", () => {
     expect((await s.post({ to: "alpha", text: "x" })).status).toBe(400);
     expect((await s.post({ to: "beta", text: "x", thread: "alpha/work-demo-aaaa111" })).status).toBe(400);
     expect((await s.post({ to: "beta", text: "x" }, "alpha", s.cast.wolves.beta!)).status).toBe(403);
+    expect((await s.post({ to: "beta", text: "x" }, "alpha", s.cast.operator)).status).toBe(403); // not even the owner posts as a wolf
     expect((await s.post({ to: "beta", text: "x".repeat(4001) })).status).toBe(400);
     expect(await s.messages()).toEqual([]);
   });

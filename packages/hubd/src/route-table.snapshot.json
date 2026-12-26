@@ -1254,10 +1254,10 @@
   },
   "POST /v1/wolves/:name/messages": {
     "none": "401 unauthenticated",
-    "browser": "404 not_found",
-    "worker": "404 not_found",
-    "wolfScoped": "404 not_found",
-    "owner": "404 not_found"
+    "browser": "handler",
+    "worker": "handler",
+    "wolfScoped": "handler",
+    "owner": "handler"
   },
   "POST /v1/wolves/:name/messages/decided": {
     "none": "401 unauthenticated",

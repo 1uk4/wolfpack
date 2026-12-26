@@ -721,6 +721,35 @@ describe("/<skill> to a child", () => {
     expect(childRec(w, id).pending).toBeUndefined();
   });
 
+  it("keeps, and does not send, a message that waited behind another one when the owner stops the child", async () => {
+    const hold = gate();
+    const ag = recording({ a: hold.p });
+    const w = await boot(ag);
+    const { id, notices } = await queuedInRunningChild(w);
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(notices).toHaveLength(1), { timeout: 8000 });
+
+    const thread = childThread(w, id);
+    const submit = thread.submit.bind(thread);
+    const ack = gate();
+    const inputs: string[] = [];
+    vi.spyOn(thread, "submit").mockImplementation(async (...args) => {
+      inputs.push(args[0]);
+      const r = await submit(...args);
+      if (inputs.length === 1) await ack.p;
+      return r;
+    });
+    const sends = [owner(w).submitFromOwner(id, "SLOW-a one", "followUp"), owner(w).submitFromOwner(id, "two", "followUp")];
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("running"), { timeout: 8000 });
+    await w.client.v1.threads.abort({ path: { id } });
+    await vi.waitFor(() => expect(childRec(w, id).state).toBe("stopped"), { timeout: 8000 });
+    ack.open();
+    await Promise.all(sends);
+    expect(inputs).toEqual(["/tidy later\n\nSLOW-a one"]);
+    expect(childRec(w, id)).toMatchObject({ state: "stopped", pending: ["two"] });
+    expect(notices.at(-1)).toMatch(/sub-agent was stopped\. Kept, and delivered if it is resumed: "two"/);
+  });
+
   it("says a message sent while a queued resume was landing is kept, when the turn ends first", async () => {
     const yaml = "subagents:\n  maxRunning: 1\n";
     const b = gate();

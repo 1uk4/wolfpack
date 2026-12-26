@@ -129,6 +129,17 @@ async function restoreWorktree(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
 /** The latest send to each child that was not running: the next one waits for it. */
 const resumes = new WeakMap<ChildRecord, Promise<unknown>>();
 
+/** How often the owner has stopped each child: a send that was waiting at the time must not restart it. */
+const ownerStops = new WeakMap<ChildRecord, number>();
+
+/** The owner stopped the child while this send waited: an owner's message is kept like other unread ones, and said so. */
+async function holdBack(...[ctx, rec, text, from, , refs]: Parameters<typeof sendOne>): Promise<SubmitAck> {
+  if (from !== "owner") throw new HttpError("invalid_request", `"${rec.name}" was stopped by the owner: the message was not sent.`);
+  const { state, kept } = await keepPending(ctx, rec.id, [text]);
+  ctx.port.thread(rec.id)?.sayUnread(state, kept, [text], !!refs?.length);
+  return { messageId: randomUUID(), disposition: "queued" };
+}
+
 /**
  * Sends to a child that is not running go one at a time: the kept messages stay on the record (for a crash) until the
  * submit lands, so a second resume meanwhile would deliver them again.
@@ -137,7 +148,8 @@ function sendNow(...args: Parameters<typeof sendOne>): Promise<SubmitAck> {
   const [ctx, rec] = args;
   if (ctx.port.thread(rec.id)?.isRunning) return sendOne(...args);
   const before = resumes.get(rec);
-  const sent = before ? before.then(() => sendNow(...args)) : sendOne(...args);
+  const stops = ownerStops.get(rec);
+  const sent = before ? before.then(() => (ownerStops.get(rec) === stops ? sendNow(...args) : holdBack(...args))) : sendOne(...args);
   if (!before) {
     const done: Promise<unknown> = sent.catch(() => {}).then(() => resumes.get(rec) === done && resumes.delete(rec));
     resumes.set(rec, done);
@@ -254,6 +266,7 @@ export async function stop(ctx: ChildCtx, id: string, by: "parent" | "owner"): P
   const rec = ctx.records.find((r) => r.id === id);
   const thread = ctx.port.thread(id);
   if (!rec || !thread) return fail(`No subagent ${id}.`);
+  if (by === "owner") ownerStops.set(rec, (ownerStops.get(rec) ?? 0) + 1);
   if (rec.state === "done" || rec.state === "failed" || rec.state === "stopped") return { text: `Sub-agent "${rec.name}" is not running (${rec.state}).` };
   ctx.installs.abort(id);
   ctx.starting.delete(id);

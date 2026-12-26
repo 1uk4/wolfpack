@@ -81,7 +81,8 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
         className={cn(
           "flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 font-ui text-sm font-semibold text-foreground transition-colors duration-(--motion-fast) hover:bg-accent",
           open && "bg-accent",
-          phone && "relative min-w-[58px] flex-1 gap-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']",
+          phone && "relative flex-1 gap-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']",
+          phone && (listening ? "min-w-[68px]" : "min-w-[58px]"), // avatar, chevron, gaps and padding; plus the dictation dot
         )}
       >
         <WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} />

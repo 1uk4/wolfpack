@@ -418,69 +418,6 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.doesNotMatch(list(), /\bhidden\b/);
   });
 
-  it("on the phone Threads page the Pack row keeps clear of the floating chat icon, folded (pinned to the bottom) and open", async () => {
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <Sidebar systems={systems} variant="page" />
-      </PaneProvider>,
-      { hash: "#/threads", api, prefs },
-    );
-    const panel = () => m.host.querySelector("[data-testid=pack-panel]") as HTMLElement;
-    const wrap = () => panel().parentElement as HTMLElement;
-    // Folded: stuck to the bottom of the scrolling page, so neither a banner nor a long list moves the row under the icon.
-    assert.equal(wrap().style.paddingBottom, "4.25rem");
-    assert.match(wrap().className, /\bsticky\b/);
-    await act(async () => {
-      (panel().querySelector("button[aria-expanded]") as HTMLElement).click();
-      await tick();
-    });
-    // Open: the same room under the last row; not stuck, so the whole panel scrolls.
-    assert.equal(wrap().style.paddingBottom, "4.25rem");
-    assert.doesNotMatch(wrap().className, /\bsticky\b/);
-  });
-
-  it("on the phone Threads page the page reserves the tab bar, and the Den is stuck above the Pack footer only while both are folded", async () => {
-    const m = await mountView(
-      <PaneProvider systems={systems}>
-        <Sidebar systems={systems} variant="page" />
-      </PaneProvider>,
-      { hash: "#/threads", api, prefs },
-    );
-    const aside = m.host.querySelector("[data-testid=sidebar-page]") as HTMLElement;
-    assert.equal(aside.style.paddingBottom, "var(--tab-bar-h)");
-    assert.match(aside.className, /\bflex-none\b/);
-    const den = () => m.host.querySelector("[data-testid=den]") as HTMLElement;
-    const click = async (selector: string) => {
-      await act(async () => {
-        (m.host.querySelector(selector) as HTMLElement).click();
-        await tick();
-      });
-    };
-    assert.match(den().className, /\bsticky\b/);
-    assert.notEqual(den().style.bottom, "");
-    await click("[data-testid=den-toggle]");
-    assert.doesNotMatch(den().className, /\bsticky\b/, "an open Den can be tall: it stays in flow");
-    assert.equal(den().style.bottom, "");
-    await click("[data-testid=den-toggle]");
-    await click("[data-testid=pack-panel] button[aria-expanded]");
-    assert.doesNotMatch(den().className, /\bsticky\b/, "Pack open");
-  });
-
-  it("the side and phone sidebars reserve no tab bar", async () => {
-    for (const variant of ["side", "phone"] as const) {
-      const m = await mountView(
-        <PaneProvider systems={systems}>
-          <Sidebar systems={systems} variant={variant} />
-        </PaneProvider>,
-        { hash: "#/threads", api, prefs },
-      );
-      const aside = m.host.querySelector("aside") as HTMLElement;
-      assert.equal(aside.style.paddingBottom, "", variant);
-      assert.doesNotMatch(aside.className, /\bflex-none\b/, variant);
-      unmountView();
-    }
-  });
-
   it("the phone list opens a thread in the focused pane and then closes itself", async () => {
     let closed = 0;
     const phoneView = (

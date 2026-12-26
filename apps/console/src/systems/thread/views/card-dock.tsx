@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { PendingCard } from "@wolfpack/protocol";
 import { useIsWide } from "../../../shared/ui/use-media";
 import type { ThreadSession } from "../model/session";
+import { isWolfMessage } from "../../../shared/chat-bar/rows/wolf-message";
 import { CardBanner } from "./card-banner";
 import { CardView } from "./card-registry";
 
@@ -17,7 +18,7 @@ export function CardDock({
   onAnswer(callId: string, answers: Parameters<ThreadSession["answerCard"]>[1]): Promise<void>;
   onSkip(callId: string): Promise<void>;
 }): ReactNode {
-  const cards = all.filter((c) => !c.card.paged); // paged asks have their own sheet (ask/AskSheet)
+  const cards = all.filter((c) => !c.card.paged && !isWolfMessage(c)); // paged asks have their own sheet (ask/AskSheet), message rows the chat bar
   const wide = useIsWide();
   const [toggled, setToggled] = useState<boolean | null>(null);
   const [acting, setActing] = useState<ReadonlySet<string>>(new Set());

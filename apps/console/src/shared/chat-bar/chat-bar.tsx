@@ -55,6 +55,7 @@ import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
+import { useMessageRows } from "./rows/wolf-message-rows";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
@@ -747,10 +748,12 @@ function Bar({
   const openThread = useOpenThread();
   const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
   const demoAsk = useAskDemo(target.threadId);
-  const { cards: rawCards, handoffs } = withoutHandoffs(demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards);
+  const { cards: unsplit, handoffs } = withoutHandoffs(demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards);
+  const { cards: rawCards, count: messageCount, lead } = useMessageRows(unsplit);
   const queueRows = [...handoffRows(handoffs), ...snapshot.queuedRows, ...queuedDemoRows()];
   const queueProps = {
     rows: queueRows,
+    lead,
     onHandoff: (callId: string, yes: boolean) =>
       queueRows.some((r) => r.demo && r.callId === callId) ? dropDemo(callId) : void session.answerCard(callId, { confirm: { value: yes } }),
   };
@@ -761,8 +764,7 @@ function Bar({
     superseded: BAR_EXTRAS.cards ? rawCards.superseded : [],
     error: BAR_EXTRAS.cards ? rawCards.error : null,
   };
-  // Phone only: the dock can expand into a full-screen sheet (chevron).
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(false); // phone only: the dock can expand into a full-screen sheet (chevron)
   const inset = useKeyboardInset(phone);
   const title = vizOn ? target.wolf : attachedThread ? (attachedThread.kind === "home" ? target.wolf : attachedThread.title) : target.slug;
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
@@ -778,11 +780,10 @@ function Bar({
       ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId }))
       : [],
   );
-  // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
-  // The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
+  // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise). The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
   const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
   /** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
-  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length);
+  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length + messageCount);
   const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
   useEffect(() => {
     publishBarAskHost(hostsAsk ? target.threadId : null);
@@ -901,8 +902,7 @@ function Bar({
 
   const swapThread = swap ? api.threads[swap.wolf]?.find((t) => t.id === swap.threadId) : undefined;
   const swapTitle = swap ? (swapThread ? (swapThread.kind === "home" ? swap.wolf : swapThread.title) : swap.slug) : "";
-  // The pane's thread is waiting on the owner: the thread list says needs-you, OR the page itself reports a pending paged ask (page-pending; the list can lag
-  // after a reconnect). The pill turns amber and says Answer; choosing it docks into the pane.
+  // The pane's thread is waiting on the owner: the thread list says needs-you, OR the page itself reports a pending paged ask (page-pending; the list can lag after a reconnect). The pill turns amber and says Answer; choosing it docks into the pane.
   const pageAsk = useSyncExternalStore(
     subscribePagePending,
     () => (swap ? hasPagePendingAsk(swap.wolf, swap.threadId) : false),

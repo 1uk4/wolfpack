@@ -13,6 +13,8 @@ import { explainWorkError, useApprovals, useDecideRequest, useDecideRequests, ty
 import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
+import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
+import { MessageText } from "./message-text";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
@@ -32,6 +34,8 @@ const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
   message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
 };
+/** A dev-only sample: shown, never decided (the hub knows no such request). */
+const isDemo = (r: ApprovalRow): boolean => r.kind === "message" && isDemoMessage(r.messageId);
 const isKind = (k: string): k is ApprovalKind => (APPROVAL_KINDS as readonly string[]).includes(k);
 
 /** The request kind as an icon-only coloured pill; the label is its aria-label and hover text. */
@@ -75,7 +79,7 @@ export function ApprovalsView(): ReactNode {
   const writes = useWritesEnabled();
   const batch = useDecideRequests();
   const [results, setResults] = useState<DecideManyResult["results"]>([]);
-  /** Request id to work item id, remembered across refetches so a result row can still name its item after the request left the list. */
+  /** Request id to work item id (a message request: who it is between), remembered across refetches so a result row can still name its item after the request left the list. */
   const seen = useRef(new Map<string, string>()).current;
   const [batchError, setBatchError] = useState<string | null>(null);
   /** Resolves true when the hub answered; a failed call keeps the caller's selection. */
@@ -105,8 +109,9 @@ export function ApprovalsView(): ReactNode {
       <Notice notice={notice} />
       <WaitingCards />
       <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
-        {(rows) =>
-          rows.length === 0 ? (
+        {(hubRows) => {
+          const rows = [...hubRows, ...messageDemoRequests()];
+          return rows.length === 0 ? (
             <StateBlock kind="empty" text="Nothing is waiting for approval." />
           ) : (
             <Requests
@@ -118,8 +123,8 @@ export function ApprovalsView(): ReactNode {
               approve={(r) => void decide(r, "approve")}
               reject={(r) => void decide(r, "reject")}
             />
-          )
-        }
+          );
+        }}
       </QueryView>
       {batchError ? (
         <p role="alert" className="mt-3 text-sm text-status-error">
@@ -154,7 +159,11 @@ function BatchResults({ seen, results, onClear }: { seen: Map<string, string>; r
             )}
             <span className="min-w-0 flex-1 break-words">
               <span className="flex min-w-0">
-                {byId.get(r.id) ? <RequestTitle id={byId.get(r.id)!} load={facts} /> : <span className="truncate font-medium">{r.id}</span>}
+                {byId.get(r.id)?.startsWith("work-") ? (
+                  <RequestTitle id={byId.get(r.id)!} load={facts} />
+                ) : (
+                  <span className="truncate font-medium">{byId.get(r.id) ?? r.id}</span>
+                )}
               </span>
               <span className="block text-xs text-muted-foreground">{r.ok ? "Done" : r.error.message}</span>
             </span>
@@ -182,10 +191,11 @@ function Requests({
   reject: (r: ApprovalRow) => void;
   onBatch: (ids: string[], action: "approve" | "reject") => Promise<boolean>;
 }): ReactNode {
-  for (const r of rows) if (r.workId) seen.set(r.id, r.workId);
+  for (const r of rows) seen.set(r.id, r.kind === "message" ? `Message from ${r.from} to ${r.to}` : r.workId);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const chosen = rows.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
-  const all = rows.length > 0 && chosen.length === rows.length;
+  const selectable = rows.filter((r) => !isDemo(r));
+  const chosen = selectable.filter((r) => picked.has(r.id)).map((r) => r.id); // a request that left the list drops out of the selection
+  const all = selectable.length > 0 && chosen.length === selectable.length;
   const toggle = (id: string): void =>
     setPicked((p) => {
       const n = new Set(p);
@@ -203,7 +213,13 @@ function Requests({
       <div className="mb-2 flex flex-wrap items-center gap-2 px-4">
         <label className="inline-flex min-h-11 items-center gap-2 pr-2 text-sm">
           <span className="inline-flex size-11 items-center justify-center">
-            <input type="checkbox" className={box} checked={all} disabled={off} onChange={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} />
+            <input
+              type="checkbox"
+              className={box}
+              checked={all}
+              disabled={off || selectable.length === 0}
+              onChange={() => setPicked(all ? new Set() : new Set(selectable.map((r) => r.id)))}
+            />
           </span>
           Select all
         </label>
@@ -240,10 +256,10 @@ function Requests({
               <label className="inline-flex size-11 items-center justify-center">
                 <input
                   type="checkbox"
-                  aria-label={`Select request ${r.workId ? shortWorkId(r.workId) : r.id}`}
+                  aria-label={r.kind === "message" ? `Select message from ${r.from} to ${r.to}` : `Select request ${shortWorkId(r.workId)}`}
                   className={box}
                   checked={picked.has(r.id)}
-                  disabled={off}
+                  disabled={off || isDemo(r)}
                   onChange={() => toggle(r.id)}
                 />
               </label>
@@ -252,8 +268,8 @@ function Requests({
               <span className="flex min-w-0 items-center gap-2">
                 <KindBadge kind={r.kind} />
                 {r.kind === "message" ? (
-                  <span className="min-w-0 truncate font-medium" title={r.text}>
-                    To {r.to}: {r.text}
+                  <span className="min-w-0 truncate font-medium">
+                    {r.from} → {r.to}
                   </span>
                 ) : (
                   <RequestTitle id={r.workId} load={facts} />
@@ -261,20 +277,28 @@ function Requests({
               </span>
             }
             detail={
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span data-testid="request-by" className="flex items-center gap-1">
-                  <OrchestratorMark hex={color(r.requestedBy.wolf)} />
-                  {r.requestedBy.wolf}
+              <>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span data-testid="request-by" className="flex items-center gap-1">
+                    <OrchestratorMark hex={color(r.requestedBy.wolf)} />
+                    {r.requestedBy.wolf}
+                  </span>
+                  {r.target ? <span>· to {r.target}</span> : null}
+                  <span title={r.requestedAt.slice(0, 16).replace("T", " ")}>· {ageText(r.requestedAt, now)}</span>
                 </span>
-                {r.target ? <span>· to {r.target}</span> : null}
-                <span title={r.requestedAt.slice(0, 16).replace("T", " ")}>· {ageText(r.requestedAt, now)}</span>
-              </span>
+                {r.kind === "message" ? <MessageText text={r.text} /> : null}
+              </>
             }
           >
-            <Button disabled={off} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
+            <Button disabled={off || isDemo(r)} busy={inflight?.rid === r.id && inflight.decision === "approve"} onClick={() => approve(r)}>
               Approve
             </Button>
-            <ConfirmButton label="Reject" disabled={off} busy={inflight?.rid === r.id && inflight.decision === "reject"} onConfirm={() => reject(r)} />
+            <ConfirmButton
+              label="Reject"
+              disabled={off || isDemo(r)}
+              busy={inflight?.rid === r.id && inflight.decision === "reject"}
+              onConfirm={() => reject(r)}
+            />
           </Row>
         ))}
       </List>

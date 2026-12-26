@@ -78,6 +78,24 @@ describe("needs-you aggregate", () => {
     expect(out.items[0]).toMatchObject({ kind: "approval", workId: "work-wolfpack-AAA", requestId: "r1" });
   });
 
+  it("counts a promoted message once, as the request, and keeps the card of one that was not promoted", async () => {
+    const row = (callId: string, messageId: string) => ({
+      callId,
+      threadId: "home",
+      raisedAt: "2026-12-01T10:00:00Z",
+      card: { tool: "message_wolf", fields: [], meta: { row: "message", messageId } },
+    });
+    const { ny } = setup({
+      answers: { alpha: { cards: [row("c1", "msg-1"), row("c2", "msg-2")], threads: [thread("home", "Home")] } },
+      requests: [{ id: "r1", kind: "message", status: "pending", messageId: "msg-1", from: "alpha", to: "beta", requestedAt: "2026-12-01T11:00:00Z" }],
+    });
+    const out = await ny.read(owner, {});
+    expect(out.items.map((i) => i.key)).toEqual(["card:alpha:home:c2", "approval:r1"]);
+    expect(out.counts).toMatchObject({ total: 2, card: 1, approval: 1 });
+    // A caller who cannot see the request keeps the card.
+    expect((await ny.read({ all: false, wolf: () => true }, {})).items.map((i) => i.key)).toEqual(["card:alpha:home:c1", "card:alpha:home:c2"]);
+  });
+
   it("walks a sub-agent's card up to its host thread and survives a parent cycle", async () => {
     const { ny } = setup({
       answers: {

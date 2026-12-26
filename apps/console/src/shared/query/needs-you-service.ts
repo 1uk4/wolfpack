@@ -20,6 +20,10 @@ export const queries = {
 };
 
 export const mutations = {
+  /** The owner's Send or ✕ on a wolf message row. No reread here: the row says how it went at once, and the `needs-you` topic updates the list. */
+  decideMessage: (api: Api): MutationDef<{ id: string; action: "send" | "decline" }, { message: { status: string } }> => ({
+    mutationFn: ({ id, action }) => (action === "send" ? api.messages.send({ path: { id } }) : api.messages.decline({ path: { id }, body: {} })),
+  }),
   /** Dismisses a loop's needs-you item (POST /v1/work/:id/loop/attention/clear). */
   clearLoop: (api: Api): MutationDef<{ workId: string }, unknown> => ({
     mutationFn: (v) => api.work.clearLoopAttention({ path: { id: v.workId } }),

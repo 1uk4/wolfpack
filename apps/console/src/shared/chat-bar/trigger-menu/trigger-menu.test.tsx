@@ -3,7 +3,7 @@ import { mountView, unmountView, tick, text } from "../../../testing/mount-view.
 import React, { act, useRef, useState } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { filterItems, findTrigger } from "./trigger.ts";
+import { filterItems, findTrigger, type TriggerItem } from "./trigger.ts";
 
 const { TriggerMenu } = await import("./trigger-menu.tsx");
 const { useTriggerMenu } = await import("./use-trigger-menu.ts");
@@ -18,6 +18,12 @@ describe("findTrigger", () => {
     assert.equal(findTrigger("mail@alpha", 10, mention), null);
     assert.equal(findTrigger("@alpha ", 7, mention), null);
     assert.equal(findTrigger("@alpha", 0, mention), null);
+  });
+  it("ends the word before punctuation, and drops a word holding a second trigger character (a path)", () => {
+    assert.deepEqual(findTrigger("@al, hi", 3, mention), { char: "@", query: "al", start: 0, end: 3 });
+    assert.deepEqual(findTrigger("see @al.", 7, mention), { char: "@", query: "al", start: 4, end: 7 });
+    assert.equal(findTrigger("/tmp/x", 6, skill), null);
+    assert.equal(findTrigger("/tmp/x", 4, skill), null);
   });
   it("finds / only as the first character of the field", () => {
     assert.deepEqual(findTrigger("/", 1, skill), { char: "/", query: "", start: 0, end: 1 });
@@ -43,9 +49,14 @@ const skills = [
 ];
 
 /** A field driving the menu, the way a composer does; `fell` collects the keys the menu left alone. */
-function Harness({ start, fell }: { start: string; fell: string[] }) {
-  const [field, setField] = useState({ text: start, caret: start.length });
-  const menu = useTriggerMenu({ rule: skill, items: skills, ...field, onApply: setField });
+type Field = { text: string; caret: number };
+type Controls = { setField: (f: Field) => void; setItems: (i: readonly TriggerItem[]) => void };
+
+function Harness({ start, fell, initial, controls }: { start: Field; fell: string[]; initial: readonly TriggerItem[]; controls: Controls }) {
+  const [field, setField] = useState(start);
+  const [items, setItems] = useState(initial);
+  Object.assign(controls, { setField, setItems });
+  const menu = useTriggerMenu({ rule: skill, items, ...field, onApply: setField });
   const box = useRef<HTMLDivElement>(null);
   return (
     <div ref={box}>
@@ -59,16 +70,15 @@ function Harness({ start, fell }: { start: string; fell: string[] }) {
           if (!menu.onKeyDown(e)) fell.push(e.key);
         }}
       />
-      <button type="button" data-testid="retype" aria-label="retype" onClick={() => setField({ text: "", caret: 0 })} />
-      <button type="button" data-testid="slash" aria-label="slash" onClick={() => setField({ text: "/", caret: 1 })} />
       <TriggerMenu {...menu.menuProps} anchor={box} label="Skills" empty={<a href="#/settings">Add a skill</a>} />
     </div>
   );
 }
 
-async function mount(start: string) {
+async function mount(start: string, items: readonly TriggerItem[] = skills, caret = start.length) {
   const fell: string[] = [];
-  const { host } = await mountView(<Harness start={start} fell={fell} />, { hash: "#/", api: {} });
+  const controls = {} as Controls;
+  const { host } = await mountView(<Harness start={{ text: start, caret }} fell={fell} initial={items} controls={controls} />, { hash: "#/", api: {} });
   await act(() => tick());
   const doc = host.ownerDocument;
   const field = doc.querySelector("textarea") as unknown as HTMLTextAreaElement;
@@ -100,7 +110,15 @@ async function mount(start: string) {
     return el ? text(el) : null;
   };
   const value = () => [field.getAttribute("data-value"), Number(field.getAttribute("data-caret"))];
-  return { doc, field, fell, press, click, options, active, value };
+  const change = async (fn: () => void) => {
+    await act(async () => {
+      fn();
+      await tick();
+    });
+  };
+  const type = (text: string, at = text.length) => change(() => controls.setField({ text, caret: at }));
+  const setItems = (next: readonly TriggerItem[]) => change(() => controls.setItems(next));
+  return { doc, field, fell, press, options, active, value, type, setItems, click };
 }
 
 describe("trigger menu", () => {
@@ -153,8 +171,8 @@ describe("trigger menu", () => {
     await m.press("Enter");
     await m.press("Escape");
     assert.deepEqual(m.fell, ["Enter", "Escape"]);
-    await m.click(m.doc.querySelector('[data-testid="retype"]')!);
-    await m.click(m.doc.querySelector('[data-testid="slash"]')!);
+    await m.type("");
+    await m.type("/");
     assert.equal(m.options().length, 3);
   });
 
@@ -165,5 +183,62 @@ describe("trigger menu", () => {
     assert.deepEqual(m.fell, ["Enter"]);
     await m.press("Escape");
     assert.equal(m.doc.querySelector('a[href="#/settings"]'), null);
+  });
+
+  it("keeps the highlight on its item when items arrive or reorder while open", async () => {
+    const m = await mount("/", skills.slice(1));
+    assert.equal(m.active(), "beta");
+    await m.setItems(skills);
+    assert.equal(m.active(), "beta");
+    await m.press("ArrowDown");
+    await m.setItems([...skills].reverse());
+    await m.press("Enter");
+    assert.deepEqual(m.value(), ["/gamma ", 7]);
+  });
+
+  it("starts at the top again for a new query and for a fresh trigger", async () => {
+    const m = await mount("/");
+    await m.press("ArrowDown");
+    await m.type("/a");
+    await m.type("/");
+    assert.equal(m.active(), "alphaFirst one");
+    await m.press("ArrowDown");
+    await m.type("");
+    await m.type("/");
+    assert.equal(m.active(), "alphaFirst one");
+  });
+
+  it("stays closed when the caret returns to a picked word, until the word is edited", async () => {
+    const m = await mount("/al");
+    await m.press("Enter");
+    await m.type("/alpha ", 6);
+    await m.press("Enter");
+    assert.deepEqual(m.fell, ["Enter"]);
+    await m.type("/alph ", 5);
+    assert.equal(m.options().length, 1);
+  });
+
+  it("replaces the whole word from mid-word and keeps what follows, adding no space before punctuation and staying on its line", async () => {
+    for (const [from, caret, to, at] of [
+      ["/bxx rest", 2, "/beta rest", 6],
+      ["/be, rest", 3, "/beta, rest", 5],
+      ["/be\nrest", 3, "/beta \nrest", 6],
+    ] as const) {
+      const m = await mount(from, skills, caret);
+      await m.press("Enter");
+      assert.deepEqual(m.value(), [to, at]);
+      unmountView();
+    }
+  });
+
+  it("leaves a key the Safari IME is composing with", async () => {
+    const m = await mount("/");
+    await m.press("Enter", { keyCode: 229 });
+    assert.deepEqual(m.fell, ["Enter"]);
+  });
+
+  it("announces the empty state", async () => {
+    const m = await mount("/zz");
+    assert.equal(m.doc.querySelector('[role="status"]')?.textContent, "Add a skill");
   });
 });

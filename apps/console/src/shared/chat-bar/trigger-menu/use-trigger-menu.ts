@@ -1,5 +1,5 @@
 import { useId, useState, type KeyboardEvent } from "react";
-import { filterItems, findTrigger, optionId, type ActiveTrigger, type TriggerItem, type TriggerRule } from "./trigger";
+import { filterItems, findTrigger, optionId, wordEnd, type ActiveTrigger, type TriggerItem, type TriggerRule } from "./trigger";
 import type { TriggerMenuProps } from "./trigger-menu";
 
 export interface TriggerMenuOptions<T extends TriggerItem> {
@@ -24,7 +24,10 @@ export interface TriggerMenuState<T extends TriggerItem> {
 function applyPick(text: string, trigger: ActiveTrigger, name: string): { text: string; caret: number } {
   const word = `${trigger.char}${name}`;
   const after = text.slice(trigger.end);
-  return { text: text.slice(0, trigger.start) + word + (/^\s/.test(after) ? after : ` ${after}`), caret: trigger.start + word.length + 1 };
+  const end = trigger.start + word.length;
+  // Punctuation stays against the name; otherwise the caret goes past one space, added unless it is there.
+  if (/^[^\s\p{L}\p{N}]/u.test(after)) return { text: text.slice(0, trigger.start) + word + after, caret: end };
+  return { text: text.slice(0, trigger.start) + word + (after.startsWith(" ") ? after : ` ${after}`), caret: end + 1 };
 }
 
 export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret, onApply }: TriggerMenuOptions<T>): TriggerMenuState<T> {
@@ -33,29 +36,36 @@ export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret
   // Escape closes this trigger word; it is forgotten once the caret leaves it or it is deleted.
   const [dismissed, setDismissed] = useState<number | null>(null);
   if (dismissed !== null && dismissed !== trigger?.start) setDismissed(null);
-  const open = trigger !== null && dismissed !== trigger.start;
+  // A picked word stays closed, wherever the caret goes, until it is edited.
+  const [picked, setPicked] = useState<readonly { start: number; word: string }[]>([]);
+  const intact = picked.filter((p) => text.slice(p.start, wordEnd(text, p.start + p.word.length)) === p.word);
+  if (intact.length !== picked.length) setPicked(intact);
+  const open = trigger !== null && dismissed !== trigger.start && !intact.some((p) => p.start === trigger.start);
   const query = trigger?.query ?? "";
   const matches = open ? filterItems(items, query) : [];
-  // The moved-to row belongs to one query: a new query starts at the top.
-  const [moved, setMoved] = useState({ query: "", index: 0 });
-  const index = moved.query === query ? Math.min(moved.index, Math.max(matches.length - 1, 0)) : 0;
-  const active = matches[index];
+  // The highlight is an item, held for one trigger and query, so items that arrive or reorder do not move it.
+  const [held, setHeld] = useState<{ start: number; query: string; id: string } | null>(null);
+  const kept = held && held.start === trigger?.start && held.query === query ? matches.find((i) => i.id === held.id) : undefined;
+  const active = kept ?? matches[0];
+  if (!open && held) setHeld(null);
+  if (open && active && !kept) setHeld({ start: trigger.start, query, id: active.id });
+  const index = active ? matches.indexOf(active) : -1;
 
   const onPick = (item: T) => {
     if (!trigger) return;
-    setMoved({ query: "", index: 0 });
-    // A picked name is still a trigger word if the caret returns to it: keep it closed.
-    setDismissed(trigger.start);
-    onApply(applyPick(text, trigger, item.label));
+    const name = item.label;
+    setPicked([...intact, { start: trigger.start, word: `${trigger.char}${name}` }]);
+    onApply(applyPick(text, trigger, name));
   };
   const onClose = () => setDismissed(trigger?.start ?? null);
 
   const onKeyDown = (e: KeyboardEvent): boolean => {
-    if (!open || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false;
+    // 229: Safari reports the key that ends a composition this way, with isComposing already false.
+    if (!open || e.nativeEvent.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey) return false;
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (e.key === "Escape") onClose();
     else if (!active) return false;
-    else if (step) setMoved({ query, index: (index + step + matches.length) % matches.length });
+    else if (step) setHeld({ start: trigger.start, query, id: matches[(index + step + matches.length) % matches.length]!.id });
     else if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey) onPick(active);
     else return false;
     e.preventDefault();

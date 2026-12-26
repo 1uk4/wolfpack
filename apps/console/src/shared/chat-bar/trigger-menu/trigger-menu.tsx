@@ -49,11 +49,14 @@ export function TriggerMenu<T extends TriggerItem>({ id, open, items, query, act
           if (anchor.current?.contains(e.target as Node)) e.preventDefault();
         }}
         onMouseDown={(e) => e.preventDefault()}
-        className="max-h-72 w-[min(max(var(--radix-popover-trigger-width),18rem),calc(100vw-1rem))] py-1"
+        // Set here: the popover's own inline maxHeight beats a class.
+        style={{ maxHeight: "min(18rem, var(--radix-popover-content-available-height))" }}
+        className="w-[min(max(var(--radix-popover-trigger-width),18rem),calc(100vw-1rem))] py-1"
       >
-        {matches.length === 0 ? (
-          <div className="flex min-h-11 items-center px-3.5 py-2 font-ui text-sm text-muted-foreground">{empty}</div>
-        ) : (
+        <div role="status">
+          {matches.length === 0 && <div className="flex min-h-11 items-center px-3.5 py-2 font-ui text-sm text-muted-foreground">{empty}</div>}
+        </div>
+        {matches.length > 0 && (
           <div id={id} role="listbox" aria-label={label}>
             {matches.map((item, i) => (
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the field holds focus and takes the keys
@@ -66,8 +69,8 @@ export function TriggerMenu<T extends TriggerItem>({ id, open, items, query, act
                 aria-selected={item.id === activeId}
                 onClick={() => onPick(item)}
                 className={cn(
-                  "flex min-h-11 cursor-pointer flex-col justify-center px-3.5 py-1.5 font-ui text-sm hover:bg-accent md:min-h-9",
-                  item.id === activeId && "bg-accent",
+                  "flex min-h-11 cursor-pointer flex-col justify-center px-3.5 py-1.5 font-ui text-sm hover:bg-accent/50 md:min-h-9",
+                  item.id === activeId && "bg-accent hover:bg-accent",
                 )}
               >
                 <span className="truncate font-semibold">{item.label}</span>

@@ -13,12 +13,20 @@ export interface ActiveTrigger {
   end: number;
 }
 
+/** Where the word running through `from` ends: at whitespace, or punctuation that closes it (a full stop only when nothing follows). */
+export function wordEnd(text: string, from: number): number {
+  const stop = text.slice(from).search(/[\s,;:!?()[\]{}"']|\.(?=\s|$)/);
+  return stop < 0 ? text.length : from + stop;
+}
+
 export function findTrigger(text: string, caret: number, rule: TriggerRule): ActiveTrigger | null {
   const before = text.slice(0, caret);
   const start = before.search(/\S*$/);
   if (before[start] !== rule.char || (rule.at === "start" && start !== 0)) return null;
-  const rest = text.slice(caret).search(/\s/);
-  return { char: rule.char, query: before.slice(start + 1), start, end: rest < 0 ? text.length : caret + rest };
+  const end = wordEnd(text, caret);
+  // A second trigger character makes it something else: a path such as /tmp/x.
+  if (text.slice(start + 1, end).includes(rule.char)) return null;
+  return { char: rule.char, query: before.slice(start + 1), start, end };
 }
 
 export interface TriggerItem {

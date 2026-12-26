@@ -89,7 +89,9 @@ export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs 
   if (!res.ok) throw new UpdateError("manifest", `the release manifest answered HTTP ${res.status}`);
   const m = (await res.json().catch(() => null)) as { schema?: unknown; components?: unknown; bundle?: Partial<ManifestBundle> } | null;
   const b = m?.bundle;
-  if (b === undefined && (m?.schema === 1 || m?.schema === 2) && typeof m.components === "object" && m.components) return null;
+  const c = m?.components;
+  const listed = !!c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length > 0;
+  if (b === undefined && (m?.schema === 1 || m?.schema === 2) && listed) return null;
   if (!b || typeof b.version !== "string" || typeof b.url !== "string" || typeof b.sha256 !== "string" || !SHA.test(b.sha256))
     throw new UpdateError("manifest", "the release manifest is malformed");
   return { version: b.version, url: b.url, sha256: b.sha256, ...(typeof b.publishedAt === "string" ? { publishedAt: b.publishedAt } : {}) };

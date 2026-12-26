@@ -56,7 +56,7 @@ describe("startChannelCheck", () => {
   });
 
   it("offers nothing, without failing, when the manifest has no bundle", async () => {
-    const f = (async () => new Response(JSON.stringify({ schema: 1, components: {} }))) as unknown as typeof fetch;
+    const f = (async () => new Response(JSON.stringify({ schema: 1, components: { cli: {} } }))) as unknown as typeof fetch;
     const c = startChannelCheck({ channel: () => "stable", manifestUrl, fetch: f });
     await c.first;
     c.stop();

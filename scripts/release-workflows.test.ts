@@ -40,17 +40,23 @@ describe.each([
   ["release-main.yml", "main-manifest", "install-bundle-main"],
   ["release-stable.yml", "stable-manifest", "install-bundle-stable"],
 ])("%s manifest", (file, release, bundles) => {
-  type S = { run?: string };
-  const all = Object.values(
-    (parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8")) as { jobs: Record<string, { steps?: S[] }> }).jobs,
-  ).flatMap((job) => job.steps ?? []);
-  const at = (needle: string) => all.flatMap((s, i) => (s.run?.includes(needle) ? [i] : []));
+  type S = { uses?: string; run?: string; with?: Record<string, unknown> };
+  const all = (parse(readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), "utf8")) as { jobs: Record<string, { steps?: S[] }> }).jobs;
+  const steps = all["install-bundle"].steps!;
 
-  it("is uploaded by one step only, with the bundle entry, after the bundle assets", () => {
-    const manifest = at(`release upload ${release}`);
-    expect(manifest).toHaveLength(1);
-    expect(all[manifest[0]].run).toContain("--bundle-dir");
-    expect(manifest[0]).toBeGreaterThan(at(`release upload ${bundles}`)[0]);
+  it("is uploaded by one step only, in install-bundle, with the bundle entry, after the bundle assets", () => {
+    const uploads = Object.values(all)
+      .flatMap((job) => job.steps ?? [])
+      .filter((s) => s.run?.includes(`release upload ${release}`));
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].run).toContain("--bundle-dir");
+    const assets = steps.findIndex((s) => s.run?.includes(`release upload ${bundles}`));
+    expect(assets).toBeGreaterThanOrEqual(0);
+    expect(steps.findIndex((s) => s.run?.includes(`release upload ${release}`))).toBeGreaterThan(assets);
+  });
+
+  it("is built from a checkout that fetches the tags the tag job just pushed", () => {
+    expect(steps.find((s) => s.uses?.startsWith("actions/checkout"))?.with?.["fetch-tags"]).toBe(true);
   });
 });
 

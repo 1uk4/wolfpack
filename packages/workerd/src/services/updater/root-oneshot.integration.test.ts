@@ -46,7 +46,7 @@ beforeEach(async () => {
   tarball = bundle("1.1.0");
   noBundle = false;
   server = createServer((req, res) => {
-    if (req.url === "/manifest.json" && noBundle) return void res.end(JSON.stringify({ schema: 1, components: {} }));
+    if (req.url === "/manifest.json" && noBundle) return void res.end(JSON.stringify({ schema: 1, components: { cli: {} } }));
     if (req.url === "/manifest.json") return void res.end(JSON.stringify({ bundle: { version: "1.1.0", url: `${base}/b.tar.gz`, sha256: sha() } }));
     if (req.url === "/b.tar.gz") return void res.end(tarball);
     if (req.url === "/b.tar.gz.sha256") return void res.end(`${sha()}  b\n`);
@@ -153,7 +153,7 @@ describe("root oneshot", () => {
     const root = path.join(dir, "seed-none");
     const lines: string[] = [];
     expect(await seedRoot({ ...opts(root, dir, false), log: (m) => lines.push(m) })).toBe(1);
-    expect(lines.at(-1)).toContain("has no bundle");
+    expect(lines.at(-1)).toContain("has no bundle, so there is nothing to install");
   });
 
   const req = '{"channel":"stable","force":false,"clearFailed":false}';

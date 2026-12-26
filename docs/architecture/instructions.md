@@ -70,10 +70,10 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 
 An owner message that starts with `/<skill>` (console, Telegram, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
 
-- **Match.** `/word` at the very start of what was typed, against a skill's id, then its frontmatter name (exact, then ignoring case), over `effectiveSkills`. No match: the message goes unchanged. Agent, system, hand-off and loop messages never invoke a skill.
-- **Read at send time**, also for steered and queued messages, so an edit applies to the next message with no restart. A skill that cannot be read or is over 64 KB becomes one line telling the model so.
-- **Block.** wolfd puts `[skill-invocation chars=N sha256=HEX16]` and exactly N characters (name, source, path, body without frontmatter) before the typed text (`packages/engine/src/notices/skill-block.ts`). The thread view and the memory observer remove it only when length and hash match.
-- **Not covered.** A subagent that is still waiting for a slot or its install gets the message as typed.
+- **Match.** `/word` at the very start of what was typed, against a skill's id, then its frontmatter name (exact, then ignoring case), then its id ignoring case, over `effectiveSkills`. No match: the message goes unchanged, except that a skill folder that is not listed gets one line saying why (unreadable or too big, or a pack skill hidden by another with the same name; hidden skills do not run). Agent, system, hand-off and loop messages never invoke a skill.
+- **Read at send time**, also for steered and queued messages, so an edit applies to the next message with no restart. Only a regular file is read. A skill that cannot be read or is over 64 KB becomes one line telling the model so.
+- **Block.** wolfd puts `[skill-invocation chars=N sha256=HEX16]` and exactly N characters (name, source, path, body without frontmatter) before the typed text (`packages/engine/src/notices/skill-block.ts`). The thread view and the memory observer remove it only when length and hash match. The hash is no secret, so all other text (every origin, the brief, card answers) is escaped on its way into a conversation (an invisible word joiner inside `[skill-invocation`) and restored on reading: only a block wolfd added is ever hidden.
+- **Waiting child.** A message to a subagent still waiting for a slot or its install is kept with who typed it and expanded at delivery; the owner's block goes in front of the whole input. The parent's messages in the same queue invoke nothing.
 
 ## Pack-wide skills
 

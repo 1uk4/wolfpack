@@ -1,4 +1,5 @@
 /** Slots: the per-wolf and per-host caps, the FIFO queue of children waiting for one, and the pump that starts them. */
+import type { PendingMessage } from "./store/subagent-store.js";
 import { positionOf } from "./store/child-records.js";
 import type { ChildRecord } from "./store/subagent-store.js";
 import { type ChildCtx } from "./child-ctx.js";
@@ -76,8 +77,12 @@ function releaseSlotOf(ctx: ChildCtx, id: string): void {
 
 /** What a starting child is told: its brief (a child that never ran) and the messages that arrived while it queued. */
 export function startInput(ctx: ChildCtx, rec: ChildRecord, resume: boolean): string {
-  return [...(resume ? [] : [rec.brief]), ...(rec.pending ?? [])].join("\n\n");
+  return [...(resume ? [] : [rec.brief]), ...(rec.pending ?? []).map(pendingText)].join("\n\n");
 }
+
+export const pendingText = (p: PendingMessage): string => (typeof p === "string" ? p : p.owner);
+/** Of waiting messages, the ones the owner typed. */
+export const ownerTyped = (pending: readonly PendingMessage[] = []): string[] => pending.flatMap((p) => (typeof p === "string" ? [] : [p.owner]));
 
 /** Start queued children, oldest first, while slots are free; then refresh their positions. Never rejects. */
 export function pump(ctx: ChildCtx): Promise<void> {

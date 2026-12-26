@@ -4,6 +4,7 @@
  * and keeps the public card methods as one-line delegates. State shared with the pump (the answering count and its start)
  * is the `AnswerState` object; everything else the thread provides comes through `CardsPort`.
  */
+import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import {
   askSupersedeDetail,
   ATTACHMENT_MAX_PER_SUBMIT,
@@ -307,7 +308,7 @@ export class ThreadCardOps {
       const note = r.note && { ...(r.note.text ? { text: r.note.text } : {}), ...(noteIds.length ? { attachments: noteIds } : {}) };
       return { ...r, answers, ...(note ? { note } : {}) };
     });
-    const text = answerText(sendable);
+    const text = escapeSkillHeaders(answerText(sendable)); // (card labels and answers are never a skill block)
     return parts.length ? [{ type: "text", text }, ...parts] : text;
   }
 

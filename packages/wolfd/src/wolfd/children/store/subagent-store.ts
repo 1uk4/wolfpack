@@ -8,6 +8,8 @@ import { LedgerEntrySchema, type LedgerEntry, type SubagentState } from "@wolfpa
 import type { Workspace } from "@wolfpack/workspaces";
 
 /** A message waiting to reach the parent thread (a result, a question, a failure). Kept until the parent took it. */
+export type PendingMessage = string | { owner: string };
+
 export interface Delivery {
   /** Orders deliveries across children of one parent. */
   n: number;
@@ -50,7 +52,8 @@ export interface ChildRecord {
   /** Set while `queued`: orders the queue (FIFO) across spawns and queued resumes. */
   queuedSeq?: number;
   /** Messages for a queued child, submitted when its slot comes (after the brief for a child that never ran). */
-  pending?: string[];
+  /** `{ owner }`: typed by the owner (its /<skill> is expanded at delivery); a plain string is the parent's. */
+  pending?: PendingMessage[];
   /** The commit a worktree was cut from (unmerged commits of a home child are counted against it). */
   base?: string;
   /** The main checkout's HEAD, uncommitted-file count and hash of them at the last look: a change since is reported. */

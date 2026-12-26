@@ -15,6 +15,7 @@ import type { ChildCtx } from "../child-ctx.js";
 import { cancelIfStopped } from "../child-start.js";
 import { finishStopped } from "../child-turns.js";
 import { startTestWolf, type TestWolf } from "../../testing/test-wolf.js";
+import { askCall } from "../../testing/test-ask-call.js";
 
 const wolves: TestWolf[] = [];
 const dirs: string[] = [];
@@ -563,5 +564,84 @@ describe("stop during start", () => {
     expect(await view(w)).toEqual(["a:done", "b:stopped"]);
     const ledger = await w.client.getLedger!(b.id);
     expect(ledger.filter((e) => e.kind === "stop")).toHaveLength(1);
+  });
+});
+
+describe("/<skill> to a child", () => {
+  /** The scripted agents, recording what each child model request was given by its user messages. */
+  function recording(gates: Record<string, Promise<void>> = {}) {
+    const a = agents(gates);
+    const given: string[] = [];
+    const step: FauxResponseStep = async (ctx, options, ...rest) => {
+      const child = JSON.stringify(ctx.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
+      if (child) given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
+      const last = ctx.messages[ctx.messages.length - 1];
+      if (child && last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      return (a.step as Extract<FauxResponseStep, Function>)(ctx, options, ...rest);
+    };
+    return { step, started: a.started, given };
+  }
+  const seedSkill = (w: TestWolf, id: string, body: string) => {
+    const dir = join(w.wolf.config.den!, "skills", id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "SKILL.md"), `---\ndescription: d\n---\n${body}\n`);
+  };
+  const childTexts = async (w: TestWolf, name: string) =>
+    (await w.client.getThread((await byName(w))[name].id)).messages.filter((m) => m.role === "user").map((m) => m.text);
+
+  it("expands the owner's message to a running child", async () => {
+    const g = gate();
+    const ag = recording({ a: g.p });
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: SLOW-a");
+    await settled(w, ["a:running"]);
+    await w.client.submit((await byName(w)).a.id, "/tidy now", { whenBusy: "steer" });
+    g.open();
+    await vi.waitFor(() => expect(ag.given.join()).toContain("TIDY-BODY"), { timeout: 8000 });
+    await settled(w, ["a:done"]);
+    expect((await childTexts(w, "a")).at(-1)).toBe("/tidy now");
+  });
+
+  it("expands the owner's message to a waiting child at delivery, across a restart, and never the parent's", async () => {
+    const root = tmp();
+    const slots = tmp();
+    const yaml = "subagents:\n  maxRunning: 1\n";
+    const g = gate();
+    const w1 = await boot(recording({ a: g.p }), { root, yaml, slots });
+    seedSkill(w1, "tidy", "TIDY-BODY");
+    seedSkill(w1, "other", "PARENT-BODY");
+    await say(w1, "spawn[a]: SLOW-a");
+    await parentIdle(w1);
+    await say(w1, "spawn[b]: quick");
+    await parentIdle(w1);
+    await settled(w1, ["a:running", "b:queued#1"]);
+    await say(w1, "message[b]: /other");
+    await parentIdle(w1);
+    await w1.client.submit((await byName(w1)).b.id, "/tidy please", { whenBusy: "reject" });
+    await w1.stop();
+    wolves.length = 0;
+
+    const open = gate();
+    open.open();
+    const ag = recording({ a: open.p });
+    const w2 = await boot(ag, { root, yaml, slots });
+    await settled(w2, ["a:done", "b:done"]);
+    const given = ag.given.find((t) => t.includes("quick"))!;
+    expect(given).toContain("TIDY-BODY");
+    expect(given).not.toContain("PARENT-BODY");
+    expect((await childTexts(w2, "b"))[0]).toBe("quick\n\n/other\n\n/tidy please");
+  });
+
+  it("the parent's reply to a child's question invokes nothing", async () => {
+    const ag = recording();
+    const w = await boot(ag, { slots: tmp() });
+    seedSkill(w, "tidy", "TIDY-BODY");
+    await say(w, "spawn[a]: PLEASE-ASK");
+    await vi.waitFor(async () => expect((await w.client.getThread((await byName(w)).a.id)).pendingCards).toHaveLength(1), { timeout: 8000 });
+    await parentIdle(w);
+    await say(w, "message[a]: /tidy");
+    await vi.waitFor(() => expect(ag.given.join()).toContain('/tidy"'), { timeout: 8000 });
+    expect(ag.given.join()).not.toContain("TIDY-BODY");
   });
 });

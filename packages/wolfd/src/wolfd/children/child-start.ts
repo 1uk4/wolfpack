@@ -22,7 +22,9 @@ import { watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
 import { featureWsOf } from "./isolation/child-merge.js";
 import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js";
-import { admit, releaseSlot, startInput } from "./child-slots.js";
+import { admit, ownerTyped, pendingText, releaseSlot, startInput } from "./child-slots.js";
+import { invokedSkills } from "../context/skill-command.js";
+import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 const { dependenciesLine, wantsInstall, isHomeChildBranch } = workspace();
 
 /** The human operator typing into a child: answers (and supersedes) the child's open question. The parent agent's messages and wolfd's own prompts never do. */
@@ -119,10 +121,11 @@ async function sendNow(
   if (rec.isolation === "worktree" && !rec.workspace)
     throw new HttpError("invalid_request", `"${rec.name}" cannot be resumed: its worktree was merged or abandoned. Spawn a new sub-agent.`);
   const live = thread.isRunning;
+  const waiting = from === "owner" ? { owner: text } : text;
   if (rec.state === "queued" || ctx.starting.has(rec.id)) {
     // Not briefed yet (waiting for a slot, for its dependency install, or for the brief submit to land): the message
     // waits in `pending` and goes in with the brief, or right after it if the input was already built.
-    (rec.pending ??= []).push(text);
+    (rec.pending ??= []).push(waiting);
     ctx.persist();
     ctx.log.append(rec.id, from, "child", "steer", text);
     return { messageId: randomUUID(), disposition: "queued" };
@@ -144,7 +147,7 @@ async function sendNow(
     const adm = await admit(ctx, rec.id);
     if (!adm.run) {
       rec.queuedSeq = adm.seq;
-      rec.pending = [text];
+      rec.pending = [waiting];
       ctx.reserved.delete(rec.id);
       setState(ctx, rec, "queued");
       ctx.log.append(rec.id, from, "child", "resume", text);
@@ -153,7 +156,7 @@ async function sendNow(
   }
   if (!live && rec.state !== "running" && !thread.hadHistory && thread.messageCount() === 0) {
     // Never got its brief (stopped during its install): the brief goes in now, behind a fresh install, with this message.
-    (rec.pending ??= []).push(text);
+    (rec.pending ??= []).push(waiting);
     delete rec.mergeTried;
     rec.runStartedAt = new Date().toISOString();
     delete rec.step;
@@ -297,7 +300,9 @@ export async function submitWhenInstalled(ctx: ChildCtx, rec: ChildRecord, token
  */
 export async function deliverBrief(ctx: ChildCtx, rec: ChildRecord, conv: EngineConversation, line = ""): Promise<void> {
   const included = rec.pending?.length ?? 0;
-  const input = line + [rec.brief, ...(rec.pending ?? []).slice(0, included)].join("\n\n");
+  const waiting = (rec.pending ?? []).slice(0, included);
+  // The owner's /<skill> goes in front of the whole input, where the view strips it; the brief and the parent's words never invoke.
+  const input = invokedSkills(ctx.port.den, ownerTyped(waiting)) + escapeSkillHeaders(line + [rec.brief, ...waiting.map(pendingText)].join("\n\n"));
   await conv.submit({ input, whenBusy: "reject" });
   const rest = (rec.pending ?? []).slice(included);
   if (rest.length > 0) rec.pending = rest;
@@ -308,11 +313,12 @@ export async function deliverBrief(ctx: ChildCtx, rec: ChildRecord, conv: Engine
 /** Deliver what was said to a child while its brief was going in, as the next message. */
 export async function flushPending(ctx: ChildCtx, rec: ChildRecord, thread: ThreadRuntime): Promise<void> {
   if (rec.state !== "running" || !rec.pending?.length) return;
-  const text = rec.pending.join("\n\n");
+  const text = rec.pending.map(pendingText).join("\n\n");
+  const typed = ownerTyped(rec.pending);
   delete rec.pending;
   ctx.persist();
   try {
-    await thread.submit(text, "followUp", [], SYSTEM);
+    await thread.submit(text, "followUp", [], { ...SYSTEM, typed });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     ctx.log.append(rec.id, "child", "parent", "error", `message not delivered: ${message}`);
@@ -346,7 +352,7 @@ export async function start(ctx: ChildCtx, rec: ChildRecord): Promise<void> {
       // As in send(): the marker (persisted first) tells recover() whether the submit landed.
       rec.resuming = { at: thread.messageCount() };
       ctx.persist();
-      await thread.submit(startInput(ctx, rec, true), "reject", [], SYSTEM);
+      await thread.submit(startInput(ctx, rec, true), "reject", [], { ...SYSTEM, typed: ownerTyped(rec.pending) });
       delete rec.pending;
       if (rec.resuming) {
         rec.runStartedAt = now;

@@ -44,6 +44,7 @@ import {
 } from "@wolfpack/engine/turn";
 import { applyEntry, messagesFromEntries } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
+import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
@@ -107,7 +108,7 @@ export interface SubmitOpts {
   internal?: boolean;
   resubmit?: boolean;
   viaManager?: boolean;
-  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send): /<skill> is judged on it. Default: `[text]`. */
+  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
   typed?: readonly string[];
 }
 
@@ -182,6 +183,7 @@ export class ThreadRuntime {
       deliver: (h) =>
         this.deliver(h.text, h.whenBusy, h.refs, {
           origin: h.origin,
+          ...(h.typed ? { typed: h.typed } : {}),
           ...(h.internal ? { internal: true } : {}),
           ...(h.viaManager ? { viaManager: true } : {}),
         }),
@@ -960,6 +962,7 @@ export class ThreadRuntime {
         origin: opts.origin as HeldOrigin,
         ...(opts.internal ? { internal: true } : {}),
         ...(opts.viaManager ? { viaManager: true } : {}),
+        ...(opts.typed?.length ? { typed: opts.typed } : {}),
       });
       return { messageId: id, disposition: "held" };
     }
@@ -978,9 +981,10 @@ export class ThreadRuntime {
       }
     }
     const textOnly = text;
-    const typed = opts.typed ?? [text];
-    // Only the owner invokes a skill; its block goes right before the text, so the notes and notices below stay in front.
-    if (fromOwner && this.host.den) text = invokedSkills(this.host.den, typed) + text;
+    // Only what the owner typed invokes a skill. Its block goes right before the text, so the notes and notices below stay
+    // in front; everything else is escaped, so only that block is ever hidden (skill-block.ts).
+    const typed = opts.typed ?? (fromOwner ? [text] : []);
+    text = (this.host.den ? invokedSkills(this.host.den, typed) : "") + escapeSkillHeaders(text);
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
@@ -994,10 +998,11 @@ export class ThreadRuntime {
     const pagedNotes = supersededNotes(open.filter((p) => p.card.paged).map((p) => this.cardOps.supersededOf(p)));
     if (this.running) {
       notice = undefined;
-      text = pagedNotes + text;
+      text = escapeSkillHeaders(pagedNotes) + text;
     } else {
       // Order: superseded notes, then the notice, then the text (stripSupersededNotes / stripTaskNotice peel them in that order).
-      text = supersededNotes(open.map((p) => this.cardOps.supersededOf(p))) + withTaskNotice(notice?.text ?? "", text);
+      const notes = supersededNotes(open.map((p) => this.cardOps.supersededOf(p)));
+      text = escapeSkillHeaders(notes) + withTaskNotice(escapeSkillHeaders(notice?.text ?? ""), text);
     }
     let input: SubmitOptions["input"] = text;
     // The questionnaires this message supersedes: their drafted images ride along (the note only says they are below).

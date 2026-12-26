@@ -1,10 +1,12 @@
 // wolfpack-test: no-cache
+// no-cache: the spawned wolfd loads built dist that is not in this file's import graph, so a cached pass could be stale.
 /**
  * Wolf-to-wolf messages end to end (work-wolfpack-7g1dtoF): a real hubd, two machines each with a real workerd and a real wolfd process
  * (scripted model, see __fixtures__/scripted-wolfd.mjs), everything asserted through the hub's public API.
  * Needs the packages built (`tsc --build`).
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer, type AddressInfo, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,11 +18,116 @@ import { runWorkerd, type RunningWorkerd } from "@wolfpack/workerd";
 const WOLFD = fileURLToPath(new URL("./__fixtures__/scripted-wolfd.mjs", import.meta.url));
 type Wolf = "alpha" | "beta";
 
-const cleanup: Array<() => unknown> = [];
+/** One test's teardown. A test that timed out keeps running, so what it starts late must be refused, not leaked into the next test. */
+const newScope = () => ({ closing: false, steps: [] as Array<() => unknown> });
+let scope = newScope();
 afterEach(async () => {
-  for (const c of cleanup.splice(0).reverse()) await c();
+  const ending = scope;
+  scope = newScope();
+  ending.closing = true;
+  const errors: unknown[] = [];
+  for (const step of ending.steps.reverse()) {
+    try {
+      await step();
+    } catch (e) {
+      errors.push(e);
+    }
+  }
   vi.unstubAllEnvs();
+  if (errors.length) throw new AggregateError(errors, `cleanup failed: ${errors.map((e) => (e as Error).message).join("; ")}`);
 }, 60_000);
+
+/**
+ * Splits one direction of a WebSocket connection (after its HTTP upgrade) into frames: the raw bytes to forward and the readable payload.
+ * The link sends whole, uncompressed frames; the machine's side is masked.
+ */
+function frames(onFrame: (raw: Buffer, text: string) => void) {
+  let buf = Buffer.alloc(0);
+  let upgraded = false;
+  return (chunk: Buffer) => {
+    buf = Buffer.concat([buf, chunk]);
+    if (!upgraded) {
+      const end = buf.indexOf("\r\n\r\n");
+      if (end < 0) return;
+      upgraded = true;
+      onFrame(buf.subarray(0, end + 4), "");
+      buf = buf.subarray(end + 4);
+    }
+    while (buf.length >= 2) {
+      const short = buf[1]! & 0x7f;
+      const masked = buf[1]! & 0x80;
+      const head = short < 126 ? 2 : short === 126 ? 4 : 10;
+      if (buf.length < head) return;
+      const length = short < 126 ? short : short === 126 ? buf.readUInt16BE(2) : Number(buf.readBigUInt64BE(2));
+      const body = head + (masked ? 4 : 0);
+      if (buf.length < body + length) return;
+      const payload = Buffer.from(buf.subarray(body, body + length));
+      if (masked) for (let i = 0; i < payload.length; i++) payload[i]! ^= buf[head + (i % 4)]!;
+      onFrame(buf.subarray(0, body + length), payload.toString("utf8"));
+      buf = buf.subarray(body + length);
+    }
+  };
+}
+
+/**
+ * A TCP relay to the hub for one machine. `loseNextAck()`: the machine's result of the next `message.deliver` is not forwarded and its link is
+ * dropped instead, so the machine reconnects and the hub is still owed the acknowledgement. `lost()` is the result that never arrived.
+ */
+async function hubRelay(hubUrl: string) {
+  const port = Number(new URL(hubUrl).port);
+  const sockets = new Set<Socket>();
+  const delivers: string[] = [];
+  let armed = false;
+  let lost: { ok: boolean } | undefined;
+  const server = createServer((machine) => {
+    const hub = connect(port, "127.0.0.1");
+    const drop = () => void [machine, hub].forEach((s) => s.destroy());
+    for (const s of [machine, hub]) {
+      sockets.add(s);
+      s.on("error", drop).on("close", () => {
+        sockets.delete(s);
+        drop();
+      });
+    }
+    // Only the worker link is a WebSocket; anything else the machine asks the hub passes straight through.
+    machine.once("data", (first) => {
+      if (!first.toString("latin1").startsWith("GET /v1/link")) {
+        hub.write(first);
+        machine.pipe(hub);
+        hub.pipe(machine);
+        return;
+      }
+      const up = frames((raw, text) => {
+        const frame = text.startsWith("{") ? JSON.parse(text) : {};
+        if (armed && frame.t === "cmd.result" && frame.id === delivers.at(-1)) {
+          armed = false;
+          lost = frame;
+          drop();
+        } else if (!machine.destroyed) hub.write(raw);
+      });
+      const down = frames((raw, text) => {
+        const frame = text.startsWith("{") ? JSON.parse(text) : {};
+        if (frame.t === "cmd" && frame.kind === "message.deliver") delivers.push(frame.id);
+        machine.write(raw);
+      });
+      up(first);
+      machine.on("data", up);
+      hub.on("data", down);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    loseNextAck: () => void (armed = true),
+    lost: () => lost,
+    delivers: () => delivers.length,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        for (const s of sockets) s.destroy();
+      }),
+  };
+}
 
 /** An owner token, and one machine (`h-<wolf>`) with its own token per wolf, added to the pack through the v1 routes. */
 async function pairPack(url: string, dataDir: string) {
@@ -51,29 +158,55 @@ async function pairPack(url: string, dataDir: string) {
 const eventually = <T>(check: () => T | Promise<T>) => vi.waitFor(check, { timeout: 20_000, interval: 50 });
 
 async function startStack() {
+  const own = scope;
+  /** Refuses to start anything once this test's cleanup has begun. */
+  const live = () => {
+    if (own.closing) throw new Error("the test is over; nothing more is started");
+  };
+  /** Registers the teardown before the start is awaited, so a start still in flight at cleanup is closed too. */
+  async function started<T>(start: () => Promise<T>, close: (t: T) => unknown): Promise<T> {
+    live();
+    const starting = start();
+    own.steps.push(async () => close(await starting));
+    return starting;
+  }
+  live();
   const tmp = mkdtempSync(join(tmpdir(), "wolf-msg-e2e-"));
-  cleanup.push(() => rmSync(tmp, { recursive: true, force: true }));
+  own.steps.push(() => rmSync(tmp, { recursive: true, force: true }));
   // Nothing here may use the real home folder; the wolfds get only the env below.
   vi.stubEnv("HOME", join(tmp, "home"));
 
-  const hub = await createHubServer({ dataDir: join(tmp, "hub"), port: 0, authPollMs: 30, curator: { enabled: false }, messageRetryMs: 100 });
-  cleanup.push(() => hub.close());
+  const hub = await started(
+    () => createHubServer({ dataDir: join(tmp, "hub"), port: 0, authPollMs: 30, curator: { enabled: false }, messageRetryMs: 100 }),
+    (h) => h.close(),
+  );
   const pack = await pairPack(hub.url, join(tmp, "hub"));
 
-  const workerds = new Map<Wolf, RunningWorkerd>();
+  const workerds = new Map<Wolf, Promise<RunningWorkerd>>();
+  const relay = await started(
+    () => hubRelay(hub.url),
+    (r) => r.close(),
+  );
+  own.steps.push(async () => {
+    const closed = await Promise.allSettled([...workerds.values()].map(async (w) => (await w).close()));
+    const failed = closed.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+  });
   const logs: string[] = [];
   async function startMachine(wolf: Wolf) {
+    live();
     const dir = join(tmp, `machine-${wolf}`);
     const wolvesDir = join(dir, "wolves");
     mkdirSync(join(wolvesDir, wolf), { recursive: true });
     writeFileSync(join(wolvesDir, wolf, "wolf.yaml"), `name: ${wolf}\nserve:\n  socket: ${join(dir, "unused.sock")}\n`);
     const token = pack.machines[wolf];
-    const workerd = await runWorkerd({
+    const starting = runWorkerd({
       wolvesDir,
       port: 0,
       command: [process.execPath, WOLFD],
       env: { PATH: process.env.PATH, HOME: join(tmp, "home"), WORK_ENDPOINT: hub.url, WORK_TOKEN: token },
-      hub: { hubUrl: hub.url, token, hostId: `h-${wolf}` },
+      // beta's link goes through the relay, so a test can lose one of its acknowledgements.
+      hub: { hubUrl: wolf === "beta" ? relay.url : hub.url, token, hostId: `h-${wolf}` },
       configDir: join(dir, "config"),
       kbMirrorDir: join(dir, "kb-mirror"),
       kbOps: join(dir, "librarian"),
@@ -84,16 +217,14 @@ async function startStack() {
       linkOptions: { baseMs: 20, capMs: 200 },
       log: (l) => void logs.push(`[${wolf}] ${l}`),
     });
-    workerds.set(wolf, workerd);
+    workerds.set(wolf, starting);
+    await starting;
     await ready(wolf);
   }
   async function stopMachine(wolf: Wolf) {
-    await workerds.get(wolf)?.close();
+    await (await workerds.get(wolf))?.close();
     workerds.delete(wolf);
   }
-  cleanup.push(async () => {
-    for (const wolf of [...workerds.keys()]) await stopMachine(wolf);
-  });
 
   const client = createV1Client({ baseUrl: hub.url, token: pack.ownerToken });
   /** The wolf's home thread, read through the hub and the worker link. */
@@ -120,13 +251,16 @@ async function startStack() {
     api,
     owner,
     home,
+    relay,
     startMachine,
     stopMachine,
     tmp,
     restartWolfd: async (wolf: Wolf) => {
-      const pid = () => workerds.get(wolf)!.supervisor.status()[0]!.pid;
+      live();
+      const { supervisor } = await workerds.get(wolf)!;
+      const pid = () => supervisor.status()[0]!.pid;
       const before = pid();
-      await workerds.get(wolf)!.supervisor.restartWolf(wolf);
+      await supervisor.restartWolf(wolf);
       expect(pid()).not.toBe(before);
       await ready(wolf);
     },
@@ -168,7 +302,7 @@ async function startStack() {
   return s;
 }
 
-describe("wolf messages between two machines", () => {
+describe("wolf messages between two machines", { timeout: 90_000 }, () => {
   it("holds a drafted message as a row on the sender until the owner sends it, then delivers it as the recipient's own turn", async () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "the build is green");
@@ -186,6 +320,7 @@ describe("wolf messages between two machines", () => {
     const id = await s.draft("alpha", "beta", "when you are free");
     const release = join(s.tmp, "release");
     const held = s.prompt("beta", `!hold ${release}`);
+    held.catch(() => {}); // awaited below; if an earlier step fails, this must not add an unhandled rejection
     await eventually(async () => expect((await s.home("beta")).busy).toBe(true));
     await s.send(id);
     await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
@@ -208,7 +343,11 @@ describe("wolf messages between two machines", () => {
     await eventually(async () =>
       expect((await s.texts("alpha")).join("\n")).toContain(`The owner declined your message to wolf beta (${id}). It was not delivered. Reason: not today`),
     );
-    expect((await s.home("beta")).messages).toEqual([]);
+    // Deliveries to a machine go oldest first: once a later message has arrived, the declined one can no longer be on its way.
+    const later = await s.draft("alpha", "beta", "something else");
+    await s.send(later);
+    await s.arrived("beta", "alpha", "something else", later);
+    expect(await s.received("beta", "drop the database")).toBe(0);
   });
 
   it("holds the recipient's reply for Send too", async () => {
@@ -247,7 +386,7 @@ describe("wolf messages between two machines", () => {
     expect((await s.owner("POST", `/v1/work/requests/${item.requestId}/approve`)).status).toBe(400);
   });
 
-  it("keeps a sent message undelivered while the recipient's machine is off, and delivers it once when it is back", async () => {
+  it("keeps a sent message undelivered while the recipient's machine is off, and delivers it when it is back", async () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "for later");
     await s.stopMachine("beta");
@@ -259,11 +398,21 @@ describe("wolf messages between two machines", () => {
     await s.startMachine("beta");
     await s.arrived("beta", "alpha", "for later", id);
     await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
-    // A restarted machine says hello again: several retry intervals later there is still one copy.
-    await s.stopMachine("beta");
-    await s.startMachine("beta");
-    await new Promise((r) => setTimeout(r, 500));
-    expect(await s.received("beta", "for later")).toBe(1);
+  });
+
+  it("delivers a message once when the hub sends it again because the acknowledgement was lost", async () => {
+    const s = await startStack();
+    const id = await s.draft("alpha", "beta", "only once");
+    s.relay.loseNextAck();
+    await s.send(id);
+    await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
+    // The wolfd had taken the first delivery, its result never reached the hub, and the hub sent the command again.
+    expect(s.relay.lost()).toMatchObject({ ok: true });
+    expect(s.relay.delivers()).toBe(2);
+    await s.arrived("beta", "alpha", "only once", id);
+    // A second copy would be queued ahead of this turn.
+    await s.prompt("beta", "anything else?");
+    expect(await s.received("beta", "only once")).toBe(1);
   });
 
   it("raises the waiting row again after the sender's wolfd restarts, and Send still clears it", async () => {

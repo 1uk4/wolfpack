@@ -16,7 +16,7 @@ import {
   type SkillSend,
 } from "../model/skill-drafts";
 import { newSkillText, readSkillFields, writeSkillFields } from "../model/skill-text";
-import { mayHaveWritten, useDeleteSkill, usePutSkill, useReadSkill, useSkill, type SkillDoc, type SkillVersion } from "../skills-hooks";
+import { mayHaveWritten, useDeleteSkill, usePutSkill, useReadSkill, useSkill, type SkillDoc, type SkillVersion } from "../hooks";
 
 type Failure = { status?: number; code?: string; message?: string } | null;
 

@@ -7,8 +7,7 @@ import { hashRoute } from "../../../shared/manifest";
 import { loadOf } from "../../../shared/query/hooks";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { Button, Chip, StateBlock } from "../../../shared/ui/page";
-import { useHubSettings, useWolfNames } from "../hooks";
-import { useSkills, type SkillRow } from "../skills-hooks";
+import { useHubSettings, useSkills, useWolfNames, type SkillRow } from "../hooks";
 import { OfflineNote, SelectBox, SettingsRow } from "./controls";
 import { SkillEditor, skillLoadError } from "./skill-editor";
 

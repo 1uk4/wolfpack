@@ -5,7 +5,6 @@
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { atomicWrite } from "@wolfpack/agents";
 import type { AttachmentRef } from "@wolfpack/protocol";
 import type { QueuedOwner } from "./thread-interrupt.js";
 
@@ -46,7 +45,7 @@ export function saveHeld(den: string, threadId: string, items: readonly HeldMess
   }
   mkdirSync(dirname(f), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(items));
+  writeFileSync(tmp, JSON.stringify(items), { mode: 0o600 });
   renameSync(tmp, f);
 }
 /** Delete a thread's held file: only for a thread that will never load again (removed or discarded), never on close. */
@@ -68,8 +67,17 @@ export class QueuedInputs extends Map<number, QueuedOwner> {
     try {
       const v: unknown = JSON.parse(readFileSync(queuedFileOf(this.den, this.threadId), "utf8"));
       for (const e of Array.isArray(v) ? v : [])
-        if (typeof e?.id === "number" && typeof e.text === "string" && Array.isArray(e.refs))
-          super.set(e.id, { text: e.text, refs: e.refs, wolf: e.wolf === true, origId: typeof e.origId === "number" ? e.origId : e.id });
+        if (typeof e?.id === "number" && typeof e.text === "string" && Array.isArray(e.refs)) {
+          // `wolf: true` is the earlier shape of an agent's message.
+          const origin = e.origin === "agent" || e.origin === "system" ? e.origin : e.wolf === true ? "agent" : undefined;
+          super.set(e.id, {
+            text: e.text,
+            refs: e.refs,
+            origId: typeof e.origId === "number" ? e.origId : e.id,
+            ...(origin ? { origin } : {}),
+            ...(e.withdrawn === true ? { withdrawn: true } : {}),
+          });
+        }
     } catch {
       /* none, or unreadable */
     }
@@ -92,11 +100,14 @@ export class QueuedInputs extends Map<number, QueuedOwner> {
     const file = queuedFileOf(this.den, this.threadId);
     // A failed write costs only the restart case: the live queue still works.
     try {
-      const items = [...this].filter(([, i]) => !i.cardAnswers).map(([id, i]) => ({ id, text: i.text, refs: i.refs, wolf: i.wolf, origId: i.origId }));
+      const items = [...this]
+        .filter(([, i]) => !i.cardAnswers)
+        .map(([id, i]) => ({ id, text: i.text, refs: i.refs, origin: i.origin, origId: i.origId, withdrawn: i.withdrawn }));
       if (items.length === 0) rmSync(file, { force: true });
       else {
         mkdirSync(dirname(file), { recursive: true });
-        atomicWrite(file, JSON.stringify(items));
+        writeFileSync(`${file}.tmp`, JSON.stringify(items), { mode: 0o600 });
+        renameSync(`${file}.tmp`, file);
       }
     } catch (e) {
       console.warn(`[thread ${this.threadId}] could not save the queued inputs: ${e instanceof Error ? e.message : e}`);

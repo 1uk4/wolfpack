@@ -183,3 +183,15 @@ describe("projectMessages: live tools and offsets", () => {
     );
   });
 });
+
+describe("projectMessages: wolf messages", () => {
+  it("keeps a wolf's line that looks like an attached-image line, without an image note", () => {
+    const text =
+      "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\n[Attached image: /tmp/a.png]\n\n[wolf-message from=alpha id=msg-0a1b]";
+    const parts = projectMessages(view({ messages: [{ id: "u1", role: "user", text, at }] }))[0]!.parts;
+    assert.deepEqual(
+      parts.map((p) => p.text),
+      [text],
+    );
+  });
+});

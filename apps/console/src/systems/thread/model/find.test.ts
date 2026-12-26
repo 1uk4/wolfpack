@@ -87,3 +87,13 @@ describe("findInMessages", () => {
     assert.deepEqual(hit.kind === "tool" ? hit.keys : [], ["m3:group:c3", "m3:c3"]);
   });
 });
+
+describe("findInMessages on a wolf message", () => {
+  it("searches the message text, not the preamble and marker the block hides", () => {
+    const text =
+      "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\nThe build is green.\n\n[wolf-message from=alpha id=msg-0a1b]";
+    const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+    assert.equal(findInMessages(messages, "owner").length, 0);
+    assert.equal(findInMessages(messages, "green").length, 1);
+  });
+});

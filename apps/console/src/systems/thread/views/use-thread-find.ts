@@ -6,7 +6,7 @@ import { messageAnchorId } from "../model/anchors";
 import type { ViewMessage } from "../model/view-types";
 
 /**
- * Find in the thread: open state, query, the current match, and what the match needs (an open reasoning block or tool group).
+ * Find in the thread: open state, query, the current match, and what the match needs (an open reasoning block, delivery block or tool group).
  * ⌘F / Ctrl+F opens it while the page is mounted. Only the loaded messages are searched.
  * `openRow` opens a tool row or group by the key the page keeps its state under.
  */
@@ -49,7 +49,7 @@ export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: s
       clearFindHighlights();
       return;
     }
-    if (container?.kind === "reasoning") setRevealed((r) => (r.has(container.key) ? r : new Set(r).add(container.key)));
+    if (container && container.kind !== "tool") setRevealed((r) => (r.has(container.key) ? r : new Set(r).add(container.key)));
     if (container?.kind === "tool") container.keys.forEach((k) => openRowRef.current(k));
     const frame = requestAnimationFrame(() => {
       const all = findDomMatches(document, query);
@@ -60,7 +60,7 @@ export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: s
       (chosen ? matchElement(chosen) : msgEl)?.scrollIntoView?.({ block: "center" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, query, messageId, ordinal, container, messages]);
+  }, [open, query, messageId, ordinal, container, messages, revealed]);
 
   useEffect(() => () => clearFindHighlights(), []);
 
@@ -84,7 +84,7 @@ export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: s
     close,
     inputRef,
     openFind: () => setOpen(true),
-    /** Reasoning blocks to show open, by key. */
+    /** Reasoning and delivery blocks to show open, by key. */
     revealed,
   };
 }

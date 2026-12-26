@@ -321,7 +321,10 @@ export function setState(ctx: ChildCtx, rec: ChildRecord, state: SubagentState):
     rec.finishedAt = new Date().toISOString();
     delete rec.step;
     delete rec.queuedSeq;
-    setPending(rec, pendingOf(rec).filter((m) => m.owner)); // the owner's unread words wait for a resume
+    setPending(
+      rec,
+      pendingOf(rec).filter((m) => m.owner),
+    ); // the owner's unread words wait for a resume
     releaseSlot(ctx, rec);
   } else if (state === "running") {
     delete rec.finishedAt;

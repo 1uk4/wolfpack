@@ -227,7 +227,10 @@ describe("/<skill> in an owner message", () => {
 });
 
 /** A thread over a fake engine: input 1 runs, later submits queue, abort withdraws them all. */
-async function rig(den: string, child?: { canResend: () => Promise<boolean>; keep?: (id: string, texts: readonly string[]) => Promise<{ state: string; kept: boolean }> }) {
+async function rig(
+  den: string,
+  child?: { canResend: () => Promise<boolean>; keep?: (id: string, texts: readonly string[]) => Promise<{ state: string; kept: boolean }> },
+) {
   const inputs: string[] = [];
   const batches: unknown[][] = [];
   let wake: (() => void) | undefined;
@@ -297,7 +300,11 @@ async function rig(den: string, child?: { canResend: () => Promise<boolean>; kee
         }
       : {}),
   } as never;
-  const rt: ThreadRuntime = new ThreadRuntime((child ? { id: "w/sub-1", kind: "subagent", parentThreadId: "w/home" } : { id: "w/home" }) as never, conv as never, host);
+  const rt: ThreadRuntime = new ThreadRuntime(
+    (child ? { id: "w/sub-1", kind: "subagent", parentThreadId: "w/home" } : { id: "w/home" }) as never,
+    conv as never,
+    host,
+  );
   await rt.attach();
   return { rt, inputs };
 }

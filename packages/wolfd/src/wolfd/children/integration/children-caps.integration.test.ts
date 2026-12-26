@@ -578,7 +578,8 @@ describe("/<skill> to a child", () => {
       const child = JSON.stringify(ctx.messages.filter((m) => m.role === "system")).includes("You are the sub-agent");
       if (child) given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
       const last = ctx.messages[ctx.messages.length - 1];
-      if (child && last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      if (child && last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK"))
+        return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
       return (a.step as Extract<FauxResponseStep, Function>)(ctx, options, ...rest);
     };
     return { step, started: a.started, given };
@@ -670,9 +671,9 @@ describe("/<skill> to a child", () => {
   });
 
   const childRec = (w: TestWolf, id: string) =>
-    (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; pending?: string[] }> } } }).registry.childSet.records.find(
-      (r) => r.id === id,
-    )!;
+    (
+      w.wolf.server as unknown as { registry: { childSet: { records: Array<{ id: string; state: string; pending?: string[] }> } } }
+    ).registry.childSet.records.find((r) => r.id === id)!;
   const childThread = (w: TestWolf, id: string) => (w.wolf.server as unknown as { subagents: { ctx: ChildCtx } }).subagents.ctx.port.thread(id)!;
   const noticesOf = (w: TestWolf, id: string) => {
     const notices: string[] = [];
@@ -888,7 +889,8 @@ describe("/<skill> to a child", () => {
     const step: FauxResponseStep = async (ctx, ...rest) => {
       given.push(JSON.stringify(ctx.messages.filter((m) => m.role === "user")));
       const last = ctx.messages[ctx.messages.length - 1];
-      if (last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK")) return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
+      if (last.role === "user" && JSON.stringify(last.content).includes("PLEASE-ASK"))
+        return fauxAssistantMessage(askCall({ question: "Which?" }), { stopReason: "toolUse" });
       return (ag.step as Extract<FauxResponseStep, Function>)(ctx, ...rest);
     };
     const w = await boot({ step }, { slots: tmp() });

@@ -183,7 +183,16 @@ describe("a sub-agent thread", () => {
     const eng = fakeEngine({ run: { inputs: [1] }, entries: [toolEntry(10, "a")] });
     const events: ThreadEvent[] = [];
     const childOwner = { canResend: async () => false, keep: async () => ({ state: "stopped", kept: false }) };
-    const host = { name: "w", focus: createFocusStore(undefined), settleMs: 200, closing: () => false, emitWolf() {}, onError() {}, stallTimeoutMs, childOwner };
+    const host = {
+      name: "w",
+      focus: createFocusStore(undefined),
+      settleMs: 200,
+      closing: () => false,
+      emitWolf() {},
+      onError() {},
+      stallTimeoutMs,
+      childOwner,
+    };
     const rt = new ThreadRuntime({ id: "w/sub-1", kind: "subagent", parentThreadId: "w/home" } as never, eng.conv as never, host as never);
     rt.observe((e) => events.push(e));
     await rt.attach();

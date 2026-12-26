@@ -1,6 +1,6 @@
 /**
- * wolfpack-dev ci flake scan|next|start|repro
- * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts) and runRepro (ci/flake/repro.ts), which hold the behaviour.
+ * wolfpack-dev ci flake scan|next|start|repro|prove
+ * Wires gh, git, the flake log and the clock into runFlake (ci/flake/flake.ts) runStart (ci/flake/start.ts), runRepro (ci/flake/repro.ts) and runProve (ci/flake/prove.ts), which hold the behaviour.
  */
 import { execFileSync, spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
@@ -51,11 +51,11 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
     }, timeoutMs);
     const done = (ok: boolean): void => {
       clearTimeout(timer);
-      process.off("SIGINT", interrupted).off("SIGTERM", interrupted);
+      process.off("SIGINT", interrupted).off("SIGTERM", interrupted).off("SIGHUP", interrupted);
       closeSync(out);
       resolve(timedOut ? "timeout" : ok ? "ok" : "failed");
     };
-    process.on("SIGINT", interrupted).on("SIGTERM", interrupted);
+    process.on("SIGINT", interrupted).on("SIGTERM", interrupted).on("SIGHUP", interrupted);
     child.once("error", () => done(false));
     child.once("exit", (code) => done(code === 0));
   });
@@ -63,7 +63,7 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
 
 export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
-  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro> [args…]", { exitCode: EXIT.usage });
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro|prove> [args…]", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),
@@ -77,7 +77,7 @@ export async function ciCmd(argv: string[]): Promise<number> {
     print: (text) => console.log(text),
     warn: (text) => console.error(`warning: ${text}`),
   };
-  if (rest[0] !== "start" && rest[0] !== "repro") {
+  if (!["start", "repro", "prove"].includes(rest[0] ?? "")) {
     runFlake(rest, port);
     return EXIT.ok;
   }
@@ -92,7 +92,12 @@ export async function ciCmd(argv: string[]): Promise<number> {
     packageBuild: (worktree) => ({ cmd: detectPm(worktree), args: ["run", "build"] }),
     step,
   };
-  if (rest[0] === "repro") return runRepro(rest.slice(1), { ...startPort, queue: { slots: testSettings(loadConfig(), process.env).slots } });
+  if (rest[0] !== "start") {
+    const measuring = { ...startPort, queue: { slots: testSettings(loadConfig(), process.env).slots } };
+    if (rest[0] === "repro") return runRepro(rest.slice(1), measuring);
+    // Imported here so the other commands do not load typescript.
+    return (await import("../ci/flake/prove.js")).runProve(rest.slice(1), measuring);
+  }
   await runStart(rest.slice(1), startPort);
   return EXIT.ok;
 }

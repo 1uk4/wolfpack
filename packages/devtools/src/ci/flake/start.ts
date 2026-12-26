@@ -125,7 +125,9 @@ function tail(log: string): string {
   }
 }
 
-async function setUp(port: StartPort, run: RunState, extra: Step[]): Promise<void> {
+/** Installs and builds the run's worktree, plus what this flake's test needs beyond that. */
+export async function setUpRun(port: StartPort, run: RunState): Promise<void> {
+  const extra = EXTRA_SETUP.find((e) => e.file === run.file)?.steps ?? [];
   const log = join(runDir(port.home, run.id), "setup.log");
   for (const step of [...port.buildSteps(run.worktree), ...extra]) {
     const what = [step.cmd, ...step.args].join(" ");
@@ -233,7 +235,7 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
     writeRun(port.home, run);
     // From the sha, so the branch gets no upstream and cannot be pushed onto the base by accident.
     port.git(["worktree", "add", "-b", branch, worktree, run.baseSha]);
-    await setUp(port, run, extra?.steps ?? []);
+    await setUpRun(port, run);
     failure = saveFailure(port, id, test.list);
     writeRun(port.home, { ...run, status: "ready" });
   } catch (err) {

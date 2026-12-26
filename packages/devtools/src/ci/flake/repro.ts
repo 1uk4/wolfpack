@@ -19,7 +19,7 @@ import { contentHash, isActive, listRuns, runDir, type RunState, withLock } from
 
 const USAGE = "Usage: ci flake repro <id> [--delay <file> --before '<exact line>' --ms <1..2000>] [--json] [--log <file>]";
 
-type Mode = "plain" | "load" | "delay";
+export type Mode = "plain" | "load" | "delay";
 
 export interface ReproPort extends StartPort {
   queue: { dir?: string; slots: number };
@@ -30,7 +30,7 @@ export interface ReproPort extends StartPort {
   signals?: EventEmitter;
 }
 
-interface Repro {
+export interface Repro {
   startedAt: string;
   baseSha: string;
   platform: string;
@@ -80,21 +80,25 @@ function requireOriginal(port: ReproPort, run: RunState): void {
 }
 
 /** Whether CI's newest failure of this test was itself a timeout. */
-function ciTimedOut(port: ReproPort, log: string, run: RunState): boolean {
+export function ciTimedOut(port: ReproPort, log: string, run: RunState): boolean {
   const test = groupTests(port, { log, base: run.baseSha }).find((t) => t.ids.has(run.id));
   const newest = [...(test?.list ?? [])].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
   return /timed out/i.test(newest?.error ?? "");
 }
 
+/** The repros recorded in a run directory; none when there is no readable repro.json. */
+export function readRepros(dir: string): Repro[] {
+  try {
+    return (JSON.parse(readFileSync(join(dir, "repro.json"), "utf8")) as { repros: Repro[] }).repros;
+  } catch {
+    return [];
+  }
+}
+
 /** Adds this repro to <run dir>/repro.json, or updates it there; written whole, then renamed into place. */
 function recorder(dir: string): (repro: Repro) => void {
   const file = join(dir, "repro.json");
-  let earlier: Repro[] = [];
-  try {
-    earlier = (JSON.parse(readFileSync(file, "utf8")) as { repros: Repro[] }).repros;
-  } catch {
-    // the first one
-  }
+  const earlier = readRepros(dir);
   return (repro) => {
     writeFileSync(`${file}.tmp`, `${JSON.stringify({ version: 1, repros: [...earlier, repro] }, null, 2)}\n`);
     renameSync(`${file}.tmp`, file);
@@ -119,7 +123,7 @@ function report(repro: Repro): string {
 }
 
 /** The delay goes in once the test slot is held, and is taken out again whatever happens. */
-function delayed(port: ReproPort, run: RunState, plan: DelayPlan, deadline: number): NonNullable<Measure["around"]> {
+export function delayed(port: ReproPort, run: RunState, plan: DelayPlan, deadline: number): NonNullable<Measure["around"]> {
   const dir = runDir(port.home, run.id);
   return async (runs) => {
     try {

@@ -21,6 +21,8 @@ export interface ModeResult {
 export interface Measure {
   target: Target;
   runs: number;
+  /** Failures, and errors, after which no more runs start (5). */
+  stopAfter?: number;
   load?: LoadPlan | undefined;
   countTimeouts: boolean;
   deadline: number;
@@ -57,8 +59,9 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
   };
   const left = (): number => m.deadline - m.now().getTime();
   const stop = m.load && left() > 0 ? startLoad(m.load, left()) : undefined;
+  const stopAfter = m.stopAfter ?? STOP_AFTER;
   try {
-    while (result.runs < m.runs && result.failures < STOP_AFTER && result.errors < STOP_AFTER) {
+    while (result.runs < m.runs && result.failures < stopAfter && result.errors < stopAfter) {
       if (m.signal.aborted) throw interrupted();
       const remaining = left();
       if (remaining <= 0) return false;

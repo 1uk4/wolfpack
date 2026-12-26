@@ -86,7 +86,7 @@ export const InventoryEntrySchema = z.object({
   tokens24h: z.object({ input: z.number().int().nonnegative(), output: z.number().int().nonnegative(), usd: z.number().nonnegative().optional() }).optional(),
   /** A workerd entry only: the versions of the components this machine's bundle carries (versions.json: cli, workerd, wolfd, hubd, console). Absent = source mode or an older workerd; a missing component shows as unknown. */
   components: z.record(z.string().min(1).max(32), z.string().min(1).max(64)).optional(),
-  /** A workerd entry only: this machine's updater is failed or installing (scripts/auto-update.mjs status file). Absent = neither, or not reported (older workerd). */
+  /** A workerd entry only: this machine's updater is failed or installing (its status.json). Absent = neither, or not reported (older workerd). */
   updateState: InventoryUpdateStateSchema.optional(),
   /** Key presence per slot (workerd entries only, work-wolfpack-6EmU8pu). Never the value: only a mask. */
   keys: z

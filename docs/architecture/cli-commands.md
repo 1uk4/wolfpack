@@ -183,7 +183,7 @@ Who is up: machines (link, last seen), wolves (state, focus) and consoles (prese
 
 ### `update apply <machine>`
 
-Tell a machine to download, verify and switch to a release (machines.command update.apply)
+Tell a machine to download, verify and switch to a release (machines.command update.run)
 
 - `--version <value>`: Not supported yet (pinned versions); update apply installs the channel latest
 

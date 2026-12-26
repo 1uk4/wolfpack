@@ -1,7 +1,7 @@
 /**
  * The machine's update subscription file (work-wolfpack-j5cXJoQ): `{schema:1, channel: stable|main, mode: off|button|auto}`, read by
- * scripts/auto-update.mjs (and auto-update-mac.mjs). Same format and validation as the old console's PUT /api/health/subscription.
- * On a Linux host deploy/auto-update/updater-lib.sh prepare_subscription_dir makes the directory root:workerd-wolves 0775 and the file 0664,
+ * the machine updater (services/updater). Same format and validation as the old console's PUT /api/health/subscription.
+ * On a Linux host deploy/update/setup.sh makes the directory root:workerd-wolves 0775 and the file 0664,
  * so workerd (user workerd-wolves) can replace it. A machine without the directory has no updater here: `not_managed`, nothing created.
  */
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";

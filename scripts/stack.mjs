@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Forwarding shim. REMOVE after the next stable release (once every installed runtime has updated past the move of this script).
-// An installed runtime still on the old layout (the Mac auto-update-mac.mjs it is running, a launchd job, a hand-typed command)
+// An installed runtime still on the old layout (a launchd job, a hand-typed command)
 // calls scripts/stack.mjs by path after pulling new code. The script now lives at packages/devtools/src/stack/stack.mjs.
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

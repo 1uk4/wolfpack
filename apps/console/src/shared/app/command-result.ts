@@ -27,7 +27,7 @@ export async function ranCommand(p: Promise<CommandResult>): Promise<CommandResu
   throw new Error((r.code && WORDS[r.code]) || r.message || "The machine could not run the command.");
 }
 
-/** `update.run` / `update.apply`: "an update is already running" is not a failure, the machine is doing what was asked; the row then reads Updating… from the updater's own status. */
+/** `update.run`: "an update is already running" is not a failure, the machine is doing what was asked; the row then reads Updating… from the updater's own status. */
 export async function ranUpdate(p: Promise<CommandResult>): Promise<CommandResult> {
   const r = await p;
   return !r.ok && r.code === "update_busy" ? { ...r, ok: true } : ranCommand(Promise.resolve(r));

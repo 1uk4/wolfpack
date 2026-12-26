@@ -193,7 +193,8 @@ Never give a wolf the hub token or another wolf's files.
 ## 7. Updating
 
 - Manually: get the new bundle (section 2) and run the component's `setup.sh install --bundle <dir>`; roll back with `setup.sh rollback`.
-- A host on the one update path updates from the bundle itself: `deploy/update/RUNBOOK.md`.
+- A host on the one update path updates from the bundle itself (the console Update button, `wolfpack update apply <machine>`): `deploy/update/RUNBOOK.md`. It covers hubd, `wolfd@` and `workerd-wolves`, not the link-only `workerd.service`.
+- A joined user machine (section 4) updates the same way, with an optional auto switch.
 
 ## 8. Checklist
 

@@ -120,7 +120,7 @@ export const machineRotate = (d: SdkDeps, io: Io, machine: string) =>
 
 export async function updateApply(d: SdkDeps, io: Io, machine: string, version?: string): Promise<void> {
   if (version) throw new UsageError("--version is not supported yet: update apply installs the channel latest");
-  return machineCommand(d, io, machine, "update.apply", undefined, `update started on ${machine}`);
+  return machineCommand(d, io, machine, "update.run", undefined, `update started on ${machine}`);
 }
 
 export const updateRollback = (d: SdkDeps, io: Io, machine: string) =>

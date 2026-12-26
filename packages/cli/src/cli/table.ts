@@ -475,7 +475,7 @@ export const COMMANDS: Command[] = [
   {
     group: "update",
     verb: "apply",
-    summary: "Tell a machine to download, verify and switch to a release (machines.command update.apply)",
+    summary: "Tell a machine to download, verify and switch to a release (machines.command update.run)",
     args: [{ name: "machine", required: true }],
     flags: [{ name: "version", type: "string", summary: "Not supported yet (pinned versions); update apply installs the channel latest" }],
     run: async ({ ctx, flags, args }) => {

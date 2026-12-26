@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-// work-wolfpack-jScCkFy: `setup.sh install` is the one path every deploy takes (deploy-release.sh and the auto-updater call it),
+// work-wolfpack-jScCkFy: `setup.sh install` is the one path every deploy takes (a first install and the updater rely on it),
 // so a changed unit in the bundle must land on a host that already has one. Driven with SETUP_ROOT (temp tree) and a stubbed systemctl.
 const repo = join(__dirname, "..");
 const tmps: string[] = [];

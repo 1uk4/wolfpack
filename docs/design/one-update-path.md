@@ -1,6 +1,6 @@
 # One update path for the whole pack (work-wolfpack-7jeDQ9o)
 
-Status: approved by the owner on 24 Dec 2026. Decisions: wolfd restarts wait for idle, with a Restart now button to force them; root servers switch before the 27 Dec freeze; updates are whole-machine; auto-update is off by default; each machine can switch between stable and main.
+Status: built; the old update paths are removed (work-wolfpack-JqZGgBO). Approved by the owner on 24 Dec 2026. Decisions: wolfd restarts wait for idle, with a Restart now button to force them; root servers switch before the 27 Dec freeze; updates are whole-machine; auto-update is off by default; each machine can switch between stable and main.
 
 ## Inventory: every update path today
 

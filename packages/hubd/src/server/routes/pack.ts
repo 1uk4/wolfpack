@@ -201,7 +201,7 @@ const machineCommand: Handler = async (ctx, { req, res, params, identity }) => {
   const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
   const out = await ctx.commandHub.run(params.id!, body);
   // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
-  if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && (body.kind === "update.run" || body.kind === "update.apply"))
+  if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && body.kind === "update.run")
     ctx.bus.emitV1("update.state-changed", { state: "started" }, { kind: "system", id: "hub" });
   return sendResult(res, out.status, out.body);
 };

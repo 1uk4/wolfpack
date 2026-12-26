@@ -1,6 +1,6 @@
 # 0033. Machine command names follow the F3 table; the installer URL waits for the hub
 
-Status: accepted (work-wolfpack-hsWKiSN, feature work-wolfpack-Uf2EpVn, F12 task 9; owner of the feature decided 2 Dec 2026).
+Status: accepted (work-wolfpack-hsWKiSN, feature work-wolfpack-Uf2EpVn, F12 task 9; owner of the feature decided 2 Dec 2026). Since work-wolfpack-JqZGgBO `update.apply` is removed: the CLI sends `update.run`.
 
 ## Context
 

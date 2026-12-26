@@ -12,14 +12,8 @@ const PUBKEY = /^ssh-ed25519 [A-Za-z0-9+/=]+( [A-Za-z0-9._@-]+)?$/;
 /** The allowlist of the forced command, as data. Everything the account can run comes from here. */
 const UNIT_RE = String.raw`^(wolfd@[a-z0-9-]+|workerd(@[a-z0-9-]+)?|hubd|wolfpack-[a-z0-9-]+)(\.service|\.timer)?$`;
 const LIST_PATTERNS = ["wolfd@*", "workerd*", "hubd*", "wolfpack-*"];
-// Install roots as the auto-updater uses them (scripts/auto-update.mjs sfoUnits). status.json comes first: its units.*.current is the running version.
-// wolfd has one root per wolf (/home/wolf-<name>/release), so it is covered by status.json only (no user-supplied or globbed paths).
-const VERSION_FILES = [
-  "/var/lib/wolfpack-auto-update/status.json",
-  "/opt/wolfpack-hubd/current/VERSION",
-  "/opt/wolfpack-workerd-wolves/current/VERSION",
-  "/opt/wolfpack-console/current/VERSION",
-];
+// The server install (deploy/update/): the updater's status, then the installed bundle's version and its component versions (no user-supplied or globbed paths).
+const VERSION_FILES = ["/opt/wolfpack/update/status.json", "/opt/wolfpack/wolfpack/VERSION", "/opt/wolfpack/wolfpack/versions.json"];
 const MAX_LINES = 5000;
 const DEFAULT_LINES = 200;
 const PS_USERS = "hubd|workerd|wolf-[a-z0-9-]+|wolfpack[a-z0-9-]*";

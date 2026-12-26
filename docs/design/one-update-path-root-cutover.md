@@ -1,6 +1,6 @@
 # Root servers on the one update path (work-wolfpack-KpWRQGm)
 
-Companion to `one-update-path.md`. Status: planned on 24 Dec 2026. The host steps need the owner's confirmation one at a time.
+Companion to `one-update-path.md`. Status: historical; the old paths named here are removed (work-wolfpack-JqZGgBO). Planned on 24 Dec 2026. The host steps need the owner's confirmation one at a time.
 
 ## Facts that shape it
 - The live root workerd is `workerd-wolves.service`. It runs as user `workerd-wolves`, keeps state in `/var/lib/workerd-wolves` and listens on loopback port 7143. `deploy/workerd/workerd.service` (user `workerd`, port 7142) is retired, so use `workerd-wolves` everywhere.

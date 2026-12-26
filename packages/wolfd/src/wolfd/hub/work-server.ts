@@ -11,14 +11,14 @@ const NEEDS_HUBD = "the sandbox needs hubd to run its work server: set WOLFD_HUB
 
 /**
  * WOLFD_HUBD_ENTRY, hubd.mjs beside the bundle, hubd.mjs one level up (desktop: runtime/wolfd/wolfd.mjs, runtime/hubd.mjs),
- * /opt/wolfpack-hubd/current/hubd.mjs (server install), then the repo's packages/hubd/dist/cli/cli.js.
+ * ../hubd/hubd.mjs (install bundle), /opt/wolfpack/wolfpack/hubd/hubd.mjs (server install), then the repo's packages/hubd/dist/cli/cli.js.
  */
 export function resolveHubdEntry(deps: EntryResolveDeps = {}): string {
   const found = resolveEntry(
     {
       envVar: "WOLFD_HUBD_ENTRY",
-      beside: ["hubd.mjs", join("..", "hubd.mjs")],
-      installed: ["/opt/wolfpack-hubd/current/hubd.mjs"],
+      beside: ["hubd.mjs", join("..", "hubd.mjs"), join("..", "hubd", "hubd.mjs")],
+      installed: ["/opt/wolfpack/wolfpack/hubd/hubd.mjs"],
       repo: join("hubd", "dist", "cli", "cli.js"),
     },
     deps,

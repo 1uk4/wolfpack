@@ -9,6 +9,7 @@ import {
   parseThreadFrame,
   LinkWolfSchema,
 } from "./link.js";
+import { CommandRequestSchema } from "./schema/cards/command.js";
 import { ERROR_HTTP_STATUS } from "./schema/index.js";
 
 describe("thread frames inside relay chunks", () => {
@@ -99,10 +100,16 @@ describe("command frames", () => {
     expect(f("wolves.restart", {})).toBe(true);
   });
 
-  it("update.apply takes no version until pinned versions exist", () => {
-    const f = (args: unknown) => parseLinkFrame(JSON.stringify({ t: "cmd", id: "c-9", kind: "update.apply", args })).ok;
-    expect(f({ component: "hubd" })).toBe(true);
-    expect(f({ version: "1.2.3" })).toBe(false);
+  it("refuses the removed update.apply from an older CLI or console, as a command frame and as a hub request", () => {
+    expect(parseLinkFrame(JSON.stringify({ t: "cmd", id: "c-9", kind: "update.apply", args: {} })).ok).toBe(false);
+    expect(CommandRequestSchema.safeParse({ kind: "update.apply" }).success).toBe(false);
+  });
+
+  it("accepts the hello of an older worker that still advertises update.apply, dropping the kind it no longer knows", () => {
+    const r = parseLinkFrame(
+      JSON.stringify({ t: "hello", v: 1, hostId: "box", laptop: false, wolves: [], kbRevisions: {}, commands: ["update.run", "update.apply"] }),
+    );
+    expect(r.ok && r.frame.t === "hello" && r.frame.commands).toEqual(["update.run"]);
   });
 
   it("accepts update.run only with an allowlisted component and a boolean clearFailed", () => {
@@ -126,7 +133,7 @@ describe("command frames", () => {
     expect(old.ok && (old.frame as { commands?: string[] }).commands).toBeUndefined();
     const nu = parseLinkFrame(JSON.stringify({ ...hello, commands: ["logs.fetch", "wolves.restart"], pubkey: "abc" }));
     expect(nu.ok && nu.frame).toMatchObject({ commands: ["logs.fetch", "wolves.restart"], pubkey: "abc" });
-    expect(parseLinkFrame(JSON.stringify({ ...hello, commands: ["nope"] })).ok).toBe(false);
+    expect(parseLinkFrame(JSON.stringify({ ...hello, commands: [7] })).ok).toBe(false);
   });
 });
 

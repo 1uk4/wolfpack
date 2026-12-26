@@ -92,8 +92,7 @@ export function stampedVersion(stamps: URL[], pkg: URL, release: { releaseFile?:
 export const DEFAULT_SUBSCRIPTION_FILE = "/var/lib/wolfpack-subscription/subscription.json";
 
 /**
- * The subscription file this machine's updater reads: `WOLFPACK_SUBSCRIPTION_FILE` if set, else ~/.wolfpack/release-channel.json on a Mac
- * (scripts/auto-update-mac.mjs), else the default path. Platform and home are injectable for tests.
+ * The subscription file this machine's updater reads: `WOLFPACK_SUBSCRIPTION_FILE` if set, else ~/.wolfpack/release-channel.json on a Mac, else the default path. Platform and home are injectable for tests.
  */
 export function subscriptionFile(
   env: Record<string, string | undefined> = process.env,

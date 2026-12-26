@@ -13,7 +13,7 @@ describe("machine command names in the F3 table (work-wolfpack-hsWKiSN)", () => 
     }
   });
 
-  it("every kind the CLI sends over the channel (rotate, update.apply, update.rollback too) is a kind the protocol and workerd accept", () => {
-    for (const kind of ["rotate", "update.apply", "update.rollback", "logs.fetch", "wolves.restart"]) expect(COMMAND_KINDS).toContain(kind);
+  it("every kind the CLI sends over the channel (rotate, update.run, update.rollback too) is a kind the protocol and workerd accept", () => {
+    for (const kind of ["rotate", "update.run", "update.rollback", "logs.fetch", "wolves.restart"]) expect(COMMAND_KINDS).toContain(kind);
   });
 });

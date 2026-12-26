@@ -1,6 +1,6 @@
 # 0071. Updates reach the static console through the hub, not a console-server route
 
-Status: accepted (work-wolfpack-V7aVxzQ, feature F17a task 3). Design: 13-console.md.
+Status: accepted (work-wolfpack-V7aVxzQ, feature F17a task 3). Design: 13-console.md. Point 4 (the Mac launchd updater) is superseded by the one update path (work-wolfpack-7jeDQ9o).
 
 ## Decision
 

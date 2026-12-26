@@ -1,10 +1,10 @@
 /**
  * The update watchdog: a small standalone node script that runs OUTSIDE workerd (a transient systemd --user unit, or a one-shot launchd job; see
  * ServiceAdapter.launchOutside), so the restart it performs cannot kill it. It restarts the units, then judges the new version with the same
- * criteria as deploy/release/deploy-release.sh: the unit is active; after a settle period the unit's identity (systemd InvocationID + NRestarts,
+ * criteria: the unit is active; after a settle period the unit's identity (systemd InvocationID + NRestarts,
  * launchd pid + runs) is unchanged, so a crash loop fails; and workerd's local /healthz answers with the new bundle version within the health timeout.
  * Pass: status healthy, prune. Fail: switch the symlink back, restart, check the old version the same way; rolled-back, or failed with code
- * `rollback-unhealthy` (deploy-release.sh exit 4). It heartbeats status.json (updatedAt) so `resume()` can tell a dead watchdog from a live one,
+ * `rollback-unhealthy`. It heartbeats status.json (updatedAt) so `resume()` can tell a dead watchdog from a live one,
  * and it owns `<root>/update/lock` until it is done.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -83,7 +83,7 @@ async function extraOk() {
   for (const p of x.sockets || []) if (!fs.existsSync(p)) return false;
   return true;
 }
-// Root hosts: no error-priority journal line for any unit's CURRENT invocation (the deploy-release.sh check). Skipped for the other probes.
+// Root hosts: no error-priority journal line for any unit's CURRENT invocation. Skipped for the other probes.
 async function journalOk(invs) {
   if (cfg.probe.kind !== "systemd-system") return true;
   for (const v of invs) {

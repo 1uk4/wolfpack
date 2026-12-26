@@ -1,4 +1,4 @@
-/** Seam: src/shared/chat-bar/rows/wolf-message-rows (useMessageRows), drawn in the queued stack, against a fake hub client. */
+/** Seam: src/shared/chat-bar/rows/owner-rows (useOwnerRows), drawn in the queued stack, against a fake hub client. */
 import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { afterEach, describe, it, mock } from "node:test";
 
 import type { PendingCard } from "@wolfpack/protocol";
 
-const { useMessageRows } = await import("./wolf-message-rows.tsx");
+const { useOwnerRows } = await import("./owner-rows.tsx");
 const { QueuedStack } = await import("../queued-stack.tsx");
 
 const card = (id: string, body: string, to = "beta") => ({
@@ -15,7 +15,7 @@ const card = (id: string, body: string, to = "beta") => ({
 });
 
 function Harness({ cards }: { cards: unknown[] }) {
-  const r = useMessageRows({ pending: cards as PendingCard[] });
+  const r = useOwnerRows({ pending: cards as PendingCard[] }, "alpha:home", { answerHandoff: async () => {}, reload: async () => {} });
   return (
     <>
       <p data-testid="left">{r.cards.pending.length}</p>

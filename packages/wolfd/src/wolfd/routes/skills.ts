@@ -56,7 +56,11 @@ function view(id: string, text: string): SkillView {
   return { id, name: fm.name || id, description: fm.description ?? "", source: "wolf", etag: promptEtag(text), text };
 }
 
+/** The own skills; `overridden` on one that is not loaded (a symlinked folder) while a pack skill of its id or name is. */
 function list(den: string) {
+  const effective = effectiveSkills(den);
+  const loaded = new Set(effective.flatMap((s) => (s.source === "wolf" ? [s.id] : [])));
+  const pack = new Set(effective.flatMap((s) => (s.source === "pack" ? [s.id, s.name] : [])));
   return folders(den).flatMap((id) => {
     const dir = join(den, "skills", id);
     const file = join(dir, "SKILL.md");
@@ -69,11 +73,12 @@ function list(den: string) {
     }
     const { text: _text, ...summary } = view(id, content);
     const linked = lstat(dir)?.isSymbolicLink() || lstat(file)?.isSymbolicLink();
-    return [{ ...summary, ...(!linked && writable(den, id) ? {} : { readOnly: true as const }) }];
+    const overridden = !loaded.has(id) && (pack.has(id) || pack.has(summary.name));
+    return [{ ...summary, ...(!linked && writable(den, id) ? {} : { readOnly: true as const }), ...(overridden ? { overridden: true as const } : {}) }];
   });
 }
 
-/** The cached pack skills, read-only here (no write route reaches them); `overridden` when an own skill hides one. */
+/** The cached pack skills, read-only here (no write route reaches them); `overridden` when an own or earlier pack skill hides one. */
 function packList(den: string) {
   const used = new Set(effectiveSkills(den).flatMap((s) => (s.source === "pack" ? [s.id] : [])));
   const root = packSkillsCacheDir(den);

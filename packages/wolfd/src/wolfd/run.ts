@@ -435,6 +435,13 @@ async function startConfigured(
       log,
       ...(config.prompts?.structuredOutput !== undefined ? { structuredOutput: config.prompts?.structuredOutput } : {}),
     });
+  /** Every input of the prompt that can change while wolfd runs. Read it before composing, never after. */
+  const promptKey = () => {
+    const snap = wi?.snapshot(wsId);
+    const skills = effectiveSkills(config.den).map((s) => [s.name, s.description, s.path]);
+    return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
+  };
+  const bootKey = promptKey();
   const context = contextFor(cwd);
   for (const w of wsSettings.warnings) log(`warning: ${w}`);
 
@@ -505,17 +512,11 @@ async function startConfigured(
       }
     };
     await reconcile(conversation, withTier(desired, homeTier, homeStored), dropProviderSession(conversation));
-    const prompts = new PromptRefresh({
-      key: () => {
-        const snap = wi?.snapshot(wsId);
-        const skills = effectiveSkills(config.den).map((s) => [s.name, s.description, s.path]);
-        return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
-      },
-      compose: (at) => contextFor(at).instructions,
-      desired,
-      onChanged: (conv) => dropProviderSession(conv)(),
-    });
-    prompts.mark(conversation);
+    const prompts = new PromptRefresh(
+      { key: promptKey, compose: (at) => contextFor(at).instructions, desired, onChanged: (conv) => dropProviderSession(conv)() },
+      bootKey,
+    );
+    prompts.mark(conversation, bootKey);
 
     const stallEnv = Number(env.WOLFPACK_STALL_TIMEOUT_MS);
     // Finished turns feed the usage ledger (nothing else does since wolfd replaced the pi launcher).
@@ -547,13 +548,12 @@ async function startConfigured(
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
       create: async () => {
-        prompts.sync();
-        const conv = await engine.conversations.create(desired);
-        prompts.mark(conv);
+        const key = prompts.sync();
+        const conv = await engine.conversations.create({ ...desired });
+        prompts.mark(conv, key);
         return conv;
       },
       get: async (id) => {
-        prompts.sync();
         const conv = await engine.conversations.get(id);
         // A feature thread whose workspace was created keeps its cwd there (home's would move it back).
         const saved = loadThreads(config.den).find((t) => t.conversationId === id);
@@ -565,10 +565,11 @@ async function startConfigured(
           setThreadWorkspace(config.den, saved.id, undefined);
           workspace = undefined;
         }
-        const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : desired;
+        const key = prompts.sync(); // read with no await between it and the composing of `want`
+        const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
         if (conv) {
           await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
-          prompts.mark(conv);
+          prompts.mark(conv, key);
         }
         return conv;
       },

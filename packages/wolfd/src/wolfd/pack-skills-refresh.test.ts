@@ -61,7 +61,7 @@ async function fakeHub() {
 
 async function until(cond: () => unknown) {
   const end = Date.now() + 4000;
-  while (!cond()) {
+  while (!(await cond())) {
     if (Date.now() > end) throw new Error("timed out");
     await new Promise((r) => setTimeout(r, 15));
   }
@@ -77,7 +77,7 @@ async function prompt(w: TestWolf, conv = w.wolf.conversation) {
 
 async function boot(hub: Awaited<ReturnType<typeof fakeHub>>) {
   const released: string[] = [];
-  const w = await startTestWolf({ script: Array.from({ length: 8 }, reply), env: hub.env, modelRelease: (id) => void released.push(id) });
+  const w = await startTestWolf({ script: Array.from({ length: 64 }, reply), env: hub.env, modelRelease: (id) => void released.push(id) });
   live.push(w);
   await until(hub.connected);
   return { w, released };
@@ -102,9 +102,11 @@ describe("skill changes reach the next turn", () => {
 
     hub.state.skills = [{ name: "deploy", text: md("shipped by the pack") }];
     hub.emit("pack.skills-changed", { id: "deploy", revision: 1, deleted: false });
-    await new Promise((r) => setTimeout(r, 200));
-    await w.submit("three");
-    expect(await prompt(w)).toContain("shipped by the pack");
+    // The event only marks the cache stale, so the turns are the one place to see it arrive.
+    await until(async () => {
+      await w.submit("three");
+      return (await prompt(w)).includes("shipped by the pack");
+    });
 
     const n = released.length;
     await w.submit("four");

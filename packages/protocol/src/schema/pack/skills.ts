@@ -20,7 +20,10 @@ export const SkillViewSummarySchema = z.object({
   description: z.string(),
   source: z.enum(["wolf", "pack"]),
   etag: z.string(),
-  /** A pack skill that the wolf's own skill of the same id or name hides. */
+  /**
+   * Listed but not the one in use: a pack skill hidden by the wolf's own of the same id or name, or by a pack skill of
+   * the same name with an earlier id; or an own symlinked folder (not loaded) whose pack namesake is in use.
+   */
   overridden: z.literal(true).optional(),
   /** Present when the folder name is not a valid id, or it or SKILL.md or the skills root is a symlink: the API cannot change it. */
   readOnly: z.literal(true).optional(),

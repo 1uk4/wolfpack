@@ -18,15 +18,15 @@ function conversation(instructions: string) {
 
 describe("prompt refresh", () => {
   it("recomposes when the inputs moved after the prompt was composed and before the refresh started", async () => {
-    let inputs = "booted";
+    let inputs = "no skills";
     const composedFrom = inputs;
-    const desired = { cwd: "/w", instructions: "booted" };
-    inputs = "late"; // a slow boot fetch lands here
+    const desired = { cwd: "/w", instructions: "no skills" };
+    inputs = "late skills"; // a slow boot fetch lands here
     const prompts = new PromptRefresh({ key: () => inputs, compose: () => inputs, desired, onChanged: async () => {} }, composedFrom);
     const { agent, conv } = conversation(desired.instructions);
     prompts.mark(conv, composedFrom);
     await prompts.apply(conv);
-    expect(agent.instructions).toBe("late");
+    expect(agent.instructions).toBe("late skills");
   });
 
   it("tries again after a compose that failed", async () => {

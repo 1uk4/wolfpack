@@ -572,13 +572,13 @@ export const ops = {
     /** Every link graded ok/degraded/down from the hub's presence store. */
     health: op<void, I<typeof PackHealthSchema>>("GET", "/v1/pack/health"),
     patch: op<{ body: PackPatchBody }, PackDoc>("PATCH", "/v1/pack"),
-    /** The pack-wide "Use for" ticks per provider; absent = on. */
     /** Skills every wolf of the pack gets. Writes are owner only; a stale `basedOnRevision` is 409 `conflict`. */
     skillsList: op<{ query?: { text?: "1" } } | void, I<typeof PackSkillListSchema>>("GET", "/v1/pack/skills"),
     skillsGet: op<{ path: Id }, I<typeof WorkspaceDocSchema>>("GET", "/v1/pack/skills/:id"),
     skillsPut: op<{ path: Id; body: WorkspaceDocPutBody }, I<typeof WorkspaceDocPutResponseSchema>>("PUT", "/v1/pack/skills/:id"),
     skillsDelete: op<{ path: Id; query: { basedOnRevision: number } }, I<typeof WorkspaceDocPutResponseSchema>>("DELETE", "/v1/pack/skills/:id"),
     skillsRevisions: op<{ path: Id }, I<typeof WorkspaceDocRevisionsSchema>>("GET", "/v1/pack/skills/:id/revisions"),
+    /** The pack-wide "Use for" ticks per provider; absent = on. */
     keyUses: op<void, KeyUsesMap>("GET", "/v1/pack/key-uses"),
     /** Owner. Merges `uses` over one provider's ticks and relays them to the machines. */
     setKeyUses: op<{ body: { provider: string; uses: Record<string, boolean> } }, KeyUsesMap & { ok: true; machines: Record<string, boolean> }>(

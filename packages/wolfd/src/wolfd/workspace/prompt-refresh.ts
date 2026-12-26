@@ -18,26 +18,31 @@ export class PromptRefresh {
   private current: string;
   private readonly applied = new Map<EngineConversation["id"], string>();
 
-  constructor(private readonly deps: PromptRefreshDeps) {
-    this.current = deps.key();
+  /** `composedFrom` is the key read just before `desired.instructions` was composed: inputs that moved since then are picked up. */
+  constructor(
+    private readonly deps: PromptRefreshDeps,
+    composedFrom: string,
+  ) {
+    this.current = composedFrom;
   }
 
-  /** Recompose the home instructions when the inputs changed. */
-  sync(): void {
+  /** Recompose the home instructions when the inputs changed. Returns the key they are now composed from. */
+  sync(): string {
     const key = this.deps.key();
-    if (key === this.current) return;
-    this.current = key;
-    this.deps.desired.instructions = this.deps.compose(this.deps.desired.cwd!);
+    if (key !== this.current) {
+      this.deps.desired.instructions = this.deps.compose(this.deps.desired.cwd!);
+      this.current = key; // only after compose succeeded, so a failed one is retried
+    }
+    return key;
   }
 
-  /** `conv` was just configured from the current inputs. */
-  mark(conv: EngineConversation): void {
-    this.applied.set(conv.id, this.current);
+  /** `conv` was just configured with a prompt composed from the inputs `key` names. */
+  mark(conv: EngineConversation, key: string): void {
+    this.applied.set(conv.id, key);
   }
 
   async apply(conv: EngineConversation): Promise<void> {
-    this.sync();
-    const key = this.current;
+    const key = this.sync();
     if (this.applied.get(conv.id) === key) return;
     const watch = await conv.watch();
     const have = watch.snapshot.agent;

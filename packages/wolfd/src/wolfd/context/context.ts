@@ -132,12 +132,21 @@ export interface EffectiveSkill extends SkillSummary {
   source: "wolf" | "pack";
 }
 
-/** The skills a wolf has: its own, then the pack's. An own skill hides a pack skill whose id or name it shares. */
+/**
+ * The skills a wolf has: its own, then the pack's. An own skill hides a pack skill whose id or name it shares; of two
+ * pack skills with one name the first id is kept. A symlinked own folder is not loaded, so it hides nothing.
+ */
 export function effectiveSkills(den: string): EffectiveSkill[] {
   const tag = (skills: SkillSummary[], source: EffectiveSkill["source"]) => skills.map((s) => ({ ...s, id: basename(dirname(s.path)), source }));
   const own = tag(loadSkills(den), "wolf");
   const taken = new Set(own.flatMap((s) => [s.id, s.name]));
-  return [...own, ...tag(loadSkillsIn(packSkillsCacheDir(den)), "pack").filter((s) => !taken.has(s.id) && !taken.has(s.name))];
+  const names = new Set<string>();
+  const pack = tag(loadSkillsIn(packSkillsCacheDir(den)), "pack").filter((s) => {
+    if (taken.has(s.id) || taken.has(s.name) || names.has(s.name)) return false;
+    names.add(s.name);
+    return true;
+  });
+  return [...own, ...pack];
 }
 
 export function loadSkills(den: string): SkillSummary[] {

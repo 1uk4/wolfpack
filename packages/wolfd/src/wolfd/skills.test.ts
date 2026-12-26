@@ -69,6 +69,21 @@ describe("wolfd /skills", () => {
     expect(readFileSync(join(cache, "deploy", "SKILL.md"), "utf8")).toBe(md("from the pack"));
   });
 
+  it("marks an own symlinked folder, which is not loaded, as overridden by the pack skill in use", async () => {
+    const { url, den } = await boot();
+    const outside = join(den, "outside");
+    for (const dir of [outside, join(den, "cache", "pack-skills", "linked")]) {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "SKILL.md"), md("d"));
+    }
+    mkdirSync(join(den, "skills"), { recursive: true });
+    symlinkSync(outside, join(den, "skills", "linked"));
+    const [mine, pack] = (await send(url, "GET")).body.skills;
+    expect(mine).toMatchObject({ source: "wolf", overridden: true });
+    expect(pack).toMatchObject({ source: "pack" });
+    expect(pack).not.toHaveProperty("overridden");
+  });
+
   it("creates, lists, reads, edits and deletes a skill, storing the text verbatim", async () => {
     const { url, den } = await boot();
     expect((await send(url, "GET")).body).toEqual({ skills: [] });

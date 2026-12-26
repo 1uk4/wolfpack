@@ -1,5 +1,5 @@
 /** The pack skills wolfd caches from the hub as real SKILL.md files, and how the wolf's own skills override them. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -97,5 +97,95 @@ describe("pack skills cache", () => {
     own(den, "same-id", "mine");
     own(den, "mine", "Same Name");
     expect(names()).toEqual(["wolf:mine", "wolf:same-id", "pack:kept"]);
+  });
+
+  it("keeps one of two pack skills that share a name: the first id", async () => {
+    const { hub, make, names } = boot();
+    hub.skills = [skill("b-copy", "Same Name"), skill("a-first", "Same Name")];
+    await make().refresh();
+    expect(names()).toEqual(["pack:a-first"]);
+  });
+
+  it("never deletes or writes through a symlink at the cache folder, a skill folder or a tmp file", async () => {
+    const { den, hub, make, names } = boot();
+    own(den, "mine", "mine");
+    const mine = join(den, "skills", "mine", "SKILL.md");
+    const cache = join(den, "cache", "pack-skills");
+    mkdirSync(join(den, "cache"));
+    hub.skills = [skill("deploy")];
+
+    symlinkSync(join(den, "skills"), cache);
+    await make().refresh();
+    expect(readFileSync(mine, "utf8")).toBe(md("mine", "mine"));
+    expect(lstatSync(cache).isDirectory()).toBe(true);
+
+    rmSync(join(cache, "deploy"), { recursive: true });
+    symlinkSync(join(den, "skills", "mine"), join(cache, "deploy"));
+    symlinkSync(join(den, "skills", "mine"), join(cache, "stale"));
+    await make().refresh();
+    expect(readFileSync(mine, "utf8")).toBe(md("mine", "mine"));
+    expect(existsSync(join(cache, "stale"))).toBe(false);
+    expect(names()).toEqual(["wolf:mine", "pack:deploy"]);
+
+    symlinkSync(mine, join(cache, "deploy", "SKILL.md.tmp"));
+    hub.skills = [skill("deploy", "deploy", "v2")];
+    await make().refresh();
+    expect(readFileSync(mine, "utf8")).toBe(md("mine", "mine"));
+    expect(effectiveSkills(den)[1]).toMatchObject({ description: "v2" });
+  });
+
+  it("leaves a symlinked cache/ alone and warns once", async () => {
+    const { den, hub, make, logs } = boot();
+    const elsewhere = join(den, "elsewhere");
+    mkdirSync(join(elsewhere, "pack-skills", "keep"), { recursive: true });
+    symlinkSync(elsewhere, join(den, "cache"));
+    hub.skills = [skill("deploy")];
+    const cache = make();
+    await cache.refresh();
+    await cache.refresh();
+    expect(existsSync(join(elsewhere, "pack-skills", "keep"))).toBe(true);
+    expect(existsSync(join(elsewhere, "pack-skills", "deploy"))).toBe(false);
+    expect(logs).toHaveLength(1);
+  });
+
+  it("logs a failed cache write once, although a cache exists, and writes when it can again", async () => {
+    const { den, hub, make, names, logs } = boot();
+    hub.skills = [skill("notes")];
+    const cache = make();
+    await cache.refresh();
+    const blocked = join(den, "cache", "pack-skills", "deploy", "SKILL.md");
+    mkdirSync(blocked, { recursive: true }); // a folder where the file goes
+    hub.skills = [skill("notes"), skill("deploy")];
+    await cache.refresh();
+    await cache.refresh();
+    expect(logs).toHaveLength(1);
+    rmSync(blocked, { recursive: true });
+    await cache.refresh();
+    expect(names()).toEqual(["pack:deploy", "pack:notes"]);
+  });
+
+  it("keeps refreshing, without rejecting, after handling a failure fails too", async () => {
+    const { den, hub, names } = boot();
+    const client = {
+      pack: {
+        skillsList: async () => {
+          if (hub.error) throw new Error("hub down");
+          return { skills: hub.skills };
+        },
+      },
+    };
+    const cache = new PackSkills({
+      client,
+      den,
+      log: () => {
+        throw new Error("log closed");
+      },
+    });
+    hub.error = {};
+    await expect(cache.refresh()).resolves.toBeUndefined();
+    hub.error = undefined;
+    hub.skills = [skill("notes")];
+    await cache.refresh();
+    expect(names()).toEqual(["pack:notes"]);
   });
 });

@@ -69,6 +69,8 @@ const DATA = {
   "machine.online": z.object({ machineId: Id }).strict(),
   "machine.offline": z.object({ machineId: Id, lastSeenAt: z.string().datetime({ offset: true }).nullable() }).strict(),
   "wolf.state-changed": z.object({ wolf: Id, machineId: Id.nullable(), state: z.enum(["online", "offline", "unknown"]) }).strict(),
+  // A pack-wide skill was written or deleted (tombstoned). Content-light: consumers refetch.
+  "pack.skills-changed": z.object({ id: Id, revision: z.number().int().nonnegative(), deleted: z.boolean() }).strict(),
   // workspace
   // 01 Sync: a shape push was accepted. `previous` is null for the first revision. Content-light: consumers refetch the shape.
   "workspace.shape-changed": z

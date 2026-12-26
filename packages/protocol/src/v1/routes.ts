@@ -39,7 +39,9 @@ import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-sear
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
+import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { wolfFileRoutes } from "./wolf-file-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
 import { WORK_ROUTE_PERMISSIONS, type WorkPermission } from "./permissions.js";
@@ -190,7 +192,6 @@ import { CommandRequestSchema, CommandResponseSchema } from "../schema/cards/com
 import { PackHealthSchema, PresenceResponseSchema } from "../schema/activity/presence.js";
 import { PackGraphSchema } from "../graph/schema.js";
 import { UpdateNotesQuerySchema, UpdateNotesSchema, UpdatesViewSchema } from "../schema/hub/hub-updates.js";
-import { ListPromptsResponseSchema, PromptViewSchema, PutPromptBodySchema } from "../schema/thread/prompts.js";
 import { RegistryInstancesResponseSchema } from "../registry.js";
 import { ListSystemMapsResponseSchema } from "../schema/pack/system-map.js";
 import {
@@ -475,18 +476,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("PUT", "/v1/wolves/:name/settings", { body: PutWolfSettingsBodySchema, response: WolfSettingsViewSchema, extra: [...machineErrs, "precondition_failed"] }),
   r("POST", "/v1/wolves/:name/settings/reveal", { body: RevealBodySchema, response: RevealResponseSchema, extra: machineErrs }),
   r("GET", "/v1/wolves/:name/system-maps", { response: ListSystemMapsResponseSchema, extra: machineErrs }),
-  r("GET", "/v1/wolves/:name/prompts", { response: ListPromptsResponseSchema, extra: machineErrs }),
-  r("PUT", "/v1/wolves/:name/prompts/:id", {
-    body: PutPromptBodySchema,
-    response: PromptViewSchema,
-    extra: [...machineErrs, "precondition_failed"],
-    note: 'A text whose `{{placeholders}}` do not match the prompt\'s contract is 400 `invalid_request` with `details: {kind: "placeholder", missing, unknown}`.',
-  }),
-  r("DELETE", "/v1/wolves/:name/prompts/:id", {
-    response: PromptViewSchema,
-    extra: [...machineErrs, "precondition_failed"],
-    note: "Resets the prompt to its built-in text and answers the view. Header `If-Match` is the prompt's etag, as PUT.",
-  }),
+  ...wolfFileRoutes(r, machineErrs),
 
   // Workspaces
   r("GET", "/v1/workspaces", { query: ListQ, response: Items(WorkspaceSummarySchema), note: "F6-4: the registry workspaces with their shape revision." }),

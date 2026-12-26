@@ -3,6 +3,8 @@
  * rewritten to the child's worktree, its prompt says where it works, write and edit refuse paths outside it, a commit
  * that lands on the main checkout is reported, and a child without a worktree is left alone.
  */
+import { abandonRec } from "../isolation/child-merge.js";
+import type { ChildCtx } from "../child-ctx.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -232,6 +234,18 @@ describe("worktree child containment", () => {
     await say(w, "abandon editor");
     await vi.waitFor(() => expect(regOf(w).children[0].workspace).toBeUndefined());
     expect(isSubagentConversation(conversationId)).toBe(true);
+  });
+
+  it("keeps no waiting message of the owner's on an abandoned child", async () => {
+    const { w } = await boot();
+    await say(w, "spawn editor: MODE_FENCE");
+    await settled(w, 1);
+    const [rec] = (w.wolf.server as unknown as { registry: { childSet: { records: Array<{ pending?: string[] }> } } }).registry.childSet.records;
+    rec!.pending = ["for later"]; // as a stop leaves it
+    const { ctx } = (w.wolf.server as unknown as { subagents: { ctx: ChildCtx } }).subagents;
+    await abandonRec(ctx, rec as never, true); // with the owner's yes
+    expect(regOf(w).children[0].workspace).toBeUndefined();
+    expect(rec!.pending).toBeUndefined();
   });
 
   it("reports a commit that landed on the main checkout, with a ledger entry, and does not revert it", async () => {

@@ -28,6 +28,7 @@ import { exportHub, importHub, type ExportManifest } from "./export.js";
 import { readTar, writeTar, type TarEntry } from "../../adapters/tar.js";
 import { main, parseArgs } from "../../cli/cli.js";
 import { kbJournalFile } from "../kb/kb-commits.js";
+import { deletePackSkill, getPackSkill, listPackSkillRevisions, listPackSkills, putPackSkill } from "../workspaces/pack-skill-docs.js";
 import { seedFixture } from "../../testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "../../testing/tokens.js";
 import { packSeeder } from "../../testing/pack-seed.js";
@@ -198,6 +199,26 @@ describe("hubd export / import", () => {
     servers.push(hub);
     const after = await s.reads(hub);
     expect(after).toEqual(s.before);
+  });
+
+  it("carries pack-wide skills with their revisions, a deleted skill's record included", async () => {
+    const dir = mk();
+    const md = (d: string) => `---\ndescription: ${d}\n---\nBody\n`;
+    await putPackSkill(dir, "notes", md("v1"), 0, "owner");
+    await putPackSkill(dir, "notes", md("v2"), 1, "owner");
+    await putPackSkill(dir, "gone", md("old"), 0, "owner");
+    await deletePackSkill(dir, "gone", 1, "owner");
+    const out = join(mk(), "hub.tar");
+    exportHub({ dataDir: dir, out });
+    const target = join(mk(), "t");
+    importHub({ dataDir: target, in: out });
+    expect(await listPackSkills(target, true)).toMatchObject([{ name: "notes", revision: 2, text: md("v2") }]);
+    expect((await listPackSkillRevisions(target, "notes")).map((r) => [r.revision, r.text])).toEqual([
+      [2, md("v2")],
+      [1, md("v1")],
+    ]);
+    expect(await getPackSkill(target, "gone")).toMatchObject({ revision: 2, deleted: true });
+    expect((await listPackSkillRevisions(target, "gone")).map((r) => r.text)).toEqual(["", md("old")]);
   });
 
   it("imports into an existing empty directory", async () => {

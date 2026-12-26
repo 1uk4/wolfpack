@@ -16,6 +16,7 @@ import { HUB_ROUTE_NAMES } from "./server/route-names.js";
 import { createHubServer, type HubServer } from "./server.js";
 import { AUTH_ROUTE_NAMES } from "./server/routes/auth.js";
 import { EVENTS_ROUTE_NAMES } from "./server/routes/events.js";
+import { PACK_SKILLS_ROUTE_NAMES } from "./server/routes/pack-skills.js";
 import { WORKSPACES_ROUTE_NAMES } from "./server/routes/workspaces.js";
 import { WORK_ROUTE_NAMES } from "./server/routes/work.js";
 import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
@@ -58,6 +59,7 @@ describe("route table (static)", () => {
       ...PACK_ROUTE_NAMES,
       ...EVENTS_ROUTE_NAMES,
       ...WORKSPACES_ROUTE_NAMES,
+      ...PACK_SKILLS_ROUTE_NAMES,
       ...WORK_ROUTE_NAMES,
       ...APPROVALS_ROUTE_NAMES,
       ...GRADUATION_ROUTE_NAMES,

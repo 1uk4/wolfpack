@@ -19,6 +19,7 @@ export * from "./schema/kb/kb-settings.js";
 export * from "./schema/kb/kb-manage.js";
 export * from "./schema/hub/hub-maintenance.js";
 export * from "./schema/thread/prompts.js";
+export * from "./schema/pack/skills.js";
 export * from "./schema/hub/prefs.js";
 export * from "./graph/positions.js";
 export * from "./schema/hub/wolf-settings.js";

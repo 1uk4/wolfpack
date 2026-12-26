@@ -3,6 +3,7 @@ import { LINK_RELAY_MAX_BODY, THREAD_COLOR_KEYS, findV1Route, wolfForRoute } fro
 import { EventEmitter } from "node:events";
 import { type ServerResponse } from "node:http";
 import { HubError } from "../errors.js";
+import { OWNER_DEVICE_RELAY_ROUTES } from "../../services/auth/scope-policy.js";
 import type { Handler } from "../router.js";
 
 export const RELAY_ROUTE_NAMES = ["listWolves"] as const;
@@ -75,6 +76,7 @@ const relayFallback: Handler = async (ctx, { req, res, url, params, identity, m 
   const { opts, relay, hostOf, packRoutes, registry, link } = ctx;
   // Wolf-scoped routes (threads, memory, KB, graduation, ...) belong to the wolf hosts: tunnelled over the host's link (relay.ts).
   // A worker token must not reach into any host's wolves; console/browser tokens may.
+  if (OWNER_DEVICE_RELAY_ROUTES.has(m.name)) ctx.gates.ownerCaller(identity); // before the wolf lookup and the body
   let wolf = wolfForRoute(params, url.searchParams);
   let hostedWolfQuery: string | undefined;
   let branchCandidates: string[] | undefined;

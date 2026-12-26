@@ -1,11 +1,28 @@
 "use client";
 // Settings' hooks: the only thing the Settings sections (and the shell's appearance applier) call for data. A wolf's name comes in as an argument.
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { ConsoleSettings } from "./model/console-settings";
-import { mutations, queries, type HubSettings, type PromptList, type SystemMaps, type WolfEntry, type WolfTiers } from "./service";
+import {
+  mayHaveWritten,
+  mutations,
+  queries,
+  skillMutations,
+  skillQueries,
+  type HubSettings,
+  type PromptList,
+  type SkillDoc,
+  type SkillRow,
+  type SkillVersion,
+  type SystemMaps,
+  type WolfEntry,
+  type WolfTiers,
+} from "./service";
 
-export type { HubSettings, PromptList, SystemMaps, WolfEntry };
+export { mayHaveWritten };
+export type { HubSettings, PromptList, SkillDoc, SkillRow, SkillVersion, SystemMaps, WolfEntry };
 
 function useApi() {
   return useRuntime().client.api;
@@ -54,4 +71,34 @@ export function useResetPrompt() {
 }
 export function useUpdateWolf() {
   return useServiceMutation(mutations.updateWolf(useApi()));
+}
+
+// --- Settings > Skills
+
+export function useSkills(scope: string): QueryShape<SkillRow[]> {
+  return useServiceQuery(skillQueries.list(useApi(), scope));
+}
+/** `id` null: nothing to read (a new skill). */
+export function useSkill(scope: string, id: string | null): QueryShape<SkillDoc> {
+  const api = useApi();
+  return useServiceQuery(id === null ? null : skillQueries.doc(api, scope, id));
+}
+/** Reads a skill from the source now; rejects when it can't be read (a refetch would not). */
+export function useReadSkill(): (scope: string, id: string) => Promise<SkillDoc> {
+  const api = useApi();
+  const client = useQueryClient();
+  return useCallback(
+    async (scope, id) => {
+      const def = skillQueries.doc(api, scope, id);
+      await client.cancelQueries({ queryKey: def.queryKey });
+      return client.fetchQuery({ ...def, staleTime: 0 });
+    },
+    [api, client],
+  );
+}
+export function usePutSkill() {
+  return useServiceMutation(skillMutations.put(useApi()));
+}
+export function useDeleteSkill() {
+  return useServiceMutation(skillMutations.remove(useApi()));
 }

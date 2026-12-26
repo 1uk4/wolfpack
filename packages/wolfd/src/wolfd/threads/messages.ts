@@ -29,6 +29,7 @@ import {
   type EngineEvent,
 } from "@wolfpack/engine/turn";
 import { answerValue, survivesMessage } from "../cards/cards.js";
+import { stripSkillBlock } from "@wolfpack/engine/notices/skill-block.js";
 import { stripSupersededNotes, stripTaskNotice, type SupersededCard } from "@wolfpack/engine/notices/superseded-note.js";
 
 type Entry = Extract<EngineEvent, { type: "message_end" }>["entry"];
@@ -295,7 +296,8 @@ export function applyEntry(list: ThreadMessage[], entry: Entry, now: () => Date 
       }
       // wolfd put a note for exactly these cards at the head of the message (server.ts submit): the operator sees what they typed.
       if (replaced.length) m.text = stripSupersededNotes(m.text, replaced);
-      m.text = stripTaskNotice(m.text); // after the superseded notes: wolfd puts notes, then the notice, then the text
+      // After the superseded notes: wolfd puts notes, then the notice, then a /<skill> block, then the text.
+      m.text = stripSkillBlock(stripTaskNotice(m.text));
     }
     list.push(m);
   }

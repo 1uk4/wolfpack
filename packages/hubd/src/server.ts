@@ -33,6 +33,7 @@ import { wireAuth } from "./server/wire-auth.js";
 import { createHubHttp, listenHub } from "./server/wire-http.js";
 import { createAuthRoutes } from "./server/routes/auth.js";
 import { createHubEventsRoutes } from "./server/routes/events.js";
+import { createHubPackSkillsRoutes } from "./server/routes/pack-skills.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createGates } from "./server/gates.js";
@@ -611,6 +612,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubPackRoutes());
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
+    router.register(createHubPackSkillsRoutes());
     router.register(createHubWorkRoutes());
     router.register(createHubApprovalsRoutes());
     router.register(createHubGraduationRoutes());

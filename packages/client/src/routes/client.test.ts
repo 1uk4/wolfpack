@@ -272,6 +272,13 @@ describe("route payloads (literal hub answers)", () => {
     expect(err).toMatchObject({ code: "invalid_request", details: { kind: "placeholder", missing: ["a"], unknown: ["b"] } });
   });
 
+  it("a skill create sends If-None-Match: * on the PUT", async () => {
+    const view = { id: "notes", name: "notes", description: "d", source: "wolf", etag: "h1", text: "t" };
+    const s = stub(200, view);
+    expect(await make(s).wolves.putSkill({ path: { name: "ranger", id: "notes" }, body: { text: "t" } }, { ifNoneMatch: "*" })).toEqual(view);
+    expect(s.sent[0]).toMatchObject({ method: "PUT", url: "http://hub/v1/wolves/ranger/skills/notes", headers: { "If-None-Match": "*" } });
+  });
+
   it("health.get passes a service's own health fields through (workerd: wolves, kb)", async () => {
     const body = { ok: true, service: "workerd", wolves: [{ name: "w", state: "running" }], kb: {} };
     expect(await make(stub(200, body)).health.get()).toEqual(body);

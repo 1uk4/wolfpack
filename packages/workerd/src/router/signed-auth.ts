@@ -139,8 +139,8 @@ export function signedScopeAllows(claims: TokenClaims, machine: string | undefin
 /**
  * The non-GET routes a device token may call on the direct path, as V1_ROUTES keys (`METHOD /path`): thread, turn and card routes
  * (decision 0016 §6: a device does no wolf or pack writes). Data, not code. Reads (GET/HEAD) are always allowed; every other write is 403
- * for a device, so a new write route is denied until it is listed here. owner and machine:<id> (on its own machine) are unrestricted; a
- * wolf token is limited to its own wolf.
+ * for a device, so a new write route is denied until it is listed here. owner and machine:<id> (on its own machine) are unrestricted and
+ * a wolf token is limited to its own wolf, except on OWNER_WRITE_ROUTES.
  */
 export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
   "POST /v1/threads",
@@ -161,6 +161,12 @@ export const DEVICE_WRITE_ROUTES: ReadonlySet<string> = new Set([
   "PUT /v1/threads/:id/cards/:callId/note",
   "POST /v1/threads/:id/cards/:callId/questions/:qid/text",
 ]);
+
+/**
+ * The routes only the owner may write on the direct path (work-wolfpack-1bFhZVj): a signed token of any other scope is 403, the
+ * wolf's own included. The local direct token is not a signed token and passes.
+ */
+export const OWNER_WRITE_ROUTES: ReadonlySet<string> = new Set(["PUT /v1/wolves/:name/skills/:id", "DELETE /v1/wolves/:name/skills/:id"]);
 
 /** The wolf a wolf-scoped token names on this machine, or undefined for any other scope. */
 export function wolfScopeOf(claims: TokenClaims): string | undefined {

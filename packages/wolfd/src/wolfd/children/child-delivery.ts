@@ -62,7 +62,7 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
     // Deliver only to an idle parent with no unanswered card: a steer into a running turn is not wanted, and a message
     // to an idle parent would supersede its card. Held ones go out when a turn ends (the answer to a card starts a
     // turn, so they follow it rather than interrupt it).
-    if (parent.isRunning || parent.cards.pending().length > 0) return;
+    if (parent.isRunning || parent.hasQueuedInput || parent.cards.pending().length > 0) return;
     const { rec, d } = next;
     // Exactly once: the id travels in the steer text. A crash after the submit but before the removal below leaves the
     // entry here; the parent already holds the id, so it is only removed.
@@ -70,9 +70,9 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
       try {
         // Steer: into the parent's running turn, or, when it is idle, as the message that starts one.
         const ack = await parent.submit(`${d.text}\n\n[delivery ${d.id}]`, "steer", [], { origin: "agent", internal: true });
-        // Held behind a card that appeared meanwhile: it is on disk and goes in when the card settles. Stay pending (a
-        // retried submit finds the held copy, so it is not sent twice) and let the later flush see its marker.
-        if (ack.disposition === "held") {
+        // Not placed yet: held behind a card, or queued into a turn that began meanwhile, which a Stop takes back. Stay
+        // pending (a retried submit finds a held copy, so it is not sent twice) until a later flush sees its marker.
+        if (ack.disposition !== "started") {
           retryLater(ctx, parentId);
           return;
         }

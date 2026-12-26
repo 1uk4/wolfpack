@@ -32,6 +32,7 @@ function rig(den = tempDen()) {
     home: () => ({
       raiseClassifierCard: (callId) => void raised.push(callId),
       closeClassifierCard: () => {},
+      hasUserText: (needle) => notices.some((n) => n.includes(needle)),
       submit: async (text) => void notices.push(text),
     }),
     onError: (e) => errors.push(e),
@@ -62,7 +63,7 @@ describe("the row file", () => {
     unwritable(r.den);
     r.rows.decided({ id: "msg-1", decision: "declined" });
     await settle();
-    expect(r.notices).toEqual(["The owner declined your message to wolf alpha (msg-1). It was not delivered."]);
+    expect(r.notices).toEqual(["The owner declined your message to wolf alpha (msg-1). It was not delivered.\n\n[wolf-declined id=msg-1]"]);
     expect(r.errors.length).toBeGreaterThan(0);
   });
 

@@ -1,11 +1,12 @@
 /** message_wolf: the home thread drafts a message to another wolf, the owner's row waits for Send or decline on the hub. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../testing/scripted-model.js";
+import { askCall } from "../testing/test-ask-call.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 const wolves: TestWolf[] = [];
@@ -160,6 +161,42 @@ describe("message_wolf", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(await notices()).toHaveLength(1);
     expect(await rows(again)).toEqual([]);
+  }, 40_000);
+
+  it("does not repeat a decline notice when wolfd crashed after telling the thread and before recording it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wolf-rows-"));
+    dirs.push(root);
+    const { tw, hub } = await drafted([fauxAssistantMessage("understood")], root);
+    const file = join(tw.wolf.config.den, "wolf-message-rows.json");
+    await decided(tw, { id: "msg-1", decision: "declined" });
+    const notices = async (w: TestWolf) => (await texts(w)).filter((t) => t.includes("declined your message"));
+    await vi.waitFor(async () => expect(await notices(tw)).toHaveLength(1), { timeout: 10_000 });
+    await tw.stop();
+    wolves.splice(0);
+    // The crash: the row is still on file as declined.
+    writeFileSync(file, JSON.stringify({ rows: [{ id: "msg-1", to: "alpha", text: "the build is green", declined: {} }] }));
+    const again = await start([fauxAssistantMessage("again")], hub.url, root);
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8")).rows).toEqual([]), { timeout: 10_000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await notices(again)).toHaveLength(1);
+  }, 40_000);
+
+  it("holds one copy of a decline notice behind an open card when wolfd crashed before recording it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "wolf-rows-"));
+    dirs.push(root);
+    const { tw, hub } = await drafted([fauxAssistantMessage([askCall({ question: "which?" })], { stopReason: "toolUse" })], root);
+    await tw.client.submit(tw.home, "ask me", { whenBusy: "reject" });
+    await vi.waitFor(async () => expect(await rows(tw)).toHaveLength(2), { timeout: 10_000 });
+    const held = () => JSON.parse(readFileSync(join(tw.wolf.config.den, "held", "beta%2Fhome.json"), "utf8")) as unknown[];
+    const file = join(tw.wolf.config.den, "wolf-message-rows.json");
+    await decided(tw, { id: "msg-1", decision: "declined" });
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8")).rows).toEqual([]), { timeout: 10_000 });
+    await tw.stop();
+    wolves.splice(0);
+    writeFileSync(file, JSON.stringify({ rows: [{ id: "msg-1", to: "alpha", text: "the build is green", declined: {} }] }));
+    await start([], hub.url, root);
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(file, "utf8")).rows).toEqual([]), { timeout: 10_000 });
+    expect(held()).toHaveLength(1);
   }, 40_000);
 
   it("is refused to a feature thread", async () => {

@@ -77,8 +77,8 @@ function assertFreeSpace(dir: string, need: number): void {
   }
 }
 
-/** The channel manifest's `bundle` entry (manifest schema 2). */
-export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs = 15_000): Promise<ManifestBundle> {
+/** The channel manifest's `bundle` entry (manifest schema 2), or null for a good manifest that has none: nothing to update to. */
+export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs = 15_000): Promise<ManifestBundle | null> {
   assertHttps(manifestUrl, "manifest", "release manifest");
   let res: Response;
   try {
@@ -87,9 +87,11 @@ export async function fetchBundleEntry(manifestUrl: string, f: Fetch, timeoutMs 
     throw new UpdateError("manifest", "could not reach the release manifest");
   }
   if (!res.ok) throw new UpdateError("manifest", `the release manifest answered HTTP ${res.status}`);
-  const b = ((await res.json().catch(() => null)) as { bundle?: Partial<ManifestBundle> } | null)?.bundle;
+  const m = (await res.json().catch(() => null)) as { schema?: unknown; components?: unknown; bundle?: Partial<ManifestBundle> } | null;
+  const b = m?.bundle;
+  if (b === undefined && (m?.schema === 1 || m?.schema === 2) && typeof m.components === "object" && m.components) return null;
   if (!b || typeof b.version !== "string" || typeof b.url !== "string" || typeof b.sha256 !== "string" || !SHA.test(b.sha256))
-    throw new UpdateError("manifest", "the release manifest has no bundle for this channel");
+    throw new UpdateError("manifest", "the release manifest is malformed");
   return { version: b.version, url: b.url, sha256: b.sha256, ...(typeof b.publishedAt === "string" ? { publishedAt: b.publishedAt } : {}) };
 }
 

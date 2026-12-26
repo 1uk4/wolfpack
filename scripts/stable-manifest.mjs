@@ -2,7 +2,7 @@
 /**
  * The stable-release manifest: the latest `<component>/vX.Y.Z` per releasable component (scripts/release-components.json), as
  *   { schema: 1, generatedAt, components: { <component>: { version, tag, sha, publishedAt, notesUrl } } }
- * Built by the manifest job of .github/workflows/release-stable.yml after each stable release and uploaded as `stable.json` to the fixed
+ * Built by the install-bundle job of .github/workflows/release-stable.yml after each stable release and uploaded as `stable.json` to the fixed
  * `stable-manifest` GitHub Release, so it always lives at
  *   https://github.com/<repo>/releases/download/stable-manifest/stable.json
  * Read by @wolfpack/protocol `createManifestFetcher` (hubd GET /v1/updates). Shape: @wolfpack/protocol StableManifest.

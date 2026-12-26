@@ -7,7 +7,7 @@ import { fetchBundleEntry, type Fetch } from "./bundle.js";
 import { toUpdateState, type UpdateStatus } from "./status.js";
 
 export interface ChannelCheckResult {
-  /** The channel's bundle version, or null when the manifest could not be read. */
+  /** The channel's bundle version, or null when its manifest has no bundle. */
   latest: string | null;
   at: string;
   /** The channel the manifest was read for. */
@@ -44,7 +44,7 @@ export function startChannelCheck(o: {
     tried = channel;
     try {
       const e = await fetchBundleEntry(o.manifestUrl(channel), o.fetch ?? fetch);
-      last = { channel, latest: e.version, at: new Date((o.now ?? Date.now)()).toISOString() };
+      last = { channel, latest: e?.version ?? null, at: new Date((o.now ?? Date.now)()).toISOString() };
     } catch {
       /* offline or a bad manifest: keep the last result */
     } finally {

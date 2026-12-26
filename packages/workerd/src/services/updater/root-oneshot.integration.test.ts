@@ -16,6 +16,7 @@ let dir = "";
 let server: Server;
 let base = "";
 let tarball = Buffer.alloc(0);
+let noBundle = false;
 const sha = () => createHash("sha256").update(tarball).digest("hex");
 
 function header(name: string, size: number): Buffer {
@@ -43,7 +44,9 @@ function bundle(version: string): Buffer {
 beforeEach(async () => {
   dir = mkdtempSync(path.join(tmpdir(), "root-oneshot-"));
   tarball = bundle("1.1.0");
+  noBundle = false;
   server = createServer((req, res) => {
+    if (req.url === "/manifest.json" && noBundle) return void res.end(JSON.stringify({ schema: 1, components: {} }));
     if (req.url === "/manifest.json") return void res.end(JSON.stringify({ bundle: { version: "1.1.0", url: `${base}/b.tar.gz`, sha256: sha() } }));
     if (req.url === "/b.tar.gz") return void res.end(tarball);
     if (req.url === "/b.tar.gz.sha256") return void res.end(`${sha()}  b\n`);
@@ -143,6 +146,14 @@ describe("root oneshot", () => {
     expect(existsSync(path.join(fromFile, "wolfpack"))).toBe(false);
     expect(await seedRoot({ ...opts(fromFile, dir, false), file: { path: file, sha256: sha() } })).toBe(0);
     expect(path.basename(readlinkSync(path.join(fromFile, "wolfpack")))).toBe("1.1.0");
+  });
+
+  it("a first install from a manifest without a bundle fails and says there is nothing to install", async () => {
+    noBundle = true;
+    const root = path.join(dir, "seed-none");
+    const lines: string[] = [];
+    expect(await seedRoot({ ...opts(root, dir, false), log: (m) => lines.push(m) })).toBe(1);
+    expect(lines.at(-1)).toContain("has no bundle");
   });
 
   const req = '{"channel":"stable","force":false,"clearFailed":false}';

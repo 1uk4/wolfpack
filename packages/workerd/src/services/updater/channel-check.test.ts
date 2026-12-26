@@ -55,6 +55,14 @@ describe("startChannelCheck", () => {
     expect(c.result()?.latest).toBe("2.0.0");
   });
 
+  it("offers nothing, without failing, when the manifest has no bundle", async () => {
+    const f = (async () => new Response(JSON.stringify({ schema: 1, components: {} }))) as unknown as typeof fetch;
+    const c = startChannelCheck({ channel: () => "stable", manifestUrl, fetch: f });
+    await c.first;
+    c.stop();
+    expect(c.result()).toMatchObject({ channel: "stable", latest: null });
+  });
+
   it("never offers the old channel's version after a switch, and re-checks at once", async () => {
     let channel: "stable" | "main" = "main";
     const c = startChannelCheck({ channel: () => channel, manifestUrl, fetch: byUrl });

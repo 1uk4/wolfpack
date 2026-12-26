@@ -217,6 +217,15 @@ describe("updater install", () => {
     expect(u.run({ trigger: "auto" })).toMatchObject({ ok: true, started: false });
   });
 
+  it("a manifest without a bundle is no update, not a failure", async () => {
+    const { u, root } = mk();
+    manifest = { schema: 1, components: {} } as typeof manifest;
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "idle", to: null, error: null, errorCode: null });
+    expect(cur(root)).not.toBe("1.1.0");
+  });
+
   it("a user rollback goes back to the previous version through the watchdog", async () => {
     publish("1.1.0");
     const { u, root } = mk();

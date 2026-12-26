@@ -5,6 +5,7 @@
 // sibling of the pane host, so opening it narrows the panes; collapsed it is zero wide and a floating button opens it again. A click
 // navigates the FOCUSED pane through the pane controller. Data comes only from ./frame-data.
 import { PackHealthBadge } from "../../systems/pack/views/health-badge";
+import { PHONE_ICON_RESERVE } from "../thread/bar-icon";
 import { PackPanel, usePackOpen } from "../../systems/pack/views/pack-panel";
 import { ChevronDown, ChevronLeft, ChevronRight, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { treeIndentClass } from "../ui/layout";
@@ -563,15 +564,20 @@ export function Sidebar({
       </>
     );
   }
+  // Phone Threads page: <main> scrolls it, so the aside grows with its content and keeps the tab bar clear itself.
+  const phonePage = page && !wide;
+  // Folded, the Den sticks on top of the Pack footer (3.5rem: its p-2 top, row and mb-1, then the icon's reserve); open, it can be tall and stays in flow.
+  const stickyDen = phonePage && !packOpen && !denOpen;
   const empty = all !== null && parts.pinned.length + parts.main.length + parts.hidden.length === 0 && headers.length === 0;
   return (
     <aside
       aria-label="Sessions"
       data-testid={phone ? "sidebar-phone" : page ? "sidebar-page" : "sidebar"}
       data-open="true"
+      style={phonePage ? { paddingBottom: "var(--tab-bar-h)" } : undefined}
       className={
         page
-          ? "flex min-h-full w-full min-w-0 flex-1 flex-col"
+          ? cn("flex min-h-full w-full min-w-0 flex-col", phonePage ? "flex-none" : "flex-1")
           : phone
             ? "fixed inset-0 z-40 flex h-viewport flex-col bg-background pt-safe pb-safe md:hidden"
             : "hidden h-viewport w-72 shrink-0 flex-col border-r border-border bg-background md:sticky md:top-0 md:flex md:self-start"
@@ -708,9 +714,11 @@ export function Sidebar({
             }}
             className={cn(
               page ? "mt-auto pt-2" : "sticky bottom-0 mt-auto shrink-0 bg-background",
+              stickyDen && "sticky z-10 bg-background",
               "rounded-xl border border-border/60 transition-[background-color,box-shadow] duration-200 motion-reduce:transition-none",
               denOver && "bg-accent ring-2 ring-ring",
             )}
+            style={stickyDen ? { bottom: `calc(3.5rem + ${PHONE_ICON_RESERVE})` } : undefined}
           >
             <Hint label="Den: drop a wolf here to hide it" side="right" block>
               <button
@@ -747,7 +755,11 @@ export function Sidebar({
         ) : null}
       </div>
       {page && !wide ? (
-        <div className={packOpen ? "flex min-h-0 grow flex-col p-2" : "p-2 pb-24"}>
+        // Folded, the row is stuck above the floating chat icon: main scrolls (and a banner makes even a short list scroll), so in flow it would pass under it.
+        <div
+          className={cn("p-2", packOpen ? "flex min-h-0 grow flex-col" : "sticky bottom-0 z-10 bg-background")}
+          style={{ paddingBottom: PHONE_ICON_RESERVE }}
+        >
           <PackPanel state={packState} fill />
         </div>
       ) : null}

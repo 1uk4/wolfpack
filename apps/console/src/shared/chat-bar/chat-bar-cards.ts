@@ -32,9 +32,9 @@ export interface BarCards {
   replied: () => void;
 }
 
-/** A subagent's questionnaire and a hand-off confirmation are not closed by the owner's plain message; the thread's own cards are. */
-export const isSupersedable = (p: Pick<PendingCard, "source"> & { card?: { tool: string } }): boolean =>
-  p.source?.kind !== "subagent" && !(p.card && isHandoff({ card: p.card }));
+/** A subagent's questionnaire, a hand-off confirmation and an owner action row are not closed by the owner's plain message; the thread's own cards are. */
+export const isSupersedable = (p: Pick<PendingCard, "source"> & { card?: { tool: string; meta?: Record<string, unknown> | undefined } }): boolean =>
+  p.source?.kind !== "subagent" && !p.card?.meta?.["row"] && !(p.card && isHandoff({ card: p.card }));
 
 const textOf = (m: ViewMessage): string =>
   m.parts
@@ -131,7 +131,7 @@ export function useBarCards(key: string, session: { cards: readonly PendingCard[
 
   return {
     pending,
-    peek: b.peekOn && pending.length === 0 ? lastReplyOf(session.messages) : null,
+    peek: b.peekOn && pending.every((p) => p.card.meta?.["row"]) ? lastReplyOf(session.messages) : null,
     superseded: b.superseded,
     error: b.error,
     setError,

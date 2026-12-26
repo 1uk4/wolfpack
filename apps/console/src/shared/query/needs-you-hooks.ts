@@ -11,6 +11,12 @@ export function useNeedsYou(): QueryShape<NeedsYouList> {
   return useServiceQuery(queries.list(useRuntime().client.api));
 }
 
+/** The whole text of a pending message request; undefined until it is read (or for no request). */
+export function useMessageRequestText(requestId: string | undefined): string | undefined {
+  const api = useRuntime().client.api;
+  return useServiceQuery(requestId ? queries.messageText(api, requestId) : null).data;
+}
+
 /** Approve or reject one approval row; `run({ rid, decision, reason }, "Approved")` shows the note on success and the hub's refusal on failure. */
 export function useNeedsYouDecision() {
   return useNoticed(useServiceMutation(mutations.decide(useRuntime().client.api)));

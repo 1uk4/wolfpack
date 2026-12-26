@@ -62,3 +62,17 @@ describe("card-dock", () => {
     assert.equal(answerBtn(host).hasAttribute("disabled"), false);
   });
 });
+
+describe("card-dock message rows", () => {
+  it("never draws a wolf message row as a card: its buttons would call wolfd, which refuses them", () => {
+    const row = {
+      callId: "wolf-message-msg-1",
+      card: { tool: "message_wolf", title: "alpha → beta", fields: [{ id: "confirm", kind: "confirm", label: "Send?" }], meta: { row: "message" } },
+    } as never;
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(<CardDock cards={[row]} onAnswer={async () => {}} onSkip={async () => {}} />));
+    assert.equal(host.querySelectorAll("button").length, 0);
+  });
+});

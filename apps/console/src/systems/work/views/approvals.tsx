@@ -14,7 +14,7 @@ import { workLinks } from "../links";
 import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
 import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
-import { MessageText } from "../../../shared/shell/message-text";
+import { MessageText } from "./message-text";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";

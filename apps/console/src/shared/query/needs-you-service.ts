@@ -17,15 +17,6 @@ export const keys = {
 
 export const queries = {
   list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
-  /** The needs-you row of a message request carries no text; the request list does. Not kept on the device. */
-  messageText: (api: Api, rid: string): QueryDef<string> => ({
-    queryKey: ["needs-you", "message", rid],
-    queryFn: async () => {
-      const found = (await api.work.listRequests()).requests.find((r) => r.id === rid);
-      if (found?.kind !== "message") throw new Error("This request is no longer pending.");
-      return found.text;
-    },
-  }),
 };
 
 export const mutations = {

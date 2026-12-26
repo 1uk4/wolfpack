@@ -4,10 +4,9 @@ import { MessageCircleQuestion, Repeat, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { NeedsYouItem } from "@wolfpack/protocol";
-import { useMessageRequestText, useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-hooks";
+import { useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-hooks";
 import { WorkIdChip } from "../ui/work-id-chip";
 import { Button } from "../ui/page";
-import { MessageText } from "./message-text";
 import { ageText } from "./needs-you-model";
 
 /** How often the ages on the list are refreshed. */
@@ -18,9 +17,6 @@ const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Grad
 export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
   const act = useNeedsYouDecision();
   const clear = useNeedsYouClearLoop();
-  const isMessage = item.approvalKind === "message";
-  const message = useMessageRequestText(isMessage ? item.requestId : undefined);
-  const unread = isMessage && (message.data === undefined || message.error !== null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [sent, setSent] = useState<"approve" | "reject" | null>(null);
@@ -37,7 +33,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
   // An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
   const label = item.approvalKind ? (KIND_LABEL[item.approvalKind] ?? item.approvalKind) : "";
   const headline =
-    item.kind === "card" || item.kind === "loop" || isMessage
+    item.kind === "card" || item.kind === "loop"
       ? item.headline
       : item.title
         ? `${label}: ${item.title}`
@@ -70,21 +66,6 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</div>
         )}
       </div>
-      {message.data !== undefined ? (
-        <div className="pl-6">
-          <MessageText text={message.data} />
-        </div>
-      ) : null}
-      {message.error ? (
-        <div className="flex flex-wrap items-center gap-2 pl-6">
-          <p role="alert" className="min-w-0 text-xs break-words text-destructive">
-            {message.error.message}
-          </p>
-          <Button label="Retry loading the message" busy={message.isFetching} onClick={() => void message.refresh()}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
       {askable ? (
         <div className="flex flex-wrap items-center gap-2 pl-6">
           {rejecting ? (
@@ -103,7 +84,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
             </>
           ) : (
             <>
-              <Button disabled={!canAct || act.busy || unread} busy={sent === "approve"} onClick={() => void decide("approve", "Approved")}>
+              <Button disabled={!canAct || act.busy} busy={sent === "approve"} onClick={() => void decide("approve", "Approved")}>
                 Approve
               </Button>
               <Button danger disabled={!canAct || act.busy} onClick={() => setRejecting(true)}>

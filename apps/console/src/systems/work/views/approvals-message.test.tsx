@@ -1,11 +1,10 @@
-/** Seam: ApprovalsView and the needs-you Item, for a `message` request (no work item; the whole text is read before approving). */
-import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+/** Seam: ApprovalsView, for a `message` request (no work item; the whole text is read before approving). */
+import { button, mountView, text, unmountView } from "../../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 
 const { ApprovalsView } = await import("./approvals.tsx");
-const { Item } = await import("../../../shared/shell/needs-you-item.tsx");
 
 const body = `first line\n<i>second</i> ${"y".repeat(3900)}`;
 const request = {
@@ -60,70 +59,14 @@ describe("message requests", () => {
         boxes.map((b) => b.hasAttribute("disabled")),
         [true, true],
       );
+      unmountView();
+      const both = await mountView(<ApprovalsView />, { hash: "#/work?tab=approvals", api });
+      const [all, real, demo] = [...both.host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+      await act(async () => all!.click());
+      assert.deepEqual([real!.checked, demo!.checked], [true, false]);
+      assert.match(text(both.host), /1 selected/);
     } finally {
       g.localStorage = before;
     }
-  });
-
-  it("says why the needs-you row has no text, keeps Approve off and loads it on Retry", async () => {
-    const item = {
-      key: "approval:apr-1",
-      kind: "approval" as const,
-      requestId: "apr-1",
-      approvalKind: "message",
-      headline: "Message from alpha to beta",
-      raisedAt: request.requestedAt,
-    };
-    let n = 0;
-    const flaky = {
-      work: {
-        listRequests: async () => {
-          if (++n === 1) throw new Error("the hub is away");
-          return { requests: [request] };
-        },
-      },
-    };
-    const { host } = await mountView(
-      <ul>
-        <Item item={item} href={null} canAct now={0} />
-      </ul>,
-      { hash: "#/", api: flaky },
-    );
-    assert.match(host.querySelector('[role="alert"]')?.textContent ?? "", /the hub is away/);
-    assert.equal(button(host, /^Approve$/)!.hasAttribute("disabled"), true);
-    await act(async () => {
-      button(host, /^Retry$/)!.click();
-      await tick(20);
-    });
-    assert.equal(host.querySelector('[data-testid="message-text"]')?.textContent, body);
-    assert.equal(host.querySelector('[role="alert"]'), null);
-    assert.equal(button(host, /^Approve$/)!.hasAttribute("disabled"), false);
-  });
-
-  it("gives the needs-you row the message text, and no Approve until that text is there", async () => {
-    const item = {
-      key: "approval:apr-1",
-      kind: "approval" as const,
-      requestId: "apr-1",
-      approvalKind: "message",
-      headline: "Message from alpha to beta",
-      raisedAt: request.requestedAt,
-    };
-    let answer!: (v: unknown) => void;
-    const slow = { work: { listRequests: () => new Promise((r) => (answer = r)) } };
-    const view = (
-      <ul>
-        <Item item={item} href={null} canAct now={0} />
-      </ul>
-    );
-    const { host } = await mountView(view, { hash: "#/", api: slow, settle: false });
-    assert.match(text(host), /Message from alpha to beta/);
-    assert.equal(button(host, /^Approve$/)!.hasAttribute("disabled"), true);
-    await act(async () => {
-      answer({ requests: [request] });
-      await tick(20);
-    });
-    assert.equal(host.querySelector('[data-testid="message-text"]')!.textContent, body);
-    assert.equal(button(host, /^Approve$/)!.hasAttribute("disabled"), false);
   });
 });

@@ -81,7 +81,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
         className={cn(
           "flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 font-ui text-sm font-semibold text-foreground transition-colors duration-(--motion-fast) hover:bg-accent",
           open && "bg-accent",
-          phone && "relative flex-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']",
+          phone && "relative min-w-[58px] flex-1 gap-1 before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-['']",
         )}
       >
         <WolfAvatar wolf={wolf} online={online(wolf)} working={working} markTestId={working ? undefined : "chat-bar-wolf-mark"} />
@@ -104,7 +104,7 @@ export function BarHead({ wolf, title, working, listening, open, chipRef, phone,
       </button>
       <ThreadBelowButton onAttach={onAttach} />
       {!phone && <span className="flex-1" />}
-      <div data-testid="chat-bar-controls" className="flex shrink-0 items-center gap-1">
+      <div data-testid="chat-bar-controls" className={cn("flex items-center gap-1", phone ? "min-w-0" : "shrink-0")}>
         {children}
       </div>
     </div>

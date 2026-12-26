@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { AttachmentRef } from "@wolfpack/protocol";
-import type { QueuedOwner } from "./thread-interrupt.js";
+import type { ReadyAnswer } from "../../cards/cards.js";
 
 export type HeldOrigin = "agent" | "system";
 export interface HeldMessage {
@@ -17,6 +17,8 @@ export interface HeldMessage {
   origin: HeldOrigin;
   internal?: boolean;
   viaManager?: boolean;
+  /** The owner's own words inside a waiting child's held message (SubmitOpts.typed). */
+  typed?: readonly string[];
 }
 
 const fileOf = (den: string, threadId: string) => join(den, "held", `${encodeURIComponent(threadId)}.json`);
@@ -30,7 +32,9 @@ export function loadHeld(den: string, threadId: string): HeldMessage[] {
       typeof h.id === "string" &&
       (h.origin === "agent" || h.origin === "system") &&
       (h.whenBusy === "steer" || h.whenBusy === "followUp" || h.whenBusy === "reject");
-    return Array.isArray(v) ? v.filter(ok).map((h) => ({ ...h, refs: Array.isArray(h.refs) ? h.refs : [] })) : [];
+    return Array.isArray(v)
+      ? v.filter(ok).map((h) => ({ ...h, refs: Array.isArray(h.refs) ? h.refs : [], typed: Array.isArray(h.typed) ? h.typed : undefined }))
+      : [];
   } catch {
     return [];
   }
@@ -50,6 +54,23 @@ export function saveHeld(den: string, threadId: string, items: readonly HeldMess
 }
 /** Delete a thread's held file: only for a thread that will never load again (removed or discarded), never on close. */
 export const removeHeld = (den: string, threadId: string) => rmSync(fileOf(den, threadId), { force: true });
+
+/** A submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
+export interface QueuedOwner {
+  text: string;
+  /** The owner's own words in `text`: /<skill> is judged on them again when it is re-sent. */
+  typed?: readonly string[];
+  refs: readonly AttachmentRef[];
+  /** Who sent it: a re-send keeps it. Unset for card answers. */
+  origin?: "owner" | HeldOrigin;
+  cardAnswers?: ReadyAnswer[];
+  /** Withdrawn by an abort and not sent again yet: kept on file so a restart still sends it. */
+  withdrawn?: boolean;
+  /** The key it is kept on file under while `withdrawn`. */
+  fileId?: number;
+  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
+  origId?: number;
+}
 
 const queuedFileOf = (den: string, threadId: string) => join(den, "queued", `${encodeURIComponent(threadId)}.json`);
 
@@ -73,6 +94,7 @@ export class QueuedInputs extends Map<number, QueuedOwner> {
           super.set(e.id, {
             text: e.text,
             refs: e.refs,
+            ...(Array.isArray(e.typed) ? { typed: e.typed } : {}),
             origId: typeof e.origId === "number" ? e.origId : e.id,
             ...(origin ? { origin } : {}),
             ...(e.withdrawn === true ? { withdrawn: true } : {}),
@@ -102,7 +124,7 @@ export class QueuedInputs extends Map<number, QueuedOwner> {
     try {
       const items = [...this]
         .filter(([, i]) => !i.cardAnswers)
-        .map(([id, i]) => ({ id, text: i.text, refs: i.refs, origin: i.origin, origId: i.origId, withdrawn: i.withdrawn }));
+        .map(([id, i]) => ({ id, text: i.text, typed: i.typed, refs: i.refs, origin: i.origin, origId: i.origId, withdrawn: i.withdrawn }));
       if (items.length === 0) rmSync(file, { force: true });
       else {
         mkdirSync(dirname(file), { recursive: true });

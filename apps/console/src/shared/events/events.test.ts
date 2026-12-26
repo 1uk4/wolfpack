@@ -5,6 +5,7 @@ import { EventsQuerySchema, V1_EVENT_GROUPS, V1_EVENT_TYPES } from "@wolfpack/pr
 import { createEventHub, DEFAULT_TOPIC_TYPES, NOT_YET_EMITTED, type OpenArgs } from "./hub.ts";
 import { setTypeSupported } from "./capabilities.ts";
 import { enabledTopics, SHELL_TOPICS } from "./topics.ts";
+import { cacheDropped } from "../query/cache-drop.ts";
 
 /** A stand-in for the SDK stream: every open() is one connection the test feeds, ends or fails by hand. */
 function fakeStream() {
@@ -387,6 +388,42 @@ describe("event hub pause rules", () => {
     assert.equal(s.opens.length, 2);
     assert.equal(s.opens[1]!.lastEventId, undefined);
     assert.equal(resyncs, 1);
+    hub.close();
+  });
+});
+
+describe("optional event types", () => {
+  const settle = () => new Promise<void>((r) => setTimeout(r, 5));
+  const refused = () => Object.assign(new Error("unknown event type"), { status: 400 });
+
+  it("are forgotten when the data layer drops its cache: another hub may not know them", () => {
+    const s = fakeStream();
+    const hub = createEventHub({ open: s.open });
+    hub.subscribe("kb.changed", () => {});
+    hub.subscribe("pack.skills", () => {});
+    setTypeSupported("pack.skills-changed", true);
+    cacheDropped();
+    assert.equal(s.opens.at(-1)!.types, "kb.*");
+    hub.close();
+  });
+
+  it("are dropped when the hub refuses the stream for them, and the stream goes on", async () => {
+    const s = fakeStream();
+    const hub = createEventHub({ open: s.open });
+    setTypeSupported("pack.skills-changed", true);
+    setTypeSupported("presence.load", true);
+    hub.subscribe("kb.changed", () => {});
+    hub.subscribe("pack.skills", () => {});
+    hub.subscribe("pack.load", () => {});
+    s.feeds.at(-1)!.fail(refused());
+    await settle();
+    assert.equal(s.opens.at(-1)!.types, "kb.*");
+    assert.equal(s.opens.at(-1)!.signal.aborted, false);
+    // Without an optional type to blame, a 400 pauses as before.
+    const count = s.opens.length;
+    s.feeds.at(-1)!.fail(refused());
+    await settle();
+    assert.equal(s.opens.length, count);
     hub.close();
   });
 });

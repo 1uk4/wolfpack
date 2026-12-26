@@ -84,6 +84,8 @@ export interface MountOptions {
   api: unknown;
   connection?: ReturnType<typeof createConnectionStore>;
   hub?: FakeHub;
+  /** How long an unwatched query stays cached, in ms; default 0 (the app keeps it 5 minutes). */
+  gcTime?: number;
   /** The SDK client's `prefs` (read/write), for views that save hub prefs. */
   prefs?: unknown;
   /** The console mode; default hub. "direct" is the desktop bundle reading workerd's local copy. */
@@ -113,7 +115,7 @@ export async function mountView(view: ReactNode, o: MountOptions) {
     mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" },
   } as never;
   // A fresh query client per mount (no retries, no cache after unmount) under the real DataProvider with in-memory storage.
-  const queryClient = createQueryClient({ queries: { retry: false, gcTime: 0 } });
+  const queryClient = createQueryClient({ queries: { retry: false, gcTime: o.gcTime ?? 0 } });
   activeClient = queryClient;
   clearClient = () => queryClient.clear();
   const settle = o.settle !== false;

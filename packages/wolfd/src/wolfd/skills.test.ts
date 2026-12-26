@@ -1,5 +1,5 @@
 /** /v1/wolves/:name/skills: the wolf's own skills over HTTP. */
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ describe("wolfd /skills", () => {
   it("refuses bad ids and traversal before touching the disk", async () => {
     const { url, den } = await boot();
     for (const id of ["Bad", "a.b", "%2e%2e%2fx", "x".repeat(49)]) expect((await create(url, id, md("d"))).status, id).toBe(400);
-    for (const path of ["..", "%2e%2e"]) expect(await rawStatus(url, `/v1/wolves/w/skills/${path}`), path).not.toBe(200);
+    for (const path of ["..", "%2e%2e"]) expect(await rawStatus(url, `/v1/wolves/w/skills/${path}`), path).toBe(404);
     expect(existsSync(join(den, "skills"))).toBe(false);
     expect(existsSync(join(den, "SKILL.md"))).toBe(false);
   });
@@ -99,14 +99,17 @@ describe("wolfd /skills", () => {
     expect(existsSync(join(den, "skills"))).toBe(false);
   });
 
-  it("refuses a symlinked skill folder or SKILL.md and leaves the target alone", async () => {
+  it("lists a symlinked skill folder or SKILL.md as read-only, never serves or writes its target", async () => {
     const { url, den } = await boot();
     const outside = tmp();
     writeFileSync(join(outside, "SKILL.md"), md("outside"));
     mkdirSync(join(den, "skills", "file-link"), { recursive: true });
     symlinkSync(join(outside, "SKILL.md"), join(den, "skills", "file-link", "SKILL.md"));
     symlinkSync(outside, join(den, "skills", "dir-link"));
-    expect((await send(url, "GET")).body).toEqual({ skills: [] });
+    expect((await send(url, "GET")).body.skills).toMatchObject([
+      { id: "dir-link", description: "outside", readOnly: true },
+      { id: "file-link", description: "outside", readOnly: true },
+    ]);
     for (const id of ["file-link", "dir-link"]) {
       expect((await send(`${url}/${id}`, "GET")).status, id).toBe(403);
       expect((await create(url, id, md("mine"))).status, id).toBe(403);
@@ -121,7 +124,40 @@ describe("wolfd /skills", () => {
     const { url, den } = await boot();
     seed(den, "Old_Skill", md("still here"));
     expect((await send(url, "GET")).body.skills).toMatchObject([{ id: "Old_Skill", description: "still here", readOnly: true }]);
-    expect((await send(`${url}/Old_Skill`, "DELETE", undefined, { "If-Match": "x" })).status).toBe(400);
+    const read = await send(`${url}/Old_Skill`, "GET");
+    expect(read).toMatchObject({ status: 200, body: { id: "Old_Skill", text: md("still here"), readOnly: true } });
+    for (const id of ["old_skill", "No_Such"]) expect((await send(`${url}/${id}`, "GET")).status, id).toBe(404);
+    for (const id of ["%2e%2e%2fskills%2fOld_Skill", "Old_Skill%2f..%2fOld_Skill"]) expect((await send(`${url}/${id}`, "GET")).status, id).toBe(400);
+    const tag = { "If-Match": read.body.etag as string };
+    expect((await send(`${url}/Old_Skill`, "PUT", { text: md("mine") }, tag)).status).toBe(400);
+    expect((await send(`${url}/Old_Skill`, "DELETE", undefined, tag)).status).toBe(400);
+    expect((await send(`${url}/Old_Skill`, "GET")).body).toEqual(read.body);
+  });
+
+  it("serves a symlinked skills root read-only: writes are 403 and the target is untouched", async () => {
+    const { url, den } = await boot();
+    const outside = tmp();
+    mkdirSync(join(outside, "notes"));
+    writeFileSync(join(outside, "notes", "SKILL.md"), md("shared"));
+    symlinkSync(outside, join(den, "skills"));
+    expect((await send(url, "GET")).body.skills).toMatchObject([{ id: "notes", readOnly: true }]);
+    const read = await send(`${url}/notes`, "GET");
+    expect(read).toMatchObject({ status: 200, body: { readOnly: true } });
+    const tag = { "If-Match": read.body.etag as string };
+    expect((await create(url, "new", md("mine"))).status).toBe(403);
+    expect((await send(`${url}/notes`, "PUT", { text: md("mine") }, tag)).status).toBe(403);
+    expect((await send(`${url}/notes`, "DELETE", undefined, tag)).status).toBe(403);
+    expect(readdirSync(outside)).toEqual(["notes"]);
+    expect(readFileSync(join(outside, "notes", "SKILL.md"), "utf8")).toBe(md("shared"));
+  });
+
+  it("keeps the file's mode on edit", async () => {
+    const { url, den } = await boot();
+    const made = await create(url, "notes", md("one"));
+    const file = join(den, "skills", "notes", "SKILL.md");
+    chmodSync(file, 0o600);
+    expect((await send(`${url}/notes`, "PUT", { text: md("two") }, { "If-Match": made.body.etag })).status).toBe(200);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
   });
 
   it("deletes only SKILL.md when the folder holds other files", async () => {

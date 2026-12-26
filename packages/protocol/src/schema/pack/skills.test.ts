@@ -33,6 +33,12 @@ describe("skill shape", () => {
       });
   });
 
+  it("refuses block scalar headers with indicators or comments, but not a quoted text starting with >", () => {
+    for (const marker of ["> # note", "|- # note", ">-", "|+", ">2"])
+      expect(validateSkillText("x", skill(`description: ${marker}`)), marker).toMatchObject({ ok: false, reason: "invalid" });
+    expect(validateSkillText("x", skill('description: "> # note"'))).toMatchObject({ ok: true, description: "> # note" });
+  });
+
   it("caps the text at 64 KB of UTF-8 bytes", () => {
     const head = skill("description: d");
     const fits = head + "a".repeat(65536 - head.length);

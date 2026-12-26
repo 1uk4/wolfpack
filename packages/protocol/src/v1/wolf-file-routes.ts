@@ -32,7 +32,7 @@ export const wolfFileRoutes = (r: RouteBuilder, machineErrs: V1ErrorCode[]): V1R
   }),
   r("DELETE", "/v1/wolves/:name/skills/:id", {
     response: DeleteSkillResponseSchema,
-    extra: [...machineErrs, "precondition_failed"],
+    extra: [...machineErrs, "invalid_request", "precondition_failed"],
     note: "Owner only. Header `If-Match` is the skill's etag. Removes SKILL.md, and the folder only when empty.",
   }),
 ];

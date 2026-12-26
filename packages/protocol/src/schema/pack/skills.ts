@@ -10,6 +10,9 @@ export const SKILL_MAX_BYTES = 64 * 1024;
 /** A skill id is its folder name. */
 export const SkillIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/, "must be a slug: a-z, 0-9 and -, at most 48 characters");
 
+/** A read also takes the name of a folder that is not a slug, to show it read-only: one path segment, never `.` or `..`. */
+export const SkillReadIdSchema = z.string().regex(/^(?!\.{1,2}$)[^/\\\0]+$/, "must be a folder name");
+
 export const SkillViewSummarySchema = z.object({
   /** The folder name. Writable skills match SkillIdSchema. */
   id: z.string().min(1),
@@ -17,7 +20,7 @@ export const SkillViewSummarySchema = z.object({
   description: z.string(),
   source: z.enum(["wolf", "pack"]),
   etag: z.string(),
-  /** Present when the folder name is not a valid id: the skill loads but cannot be changed through the API. */
+  /** Present when the folder name is not a valid id, or it or SKILL.md or the skills root is a symlink: the API cannot change it. */
   readOnly: z.literal(true).optional(),
 });
 export type SkillViewSummary = z.infer<typeof SkillViewSummarySchema>;
@@ -55,7 +58,7 @@ export function validateSkillText(id: string, text: string): SkillCheck {
   for (const [i, line] of lines.entries()) {
     const kv = /^(name|description):\s*(.*)$/.exec(line);
     if (!kv) continue;
-    if (/^[>|][-+0-9]*$/.test(kv[2]!.trim())) return no(`${kv[1]} must be on one line: block scalars (> or |) are not supported`);
+    if (/^[>|][-+0-9]*(\s+#.*)?$/.test(kv[2]!.trim())) return no(`${kv[1]} must be on one line: block scalars (> or |) are not supported`);
     if (/^\s+\S/.test(lines[i + 1] ?? "")) return no(`${kv[1]} must be on one line`);
   }
   const fm = parseSkillFrontmatter(text);

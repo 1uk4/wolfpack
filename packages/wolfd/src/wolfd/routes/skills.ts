@@ -1,18 +1,34 @@
 /**
  * /v1/wolves/:name/skills: the wolf's own `<den>/skills/<id>/SKILL.md` (work-wolfpack-1bFhZVj). Create is PUT with
  * `If-None-Match: *` (existing: 409); edit and delete need `If-Match: <etag>` (missing: 400; stale: 412). Ids are
- * validated before a path is built and symlinks are refused. This guards the API, not the disk.
+ * validated before a path is built (a read also takes an existing folder's exact name). A symlinked folder or SKILL.md is
+ * listed `readOnly` and never served or written by id; a symlinked skills root is readable but refuses writes. This
+ * guards the API, not the disk.
  */
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptEtag } from "@wolfpack/agents";
-import { PutSkillBodySchema, SKILL_MAX_BYTES, SkillIdSchema, parseSkillFrontmatter, validateSkillText, type SkillView } from "@wolfpack/protocol";
-import { loadSkills } from "../context/context.js";
+import { PutSkillBodySchema, SKILL_MAX_BYTES, SkillIdSchema, SkillReadIdSchema, parseSkillFrontmatter, validateSkillText, type SkillView } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import type { RouteCtx, RouteDef } from "./router.js";
 
 const lstat = (path: string) => lstatSync(path, { throwIfNoEntry: false });
+
+/** The folder names under `<den>/skills`, links included: the only names a read accepts beyond slugs. */
+function folders(den: string): string[] {
+  try {
+    return readdirSync(join(den, "skills"), { withFileTypes: true })
+      .filter((d) => d.isDirectory() || d.isSymbolicLink())
+      .map((d) => d.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+const linkedRoot = (den: string) => lstat(join(den, "skills"))?.isSymbolicLink() === true;
+const writable = (den: string, id: string) => SkillIdSchema.safeParse(id).success && !linkedRoot(den);
 
 /** The skill's folder and file; 403 when either is a symlink or the wrong kind. `exists` says whether SKILL.md is there. */
 function locate(den: string, id: string): { dir: string; file: string; exists: boolean } {
@@ -31,11 +47,19 @@ function view(id: string, text: string): SkillView {
 }
 
 function list(den: string) {
-  return loadSkills(den).flatMap(({ path }) => {
-    const id = path.split(/[\\/]/).at(-2)!;
-    if (!lstat(path)?.isFile()) return [];
-    const { text, ...summary } = view(id, readFileSync(path, "utf8"));
-    return [{ ...summary, ...(SkillIdSchema.safeParse(id).success ? {} : { readOnly: true as const }) }];
+  return folders(den).flatMap((id) => {
+    const dir = join(den, "skills", id);
+    const file = join(dir, "SKILL.md");
+    let content: string;
+    try {
+      if (!statSync(file).isFile()) return [];
+      content = readFileSync(file, "utf8");
+    } catch {
+      return []; // no SKILL.md, or a dangling link
+    }
+    const { text: _text, ...summary } = view(id, content);
+    const linked = lstat(dir)?.isSymbolicLink() || lstat(file)?.isSymbolicLink();
+    return [{ ...summary, ...(!linked && writable(den, id) ? {} : { readOnly: true as const }) }];
   });
 }
 
@@ -62,8 +86,10 @@ async function readText(c: RouteCtx): Promise<string> {
 function write(dir: string, file: string, text: string): void {
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.SKILL.md.${randomUUID()}.tmp`);
+  const old = lstat(file);
   try {
     writeFileSync(tmp, text, { flag: "wx" });
+    if (old) chmodSync(tmp, old.mode & 0o7777); // an edit keeps the file's mode
     renameSync(tmp, file);
   } finally {
     rmSync(tmp, { force: true });
@@ -79,16 +105,19 @@ async function skill(c: RouteCtx): Promise<void> {
   const den = c.svc.opts.den;
   if (!den) throw new HttpError("not_found", "this wolf has no den for skills");
   if (c.params.id === undefined) return c.json(200, { skills: list(den) });
-  const parsed = SkillIdSchema.safeParse(c.params.id);
+  const method = c.req.method;
+  const parsed = (method === "GET" ? SkillReadIdSchema : SkillIdSchema).safeParse(c.params.id);
   if (!parsed.success) throw new HttpError("invalid_request", `skill id ${parsed.error.issues[0]!.message}`);
   const id = parsed.data;
-  const method = c.req.method;
   // The body is read first: from the checks below to the write nothing awaits, so no other request can slip in between.
   const text = method === "PUT" ? await readText(c) : undefined;
+  if (method !== "GET" && linkedRoot(den)) throw new HttpError("forbidden", "the skills folder is a symlink: skills are read-only");
+  // A name that is not a slug only reaches a path when it is, byte for byte, one of the folders listed.
+  if (!SkillIdSchema.safeParse(id).success && !folders(den).includes(id)) throw new HttpError("not_found", `unknown skill "${id}"`);
   const { dir, file, exists } = locate(den, id);
   if (method === "GET") {
     if (!exists) throw new HttpError("not_found", `unknown skill "${id}"`);
-    return c.json(200, view(id, readFileSync(file, "utf8")));
+    return c.json(200, { ...view(id, readFileSync(file, "utf8")), ...(writable(den, id) ? {} : { readOnly: true }) });
   }
   const ifMatch = header(c, "if-match");
   const create = method === "PUT" && header(c, "if-none-match") === "*" && ifMatch === undefined;

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * wolfpack-dev: the build tooling of the wolfpack repo. Not published; `.wolfpack/commands.yaml` runs it through `wolfpack run`.
- *   wolfpack-dev test|pr|release|preview|stack|sandbox [args…]
+ *   wolfpack-dev test|pr|release|preview|stack|sandbox|flake [args…]
  * Each command parses its own argv. This is the only file that calls process.exit.
  */
 import { CliError } from "./errors.js";
@@ -49,6 +49,8 @@ async function dispatch(name: string | undefined, rest: string[]): Promise<numbe
       await prCmd((await import("./pr-prepare.js")).parsePrArgs(argv));
       return 0;
     }
+    case "flake":
+      return (await import("./commands/flake.js")).flakeCmd(rest);
     default:
       throw new CliError("usage", USAGE, { exitCode: 2 });
   }

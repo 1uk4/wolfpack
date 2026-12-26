@@ -110,6 +110,8 @@ async function mount(
     /** The pack's wolf names, and what kind of thread the bar is on (none: the lists know no thread). */
     wolfNames?: string[];
     kind?: "home" | "feature";
+    /** Wolves the hub reports as offline. */
+    offline?: string[];
   } = {},
 ) {
   const store = new Map<string, unknown>();
@@ -141,6 +143,7 @@ async function mount(
   const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: { list: async () => ({ items }) } } } };
   const queryClient = createQueryClient({ queries: { gcTime: 0 } });
   const threads = opts.kind ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }] } : {};
+  const wolves = (opts.offline ?? []).map((name) => ({ name, status: "offline" as const }));
   const slotSystems = [{ id: "thread", required: true, slots: opts.slots ?? {} }] as never;
   const render = () =>
     act(async () =>
@@ -150,7 +153,7 @@ async function mount(
             <SystemsContext.Provider value={slotSystems}>
               <SystemsProvider systems={systems} hidden={[]}>
                 <PaneProvider systems={systems}>
-                  <AttachedThreadState wolves={[]} threads={threads} loaded reload={() => {}} storage={localStorage}>
+                  <AttachedThreadState wolves={wolves} threads={threads} loaded reload={() => {}} storage={localStorage}>
                     {opts.upload && <Probe />}
                     <ChatBarComposer
                       {...(opts.running ? { running: true } : {})}
@@ -528,6 +531,54 @@ describe("ChatBarComposer @ mentions", () => {
   it("stays closed while dictation is active", async () => {
     await mount({ ...home, dictation: idle({ phase: "recording", active: true }) });
     await typeAt("@be");
+    assert.deepEqual(options(), []);
+  });
+
+  const fire = (type: string) => act(async () => void field().dispatchEvent(new dom.window.Event(type, { bubbles: true })));
+  const press = (key: string) =>
+    act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key })));
+
+  it("stays closed after Escape when the field is left and focused again, and Enter then sends", async () => {
+    await mount(home);
+    await typeAt("@be");
+    await press("Escape");
+    await fire("focusout");
+    await fire("focusin");
+    assert.deepEqual(options(), []);
+    await enter();
+    assert.deepEqual(sent, ["@be"]);
+  });
+
+  it("marks an offline wolf", async () => {
+    await mount({ ...home, offline: ["beta"] });
+    await typeAt("@");
+    assert.deepEqual(options(), ["betaoffline", "alpha"]);
+  });
+
+  it("puts the caret after a picked name, keeping the text that follows", async () => {
+    await mount(home);
+    await typeAt("");
+    // Typed in front of existing text: the caret stands after "@be", not at the end.
+    const placed: number[][] = [];
+    Object.assign(field(), { selectionEnd: 3, setSelectionRange: (from: number, to: number) => void placed.push([from, to]) });
+    await type("@be tail");
+    await enter();
+    assert.equal(field().value, "@beta tail");
+    assert.deepEqual(placed, [[6, 6]]);
+  });
+
+  it("does not open while the field answers a question", async () => {
+    const { dock } = dockOf({ text: "@be" });
+    await mount({ ...home, answerDock: dock });
+    await typeAt("@b");
+    assert.deepEqual(options(), []);
+  });
+
+  it("closes when the bar moves to another thread", async () => {
+    const m = await mount(home);
+    await typeAt("@be");
+    curTarget = { wolf: "howler", threadId: "howler/b", slug: "b" };
+    await m.rerender();
     assert.deepEqual(options(), []);
   });
 });

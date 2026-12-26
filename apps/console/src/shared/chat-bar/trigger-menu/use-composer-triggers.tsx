@@ -2,20 +2,12 @@
  * The chat field's trigger menus. It keeps the caret, asks the open menu for each key, writes a pick and puts the caret after it.
  * A further trigger is one hook like useMentionMenu and one entry in `menus`; their rules must not be able to match the same text.
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import type { TriggerField } from "./composer-menu";
 import type { TriggerItem } from "./trigger";
 import { TriggerMenu } from "./trigger-menu";
 import { useMentionMenu } from "./use-mention-menu";
-import type { TriggerMenuOptions, TriggerMenuState } from "./use-trigger-menu";
-
-export type TriggerField = Pick<TriggerMenuOptions<TriggerItem>, "text" | "caret" | "onApply">;
-
-export interface ComposerMenu {
-  state: TriggerMenuState<TriggerItem>;
-  /** The listbox's accessible name. */
-  label: string;
-  empty: ReactNode;
-}
+import type { TriggerMenuState } from "./use-trigger-menu";
 
 export function useComposerTriggers({
   target,
@@ -46,7 +38,8 @@ export function useComposerTriggers({
   });
   const field: TriggerField = {
     text,
-    caret: !off && focused && at.text === text ? at.caret : 0,
+    caret: !off && at.text === text ? at.caret : 0,
+    focused,
     onApply: (next) => {
       toPlace.current = next.caret;
       setAt(next);
@@ -63,7 +56,8 @@ export function useComposerTriggers({
       setAt({ text: el.value, caret: el.selectionEnd });
     },
     /** On the field's select: the caret moved, the text did not. */
-    onCaret: (el: HTMLTextAreaElement) => setAt((was) => (was.text === el.value ? { text: was.text, caret: el.selectionEnd } : was)),
+    onCaret: (el: HTMLTextAreaElement) =>
+      setAt((was) => (was.text === el.value && was.caret !== el.selectionEnd ? { text: was.text, caret: el.selectionEnd } : was)),
     onFocus: () => setFocused(true),
     onBlur: () => setFocused(false),
     /** First in the field's onKeyDown; true means an open menu took the key. */

@@ -25,6 +25,12 @@ describe("findTrigger", () => {
     assert.equal(findTrigger("/tmp/x", 6, skill), null);
     assert.equal(findTrigger("/tmp/x", 4, skill), null);
   });
+  it("ends a query at punctuation or a trailing full stop, and keeps the characters names use", () => {
+    assert.equal(findTrigger("thanks @beta,", 13, mention), null);
+    assert.equal(findTrigger("thanks @beta.", 13, mention), null);
+    assert.equal(findTrigger("@a_b-c.d", 8, mention)?.query, "a_b-c.d");
+    assert.equal(findTrigger("@beta, hi", 5, mention)?.query, "beta");
+  });
   it("finds / only as the first character of the field", () => {
     assert.deepEqual(findTrigger("/", 1, skill), { char: "/", query: "", start: 0, end: 1 });
     assert.equal(findTrigger("run /beta", 9, skill), null);
@@ -255,8 +261,12 @@ describe("trigger menu", () => {
     assert.deepEqual(m.fell, ["Enter"]);
   });
 
-  it("announces the empty state", async () => {
-    const m = await mount("/zz");
+  it("announces the empty state in a region that is there before the text is", async () => {
+    const m = await mount("");
+    const region = m.doc.querySelector('[role="status"]');
+    assert.equal(region?.textContent, "");
+    await m.type("/zz");
+    assert.equal(m.doc.querySelector('[role="status"]'), region);
     assert.equal(m.doc.querySelector('[role="status"]')?.textContent, "Add a skill");
   });
 });

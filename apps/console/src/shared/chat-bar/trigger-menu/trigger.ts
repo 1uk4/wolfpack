@@ -23,6 +23,8 @@ export function findTrigger(text: string, caret: number, rule: TriggerRule): Act
   const before = text.slice(0, caret);
   const start = before.search(/\S*$/);
   if (before[start] !== rule.char || (rule.at === "start" && start !== 0)) return null;
+  // The query ends where the name does: punctuation before the caret, a trailing full stop included, means the word is finished.
+  if (wordEnd(text, start + 1) < caret) return null;
   const end = wordEnd(text, caret);
   // A second trigger character makes it something else: a path such as /tmp/x.
   if (text.slice(start + 1, end).includes(rule.char)) return null;

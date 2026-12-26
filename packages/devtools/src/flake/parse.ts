@@ -1,4 +1,6 @@
 /** Failed tests out of one CI job log. The log is untrusted data: only cleaned, length-capped text leaves this file. */
+import { createHash } from "node:crypto";
+
 export interface Failure {
   file: string;
   name: string;
@@ -9,10 +11,13 @@ export interface Failure {
 // oxlint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
 // oxlint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\u{e0000}-\u{e007f}]/gu;
 
 /** One printable line: no ANSI codes, control or bidi characters, at most 300 long. */
 export const clean = (text: string): string => text.replace(ANSI, "").replace(CONTROL, " ").trim().slice(0, 300);
+
+/** The id a test goes by in the flake log and in PR markers. */
+export const testId = (file: string, name: string): string => createHash("sha256").update(`${file}\n${name}`).digest("hex").slice(0, 12);
 
 const TIMESTAMP = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 const VITEST_FAIL = /^\s*FAIL\s+(?:\|([\w-]+)\|\s*|(default|slow|eval|live)\s+)?(\S+\.test\.[cm]?[tj]sx?)(.*)$/;

@@ -1,18 +1,20 @@
 /** `flake scan`: re-run CI runs in, sightings of the tests their earlier attempts failed out. */
-import { createHash } from "node:crypto";
-import { appendSightings, readFlakeLog, type Sighting, sightingKey } from "./log.js";
-import { clean, parseFailures } from "./parse.js";
+import { appendRecords, readFlakeLog, type Scanned, type Sighting, sightingKey } from "./log.js";
+import { clean, parseFailures, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
 
 const WORKFLOWS = ["ci.yml", "after-merge.yml"];
 
+/** One run as the REST API lists it, which names the head repository. */
 interface Run {
-  databaseId: number;
-  attempt: number;
-  headSha: string;
-  headBranch: string;
-  createdAt: string;
-  url: string;
+  id: number;
+  run_attempt: number;
+  status: string;
+  head_sha: string;
+  head_branch: string;
+  created_at: string;
+  html_url: string;
+  head_repository: { full_name: string } | null;
 }
 
 interface Job {
@@ -22,44 +24,60 @@ interface Job {
   started_at: string;
 }
 
+/** A log GitHub no longer has: asking again will not bring it back. */
+const GONE = /HTTP (404|410)/;
+
 const message = (err: unknown): string => clean(err instanceof Error ? err.message : String(err));
+
+/** GitHub returns at most 1000 runs for a filtered list. */
+function listRuns(port: FlakePort, repo: string, workflow: string, from: string): Run[] {
+  const runs: Run[] = [];
+  let total = 0;
+  for (let page = 1; page <= 10; page++) {
+    const path = `repos/${repo}/actions/workflows/${workflow}/runs?created=${encodeURIComponent(`>=${from}`)}&per_page=100&page=${page}`;
+    const body = JSON.parse(port.gh(["api", path])) as { total_count: number; workflow_runs: Run[] };
+    total = body.total_count;
+    runs.push(...body.workflow_runs);
+    if (!body.workflow_runs.length || runs.length >= total) break;
+  }
+  if (total > runs.length) port.warn(`${workflow}: ${total} runs since ${from}, only ${runs.length} listed; use a smaller --since`);
+  return runs;
+}
+
+function listJobs(port: FlakePort, repo: string, runId: number, attempt: number): Job[] {
+  const jobs: Job[] = [];
+  for (let page = 1; ; page++) {
+    const out = port.gh(["api", `repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`]);
+    const batch = (JSON.parse(out) as { jobs: Job[] }).jobs;
+    jobs.push(...batch);
+    if (batch.length < 100) return jobs;
+  }
+}
 
 export function scanRuns(port: FlakePort, opts: { since: number; log: string }): { runs: number; added: Sighting[] } {
   port.gh(["auth", "status"]); // fails here, with one clear message, when gh is missing or logged out
   const repo = (JSON.parse(port.gh(["repo", "view", "--json", "nameWithOwner"])) as { nameWithOwner: string }).nameWithOwner;
   const from = new Date(port.now().getTime() - opts.since * 86_400_000).toISOString().slice(0, 10);
-  const runs = WORKFLOWS.flatMap(
-    (workflow) =>
-      JSON.parse(
-        port.gh([
-          "run",
-          "list",
-          "--workflow",
-          workflow,
-          "--created",
-          `>=${from}`,
-          "--limit",
-          "1000",
-          "--json",
-          "databaseId,attempt,headSha,headBranch,createdAt,url",
-        ]),
-      ) as Run[],
-  ).filter((r) => r.attempt > 1);
+  // A fork's code writes its own logs, so its runs are not evidence.
+  const runs = WORKFLOWS.flatMap((workflow) => listRuns(port, repo, workflow, from)).filter((r) => r.run_attempt > 1 && r.head_repository?.full_name === repo);
 
-  const known = readFlakeLog(port, opts.log).sightings;
+  const { sightings: known, scanned } = readFlakeLog(port, opts.log);
   const added: Sighting[] = [];
   for (const run of runs) {
+    if (scanned.get(run.id) === run.run_attempt) continue;
+    const found: Sighting[] = [];
+    let complete = run.status === "completed";
     const attempts = new Map<number, Job[]>();
-    for (let n = 1; n <= run.attempt; n++) {
+    for (let n = 1; n <= run.run_attempt; n++) {
       try {
-        const out = port.gh(["api", `repos/${repo}/actions/runs/${run.databaseId}/attempts/${n}/jobs?per_page=100`]);
-        attempts.set(n, (JSON.parse(out) as { jobs: Job[] }).jobs);
+        attempts.set(n, listJobs(port, repo, run.id, n));
       } catch (err) {
-        port.warn(`run ${run.databaseId} attempt ${n}: ${message(err)}`);
+        complete = false;
+        port.warn(`run ${run.id} attempt ${n}: ${message(err)}`);
       }
     }
     const seen = new Set<string>(); // a job carried over into a later attempt keeps its start time
-    for (let n = 1; n < run.attempt; n++) {
+    for (let n = 1; n < run.run_attempt; n++) {
       for (const job of attempts.get(n) ?? []) {
         const failed = job.conclusion === "failure" || job.conclusion === "timed_out";
         const execution = `${job.name}\n${job.started_at}`;
@@ -69,32 +87,38 @@ export function scanRuns(port: FlakePort, opts: { since: number; log: string }):
         try {
           log = port.gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]);
         } catch (err) {
-          port.warn(`job ${job.id} (${clean(job.name)}): no log: ${message(err)}`);
+          const why = message(err);
+          if (!GONE.test(why)) complete = false;
+          port.warn(`job ${job.id} (${clean(job.name)}): no log: ${why}`);
           continue;
         }
         const passedLater = [...attempts].some(([m, jobs]) => m > n && jobs.some((j) => j.name === job.name && j.conclusion === "success"));
-        for (const failure of parseFailures(log, job.name)) {
+        const failures = parseFailures(log, job.name);
+        if (!failures.length) port.warn(`${clean(job.name)}: failed, but no test failure was found: ${run.html_url}/attempts/${n}`);
+        for (const failure of failures) {
           const sighting: Sighting = {
             type: "sighting",
-            testId: createHash("sha256").update(`${failure.file}\n${failure.name}`).digest("hex").slice(0, 12),
+            testId: testId(failure.file, failure.name),
             ...failure,
-            runId: run.databaseId,
+            runId: run.id,
             attempt: n,
             job: clean(job.name),
-            sha: clean(run.headSha),
-            branch: clean(run.headBranch),
-            date: run.createdAt,
-            url: `${run.url}/attempts/${n}`,
+            sha: clean(run.head_sha),
+            branch: clean(run.head_branch),
+            date: run.created_at,
+            url: `${run.html_url}/attempts/${n}`,
             status: passedLater ? "confirmed" : "unconfirmed",
           };
           const before = known.get(sightingKey(sighting));
           if (before && (before.status === "confirmed" || sighting.status === "unconfirmed")) continue;
           known.set(sightingKey(sighting), sighting);
-          added.push(sighting);
+          found.push(sighting);
         }
       }
     }
+    const done: Scanned[] = complete ? [{ type: "scanned", runId: run.id, attempts: run.run_attempt, date: port.now().toISOString() }] : [];
+    appendRecords(port, opts.log, [...found, ...done]);
+    added.push(...found);
   }
-  appendSightings(port, opts.log, added);
   return { runs: runs.length, added };
 }

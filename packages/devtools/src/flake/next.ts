@@ -1,95 +1,83 @@
-/** `flake next`: rank the confirmed flaky tests and describe the one to fix now. */
+/** `flake next`: rank the confirmed flaky tests and pick the one to fix now. */
+import { DATA_WARNING, type Dossier } from "./dossier.js";
+import { type Change, readLanded, readRenames } from "./history.js";
 import { type Attempt, readFlakeLog, type Sighting } from "./log.js";
-import { clean } from "./parse.js";
+import { clean, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
 
-interface Commit {
-  sha: string;
-  date: string;
-  subject: string;
-}
-
-export interface Dossier {
-  id: string;
-  file: string;
-  name: string;
-  project: string;
-  possiblyFixed: boolean;
-  sightings: Pick<Sighting, "date" | "url" | "error">[];
-  commits: Commit[];
-  attempts: Pick<Attempt, "date" | "outcome">[];
-}
+const CONFIG = "vitest.config.ts";
+const TIMEOUT = /Test timed out in \d+ms/;
 
 /** The file comes from a CI log: only a plain path inside the repo is ever looked up. */
 const inRepo = (file: string): boolean => file !== "" && !file.startsWith("/") && !file.startsWith("-") && !file.split("/").includes("..");
 
-function commitsSince(port: FlakePort, base: string, file: string, since: string): Commit[] {
-  return port
-    .git(["log", "--format=%h%x1f%cI%x1f%s", `--since=${since}`, base, "--", file])
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const [sha = "", date = "", subject = ""] = line.split("\u001f");
-      return { sha, date, subject: clean(subject) };
-    });
-}
-
-/** Ids named by a `flake-id: <id>` line in any open PR. */
+/** Ids named by a `flake-id: <id>` line in any open PR of this repository; anyone can open one from a fork. */
 function idsWithOpenPr(port: FlakePort): Set<string> {
-  const prs = JSON.parse(port.gh(["pr", "list", "--state", "open", "--limit", "200", "--json", "body"])) as { body: string }[];
+  const out = port.gh(["pr", "list", "--state", "open", "--limit", "200", "--json", "body,isCrossRepository"]);
+  const prs = (JSON.parse(out) as { body: string; isCrossRepository: boolean }[]).filter((pr) => !pr.isCrossRepository);
   return new Set(prs.flatMap((pr) => [...pr.body.matchAll(/flake-id:\s*([\w-]+)/g)].map((m) => m[1] ?? "")));
 }
 
+const time = (record: { date: string }): number => Date.parse(record.date);
+
 export function nextFlake(port: FlakePort, opts: { log: string; base: string }): Dossier | undefined {
   const { sightings, attempts } = readFlakeLog(port, opts.log);
-  const byTest = new Map<string, Sighting[]>();
-  for (const s of sightings.values()) {
-    if (s.status !== "confirmed") continue;
-    byTest.set(s.testId, [...(byTest.get(s.testId) ?? []), s]);
-  }
-  if (!byTest.size) return undefined;
+  const confirmed = [...sightings.values()].filter((s) => s.status === "confirmed" && inRepo(s.file));
+  if (!confirmed.length) return undefined;
 
+  // One test is its current path and name, whatever path each failure was seen under.
+  const renames = readRenames(port, opts.base);
+  const byTest = new Map<string, { file: string; name: string; list: Sighting[] }>();
+  for (const s of confirmed) {
+    const file = renames.current(s.file);
+    if (!file) continue;
+    const key = `${file}\n${s.name}`;
+    const test = byTest.get(key) ?? { file, name: s.name, list: [] };
+    test.list.push(s);
+    byTest.set(key, test);
+  }
+
+  const landed = readLanded(port, opts.base);
+  const changesTo = (paths: string[], after: number): Change[] => landed.filter((c) => time(c) > after && c.paths.some((p) => paths.includes(p)));
   const withPr = idsWithOpenPr(port);
-  const candidates = [...byTest].flatMap(([id, list]) => {
-    list.sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-    const first = list[0]!;
-    const last = list.at(-1)!;
-    const past = attempts.filter((a) => a.testId === id);
-    const parked = past.some((a) => a.outcome === "parked") || past.filter((a) => a.outcome === "failed").length >= 2;
-    if (parked || withPr.has(id) || !inRepo(last.file) || !port.exists(last.file)) return [];
-    const commits = commitsSince(port, opts.base, last.file, first.date);
-    const possiblyFixed = commits.some((c) => Date.parse(c.date) > Date.parse(last.date));
-    return [{ id, last, list, past, commits, possiblyFixed }];
+
+  const candidates = [...byTest.values()].flatMap(({ file, name, list: all }) => {
+    const paths = renames.paths(file);
+    const ids = new Set([...paths.map((p) => testId(p, name)), ...all.map((s) => s.testId)]);
+    const past: Attempt[] = attempts.filter((a) => ids.has(a.testId)).sort((a, b) => time(a) - time(b));
+    // A fix wipes the slate: only what happened after it counts.
+    const fixedAt = Math.max(-Infinity, ...past.filter((a) => a.outcome === "fixed").map(time));
+    const since = past.filter((a) => time(a) > fixedAt);
+    const parked = since.some((a) => a.outcome === "parked") || since.filter((a) => a.outcome === "failed").length >= 2;
+    const list = all.filter((s) => time(s) > fixedAt).sort((a, b) => time(b) - time(a));
+    const last = list[0];
+    if (!last || parked || [...ids].some((id) => withPr.has(id))) return [];
+    // Only the slow project's timeout has been raised in the config; a default-project timeout is still live.
+    const reason: Dossier["reason"] = changesTo(paths, time(last)).length
+      ? "file changed"
+      : last.project === "slow" && TIMEOUT.test(last.error) && changesTo([CONFIG], time(last)).length
+        ? "test config changed"
+        : undefined;
+    return [{ file, name, list, last, past, commits: changesTo(paths, time(list.at(-1)!)), reason }];
   });
-  candidates.sort(
-    (a, b) => Number(a.possiblyFixed) - Number(b.possiblyFixed) || b.list.length - a.list.length || Date.parse(b.last.date) - Date.parse(a.last.date),
-  );
+  candidates.sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || b.list.length - a.list.length || time(b.last) - time(a.last));
 
   const top = candidates[0];
   if (!top) return undefined;
+  const shown = top.list.slice(0, 5);
+  const movedFrom = [...new Set(top.list.map((s) => s.file).filter((f) => f !== top.file))].map(clean);
   return {
-    id: clean(top.id),
-    file: clean(top.last.file),
-    name: clean(top.last.name),
+    id: testId(top.file, top.name),
+    file: clean(top.file),
+    ...(movedFrom.length && { movedFrom }),
     project: clean(top.last.project),
-    possiblyFixed: top.possiblyFixed,
-    sightings: top.list.map((s) => ({ date: clean(s.date), url: clean(s.url), error: clean(s.error) })),
-    commits: top.commits,
+    possiblyFixed: !!top.reason,
+    reason: top.reason,
+    sightings: shown.map((s) => ({ date: clean(s.date), url: clean(s.url) })),
+    sightingsTotal: top.list.length,
+    commits: top.commits.slice(0, 10).map(({ sha, date, subject }) => ({ sha, date, subject })),
+    commitsTotal: top.commits.length,
     attempts: top.past.map((a) => ({ date: clean(a.date), outcome: a.outcome })),
+    ciLogData: { warning: DATA_WARNING, name: clean(top.name), errors: shown.map((s) => clean(s.error)) },
   };
-}
-
-export function formatDossier(d: Dossier): string {
-  return [
-    `flake-id: ${d.id}${d.possiblyFixed ? "  (possibly-fixed: the file changed after the last sighting)" : ""}`,
-    `file: ${d.file}`,
-    `name: ${d.name}`,
-    `project: ${d.project}`,
-    `sightings (${d.sightings.length}):`,
-    ...d.sightings.map((s) => `  ${s.date}  ${s.error}  ${s.url}`),
-    `commits to the file since the first sighting (${d.commits.length}):`,
-    ...d.commits.map((c) => `  ${c.sha}  ${c.date}  ${c.subject}`),
-    `past attempts (${d.attempts.length}):`,
-    ...d.attempts.map((a) => `  ${a.date}  ${a.outcome}`),
-  ].join("\n");
 }

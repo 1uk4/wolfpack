@@ -14,14 +14,14 @@ export interface WorkServerProcessOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** explicit option, WORKERD_HUBD_ENTRY, hubd.mjs beside the bundle (desktop), /opt/wolfpack-hubd/current/hubd.mjs (server install), then the repo's packages/hubd/dist/cli/cli.js. */
+/** explicit option, WORKERD_HUBD_ENTRY, hubd.mjs beside the bundle (desktop), /opt/wolfpack/wolfpack/hubd/hubd.mjs (server install), then the repo's packages/hubd/dist/cli/cli.js. */
 export function resolveHubdEntry(explicit?: string, deps: EntryResolveDeps = {}): string {
   const found = resolveEntry(
     {
       explicit,
       envVar: "WORKERD_HUBD_ENTRY",
       beside: ["hubd.mjs", join("hubd", "hubd.mjs")], // desktop layout, then the install bundle layout (hubd/hubd.mjs)
-      installed: ["/opt/wolfpack-hubd/current/hubd.mjs"],
+      installed: ["/opt/wolfpack/wolfpack/hubd/hubd.mjs"],
       repo: join("hubd", "dist", "cli", "cli.js"),
     },
     deps,

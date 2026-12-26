@@ -9,17 +9,22 @@ const base = { env: {}, here: "/rt/wolfd", argv1: "/rt/wolfd/wolfd.mjs" };
 
 describe("wolfd resolveHubdEntry", () => {
   it("prefers WOLFD_HUBD_ENTRY, then beside the bundle, then one level up, then /opt, then the hubd package", () => {
-    const all = has("/rt/wolfd/hubd.mjs", "/rt/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js");
+    const all = has("/rt/wolfd/hubd.mjs", "/rt/hubd.mjs", "/opt/wolfpack/wolfpack/hubd/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js");
     const repoHere = "/repo/packages/wolfd/dist/wolfd";
     expect(resolveHubdEntry({ ...base, env: { WOLFD_HUBD_ENTRY: "/e/h.mjs" }, exists: all })).toBe("/e/h.mjs");
     expect(resolveHubdEntry({ ...base, exists: all })).toBe("/rt/wolfd/hubd.mjs");
-    expect(resolveHubdEntry({ ...base, exists: has("/rt/hubd.mjs", "/opt/wolfpack-hubd/current/hubd.mjs") })).toBe("/rt/hubd.mjs");
-    expect(resolveHubdEntry({ ...base, exists: has("/opt/wolfpack-hubd/current/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js") })).toBe(
-      "/opt/wolfpack-hubd/current/hubd.mjs",
+    expect(resolveHubdEntry({ ...base, exists: has("/rt/hubd.mjs", "/opt/wolfpack/wolfpack/hubd/hubd.mjs") })).toBe("/rt/hubd.mjs");
+    expect(resolveHubdEntry({ ...base, exists: has("/opt/wolfpack/wolfpack/hubd/hubd.mjs", "/repo/packages/hubd/dist/cli/cli.js") })).toBe(
+      "/opt/wolfpack/wolfpack/hubd/hubd.mjs",
     );
     expect(resolveHubdEntry({ env: {}, here: repoHere, argv1: "/x/y", exists: has("/repo/packages/hubd/dist/cli/cli.js") })).toBe(
       "/repo/packages/hubd/dist/cli/cli.js",
     );
+  });
+
+  it("finds hubd/hubd.mjs beside wolfd's directory in the install bundle layout with no env vars", () => {
+    const at = "/srv/wolfpack/versions/1.2.3";
+    expect(resolveHubdEntry({ env: {}, here: `${at}/wolfd`, argv1: `${at}/wolfd/wolfd.mjs`, exists: has(`${at}/hubd/hubd.mjs`) })).toBe(`${at}/hubd/hubd.mjs`);
   });
 
   it("ignores WORKERD_HUBD_ENTRY", () => {

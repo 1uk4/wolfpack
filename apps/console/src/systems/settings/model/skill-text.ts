@@ -7,14 +7,15 @@ export interface SkillFields {
   body: string;
 }
 
-const PARTS = /^(---\r?\n)([\s\S]*?)(\r?\n---(?:\r?\n|$))((?:\r?\n)*)([\s\S]*)$/;
+const PARTS = /^(---\r?\n)([\s\S]*?)(\r?\n---[^\r\n]*(?:\r?\n|$))((?:\r?\n)*)([\s\S]*)$/;
 const lf = (s: string): string => s.replace(/\r\n/g, "\n");
 const quoteOf = (raw: string): string => (/^["']/.test(raw) ? raw[0]! : "");
 
 /** The editable fields, or null when the frontmatter cannot be rewritten safely (the editor then shows the raw text). */
 export function readSkillFields(text: string): SkillFields | null {
   const m = PARTS.exec(text);
-  if (!m) return null;
+  // The protocol ends the block at the first line that starts with `---`; anything but space after it is not ours to split.
+  if (!m || m[3]!.trim() !== "---") return null;
   const lines = m[2]!.split(/\r?\n/);
   const at = lines.flatMap((l, i) => (/^description:/.test(l) ? [i] : []));
   if (at.length !== 1 || lines.filter((l) => /^name:/.test(l)).length > 1) return null;

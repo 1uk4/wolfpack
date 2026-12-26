@@ -33,4 +33,10 @@ describe("skill text", () => {
   it("writes a new skill's frontmatter from the id and description", () => {
     assert.equal(newSkillText("triage", { description: "Sort the inbox", body: "Do it." }), "---\nname: triage\ndescription: Sort the inbox\n---\n\nDo it.\n");
   });
+
+  it("ends the frontmatter at the same line as the protocol, even with trailing space", () => {
+    const text = "---\ndescription: a\n--- \nIntro.\n---\nMore.\n";
+    assert.deepEqual(readSkillFields(text), { description: "a", body: "Intro.\n---\nMore.\n" });
+    assert.equal(writeSkillFields(text, { description: "a", body: "New.\n" }), "---\ndescription: a\n--- \nNew.\n");
+  });
 });

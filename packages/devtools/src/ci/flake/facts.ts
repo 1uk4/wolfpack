@@ -1,6 +1,23 @@
 /** What a source file asserts, skips, waits for and allows, read from its syntax tree so formatting and comments do not matter. */
 import ts from "typescript";
-import { canon, show, chain, testRoots, declaration, ownerOf, isCallback, guards, whole, hasCall, names, isFunction, HOOKS, SKIPS, WAITS } from "./syntax.js";
+import {
+  canon,
+  show,
+  chain,
+  testRoots,
+  declaration,
+  ownerOf,
+  isCallback,
+  guards,
+  whole,
+  hasCall,
+  names,
+  isFunction,
+  HOOKS,
+  SKIPS,
+  WAITS,
+  shadowing,
+} from "./syntax.js";
 
 export interface Fact {
   /** The describe and test titles around it, else the enclosing function's name. */
@@ -45,8 +62,10 @@ export interface Facts {
   options: Fact[];
   /** Test file variables that hold only literals: table rows, limits, expected values. */
   literals: Fact[];
-  /** The `waitFor` calls, to tell a new one. */
-  waits: string[];
+  /** The `waitFor` calls, keyed by owner and first argument, to tell a new one. */
+  waits: Fact[];
+  /** Test file variables and parameters named like one of an enclosing scope. */
+  shadows: Fact[];
 }
 
 const SKIP_OPTIONS = new Set(["skip", "only", "todo", "retry", "repeats"]);
@@ -114,6 +133,7 @@ export const emptyFacts = (): Facts => ({
   options: [],
   literals: [],
   waits: [],
+  shadows: [],
 });
 
 export function readFacts(path: string, text: string): Facts {
@@ -188,7 +208,7 @@ export function readFacts(path: string, text: string): Facts {
       facts.sleeps.push({ owner: owned(node), key: canon(node), text: show(node) });
     }
     if (!WAITS.has(last)) return;
-    facts.waits.push(waitKey(node));
+    facts.waits.push({ owner: owned(node), key: waitKey(node), text: show(node) });
     const limit = node.arguments[1];
     if (limit && !ts.isObjectLiteralExpression(limit)) timeout(owned(node), limit, node, waitKey(node));
   };
@@ -255,5 +275,10 @@ export function readFacts(path: string, text: string): Facts {
     ts.forEachChild(node, visit);
   };
   visit(source);
+  if (isTestFile)
+    for (const name of shadowing(source)) {
+      const owner = owned(name);
+      facts.shadows.push({ owner, key: `${owner}\n${name.text}`, text: show(name.parent) });
+    }
   return facts;
 }

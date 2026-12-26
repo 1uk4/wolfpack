@@ -44,7 +44,7 @@ const line = JSON.stringify({
   ...{ job: "j", sha: "a", branch: "b", date: "2026-03-01T00:00:00Z", url: "u", status: "confirmed" },
 });
 
-function start(): Promise<void> {
+function start(...argv: string[]): Promise<void> {
   const port: StartPort = {
     home: join(root, "flakes"),
     self: { pid: 100, pidStart: "me" },
@@ -60,7 +60,7 @@ function start(): Promise<void> {
     print: () => {},
     warn: () => {},
   };
-  return runStart([id], port);
+  return runStart([id, ...argv], port);
 }
 
 const worktree = (): string => join(root, "flakes", "runs", id, "worktree");
@@ -73,6 +73,15 @@ describe("ci flake start on a real repository", () => {
     expect(inTree(["rev-parse", "--abbrev-ref", "HEAD"])).toBe(`flake/${id}`);
     expect(inTree(["rev-parse", "HEAD"])).toBe(git(["rev-parse", "origin/trunk"]).trim());
     expect(() => inTree(["rev-parse", "@{upstream}"])).toThrow();
+  });
+
+  it("records the branch it started from only for a remote-tracking base", async () => {
+    const recorded = (): unknown => (JSON.parse(readFileSync(join(root, "flakes", "runs", id, "state.json"), "utf8")) as { baseBranch?: string }).baseBranch;
+    await start();
+    expect(recorded()).toBe("trunk");
+    later();
+    await start("--base", git(["rev-parse", "origin/trunk"]).trim());
+    expect(recorded()).toBeUndefined();
   });
 
   it("removes a clean expired run and starts again, ignored files notwithstanding", async () => {

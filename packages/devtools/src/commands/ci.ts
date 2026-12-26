@@ -65,7 +65,7 @@ function step({ cmd, args }: Step, cwd: string, log: string, timeoutMs: number):
 export async function ciCmd(argv: string[]): Promise<number> {
   const [group, ...rest] = argv;
   if (group === "check") return (await import("../ci/check.js")).runCheck(rest);
-  if (group !== "flake") throw new CliError("usage", "Usage: ci <flake scan|next|start|repro|prove|finish|check> [args…]", { exitCode: EXIT.usage });
+  if (group !== "flake") throw new CliError("usage", "Usage: ci flake <scan|next|start|repro|prove|finish> … or ci check", { exitCode: EXIT.usage });
   const root = run("git", ["rev-parse", "--show-toplevel"]).trim();
   const port: FlakePort = {
     gh: (args) => run("gh", args, root),

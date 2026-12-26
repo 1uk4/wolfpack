@@ -1,7 +1,7 @@
 /**
  * ci flake finish <id> --outcome <fixed|failed|parked> [--json] [--log <file>]
  * Ends a run: checks that nothing would be lost, logs the attempt, then removes the worktree and branch.
- * `fixed` needs a matching proof and a pushed open PR (a draft listing the flags, when the proof has any); `failed` and `parked` first save to <home>/patches/ the diff, and the branch's commits as a git bundle.
+ * `fixed` needs a matching proof and a pushed open PR into the branch the run started from, never stable (a draft listing the flags, when the proof has any); `failed` and `parked` first save to <home>/patches/ the diff, and the branch's commits as a git bundle.
  * Whenever a condition is unclear it refuses and keeps everything. Rerunning finishes what was left.
  */
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
@@ -72,19 +72,24 @@ interface OpenPr {
   headRefOid: string;
   isCrossRepository: boolean;
   isDraft: boolean;
+  baseRefName: string;
 }
 
 /** The open PR of this repository from the branch; a fork's branch of the same name is not ours. */
 function openPr(port: StartPort, branch: string): OpenPr | undefined {
-  const out = port.gh(["pr", "list", "--state", "open", "--head", branch, "--json", "url,body,headRefOid,isCrossRepository,isDraft"]);
+  const out = port.gh(["pr", "list", "--state", "open", "--head", branch, "--json", "url,body,headRefOid,baseRefName,isCrossRepository,isDraft"]);
   return (JSON.parse(out) as OpenPr[]).find((pr) => !pr.isCrossRepository);
 }
+
+/** The description without HTML comments, which a reader of the PR does not see; a fenced block shows them as text. */
+const shown = (body: string): string =>
+  body.replace(/(^ {0,3}(~{3,}|`{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\2|(?![\s\S])))|<!--[\s\S]*?(?:-->|(?![\s\S]))/gm, (_, fenced?: string) => fenced ?? "");
 
 /** A proof with flags needs a draft PR whose description lists each one; line breaks and spacing do not matter. */
 function requireFlagsListed(pr: OpenPr, flags: string[]): void {
   if (!flags.length) return;
   const flat = (text: string): string => text.replace(/\s+/g, " ");
-  const body = flat(pr.body);
+  const body = flat(shown(pr.body));
   const missing = flags.filter((f) => !body.includes(flat(f)));
   const wrong = [...(pr.isDraft ? [] : ["it is not a draft"]), ...(missing.length ? [`its description lacks:\n${flagBlock(missing)}`] : [])];
   if (wrong.length) throw fail("weakProof", `the proof has flags, and ${pr.url} does not show them: ${wrong.join("; ")}`);
@@ -104,6 +109,9 @@ interface Verified {
 function verifyFixed(port: StartPort, run: RunState): Verified {
   if (!existsSync(run.worktree)) throw fail("error", `the worktree is gone: ${run.worktree}`);
   requireWorktree(port, run);
+  const target = run.baseBranch;
+  if (!target) throw fail("error", `flake ${run.id} records no branch it started from (--base was not a remote-tracking ref): it cannot finish as fixed`);
+  if (target === "stable") throw fail("error", "a flake fix is never merged into stable: it cannot finish as fixed");
   const at = ["-C", run.worktree];
   const proof = readProof(runDir(port.home, run.id));
   if (!proof) throw fail("weakProof", `no valid proof: run ci flake prove ${run.id}`);
@@ -114,6 +122,7 @@ function verifyFixed(port: StartPort, run: RunState): Verified {
   if (treeOf(port, head) !== proof.tree) throw fail("weakProof", `HEAD of ${run.worktree} is not what was proven`);
   const pr = openPr(port, run.branch);
   if (!pr) throw fail("error", `no open PR from ${run.branch}`);
+  if (pr.baseRefName !== target) throw fail("error", `${pr.url} goes into ${pr.baseRefName}, not ${target}`);
   if (!flakeIds(pr.body).includes(run.id)) throw fail("error", `${pr.url} has no line "flake-id: ${run.id}" in its description`);
   if (pr.headRefOid !== head) throw fail("leftover", `${pr.url} is not at ${head}: push the branch first`);
   requireFlagsListed(pr, proof.flags ?? []);

@@ -34,6 +34,7 @@ describe("ci flake repro", () => {
     const w = world();
     expect(await runRepro([w.id, ...DELAY], w.port)).toBe(0);
     expect(w.out[0]!.split("\n")[0]).toBe("plain 0/2 · load 0/2 · delay 5/5");
+    expect(w.out[0]).toContain("reproduced by: delay");
     expect(readFileSync(join(repo, "lib.mjs"), "utf8")).toBe(LIB);
     expect(existsSync(join(w.dir, "delay.json"))).toBe(false);
     expect(w.results()[0]).toMatchObject({ complete: true, cpus: 2, delay: { ms: 900 }, modes: { load: { load: { nice: 10 } } } });
@@ -85,6 +86,22 @@ it("loads in time", () => {});
     // The world prints warnings and the report into one list, the warning first.
     expect(w.out[1]).toContain("the delay never ran");
     expect(w.out[2]).toContain("delay ran in 0/2 runs");
+  });
+
+  it("says which condition reproduced, and counts no delay that did not run every time", async () => {
+    // Fails in every second process; only the first of those reaches the delayed line.
+    const odd = `import { existsSync, writeFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { never } from "./unused.mjs";
+const first = !existsSync(process.env.SEEN);
+writeFileSync(process.env.SEEN, "");
+it("loads in time", () => { if (first) never(); expect(1).toBe(2); });
+`;
+    const w = world({ files: { "a.test.mjs": odd, "unused.mjs": "export function never() {\n  return 1;\n}\n" } });
+    w.port.runs = { plain: 0, load: 0, delay: 3 };
+    const args = [w.id, "--delay", "unused.mjs", "--before", "return 1;", "--ms", "5"];
+    expect(await runRepro(args, w.port)).toBe(3);
+    expect(w.out.at(-1)).toContain("not reproduced: the delay failed 3 times but ran in only 1 of 3 runs");
   });
 
   it("runs only the delay mode once an earlier repro of this run has plain and load results", async () => {
@@ -208,6 +225,7 @@ writeFileSync(process.env.SEEN, "");
     w.port.runLimitMs = 1500;
     expect(await runRepro([w.id], w.port)).toBe(0);
     expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 2, failures: 2 });
+    expect(w.out.at(-1)).toContain("reproduced by: plain");
   });
 
   it("exits 124 at the deadline and keeps what ran until then", async () => {

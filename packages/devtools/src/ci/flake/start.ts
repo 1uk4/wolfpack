@@ -81,6 +81,13 @@ function tryGit(port: StartPort, args: string[]): string | undefined {
 
 const hasBranch = (port: StartPort, branch: string): boolean => tryGit(port, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) !== undefined;
 
+/** The branch a remote-tracking ref such as origin/wolf/x stands for. */
+function trackedBranch(port: StartPort, ref: string, remotes: string[]): string | undefined {
+  const full = tryGit(port, ["rev-parse", "--symbolic-full-name", ref])?.trim();
+  const remote = remotes.find((r) => r && full?.startsWith(`refs/remotes/${r}/`));
+  return remote && full!.slice(`refs/remotes/${remote}/`.length);
+}
+
 /** Uncommitted files, or commits that are on no remote and not in the base. Anything git cannot tell counts as work. */
 function hasWork(port: StartPort, run: RunState): boolean {
   const unpushed = (at: string[], ref: string): boolean => tryGit(port, [...at, "rev-list", "--count", ref, "--not", "--remotes", run.baseSha])?.trim() !== "0";
@@ -226,12 +233,11 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
   const hadBranch = hasBranch(port, branch);
   let failure: string | undefined;
   try {
-    const remote = port
-      .git(["remote"])
-      .split("\n")
-      .find((r) => r && opts.base.startsWith(`${r}/`));
+    const remotes = port.git(["remote"]).split("\n");
+    const remote = remotes.find((r) => r && opts.base.startsWith(`${r}/`));
     port.git(["fetch", "--quiet", ...(remote ? [remote] : [])]);
     run.baseSha = port.git(["rev-parse", "--verify", `${opts.base}^{commit}`]).trim();
+    run.baseBranch = trackedBranch(port, opts.base, remotes);
     writeRun(port.home, run);
     // From the sha, so the branch gets no upstream and cannot be pushed onto the base by accident.
     port.git(["worktree", "add", "-b", branch, worktree, run.baseSha]);

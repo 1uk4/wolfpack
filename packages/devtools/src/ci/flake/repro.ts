@@ -108,7 +108,20 @@ function recorder(dir: string): (repro: Repro) => void {
   };
 }
 
-const reproduced = (repro: Repro): boolean => Object.values(repro.modes).some((m) => m.failures >= 2);
+/** Whether prove can take this result as its condition: it failed twice and, with a delay, the delay ran in every run. */
+export const qualifies = (mode: Mode, result: ModeResult, delay: Delay | undefined): boolean =>
+  result.failures >= 2 && (mode !== "delay" || (!!delay && result.hits === result.runs));
+
+const reproducedBy = (repro: Repro): Mode[] =>
+  (Object.entries(repro.modes) as [Mode, ModeResult][]).filter(([mode, result]) => qualifies(mode, result, repro.delay)).map(([mode]) => mode);
+
+function verdict(repro: Repro): string {
+  const by = reproducedBy(repro);
+  const delayed = repro.modes.delay;
+  const unfit = delayed && delayed.failures >= 2 && !by.includes("delay");
+  const why = unfit ? `: the delay failed ${delayed.failures} times but ran in only ${delayed.hits} of ${delayed.runs} runs` : "";
+  return by.length ? `reproduced by: ${by.join(", ")}${why && ` (not by the delay${why})`}` : `not reproduced${why}`;
+}
 
 /** Every run so far was an error: the target test never ran, so nothing was measured. */
 const neverRan = (repro: Repro): boolean => Object.values(repro.modes).every((m) => m.errors === m.runs);
@@ -142,7 +155,7 @@ function report(repro: Repro): string {
     ].join("\n"),
   );
   const reused = repro.reusedFrom ? [`plain and load: from the repro of ${repro.reusedFrom}`] : [];
-  return [head, ...reused, ...details].join("\n");
+  return [head, ...reused, ...details, verdict(repro)].join("\n");
 }
 
 /** The delay goes in once the test slot is held, and is taken out again whatever happens. */
@@ -224,14 +237,16 @@ export async function runRepro(argv: string[], port: ReproPort): Promise<number>
       throw usage(`the run of flake ${run.id} is not ready and active (deadline ${run.deadline})`);
     const repro = await measureAll(port, run, opts, stop.signal);
     if (stop.signal.aborted) throw interrupted();
-    port.print(opts.json ? JSON.stringify({ id: run.id, reproduced: reproduced(repro), ...repro }) : report(repro));
+    port.print(
+      opts.json ? JSON.stringify({ id: run.id, reproduced: reproducedBy(repro).length > 0, reproducedBy: reproducedBy(repro), ...repro }) : report(repro),
+    );
     if (!repro.complete)
       throw new CliError("outOfTime", `the run's deadline passed; partial results are in ${join(dir, "repro.json")}`, { exitCode: EXIT.outOfTime });
     if (neverRan(repro)) {
       const first = Object.values(repro.modes).flatMap((m) => m.errorLines)[0];
       throw new CliError("error", `the target test never ran: ${first}; see ${join(dir, "repro.json")}`, { exitCode: EXIT.error });
     }
-    return reproduced(repro) ? EXIT.ok : EXIT.notReproduced;
+    return reproducedBy(repro).length ? EXIT.ok : EXIT.notReproduced;
   } finally {
     SIGNALS.forEach((s) => signals.off(s, abort));
     release();

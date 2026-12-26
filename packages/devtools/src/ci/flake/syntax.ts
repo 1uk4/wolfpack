@@ -210,3 +210,49 @@ function addCheckers(source: ts.SourceFile, asserting: Set<string>): void {
     for (const [name, body] of functions) if (asserts(body)) asserting.add(name);
   }
 }
+
+const opensScope = (n: ts.Node): boolean =>
+  ts.isSourceFile(n) ||
+  ts.isBlock(n) ||
+  ts.isCaseBlock(n) ||
+  ts.isFunctionLike(n) ||
+  ts.isCatchClause(n) ||
+  ts.isForStatement(n) ||
+  ts.isForOfStatement(n) ||
+  ts.isForInStatement(n);
+
+/** The names of variables and parameters that hide a variable, parameter, function or import of an enclosing scope. */
+export function shadowing(source: ts.SourceFile): ts.Identifier[] {
+  const scopes = new Map<ts.Node, Set<string>>();
+  const hiding: ts.Identifier[] = [];
+  const scopeOf = (node: ts.Node): ts.Node => {
+    let at = node.parent;
+    while (!opensScope(at)) at = at.parent;
+    return at;
+  };
+  const declare = (name: ts.BindingName, scope: ts.Node, mayHide: ts.Identifier[]): void => {
+    if (!ts.isIdentifier(name)) return name.elements.forEach((e) => ts.isBindingElement(e) && declare(e.name, scope, mayHide));
+    scopes.set(scope, (scopes.get(scope) ?? new Set()).add(name.text));
+    mayHide.push(name);
+  };
+  const found: ts.Identifier[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node)) declare(node.name, ts.isCatchClause(node.parent) ? node.parent : scopeOf(node), found);
+    // Not the parameter names of a function type, which declare nothing.
+    else if (ts.isParameter(node) && "body" in node.parent) declare(node.name, node.parent, found);
+    else if (ts.isFunctionDeclaration(node) && node.name) declare(node.name, scopeOf(node), []);
+    else if ((ts.isImportClause(node) || ts.isImportSpecifier(node) || ts.isNamespaceImport(node)) && node.name) declare(node.name, source, []);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  for (const name of found) {
+    let own: ts.Node = name;
+    while (!scopes.get(own)?.has(name.text)) own = own.parent;
+    for (let at = own.parent; at; at = at.parent)
+      if (scopes.get(at)?.has(name.text)) {
+        hiding.push(name);
+        break;
+      }
+  }
+  return hiding;
+}

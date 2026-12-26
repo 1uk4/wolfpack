@@ -18,15 +18,22 @@ function world() {
   const tree = join(w.dir, "worktree");
   fx.git(["worktree", "add", "-q", "-b", branch, tree]);
   const state = JSON.parse(readFileSync(join(w.dir, "state.json"), "utf8")) as { baseSha: string };
-  writeFileSync(join(w.dir, "state.json"), JSON.stringify({ ...state, worktree: tree, branch }));
+  writeFileSync(join(w.dir, "state.json"), JSON.stringify({ ...state, worktree: tree, branch, baseBranch: "wolf/x" }));
   let log = "";
   const prs: object[] = [];
   const port: StartPort = { ...w.port, gh: () => JSON.stringify(prs), readLog: () => log, appendLog: (_, text) => void (log += text) };
   const at = (args: string[]) => fx.git(["-C", tree, ...args]).trim();
   const write = (file: string, text: string) => writeFileSync(join(tree, file), text);
-  const openPr = (head = at(["rev-parse", "HEAD"]), more: { isDraft?: boolean; text?: string } = {}) => {
+  const openPr = (head = at(["rev-parse", "HEAD"]), more: { isDraft?: boolean; text?: string; baseRefName?: string } = {}) => {
     const body = `Fix.\n\nflake-id: ${w.id}\n${more.text ?? ""}`;
-    prs.splice(0, prs.length, { url: "https://example.test/pr/1", body, headRefOid: head, isDraft: more.isDraft ?? false, isCrossRepository: false });
+    prs.splice(0, prs.length, {
+      url: "https://example.test/pr/1",
+      body,
+      headRefOid: head,
+      baseRefName: more.baseRefName ?? "wolf/x",
+      isDraft: more.isDraft ?? false,
+      isCrossRepository: false,
+    });
   };
   /** Commits a fix and records the proof `prove` would have written for it. */
   const proven = (flags: string[] = []) => {
@@ -81,10 +88,32 @@ describe("ci flake finish", () => {
     await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining(flags[1]!) });
     expect(w.kept()).toBe(true);
     expect(w.attempts()).toEqual([]);
+    // Hidden from whoever reads the PR.
+    open(true, `${flags[0]}\n<!-- ${flags[1]} -->`);
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining(flags[1]!) });
+    open(true, `${flags[0]}\n<!--\n${flags[1]}`);
+    await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 4 });
     // Line breaks and spacing of the description do not matter.
     open(true, `~~~~text\r\n${flags.join("\r\n").replaceAll(" in ", "\r\n  in ")}\r\n~~~~`);
     await w.finish("fixed");
     expect(w.gone()).toBe(true);
+  });
+
+  it("takes a fix only with a PR into the branch the run started from, never stable", async () => {
+    const w = world();
+    w.proven();
+    const file = join(w.dir, "state.json");
+    const state = JSON.parse(readFileSync(file, "utf8")) as object;
+    const refused = async (baseBranch: string | undefined, baseRefName: string, why: string) => {
+      writeFileSync(file, JSON.stringify({ ...state, baseBranch }));
+      w.openPr(undefined, { baseRefName });
+      await expect(w.finish("fixed")).rejects.toMatchObject({ exitCode: 1, message: expect.stringContaining(why) });
+    };
+    await refused("wolf/x", "wolf/y", "into wolf/y, not wolf/x");
+    await refused(undefined, "wolf/x", "no branch");
+    await refused("stable", "stable", "stable");
+    expect(w.kept()).toBe(true);
+    expect(w.attempts()).toEqual([]);
   });
 
   it("saves a failed fix, untracked files included, as a patch that applies to the base", async () => {

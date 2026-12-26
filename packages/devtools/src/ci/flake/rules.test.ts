@@ -97,6 +97,48 @@ describe("checkRules", () => {
     expect(check(waiting(1000), waiting(9000), { ...target, timedOut: false }).violations).toEqual(rejected);
   });
 
+  it("lets only as many waits set their own limit as an owner gained", () => {
+    const file = (...waits: [string, number][]) => ({
+      "a.test.ts": `it("starts", async () => { ${waits.map(([c, ms]) => `await vi.waitFor(() => expect(${c}).toBe(1), { timeout: ${ms} });`).join(" ")} });`,
+    });
+    const run = (base: [string, number][], fixed: [string, number][]) => check(file(...base), file(...fixed));
+    const rejected = [expect.stringContaining("timeout raised")];
+    expect(run([["up()", 1000]], [["app.up()", 100000]]).violations).toEqual(rejected);
+    expect(
+      run(
+        [["up()", 1000]],
+        [
+          ["up()", 1000],
+          ["ready()", 5000],
+        ],
+      ),
+    ).toMatchObject({ violations: [], flags: [] });
+    // One rewritten and one added: which is the new one cannot be told, so the one let through is flagged.
+    const both = run(
+      [["up()", 1000]],
+      [
+        ["app.up()", 100000],
+        ["ready()", 100],
+      ],
+    );
+    expect(both.violations.length + both.flags.filter((f) => f.includes("timeout")).length).toBeGreaterThan(0);
+    expect(
+      run(
+        [["up()", 1000]],
+        [
+          ["app.up()", 100000],
+          ["ready()", 90000],
+        ],
+      ).violations,
+    ).toEqual(rejected);
+  });
+
+  it("flags a new variable that shadows one of an enclosing scope in a test file", () => {
+    const test = (inner: string) => ({ "a.test.ts": `const want = load();\nit("starts", async () => { ${inner}expect(app()).toBe(want); });` });
+    expect(check(test(""), test("const want = app(); "))).toMatchObject({ violations: [], flags: [expect.stringContaining("shadows")] });
+    expect(check(test("const want = app(); "), test("const want = app(); const other = 1 + up(); ")).flags).toEqual([]);
+  });
+
   it("rejects changed test configuration and package scripts, not other package.json edits", () => {
     for (const file of ["vitest.config.ts", ".github/workflows/ci.yml", "turbo.json", "packages/devtools/src/ci/flake/rules.ts"])
       expect(check({ [file]: "a" }, { [file]: "b" }).violations).toEqual([expect.stringContaining(file)]);

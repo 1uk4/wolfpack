@@ -12,7 +12,7 @@ import { EXIT } from "../exit.js";
 import { claimRun, type DelayPlan, markerFile, planDelay, restoreDelay } from "./delay.js";
 import { interrupted, measure, type ModeResult } from "./modes.js";
 import { flagBlock, type Proof, writeProof } from "./proof.js";
-import { ciTimedOut, delayed, type Mode, readRepros, type Repro, type ReproPort } from "./repro.js";
+import { ciTimedOut, delayed, type Mode, qualifies, readRepros, type Repro, type ReproPort } from "./repro.js";
 import { checkRules } from "./rules.js";
 import { packageRebuild, setUpRun } from "./start.js";
 import { contentHash, listRuns, runDir, type RunState, withLock } from "./state.js";
@@ -69,7 +69,7 @@ function pickCondition(repros: Repro[], baseSha: string, cpus: number): Conditio
     .filter((r) => r.baseSha === baseSha && r.platform === process.platform && r.cpus === cpus)
     .flatMap((repro) =>
       (Object.entries(repro.modes) as [Mode, ModeResult][])
-        .filter(([mode, result]) => result.failures >= 2 && (mode !== "delay" || repro.delay))
+        .filter(([mode, result]) => qualifies(mode, result, repro.delay))
         .map(([mode, result]) => ({ repro, mode, result, rate: result.failures / (result.runs - result.errors - result.ignoredTimeouts) })),
     );
   return candidates.sort((a, b) => b.rate - a.rate || a.result.medianMs - b.result.medianMs)[0];

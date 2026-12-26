@@ -124,6 +124,28 @@ describe("ci flake prove", () => {
     expect(await prove()).toBe(0);
   });
 
+  it("takes a delay result as the condition only when the delay ran in every run", async () => {
+    const w = world();
+    const run = JSON.parse(readFileSync(join(w.dir, "state.json"), "utf8")) as { baseSha: string };
+    const failed = { runs: 2, failures: 2, errors: 0, ignoredTimeouts: 0, errorLines: [], medianMs: 500, durationsMs: [500, 500] };
+    w.write("a.test.mjs", AWAITED);
+    // Recorded before hits were, or with a run that did not reach the delayed line.
+    for (const delay of [failed, { ...failed, hits: 1 }]) {
+      const delayed = { file: "lib.mjs", before: 'box.value = "ready";', ms: 900 };
+      const repro = {
+        startedAt: "2026-01-01T00:00:00Z",
+        baseSha: run.baseSha,
+        platform: process.platform,
+        cpus: 2,
+        complete: true,
+        delay: delayed,
+        modes: { delay },
+      };
+      writeFileSync(join(w.dir, "repro.json"), JSON.stringify({ version: 1, repros: [repro] }));
+      await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 3 });
+    }
+  });
+
   it("proves a flagged fix, keeping the flags in the proof and printing them to paste into the PR", async () => {
     const w = world();
     w.record(2);

@@ -1,3 +1,4 @@
+import { ciCmd } from "../../commands/ci.js";
 import { describe, expect, it } from "vitest";
 import { runFlake } from "./flake.js";
 import type { FlakePort } from "./port.js";
@@ -361,4 +362,8 @@ describe("flake next", () => {
     runFlake(["next"], local.port);
     expect(local.out).toEqual(["base: HEAD\nNo flaky test to fix."]);
   });
+});
+
+it("names both forms in the ci usage text", async () => {
+  await expect(ciCmd(["nope"])).rejects.toThrow("ci flake <scan|next|start|repro|prove|finish> … or ci check");
 });

@@ -1,7 +1,8 @@
 /**
  * What a fix may not do to get a flaky test to pass: compares the changed files of two trees and names every weakening.
  * A heuristic against the likely shortcuts, not a proof. Known to pass: a weakened mock, `waitFor` around a negative assertion,
- * and an expected value changed in a separate fixture.
+ * an expected value changed in a separate fixture, and calls to imported assertion helpers, which are not tracked.
+ * Nor is the hit marker of a delay (delay.ts) per test: it says the line ran somewhere in the test file's run.
  */
 import { emptyFacts, type Assertion, type Fact, type Facts, readFacts, type Timeout } from "./facts.js";
 import { isProtected } from "./protected.js";
@@ -99,6 +100,23 @@ function raised(base: Timeout[], fixed: Timeout[]): Timeout[] {
   return changed.filter((f) => !take((b) => b.owner === f.owner && f.ms !== undefined && b.ms !== undefined && b.ms >= f.ms));
 }
 
+/**
+ * For each raised wait limit, whether it may go without evidence: an owner may set as many of them freely as it gained waits.
+ * "flag" when that owner also lost or rewrote one, so which limit belongs to the new wait cannot be told.
+ */
+function waitAllowance(base: Fact[], fixed: Fact[]): (t: Timeout) => "free" | "flag" | undefined {
+  const fresh = extra(fixed, base);
+  const gone = extra(base, fixed);
+  const count = (list: Fact[], owner: string): number => list.filter((w) => w.owner === owner).length;
+  const spare = new Map(fresh.map((w) => [w.owner, count(fixed, w.owner) - count(base, w.owner)]));
+  return (t) => {
+    const left = spare.get(t.owner) ?? 0;
+    if (left <= 0 || !fresh.some((w) => w.key === t.wait)) return undefined;
+    spare.set(t.owner, left - 1);
+    return count(gone, t.owner) ? "flag" : "free";
+  };
+}
+
 const evidenced = (e: Evidence, file: string, t: Timeout): boolean =>
   !!e.text?.trim() && e.timedOut && file === e.file && (t.hook || t.owner === e.name || t.owner.endsWith(` > ${e.name}`));
 
@@ -146,10 +164,13 @@ export function checkRules(git: Git, worktree: string, base: string, tree: strin
       if (by) flag(to, "assertion removed or changed", { owner: a.owner, text: `${a.text} -> ${by.text}` });
       else reject(to, "assertion removed or changed", a);
     for (const r of extra(is.returns, was.returns)) reject(to, "early return added", r);
-    // A wait that did not exist before may set its own limit; one that did may not raise it.
-    const waits = new Set(was.waits);
+    for (const s of extra(is.shadows, was.shadows)) flag(to, "new variable shadows one of an enclosing scope", s);
+    // A wait that was added may set its own limit; one that was there before may not raise it, rewritten or not.
+    const allowed = waitAllowance(was.waits, is.waits);
     for (const t of raised(was.timeouts, is.timeouts)) {
-      if (t.wait && !waits.has(t.wait)) continue;
+      const free = t.wait ? allowed(t) : undefined;
+      if (free === "flag") flag(to, "timeout set on a wait that may be a rewritten one", t);
+      if (free) continue;
       if (evidenced(evidence, to, t)) flag(to, "timeout raised", { owner: t.owner, text: `${t.text} (evidence: ${evidence.text!.trim()})` });
       else reject(to, "timeout raised (needs --timeout-evidence and an observed timeout, on the flaky test or its file's hooks)", t);
     }

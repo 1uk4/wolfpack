@@ -22,6 +22,8 @@ export interface RunState extends Holder {
   worktree: string;
   branch: string;
   base: string;
+  /** The branch `base` tracks, when it is a remote-tracking ref: the only one a fix's PR may go into. */
+  baseBranch?: string | undefined;
   baseSha: string;
   createdAt: string;
   deadline: string;

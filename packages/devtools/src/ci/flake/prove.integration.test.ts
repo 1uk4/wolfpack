@@ -79,6 +79,15 @@ describe("ci flake prove", () => {
     await expect(runProve([w.id, "--before", 'box.value = "ready"; // fixed'], w.port)).rejects.toMatchObject({ exitCode: 2 });
   });
 
+  it("exits 4 when the fix made the delayed function synchronous: the same wait no longer fits", async () => {
+    const w = world();
+    w.port.runs = { plain: 0, load: 0, delay: 2 };
+    await runRepro([w.id, ...DELAY], w.port);
+    w.write("a.test.mjs", AWAITED);
+    w.write("lib.mjs", LIB.replace("async ", ""));
+    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("no longer fits") });
+  });
+
   it("removes an older proof even when it exits for the deadline", async () => {
     const w = world({ minutes: -1 });
     writeFileSync(join(w.dir, "proof.json"), "{}");

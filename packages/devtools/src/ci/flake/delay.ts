@@ -14,7 +14,12 @@ export interface Delay {
   /** The line the timer goes before, indentation aside. */
   before: string;
   ms: number;
+  /** How the inserted line waits, decided from where it goes; an `await` when a record does not say. */
+  wait?: Wait;
 }
+
+/** An awaited timer, or a wait that blocks the thread where `await` would not compile. */
+export type Wait = "await" | "block";
 
 interface Journal {
   file: string;
@@ -65,7 +70,40 @@ function compiledPackage(root: string, path: string): string | undefined {
   return undefined;
 }
 
-export function planDelay(worktree: string, delay: Delay): DelayPlan {
+/** Whether a .js file is CommonJS: the nearest package.json does not say "type": "module". */
+function commonJsPackage(root: string, path: string): boolean {
+  for (let dir = dirname(path); dir.startsWith(root); dir = dirname(dir)) {
+    const manifest = join(dir, "package.json");
+    if (existsSync(manifest)) return (JSON.parse(readFileSync(manifest, "utf8")) as { type?: string }).type !== "module";
+  }
+  return true;
+}
+
+/** How a statement inserted at `position` can wait: the nearest function around it decides, else the module's kind. */
+async function waitAt(root: string, path: string, text: string, position: number): Promise<Wait> {
+  const ts = (await import("typescript")).default;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  let wait: Wait = /\.c[jt]s$/.test(path) || (path.endsWith(".js") && commonJsPackage(root, path)) ? "block" : "await";
+  const visit = (node: import("typescript").Node): void => {
+    if (position <= node.getStart() || position >= node.end) return void (node === source && ts.forEachChild(node, visit));
+    if (ts.isClassStaticBlockDeclaration(node)) wait = "block";
+    else if (ts.isFunctionLike(node) && "body" in node && node.body) {
+      const body = node.body as import("typescript").Node;
+      if (ts.isBlock(body) && position > body.getStart() && position < body.end)
+        wait = ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Async ? "await" : "block";
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(source, visit);
+  return wait;
+}
+
+const statement = (wait: Wait, ms: number): string =>
+  wait === "await"
+    ? `await (await import("node:timers/promises")).setTimeout(${ms});`
+    : `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
+
+export async function planDelay(worktree: string, delay: Delay): Promise<DelayPlan & { wait: Wait }> {
   const path = inside(worktree, delay.file);
   const original = readFileSync(path);
   const lines = original.toString("utf8").split("\n");
@@ -75,12 +113,14 @@ export function planDelay(worktree: string, delay: Delay): DelayPlan {
   if (index === undefined || more.length) throw usage(`--before must match exactly one line of ${delay.file}; it matches ${at.length}`);
   const line = lines[index]!;
   const indent = /^\s*/.exec(line)![0];
-  const timer = `${indent}await (await import("node:timers/promises")).setTimeout(${delay.ms});${line.endsWith("\r") ? "\r" : ""}`;
+  const root = realpathSync(worktree);
+  const position = lines.slice(0, index).join("\n").length + (index ? 1 : 0) + indent.length;
+  const wait = await waitAt(root, path, original.toString("utf8"), position);
+  const timer = `${indent}${statement(wait, delay.ms)}${line.endsWith("\r") ? "\r" : ""}`;
   const edited = Buffer.from([...lines.slice(0, index), timer, ...lines.slice(index)].join("\n"));
   // Byte for byte: a file that is not UTF-8 would not survive the round trip.
   if (!Buffer.from(original.toString("utf8")).equals(original)) throw usage(`not a UTF-8 text file: ${delay.file}`);
-  const root = realpathSync(worktree);
-  return { file: relative(root, path), before: hash(original), after: hash(edited), pkg: compiledPackage(root, path), original, edited };
+  return { wait, file: relative(root, path), before: hash(original), after: hash(edited), pkg: compiledPackage(root, path), original, edited };
 }
 
 const journalFile = (dir: string): string => join(dir, "delay.json");

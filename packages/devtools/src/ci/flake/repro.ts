@@ -1,6 +1,7 @@
 /**
  * ci flake repro <id> [--delay <file> --before '<exact line>' --ms <1..2000>] [--json] [--log <file>]
  * Measures how often the run's test fails on the original code: plainly, under CPU load, and with a timer before one line.
+ * Plain and load results are measured once per run: a delayed repro reuses them, and runs its delay first when it has none.
  * The results and their exact conditions are added to <run dir>/repro.json.
  */
 import type { EventEmitter } from "node:events";
@@ -38,6 +39,8 @@ export interface Repro {
   /** False when the deadline or a failure ended it early. */
   complete: boolean;
   delay?: Delay;
+  /** When only the delay was measured: the start of the repro holding this run's plain and load results. */
+  reusedFrom?: string;
   modes: Partial<Record<Mode, ModeResult>>;
 }
 
@@ -110,6 +113,24 @@ const reproduced = (repro: Repro): boolean => Object.values(repro.modes).some((m
 /** Every run so far was an error: the target test never ran, so nothing was measured. */
 const neverRan = (repro: Repro): boolean => Object.values(repro.modes).every((m) => m.errors === m.runs);
 
+/** The newest repro of this run with whole plain and load results, taken on the same code and machine. */
+function earlierUnloaded(repros: Repro[], now: Repro, counts: Record<Mode, number>): Repro | undefined {
+  const whole = (mode: "plain" | "load", m: ModeResult | undefined): boolean =>
+    !!m && m.errors < m.runs && (m.runs >= counts[mode] || m.failures >= 5 || m.errors >= 5);
+  return repros.findLast(
+    (r) =>
+      r.baseSha === now.baseSha && r.platform === now.platform && r.cpus === now.cpus && whole("plain", r.modes.plain) && whole("load", r.modes.load),
+  );
+}
+
+/** The repro as reported: reused plain and load results in front of what it measured, always in the same order. */
+function withReused(repro: Repro, earlier: Repro | undefined): Repro {
+  const all = { ...earlier?.modes, ...repro.modes };
+  if (earlier) Object.assign(all, { plain: earlier.modes.plain, load: earlier.modes.load }, repro.modes.delay && { delay: repro.modes.delay });
+  const modes = Object.fromEntries((["plain", "load", "delay"] as const).flatMap((mode) => (all[mode] ? [[mode, all[mode]]] : [])));
+  return { ...repro, modes };
+}
+
 function report(repro: Repro): string {
   const modes = Object.entries(repro.modes);
   const head = modes.map(([mode, m]) => `${mode} ${m.failures}/${m.runs}${m.errors ? ` (${m.errors} errors)` : ""}`).join(" · ");
@@ -119,7 +140,8 @@ function report(repro: Repro): string {
       ...m.errorLines.map((line) => `  ${line}`),
     ].join("\n"),
   );
-  return [head, ...details].join("\n");
+  const reused = repro.reusedFrom ? [`plain and load: from the repro of ${repro.reusedFrom}`] : [];
+  return [head, ...reused, ...details].join("\n");
 }
 
 /** The delay goes in once the test slot is held, and is taken out again whatever happens. */
@@ -139,7 +161,7 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
   requireOriginal(port, run);
   // An earlier prove may have left its build behind: measure what the original source builds.
   await setUpRun(port, run);
-  const plan = opts.delay && planDelay(run.worktree, opts.delay);
+  const plan = opts.delay && (await planDelay(run.worktree, opts.delay));
   const cpus = port.cpus ?? availableParallelism();
   const deadline = Date.parse(run.deadline);
   const repro: Repro = {
@@ -148,13 +170,16 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
     platform: process.platform,
     cpus,
     complete: false,
-    ...(opts.delay && { delay: opts.delay }),
+    ...(opts.delay && plan && { delay: { ...opts.delay, wait: plan.wait } }),
     modes: {},
   };
   const countDelayTimeouts = !!plan && ciTimedOut(port, opts.log, run);
   const record = recorder(runDir(port.home, run.id));
   const counts = port.runs ?? RUNS;
-  const modes: Mode[] = plan ? ["plain", "load", "delay"] : ["plain", "load"];
+  const earlier = plan && earlierUnloaded(readRepros(runDir(port.home, run.id)), repro, counts);
+  if (earlier) repro.reusedFrom = earlier.startedAt;
+  // The delay goes first: it is what the fixer is waiting to see.
+  const modes: Mode[] = !plan ? ["plain", "load"] : earlier ? ["delay"] : ["delay", "plain", "load"];
   record(repro);
   for (const mode of modes) {
     const finished = await measure({
@@ -173,11 +198,11 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
       },
       ...(mode === "delay" && plan && { around: delayed(port, run, plan, deadline) }),
     });
-    if (!finished) return repro;
+    if (!finished) return withReused(repro, earlier);
   }
   repro.complete = true;
   record(repro);
-  return repro;
+  return withReused(repro, earlier);
 }
 
 export async function runRepro(argv: string[], port: ReproPort): Promise<number> {

@@ -45,6 +45,54 @@ describe("ci flake repro", () => {
     expect(burners()).toBe("");
   });
 
+  it("delays with an await in async code and ES modules, and blocks in sync functions and CommonJS", async () => {
+    const test = `import { it } from "vitest";
+import "./lib.mjs";
+import "./top.cjs";
+import "./bare/top.js";
+it("loads in time", () => {});
+`;
+    const files = {
+      "a.test.mjs": test,
+      "lib.mjs": "export const top = 1;\nexport function sync() {\n  return 2;\n}\nsync();\n",
+      "top.cjs": "globalThis.cjs = 1;\n",
+      "bare/package.json": "{}",
+      "bare/top.js": "globalThis.bare = 1;\n",
+    };
+    const w = world({ files });
+    w.port.runs = { plain: 0, load: 0, delay: 1 };
+    const lines = [
+      ["lib.mjs", "export const top = 1;", "await"],
+      ["lib.mjs", "return 2;", "block"],
+      ["top.cjs", "globalThis.cjs = 1;", "block"],
+      ["bare/top.js", "globalThis.bare = 1;", "block"],
+    ] as const;
+    for (const [file, before] of lines) await exit(runRepro([w.id, "--delay", file, "--before", before, "--ms", "5"], w.port));
+    expect(w.results().map((r) => [r.delay?.wait, r.modes.delay!.errors])).toEqual(lines.map(([, , wait]) => [wait, 0]));
+  });
+
+  it("runs only the delay mode once an earlier repro of this run has plain and load results", async () => {
+    const w = world();
+    expect(await runRepro([w.id, ...DELAY], w.port)).toBe(0);
+    expect(await runRepro([w.id, ...DELAY], w.port)).toBe(0);
+    expect(Object.keys(w.results()[1]!.modes)).toEqual(["delay"]);
+    const again = w.out[1]!.split("\n");
+    expect(again[0]).toBe("plain 0/2 · load 0/2 · delay 5/5");
+    expect(again[1]).toBe(`plain and load: from the repro of ${w.results()[0]!.startedAt}`);
+    expect(new Set(w.pids()).size).toBe(14);
+  });
+
+  it("measures the delay first when there are no earlier plain and load results", async () => {
+    const w = world();
+    w.port.runs = { plain: 50, load: 0, delay: 1 };
+    w.port.signals = w.signals;
+    const done = exit(runRepro([w.id, ...DELAY], w.port));
+    while (!existsSync(join(w.dir, "repro.json")) || !Object.keys(w.results()[0]!.modes).includes("plain")) await new Promise((r) => setTimeout(r, 20));
+    expect(w.results()[0]!.modes.delay).toMatchObject({ runs: 1 });
+    w.signals.emit("SIGTERM");
+    await done;
+  });
+
   it("exits 1 when the target never ran, after printing and saving the results, adding to earlier ones", async () => {
     const w = world({ name: "is not there" });
     w.port.runs = { plain: 1, load: 0, delay: 0 };

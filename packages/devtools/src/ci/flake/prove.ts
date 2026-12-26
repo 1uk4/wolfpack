@@ -79,13 +79,15 @@ const passesNeeded = (rate: number, { min, max }: { min: number; max: number }):
   rate >= 1 ? min : Math.min(max, Math.max(min, Math.ceil(Math.log(DOUBT) / Math.log(1 - rate))));
 
 /** The recorded delay, at the recorded line only: a delay put anywhere else could miss the race. */
-function replayDelay(worktree: string, { mode, result, repro }: Condition): { plan?: DelayPlan; condition: Proof["condition"] } {
+async function replayDelay(worktree: string, { mode, result, repro }: Condition): Promise<{ plan?: DelayPlan; condition: Proof["condition"] }> {
   if (mode !== "delay" || !repro.delay) return { condition: { mode, load: result.load } };
-  try {
-    return { plan: planDelay(worktree, repro.delay), condition: { mode, delay: repro.delay } };
-  } catch (err) {
-    throw fail("weakProof", `the recorded delay no longer fits (${(err as Error).message}): the proof is weak, write it up and open no PR`);
-  }
+  const unfit = (why: string): CliError => fail("weakProof", `the recorded delay no longer fits (${why}): the proof is weak, write it up and open no PR`);
+  const recorded = repro.delay.wait ?? "await";
+  const plan = await planDelay(worktree, repro.delay).catch((err: unknown) => {
+    throw unfit((err as Error).message);
+  });
+  if (plan.wait !== recorded) throw unfit(`it was recorded as "${recorded}", that line now needs "${plan.wait}"`);
+  return { plan, condition: { mode, delay: repro.delay } };
 }
 
 /** A timeout seen in CI or in a repro without a delay: one the fixer's own delay caused proves nothing. */
@@ -102,7 +104,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
   const repros = readRepros(dir);
   const chosen = pickCondition(repros, run.baseSha, cpus);
   if (!chosen) throw fail("notReproduced", `no recorded failure to prove against (2 on this base and machine): run ci flake repro ${run.id}`);
-  const { plan, condition } = replayDelay(run.worktree, chosen);
+  const { plan, condition } = await replayDelay(run.worktree, chosen);
 
   const rules = checkRules(port.git, run.worktree, run.baseSha, tree, {
     text: opts.evidence,

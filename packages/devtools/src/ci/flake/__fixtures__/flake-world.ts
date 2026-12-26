@@ -87,7 +87,7 @@ export function flakeRepo() {
       print: (t) => out.push(t),
       warn: (t) => out.push(t),
     };
-    type Saved = { complete: boolean; modes: Record<string, { runs: number; failures: number; errorLines: string[] }> };
+    type Saved = { complete: boolean; startedAt: string; delay?: { wait?: string }; modes: Record<string, { runs: number; failures: number; errorLines: string[] }> };
     const results = () => (JSON.parse(readFileSync(join(dir, "repro.json"), "utf8")) as { repros: Saved[] }).repros;
     /** The pids of the test processes that got as far as asserting. */
     const pids = () => (existsSync(seen) ? readFileSync(seen, "utf8").trim().split("\n") : []).map((l) => Number(l.split(" ")[0]));

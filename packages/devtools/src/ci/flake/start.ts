@@ -249,6 +249,6 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
   port.print(
     opts.json
       ? JSON.stringify({ id, worktree, branch, baseSha, deadline, env, failure })
-      : `worktree: ${worktree}\nbranch: ${branch}\nbase: ${baseSha}\ndeadline: ${deadline}${failure ? `\nfailure: ${failure}` : ""}`,
+      : `flake-id: ${id}\nworktree: ${worktree}\nbranch: ${branch}\nbase: ${baseSha}\ndeadline: ${deadline}${failure ? `\nfailure: ${failure}` : ""}`,
   );
 }

@@ -105,7 +105,7 @@ describe("ci flake start", () => {
     const w = world();
     await runStart([w.id], w.port);
     const worktree = join(dir(w.id), "worktree");
-    expect(w.out).toEqual([`worktree: ${worktree}\nbranch: flake/${w.id}\nbase: basesha\ndeadline: 2026-03-03T10:55:00.000Z`]);
+    expect(w.out).toEqual([`flake-id: ${w.id}\nworktree: ${worktree}\nbranch: flake/${w.id}\nbase: basesha\ndeadline: 2026-03-03T10:55:00.000Z`]);
     expect(state(w.id)).toMatchObject({ status: "ready", base: "origin/trunk", baseSha: "basesha", env: {}, pid: 100 });
     expect(w.gits).toContain(`worktree add -b flake/${w.id} ${worktree} basesha`);
     expect(w.steps).toEqual(["install"]);

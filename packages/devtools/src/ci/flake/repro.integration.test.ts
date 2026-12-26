@@ -72,6 +72,31 @@ writeFileSync(process.env.SEEN, "");
     expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 2, errors: 1, failures: 0 });
   });
 
+  it("does not count a pass in a run that otherwise failed", async () => {
+    for (const extra of ['afterAll(() => { throw new Error("hook"); });', 'setTimeout(() => { throw new Error("late"); });']) {
+      const test = `import { afterAll, it } from "vitest";\nit("loads in time", async () => { await new Promise((r) => globalThis.setImmediate(r)); });\n${extra}\n`;
+      const own = flakeRepo();
+      try {
+        const w = own.world({ files: { "a.test.mjs": test } });
+        w.port.runs = { plain: 1, load: 0, delay: 0 };
+        await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 1 });
+        expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 1, errors: 1, failures: 0 });
+      } finally {
+        own.remove();
+      }
+    }
+  });
+
+  it("builds before measuring, so an old build cannot stand in for the original code", async () => {
+    const w = world({ files: { "a.test.mjs": TEST.replace("./lib.mjs", "./dist/lib.mjs"), ".gitignore": "node_modules\ndist\n" } });
+    mkdirSync(join(repo, "dist"));
+    writeFileSync(join(repo, "dist/lib.mjs"), "export async function load() {}\n");
+    w.port.runs = { plain: 2, load: 0, delay: 0 };
+    w.port.buildSteps = () => [{ cmd: "build", args: [] }];
+    w.port.step = async () => (writeFileSync(join(repo, "dist/lib.mjs"), LIB), "ok");
+    expect(await runRepro([w.id], w.port)).toBe(3);
+  });
+
   it("refuses a changed worktree, a line that is not unique, a symlink and a path outside, running nothing", async () => {
     const w = world({ files: { "a.test.mjs": TEST, "two.mjs": "x();\nx();\n" } });
     const delay = (file: string) => runRepro([w.id, "--delay", file, "--before", "x();", "--ms", "5"], w.port);

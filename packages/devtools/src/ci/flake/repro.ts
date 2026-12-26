@@ -14,7 +14,7 @@ import { claimRun, type Delay, type DelayPlan, insertDelay, planDelay, restoreDe
 import { planLoad } from "./load.js";
 import { interrupted, measure, type Measure, type ModeResult } from "./modes.js";
 import { groupTests } from "./next.js";
-import { packageRebuild, type StartPort } from "./start.js";
+import { packageRebuild, setUpRun, type StartPort } from "./start.js";
 import { contentHash, isActive, listRuns, runDir, type RunState, withLock } from "./state.js";
 
 const USAGE = "Usage: ci flake repro <id> [--delay <file> --before '<exact line>' --ms <1..2000>] [--json] [--log <file>]";
@@ -137,6 +137,8 @@ export function delayed(port: ReproPort, run: RunState, plan: DelayPlan, deadlin
 
 async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeof options>, signal: AbortSignal): Promise<Repro> {
   requireOriginal(port, run);
+  // An earlier prove may have left its build behind: measure what the original source builds.
+  await setUpRun(port, run);
   const plan = opts.delay && planDelay(run.worktree, opts.delay);
   const cpus = port.cpus ?? availableParallelism();
   const deadline = Date.parse(run.deadline);

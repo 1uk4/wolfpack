@@ -121,6 +121,10 @@ interface Command {
   judge: (report: string) => Verdict;
 }
 
+/** A pass counts only when the whole run passed: a failing hook or an unhandled error says it did not. */
+const whole = (verdict: Verdict, code: number | null): Verdict =>
+  verdict.outcome === "pass" && code !== 0 ? notRun(`the target test passed but its run failed (exit ${code})`) : verdict;
+
 function command(target: Target, root: string, dir: string, limitMs: number): Command {
   const report = join(dir, "report");
   if (target.file.startsWith(CONSOLE)) {
@@ -169,26 +173,29 @@ export async function runOnce(target: Target, o: RunOptions): Promise<RunResult>
       }
     };
     let killed = false;
+    let code: number | null = null;
     const timer = setTimeout(() => {
       killed = true;
       kill();
     }, o.limitMs);
     o.signal.addEventListener("abort", kill);
     try {
-      const exited = new Promise<void>((resolve, reject) => {
+      const exited = new Promise<number | null>((resolve, reject) => {
         child.once("error", reject);
-        child.once("exit", () => resolve());
+        child.once("exit", resolve);
       });
       if (o.signal.aborted) kill();
       if (child.pid) await o.onSpawn?.(child.pid);
-      await exited;
+      code = await exited;
     } finally {
       clearTimeout(timer);
       o.signal.removeEventListener("abort", kill);
       kill(); // stragglers of the group
     }
     const ms = Math.round(performance.now() - began);
-    const verdict: Verdict = killed ? { outcome: "timeout", error: `the run did not finish in ${Math.round(o.limitMs / 1000)}s` } : run.judge(read(run.report));
+    const verdict: Verdict = killed
+      ? { outcome: "timeout", error: `the run did not finish in ${Math.round(o.limitMs / 1000)}s` }
+      : whole(run.judge(read(run.report)), code);
     return { ...verdict, ms, killed };
   } finally {
     rmSync(dir, { recursive: true, force: true });

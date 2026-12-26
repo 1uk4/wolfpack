@@ -42,10 +42,10 @@ The git commit standard lives in [`packages/agents/standards/git.md`](../package
 Two workflows. `ci.yml` is the PR gate (target under 3 minutes); `after-merge.yml` is the slow stream. There is no serial `detect` job: every job runs `scripts/affected.mjs` itself (`.github/actions/affected`).
 | Event | What runs |
 |---|---|
-| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (deps, privacy, oxlint, oxfmt, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, release-smoke, desktop runtime bundles or slow tests |
-| Push to `wolf/1uk4` (`after-merge.yml`) | `vitest --project slow` on affected paths, tracer, console-smoke and release-smoke when affected; saves the setup caches |
+| PR into `wolf/1uk4` or any non-`stable` branch (`ci.yml`) | `checks` (deps, privacy, oxlint, oxfmt, UI guard), `typecheck` (own job), `vitest --project default` on affected paths (3 shards), console tests if affected. No tracer, console-smoke, desktop runtime bundles or slow tests |
+| Push to `wolf/1uk4` (`after-merge.yml`) | `vitest --project slow` on affected paths, tracer, console-smoke when affected; saves the setup caches |
 | PR into `stable` | the `ci.yml` gate, plus `ci.yml` calls `after-merge.yml` as the `stable` job in full mode (everything, plus `eval`), so the required check `ci` enforces both |
-| Push to `stable`, nightly (03:00 UTC), manual (`after-merge.yml`) | full mode: everything affected, tracer, release-smoke, console-smoke, `eval` |
+| Push to `stable`, nightly (03:00 UTC), manual (`after-merge.yml`) | full mode: everything affected, tracer, console-smoke, `eval` |
 
 The required check is `ci` (aggregate of the gate jobs and `stable`; skipped counts as passing). A failed push or nightly `after-merge.yml` run opens or comments on one issue labelled `ci-after-merge`; the next green run closes it. PR runs never open issues.
 
@@ -64,7 +64,7 @@ Each job's `timeout-minutes` is a budget, not a ceiling: ceil(2 x expected wall 
 | ci / console-tests (per shard, 5 shards) | 4 | ~1 min tests + ~40 s setup per shard |
 | ci / ci | 5 | aggregate, small fixed value |
 | after-merge / slow | 9 | old vitest p95 4.4 min, 2x |
-| after-merge / console-smoke, tracer, release-smoke, eval | 6, 8, 7, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |
+| after-merge / console-smoke, tracer, eval | 6, 8, 4 | unchanged from the 2026-11-20 measurements (2 x p95) |
 | after-merge / report | 3 | floor |
 
 The new gate numbers are estimates until real runs exist; rerun `node scripts/ci-budgets.mjs --since <date> --limit 80` on them and update the JSON and the workflows together.

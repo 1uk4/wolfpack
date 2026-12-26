@@ -82,7 +82,7 @@ describe("ci.yml is the fast PR gate", () => {
     expect(j.if).toBe("github.base_ref == 'wolf/1uk4'");
     expect(j.with?.scope).toBe("runtime");
     expect([ci.jobs.ci.needs].flat()).toContain("runtime");
-    for (const n of ["console-smoke", "release-smoke", "eval"]) expect(am.jobs[n].if, n).toMatch(/inputs\.scope != 'runtime'/);
+    for (const n of ["console-smoke", "eval"]) expect(am.jobs[n].if, n).toMatch(/inputs\.scope != 'runtime'/);
     for (const n of ["slow", "tracer"])
       expect(JSON.stringify(am.jobs[n].steps?.find((s) => s.uses === "./.github/actions/affected")), n).toContain("inputs.scope");
   });
@@ -210,11 +210,10 @@ describe("after-merge.yml is the slow stream", () => {
     expect(am.jobs.slow.strategy?.matrix?.shard).toEqual(["1/3", "2/3", "3/3"]);
   });
 
-  it("tracer, console-smoke and release-smoke run affected.mjs and gate every run step on their flag", () => {
+  it("tracer and console-smoke run affected.mjs and gate every run step on their flag", () => {
     for (const [n, flag] of [
       ["tracer", "TRACER"],
       ["console-smoke", "CONSOLE"],
-      ["release-smoke", "RELEASE_SMOKE"],
     ]) {
       const steps = am.jobs[n].steps!;
       expect(

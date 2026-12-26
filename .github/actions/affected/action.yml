@@ -1,5 +1,5 @@
 # Affected-package detection, run inside every job (replaces the serial `detect` job). Needs a checkout with fetch-depth 0; uses the runner's node (affected.mjs imports builtins only).
-# Exports to the job env: A (affected JSON), ANY, CONSOLE, DESKTOP, TRACER, RELEASE_SMOKE (each 'true'/'false'), FULL ('true' = run everything: PR into stable, push to stable, nightly, manual).
+# Exports to the job env: A (affected JSON), ANY, CONSOLE, DESKTOP, TRACER (each 'true'/'false'), FULL ('true' = run everything: PR into stable, push to stable, nightly, manual).
 name: affected
 description: compute affected packages and export flags to GITHUB_ENV
 inputs:
@@ -31,6 +31,6 @@ runs:
           const rt=process.env.SCOPE==="runtime"&&!a.runtime&&!a.all;
           const any=!rt&&(a.all||a.packages.length>0||a.extensionsTests||a.scriptsTests||a.desktopTests);
           const full=process.env.FULL==="true";
-          const o={A:process.env.A,ANY:any||(full&&!rt),CONSOLE:a.all||a.consoleTests,DESKTOP:!rt&&(a.all||a.desktopTests),TRACER:!rt&&(a.all||a.tracer),RELEASE_SMOKE:a.all||a.release,FULL:full};
+          const o={A:process.env.A,ANY:any||(full&&!rt),CONSOLE:a.all||a.consoleTests,DESKTOP:!rt&&(a.all||a.desktopTests),TRACER:!rt&&(a.all||a.tracer),FULL:full};
           console.log(Object.entries(o).map(([k,v])=>k+"="+v).join("\n"))' >> "$GITHUB_ENV"
         echo "affected: $A (full=$FULL)"

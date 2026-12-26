@@ -2,7 +2,7 @@
 # Runs on pull requests only: guards, lint, typecheck (own job), affected unit tests (`vitest --project default`: spawns no process) and console tests.
 # A PR into stable also calls after-merge.yml (full mode) as the `stable` job, so the required `ci` check enforces the slow stream too.
 # A PR into wolf/1uk4 calls it with scope=runtime as the `runtime` job: slow project and stub tracer, only when wolfd, hubd, workerd, kb*, memory, extensions or the private tracer are affected (the base branch breaks otherwise).
-# Everything slow (`--project slow`, tracer, console-smoke, release-smoke, eval) is after-merge.yml: after merge, nightly, and on PRs into stable.
+# Everything slow (`--project slow`, tracer, console-smoke, eval) is after-merge.yml: after merge, nightly, and on PRs into stable.
 # No serial detect job: every job runs scripts/affected.mjs itself (.github/actions/affected, ~2 s) and gates its steps on the result.
 # Caches are only restored here; after-merge.yml saves them on push to wolf/1uk4. Live tests (real Claude) never run here.
 name: ci
@@ -271,7 +271,7 @@ jobs:
           if [ "$ok" != 1 ]; then journalctl --user -u wolfpack-workerd --no-pager | tail -20 || true; echo "worker service never became active"; exit 1; fi
 
   stable:
-    # PR into stable only: the full slow stream (slow project, tracer, console-smoke, release-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.
+    # PR into stable only: the full slow stream (slow project, tracer, console-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.
     if: github.base_ref == 'stable'
     uses: ./.github/workflows/after-merge.yml
     permissions:

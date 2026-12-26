@@ -23,7 +23,9 @@ The unit starts only when `/var/lib/workerd/hub.json` exists. `setup.sh` fails t
 ## A. Build the bundle (Mac)
 ```
 ONNXRUNTIME_NODE_INSTALL=skip pnpm install --frozen-lockfile && pnpm exec tsc --build
-node deploy/workerd/build-bundle.mjs /tmp/workerd-bundle     # prints the sha256 of workerd.mjs
+pnpm build:packages && node scripts/install/build-install-bundle.mjs --out /tmp/pack
+mkdir -p /tmp/workerd-bundle && tar -xzf /tmp/pack/wolfpack-bundle.tar.gz -C /tmp/pack
+cp /tmp/pack/wolfpack/workerd.mjs /tmp/pack/wolfpack/VERSION deploy/workerd/RUNBOOK.md deploy/workerd/workerd.service /tmp/workerd-bundle/
 node /tmp/workerd-bundle/workerd.mjs --help | head -2         # expect "usage:"
 ```
 ## B. Preflight (read-only on my-hub, ssh as in your ops notes)

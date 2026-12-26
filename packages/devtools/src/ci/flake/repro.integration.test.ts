@@ -50,6 +50,7 @@ describe("ci flake repro", () => {
 import "./lib.mjs";
 import "./top.cjs";
 import "./bare/top.js";
+import "./typed.ts";
 it("loads in time", () => {});
 `;
     const files = {
@@ -58,6 +59,7 @@ it("loads in time", () => {});
       "top.cjs": "globalThis.cjs = 1;\n",
       "bare/package.json": "{}",
       "bare/top.js": "globalThis.bare = 1;\n",
+      "typed.ts": "export const typed: number = 1;\nexport function read(): number {\n  return typed;\n}\nread();\n",
     };
     const w = world({ files });
     w.port.runs = { plain: 0, load: 0, delay: 1 };
@@ -66,9 +68,23 @@ it("loads in time", () => {});
       ["lib.mjs", "return 2;", "block"],
       ["top.cjs", "globalThis.cjs = 1;", "block"],
       ["bare/top.js", "globalThis.bare = 1;", "block"],
+      ["typed.ts", "export const typed: number = 1;", "await"],
+      ["typed.ts", "return typed;", "block"],
     ] as const;
     for (const [file, before] of lines) await exit(runRepro([w.id, "--delay", file, "--before", before, "--ms", "5"], w.port));
-    expect(w.results().map((r) => [r.delay?.wait, r.modes.delay!.errors])).toEqual(lines.map(([, , wait]) => [wait, 0]));
+    expect(w.results().map((r) => [r.delay?.wait, r.modes.delay!.errors, r.modes.delay!.hits])).toEqual(lines.map(([, , wait]) => [wait, 0, 1]));
+    expect(existsSync(join(w.dir, "delay.hit"))).toBe(false);
+  });
+
+  it("reports how many runs the delay ran in, and warns when it ran in none", async () => {
+    const w = world({ files: { "a.test.mjs": TEST, "unused.mjs": "export function never() {\n  return 1;\n}\n" } });
+    w.port.runs = { plain: 0, load: 0, delay: 2 };
+    await runRepro([w.id, ...DELAY], w.port);
+    expect(w.out[0]).toContain("delay ran in 2/2 runs");
+    await exit(runRepro([w.id, "--delay", "unused.mjs", "--before", "return 1;", "--ms", "5"], w.port));
+    // The world prints warnings and the report into one list, the warning first.
+    expect(w.out[1]).toContain("the delay never ran");
+    expect(w.out[2]).toContain("delay ran in 0/2 runs");
   });
 
   it("runs only the delay mode once an earlier repro of this run has plain and load results", async () => {

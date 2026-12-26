@@ -1,4 +1,5 @@
 /** One way of running the target repeatedly (plain, under load, delayed), inside one test queue ticket, up to the run's deadline. */
+import { existsSync, rmSync } from "node:fs";
 import { CliError } from "../../errors.js";
 import { openQueue, QueueCancelled, QUEUE_TIMEOUT_MS } from "../../test-queue.js";
 import { EXIT } from "../exit.js";
@@ -16,6 +17,8 @@ export interface ModeResult {
   medianMs: number;
   durationsMs: number[];
   load?: LoadPlan;
+  /** Delay mode: the runs in which the delayed line ran. */
+  hits?: number;
 }
 
 export interface Measure {
@@ -25,6 +28,10 @@ export interface Measure {
   stopAfter?: number;
   load?: LoadPlan | undefined;
   countTimeouts: boolean;
+  /** The file a delayed line appends to; looked for after every run. */
+  marker?: string | undefined;
+  /** No more runs after one that did not reach the marker. */
+  requireHit?: boolean;
   deadline: number;
   now: () => Date;
   runLimitMs: number;
@@ -56,6 +63,7 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
     medianMs: 0,
     durationsMs: [],
     ...(m.load && { load: m.load }),
+    ...(m.marker && { hits: 0 }),
   };
   const left = (): number => m.deadline - m.now().getTime();
   const stop = m.load && left() > 0 ? startLoad(m.load, left()) : undefined;
@@ -66,11 +74,14 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
       const remaining = left();
       if (remaining <= 0) return false;
       const limitMs = Math.min(m.runLimitMs, remaining);
+      if (m.marker) rmSync(m.marker, { force: true });
       const run = await runOnce(m.target, { limitMs, pinnedCpus: m.load?.pinnedCpus, signal: m.signal, onSpawn });
       if (m.signal.aborted) throw interrupted();
       // Cut off by the deadline, not by its own limit: says nothing about the test.
       if (run.killed && remaining < m.runLimitMs) return false;
       result.runs++;
+      const missed = !!m.marker && !existsSync(m.marker);
+      if (m.marker && !missed) result.hits!++;
       result.durationsMs.push(run.ms);
       result.medianMs = median(result.durationsMs);
       if (run.outcome === "error") result.errors++;
@@ -78,6 +89,7 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
       else if (run.outcome !== "pass") result.failures++;
       if (run.error && !result.errorLines.includes(run.error) && result.errorLines.length < STOP_AFTER) result.errorLines.push(run.error);
       m.save(result);
+      if (missed && m.requireHit) break;
     }
     return true;
   } finally {

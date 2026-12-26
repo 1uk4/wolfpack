@@ -88,6 +88,17 @@ describe("ci flake prove", () => {
     await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("no longer fits") });
   });
 
+  it("exits 4 when the delayed line survives only in code that never runs: the delay never ran", async () => {
+    const w = world();
+    w.port.runs = { plain: 0, load: 0, delay: 2 };
+    await runRepro([w.id, ...DELAY], w.port);
+    w.write("a.test.mjs", AWAITED);
+    w.write("lib.mjs", `${LIB.replace('"ready";', '"ready"; // fixed')}export ${LIB.replace("export ", "").replace("load", "unused")}`);
+    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("the delay never ran") });
+    expect(readProof(w.dir)).toBeUndefined();
+    expect(existsSync(join(w.dir, "delay.hit"))).toBe(false);
+  });
+
   it("removes an older proof even when it exits for the deadline", async () => {
     const w = world({ minutes: -1 });
     writeFileSync(join(w.dir, "proof.json"), "{}");

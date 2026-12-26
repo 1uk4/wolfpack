@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
-import { claimRun, type Delay, type DelayPlan, insertDelay, planDelay, restoreDelay } from "./delay.js";
+import { claimRun, type Delay, type DelayPlan, insertDelay, markerFile, planDelay, restoreDelay } from "./delay.js";
 import { planLoad } from "./load.js";
 import { interrupted, measure, type Measure, type ModeResult } from "./modes.js";
 import { groupTests } from "./next.js";
@@ -136,7 +136,7 @@ function report(repro: Repro): string {
   const head = modes.map(([mode, m]) => `${mode} ${m.failures}/${m.runs}${m.errors ? ` (${m.errors} errors)` : ""}`).join(" · ");
   const details = modes.map(([mode, m]) =>
     [
-      `${mode}: median ${m.medianMs} ms${m.ignoredTimeouts ? `, ${m.ignoredTimeouts} timeouts not counted` : ""}`,
+      `${mode}: median ${m.medianMs} ms${m.ignoredTimeouts ? `, ${m.ignoredTimeouts} timeouts not counted` : ""}${m.hits === undefined ? "" : `, delay ran in ${m.hits}/${m.runs} runs`}`,
       ...m.errorLines.map((line) => `  ${line}`),
     ].join("\n"),
   );
@@ -161,7 +161,7 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
   requireOriginal(port, run);
   // An earlier prove may have left its build behind: measure what the original source builds.
   await setUpRun(port, run);
-  const plan = opts.delay && (await planDelay(run.worktree, opts.delay));
+  const plan = opts.delay && (await planDelay(run.worktree, opts.delay, markerFile(runDir(port.home, run.id))));
   const cpus = port.cpus ?? availableParallelism();
   const deadline = Date.parse(run.deadline);
   const repro: Repro = {
@@ -196,8 +196,10 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
         repro.modes[mode] = result;
         record(repro);
       },
-      ...(mode === "delay" && plan && { around: delayed(port, run, plan, deadline) }),
+      ...(mode === "delay" && plan && { around: delayed(port, run, plan, deadline), marker: markerFile(runDir(port.home, run.id)) }),
     });
+    const ran = repro.modes[mode];
+    if (ran?.hits === 0 && ran.runs) port.warn(`the delay never ran in ${ran.runs} runs: the test does not reach that line of ${opts.delay?.file}`);
     if (!finished) return withReused(repro, earlier);
   }
   repro.complete = true;

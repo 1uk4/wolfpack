@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
-import { claimRun, type DelayPlan, planDelay, restoreDelay } from "./delay.js";
+import { claimRun, type DelayPlan, markerFile, planDelay, restoreDelay } from "./delay.js";
 import { interrupted, measure, type ModeResult } from "./modes.js";
 import { type Proof, writeProof } from "./proof.js";
 import { ciTimedOut, delayed, type Mode, readRepros, type Repro, type ReproPort } from "./repro.js";
@@ -79,11 +79,11 @@ const passesNeeded = (rate: number, { min, max }: { min: number; max: number }):
   rate >= 1 ? min : Math.min(max, Math.max(min, Math.ceil(Math.log(DOUBT) / Math.log(1 - rate))));
 
 /** The recorded delay, at the recorded line only: a delay put anywhere else could miss the race. */
-async function replayDelay(worktree: string, { mode, result, repro }: Condition): Promise<{ plan?: DelayPlan; condition: Proof["condition"] }> {
+async function replayDelay(worktree: string, marker: string, { mode, result, repro }: Condition): Promise<{ plan?: DelayPlan; condition: Proof["condition"] }> {
   if (mode !== "delay" || !repro.delay) return { condition: { mode, load: result.load } };
   const unfit = (why: string): CliError => fail("weakProof", `the recorded delay no longer fits (${why}): the proof is weak, write it up and open no PR`);
   const recorded = repro.delay.wait ?? "await";
-  const plan = await planDelay(worktree, repro.delay).catch((err: unknown) => {
+  const plan = await planDelay(worktree, repro.delay, marker).catch((err: unknown) => {
     throw unfit((err as Error).message);
   });
   if (plan.wait !== recorded) throw unfit(`it was recorded as "${recorded}", that line now needs "${plan.wait}"`);
@@ -104,7 +104,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
   const repros = readRepros(dir);
   const chosen = pickCondition(repros, run.baseSha, cpus);
   if (!chosen) throw fail("notReproduced", `no recorded failure to prove against (2 on this base and machine): run ci flake repro ${run.id}`);
-  const { plan, condition } = await replayDelay(run.worktree, chosen);
+  const { plan, condition } = await replayDelay(run.worktree, markerFile(dir), chosen);
 
   const rules = checkRules(port.git, run.worktree, run.baseSha, tree, {
     text: opts.evidence,
@@ -134,12 +134,14 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
     signal,
     queue: port.queue,
     save: (result) => (after = result),
-    ...(plan && { around: delayed(port, run, plan, deadline) }),
+    ...(plan && { around: delayed(port, run, plan, deadline), marker: markerFile(dir), requireHit: true }),
   });
   if (signal.aborted) throw interrupted();
   const seen = after?.errorLines.join("; ") ?? "";
   if (after?.failures) throw fail("notReproduced", `still failing: ${after.failures} of ${after.runs} runs failed: ${seen}`);
   if (after?.errors) throw fail("error", `the target test did not run, or its run failed: ${seen}`);
+  if (plan && after && after.hits! < after.runs)
+    throw fail("weakProof", `the delay never ran in a passing run (${after.hits} of ${after.runs} reached it): the proof is weak, write it up and open no PR`);
   if (!finished || !after) throw fail("outOfTime", `the run's deadline passed after ${after?.runs ?? 0} of ${required} passes`);
   if (contentHash(port.git, run.worktree) !== tree) throw fail("weakProof", `${run.worktree} changed while it was being proven: run prove again`);
 

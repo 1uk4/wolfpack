@@ -1,6 +1,7 @@
 /**
  * A timer inserted before one line of a run's worktree, and its removal. Journal and backup are written to the run
  * directory before the file is touched, so any later command can put it back after a kill.
+ * The inserted line also appends to a marker in the run directory, so a run can show that the delay ran.
  */
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -98,12 +99,18 @@ async function waitAt(root: string, path: string, text: string, position: number
   return wait;
 }
 
-const statement = (wait: Wait, ms: number): string =>
-  wait === "await"
-    ? `await (await import("node:timers/promises")).setTimeout(${ms});`
-    : `Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
+/** Where the inserted line of the run in `dir` leaves its mark. */
+export const markerFile = (dir: string): string => join(dir, "delay.hit");
 
-export async function planDelay(worktree: string, delay: Delay): Promise<DelayPlan & { wait: Wait }> {
+/** One line, the same in ES modules and CommonJS: mark, then wait. */
+function statement(wait: Wait, ms: number, marker: string): string {
+  const mark = `globalThis.process.getBuiltinModule("node:fs").appendFileSync(${JSON.stringify(marker)}, ".");`;
+  return wait === "await"
+    ? `${mark} await (await import("node:timers/promises")).setTimeout(${ms});`
+    : `${mark} Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${ms});`;
+}
+
+export async function planDelay(worktree: string, delay: Delay, marker: string): Promise<DelayPlan & { wait: Wait }> {
   const path = inside(worktree, delay.file);
   const original = readFileSync(path);
   const lines = original.toString("utf8").split("\n");
@@ -116,7 +123,7 @@ export async function planDelay(worktree: string, delay: Delay): Promise<DelayPl
   const root = realpathSync(worktree);
   const position = lines.slice(0, index).join("\n").length + (index ? 1 : 0) + indent.length;
   const wait = await waitAt(root, path, original.toString("utf8"), position);
-  const timer = `${indent}${statement(wait, delay.ms)}${line.endsWith("\r") ? "\r" : ""}`;
+  const timer = `${indent}${statement(wait, delay.ms, marker)}${line.endsWith("\r") ? "\r" : ""}`;
   const edited = Buffer.from([...lines.slice(0, index), timer, ...lines.slice(index)].join("\n"));
   // Byte for byte: a file that is not UTF-8 would not survive the round trip.
   if (!Buffer.from(original.toString("utf8")).equals(original)) throw usage(`not a UTF-8 text file: ${delay.file}`);
@@ -152,6 +159,7 @@ export async function restoreDelay(dir: string, worktree: string, rebuild: Rebui
     if (hash(readFileSync(path)) !== before) throw new CliError("error", `could not restore ${file}`, { exitCode: EXIT.error });
     if (pkg) await rebuild(pkg);
   }
+  rmSync(markerFile(dir), { force: true });
   rmSync(journalFile(dir), { force: true });
   rmSync(backupFile(dir), { force: true });
 }

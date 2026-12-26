@@ -42,7 +42,7 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
@@ -113,6 +113,8 @@ export class ThreadRuntime {
   private readonly compaction: ThreadCompaction;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
+  /** Newest turn start or end; after a restart, the newest message of the stored history. */
+  private lastActiveAt?: string;
   private messages: ThreadMessage[] = [];
   private queuedInputs = new Set<number>();
   /** Owner steers/follow-ups the engine accepted as queued (submission id -> what was sent), until placed or withdrawn. */
@@ -698,6 +700,7 @@ export class ThreadRuntime {
   private resetMessages(entries: EngineSnapshot["entries"]): void {
     this.messages = messagesFromEntries(entries);
     this.seenEntries = new Set(entries.map((e) => e.id));
+    this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
     this.cards.reset(entries);
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
@@ -764,6 +767,7 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.lastActiveAt = startedAt;
       this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
@@ -777,6 +781,7 @@ export class ThreadRuntime {
     this.replay.push(full);
     if (draft.type === "turn-end") {
       this.running = null;
+      this.lastActiveAt = new Date().toISOString();
       this.disarmWatchdog();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
@@ -851,7 +856,7 @@ export class ThreadRuntime {
       status: this.status(),
       ...this.turnStartedField(),
       ...this.boundItemField(),
-      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }),
+      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings), ...(this.lastActiveAt ? { lastActiveAt: this.lastActiveAt } : {}) }),
     };
   }
 

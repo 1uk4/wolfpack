@@ -1127,7 +1127,7 @@ describe("switching from the bar", () => {
     await click(q("chat-bar-send"));
     assert.equal((q("thread-below") as HTMLButtonElement).disabled, true);
     await click(q("chat-bar-chip"));
-    assert.equal((q("den-sheet")!.querySelector('[data-testid="wolf-chip"]') as HTMLButtonElement).disabled, true);
+    assert.equal((q("den-sheet")!.querySelector('[data-testid="wolf-chip"]') as HTMLButtonElement).disabled, false, "browsing stays possible");
     assert.equal((threadRow("Alpha") as HTMLButtonElement).disabled, true);
   });
 

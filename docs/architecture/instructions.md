@@ -62,7 +62,7 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 - The id is the folder name, a slug. A folder with another name still loads into the prompt, is listed `readOnly` and can be read by its exact name; writes are refused.
 - Create is a PUT with `If-None-Match: *` (existing: 409). Edit and delete need `If-Match: <etag>` (missing: 400; stale: 412).
 - The text needs frontmatter with a one-line `description` (block scalars are refused) and is at most 64 KB; it is stored verbatim, and an edit keeps the file's mode. Delete removes `SKILL.md`, and the folder only when empty.
-- Symlinks: a symlinked skill folder or `SKILL.md` is listed `readOnly` (only the linked `SKILL.md` loads into the prompt, not a linked folder), and reading or writing it by id is 403. A symlinked `<den>/skills` is listed and read with every skill `readOnly`, and writes are 403.
+- Symlinks: a symlinked skill folder or `SKILL.md` is listed `readOnly` (only the linked `SKILL.md` loads into the prompt, not a linked folder), and reading or writing it by id is 403. A symlinked `<den>/skills` is listed and read with every skill `readOnly`, and writes are 403. The list still shows the name and description of a symlinked skill, read through the link; its text is never served by id.
 - Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
 - This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.
 

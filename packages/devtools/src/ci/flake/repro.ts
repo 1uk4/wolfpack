@@ -33,6 +33,8 @@ export interface ReproPort extends StartPort {
   /** Bounds of the passes prove requires (50, 300). */
   passes?: { min: number; max: number };
   cpus?: number;
+  /** See Measure. */
+  runOnce?: Measure["runOnce"];
   signals?: EventEmitter;
 }
 
@@ -263,6 +265,7 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
       runLimitMs: port.runLimitMs ?? RUN_LIMIT_MS,
       signal,
       queue: port.queue,
+      runOnce: port.runOnce,
       save: (result) => {
         repro.modes[mode] = result;
         record(repro);

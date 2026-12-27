@@ -126,8 +126,10 @@ describe("ci flake prove", () => {
     const w = world({ fileMs: 3000, minutes: 1 });
     const file = join(w.dir, "state.json");
     const state = JSON.parse(readFileSync(file, "utf8")) as { baseSha: string; createdAt: string };
+    const start = Date.parse(state.createdAt);
+    w.port.now = () => new Date(start);
     const prove = async (passMs: number, startedMsAgo: number) => {
-      writeFileSync(file, JSON.stringify({ ...state, createdAt: new Date(Date.parse(state.createdAt) - startedMsAgo).toISOString() }));
+      writeFileSync(file, JSON.stringify({ ...state, createdAt: new Date(start - startedMsAgo).toISOString() }));
       const plain = {
         runs: 2,
         failures: 2,

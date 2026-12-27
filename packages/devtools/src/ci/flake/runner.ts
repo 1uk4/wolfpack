@@ -223,12 +223,20 @@ export async function singlesOut(target: Target, o: RunOptions): Promise<boolean
     const output = join(dir, "output");
     const { code, killed } = await execute({ args, cwd: root, env: target.env }, { ...o, output });
     if (o.signal.aborted) return false; // the caller reports the signal
-    if (killed || code !== 0) {
+    let listed: { name: string }[] | undefined;
+    try {
+      // An unhandled error while collecting can leave exit 0 and no report.
+      if (!killed && code === 0) listed = JSON.parse(read(report)) as { name: string }[];
+    } catch {
+      // unreadable: the same as no report
+    }
+    if (!listed) {
       const lines = read(output).split("\n").map(clean).filter(Boolean);
-      const why = killed ? `did not finish in ${Math.round(o.limitMs / 1000)}s` : `${lines.find((l) => /error/i.test(l)) ?? lines.at(-1) ?? ""} (exit ${code})`;
+      const why = killed
+        ? `did not finish in ${Math.round(o.limitMs / 1000)}s`
+        : `${lines.find((l) => /Error: /.test(l)) ?? lines.find((l) => /error/i.test(l)) ?? lines.at(-1) ?? ""} (exit ${code})`;
       throw new CliError("error", `vitest list failed, so whether the test can run alone is unknown: ${why}`, { exitCode: EXIT.error });
     }
-    const listed = JSON.parse(read(report) || "[]") as { name: string }[];
     return listed.length === 1 && clean(listed[0]!.name) === target.name;
   } finally {
     rmSync(dir, { recursive: true, force: true });

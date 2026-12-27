@@ -43,6 +43,8 @@ export interface Measure {
   now: () => Date;
   runLimitMs: number;
   signal: AbortSignal;
+  /** Stands in for one run of the target; tests give it durations. */
+  runOnce?: typeof runOnce | undefined;
   queue: { dir?: string | undefined; slots: number };
   /** Called with the result so far after every run. */
   save: (result: ModeResult) => void;
@@ -122,7 +124,7 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
       if (remaining <= 0) return false;
       const limitMs = Math.min(m.runLimitMs, remaining);
       if (m.marker) rmSync(m.marker, { force: true });
-      const run = await runOnce(m.target, { limitMs, pinnedCpus: m.load?.pinnedCpus, signal: m.signal, onSpawn });
+      const run = await (m.runOnce ?? runOnce)(m.target, { limitMs, pinnedCpus: m.load?.pinnedCpus, signal: m.signal, onSpawn });
       if (m.signal.aborted) throw interrupted();
       // Cut off by the deadline, not by its own limit: says nothing about the test.
       if (run.killed && remaining < m.runLimitMs) return false;

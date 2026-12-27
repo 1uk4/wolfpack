@@ -75,6 +75,8 @@ export function flakeRepo() {
       queue: { dir: join(root, "queue"), slots: 1 },
       runs: { plain: 2, load: 2, delay: 7 },
       cpus: 2,
+      // One pass to fit: how fast this machine runs the fixture stops nothing. Tests of the early stop ask for more.
+      passes: { min: 1, max: 300 },
       signals,
       buildSteps: () => [],
       packageBuild: () => ({ cmd: "build", args: [] }),

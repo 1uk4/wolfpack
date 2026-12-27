@@ -17,7 +17,7 @@ export interface Proof {
   tree: string;
   platform: string;
   cpus: number;
-  condition: { mode: Mode; load?: LoadPlan | undefined; delay?: Delay | undefined };
+  condition: { mode: Mode; load?: LoadPlan | undefined; delay?: Delay | undefined; alone?: boolean | undefined };
   before: { startedAt: string; runs: number; failures: number };
   required: number;
   after: { runs: number; medianMs: number };

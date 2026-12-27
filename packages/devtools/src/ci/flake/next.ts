@@ -23,6 +23,49 @@ export function idsWithOpenPr(port: FlakePort): Set<string> {
 
 const time = (record: { date: string }): number => Date.parse(record.date);
 
+/** git's output, or undefined when it fails. */
+export function tryGit(port: FlakePort, args: string[]): string | undefined {
+  try {
+    return port.git(args);
+  } catch {
+    return undefined;
+  }
+}
+
+const fullName = (port: FlakePort, ref: string): string => tryGit(port, ["rev-parse", "--symbolic-full-name", ref])?.trim() ?? "";
+
+/** The branch a remote-tracking ref such as origin/wolf/x stands for. */
+export function trackedBranch(port: FlakePort, ref: string, remotes: string[]): string | undefined {
+  const full = fullName(port, ref);
+  const remote = remotes.find((r) => r && full.startsWith(`refs/remotes/${r}/`));
+  return remote && full.slice(`refs/remotes/${remote}/`.length);
+}
+
+interface Test {
+  ids: Set<string>;
+  list: Sighting[];
+}
+
+/**
+ * When each test was last fixed by a PR of this repository merged into the base's branch: a fix made outside the loop
+ * leaves no attempt in the log. Asked only as far back as the oldest sighting: an earlier merge changes nothing.
+ */
+export function mergedFixes(port: FlakePort, base: string, tests: Test[], warn = port.warn): (test: Test) => number {
+  const branch = trackedBranch(port, base, port.git(["remote"]).split("\n")) ?? /^refs\/heads\/(.+)/.exec(fullName(port, base))?.[1];
+  const fixed = new Map<string, number>();
+  if (!branch) warn(`not looking for merged fixes: ${clean(base)} is not a branch`);
+  else {
+    const oldest = new Date(Math.min(...tests.flatMap((t) => t.list.map(time)))).toISOString().slice(0, 10);
+    const query = ["--state", "merged", "--base", branch, "--search", `flake-id in:body merged:>=${oldest}`];
+    const out = port.gh(["pr", "list", ...query, "--limit", "200", "--json", "body,isCrossRepository,mergedAt"]);
+    for (const pr of JSON.parse(out) as { body: string; isCrossRepository: boolean; mergedAt: string }[]) {
+      if (pr.isCrossRepository) continue;
+      for (const id of flakeIds(pr.body)) fixed.set(id, Math.max(fixed.get(id) ?? -Infinity, Date.parse(pr.mergedAt)));
+    }
+  }
+  return (test) => Math.max(-Infinity, ...[...test.ids].flatMap((id) => fixed.get(id) ?? []));
+}
+
 /** The log's confirmed sightings, one entry per test: by its current path and name, whatever path each failure was seen under. */
 export function groupTests(port: FlakePort, opts: { log: string; base: string }) {
   const { sightings, attempts } = readFlakeLog(port, opts.log);
@@ -57,10 +100,12 @@ export function nextFlake(port: FlakePort, opts: { log: string; base: string }):
   const changesTo = (file: string, after: number): Change[] =>
     landed.filter((c) => time(c) > after && c.paths.some((p) => p === file || renames.current(p, time(c) - 1) === file));
   const withPr = idsWithOpenPr(port);
+  const mergedAt = mergedFixes(port, opts.base, tests);
 
-  const candidates = tests.flatMap(({ file, name, list: all, ids, past }) => {
+  const candidates = tests.flatMap((test) => {
+    const { file, name, list: all, ids, past } = test;
     // A fix wipes the slate: only what happened after it counts.
-    const fixedAt = Math.max(-Infinity, ...past.filter((a) => a.outcome === "fixed").map(time));
+    const fixedAt = Math.max(mergedAt(test), ...past.filter((a) => a.outcome === "fixed").map(time));
     const since = past.filter((a) => time(a) > fixedAt);
     const parked = since.some((a) => a.outcome === "parked") || since.filter((a) => a.outcome === "failed").length >= 2;
     const list = all.filter((s) => time(s) > fixedAt).sort((a, b) => time(b) - time(a));

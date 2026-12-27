@@ -38,6 +38,8 @@ interface Opts {
   gone?: string;
   now?: string;
   forkPrBodies?: string[];
+  /** Merged PRs; `into` is the branch each went into (wolf/x). */
+  mergedPrs?: { body: string; mergedAt: string; into?: string; fork?: boolean }[];
   /** Run 7 comes from a fork. */
   fork?: boolean;
   /** How many runs GitHub says match, when more than it lists. */
@@ -86,6 +88,12 @@ function world(o: Opts = {}) {
       const [a, b] = args;
       if (a === "auth") return "";
       if (a === "repo") return JSON.stringify({ nameWithOwner: "acme/widget" });
+      if (a === "pr" && args.includes("merged")) {
+        // Only those merged into the branch asked for, as the real query does.
+        const into = args[args.indexOf("--base") + 1];
+        const prs = (o.mergedPrs ?? []).filter((pr) => (pr.into ?? "wolf/x") === into);
+        return JSON.stringify(prs.map(({ body, mergedAt, fork }) => ({ body, mergedAt, isCrossRepository: !!fork })));
+      }
       if (a === "pr") {
         const prs = (bodies: string[] = [], isCrossRepository = false) => bodies.map((body) => ({ body, isCrossRepository }));
         return JSON.stringify([...prs(o.prBodies), ...prs(o.forkPrBodies, true)]);
@@ -116,7 +124,9 @@ function world(o: Opts = {}) {
       return id === 11 ? (o.firstLog ?? vitestLog) : nodeLog;
     },
     git(args) {
+      if (args[0] === "remote") return "origin\n";
       if (args[0] === "rev-parse") {
+        if (!o.upstream && args.at(-1) !== "@{upstream}") return "refs/heads/trunk\n";
         if (!o.upstream) throw new Error("no upstream configured");
         return `${o.upstream}\n`;
       }
@@ -382,6 +392,25 @@ describe("flake next", () => {
 
   it("ignores a flake-id marker in a PR from a fork", () => {
     expect(picked({ log: two, forkPrBodies: ["flake-id: often"] })).toBe("often");
+  });
+
+  const upstream = "refs/remotes/origin/wolf/x";
+  const merged = { body: "Fix.\nflake-id: often\n", mergedAt: "2026-02-03T00:00:00Z" };
+
+  it("leaves out a test whose fix was merged, as a PR into the base, after its last sighting", () => {
+    expect(picked({ log: two, upstream, mergedPrs: [merged] })).toBe("recent");
+  });
+
+  it("brings it back on a sighting after the merge, judged by what happened since", () => {
+    const log = two + logOf(attempt("parked", "2026-02-02T12:00:00Z"), sighting("often", 4, "2026-02-10T00:00:00Z"));
+    expect(next({ log, upstream, mergedPrs: [merged] })).toMatchObject({ sightingsTotal: 1, ciLogData: { name: "often" } });
+  });
+
+  it.each([
+    ["from a fork", { fork: true }],
+    ["into another branch", { into: "other" }],
+  ])("ignores a merged PR %s", (_why, more) => {
+    expect(picked({ log: two, upstream, mergedPrs: [{ ...merged, ...more }] })).toBe("often");
   });
 
   it("brings a fixed test back on a newer sighting, judged by what happened since the fix", () => {

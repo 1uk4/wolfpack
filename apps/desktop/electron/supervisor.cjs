@@ -232,10 +232,11 @@ function createSupervisor(opts) {
     return keyFile;
   }
 
-  function launch(name, entry, args, env, cwd) {
+  /** `says` is what the child prints on stdout once it holds its port: the only proof that whoever answers there is that child. */
+  function launch(name, entry, args, env, cwd, says) {
     if (stopping) throw stoppedError();
     const child = spawn(nodeBin, [path.join(runtimeDir, entry), ...args], { env, cwd, stdio: ["ignore", "pipe", "pipe"] });
-    const rec = { name, pid: child.pid, kill: (s) => child.kill(s), tail: [], exited: false, pending: "", lineWaiters: new Set() };
+    const rec = { name, pid: child.pid, kill: (s) => child.kill(s), tail: [], exited: false, listening: false, lineWaiters: new Set() };
     children.set(name, rec);
     const onData = (b) => {
       for (const raw of String(b).split("\n")) {
@@ -247,6 +248,14 @@ function createSupervisor(opts) {
         for (const w of rec.lineWaiters) w(l);
       }
     };
+    rec.closed = new Promise((resolve) => child.once("close", resolve)); // "exit" can come before the last output is read
+    let out = "";
+    child.stdout.on("data", (b) => {
+      if (rec.listening) return;
+      out += b;
+      rec.listening = out.includes(says);
+      out = out.slice(-says.length);
+    });
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
     child.on("exit", (code, sig) => {
@@ -270,7 +279,10 @@ function createSupervisor(opts) {
     };
     for (;;) {
       if (stopping) throw stoppedError();
-      if (rec?.exited) throw fail("exited before it came up");
+      if (rec?.exited) {
+        await Promise.race([rec.closed, new Promise((r) => setTimeout(r, 1000))]); // the EADDRINUSE line may still be in the pipe
+        throw fail("exited before it came up");
+      }
       try {
         if (await fn()) return;
       } catch {
@@ -281,7 +293,8 @@ function createSupervisor(opts) {
       await new Promise((r) => setTimeout(r, 150));
     }
   }
-  const healthy = (url) => async () => (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(2000) })).ok; // a squatter that accepts but never answers must not hang the wait
+  // Never asks the port before `rec` says it holds it: another server can have taken it, and a 200 from that one must not get our secrets.
+  const healthy = (url, rec) => async () => rec.listening && (await fetch(`${url}/healthz`, { signal: AbortSignal.timeout(2000) })).ok; // a server that accepts but never answers must not hang the wait
 
   /**
    * A single-use pairing code for an OWNER console token (this app is its own hub's owner: domain writes, key acks and approvals need one), from the hubd CLI (file based: hubd is not up yet). Null when a token is already stored.
@@ -545,8 +558,10 @@ function createSupervisor(opts) {
         ...proxyEnv(),
         ...(opts.modelBaseUrl ? { ANTHROPIC_BASE_URL: opts.modelBaseUrl } : {}),
       }),
+      undefined,
+      `hubd listening on ${sup.urls.hubd} `,
     );
-    await until(healthy(sup.urls.hubd), "hubd", hub);
+    await until(healthy(sup.urls.hubd, hub), "hubd", hub);
     return hub;
   }
 
@@ -583,8 +598,9 @@ function createSupervisor(opts) {
       ["--wolves", wolvesDir, "--port", String(workerdPort), "--host", "127.0.0.1", "--wolfd", shim.command],
       env,
       shim.dir,
+      `workerd: serving ${sup.urls.workerd} `,
     );
-    await until(healthy(sup.urls.workerd), "workerd", wd);
+    await until(healthy(sup.urls.workerd, wd), "workerd", wd);
     await until(
       async () => ((await (await fetch(`${sup.urls.workerd}/v1/wolves`)).json()).wolves ?? []).some((w) => w.status === "online"),
       "the default wolf did not come online",

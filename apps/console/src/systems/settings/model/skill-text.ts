@@ -1,10 +1,12 @@
-// A SKILL.md as the two fields the editor shows. Only the `description` line and the body are ever rewritten; every other byte stays.
-import { parseSkillFrontmatter } from "@wolfpack/protocol";
+// A SKILL.md as the fields the editor shows. Only the `description` line, the typed-only line and the body are ever rewritten; every other byte stays.
+import { isTypedOnlySkill, parseSkillFrontmatter } from "@wolfpack/protocol";
 
 export interface SkillFields {
   description: string;
   /** The text under the frontmatter, without the blank lines that separate them; line endings as `\n` (a text box normalizes them). */
   body: string;
+  /** `disable-model-invocation: true`. */
+  typedOnly: boolean;
 }
 
 const PARTS = /^(---\r?\n)([\s\S]*?)(\r?\n---[^\r\n]*(?:\r?\n|$))((?:\r?\n)*)([\s\S]*)$/;
@@ -23,13 +25,13 @@ export function readSkillFields(text: string): SkillFields | null {
   if (at.length !== 1 || lines.filter((l) => /^name:/.test(l)).length > 1) return null;
   // As validateSkillText refuses it: a name or description is one line, and blank lines do not end it.
   const goesOn = (i: number): boolean => /^\s+\S/.test(lines.slice(i + 1).find((l) => l.trim()) ?? "");
-  if (lines.some((l, i) => /^(name|description):/.test(l) && (goesOn(i) || /^(name|description):\s*[>|]/.test(l)))) return null;
+  if (lines.some((l, i) => /^(name|description|disable-model-invocation):/.test(l) && (goesOn(i) || /^(name|description):\s*[>|]/.test(l)))) return null;
   const raw = lines[at[0]!]!.slice("description:".length).trim();
   // Flow collections, anchors and tags; a quoted value that does not close, or carries escapes.
   if (SYNTAX.test(raw)) return null;
   const q = quoteOf(raw);
   if (q && (raw.length < 2 || !raw.endsWith(q) || raw.slice(1, -1).includes(q) || raw.includes("\\"))) return null;
-  return { description: parseSkillFrontmatter(text).description ?? "", body: lf(m[5]!) };
+  return { description: parseSkillFrontmatter(text).description ?? "", body: lf(m[5]!), typedOnly: isTypedOnlySkill(text) };
 }
 
 const oneLine = (s: string): string => s.replace(/[\r\n]+/g, " ").trim();
@@ -42,16 +44,29 @@ function descriptionLine(value: string, quote: string): string {
   return `description: ${q}${v}${q}`;
 }
 
+const TYPED_LINE = "disable-model-invocation: true";
+
+/** The frontmatter block with the typed-only key written, or its lines removed. */
+function setTypedOnly(block: string, on: boolean, eol: string): string {
+  // Switching off drops the whole line, its comment too. Only a line that ends the block takes the line break before it.
+  if (!on) return block.replace(/(?:\r?\n)?^disable-model-invocation:[^\r\n]*(?![\s\S])|^disable-model-invocation:[^\r\n]*\r?\n/gm, "");
+  // The lookahead stops before either line ending, so only the key's own line is rewritten.
+  const line = /^disable-model-invocation:[^\r\n]*?([ \t]+#[^\r\n]*)?(?=\r?\n|(?![\s\S]))/gm;
+  if (block.search(line) === -1) return `${block}${eol}${TYPED_LINE}`;
+  return block.replace(line, (_, comment = "") => TYPED_LINE + comment);
+}
+
 /** `text` with the fields applied. Call only when `readSkillFields(text)` is not null. */
 export function writeSkillFields(text: string, next: SkillFields): string {
   const m = PARTS.exec(text)!;
   const was = readSkillFields(text)!;
   const [, open, block, close, gap, body] = m as unknown as string[];
   const eol = open!.endsWith("\r\n") ? "\r\n" : "\n";
-  const head =
+  const described =
     next.description === was.description
       ? block!
       : block!.replace(/^description:[^\r\n]*/m, (line) => descriptionLine(next.description, quoteOf(line.slice("description:".length).trim())));
+  const head = next.typedOnly === was.typedOnly ? described : setTypedOnly(described, next.typedOnly, eol);
   if (next.body === was.body) return open + head + close + gap + body;
   // A file that ended at the closing `---` needs a line break before new instructions.
   const sep = next.body && !close!.endsWith("\n") ? eol + eol : "";
@@ -60,5 +75,6 @@ export function writeSkillFields(text: string, next: SkillFields): string {
 
 export function newSkillText(id: string, fields: SkillFields): string {
   const body = fields.body && !fields.body.endsWith("\n") ? `${fields.body}\n` : fields.body;
-  return `---\nname: ${id}\n${descriptionLine(fields.description, "")}\n---\n\n${body}`;
+  const typed = fields.typedOnly ? `\n${TYPED_LINE}` : "";
+  return `---\nname: ${id}\n${descriptionLine(fields.description, "")}${typed}\n---\n\n${body}`;
 }

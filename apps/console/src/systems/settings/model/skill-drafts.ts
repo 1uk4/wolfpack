@@ -48,7 +48,14 @@ export function addSkillSend(key: string, send: SkillSend): void {
     sends.delete(key);
     // Forget only the text that was sent.
     const kept = drafts.get(key)?.draft;
-    if (send.what === "delete" || (kept && kept.description === send.draft.description && kept.body === send.draft.body && kept.raw === send.draft.raw))
+    if (
+      send.what === "delete" ||
+      (kept &&
+        kept.description === send.draft.description &&
+        kept.body === send.draft.body &&
+        kept.typedOnly === send.draft.typedOnly &&
+        kept.raw === send.draft.raw)
+    )
       drafts.delete(key);
   });
 }

@@ -3,6 +3,7 @@
 import { SKILL_MAX_BYTES, SkillIdSchema, validateSkillText } from "@wolfpack/protocol";
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { refusalText } from "../../../shared/app/refusal";
+import { Switch } from "../../../shared/ui/controls";
 import { Button, ConfirmButton, StateBlock } from "../../../shared/ui/page";
 import {
   addSkillSend,
@@ -79,9 +80,9 @@ export function SkillEditor({
 }
 
 function draftOf(doc: SkillDoc | null): SkillDraft {
-  if (!doc) return { description: "", body: "", raw: null };
+  if (!doc) return { description: "", body: "", typedOnly: false, raw: null };
   const fields = readSkillFields(doc.text);
-  return fields ? { ...fields, raw: null } : { description: "", body: "", raw: doc.text.replace(/\r\n/g, "\n") };
+  return fields ? { ...fields, raw: null } : { description: "", body: "", typedOnly: false, raw: doc.text.replace(/\r\n/g, "\n") };
 }
 
 function textOf(base: SkillDoc | null, id: string, draft: SkillDraft): string {
@@ -92,7 +93,7 @@ function textOf(base: SkillDoc | null, id: string, draft: SkillDraft): string {
   return was === base.text ? draft.raw : draft.raw.replace(/\n/g, "\r\n");
 }
 
-const same = (a: SkillDraft, b: SkillDraft): boolean => a.description === b.description && a.body === b.body && a.raw === b.raw;
+const same = (a: SkillDraft, b: SkillDraft): boolean => a.description === b.description && a.body === b.body && a.typedOnly === b.typedOnly && a.raw === b.raw;
 
 const BOX = "w-full rounded-md border border-input bg-transparent px-2 text-sm text-foreground read-only:text-muted-foreground";
 
@@ -164,7 +165,7 @@ function Form({
   };
   const mounted = useRef(true);
   const box = useRef<HTMLDivElement | null>(null);
-  const dirty = creating ? name !== "" || draft.description !== "" || draft.body !== "" : !same(draft, draftOf(base));
+  const dirty = creating ? name !== "" || draft.description !== "" || draft.body !== "" || draft.typedOnly : !same(draft, draftOf(base));
   /** The versions our own saves replaced: a read that still answers one of them is behind, not newer. */
   const [replaced, setReplaced] = useState<readonly SkillVersion[]>(stored?.replaced ?? []);
   const newer = !creating && latest !== null && base !== null && latest.version !== base.version && !replaced.includes(latest.version);
@@ -394,6 +395,17 @@ function Form({
               className={`${BOX} min-h-11`}
             />
           </Field>
+          <div className="flex flex-col text-sm">
+            <Switch
+              row
+              label="Only when I type it"
+              checked={draft.typedOnly}
+              disabled={locked}
+              onCheckedChange={(typedOnly) => edit({ typedOnly })}
+              className="font-medium"
+            />
+            <span className="text-xs text-muted-foreground">The wolf won't see this skill until you type its command.</span>
+          </div>
           <Field label="Instructions" error={errors.text}>
             <textarea
               aria-label="Instructions"

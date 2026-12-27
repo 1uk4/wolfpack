@@ -22,6 +22,7 @@ function statusOf(row: SkillRow, rows: readonly SkillRow[], scope: string): stri
     out.push(row.source === "pack" && own ? "Overridden by this wolf's own skill" : "Overridden");
   }
   if (row.readOnly) out.push("Read-only");
+  if (row.typedOnly) out.push("Typed only");
   return out;
 }
 

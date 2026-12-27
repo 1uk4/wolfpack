@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SkillIdSchema, parseSkillFrontmatter, validateSkillText } from "./skills.js";
+import { SkillIdSchema, isTypedOnlySkill, parseSkillFrontmatter, validateSkillText } from "./skills.js";
 
 const skill = (front: string) => `---\n${front}\n---\nDo the thing.\n`;
 
@@ -17,6 +17,16 @@ describe("skill shape", () => {
     });
     expect(validateSkillText("notes", skill("description: Write notes"))).toEqual({ ok: true, name: "notes", description: "Write notes" });
     expect(parseSkillFrontmatter("no frontmatter")).toEqual({});
+  });
+
+  it("is typed only when disable-model-invocation is true, in any case", () => {
+    const typed = (front: string) => isTypedOnlySkill(skill(front));
+    expect(["true", "True", "TRUE", '"true"'].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([true, true, true, true]);
+    expect(["false", "yes", ""].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([false, false, false]);
+    expect(typed("description: d")).toBe(false);
+    expect(["true # reason", '"true" # reason', "True\t# reason"].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([true, true, true]);
+    expect(["false # true", "true#reason", "# true"].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([false, false, false]);
+    expect(parseSkillFrontmatter(skill("description: Fix # 12")).description).toBe("Fix # 12");
   });
 
   it("refuses text without frontmatter or a single-line description", () => {

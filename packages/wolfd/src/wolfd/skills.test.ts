@@ -102,6 +102,21 @@ describe("wolfd /skills", () => {
     ]);
   });
 
+  it("reports which own and pack skills are typed only", async () => {
+    const { url, den } = await boot();
+    const typed = "---\ndescription: d\ndisable-model-invocation: true\n---\nx\n";
+    seed(den, "quiet", typed);
+    seed(den, "usual", md("d"));
+    mkdirSync(join(den, "cache", "pack-skills", "shared"), { recursive: true });
+    writeFileSync(join(den, "cache", "pack-skills", "shared", "SKILL.md"), typed);
+    const rows = (await send(url, "GET")).body.skills as { id: string; typedOnly?: true }[];
+    expect(rows.map((r) => [r.id, r.typedOnly ?? false])).toEqual([
+      ["quiet", true],
+      ["usual", false],
+      ["shared", true],
+    ]);
+  });
+
   it("creates, lists, reads, edits and deletes a skill, storing the text verbatim", async () => {
     const { url, den } = await boot();
     expect((await send(url, "GET")).body).toEqual({ skills: [] });

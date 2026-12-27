@@ -7,7 +7,7 @@
  * - Skills: every `<den>/skills/<dir>/SKILL.md`, then the pack-wide ones cached under `<den>/cache/pack-skills` that the
  *   wolf's own do not override (same id or name). Only name + description (frontmatter `name:` / `description:`, name
  *   defaulting to the directory) plus the file path go into the prompt; the model reads the body on demand with its
- *   read tool. Skills without a readable SKILL.md are skipped.
+ *   read tool. Skills without a readable SKILL.md are skipped, and typed-only ones (`disable-model-invocation: true`) are not listed.
  * - Identity: wolf.yaml `identity:` (else `<wolf-home>/agent/AGENTS.md`) is loaded first, labelled with its path; a
  *   missing file is skipped (debug log). The walk's AGENTS.md follows, unless it is the same file.
  * - Orchestrator rules + roster (the same text the terminal pi extension injects) follow the identity. Home and
@@ -24,7 +24,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { discoverAgents, formatRosterLines, orchestratorRules } from "@wolfpack/agents";
 import type { PromptSection } from "@wolfpack/engine";
-import { parseSkillFrontmatter } from "@wolfpack/protocol";
+import { isTypedOnlySkill, parseSkillFrontmatter } from "@wolfpack/protocol";
 import { hub as hubPort } from "../adapters/hub.js";
 const { packStateDir } = hubPort();
 
@@ -92,6 +92,8 @@ export interface SkillSummary {
   name: string;
   description: string;
   path: string;
+  /** Left out of the index; only `/<skill>` loads it. */
+  typedOnly?: true;
 }
 
 export interface ProjectContext {
@@ -161,6 +163,13 @@ export function effectiveSkills(den: string): EffectiveSkill[] {
   return [...own, ...pack];
 }
 
+/** The skills the prompt's index names: the effective ones minus the typed-only. */
+export function listedSkills(den: string): SkillSummary[] {
+  return effectiveSkills(den)
+    .filter((s) => !s.typedOnly)
+    .map(({ name, description, path }) => ({ name, description, path }));
+}
+
 export function loadSkills(den: string): SkillSummary[] {
   return loadSkillsIn(join(den, "skills"));
 }
@@ -179,8 +188,9 @@ function loadSkillsIn(root: string): SkillSummary[] {
   for (const d of dirs) {
     const path = join(root, d, "SKILL.md");
     try {
-      const fm = parseSkillFrontmatter(readRegularFile(path));
-      skills.push({ name: fm.name || d, description: fm.description ?? "", path });
+      const text = readRegularFile(path);
+      const fm = parseSkillFrontmatter(text);
+      skills.push({ name: fm.name || d, description: fm.description ?? "", path, ...(isTypedOnlySkill(text) ? { typedOnly: true as const } : {}) });
     } catch {
       // no SKILL.md
     }
@@ -252,7 +262,7 @@ export function composeProjectContext(input: ProjectContextInput): ProjectContex
   const kept = walked.filter((f) => !(identity && sameFile(f.path, identity.path)));
   const agents = kept[0];
   const claude = findUp("CLAUDE.md", input.cwd, input.home);
-  const skills = effectiveSkills(input.den).map(({ name, description, path }) => ({ name, description, path }));
+  const skills = listedSkills(input.den);
 
   const blocks: PromptBlock[] = [];
   const add = (id: string, label: string, source: string, text: string) => blocks.push({ id, label, source, text });

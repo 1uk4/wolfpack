@@ -46,6 +46,7 @@ A workspace is a Wolfpack thing. It may or may not be a git repo, and nothing re
 ### 4. Standards per job type
 
 - Profiles keep naming standards in frontmatter (`standards: testing, git, ...`). This is the map from agent type to standards: worker gets testing, git, verify-ui, output; reviewer, scout, planner and the others get what their profile names. No change to profile files.
+  - Note (2026-12-27): the worker no longer gets verify-ui (workers have no browser); it lists the screens and states to check instead.
 - Resolution of one standard name for a spawn: workspace standard from the hub, then project `.pi/standards`, then wolf `agent/standards`, then the shipped default. The hub always wins (owner decision 2). This reverses the order `loadStandard` in `packages/agents/src/discover.ts` has today (project first); that function changes in the build.
 - `standards.needs` keeps filtering. It stays in `workspace.yaml` for git workspaces and becomes part of the adapter kind's defaults for `folder` (`git` needs `status`, `history`, so the git standard is never sent to a folder workspace even if a doc of that name exists). The hub copy of a standard whose needs are unmet is still stored, just not injected.
 - A new standard added by the owner reaches a profile only if the profile names it. The console profile editor lists the workspace's standards as choices.

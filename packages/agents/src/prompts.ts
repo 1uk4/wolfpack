@@ -68,7 +68,7 @@ const PROFILES: Array<[string, string]> = [
 const STANDARDS: Array<[string, string]> = [
   ["git", "worker and reviewer subagents (and any profile naming it)"],
   ["testing", "worker, planner and reviewer subagents (and any profile naming it)"],
-  ["verify-ui", "any profile that names it in its frontmatter `standards:` line"],
+  ["verify-ui", "read by the orchestrator or feature thread before it reports a UI change (and any profile naming it)"],
   ["reading", "any profile that names it in its frontmatter `standards:` line (scout points to it)"],
   ["output", "any profile that names it in its frontmatter `standards:` line (every helper profile except scout)"],
   ["ui-review-frame", "read by the orchestrator or feature thread when the owner judges a visual change (before/after frame)"],

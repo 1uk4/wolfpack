@@ -22,7 +22,6 @@ import {
 } from "@wolfpack/engine/extension";
 import { confirmCard, pagedCard } from "@wolfpack/engine/turn";
 import { scheduledForToAt } from "./schedule-at.js";
-import { SHIP_UI_CHECKLIST, touchesConsole } from "./ship-checklist.js";
 import type { Card } from "@wolfpack/protocol";
 import { drainWorkObservations, memoryActionsFor, wolfWorkIdentity } from "@wolfpack/wolfd/memory";
 import { type WorkItem, STAGE_ORDER, isComplete, roleOfWorkKind, doneStageName, isDoneStage, STAGE_PHASES } from "@wolfpack/kb-core";
@@ -580,13 +579,6 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
     const entries = [...batch].map(([id, title]) => ({ id, title }));
     const many = entries.length > 1;
     const idList = entries.map((e) => e.id).join(", ");
-    const checklist = (await touchesConsole(
-      ctx.cwd,
-      ctx.wolfName,
-      entries.map((e) => e.title),
-    ))
-      ? `\n${SHIP_UI_CHECKLIST}`
-      : "";
     // Marked only now: a throw above must not leave a "pending, don't ask" window with no card behind it.
     const now = Date.now();
     for (const e of entries) raisedThisRound.set(`${ctx.conversationId}:${e.id}`, { title: e.title, at: now });
@@ -596,8 +588,8 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
           {
             type: "text",
             text: many
-              ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.${checklist}`
-              : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.${checklist}`,
+              ? `Asked the user which of ${idList} to ship (one card). Your turn ends here. When they answer, call task_done once more with ids [${idList}] and confirm: false: only the ones they picked ship.`
+              : `Asked the user to confirm shipping ${idList}. Your turn ends here. If they answer yes, call task_done again with confirm: false to ship it; if no, do not ship.`,
           },
         ],
         card: many ? shipsCard(entries) : shipCard(entries[0].title, entries[0].id),
@@ -846,23 +838,12 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
       };
     }
     if (verdict.hold) return verdict.hold;
-    for (const id of verdict.ship) await titleOf(id);
     const blocks: string[] = [];
     let failed = 0;
     for (const id of verdict.ship) {
       const r = await shipOne(ctx, args, id, binding);
       if (r.isError) failed++;
       blocks.push(r.content.map((c) => (c as { text?: string }).text ?? "").join("\n"));
-    }
-    if (verdict.ship.length && failed < verdict.ship.length) {
-      if (
-        await touchesConsole(
-          ctx.cwd,
-          ctx.wolfName,
-          verdict.ship.map((id) => titleCache.get(id) ?? id),
-        )
-      )
-        blocks.push(SHIP_UI_CHECKLIST);
     }
     if (verdict.notShipped.length) blocks.push(verdict.notShipped.map((id) => `Not shipped: ${id} (the user did not select it)`).join("\n"));
     return { content: [{ type: "text", text: blocks.join("\n\n") }], ...(failed && failed === verdict.ship.length ? { isError: true } : {}) };

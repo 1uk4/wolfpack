@@ -53,7 +53,7 @@ Read the [testing standard](packages/agents/standards/testing.md) and [docs/test
 
 ## UI changes
 
-If you change something users can see in `apps/console`, load it in a browser before you open the PR. See the [UI check standard](packages/agents/standards/verify-ui.md). The rules:
+If you change something users can see in `apps/console`, load it in a browser before you open the PR. See the [UI check standard](.pi/standards/verify-ui.md). The rules:
 
 - Icons come from `lucide-react` only.
 - An icon-only control has a tooltip and an `aria-label`.

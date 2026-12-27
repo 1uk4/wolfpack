@@ -2,8 +2,8 @@
 // Where a loop entry in Needs you leads: the run's thread, else the Loops page (its detail is picked there; it has no address of its own).
 import { useState, type ReactNode } from "react";
 import type { NeedsYouItem } from "@wolfpack/protocol";
-import { useRuntime } from "../app/app";
 import { Button } from "../ui/page";
+import { useFrameThreadExists } from "./frame-data";
 import { goTo } from "./route-seam";
 
 const LOOPS_PAGE = "#/loops";
@@ -12,25 +12,16 @@ export const loopHref = (item: NeedsYouItem): string => (item.threadId ? `#/thre
 
 /** Open thread: goes to the run's thread, or to the Loops page when the run has none or the thread was removed (404). Any other failure of the check stays on the page and is reported through `onFailed`, so the row can say so on its own line. */
 export function OpenLoopThread({ item, onFailed }: { item: NeedsYouItem; onFailed: (failed: boolean) => void }): ReactNode {
-  const api = useRuntime().client.api;
+  const threadExists = useFrameThreadExists();
   const [busy, setBusy] = useState(false);
   const go = async (): Promise<void> => {
     setBusy(true);
     onFailed(false);
     try {
-      if (item.threadId) {
-        try {
-          await api.threads.get({ path: { id: item.threadId }, query: { limit: 1 } });
-        } catch (e) {
-          if ((e as { status?: number } | null)?.status !== 404) {
-            onFailed(true);
-            return;
-          }
-          goTo(LOOPS_PAGE);
-          return;
-        }
-      }
-      goTo(loopHref(item));
+      const exists = item.threadId ? await threadExists(item.threadId) : false;
+      goTo(exists ? loopHref(item) : LOOPS_PAGE);
+    } catch {
+      onFailed(true);
     } finally {
       setBusy(false);
     }

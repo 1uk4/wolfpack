@@ -1,4 +1,6 @@
 import { HubError, requestForbidden } from "../errors.js";
+import { callerIsOwner } from "../gates.js";
+import { MESSAGE_TEXT_HIDDEN } from "../../services/messages/wolf-messages.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send, checkV1Body } from "../http.js";
 import { WORK_ID } from "@wolfpack/work";
@@ -15,6 +17,12 @@ export const APPROVALS_ROUTE_NAMES = [
   "hubRejectApproval",
 ] as const;
 type Name = (typeof APPROVALS_ROUTE_NAMES)[number];
+
+/** A device that is not the owner's sees a message request listed, without its text (a worker token is checked by the route itself). */
+function shownTo<T extends { kind: string }>(ctx: Parameters<Handler>[0], identity: Parameters<Handler>[1]["identity"], r: T): T {
+  const full = !identity || identity.kind === "worker" || (!!identity.tokenId && callerIsOwner(ctx.tokens.list(), identity.tokenId));
+  return full || r.kind !== "message" ? r : { ...r, text: MESSAGE_TEXT_HIDDEN };
+}
 
 const decideOne: Handler = async (ctx, { req, res, params, identity, m }) => {
   const { writeWork, announceRequestDecided, decideRequestOnce, readBody } = ctx;
@@ -75,17 +83,23 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
       if (identity?.kind === "worker") throw requestForbidden("a worker token can only file approval requests");
       const status = url.searchParams.get("status") ?? "pending";
       if (!["pending", "approved", "rejected"].includes(status)) throw new HubError("invalid_request", "status must be pending, approved or rejected");
-      return send(res, 200, { requests: approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }) });
+      // A client that does not ask predates message requests (no work item): its whole list would fail to parse.
+      const withMessages = url.searchParams.get("include") === "message";
+      const found = approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }).filter((r) => withMessages || r.kind !== "message");
+      return send(res, 200, { requests: found.map((r) => shownTo(ctx, identity, r)) });
     },
     hubGetApproval: async (ctx, { res, params, identity }) => {
       const { registry, approvals } = ctx;
       const r = approvals.get(params.rid);
+      // Of worker tokens, only the sender's own wolf token reads a message: a machine or legacy host token does not.
+      const othersMessage = r.kind === "message" && !(identity?.scope.kind === "wolf" && identity.scope.wolf === r.from);
       if (
         identity?.kind === "worker" &&
-        !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId)
+        (othersMessage ||
+          !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId))
       )
         throw requestForbidden("not your request");
-      return send(res, 200, { request: r });
+      return send(res, 200, { request: shownTo(ctx, identity, r) });
     },
     hubDecideApprovals: async (ctx, { req, res, identity }) => {
       const { writeWork, announceRequestDecided, decideRequestOnce, readBody } = ctx;

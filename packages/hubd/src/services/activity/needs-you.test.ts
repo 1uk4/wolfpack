@@ -89,7 +89,7 @@ describe("needs-you aggregate", () => {
       answers: { alpha: { cards: [row("c1", "msg-1"), row("c2", "msg-2")], threads: [thread("home", "Home")] } },
       requests: [{ id: "r1", kind: "message", status: "pending", messageId: "msg-1", from: "alpha", to: "beta", requestedAt: "2026-12-01T11:00:00Z" }],
     });
-    const out = await ny.read(owner, {});
+    const out = await ny.read(owner, { include: "message" });
     expect(out.items.map((i) => i.key)).toEqual(["card:alpha:home:c2", "approval:r1"]);
     expect(out.counts).toMatchObject({ total: 2, card: 1, approval: 1 });
     // A caller who cannot see the request keeps the card.

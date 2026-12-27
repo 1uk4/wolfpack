@@ -137,7 +137,7 @@ export const queries = {
   /** The pending approval requests (archive, graduate, reassign, conflict). */
   requests: (api: Api): QueryDef<ApprovalRow[]> => ({
     queryKey: keys.requests(),
-    queryFn: async () => (await api.work.listRequests()).requests.filter((r) => r.status === "pending"),
+    queryFn: async () => (await api.work.listRequests({ query: { include: "message" } })).requests.filter((r) => r.status === "pending"),
   }),
   /** Where an item's graduation stands. Not kept on the device: a stored preview would look current offline. */
   graduation: (api: Api, id: string): QueryDef<GraduationView> => ({
@@ -266,7 +266,7 @@ async function settle(api: Api, rid: string, fn: () => Promise<unknown>): Promis
     return await fn();
   } catch (e) {
     if ((e as { code?: string } | null)?.code === "conflict") {
-      const still = await api.work.listRequests().then(
+      const still = await api.work.listRequests({ query: { include: "message" } }).then(
         (l) => l.requests.some((r) => r.id === rid && r.status === "pending"),
         () => true,
       );

@@ -397,25 +397,27 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "please look");
     await s.prompt("alpha", `!call ${JSON.stringify({ promote: id })}`);
-    const needs = (await s.owner("GET", "/v1/needs-you")).body.items;
+    const needs = (await s.owner("GET", "/v1/needs-you?include=message")).body.items;
     expect(needs).toMatchObject([{ kind: "approval", approvalKind: "message" }]);
+    // A client that does not ask is not sent the message request.
+    expect((await s.owner("GET", "/v1/needs-you")).body.items).not.toContainEqual(expect.objectContaining({ approvalKind: "message" }));
     expect(await s.rows("alpha")).toHaveLength(1);
 
     expect((await s.owner("POST", `/v1/work/requests/${needs[0].requestId}/approve`)).body.request.status).toBe("approved");
     await s.arrived("beta", "alpha", "please look", id);
     await s.rowsCleared("alpha");
-    expect((await s.owner("GET", "/v1/needs-you")).body.items).toEqual([]);
+    expect((await s.owner("GET", "/v1/needs-you?include=message")).body.items).toEqual([]);
   });
 
   it("clears the row and Needs you when the owner rejects the promoted request, and tells the sender once", async () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "may I");
     await s.prompt("alpha", `!call ${JSON.stringify({ promote: id })}`);
-    const [item] = (await s.owner("GET", "/v1/needs-you")).body.items;
+    const [item] = (await s.owner("GET", "/v1/needs-you?include=message")).body.items;
 
     expect((await s.owner("POST", `/v1/work/requests/${item.requestId}/reject`, { reason: "no need" })).body.request.status).toBe("rejected");
     await s.rowsCleared("alpha");
-    expect((await s.owner("GET", "/v1/needs-you")).body.items).toEqual([]);
+    expect((await s.owner("GET", "/v1/needs-you?include=message")).body.items).toEqual([]);
     expect((await s.messages())[0]).toMatchObject({ id, status: "declined", reason: "no need" });
     const notice = `The owner declined your message to wolf beta (${id}). It was not delivered. Reason: no need`;
     await s.noticed("alpha", notice);
@@ -428,10 +430,10 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "either way");
     await s.prompt("alpha", `!call ${JSON.stringify({ promote: id })}`);
-    const [item] = (await s.owner("GET", "/v1/needs-you")).body.items;
+    const [item] = (await s.owner("GET", "/v1/needs-you?include=message")).body.items;
     await s.send(id);
     await s.arrived("beta", "alpha", "either way", id);
-    expect((await s.owner("GET", "/v1/needs-you")).body.items).toEqual([]);
+    expect((await s.owner("GET", "/v1/needs-you?include=message")).body.items).toEqual([]);
     expect((await s.owner("POST", `/v1/work/requests/${item.requestId}/approve`)).status).toBe(400);
   });
 

@@ -257,6 +257,8 @@ const PackNum = z.number().int().nonnegative();
 const PackRev = obj({ revision: PackNum, etag: Id, pack: Bag });
 const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
+/** `include=message`: also the wolf message requests, which an older client cannot parse (they have no work item). */
+const ApprovalListQ = PageQuerySchema.extend({ include: z.literal("message").optional() });
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
 /** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
@@ -679,7 +681,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: ["not_ready", "conflict"],
     note: "Owner only (work-wolfpack-7RBM8p3): the owner already approved, so the set is sent and the item archived at once. `via` says where (card, work, graph); approval goes to the Record.",
   }),
-  r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
+  r("GET", "/v1/work/requests", { query: ApprovalListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/:id/requests", {
     body: CreateApprovalRequestBodySchema,
     response: ApprovalResponseSchema,

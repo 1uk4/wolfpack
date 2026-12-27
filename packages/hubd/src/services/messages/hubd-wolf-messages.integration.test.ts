@@ -9,7 +9,8 @@ import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
-import { wolfCast } from "../../testing/tokens.js";
+import { bearer, mintScopedWorkerToken, registerWolfOnHost, wolfCast } from "../../testing/tokens.js";
+import { createTokenStore } from "../auth/auth.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -112,7 +113,7 @@ describe("wolf messages on the hub", () => {
     const promoted = await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`);
     expect(promoted.body.request).toMatchObject({ kind: "message", messageId: id, status: "pending", requestedBy: { wolf: "alpha" } });
     const rid = promoted.body.request.id;
-    const needs = await s.req(s.cast.operator, "GET", "/v1/needs-you");
+    const needs = await s.req(s.cast.operator, "GET", "/v1/needs-you?include=message");
     expect(needs.body.items).toMatchObject([{ kind: "approval", approvalKind: "message", requestId: rid }]);
     const done = await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
     expect(done.body.request).toMatchObject({ status: "approved" });
@@ -252,5 +253,129 @@ describe("wolf messages on the hub", () => {
     const other = await s.req(s.cast.wolves.beta!, "POST", `/v1/messages/${id}/promote`);
     const unknown = await s.req(s.cast.wolves.beta!, "POST", "/v1/messages/msg-none/promote");
     expect([unknown.status, unknown.body.error.code, unknown.body.error.message]).toEqual([403, "forbidden", other.body.error.message]);
+  });
+
+  it("lets a wolf token read a message request only as its sender, and tells no wolf's event stream of it", async () => {
+    const s = await setup();
+    // gamma shares alpha's machine.
+    await registerWolfOnHost(s.hub, s.cast.operator, "gamma", "h-alpha");
+    const scoped = async (wolf: string) =>
+      bearer((await s.req(s.cast.operator, "POST", "/v1/tokens", { scope: `wolf:${wolf}@h-alpha`, label: wolf })).body.signedToken);
+    const [alpha, gamma] = [await scoped("alpha"), await scoped("gamma")];
+    const ctl = new AbortController();
+    const listen = async (who: Record<string, string>) => {
+      const stream = await fetch(`${s.hub.url}/v1/events?types=request.*`, { headers: who, signal: ctl.signal });
+      expect(stream.status).toBe(200);
+      const heard = { wire: "" };
+      void (async () => {
+        for await (const chunk of stream.body!) heard.wire += Buffer.from(chunk).toString();
+      })().catch(() => undefined);
+      return heard;
+    };
+    try {
+      const [atOwner, atGamma] = [await listen(s.cast.operator), await listen(gamma)];
+      const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
+      const rid = (await s.req(alpha, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+      const other = await s.req(gamma, "GET", `/v1/work/requests/${rid}?include=message`);
+      expect([other.status, other.body.error.message]).toEqual([403, "not your request"]);
+      expect((await s.req(alpha, "GET", `/v1/work/requests/${rid}`)).body.request.text).toBe("secret words");
+      await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
+      await eventually(() => atOwner.wire.includes("request.decided"), "the owner's events");
+      await sleep(50);
+      expect(atGamma.wire).not.toContain(rid);
+    } finally {
+      ctl.abort();
+    }
+  });
+
+  it("shows a device that is not the owner's a message request without its text, and lets it create, read or decide nothing", async () => {
+    const s = await setup();
+    const store = createTokenStore(s.hub.dataDir);
+    const device = bearer(store.redeem(store.mintPairingCode({ kind: "browser" }).code, "guest", "browser").token);
+    const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    const hidden = { id: rid, from: "alpha", to: "beta", text: "Only an owner device can read this message." };
+    expect((await s.req(device, "GET", "/v1/work/requests?include=message")).body.requests).toMatchObject([hidden]);
+    expect((await s.req(device, "GET", `/v1/work/requests/${rid}`)).body.request).toMatchObject(hidden);
+    expect((await s.post({ to: "beta", text: "x" }, "alpha", device)).status).toBe(403);
+    expect((await s.req(device, "GET", "/v1/messages")).status).toBe(403);
+    for (const path of [`/v1/messages/${id}/send`, `/v1/messages/${id}/decline`, `/v1/work/requests/${rid}/approve`])
+      expect((await s.req(device, "POST", path)).status, path).toBe(403);
+    expect((await s.req(device, "POST", "/v1/work/requests/decide", { decisions: [{ id: rid, action: "approve" }] })).status).toBe(403);
+    expect((await s.messages())[0].status).toBe("promoted");
+  });
+
+  it("refuses a caller with no credential on every message route", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    expect((await s.post({ to: "beta", text: "y" }, "alpha", {})).status).toBe(401);
+    expect((await s.req({}, "GET", "/v1/messages")).status).toBe(401);
+    for (const verb of ["send", "decline", "promote"]) expect((await s.req({}, "POST", `/v1/messages/${id}/${verb}`)).status, verb).toBe(401);
+    expect((await s.messages()).map((m: { status: string }) => m.status)).toEqual(["pending"]);
+  });
+
+  it("gives a message request only to a client that asks, in the list and in needs-you, with counts to match", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    const get = async (path: string) => (await s.req(s.cast.operator, "GET", path)).body;
+    expect((await get("/v1/work/requests")).requests).toEqual([]);
+    expect((await get("/v1/work/requests?include=message")).requests).toMatchObject([{ id: rid, kind: "message" }]);
+    expect(await get("/v1/needs-you")).toMatchObject({ items: [], counts: { total: 0, approval: 0 } });
+    expect(await get("/v1/needs-you?include=message")).toMatchObject({ items: [{ requestId: rid }], counts: { total: 1, approval: 1 } });
+  });
+
+  it("lets no machine or legacy host token read a message request, the sender's machine included", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    for (const who of [s.cast.wolves.alpha!, bearer(mintScopedWorkerToken(s.hub.dataDir, "h-alpha"))]) {
+      const got = await s.req(who, "GET", `/v1/work/requests/${rid}`);
+      expect([got.status, got.body.error?.message]).toEqual([403, "not your request"]);
+    }
+  });
+
+  it("hides the text on a message card in needs-you from a device that is not the owner's", async () => {
+    const s = await setup();
+    const store = createTokenStore(s.hub.dataDir);
+    const device = bearer(store.redeem(store.mintPairingCode({ kind: "browser" }).code, "guest", "browser").token);
+    const card = {
+      tool: "message_wolf",
+      title: "alpha → beta",
+      fields: [{ id: "confirm", kind: "confirm", label: "Send this message to beta?", description: "secret words" }],
+      meta: { row: "message", messageId: "msg-1", from: "alpha", to: "beta", text: "secret words" },
+    };
+    const ws = new WebSocket(s.hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: s.cast.wolves.alpha!.Authorization! } });
+    sockets.push(ws);
+    ws.on("message", (d) => {
+      const p = parseLinkFrame(d.toString());
+      if (!p.ok) return;
+      if (p.frame.t === "welcome") ws.send(JSON.stringify({ t: "report", entries: [] }));
+      if (p.frame.t !== "req") return;
+      const body = p.frame.path.includes("/cards")
+        ? { cards: [{ callId: "c1", threadId: "alpha/home", raisedAt: "2026-12-01T10:00:00Z", card }] }
+        : { threads: [] };
+      ws.send(JSON.stringify({ t: "res", id: p.frame.id, status: 200, headers: { "content-type": "application/json" } }));
+      ws.send(JSON.stringify({ t: "chunk", id: p.frame.id, seq: 0, enc: "b64", data: Buffer.from(JSON.stringify(body)).toString("base64") }));
+      ws.send(JSON.stringify({ t: "end", id: p.frame.id }));
+    });
+    await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
+    ws.send(
+      JSON.stringify({
+        t: "hello",
+        v: LINK_PROTOCOL_VERSION,
+        hostId: "h-alpha",
+        laptop: false,
+        wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }],
+        kbRevisions: {},
+        commands: [],
+      }),
+    );
+    const read = async (who: Record<string, string>) => (await s.req(who, "GET", "/v1/needs-you")).body.items;
+    await eventually(async () => (await read(s.cast.operator)).length === 1, "the card");
+    expect((await read(s.cast.operator))[0].card).toEqual(card);
+    const [hidden] = await read(device);
+    expect(JSON.stringify(hidden)).not.toContain("secret");
+    expect(hidden.card.meta.text).toBe("Only an owner device can read this message.");
   });
 });

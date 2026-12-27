@@ -430,6 +430,17 @@ describe("scoped tokens", () => {
     "hubGraduateDirect",
   ];
 
+  it("a wolf token and a machine token cannot answer a hand-off card through the hub relay", async () => {
+    const s = await start();
+    for (const scope of ["wolf:alpha@demo-mac", "machine:demo-mac"]) {
+      const headers = s.as(await s.issue(scope));
+      for (const verb of ["answer", "skip", "submit"]) {
+        const r = await s.call("POST", `/v1/threads/alpha%2Fhome/cards/handoff-work-wolfpack-abc1234-1/${verb}`, headers, {});
+        expect(r.status, `${scope} ${verb}`).toBe(403);
+      }
+    }
+  });
+
   it("a wolf token and a machine token are refused on every console-only route (the scope check itself for the classified ones)", async () => {
     const s = await start();
     const wolfT = await s.issue("wolf:alpha@demo-mac");

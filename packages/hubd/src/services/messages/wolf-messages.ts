@@ -13,6 +13,8 @@ import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js
 import { HubError } from "../../server/errors.js";
 import type { createApprovalStore, Decider } from "../work/work-approvals.js";
 
+/** What a device that is not the owner's is shown in place of a message's text. */
+export const MESSAGE_TEXT_HIDDEN = "Only an owner device can read this message.";
 /** Open (pending or promoted) messages one sender may have. */
 const OPEN_PER_SENDER = 20;
 

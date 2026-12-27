@@ -1,6 +1,6 @@
 # UI review frame standard: before/after screenshots in a frame
 
-This standard applies to all console UI work. It is how the owner judges a visual change. It extends `verify-ui.md`, which covers slots, pairing and the 1440/390 check.
+This standard applies to all console UI work. It is how the owner judges a visual change. It extends the `verify-ui` standard, which covers how to check a UI change.
 
 Sub-agents have no browser, so the orchestrator or feature thread does this itself. Never use port 3230.
 

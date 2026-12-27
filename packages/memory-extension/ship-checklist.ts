@@ -1,6 +1,6 @@
 /**
  * The pre-ship UI checklist task_done shows for console work. It adds text only and never blocks a ship.
- * The list itself lives in packages/agents/standards/verify-ui.md (section 7); the text here points to it.
+ * The list itself lives in .pi/standards/verify-ui.md (section 7); the text here points to it.
  */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 
 export const SHIP_UI_CHECKLIST =
-  "Pre-ship UI checklist (apps/console work): before you report done, state for each item in packages/agents/standards/verify-ui.md section 7 that you checked it, or why you skipped it.";
+  "Pre-ship UI checklist (apps/console work): before you report done, state for each item in .pi/standards/verify-ui.md section 7 that you checked it, or why you skipped it.";
 
 const git = async (cwd: string, args: string[]): Promise<string> => {
   try {

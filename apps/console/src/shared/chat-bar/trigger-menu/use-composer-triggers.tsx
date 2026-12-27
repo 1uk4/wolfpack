@@ -7,6 +7,7 @@ import type { TriggerField } from "./composer-menu";
 import type { TriggerItem } from "./trigger";
 import { TriggerMenu } from "./trigger-menu";
 import { useMentionMenu } from "./use-mention-menu";
+import { useSkillMenu } from "./use-skill-menu";
 import type { TriggerMenuState } from "./use-trigger-menu";
 
 export function useComposerTriggers({
@@ -46,7 +47,7 @@ export function useComposerTriggers({
       onText(next.text);
     },
   };
-  const menus = [useMentionMenu(target, field)];
+  const menus = [useMentionMenu(target, field), useSkillMenu(target, field)];
   return {
     /** The box the menus open above; it holds the field. */
     anchorRef,

@@ -25,6 +25,8 @@ export const SkillViewSummarySchema = z.object({
    * the same name with an earlier id; or an own symlinked folder (not loaded) whose pack namesake is in use.
    */
   overridden: z.literal(true).optional(),
+  /** wolfd never loads this one: an own symlinked folder, or a SKILL.md over the size cap. An older wolfd leaves it out. */
+  notLoaded: z.literal(true).optional(),
   /** Present when the folder name is not a valid id, or it or SKILL.md or the skills root is a symlink: the API cannot change it. */
   readOnly: z.literal(true).optional(),
 });

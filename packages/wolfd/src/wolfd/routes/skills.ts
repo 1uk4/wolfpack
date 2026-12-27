@@ -56,6 +56,8 @@ function view(id: string, text: string): SkillView {
   return { id, name: fm.name || id, description: fm.description ?? "", source: "wolf", etag: promptEtag(text), text };
 }
 
+const tooBig = (file: string) => statSync(file).size > SKILL_MAX_BYTES;
+
 /** The own skills; `overridden` on one that is not loaded (a symlinked folder) while a pack skill of its id or name is. */
 function list(den: string) {
   const effective = effectiveSkills(den);
@@ -74,7 +76,16 @@ function list(den: string) {
     const { text: _text, ...summary } = view(id, content);
     const linked = lstat(dir)?.isSymbolicLink() || lstat(file)?.isSymbolicLink();
     const overridden = !loaded.has(id) && (pack.has(id) || pack.has(summary.name));
-    return [{ ...summary, ...(!linked && writable(den, id) ? {} : { readOnly: true as const }), ...(overridden ? { overridden: true as const } : {}) }];
+    // A linked SKILL.md is followed when skills are loaded; a linked folder is not.
+    const notLoaded = !loaded.has(id) || tooBig(file);
+    return [
+      {
+        ...summary,
+        ...(!linked && writable(den, id) ? {} : { readOnly: true as const }),
+        ...(overridden ? { overridden: true as const } : {}),
+        ...(notLoaded ? { notLoaded: true as const } : {}),
+      },
+    ];
   });
 }
 
@@ -86,7 +97,9 @@ function packList(den: string) {
     const file = join(root, id, "SKILL.md");
     if (!lstat(file)?.isFile()) return [];
     const { text: _text, ...summary } = view(id, readFileSync(file, "utf8"));
-    return [{ ...summary, source: "pack" as const, ...(used.has(id) ? {} : { overridden: true as const }) }];
+    return [
+      { ...summary, source: "pack" as const, ...(used.has(id) ? {} : { overridden: true as const }), ...(tooBig(file) ? { notLoaded: true as const } : {}) },
+    ];
   });
 }
 

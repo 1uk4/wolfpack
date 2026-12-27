@@ -110,6 +110,8 @@ async function mount(
     /** The pack's wolf names, and what kind of thread the bar is on (none: the lists know no thread). */
     wolfNames?: string[];
     kind?: "home" | "feature";
+    /** How the hub answers the wolf's skill list. */
+    skills?: (wolf: string) => Promise<unknown>;
     /** Wolves the hub reports as offline. */
     offline?: string[];
   } = {},
@@ -140,7 +142,11 @@ async function mount(
   document.body.appendChild(host);
   root = createRoot(host);
   const items = (opts.wolfNames ?? []).map((name) => ({ name, status: "online" }));
-  const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: { list: async () => ({ items }) } } } };
+  const wolvesApi = {
+    list: async () => ({ items }),
+    listSkills: async (a: { path: { name: string } }) => (opts.skills ?? (async () => ({ skills: [] })))(a.path.name),
+  };
+  const rt = { client: { prefs: { read: async () => ({ value: null }) }, api: { wolves: wolvesApi, pack: { skillsList: async () => ({ skills: [] }) } } } };
   const queryClient = createQueryClient({ queries: { gcTime: 0 } });
   const threads = opts.kind
     ? { howler: [{ id: "howler/a", title: "A", kind: opts.kind }], alpha: [{ id: "alpha/h", title: "alpha", kind: "home" as const }] }
@@ -610,5 +616,64 @@ describe("ChatBarComposer @ mentions", () => {
     assert.deepEqual(options(), []);
     await fire("focusin");
     assert.deepEqual(options(), ["beta"]);
+  });
+});
+
+describe("ChatBarComposer / skills", () => {
+  const skill = (id: string, name = id) => ({ source: "wolf", id, name, description: `about ${id}` });
+  /** What the menus announce; each has its own live region, empty while it is closed. */
+  const said = () => [...document.querySelectorAll('[role="status"]')].map((el) => el.textContent).join("");
+
+  it("on any thread lists the wolf's skills, asked for only once / is typed; a pick writes /word and Enter sends it with its arguments", async () => {
+    const asked: string[] = [];
+    const skills = async (wolf: string) => (asked.push(wolf), { skills: [skill("ship"), skill("tidy", "Tidy Up")] });
+    await mount({ kind: "feature", skills });
+    await typeAt("hello");
+    assert.deepEqual(asked, []);
+    await typeAt("/");
+    assert.deepEqual(asked, ["howler"]);
+    assert.deepEqual(options(), ["shipabout ship", "Tidy Up/tidy · about tidy"]);
+    await typeAt("/ti");
+    await enter();
+    assert.equal(field().value, "/tidy ");
+    assert.deepEqual(sent, []);
+    await typeAt("/tidy the/hall now");
+    assert.deepEqual(options(), []);
+    await enter();
+    assert.deepEqual(sent, ["/tidy the/hall now"]);
+  });
+
+  it("says it is loading, and Enter still sends", async () => {
+    await mount({ skills: () => new Promise(() => {}) });
+    await typeAt("/sh");
+    assert.equal(said(), "Loading skills…");
+    await enter();
+    assert.deepEqual(sent, ["/sh"]);
+  });
+
+  it("says in plain words that the list cannot be read, never the server's text, and Enter still sends", async () => {
+    const skills = async () => {
+      throw Object.assign(new Error("ECONNREFUSED 10.0.0.1"), { code: "forbidden", status: 403 });
+    };
+    await mount({ skills });
+    await typeAt("/sh");
+    assert.equal(said(), "Skills can't be loaded right now.");
+    await enter();
+    assert.deepEqual(sent, ["/sh"]);
+  });
+
+  it("links a wolf without skills to its Skills settings, and says when none matches", async () => {
+    await mount();
+    await typeAt("/");
+    assert.equal(document.querySelector('a[href*="page=skills"]')?.getAttribute("href"), "#/settings?page=skills&wolf=howler");
+    assert.equal(said(), "howler has no skills. Add one in Settings");
+    act(() => root!.unmount());
+    root = null;
+    host.remove();
+    await mount({ skills: async () => ({ skills: [skill("ship")] }) });
+    await typeAt("/zz");
+    assert.equal(said(), "No skill matches.");
+    await enter();
+    assert.deepEqual(sent, ["/zz"]);
   });
 });

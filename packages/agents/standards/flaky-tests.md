@@ -27,7 +27,7 @@ Run them from the repository checkout, not from the run's worktree. First, in th
 | 6 | work left over | remove nothing by hand. From `start`: see step 1. From `finish`: do what the message says, for example push or commit, and try once more. Otherwise end the run with a `NEEDS-YOU:` line that quotes the message |
 | 7 | scan could not read some CI logs | run `scan` once more: it rereads only what is missing. Exit 7 again: do not run `next`, and end the run with a `NEEDS-YOU:` line that quotes the message |
 | 75 | another run is active | end the run |
-| 124 | out of time | finish as failed, with the write-up |
+| 124 | out of time | finish as failed, with the write-up (passes that cannot fit: step 7) |
 
 ## Steps
 
@@ -51,13 +51,13 @@ Not reproduced: try up to two other places. A delay that makes the test fail wit
 
 **6. Open the pull request.** Push `flake/<id>` without force. Open a pull request into `wolf/1uk4` whose body has:
 - the cause in one or two sentences, and what the fix does;
-- the measured result: how often it failed before, how many passes after, under which condition, and where the delay was;
+- the measured result: how often it failed before, how many passes after, under which condition, where the delay was, and, if `prove` says so, that only the target test ran;
 - the block of flags that `prove` printed, unchanged, if there was one. The pull request must then be a draft;
 - the line `flake-id: <id>`.
 
 Then `F finish <id> --outcome fixed`. Finish by closing your turn with the pull request link.
 
-**7. Or write it up.** Add a note to the loop's work item: the test, the error, your best explanation, what you tried with the numbers, and what you would try next. Then `F finish <id> --outcome failed`. If the past attempts already show a failed night for this flake, use `--outcome parked` instead and ask the owner in the `NEEDS-YOU:` line. The next night then takes another flake.
+**7. Or write it up.** Add a note to the loop's work item: the test, the error, your best explanation, what you tried with the numbers, and what you would try next. Then `F finish <id> --outcome failed`. If the past attempts already show a failed night for this flake, or `repro` or `prove` says the passes cannot fit, use `--outcome parked` instead and ask the owner in the `NEEDS-YOU:` line. The next night then takes another flake.
 
 Start step 6 or 7 at the deadline at the latest: `repro` and `prove` stop there. A run that hits its 60-minute cap is cut off and leaves no write-up.
 

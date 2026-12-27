@@ -99,6 +99,29 @@ describe("ci flake prove", () => {
     expect(existsSync(join(w.dir, "delay.hit"))).toBe(false);
   });
 
+  /** A slow file: the racy test beside a neighbour that leaves a mark when it runs. */
+  const slow = { fileMs: 171_942, files: { "a.test.mjs": `${TEST}it("neighbour", () => appendFileSync(process.env.SEEN, "0 neighbour\\n"));\n` } };
+  const fixed = slow.files["a.test.mjs"].replace("void load(box)", "await load(box)");
+
+  it("proves a slow file's fix the way it was reproduced, with the target alone, and says so", async () => {
+    const w = world(slow);
+    w.port.runs = { plain: 0, load: 0, delay: 2 };
+    expect(await runRepro([w.id, ...DELAY], w.port)).toBe(0);
+    w.write("a.test.mjs", fixed);
+    expect(await runProve([w.id], w.port)).toBe(0);
+    expect(readProof(w.dir)).toMatchObject({ condition: { mode: "delay", alone: true }, after: { runs: 3 } });
+    expect(readFileSync(w.seen, "utf8")).not.toContain("neighbour");
+    expect(w.out.at(-1)).toContain("only the target test was run, not the whole file");
+  });
+
+  it("exits 4 when the fixed code no longer lets the target run alone, as it did before", async () => {
+    const w = world(slow);
+    w.port.runs = { plain: 0, load: 0, delay: 2 };
+    await runRepro([w.id, ...DELAY], w.port);
+    w.write("a.test.mjs", `${fixed}it("loads in time", () => {});\n`);
+    await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("measured the same way") });
+  });
+
   it("removes an older proof even when it exits for the deadline", async () => {
     const w = world({ minutes: -1 });
     writeFileSync(join(w.dir, "proof.json"), "{}");

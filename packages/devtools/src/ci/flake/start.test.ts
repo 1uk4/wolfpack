@@ -161,6 +161,20 @@ describe("ci flake start", () => {
     expect(lines.slice(0, 3)).toEqual(["FAIL  |slow| pkg/src/alpha.test.ts > adds", "AssertionError: expected false to be true", "+ ENOTEMPTY: rename"]);
   });
 
+  it("records how long the test file took in CI, from its result line", async () => {
+    const jobLog = [
+      " \u001b[31m❯\u001b[39m |slow| pkg/src/alpha.test.ts (28 tests | 1 failed)\u001b[33m 171942\u001b[2mms\u001b[22m\u001b[39m",
+      " ✓ |slow| pkg/src/other.test.ts (2 tests) 999999ms",
+      " FAIL  |slow| pkg/src/alpha.test.ts > adds",
+      "Error: x",
+    ]
+      .map((l) => `2026-03-01T00:00:00.1234567Z ${l}`)
+      .join("\n");
+    const w = world({ jobLog });
+    await runStart([w.id], w.port);
+    expect(state(w.id).fileMs).toBe(171_942);
+  });
+
   it("saves the failure from a log a newer CLI refuses, with no escape sequence left in it", async () => {
     const link = "\u001b]8;;https://example.test/x\u0007alpha\u001b]8;;\u001b\\";
     const jobLog = [" FAIL  pkg/src/alpha.test.ts > adds", `Error: \u001b]0;title\u0007${link} \u001b(Bbroke\u001bP1$r\u001b\\`].join("\n");

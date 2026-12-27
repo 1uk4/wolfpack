@@ -31,6 +31,8 @@ export interface RunState extends Holder {
   status: "starting" | "ready";
   /** Extra environment this flake's test needs. */
   env: Record<string, string>;
+  /** How long the whole test file took in the CI run of the newest sighting. */
+  fileMs?: number | undefined;
   /** These are set by `finish`. */
   finished?: string;
   outcome?: "fixed" | "failed" | "parked";

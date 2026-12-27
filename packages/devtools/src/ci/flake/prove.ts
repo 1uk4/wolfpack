@@ -12,19 +12,15 @@ import { EXIT } from "../exit.js";
 import { claimRun, type DelayPlan, markerFile, planDelay, restoreDelay } from "./delay.js";
 import { interrupted, measure, type ModeResult } from "./modes.js";
 import { flagBlock, type Proof, writeProof } from "./proof.js";
-import { ciTimedOut, delayed, type Mode, qualifies, readRepros, type Repro, type ReproPort } from "./repro.js";
+import { canRunAlone, ciTimedOut, delayed, type Mode, PASSES, qualifies, readRepros, type Repro, type ReproPort, targetOf } from "./repro.js";
 import { checkRules } from "./rules.js";
 import { packageRebuild, setUpRun } from "./start.js";
 import { contentHash, listRuns, runDir, type RunState, withLock } from "./state.js";
 
 const USAGE = "Usage: ci flake prove <id> [--timeout-evidence '<one line>'] [--json] [--log <file>]";
 
-export interface ProvePort extends ReproPort {
-  /** Bounds of the passes required (50, 300). */
-  passes?: { min: number; max: number };
-}
+export type ProvePort = ReproPort;
 
-const PASSES = { min: 50, max: 300 };
 /** The chance that the unfixed test passes all N times. */
 const DOUBT = 0.05;
 const RUN_LIMIT_MS = 120_000;
@@ -116,14 +112,20 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
 
   const required = passesNeeded(chosen.rate, port.passes ?? PASSES);
   await setUpRun(port, run);
+  const { alone } = chosen.repro;
+  if (alone && !(await canRunAlone(port, run, signal)))
+    throw fail(
+      "weakProof",
+      `the repro ran the target test alone, but in ${run.worktree} a name pattern no longer singles it out: before and after must be measured the same way`,
+    );
   const deadline = Date.parse(run.deadline);
   // The fastest run: the median of a mode that times out is inflated.
   if (required * Math.min(...chosen.result.durationsMs) > deadline - port.now().getTime())
-    throw fail("weakProof", `${required} passes do not fit before the deadline ${run.deadline}`);
+    throw fail("weakProof", `${required} passes cannot fit before the deadline ${run.deadline}`);
 
   let after: ModeResult | undefined;
   const finished = await measure({
-    target: { worktree: run.worktree, file: run.file, name: run.name, env: run.env },
+    target: { ...targetOf(run), alone },
     runs: required,
     stopAfter: 1,
     load: condition.load,
@@ -154,7 +156,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
     tree,
     platform: process.platform,
     cpus,
-    condition,
+    condition: { ...condition, ...(alone && { alone }) },
     before: { startedAt, runs: chosen.result.runs, failures: chosen.result.failures },
     required,
     after: { runs: after.runs, medianMs: after.medianMs },
@@ -169,6 +171,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
       ? JSON.stringify(proof)
       : [
           `proven: ${after.runs}/${required} passes in ${condition.mode} mode (before: ${proof.before.failures}/${proof.before.runs} failed)`,
+          ...(alone ? ["only the target test was run, not the whole file (before and after): say so in the PR"] : []),
           ...(rules.unchecked.length ? [`not checked by any rule: ${rules.unchecked.join(", ")}`] : []),
           ...(rules.flags.length
             ? ["", "FLAGS: finish accepts this fix only as a DRAFT PR with these lines in its description:", "", flagBlock(rules.flags)]

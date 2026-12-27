@@ -24,6 +24,8 @@ export interface ModeResult {
 export interface Measure {
   target: Target;
   runs: number;
+  /** Passes a proof will need: stop with an error once they cannot fit before the deadline. */
+  needs?: number | undefined;
   /** Failures, and errors, after which no more runs start (5). */
   stopAfter?: number;
   load?: LoadPlan | undefined;
@@ -53,6 +55,28 @@ const median = (values: number[]): number => {
 
 export const interrupted = (): CliError => new CliError("interrupted", "stopped by a signal", { exitCode: EXIT.error });
 
+/** What runs say about the time a pass takes: failures may be slow only because they fail (a wait that times out). */
+interface Took {
+  passes: number[];
+  /** Runs stopped at their own limit. */
+  killed: number[];
+}
+
+/** Judged by the fastest passing run; without one, by runs stopped at their limit, two of them, as a single hang is not the rule. */
+function requireRoom(m: Measure, { passes, killed }: Took, leftMs: number): void {
+  const seen = passes.length ? passes : killed.length >= 2 ? killed : [];
+  if (!m.needs || !seen.length) return;
+  const fastest = Math.min(...seen);
+  if (fastest * m.needs <= leftMs) return;
+  const what = m.target.alone ? "the test alone" : "the whole file";
+  throw new CliError(
+    "outOfTime",
+    `${m.needs} passes cannot fit before the deadline: a run of ${what} takes ${Math.ceil(fastest / 1000)}s or more and ${Math.round(leftMs / 1000)}s are left. ` +
+      "Finish as parked: another night measures the same",
+    { exitCode: EXIT.outOfTime },
+  );
+}
+
 async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Promise<boolean> {
   const result: ModeResult = {
     runs: 0,
@@ -66,6 +90,7 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
     ...(m.marker && { hits: 0 }),
   };
   const left = (): number => m.deadline - m.now().getTime();
+  const took: Took = { passes: [], killed: [] };
   const stop = m.load && left() > 0 ? startLoad(m.load, left()) : undefined;
   const stopAfter = m.stopAfter ?? STOP_AFTER;
   try {
@@ -89,6 +114,9 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
       else if (run.outcome !== "pass") result.failures++;
       if (run.error && !result.errorLines.includes(run.error) && result.errorLines.length < STOP_AFTER) result.errorLines.push(run.error);
       m.save(result);
+      if (run.outcome === "pass") took.passes.push(run.ms);
+      if (run.killed) took.killed.push(run.ms);
+      requireRoom(m, took, left());
       if (missed && m.requireHit) break;
     }
     return true;
@@ -97,10 +125,12 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
   }
 }
 
-/** False when the deadline ended it early; what ran until then has been saved. */
-export async function measure(m: Measure): Promise<boolean> {
+type Ticketed = Pick<Measure, "target" | "deadline" | "now" | "signal" | "queue">;
+
+/** `work` inside one test queue ticket; undefined when the deadline passed before it could start. */
+export async function withTicket<T>(m: Ticketed, work: (onSpawn: (pgid: number) => Promise<void>) => Promise<T>): Promise<T | undefined> {
   const left = m.deadline - m.now().getTime();
-  if (left <= 0) return false;
+  if (left <= 0) return undefined;
   const queue = openQueue({ slots: m.queue.slots, ...(m.queue.dir ? { dir: m.queue.dir } : {}) });
   const info = { wolf: process.env.WOLF_NAME || "flake", cwd: m.target.worktree, args: ["ci", "flake", "repro", m.target.file] };
   const ticket = await queue
@@ -118,13 +148,21 @@ export async function measure(m: Measure): Promise<boolean> {
     const verdict = await Promise.race([turn, aborted]);
     if (verdict === "aborted") throw interrupted();
     if (!verdict.admitted) {
-      if (m.now().getTime() >= m.deadline) return false;
+      if (m.now().getTime() >= m.deadline) return undefined;
       throw new CliError("busy", "no test slot became free", { exitCode: EXIT.busy });
     }
-    const runs = (): Promise<boolean> => repeat(m, (pgid) => queue.setChild(ticket, { pgid }));
-    return await (m.around ? m.around(runs) : runs());
+    return await work((pgid) => queue.setChild(ticket, { pgid }));
   } finally {
     m.signal.removeEventListener("abort", wake);
     await queue.release(ticket);
   }
+}
+
+/** False when the deadline ended it early; what ran until then has been saved. */
+export async function measure(m: Measure): Promise<boolean> {
+  const finished = await withTicket(m, (onSpawn) => {
+    const runs = (): Promise<boolean> => repeat(m, onSpawn);
+    return m.around ? m.around(runs) : runs();
+  });
+  return finished ?? false;
 }

@@ -237,6 +237,76 @@ writeFileSync(process.env.SEEN, "");
     expect(w.results()[0]!.modes.plain!.failures).toBe(0);
   });
 
+  /** The target and a neighbour that leaves a mark when it runs. */
+  const withNeighbour = (target = 'it("loads in time", () => {});') => `import { appendFileSync } from "node:fs";
+import { describe, it } from "vitest";
+${target}
+it("neighbour", () => appendFileSync(process.env.SEEN, "0 neighbour\\n"));
+`;
+  const SLOW = 171_942;
+  const once = { plain: 1, load: 0, delay: 0 };
+
+  it("runs only the target test of a slow file, and says the others were left out", async () => {
+    const w = world({ fileMs: SLOW, files: { "a.test.mjs": withNeighbour() } });
+    w.port.runs = once;
+    expect(await runRepro([w.id], w.port)).toBe(3);
+    expect(existsSync(w.seen)).toBe(false);
+    expect(w.results()[0]).toMatchObject({ alone: true, modes: { plain: { runs: 1, errors: 0, failures: 0 } } });
+    expect(w.out[0]).toContain("only the target test ran (the whole file took 172s in CI)");
+    expect(w.out[0]).toContain("other tests in the file were left out, so this is no proof there is no flake");
+  });
+
+  it("runs a quick file whole", async () => {
+    const w = world({ fileMs: 3000, files: { "a.test.mjs": withNeighbour() } });
+    w.port.runs = once;
+    await runRepro([w.id], w.port);
+    expect(readFileSync(w.seen, "utf8")).toContain("neighbour");
+    expect(w.results()[0]).not.toHaveProperty("alone");
+    expect(w.out[0]).not.toContain("target test");
+  });
+
+  it("singles out a nested target whose name holds regular expression characters", async () => {
+    const test = withNeighbour('describe("app (one) [mac]", () => it("curate() is skipped > twice?", () => {}));');
+    const w = world({ fileMs: SLOW, name: "app (one) [mac] > curate() is skipped > twice?", files: { "a.test.mjs": test } });
+    w.port.runs = once;
+    await runRepro([w.id], w.port);
+    expect(w.results()[0]).toMatchObject({ alone: true, modes: { plain: { errors: 0 } } });
+    expect(existsSync(w.seen)).toBe(false);
+  });
+
+  it("runs the whole file when the name pattern would also match another test", async () => {
+    const test = withNeighbour('describe("a b", () => it("c", () => {}));\ndescribe("a", () => describe("b", () => it("c", () => {})));');
+    const w = world({ fileMs: SLOW, name: "a b > c", files: { "a.test.mjs": test } });
+    w.port.runs = once;
+    await runRepro([w.id], w.port);
+    expect(readFileSync(w.seen, "utf8")).toContain("neighbour");
+    expect(w.results()[0]).not.toHaveProperty("alone");
+    expect(w.out[0]).toContain("does not single it out");
+  });
+
+  it("counts a target that did not run alone as an error, never a pass", async () => {
+    const w = world({ fileMs: SLOW, files: { "a.test.mjs": withNeighbour('it("loads in time", (c) => c.skip());') } });
+    w.port.runs = once;
+    await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 1, message: expect.stringContaining("did not run") });
+    expect(w.results()[0]).toMatchObject({ alone: true, modes: { plain: { errors: 1, failures: 0 } } });
+  });
+
+  it("stops at once when the required passes cannot fit, even with the test alone", async () => {
+    const slow = withNeighbour('it("loads in time", () => new Promise((r) => setTimeout(r, 400)));');
+    const w = world({ fileMs: SLOW, minutes: 0.25, files: { "a.test.mjs": slow } });
+    w.port.runs = { plain: 20, load: 0, delay: 0 };
+    await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 124, message: expect.stringMatching(/50 passes cannot fit.*parked/) });
+    expect(w.results()[0]).toMatchObject({ complete: false, modes: { plain: { runs: 1 } } });
+  });
+
+  it("does not take slow failures for the time a pass needs", async () => {
+    const hangs = withNeighbour('it("loads in time", () => new Promise((r) => setTimeout(r, 2000)), 400);');
+    const w = world({ minutes: 0.25, files: { "a.test.mjs": hangs } });
+    w.port.runs = { plain: 3, load: 0, delay: 0 };
+    expect(await runRepro([w.id], w.port)).toBe(0);
+    expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 3, failures: 3 });
+  });
+
   it("judges a console test by its node:test result", async () => {
     const consoleTest = `import { test } from "node:test";\nimport assert from "node:assert";\ntest("opens", () => assert.equal(1, 2));\ntest("other", () => {});\n`;
     const w = world({ name: "opens", files: { "apps/console/package.json": '{"type":"module"}', "apps/console/src/a.test.ts": consoleTest } });

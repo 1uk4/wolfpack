@@ -20,11 +20,11 @@ const rowFile = (den: string) => join(den, "wolf-message-rows.json");
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 /** beta's sending side with a home thread and a hub that record what reaches them. */
-function rig(den = tempDen()) {
+function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } })) {
   const errors: unknown[] = [];
   const raised: string[] = [];
   const notices: string[] = [];
-  const api = { messages: { post: async () => ({ message: { id: "msg-1" } }), promote: async () => ({}) } } as unknown as V1Api;
+  const api = { messages: { post, promote: async () => ({}) } } as unknown as V1Api;
   const rows = createMessageRows({
     den,
     wolf: "beta",
@@ -125,6 +125,100 @@ describe("a decision that arrives twice", () => {
     expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "accepted" });
     expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "already" });
     expect(seen).toEqual(["msg-1"]);
+  });
+});
+
+describe("a decline that arrives before the post returns", () => {
+  /** A rig whose post hangs until released. */
+  const slow = () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const r = rig(tempDen(), async () => {
+      await held;
+      return { message: { id: "msg-1" } };
+    });
+    return { ...r, release };
+  };
+
+  it("is told to the sender once, as the tool's result", async () => {
+    const r = slow();
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined", reason: "not today" });
+    r.release();
+    await expect(sent).resolves.toEqual({ id: "msg-1", decided: "declined", reason: "not today" });
+    await settle();
+    expect(r.notices).toEqual([]);
+  });
+
+  it("is still told when it was for another message than the one posted", async () => {
+    const r = slow();
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-0", decision: "declined" });
+    r.release();
+    await sent;
+    await settle();
+    expect(r.notices).toEqual(["The owner declined your message (msg-0). It was not delivered.\n\n[wolf-declined id=msg-0]"]);
+  });
+});
+
+describe("a decline while the same text is being sent again", () => {
+  it.each(["declined", "sent"] as const)("raises no new row for a message just %s", async (decision) => {
+    let release: (() => void) | undefined;
+    let hold = false;
+    const r = rig(tempDen(), async () => {
+      if (hold) await new Promise<void>((res) => (release = res));
+      return { message: { id: "msg-1" } };
+    });
+    await r.rows.send("alpha", "hi");
+    hold = true;
+    const again = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision });
+    await settle();
+    release!();
+    await expect(again).resolves.toEqual({ id: "msg-1", decided: decision });
+    await settle();
+    expect(r.raised).toEqual(["wolf-message-msg-1"]);
+    expect(r.notices).toHaveLength(decision === "declined" ? 1 : 0);
+  });
+});
+
+describe("a decision between two posts of the same text", () => {
+  it.each(["declined", "sent"] as const)("is the answer to both, and raises no row (%s)", async (decision) => {
+    const release: (() => void)[] = [];
+    const r = rig(tempDen(), async () => {
+      await new Promise<void>((res) => release.push(res));
+      return { message: { id: "msg-1" } };
+    });
+    const first = r.rows.send("alpha", "hi");
+    const second = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision });
+    release[0]!();
+    await expect(first).resolves.toEqual({ id: "msg-1", decided: decision });
+    release[1]!();
+    await expect(second).resolves.toEqual({ id: "msg-1", decided: decision });
+    await settle();
+    expect(r.raised).toEqual([]);
+    expect(r.notices).toEqual([]);
+  });
+});
+
+describe("a post that fails after an early decline", () => {
+  it.each(["the hub refused", "The operation timed out"])("tells the decline and keeps nothing (%s)", async (why) => {
+    let fail = true;
+    let reject!: () => void;
+    const r = rig(tempDen(), async () => {
+      if (fail) await new Promise<void>((_, rej) => (reject = () => rej(new Error(why))));
+      return { message: { id: "msg-1" } };
+    });
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    reject();
+    await expect(sent).rejects.toThrow(why);
+    await settle();
+    expect(r.notices).toEqual(["The owner declined your message (msg-1). It was not delivered.\n\n[wolf-declined id=msg-1]"]);
+    fail = false;
+    await expect(r.rows.send("alpha", "hi")).resolves.toEqual({ id: "msg-1" });
+    expect(r.raised).toEqual(["wolf-message-msg-1"]);
   });
 });
 

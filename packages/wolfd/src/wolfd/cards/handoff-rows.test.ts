@@ -1,5 +1,5 @@
 /** The hand-off row's life: answered, failed, restarted. The thread opening and the home thread are stand-ins. */
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -36,6 +36,8 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
     title?: string;
     finished?: boolean;
     autoship?: boolean;
+    thread?: { id: string; branch?: string };
+    findThread?: () => Promise<{ id: string; branch?: string } | undefined>;
   } = {};
   const rows = createHandoffRows({
     den,
@@ -56,6 +58,7 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
       item: async () => ({ ok: true, title: next.title ?? "Plan it", kind: "feature", domain: "wolfpack", ...(next.finished ? { finished: true } : {}) }),
       handoffPreview: async () => ({ autoship: next.autoship ?? false, autonomy: next.autoship ? "auto-ship" : "ask" }),
       handoffState: (_workId, needle) => (typeof next.state === "function" ? next.state(needle) : (next.state ?? "none")),
+      handoffThread: async () => (next.findThread ? next.findThread() : next.thread),
       open: async (workId) => {
         await next.open?.();
         opened.push(workId);
@@ -168,6 +171,67 @@ describe("a hand-off row", () => {
     expect(after.cards.size).toBe(0);
     expect(after.opened).toEqual([]);
     expect(after.told.join()).toContain("outcome=opened");
+  });
+
+  it.each([
+    ["created", "none" as const],
+    ["reused", "exists" as const],
+  ])("names the %s thread when an open that did not finish cleanly had delivered the pointer", async (how, was) => {
+    const r = rig();
+    r.next.state = was;
+    r.next.thread = { id: "w/feat-1", branch: "feat/abc" };
+    r.ask();
+    const id = r.callId();
+    r.next.open = () => {
+      r.next.state = "started";
+      return Promise.reject(new Error("boom"));
+    };
+    await r.rows.answer(id, YES);
+    await settle();
+    expect(r.told).toEqual([
+      `Handed off ${ID}: thread w/feat-1, branch feat/abc, ${how}, pointer accepted. Opening it did not finish cleanly. It works on its own; do not poll.\nDo not call thread_open again for it.\n\n[handoff-row id=${id} work=${ID} outcome=opened]`,
+    ]);
+  });
+
+  /** A rig whose open threw after the pointer was delivered to an existing thread. */
+  const unclean = async (thread: () => Promise<{ id: string; branch?: string } | undefined>) => {
+    const r = rig();
+    r.next.state = "exists";
+    r.next.findThread = thread;
+    r.ask();
+    r.next.open = () => {
+      r.next.state = "started";
+      return Promise.reject(new Error("boom"));
+    };
+    await r.rows.answer(r.callId(), YES);
+    await settle();
+    return r;
+  };
+
+  it("names a thread without a branch as (none), and none when the thread cannot be read", async () => {
+    const bare = await unclean(async () => ({ id: "w/feat-1" }));
+    expect(bare.told[0]).toContain(`Handed off ${ID}: thread w/feat-1, branch (none), reused, pointer accepted.`);
+    const unreadable = await unclean(() => Promise.reject(new Error("git")));
+    expect(unreadable.told[0]).toContain(`Handed off ${ID}: its thread has the pointer, though opening it did not finish cleanly.`);
+    expect(unreadable.cards.size).toBe(0);
+  });
+
+  it("takes no answer while a restart is still reading what became of the thread", async () => {
+    const r = rig();
+    r.ask();
+    await r.hang();
+    const after = rig(r.den);
+    after.next.state = "started";
+    let release!: () => void;
+    after.next.findThread = () => new Promise((res) => (release = () => res({ id: "w/feat-1" })));
+    after.rows.restore();
+    const id = JSON.parse(readFileSync(join(r.den, "handoff-rows.json"), "utf8")).rows[0].callId;
+    for (const answers of [NO, YES]) await expect(after.rows.answer(id, answers)).rejects.toMatchObject({ code: "conflict" });
+    release();
+    await settle();
+    expect(after.opened).toEqual([]);
+    expect(after.told).toHaveLength(1);
+    expect(after.told[0]).toContain("outcome=opened");
   });
 
   it("after a restart mid-open says the thread was made, and a no does not claim nothing was opened", async () => {

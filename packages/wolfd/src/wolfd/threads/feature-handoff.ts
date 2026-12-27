@@ -102,6 +102,12 @@ export class FeatureHandoff {
           // On file but not attached: its messages cannot be read.
           return this.d.opts.den && loadThreads(this.d.opts.den).some((s) => s.id === id) ? "unknown" : "none";
         },
+        handoffThread: async (workId) => {
+          const t = this.d.threads.get(featureThreadId(this.d.name, workId));
+          if (!t) return undefined;
+          const branch = (await this.d.registry.workspaceOf(t))?.branch;
+          return { id: t.summary.id, ...(branch ? { branch } : {}) };
+        },
         handoffCardOpen: (workId) =>
           this.d.threads
             .get(this.d.homeId)

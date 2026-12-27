@@ -1,3 +1,5 @@
+import { parseHandedOff, type HandoffResult } from "./handoff.ts";
+
 /**
  * A thread-to-thread message (a feature thread's report to home, or home's message to a feature thread) arrives as a
  * user-role message that ends with a blank line and one marker line `[thread-message from=<sender> to=<recipient>]`
@@ -58,4 +60,33 @@ const DECLINED_MARKER = /\n\n\[wolf-declined id=([^\s\]]+)\]\s*$/;
 export function parseWolfDeclined(text: string): WolfDeclinedOrigin | undefined {
   const m = DECLINED_MARKER.exec(text);
   return m && text.startsWith("The owner declined your message") ? { body: text.slice(0, m.index) } : undefined;
+}
+
+/**
+ * wolfd's notice of what became of a hand-off row: a body and a last line `[handoff-row id=<call id> work=<work id> outcome=…]`
+ * (wolfd's withHandoffRowMarker; the opening words are those of cards/handoff-rows.ts: change both sides). PURE.
+ */
+export interface HandoffNoticeOrigin {
+  outcome: "opened" | "declined" | "dropped";
+  /** The text without the marker. */
+  body: string;
+  /** Opened, and the text names the thread. */
+  handoff?: HandoffResult;
+}
+
+const HANDOFF_MARKER = /\n\n\[handoff-row id=[^\s\]]+ work=([^\s\]]+) outcome=(opened|declined|dropped)\]\s*$/;
+const HANDOFF_OPENING: Record<HandoffNoticeOrigin["outcome"], (workId: string) => string> = {
+  opened: (w) => `Handed off ${w}: `,
+  declined: (w) => `The owner declined the hand-off of ${w}.`,
+  dropped: (w) => `${w} was not handed off: `,
+};
+
+export function parseHandoffNotice(text: string): HandoffNoticeOrigin | undefined {
+  const m = HANDOFF_MARKER.exec(text);
+  if (!m) return undefined;
+  const outcome = m[2] as HandoffNoticeOrigin["outcome"];
+  if (!text.startsWith(HANDOFF_OPENING[outcome](m[1]!))) return undefined;
+  const body = text.slice(0, m.index);
+  const handoff = outcome === "opened" ? parseHandedOff(body) : null;
+  return { outcome, body, ...(handoff ? { handoff } : {}) };
 }

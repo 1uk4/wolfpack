@@ -579,6 +579,8 @@ export class ThreadSession {
       this.localError = null;
       this.note = null;
       let disposition: string | undefined;
+      // Read before the call: a declined row's card can be gone by the time the answer arrives.
+      const row = this.view.cards.find((c) => c.callId === callId)?.card.meta?.["row"] === "handoff";
       try {
         ({ disposition } = await this.api.answerCard(this.id, callId, answers));
       } catch (e) {
@@ -586,14 +588,15 @@ export class ThreadSession {
         throw e;
       }
       const card = this.view.cards.find((c) => c.callId === callId);
-      if (disposition === "queued") {
+      // A hand-off row's "queued" means the wolf took the answer, not that it is held behind other cards.
+      if (row) await this.refetch();
+      else if (disposition === "queued") {
         this.patchCard(callId, (c) => {
           const { heldSkip: _s, ...rest } = c;
           return { ...rest, heldAnswer: answers };
         });
         this.note = "Held until the other cards are answered. You can still change it.";
-      } else if (card?.card.meta?.["row"] === "handoff") await this.refetch();
-      else {
+      } else {
         if (card) this.closedLocal.add(callId);
         this.dropCard(callId);
         if (disposition === "steered") {

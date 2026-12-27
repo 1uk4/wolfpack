@@ -300,6 +300,59 @@ describe("delivery blocks", () => {
     }
   });
 
+  const handoffNotice = (said: string, outcome: string) =>
+    `${said}\n\n[handoff-row id=handoff-work-wolfpack-AbCdEfG-1 work=work-wolfpack-AbCdEfG outcome=${outcome}]`;
+  const OPENED =
+    "Handed off work-wolfpack-AbCdEfG: thread feature-AbCdEfG, branch feat/x, created, pointer accepted. It works on its own; do not poll.\nDo not call thread_open again for it.";
+  const DECLINED_HANDOFF = "The owner declined the hand-off of work-wolfpack-AbCdEfG. Nothing was opened. Do not ask again unless they bring it up.";
+  const DROPPED = "work-wolfpack-AbCdEfG was not handed off: its thread is closed. Do not ask again unless that changes.";
+
+  it("draws wolfd's opened hand-off notice as the Handed off card with a link to the thread", async () => {
+    // The card takes the wolf's name from the page it is on; linkedom has no location.
+    const win = window as unknown as { location?: { hash: string } };
+    const before = win.location;
+    win.location = { hash: "#/threads?id=howler%2Fhome" };
+    try {
+      const host = await draw(handoffNotice(OPENED, "opened"));
+      assert.equal(q(host, "handoff-card-open")?.getAttribute("href"), "#/threads?id=howler%2Ffeature-AbCdEfG");
+      assert.equal(q(host, "user-message") === null, true);
+      assert.equal(host.textContent?.includes("[handoff-row"), false);
+    } finally {
+      win.location = before;
+    }
+  });
+
+  it("draws the other hand-off notices as titled notices in plain text, without the marker", async () => {
+    // The last one is wolfd's opened text after an unclean open: it names no thread, so there is no card to link.
+    const unclean = "Handed off work-wolfpack-AbCdEfG: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.";
+    for (const [said, outcome, title] of [
+      [DECLINED_HANDOFF, "declined", "Hand-off declined"],
+      [DROPPED, "dropped", "Hand-off closed"],
+      [unclean, "opened", "Handed off"],
+    ] as const) {
+      const host = await draw(handoffNotice(said, outcome));
+      assert.equal(q(host, "thread-message-label")?.textContent, title);
+      assert.equal(q(host, "thread-message-body")?.textContent, said);
+      assert.equal(q(host, "user-message") === null, true);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a hand-off notice", async () => {
+    for (const text of [
+      handoffNotice("Hello", "declined"),
+      handoffNotice(`Look: ${DECLINED_HANDOFF}`, "declined"),
+      `${handoffNotice(DROPPED, "dropped")}\n\nand more`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text);
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
   it("does not relabel text that only imitates a declined notice", async () => {
     for (const text of [
       "Hello\n\n[wolf-declined id=msg-1]",

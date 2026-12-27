@@ -120,6 +120,8 @@ interface HandoffOpener {
   item(workId: string): Promise<HandoffItem>;
   handoffState(workId: string, needle: string): HandoffState;
   handoffPreview(workId: string): Promise<HandoffPreview>;
+  /** The feature's thread and its branch (`(none)` as in handedOffText when it has none); undefined when there is no thread to name. */
+  handoffThread(workId: string): Promise<{ id: string; branch?: string } | undefined>;
   /** \`approved\`: cut the thread from what the owner saw instead of reading it again. */
   open(workId: string, firstPrompt: string, openerThreadId: string, approved?: HandoffPreview): Promise<ThreadSummary & { created: boolean }>;
 }
@@ -166,6 +168,8 @@ export function createHandoffRows(d: {
   /** Rows whose open has not returned, which may be longer than they show "opening". */
   const running = new Set<string>();
   const telling = new Set<string>();
+  /** Rows waiting on git to name their thread: no answer is taken meanwhile. */
+  const settling = new Set<string>();
   /** Time limits and notice retries, by call id. */
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let closed = false;
@@ -260,12 +264,31 @@ export function createHandoffRows(d: {
     raise(r);
   };
 
+  /** The pointer is in the thread though opening it failed: the same sentence as handedOffText when the thread can be named. */
+  const uncleanText = async (r: Row): Promise<string> => {
+    const t = await d
+      .opener()
+      .handoffThread(r.workId)
+      .catch((e) => void d.onError(e));
+    if (!t || !r.before)
+      return `Handed off ${r.workId}: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.`;
+    const how = r.before.exists ? "reused" : "created";
+    return `Handed off ${r.workId}: thread ${t.id}, branch ${t.branch ?? "(none)"}, ${how}, pointer accepted. Opening it did not finish cleanly. It works on its own; do not poll.`;
+  };
+
   /** After an open that threw, or one a restart cut short: act on what the thread shows. */
-  const settle = (r: Row, restarted: boolean, e?: unknown): void => {
+  const settle = async (r: Row, restarted: boolean, e?: unknown): Promise<void> => {
     const state = stateOf(r);
     if (state === "closed" || (e instanceof HttpError && e.code === "thread_closed")) return drop(r, "its thread is closed.");
-    if (state === "started" && !r.before?.same)
-      return opened(r, `Handed off ${r.workId}: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.`);
+    if (state === "started" && !r.before?.same) {
+      // The only wait here: claim the row, so no answer lands on it meanwhile.
+      settling.add(r.callId);
+      try {
+        return opened(r, await uncleanText(r));
+      } finally {
+        settling.delete(r.callId);
+      }
+    }
     const why = (): string => {
       if (state === "unknown") return WHY.unknown;
       if (state === "started") return WHY.again;
@@ -297,7 +320,7 @@ export function createHandoffRows(d: {
     } catch (e) {
       d.onError(e);
       // Already decided (something after the decision threw): the card must not come back.
-      if (r.tell === undefined) settle(r, false, e);
+      if (r.tell === undefined) await settle(r, false, e);
     }
   };
 
@@ -335,7 +358,7 @@ export function createHandoffRows(d: {
       const bad = answers && validateAnswers(cardOf(r), answers);
       if (bad) throw new HttpError("invalid_request", bad);
       // Synchronous from here to the claim: the first answer wins.
-      if (opening.has(callId)) throw new HttpError("conflict", `the thread for ${r.workId} is already being opened`);
+      if (opening.has(callId) || settling.has(callId)) throw new HttpError("conflict", `the thread for ${r.workId} is already being opened`);
       if ((answers?.confirm as { value?: unknown } | undefined)?.value === true) {
         const resumed = running.has(callId); // past its time limit: wait for the same open, never start a second
         if (!resumed) r.before = before(r);
@@ -366,7 +389,7 @@ export function createHandoffRows(d: {
       for (const r of [...rows]) {
         try {
           if (r.tell !== undefined) tell(r);
-          else if (r.opening) settle(r, true);
+          else if (r.opening) void settle(r, true).catch(d.onError);
           else raise(r);
         } catch (e) {
           d.onError(e);

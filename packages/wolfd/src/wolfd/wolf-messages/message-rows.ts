@@ -55,8 +55,9 @@ export function createMessageRows(d: {
 }): MessageRows {
   const store = openRowStore({ den: d.den, name: "wolf-message-rows.json", label: "wolf message rows", isRow, onError: d.onError });
   let rows = store.rows;
-  /** Decided before the post that made them returned: no row is raised for these. */
-  const early = new Map<string, WolfMessageDecision>();
+  /** Decided while a post was on its way: the post that returns that id reports it, and no row is raised. */
+  const early = new Map<string, { decision: WolfMessageDecision; reason?: string | undefined; told: boolean }>();
+  let posting = 0;
   /** Decline notices on their way to the home thread, so a repeated decision does not send a second one. */
   const telling = new Set<string>();
   const save = () => store.save(rows);
@@ -90,6 +91,12 @@ export function createMessageRows(d: {
       .catch(d.onError)
       .finally(() => telling.delete(id));
   };
+  /** No post is on its way any more: a decision none of them claimed is told as its own notice. */
+  const posted = (): void => {
+    if (--posting > 0) return;
+    for (const [id, e] of early) if (e.decision === "declined" && !e.told) tellDeclined(id, undefined, e.reason);
+    early.clear();
+  };
   const hub = (): V1Api => {
     const api = d.hub();
     if (!api) throw new Error("this wolf has no hub configured");
@@ -106,17 +113,22 @@ export function createMessageRows(d: {
       if (to === d.wolf) throw new Error("a wolf cannot send a message to itself");
       if (text.length > WOLF_MESSAGE_TEXT_MAX) throw new Error(`the text is ${text.length} characters; at most ${WOLF_MESSAGE_TEXT_MAX}`);
       const api = hub();
-      const res = await api.messages.post({ path: { name: d.wolf }, body: { to, text, thread: `${d.wolf}/home` } }).catch((e) => {
-        // The hub returns the same undecided message for the same text, so a lost answer can be repeated.
-        throw hubError(e, ". The hub may have received it; calling message_wolf again with the same text is safe");
-      });
-      const id = res.message?.id;
-      if (!id) throw new Error("the hub did not take the message");
-      const decided = early.get(id);
-      if (decided) {
-        early.delete(id);
-        return { id, decided };
+      posting++;
+      let id: string | undefined;
+      let claimed: { decision: WolfMessageDecision; reason?: string | undefined; told: boolean } | undefined;
+      try {
+        const res = await api.messages.post({ path: { name: d.wolf }, body: { to, text, thread: `${d.wolf}/home` } }).catch((e) => {
+          // The hub returns the same undecided message for the same text, so a lost answer can be repeated.
+          throw hubError(e, ". The hub may have received it; calling message_wolf again with the same text is safe");
+        });
+        id = res.message?.id;
+        claimed = id ? early.get(id) : undefined;
+        if (claimed) claimed.told = true; // this result tells it; the entry stays for another post in flight
+      } finally {
+        posted();
       }
+      if (!id) throw new Error("the hub did not take the message");
+      if (claimed) return { id, decided: claimed.decision, ...(claimed.reason ? { reason: claimed.reason } : {}) };
       if (!rows.some((r) => r.id === id)) {
         const row = { id, to, text, raisedAt: new Date().toISOString() };
         rows.push(row);
@@ -135,8 +147,10 @@ export function createMessageRows(d: {
     },
     decided({ id, decision, reason }) {
       const row = rows.find((r) => r.id === id);
-      if (!row) early.set(id, decision);
-      else d.home().closeClassifierCard(callIdOf(id), decision === "sent" ? "answered" : "skipped");
+      // A post on its way may return this id, also when a row is up (the same text sent again): it must not raise one.
+      if (posting > 0) early.set(id, { decision, reason, told: row !== undefined || early.get(id)?.told === true });
+      if (!row && posting > 0) return;
+      if (row) d.home().closeClassifierCard(callIdOf(id), decision === "sent" ? "answered" : "skipped");
       if (decision === "sent") {
         if (row) forget(id);
         return;

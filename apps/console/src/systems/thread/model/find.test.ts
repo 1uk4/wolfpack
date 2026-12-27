@@ -106,3 +106,28 @@ describe("findInMessages on a declined notice", () => {
     assert.deepEqual(findInMessages(messages, "delivered")[0]?.container, { kind: "delivery", key: "m1:d0" });
   });
 });
+
+describe("findInMessages on a hand-off notice", () => {
+  it("does not find the marker the notice hides", () => {
+    const text =
+      "The owner declined the hand-off of work-wolfpack-AbCdEfG. Nothing was opened.\n\n[handoff-row id=h1 work=work-wolfpack-AbCdEfG outcome=declined]";
+    const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+    assert.equal(findInMessages(messages, "handoff-row").length, 0);
+    assert.deepEqual(findInMessages(messages, "opened")[0]?.container, { kind: "delivery", key: "m1:d0" });
+  });
+});
+
+describe("findInMessages on an opened hand-off card", () => {
+  const text =
+    "Handed off work-wolfpack-AbCdEfG: thread feature-AbCdEfG, branch feat/lamp, created, pointer accepted. It works on its own; do not poll.\n\n[handoff-row id=h1 work=work-wolfpack-AbCdEfG outcome=opened]";
+  const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+
+  it("finds what the card shows, which is always open", () => {
+    for (const q of ["Handed off", "AbCdEfG", "feat/lamp"]) assert.equal(findInMessages(messages, q)[0]?.container, null, q);
+    assert.equal(findInMessages(messages, "AbCdEfG").length, 2); // the work id chip and the thread id
+  });
+
+  it("does not find the notice's words the card does not show", () => {
+    for (const q of ["do not poll", "work-wolfpack", "handoff-row"]) assert.equal(findInMessages(messages, q).length, 0, q);
+  });
+});

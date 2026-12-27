@@ -29,7 +29,7 @@ function setup(
     card?: Lookup;
     cardLabel?: string;
     itemKind?: string | null;
-    preview?: { baseRef?: string; autoship: boolean };
+    preview?: Awaited<ReturnType<ThreadHost["handoffPreview"]>>;
     domain?: string;
     item?: Awaited<ReturnType<ThreadHost["item"]>>;
     openError?: string;
@@ -42,7 +42,7 @@ function setup(
     threadOf: () => ({ id: "w/home", kind: opts.kind ?? "home" }),
     item: async () =>
       opts.item ?? { ok: true, title: "Plan it", ...(opts.itemKind === null ? {} : { kind: opts.itemKind ?? "feature" }), domain: opts.domain ?? "wolfpack" },
-    handoffPreview: async () => opts.preview ?? { autoship: false },
+    handoffPreview: async () => opts.preview ?? { autoship: false, autonomy: "hands-off" },
     open: async (id, prompt, opener) => {
       if (opts.openError) throw new Error(opts.openError);
       opened.push({ id, prompt, opener });
@@ -110,17 +110,17 @@ describe("thread_open", () => {
   });
 
   it("the card and the pointer state the resolved base branch and auto-ship setting", async () => {
-    const on = setup({ preview: { baseRef: "rel", autoship: true } });
+    const on = setup({ preview: { baseRef: "rel", autoship: true, autonomy: "hands-off" } });
     const description = (await on.run("thread_open", { workId: ID }), on.raised[0]!.fields[0].description as string);
     expect(description).toContain("Branch from origin/rel");
-    expect(description).toContain("Auto-ship tasks: ON (from the feature body)");
-    const off = setup();
+    expect(description).toContain("Tasks ship without a card; the thread merges its own pull request on green CI");
+    const off = setup({ preview: { autoship: false, autonomy: "ask" } });
     const offDescription = (await off.run("thread_open", { workId: ID }), off.raised[0]!.fields[0].description as string);
     expect(offDescription).toContain("Branch from the home branch");
-    expect(offDescription).toContain("Auto-ship tasks: off (card per task)");
-    const yesOn = setup({ card: yes, preview: { baseRef: "rel", autoship: true } });
+    expect(offDescription).toContain("Each task ships only after the owner's yes on a card; the owner merges the pull request");
+    const yesOn = setup({ card: yes, preview: { baseRef: "rel", autoship: true, autonomy: "hands-off" } });
     await yesOn.run("thread_open", { workId: ID });
-    expect(yesOn.opened[0].prompt).toContain("Branch from origin/rel. Auto-ship tasks: ON (from the feature body).");
+    expect(yesOn.opened[0].prompt).toContain("Branch from origin/rel. Tasks ship without a card; the thread merges its own pull request on green CI.");
   });
 
   it("after an explicit Cancel, a later call raises a fresh card (the owner asking again is the trigger)", async () => {
@@ -144,7 +144,7 @@ describe("thread_open", () => {
       {
         id: ID,
         opener: "w/home",
-        prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`,
+        prompt: `You've been handed off ${ID} from home. Read the plan with task_query {id: "${ID}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Tasks ship without a card; the thread merges its own pull request on green CI.`,
       },
     ]);
     expect(textOf(r)).toBe(`Handed off ${ID}: thread w/feat-1, branch feat/abc, created, pointer accepted. It works on its own; do not poll.`);
@@ -303,7 +303,7 @@ describe("thread_open on a real wolf", () => {
     await drain(tw, feature.id);
     const first = (await tw.client.getThread(feature.id)).messages.find((m) => m.role === "user");
     expect(first?.text).toBe(
-      `You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Auto-ship tasks: off (card per task).`,
+      `You've been handed off ${FEATURE} from home. Read the plan with task_query {id: "${FEATURE}"} and start working; keep the tasks, notes, stages and the Record current. Branch from the home branch. Tasks ship without a card; the thread merges its own pull request on green CI.`,
     );
   });
 
@@ -487,6 +487,54 @@ describe("thread_open on a real wolf", () => {
       await answerPaged(tw.client, tw.home, card!.callId, { confirm: { value: true } });
       await vi.waitFor(async () => expect(await features(tw!)).toHaveLength(1), { timeout: 20_000 });
       expect(heard).toContain(`call thread_open for ${FEAT} once more now`);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
+
+  /** A feature thread that already exists, with the owner's autonomy setting on "ask". */
+  const existingThread = async (w: TestWolf) => {
+    const { id } = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEAT });
+    await w.client.v1.threads.update({ path: { id }, body: { autonomy: "ask" } });
+    return id;
+  };
+
+  it("states a reused thread's own autonomy, not the new-thread default", async () => {
+    const boot = await rigReal();
+    tw = await startTestWolf({ ...boot, script: [toolUse(fauxToolCall("thread_open", { workId: FEAT })), ...oks(3)] });
+    await existingThread(tw);
+    await tw.submit("hand it off");
+    const [card] = (await tw.client.getThread(tw.home)).pendingCards!;
+    expect(card!.card.meta!.text).toContain("Uses its existing thread");
+    expect(card!.card.meta!.text).toContain("Each task ships only after the owner's yes on a card; the owner merges the pull request");
+  }, 40_000);
+
+  it("counts a pointer held behind the thread's open card as received after a restart", async () => {
+    const boot = await rigReal();
+    const root = mkdtempSync(join(tmpdir(), "handoff-held-"));
+    try {
+      tw = await startTestWolf({
+        ...boot,
+        root,
+        script: [toolUse(plainCall({ question: "Busy?", kind: "confirm" })), toolUse(fauxToolCall("thread_open", { workId: FEAT })), ...oks(4)],
+        hooks: { extensions: (rt) => [plainCardExtension(rt)] },
+      });
+      const feature = await existingThread(tw);
+      await tw.client.v1.threads.submit({ path: { id: feature }, body: { input: "ask me", whenBusy: "followUp" } });
+      await vi.waitFor(async () => expect((await tw!.client.getThread(feature)).pendingCards).toHaveLength(1), { timeout: 10_000 });
+      await tw.submit("hand it off");
+      const file = join(tw.wolf.config.den, "handoff-rows.json");
+      const { rows } = JSON.parse(readFileSync(file, "utf8")) as { rows: object[] };
+      await answer(tw, (await tw.client.getThread(tw.home)).pendingCards![0]!.callId, true);
+      await noCards(tw);
+      await drain(tw, tw.home);
+      await tw.stop();
+      writeFileSync(file, JSON.stringify({ rows: rows.map((r) => ({ ...r, callId: "handoff-unrecorded", opening: true })) }));
+      tw = await startTestWolf({ ...boot, root, script: oks(4), hooks: { extensions: (rt) => [plainCardExtension(rt)] } });
+      await noCards(tw);
+      await vi.waitFor(async () => expect((await userTexts(tw!)).join()).toContain("has the pointer"), { timeout: 10_000 });
     } finally {
       await tw?.stop();
       tw = undefined;

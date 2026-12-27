@@ -4,7 +4,7 @@
  * reaches the home thread as a notice, which stays on file until the thread has taken it. A yes opens only what the row
  * showed; a row that was being opened when wolfd stopped is settled from what the thread shows now.
  */
-import type { Card, CardAnswers, SubmitAck, ThreadSummary } from "@wolfpack/protocol";
+import type { Card, CardAnswers, SubmitAck, ThreadAutonomy, ThreadSummary } from "@wolfpack/protocol";
 import { confirmCard } from "@wolfpack/engine/turn/cards.js";
 import { HttpError } from "../http-error.js";
 import { withHandoffRowMarker } from "../threads/thread-message-marker.js";
@@ -15,21 +15,40 @@ import { openRowStore } from "./row-store.js";
 export interface HandoffPreview {
   /** `branch-base:` ref; absent: the thread is cut from the home branch. */
   baseRef?: string;
-  /** `autoship: tasks` is set: task_done ships without the owner card. */
+  /** `autoship: tasks` is set on the feature: applied when the thread gets its worktree. */
   autoship: boolean;
+  /** The autonomy the thread will have: a new thread's default, an existing one's own setting. */
+  autonomy: ThreadAutonomy;
+  /** The thread already exists, with or without its own worktree. Absent: it is new. */
+  thread?: "bare" | "worktree";
   /** Why a directive could not be read (the hand-off then uses today's defaults). */
   notice?: string;
 }
 
-/** The two facts the owner confirms: where the branch is cut from and whether tasks ship on their own. */
-const handoffFacts = (p: HandoffPreview): string[] => [
-  p.baseRef ? `Branch from origin/${p.baseRef}` : "Branch from the home branch",
-  p.autoship ? "Auto-ship tasks: ON (from the feature body)" : "Auto-ship tasks: off (card per task)",
-];
+/** What the thread may do at this level (task_done's card, and who merges at end of feature). */
+const MAY: Record<ThreadAutonomy, string> = {
+  ask: "Each task ships only after the owner's yes on a card; the owner merges the pull request",
+  "auto-ship": "Tasks ship without a card; the owner merges the pull request",
+  "hands-off": "Tasks ship without a card; the thread merges its own pull request on green CI",
+};
+const WHERE = {
+  new: "Opens its own thread and worktree.",
+  bare: "Uses its existing thread and gives it a worktree.",
+  worktree: "Uses its existing thread and worktree.",
+};
+
+/** The two facts the owner confirms: where the branch is cut from and what the thread does on its own. */
+const handoffFacts = (p: HandoffPreview): string[] => {
+  const from = p.baseRef ? `origin/${p.baseRef}` : "the home branch";
+  return [p.thread === "worktree" ? `Keeps its branch, cut from ${from}` : `Branch from ${from}`, MAY[p.autonomy]];
+};
+
+/** How every hand-off's first message to this feature's thread begins. */
+const handoffOpening = (workId: string): string => `You've been handed off ${workId} from home.`;
 
 /** The first message of a handed-off thread: a pointer, the brief is the plan on the work item. */
 export const handoffPointer = (workId: string, preview: HandoffPreview): string =>
-  `You've been handed off ${workId} from home. Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current. ${handoffFacts(preview).join(". ")}.`;
+  `${handoffOpening(workId)} Read the plan with task_query {id: "${workId}"} and start working; keep the tasks, notes, stages and the Record current. ${handoffFacts(preview).join(". ")}.`;
 
 /** What the home thread is told once the thread is open. It starts "Handed off", which the activity tap reads. */
 export const handedOffText = (workId: string, r: ThreadSummary & { created: boolean }): string =>
@@ -40,8 +59,14 @@ const RETRY = "or check the wolf's log if it keeps failing.";
 const WHY = {
   failed: `Could not open the thread. Nothing was handed off. Answer again to retry, ${RETRY}`,
   made: `The thread was made, but it did not get its first message. Answer again to send it to that same thread, ${RETRY}`,
+  existed: `The thread already existed and has not received this message. Answer again to send it, ${RETRY}`,
+  earlier: `The thread has an earlier hand-off, but not this message. Answer again to send it, ${RETRY}`,
+  again:
+    "The thread already has this message from before. It is not known whether this try sent it again. Answer again to send it once more, or Cancel to leave it as it is.",
+  unknown: "It is not known whether the thread received this message. Check the thread before you answer again.",
   restartedBefore: "The wolf restarted before the thread was opened. Answer again to open it.",
   restartedMade: "The wolf restarted after the thread was made but before it got its first message. Answer again to send it to that same thread.",
+  restartedExisted: "The wolf restarted before the thread got this message. The thread already existed. Answer again to send it.",
   changed: "This changed since you were asked, so nothing was opened. Check it and answer again.",
   unchecked: "Could not check the work item, so nothing was opened. Answer again to retry.",
   slow: "Opening the thread is taking longer than expected. It may still finish; you will be told if it does.",
@@ -52,15 +77,15 @@ const RETRY_MAX_MS = 60_000;
 
 /** The work item as it is now. `ok: false` with `gone` means there is no such item; without it, it could not be read. */
 export type HandoffItem = { ok: true; title: string; kind?: string; domain: string; finished?: boolean } | { ok: false; message: string; gone?: boolean };
-/** The feature's thread: not there, there without the pointer, there with it, or closed. */
-export type HandoffState = "none" | "exists" | "started" | "closed";
+/** The feature's thread: not there, there without the text, there with it (read, held or queued), closed, or unreadable. */
+export type HandoffState = "none" | "exists" | "started" | "closed" | "unknown";
 
 /** What the card shows under its question: the first message, the facts and any notice. */
 const rowText = (workId: string, preview: HandoffPreview): string =>
   [
     handoffPointer(workId, preview),
     "",
-    "Opens its own thread and worktree.",
+    WHERE[preview.thread ?? "new"],
     ...handoffFacts(preview).map((f) => `- ${f}`),
     ...(preview.notice ? [`- ${preview.notice}`] : []),
   ].join("\n");
@@ -76,8 +101,8 @@ interface Row {
   error?: string;
   /** A yes is being acted on. Saved before anything is opened, so a restart knows to look. */
   opening?: boolean;
-  /** The thread already had this pointer when the yes came (an earlier hand-off). */
-  had?: boolean;
+  /** What the thread showed when the yes came: did it exist, have an earlier hand-off, have this very message? */
+  before?: { exists: boolean; handedOff: boolean; same: boolean };
   /** Decided, and the home thread has not been told yet: the notice to give it. */
   tell?: string;
 }
@@ -93,7 +118,7 @@ export interface HandoffHome {
 /** What opening needs: the same calls the tools' host offers. */
 interface HandoffOpener {
   item(workId: string): Promise<HandoffItem>;
-  handoffState(workId: string, pointer: string): HandoffState;
+  handoffState(workId: string, needle: string): HandoffState;
   handoffPreview(workId: string): Promise<HandoffPreview>;
   /** \`approved\`: cut the thread from what the owner saw instead of reading it again. */
   open(workId: string, firstPrompt: string, openerThreadId: string, approved?: HandoffPreview): Promise<ThreadSummary & { created: boolean }>;
@@ -192,7 +217,7 @@ export function createHandoffRows(d: {
       .finally(() => telling.delete(r.callId));
   };
   /** The row is decided: it is on file as a notice before anything else can throw, then the card goes and home is told. */
-  const decide = (r: Row, outcome: "opened" | "declined", said: string, how: "answered" | "skipped" = "answered"): void => {
+  const decide = (r: Row, outcome: "opened" | "declined" | "dropped", said: string, how: "answered" | "skipped" = "answered"): void => {
     opening.delete(r.callId);
     clearTimeout(timers.get(r.callId));
     delete r.error;
@@ -210,7 +235,7 @@ export function createHandoffRows(d: {
     decide(r, "opened", `${said}\nDo not call thread_open again for it.`);
     d.opened(r.workId, said);
   };
-  const drop = (r: Row, why: string): void => decide(r, "declined", `${r.workId} was not handed off: ${why} Do not ask again unless that changes.`);
+  const drop = (r: Row, why: string): void => decide(r, "dropped", `${r.workId} was not handed off: ${why} Do not ask again unless that changes.`);
   /** The row waits for another yes, and says why. */
   const stay = (r: Row, why: string): void => {
     opening.delete(r.callId);
@@ -221,15 +246,36 @@ export function createHandoffRows(d: {
     raise(r);
   };
   const pointerOf = (r: Row): string => r.text.split("\n", 1)[0]!;
-  const stateOf = (r: Row): HandoffState => d.opener().handoffState(r.workId, pointerOf(r));
+  const stateOf = (r: Row, needle = pointerOf(r)): HandoffState => d.opener().handoffState(r.workId, needle);
+  const before = (r: Row): Row["before"] => {
+    const earlier = stateOf(r, handoffOpening(r.workId));
+    return { exists: earlier !== "none", handedOff: earlier === "started", same: stateOf(r) === "started" };
+  };
+  /** A row left waiting shows the thread as it is now (it may have been made meanwhile), so the next yes compares with that. */
+  const refresh = async (r: Row): Promise<void> => {
+    const text = rowText(r.workId, await d.opener().handoffPreview(r.workId));
+    if (r.tell !== undefined || r.opening || text === r.text) return;
+    r.text = text;
+    save();
+    raise(r);
+  };
 
   /** After an open that threw, or one a restart cut short: act on what the thread shows. */
-  const settle = (r: Row, why: { none: string; exists: string }, e?: unknown): void => {
+  const settle = (r: Row, restarted: boolean, e?: unknown): void => {
     const state = stateOf(r);
     if (state === "closed" || (e instanceof HttpError && e.code === "thread_closed")) return drop(r, "its thread is closed.");
-    if (state === "started" && !r.had)
+    if (state === "started" && !r.before?.same)
       return opened(r, `Handed off ${r.workId}: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.`);
-    stay(r, state === "none" ? why.none : why.exists);
+    const why = (): string => {
+      if (state === "unknown") return WHY.unknown;
+      if (state === "started") return WHY.again;
+      if (state === "none") return restarted ? WHY.restartedBefore : WHY.failed;
+      if (r.before?.handedOff) return WHY.earlier;
+      if (r.before?.exists) return restarted ? WHY.restartedExisted : WHY.existed;
+      return restarted ? WHY.restartedMade : WHY.made;
+    };
+    stay(r, why());
+    void refresh(r).catch(d.onError);
   };
 
   const open = async (r: Row): Promise<void> => {
@@ -251,7 +297,7 @@ export function createHandoffRows(d: {
     } catch (e) {
       d.onError(e);
       // Already decided (something after the decision threw): the card must not come back.
-      if (r.tell === undefined) settle(r, { none: WHY.failed, exists: WHY.made }, e);
+      if (r.tell === undefined) settle(r, false, e);
     }
   };
 
@@ -259,8 +305,12 @@ export function createHandoffRows(d: {
     const state = stateOf(r);
     const what = {
       none: "Nothing was opened.",
-      exists: "Its thread exists from an earlier try but did not get this hand-off; nothing was sent to it.",
-      started: "Its thread is already running from an earlier hand-off; nothing new was sent.",
+      exists:
+        stateOf(r, handoffOpening(r.workId)) === "started"
+          ? "Its thread has an earlier hand-off; this answer sends nothing."
+          : "Its thread exists but has not received this hand-off message; this answer sends nothing.",
+      started: "Its thread already has this message; this answer sends nothing.",
+      unknown: "It is not known whether its thread received this hand-off; this answer sends nothing.",
       closed: "Its thread is closed; nothing was sent to it.",
     }[state];
     return `The owner declined the hand-off of ${r.workId}. ${what} Do not ask again unless they bring it up.`;
@@ -288,7 +338,7 @@ export function createHandoffRows(d: {
       if (opening.has(callId)) throw new HttpError("conflict", `the thread for ${r.workId} is already being opened`);
       if ((answers?.confirm as { value?: unknown } | undefined)?.value === true) {
         const resumed = running.has(callId); // past its time limit: wait for the same open, never start a second
-        if (!resumed) r.had = stateOf(r) === "started";
+        if (!resumed) r.before = before(r);
         opening.add(callId);
         r.opening = true;
         delete r.error;
@@ -316,7 +366,7 @@ export function createHandoffRows(d: {
       for (const r of [...rows]) {
         try {
           if (r.tell !== undefined) tell(r);
-          else if (r.opening) settle(r, { none: WHY.restartedBefore, exists: WHY.restartedMade });
+          else if (r.opening) settle(r, true);
           else raise(r);
         } catch (e) {
           d.onError(e);

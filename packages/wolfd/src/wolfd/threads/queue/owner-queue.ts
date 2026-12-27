@@ -59,6 +59,11 @@ export class OwnerQueue {
     return this.queuedInputs.size;
   }
 
+  /** Whether a queued or withdrawn-and-waiting message contains `needle`. */
+  holds(needle: string): boolean {
+    return [...[...this.ownerQueued].map(([, i]) => i), ...this.withdrawn].some((i) => i.text.includes(needle));
+  }
+
   /** Is anything still waiting to reach the model? */
   pending(): boolean {
     return this.ownerQueued.size > 0 || this.withdrawn.length > 0;

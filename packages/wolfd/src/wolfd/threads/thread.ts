@@ -334,6 +334,11 @@ export class ThreadRuntime {
     return this.messages.some((m) => m.role === "user" && m.text.includes(needle));
   }
 
+  /** Whether the thread has this input: read, held behind a card, or queued in the engine. */
+  hasInput(needle: string): boolean {
+    return this.hasUserText(needle) || this.held.holds(needle) || this.ownerQueue.holds(needle);
+  }
+
   /** The text of the newest assistant message (a subagent's final answer once its turn ended), or "". */
   lastAssistantText(): string {
     for (let i = this.messages.length - 1; i >= 0; i--) if (this.messages[i].role === "assistant" && this.messages[i].text.trim()) return this.messages[i].text;

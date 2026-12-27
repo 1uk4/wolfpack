@@ -69,10 +69,10 @@ export const withWolfDeclinedMarker = (body: string, id: string): string => `${b
  *
  *   <body>
  *
- *   [handoff-row id=<call id> work=<work id> outcome=opened|declined]
+ *   [handoff-row id=<call id> work=<work id> outcome=opened|declined|dropped]
  *
- * A console parser may copy: /\n\n\[handoff-row id=([^\s\]]+) work=([^\s\]]+) outcome=(opened|declined)\]\s*$/
+ * A console parser may copy: /\n\n\[handoff-row id=([^\s\]]+) work=([^\s\]]+) outcome=(opened|declined|dropped)\]\s*$/
  */
 const handoffRowMarker = (callId: string, workId: string): string => `[handoff-row id=${callId} work=${workId} outcome=`;
-export const withHandoffRowMarker = (body: string, callId: string, workId: string, outcome: "opened" | "declined"): string =>
+export const withHandoffRowMarker = (body: string, callId: string, workId: string, outcome: "opened" | "declined" | "dropped"): string =>
   `${body}\n\n${handoffRowMarker(callId, workId)}${outcome}]`;

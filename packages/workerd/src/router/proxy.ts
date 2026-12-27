@@ -63,9 +63,6 @@ export const VERSION = stampedVersion(
   { component: "workerd" },
 );
 
-/** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
-export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));
-/** Headers a proxy adds: their presence means the loopback peer is a relay for someone else. */
 /** Whether a card route's call id names a hand-off row (wolfd's `handoff-<workId>-<ms>`), however it is encoded. */
 function isHandoffCard(callId: string | undefined): boolean {
   if (callId === undefined) return false;
@@ -76,6 +73,10 @@ function isHandoffCard(callId: string | undefined): boolean {
   }
 }
 
+/** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
+export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));
+
+/** Headers a proxy adds: their presence means the loopback peer is a relay for someone else. */
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded", "via"];
 
 /**

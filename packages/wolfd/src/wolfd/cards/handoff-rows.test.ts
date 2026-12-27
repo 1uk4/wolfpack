@@ -21,7 +21,7 @@ const tempDen = () => {
 };
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
-type State = "none" | "exists" | "started" | "closed";
+type State = "none" | "exists" | "started" | "closed" | "unknown";
 
 function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number } = {}) {
   const cards = new Map<string, Card>();
@@ -32,7 +32,7 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
     open?: () => Promise<void>;
     submit?: () => Promise<void>;
     close?: () => void;
-    state?: State;
+    state?: State | ((needle: string) => State);
     title?: string;
     finished?: boolean;
     autoship?: boolean;
@@ -54,8 +54,8 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
     }),
     opener: () => ({
       item: async () => ({ ok: true, title: next.title ?? "Plan it", kind: "feature", domain: "wolfpack", ...(next.finished ? { finished: true } : {}) }),
-      handoffPreview: async () => ({ autoship: next.autoship ?? false }),
-      handoffState: () => next.state ?? "none",
+      handoffPreview: async () => ({ autoship: next.autoship ?? false, autonomy: next.autoship ? "auto-ship" : "ask" }),
+      handoffState: (_workId, needle) => (typeof next.state === "function" ? next.state(needle) : (next.state ?? "none")),
       open: async (workId) => {
         await next.open?.();
         opened.push(workId);
@@ -67,7 +67,7 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
     onError: () => {},
     ...limits,
   });
-  const ask = () => rows.ask(ID, "Plan it", { autoship: false });
+  const ask = () => rows.ask(ID, "Plan it", { autoship: false, autonomy: "ask" });
   const callId = () => [...cards.keys()][0]!;
   const meta = () => cards.get(callId())!.meta!;
   /** A yes whose open never returns: the wolf dies mid-open. */
@@ -183,7 +183,7 @@ describe("a hand-off row", () => {
     await after.rows.answer(after.callId(), NO);
     await settle();
     expect(after.told[0]).toContain(
-      `The owner declined the hand-off of ${ID}. Its thread exists from an earlier try but did not get this hand-off; nothing was sent to it.`,
+      `The owner declined the hand-off of ${ID}. Its thread exists but has not received this hand-off message; this answer sends nothing.`,
     );
     expect(after.told[0]).not.toContain("Nothing was opened");
   });
@@ -202,8 +202,38 @@ describe("a hand-off row", () => {
     );
   });
 
+  /** What the thread shows: an earlier hand-off (its opening words), this exact message, or neither. */
+  const earlier = (needle: string) => (needle.endsWith("from home.") ? "started" : "exists");
+
   it.each([
-    ["the auto-ship setting", { autoship: true }, "Auto-ship tasks: ON"],
+    [
+      "an earlier hand-off",
+      earlier,
+      "The thread has an earlier hand-off, but not this message. Answer again to send it, or check the wolf's log if it keeps failing.",
+    ],
+    [
+      "this same message from before",
+      () => "started" as const,
+      "The thread already has this message from before. It is not known whether this try sent it again. Answer again to send it once more, or Cancel to leave it as it is.",
+    ],
+    [
+      "only an existing thread",
+      () => "exists" as const,
+      "The thread already existed and has not received this message. Answer again to send it, or check the wolf's log if it keeps failing.",
+    ],
+    ["nothing readable", () => "unknown" as const, "It is not known whether the thread received this message. Check the thread before you answer again."],
+  ])("says what is true when a retry fails and there is %s", async (_name, state, error) => {
+    const r = rig();
+    r.ask();
+    r.next.state = state;
+    r.next.open = () => Promise.reject(new Error("engine busy"));
+    await r.rows.answer(r.callId(), YES);
+    await settle();
+    expect(r.meta().error).toBe(error);
+  });
+
+  it.each([
+    ["the auto-ship setting", { autoship: true }, "Tasks ship without a card"],
     ["the title", { title: "Plan it twice" }, "Branch from the home branch"],
   ])("opens nothing on a yes when %s changed since it was shown, and asks again", async (_name, change, shown) => {
     const r = rig();
@@ -228,6 +258,7 @@ describe("a hand-off row", () => {
     expect(r.opened).toEqual([]);
     expect(r.cards.size).toBe(0);
     expect(r.told[0]).toContain(`${ID} was not handed off: it is finished.`);
+    expect(r.told[0]).toMatch(/outcome=dropped\]$/);
   });
 
   it("closes for good when the feature's thread is closed, instead of offering a retry", async () => {

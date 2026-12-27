@@ -2,7 +2,7 @@
  * Feature threads: open one for a work item, hand work off to it (worktree, opener, brief), end-of-feature, and the thread bridges.
  */
 import { randomUUID } from "node:crypto";
-import { DEFAULT_THREAD_SETTINGS, shipsWithoutCard, type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
+import { DEFAULT_THREAD_SETTINGS, shipsWithoutCard, type ThreadAutonomy, type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
@@ -15,7 +15,17 @@ import type { HandoffPreview } from "../cards/handoff-rows.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
-import { type SavedThread, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread } from "./threads.js";
+import {
+  type SavedThread,
+  claimEndOfFeature,
+  releaseEndOfFeature,
+  featureInfo,
+  featureThreadId,
+  loadThreads,
+  removeThread,
+  saveThread,
+  settingsOfSaved,
+} from "./threads.js";
 import { type Workspace } from "@wolfpack/workspaces";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -26,6 +36,9 @@ import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 const { gitOk } = workspace();
 
 import type { FocusStore } from "../ports/focus-store.js";
+
+/** A feature thread starts hands-off: it ships its tasks and merges its own pull request without asking. */
+const NEW_FEATURE_AUTONOMY: ThreadAutonomy = "hands-off";
 
 export interface FeatureHandoffDeps {
   focusStore: FocusStore;
@@ -76,22 +89,18 @@ export class FeatureHandoff {
           if (r.kind === "error") return { ok: false, message: r.message };
           return { ok: true, title: id, domain: domainOf(id) };
         },
-        handoffPreview: async (id) => {
-          const base = await this.branchBaseOf(id);
-          const auto = await this.autoshipOf(id);
-          const notice = base.notice ?? (auto.problem ? `auto-ship not read: ${auto.problem}; card per task` : undefined);
-          return { ...(base.ref ? { baseRef: base.ref } : {}), autoship: auto.on, ...(notice ? { notice } : {}) };
-        },
+        handoffPreview: (id) => this.handoffPreview(id),
         open: async (id, firstPrompt, openerThreadId, approved) => {
           const r = await this.openFeatureThread(id);
           return { ...(await this.handoff(r, { firstPrompt, openerThreadId, approved })), created: r.created };
         },
-        handoffState: (workId, pointer) => {
+        handoffState: (workId, needle) => {
           const id = featureThreadId(this.d.name, workId);
           const t = this.d.threads.get(id);
           // A thread that moved into its worktree has a note before the pointer.
-          if (t) return t.summary.closed ? "closed" : t.hasUserText(pointer) ? "started" : "exists";
-          return this.d.opts.den && loadThreads(this.d.opts.den).some((s) => s.id === id) ? "exists" : "none";
+          if (t) return t.summary.closed ? "closed" : t.hasInput(needle) ? "started" : "exists";
+          // On file but not attached: its messages cannot be read.
+          return this.d.opts.den && loadThreads(this.d.opts.den).some((s) => s.id === id) ? "unknown" : "none";
         },
         handoffCardOpen: (workId) =>
           this.d.threads
@@ -192,6 +201,25 @@ export class FeatureHandoff {
     }
   }
 
+  /** What a hand-off will really do: a new thread's defaults, or an existing thread's own setting and branch. */
+  private async handoffPreview(workId: string): Promise<HandoffPreview> {
+    const threadId = featureThreadId(this.d.name, workId);
+    const saved = this.d.opts.den ? loadThreads(this.d.opts.den).find((s) => s.id === threadId) : undefined;
+    const live = this.d.threads.get(threadId);
+    const thread = saved?.workspace ? "worktree" : saved || live ? "bare" : undefined;
+    let autonomy = live?.settings.autonomy ?? (saved ? settingsOfSaved(saved).autonomy : NEW_FEATURE_AUTONOMY);
+    // With its own worktree already, neither directive is applied again (prepareHandoff).
+    if (thread === "worktree") {
+      const from = saved!.baseRef?.replace(/^origin\//, "");
+      return { ...(from ? { baseRef: from } : {}), autoship: false, autonomy, thread };
+    }
+    const base = await this.branchBaseOf(workId);
+    const auto = await this.autoshipOf(workId);
+    if (auto.on && autonomy === "ask") autonomy = "auto-ship";
+    const notice = base.notice ?? (auto.problem ? `auto-ship not read: ${auto.problem}` : undefined);
+    return { ...(base.ref ? { baseRef: base.ref } : {}), autoship: auto.on, autonomy, ...(thread ? { thread } : {}), ...(notice ? { notice } : {}) };
+  }
+
   /** Open (or return) the feature thread for a work item: an ownerless conversation bound to the feature. */
   openFeatureThread(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }> {
     const pending = this.opening.get(workItemId);
@@ -214,10 +242,10 @@ export class FeatureHandoff {
         kind: "feature",
         title: info.title,
         boundWorkItem: workItemId,
-        settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: "hands-off" },
+        settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: NEW_FEATURE_AUTONOMY },
       };
       // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
-      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: "hands-off" }, onError);
+      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: NEW_FEATURE_AUTONOMY }, onError);
       let t: ThreadRuntime | undefined;
       try {
         this.d.focusStore.bindFeature(id, { workId: workItemId, domain: info.domain });

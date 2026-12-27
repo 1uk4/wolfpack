@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@wolfpack/cli": "*",
-    "@wolfpack/engine": "*"
+    "@wolfpack/engine": "*",
+    "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

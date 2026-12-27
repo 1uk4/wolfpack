@@ -187,6 +187,15 @@ export function delayed(port: ReproPort, run: RunState, plan: DelayPlan, deadlin
   };
 }
 
+/**
+ * The time a whole run of this flake has, for calling its passes hopeless; undefined when that must not be said: CI's time
+ * for a vitest file is unknown (no job log), so a slow file ran whole where its test might have run alone.
+ */
+export function wholeBudgetMs(run: RunState): number | undefined {
+  if (run.fileMs === undefined && !run.file.startsWith("apps/console/")) return undefined;
+  return Date.parse(run.deadline) - Date.parse(run.createdAt);
+}
+
 /** What every run of this flake's test measures; `alone` is added by whoever chose it. */
 export const targetOf = (run: RunState): Target => ({ worktree: run.worktree, file: run.file, name: run.name, env: run.env });
 
@@ -245,7 +254,7 @@ async function measureAll(port: ReproPort, run: RunState, opts: ReturnType<typeo
   for (const mode of modes) {
     const finished = await measure({
       target: { ...targetOf(run), alone },
-      needs: (port.passes ?? PASSES).min,
+      needs: { passes: (port.passes ?? PASSES).min, budgetMs: wholeBudgetMs(run) },
       runs: counts[mode],
       load: mode === "load" ? planLoad(cpus) : undefined,
       countTimeouts: mode !== "delay" || countDelayTimeouts,

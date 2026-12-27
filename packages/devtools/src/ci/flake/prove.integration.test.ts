@@ -122,6 +122,35 @@ describe("ci flake prove", () => {
     await expect(runProve([w.id], w.port)).rejects.toMatchObject({ exitCode: 4, message: expect.stringContaining("measured the same way") });
   });
 
+  it("parks only for passes a whole run could not hold, not for a night that is nearly over", async () => {
+    const w = world({ fileMs: 3000, minutes: 1 });
+    const file = join(w.dir, "state.json");
+    const state = JSON.parse(readFileSync(file, "utf8")) as { baseSha: string; createdAt: string };
+    const prove = async (passMs: number, startedMsAgo: number) => {
+      writeFileSync(file, JSON.stringify({ ...state, createdAt: new Date(Date.parse(state.createdAt) - startedMsAgo).toISOString() }));
+      const plain = {
+        runs: 2,
+        failures: 2,
+        errors: 0,
+        ignoredTimeouts: 0,
+        errorLines: [],
+        medianMs: passMs,
+        durationsMs: [passMs, passMs],
+        passMs: [passMs, passMs],
+      };
+      const repro = { startedAt: "2026-01-01T00:00:00Z", baseSha: state.baseSha, platform: process.platform, cpus: 2, complete: true, modes: { plain } };
+      writeFileSync(join(w.dir, "repro.json"), JSON.stringify({ version: 1, repros: [repro] }));
+      return (await runProve([w.id], w.port).catch((e: unknown) => e)) as { exitCode: number; message: string };
+    };
+    w.write("a.test.mjs", AWAITED);
+    // 3 passes of 30 s: more than the minute a run has.
+    expect(await prove(30_000, 0)).toMatchObject({ exitCode: 124, message: expect.stringMatching(/cannot fit.*parked/) });
+    // The same with an hour and a minute per run: only tonight is too short.
+    const late = await prove(30_000, 3_600_000);
+    expect(late).toMatchObject({ exitCode: 124, message: expect.stringMatching(/no longer fit.*Finish as failed/) });
+    expect(late.message).not.toContain("parked");
+  });
+
   it("removes an older proof even when it exits for the deadline", async () => {
     const w = world({ minutes: -1 });
     writeFileSync(join(w.dir, "proof.json"), "{}");

@@ -14,6 +14,8 @@ export interface ModeResult {
   /** Timeouts that are not counted: caused by the delay, while CI failed differently. */
   ignoredTimeouts: number;
   errorLines: string[];
+  /** How long the passing runs took. */
+  passMs?: number[];
   medianMs: number;
   durationsMs: number[];
   load?: LoadPlan;
@@ -24,8 +26,11 @@ export interface ModeResult {
 export interface Measure {
   target: Target;
   runs: number;
-  /** Passes a proof will need: stop with an error once they cannot fit before the deadline. */
-  needs?: number | undefined;
+  /**
+   * Passes a proof will need: stop with an error once they cannot fit before the deadline. Judged in plain mode only.
+   * budgetMs is all a run has, start to deadline; without it the flake is never called hopeless.
+   */
+  needs?: { passes: number; budgetMs?: number | undefined } | undefined;
   /** Failures, and errors, after which no more runs start (5). */
   stopAfter?: number;
   load?: LoadPlan | undefined;
@@ -55,26 +60,40 @@ const median = (values: number[]): number => {
 
 export const interrupted = (): CliError => new CliError("interrupted", "stopped by a signal", { exitCode: EXIT.error });
 
-/** What runs say about the time a pass takes: failures may be slow only because they fail (a wait that times out). */
-interface Took {
-  passes: number[];
-  /** Runs stopped at their own limit. */
-  killed: number[];
+/**
+ * The time a pass takes, as far as runs say: the fastest passing run of two or more, as a first one may be cold. Without any
+ * pass, of the runs stopped at their own limit, two of them, as a single hang is not the rule. Failures say nothing: they
+ * may be slow only because they fail (a wait that times out).
+ */
+export function fastestRun(passMs: number[], killedMs: number[] = []): number | undefined {
+  const seen = passMs.length >= 2 ? passMs : !passMs.length && killedMs.length >= 2 ? killedMs : [];
+  return seen.length ? Math.min(...seen) : undefined;
 }
 
-/** Judged by the fastest passing run; without one, by runs stopped at their limit, two of them, as a single hang is not the rule. */
-function requireRoom(m: Measure, { passes, killed }: Took, leftMs: number): void {
-  const seen = passes.length ? passes : killed.length >= 2 ? killed : [];
-  if (!m.needs || !seen.length) return;
-  const fastest = Math.min(...seen);
-  if (fastest * m.needs <= leftMs) return;
-  const what = m.target.alone ? "the test alone" : "the whole file";
-  throw new CliError(
-    "outOfTime",
-    `${m.needs} passes cannot fit before the deadline: a run of ${what} takes ${Math.ceil(fastest / 1000)}s or more and ${Math.round(leftMs / 1000)}s are left. ` +
-      "Finish as parked: another night measures the same",
-    { exitCode: EXIT.outOfTime },
-  );
+/**
+ * The error when `passes` runs of fastestMs no longer fit in leftMs. Only one that a whole run (budgetMs) could not hold
+ * either is hopeless, and may be parked; otherwise this night is just too far gone.
+ */
+export function noRoom({
+  passes,
+  alone,
+  fastestMs,
+  leftMs,
+  budgetMs,
+}: {
+  passes: number;
+  alone?: boolean | undefined;
+  fastestMs: number;
+  leftMs: number;
+  budgetMs?: number | undefined;
+}): CliError | undefined {
+  if (fastestMs * passes <= leftMs) return undefined;
+  const took = `a run of ${alone ? "the test alone" : "the whole file"} takes ${Math.ceil(fastestMs / 1000)}s or more`;
+  const message =
+    budgetMs !== undefined && fastestMs * passes > budgetMs
+      ? `${passes} passes cannot fit before the deadline: ${took} and a whole run has ${Math.round(budgetMs / 1000)}s. Finish as parked: another night measures the same`
+      : `${passes} passes no longer fit in the time left tonight: ${took} and ${Math.max(0, Math.round(leftMs / 1000))}s are left. Finish as failed: out of time`;
+  return new CliError("outOfTime", message, { exitCode: EXIT.outOfTime });
 }
 
 async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Promise<boolean> {
@@ -84,13 +103,16 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
     errors: 0,
     ignoredTimeouts: 0,
     errorLines: [],
+    passMs: [],
     medianMs: 0,
     durationsMs: [],
     ...(m.load && { load: m.load }),
     ...(m.marker && { hits: 0 }),
   };
   const left = (): number => m.deadline - m.now().getTime();
-  const took: Took = { passes: [], killed: [] };
+  const killedMs: number[] = [];
+  // Loaded and delayed runs are slower than the ones a proof may need.
+  const needs = m.load || m.marker ? undefined : m.needs;
   const stop = m.load && left() > 0 ? startLoad(m.load, left()) : undefined;
   const stopAfter = m.stopAfter ?? STOP_AFTER;
   try {
@@ -113,10 +135,12 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
       else if (run.outcome === "timeout" && !m.countTimeouts) result.ignoredTimeouts++;
       else if (run.outcome !== "pass") result.failures++;
       if (run.error && !result.errorLines.includes(run.error) && result.errorLines.length < STOP_AFTER) result.errorLines.push(run.error);
+      if (run.outcome === "pass") result.passMs!.push(run.ms);
       m.save(result);
-      if (run.outcome === "pass") took.passes.push(run.ms);
-      if (run.killed) took.killed.push(run.ms);
-      requireRoom(m, took, left());
+      if (run.killed) killedMs.push(run.ms);
+      const fastestMs = needs && fastestRun(result.passMs!, killedMs);
+      const tooSlow = needs && fastestMs !== undefined && noRoom({ ...needs, alone: m.target.alone, fastestMs, leftMs: left() });
+      if (tooSlow) throw tooSlow;
       if (missed && m.requireHit) break;
     }
     return true;

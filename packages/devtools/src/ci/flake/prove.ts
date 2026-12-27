@@ -10,9 +10,9 @@ import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
 import { claimRun, type DelayPlan, markerFile, planDelay, restoreDelay } from "./delay.js";
-import { interrupted, measure, type ModeResult } from "./modes.js";
+import { fastestRun, interrupted, measure, type ModeResult, noRoom } from "./modes.js";
 import { flagBlock, type Proof, writeProof } from "./proof.js";
-import { canRunAlone, ciTimedOut, delayed, type Mode, PASSES, qualifies, readRepros, type Repro, type ReproPort, targetOf } from "./repro.js";
+import { canRunAlone, ciTimedOut, delayed, type Mode, PASSES, qualifies, readRepros, type Repro, type ReproPort, targetOf, wholeBudgetMs } from "./repro.js";
 import { checkRules } from "./rules.js";
 import { packageRebuild, setUpRun } from "./start.js";
 import { contentHash, listRuns, runDir, type RunState, withLock } from "./state.js";
@@ -74,6 +74,21 @@ function pickCondition(repros: Repro[], baseSha: string, cpus: number): Conditio
 const passesNeeded = (rate: number, { min, max }: { min: number; max: number }): number =>
   rate >= 1 ? min : Math.min(max, Math.max(min, Math.ceil(Math.log(DOUBT) / Math.log(1 - rate))));
 
+/**
+ * Stops before the first run when the passes cannot fit. Hopeless is judged from unloaded, undelayed passes; whether they
+ * fit tonight, from the condition's fastest run (the median of a mode that times out is inflated).
+ */
+function requireRoom(run: RunState, repros: Repro[], { repro, result }: Condition, passes: number, leftMs: number): void {
+  const plain = fastestRun(
+    repros.filter((r) => r.baseSha === run.baseSha && r.platform === repro.platform && r.cpus === repro.cpus).flatMap((r) => r.modes.plain?.passMs ?? []),
+  );
+  const budgetMs = wholeBudgetMs(run);
+  const hopeless = plain !== undefined && budgetMs !== undefined && plain * passes > budgetMs;
+  const fastestMs = hopeless ? plain : Math.min(...result.durationsMs);
+  const error = noRoom({ passes, alone: repro.alone, fastestMs, leftMs, budgetMs: hopeless ? budgetMs : undefined });
+  if (error) throw error;
+}
+
 /** The recorded delay, at the recorded line only: a delay put anywhere else could miss the race. */
 async function replayDelay(worktree: string, marker: string, { mode, result, repro }: Condition): Promise<{ plan?: DelayPlan; condition: Proof["condition"] }> {
   if (mode !== "delay" || !repro.delay) return { condition: { mode, load: result.load } };
@@ -119,9 +134,7 @@ async function prove(port: ProvePort, run: RunState, opts: Options, signal: Abor
       `the repro ran the target test alone, but in ${run.worktree} a name pattern no longer singles it out: before and after must be measured the same way`,
     );
   const deadline = Date.parse(run.deadline);
-  // The fastest run: the median of a mode that times out is inflated.
-  if (required * Math.min(...chosen.result.durationsMs) > deadline - port.now().getTime())
-    throw fail("weakProof", `${required} passes cannot fit before the deadline ${run.deadline}`);
+  requireRoom(run, repros, chosen, required, deadline - port.now().getTime());
 
   let after: ModeResult | undefined;
   const finished = await measure({

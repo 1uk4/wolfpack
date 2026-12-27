@@ -296,7 +296,79 @@ it("neighbour", () => appendFileSync(process.env.SEEN, "0 neighbour\\n"));
     const w = world({ fileMs: SLOW, minutes: 0.25, files: { "a.test.mjs": slow } });
     w.port.runs = { plain: 20, load: 0, delay: 0 };
     await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 124, message: expect.stringMatching(/50 passes cannot fit.*parked/) });
-    expect(w.results()[0]).toMatchObject({ complete: false, modes: { plain: { runs: 1 } } });
+    expect(w.results()[0]).toMatchObject({ complete: false, modes: { plain: { runs: 2 } } });
+  });
+
+  /** The run started an hour before now: the night is nearly over, though a whole run had room. */
+  const startedEarlier = (dir: string) => {
+    const file = join(dir, "state.json");
+    const state = JSON.parse(readFileSync(file, "utf8")) as { createdAt: string };
+    writeFileSync(file, JSON.stringify({ ...state, createdAt: new Date(Date.parse(state.createdAt) - 3_600_000).toISOString() }));
+  };
+  const takes = (expression: string) => withNeighbour(`it("loads in time", () => new Promise((r) => setTimeout(r, ${expression})), 30_000);`);
+
+  it("ends as out of time, not parked, when the passes only no longer fit tonight", async () => {
+    const w = world({ fileMs: SLOW, minutes: 0.25, files: { "a.test.mjs": takes("400") } });
+    startedEarlier(w.dir);
+    w.port.runs = { plain: 20, load: 0, delay: 0 };
+    const err = (await runRepro([w.id], w.port).catch((e: unknown) => e)) as { exitCode: number; message: string };
+    expect(err.exitCode).toBe(124);
+    expect(err.message).toMatch(/no longer fit in the time left tonight.*Finish as failed/);
+    expect(err.message).not.toMatch(/parked|another night/);
+  });
+
+  /** With 30 s a run, 20 passes of a quick test fit and 20 of one that waits 2 s do not. */
+  const TWENTY = { min: 20, max: 20 };
+
+  it("does not park for slower runs under load", async () => {
+    const w = world({
+      fileMs: SLOW,
+      minutes: 0.5,
+      files: {
+        "a.test.mjs": takes(
+          "(appendFileSync(process.env.SEEN, 'x'), process.getBuiltinModule('fs').readFileSync(process.env.SEEN, 'utf8').length > 2 ? 2000 : 0)",
+        ),
+      },
+    });
+    w.port.runs = { plain: 2, load: 3, delay: 0 };
+    w.port.passes = TWENTY;
+    expect(await runRepro([w.id], w.port)).toBe(3);
+    expect(w.results()[0]).toMatchObject({ complete: true, modes: { load: { runs: 3, failures: 0 } } });
+  });
+
+  it("does not park a late second delay attempt", async () => {
+    const w = world({ minutes: 0.5, fileMs: 3000 });
+    w.port.runs = { plain: 2, load: 0, delay: 1 };
+    w.port.passes = TWENTY;
+    await runRepro([w.id, ...DELAY], w.port);
+    // Passes, and slowly: 20 such runs are more than a whole run has.
+    w.port.runs = { plain: 2, load: 0, delay: 3 };
+    expect(await runRepro([w.id, "--delay", "a.test.mjs", "--before", "void load(box);", "--ms", "2000"], w.port)).toBe(3);
+    expect(w.results()[1]).toMatchObject({ complete: true, modes: { delay: { runs: 3, failures: 0 } } });
+  });
+
+  it("does not park for one slow first run", async () => {
+    const cold = "process.getBuiltinModule('fs').existsSync(process.env.SEEN) ? 0 : (appendFileSync(process.env.SEEN, ''), 2000)";
+    const w = world({ fileMs: SLOW, minutes: 0.5, files: { "a.test.mjs": takes(cold) } });
+    w.port.runs = { plain: 3, load: 0, delay: 0 };
+    w.port.passes = TWENTY;
+    expect(await runRepro([w.id], w.port)).toBe(3);
+    expect(w.results()[0]).toMatchObject({ complete: true, modes: { plain: { runs: 3 } } });
+  });
+
+  it("does not park when CI's time for the file is unknown", async () => {
+    const w = world({ env: { HANG: "1" } });
+    w.port.runs = { plain: 3, load: 0, delay: 0 };
+    w.port.runLimitMs = 1500;
+    w.port.passes = { min: 500, max: 500 };
+    await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 124, message: expect.stringContaining("Finish as failed") });
+  });
+
+  it("reports a failed test listing as an error and does not keep it as a choice", async () => {
+    const w = world({ fileMs: SLOW, files: { "a.test.mjs": 'throw new Error("cannot collect");\n' } });
+    w.port.runs = once;
+    await expect(runRepro([w.id], w.port)).rejects.toMatchObject({ exitCode: 1, message: expect.stringMatching(/vitest list failed.*cannot collect/s) });
+    expect(existsSync(join(w.dir, "repro.json"))).toBe(false);
   });
 
   it("does not take slow failures for the time a pass needs", async () => {

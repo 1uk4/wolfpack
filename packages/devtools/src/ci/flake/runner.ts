@@ -1,10 +1,12 @@
 /** One run of one test file, or of the target test alone in it, in a fresh process, judged by the target test alone. */
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, type StdioOptions } from "node:child_process";
+import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CliError } from "../../errors.js";
 import { configDefinesProjects, keepRoot, resolveTsx, resolveVitest } from "../../test-runner.js";
+import { EXIT } from "../exit.js";
 import { pinned } from "./load.js";
 import { clean } from "./parse.js";
 
@@ -24,6 +26,8 @@ export interface RunOptions {
   limitMs: number;
   pinnedCpus?: string | undefined;
   signal: AbortSignal;
+  /** A file for the process's output, which is otherwise dropped. */
+  output?: string | undefined;
   /** Told the run's process group once it has started. */
   onSpawn?: (pgid: number) => Promise<void> | void;
 }
@@ -170,7 +174,10 @@ function environment(more: Record<string, string>): NodeJS.ProcessEnv {
 /** One process in its own group, killed at the limit or on a signal, stragglers included. */
 async function execute(run: Pick<Command, "args" | "cwd" | "env">, o: RunOptions): Promise<{ code: number | null; killed: boolean }> {
   const [cmd, args] = keepRoot(run.args);
-  const child = spawn(...pinned(o.pinnedCpus, cmd, args), { cwd: run.cwd, env: environment(run.env), stdio: "ignore", detached: true });
+  const out = o.output ? openSync(o.output, "w") : undefined;
+  const stdio: StdioOptions = out === undefined ? "ignore" : ["ignore", out, out];
+  const child = spawn(...pinned(o.pinnedCpus, cmd, args), { cwd: run.cwd, env: environment(run.env), stdio, detached: true });
+  if (out !== undefined) closeSync(out);
   const kill = (): void => {
     try {
       if (child.pid) process.kill(-child.pid, "SIGKILL");
@@ -213,8 +220,14 @@ export async function singlesOut(target: Target, o: RunOptions): Promise<boolean
   try {
     const report = join(dir, "list.json");
     const args = [resolveVitest(root).bin, "list", ...vitestArgs({ ...target, alone: true }, root), `--json=${report}`];
-    const { code, killed } = await execute({ args, cwd: root, env: target.env }, o);
-    if (killed || code !== 0) return false;
+    const output = join(dir, "output");
+    const { code, killed } = await execute({ args, cwd: root, env: target.env }, { ...o, output });
+    if (o.signal.aborted) return false; // the caller reports the signal
+    if (killed || code !== 0) {
+      const lines = read(output).split("\n").map(clean).filter(Boolean);
+      const why = killed ? `did not finish in ${Math.round(o.limitMs / 1000)}s` : `${lines.find((l) => /error/i.test(l)) ?? lines.at(-1) ?? ""} (exit ${code})`;
+      throw new CliError("error", `vitest list failed, so whether the test can run alone is unknown: ${why}`, { exitCode: EXIT.error });
+    }
     const listed = JSON.parse(read(report) || "[]") as { name: string }[];
     return listed.length === 1 && clean(listed[0]!.name) === target.name;
   } finally {

@@ -31,6 +31,7 @@ import {
 } from "react";
 import { ArrowLeftRightIcon, ChevronDownIcon, UploadIcon, ChevronUpIcon, MessageCircleQuestionIcon, MessageSquareIcon, MicIcon } from "lucide-react";
 import { actionForBinding, eventBinding, kbdEventForAction } from "../ui/keyboard";
+import { isCovered } from "../viewer/cover";
 import { barGeometry } from "./bar-geometry";
 import { BAR_EXTRAS } from "../thread/chat-bar";
 import { wolfColorOf, hasWolfColor, wolfAccentForeground, wolfColorStyle } from "../thread/wolf-color";
@@ -143,7 +144,7 @@ function useBarShortcuts(dictating: () => boolean): void {
         return;
       }
       const action = actionForBinding(eventBinding(e));
-      if (action !== "focus-chat-bar" && action !== "chat-bar-switcher") return;
+      if ((action !== "focus-chat-bar" && action !== "chat-bar-switcher") || isCovered()) return;
       window.dispatchEvent(new CustomEvent(kbdEventForAction(action), { detail: { event: e } }));
     };
     window.addEventListener("keydown", onKey);

@@ -391,6 +391,44 @@ describe("the floating chat bar in the shell", () => {
     }
   });
 
+  it("a full-screen viewer panel silences the focus-chat-bar shortcut", async () => {
+    const { ViewerPanel } = await import("../../systems/thread/views/viewer-panel.tsx");
+    const { openView, clearViewer } = await import("../viewer/viewer-store.ts");
+    const { createRoot } = await import("react-dom/client");
+    const nodeCustomEvent = globalThis.CustomEvent;
+    Object.assign(globalThis, { CustomEvent: (window as unknown as { CustomEvent: unknown }).CustomEvent });
+    let asked = 0;
+    const onFocus = () => void asked++;
+    window.addEventListener("wolfpack:kbd-focus-chat-bar", onFocus);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const press = () =>
+      act(
+        async () =>
+          void window.dispatchEvent(
+            Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { cancelable: true }), { key: "j", metaKey: true }),
+          ),
+      );
+    try {
+      await mount("#/work");
+      document.body.appendChild(host);
+      openView("howler", "howler/full", { kind: "work", id: "a" });
+      await act(async () => root.render(<ViewerPanel wolf="howler" threadId="howler/full" readers={{}} />));
+      const toggle = () => act(async () => (host.querySelector('[data-testid="viewer-full"]') as HTMLElement).click());
+      await toggle();
+      await press();
+      assert.equal(asked, 0);
+      await toggle();
+      await press();
+      assert.equal(asked, 1);
+    } finally {
+      act(() => root.unmount());
+      clearViewer("howler", "howler/full");
+      window.removeEventListener("wolfpack:kbd-focus-chat-bar", onFocus);
+      Object.assign(globalThis, { CustomEvent: nodeCustomEvent });
+    }
+  });
+
   it("a bar card's Open thread opens the thread in the other pane and leaves the focused pane alone", async () => {
     BAR_EXTRAS.cards = true;
     mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));

@@ -135,6 +135,7 @@ export class Router {
     checkProtocolVersion(req);
     const def = this.byKey.get(m.entry)!;
     if (def.wolfScoped) this.o.checkWolf(m.params.name);
+    if (def.key.includes(" /v1/threads/:id")) await this.o.svc.threads.restoreLoop(m.params.id);
     await def.handler({ req, res, params: m.params, url, body: () => readJson(req), json: (status, body) => sendJson(res, status, body), svc: this.o.svc });
   }
 }

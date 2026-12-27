@@ -81,6 +81,7 @@ export class GraduationHost {
     const den = this.d.opts.den;
     const saved = den ? loadThreads(den).find((s) => s.id === t.summary.id) : undefined;
     if (den && saved && saved.closedReason !== reason) saveThread(den, { ...saved, closedReason: reason }, (e) => this.d.opts.onError?.(e));
+    if (wasOpen && t.summary.kind === "loop") t.retireRun();
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.d.emit({ type: "thread-updated", thread: t.threadSummary() });
@@ -295,8 +296,9 @@ export class GraduationHost {
     return { code: "engine_error", message };
   }
 
-  /** Refuse a send on a closed feature thread (409 thread_closed); a still-open one is re-checked against the feature's stage at most every 10 s. */
+  /** Refuse a send on a closed feature or loop thread (409 thread_closed); a still-open feature one is re-checked against the feature's stage at most every 10 s. */
   async assertOpen(t: ThreadRuntime): Promise<void> {
+    if (t.runOver) throw new HttpError("thread_closed", t.summary.closedReason ?? "this loop run is over");
     if (t.summary.kind !== "feature") return;
     if (!t.summary.closed && Date.now() - (this.closeChecks.get(t.summary.id) ?? 0) > 10_000) {
       this.closeChecks.set(t.summary.id, Date.now());

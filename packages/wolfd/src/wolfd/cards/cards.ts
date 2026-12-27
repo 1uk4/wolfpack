@@ -194,6 +194,11 @@ export class CardTracker {
     return closed;
   }
 
+  /** Forget one card without an answer (a closed thread: nothing goes to the model). */
+  discard(callId: string): void {
+    this.drop(callId);
+  }
+
   private drop(callId: string): void {
     this.raised.delete(callId);
     this.held.delete(callId);

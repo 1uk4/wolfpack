@@ -12,12 +12,15 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import { DEFAULT_LOOP_THREADS_KEEP, pruneLoopThreads } from "./loop-prune.js";
-import { loadThreads, loopThreadId, removeThread, saveThread, type SavedThread } from "../threads/threads.js";
+import { loadThreads, loopThreadId, removeThread, saveThread, settingsOfSaved, type SavedThread } from "../threads/threads.js";
 
 const { promptSection } = kb();
 
+const QUEUE_RECHECK_MS = 100;
+const QUEUE_RECHECKS = 50;
 const DEFAULT_CAP_MINUTES = 60;
 const SUMMARY_MAX = 140;
+const RESTARTED = "wolfd restarted";
 
 interface LoopItem {
   title: string;
@@ -102,7 +105,56 @@ export class LoopThreads {
   /** Runs in flight, by work item: one run per loop at a time. */
   private readonly active = new Map<string, ActiveRun>();
 
+  /** Saved run threads being opened again, by thread id: concurrent requests share one load. */
+  private readonly restoring = new Map<string, Promise<void>>();
+
   constructor(private readonly d: LoopThreadDeps) {}
+
+  /**
+   * A saved run thread is not attached at startup (up to 50 per loop): the first request for it opens it as read-only history.
+   * A saved run that is not live is over, so it is closed whether or not recoverSaved has recorded why yet. Other ids: nothing.
+   */
+  restore(id: string): Promise<void> | undefined {
+    const pending = this.restoring.get(id);
+    if (pending || this.d.threads.has(id) || !id.startsWith(`${this.d.name}/loop-`)) return pending;
+    const load = this.open(id)
+      .catch((e) => this.d.opts.onError?.(new Error(`thread ${id} not opened: ${e instanceof Error ? e.message : String(e)}`)))
+      .finally(() => this.restoring.delete(id));
+    this.restoring.set(id, load);
+    return load;
+  }
+
+  private async open(id: string): Promise<void> {
+    const { den, conversations } = this.d.opts;
+    if (!den || !conversations) return;
+    const saved = () => loadThreads(den, (e) => this.d.opts.onError?.(e)).find((r) => r.id === id && r.kind === "loop");
+    const row = saved();
+    if (!row) return;
+    const conv = await conversations.get(row.conversationId);
+    if (!conv) throw new Error(`conversation ${row.conversationId} is gone`);
+    const now = saved(); // pruned while the conversation loaded: stays gone
+    if (!now) return;
+    const t = this.d.registry.makeThread(
+      {
+        id,
+        wolf: this.d.name,
+        kind: "loop",
+        title: now.title,
+        boundWorkItem: now.workItemId,
+        settings: settingsOfSaved(now),
+        closed: true,
+        closedReason: now.closedReason ?? RESTARTED,
+      },
+      conv,
+    );
+    try {
+      await t.attach();
+    } catch (e) {
+      this.d.threads.delete(id);
+      await t.close().catch(() => {});
+      throw e;
+    }
+  }
 
   private async report(workId: string, runId: string, body: LoopRunResultBody): Promise<void> {
     const send =
@@ -185,6 +237,7 @@ export class LoopThreads {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        clearTimeout(recheck);
         unobserve();
         release();
         void (async () => {
@@ -199,14 +252,36 @@ export class LoopThreads {
           }
         })();
       };
+      // A turn ended well. Input still queued (a card answered mid-run) gets its own turn, which ends the run instead. The
+      // record that takes it off the queue can follow the turn's end with no event after it, so look again, a bounded time.
+      let completed: (() => void) | undefined;
+      let recheck: NodeJS.Timeout | undefined;
+      const finishWhenDrained = (left: number) => {
+        clearTimeout(recheck);
+        if (done || thread.isRunning) return;
+        if (thread.hasQueuedInput && left > 0) {
+          recheck = setTimeout(() => finishWhenDrained(left - 1), QUEUE_RECHECK_MS);
+          recheck.unref?.();
+        } else completed?.();
+      };
       unobserve = thread.observe((ev) => {
         if (ev.type !== "turn-end") return;
         if (ev.reason === "complete") {
-          const reply = thread.lastAssistantText();
-          slot.finish("ok", loopSummary(reply), loopNeedsYou(reply));
+          completed = () => {
+            const reply = thread.lastAssistantText();
+            // A card ends the turn, and with it the run: without a NEEDS-YOU line its question is what the owner is asked.
+            const asked = clip(thread.reviewView().openAsks.join(" / ")) || undefined;
+            slot.finish("ok", loopSummary(reply), loopNeedsYou(reply) ?? asked);
+          };
+          if (thread.hasQueuedInput) finishWhenDrained(QUEUE_RECHECKS);
+          else completed();
         } else slot.finish("failed", ev.reason === "aborted" ? "the turn was aborted" : "the turn ended in an error");
       });
-      timer = setTimeout(() => slot.finish("failed", "time cap reached"), capMinutes * 60_000);
+      timer = setTimeout(() => {
+        // The cap passing while only the queue is waited on does not fail a run that completed.
+        if (completed && !thread.isRunning) completed();
+        else slot.finish("failed", "time cap reached");
+      }, capMinutes * 60_000);
       timer.unref?.();
       this.d.emit({ type: "thread-status", threadId: id, status: t.status() });
       await t.submit(loopPrompt({ ...item, durationMinutes: capMinutes }), "steer", [], { origin: "system" });
@@ -266,12 +341,12 @@ export class LoopThreads {
       if (r.kind !== "loop" || r.closedReason) continue;
       void (async () => {
         try {
-          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: "wolfd restarted" });
+          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED });
         } catch (e) {
           onError(e);
         } finally {
           try {
-            saveThread(den, { ...r, closedReason: "wolfd restarted" }, onError);
+            saveThread(den, { ...r, closedReason: RESTARTED }, onError);
           } catch (e) {
             onError(e);
           }

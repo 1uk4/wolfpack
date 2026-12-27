@@ -88,6 +88,8 @@ async function drain(ctx: ChildCtx, parentId: string): Promise<void> {
       ctx.persist();
       return;
     }
+    // A finished loop run, its sub-agents included, takes no more input: the report stays in the outbox.
+    if (parent.runOver) return;
     // Deliver only to an idle parent with no unanswered card: a steer into a running turn is not wanted, and a message
     // to an idle parent would supersede its card. Held ones go out when a turn ends (the answer to a card starts a
     // turn, so they follow it rather than interrupt it).

@@ -24,6 +24,12 @@ export class ThreadChild {
     const c = r ? closedOf(this.env, r) : undefined;
     return c && "closed" in c ? (c as { closed: true; closedReason: string }) : undefined;
   }
+  /** A sub-agent (at any depth) of a loop run that is over: it takes no more input, working or not. */
+  ofFinishedLoop(): boolean {
+    let parent = this.state()?.parentThreadId;
+    for (let up = parent; up; up = this.env.set.get(up)?.parentThreadId) parent = up;
+    return !!parent?.startsWith(`${this.env.wolf}/loop-`) && this.env.parentClosed(parent) !== undefined;
+  }
   appendLedger(from: LedgerParty, to: LedgerParty, kind: LedgerKind, text: string): void {
     this.ledger?.append(this.id, from, to, kind, text);
   }

@@ -477,6 +477,19 @@ export class ThreadCardOps {
     this.port.notify();
   }
 
+  /** Skip on a closed thread: the card goes, for good (kept on disk), and the agent is told nothing. A card already gone is a no-op. */
+  dismissCard(callId: string): SubmitAck {
+    if (this.cards.isExternal(callId)) this.closeClassifierCard(callId, "skipped");
+    else if (this.cards.get(callId)) {
+      this.cards.discard(callId);
+      this.superseded().set(callId, { pagesDone: 0 });
+      this.persistSuperseded();
+      this.syncCards(new Map([[callId, "skipped"]]));
+      this.port.notify();
+    }
+    return { messageId: `card-${callId}`, disposition: "queued" };
+  }
+
   /** Skip a pending card: the agent is told, and a skip counts as the card's resolution among its siblings. */
   async skipCard(callId: string): Promise<SubmitAck> {
     const pending = this.cards.get(callId);

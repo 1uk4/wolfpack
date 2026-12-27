@@ -29,6 +29,6 @@ export interface UsagePort {
   convThreadsFile(den: string): string;
   machineId(env?: NodeJS.ProcessEnv): string;
   /** One parsed ledger line as an event, or undefined when it is not one. */
-  parseEvent(raw: unknown): UsageEvent | undefined;
+  parseEvent(raw: unknown, override?: PriceTable): UsageEvent | undefined;
   defaultLedgerDir(): string;
 }

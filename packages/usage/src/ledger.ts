@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { PriceTable } from "./price-table.js";
 import { parseUsageEvent, type UsageEvent } from "./usage-log.js";
 
 /** The ledger directory: WOLFPACK_USAGE_DIR when set, else ~/.wolfpack/usage. wolfd, workerd and the CLI all use it. */
@@ -27,8 +28,8 @@ function ledgerFiles(dir: string): string[] {
   }
 }
 
-/** Read the ledger. With `since`, months wholly before it are skipped. */
-export function readLedger(dir: string, since?: Date): UsageEvent[] {
+/** Read the ledger. With `since`, months wholly before it are skipped. `override` prices restated rows. */
+export function readLedger(dir: string, since?: Date, override?: PriceTable): UsageEvent[] {
   const fromMonth = since ? since.toISOString().slice(0, 7) : undefined;
   const out: UsageEvent[] = [];
   for (const f of ledgerFiles(dir)) {
@@ -36,7 +37,7 @@ export function readLedger(dir: string, since?: Date): UsageEvent[] {
     for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
       if (!line.trim()) continue;
       try {
-        const e = parseUsageEvent(JSON.parse(line));
+        const e = parseUsageEvent(JSON.parse(line), override);
         if (e) out.push(e);
       } catch {
         /* a torn line */

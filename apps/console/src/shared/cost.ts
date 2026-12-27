@@ -8,12 +8,13 @@ export interface CostMeasures {
 
 const usd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 
-/** The tagged parts, in a fixed order. Other billing (unknown providers) is real spend, so it reads as API. */
+/** The tagged parts, in a fixed order. `other` is spend of a provider whose billing is unknown. */
 export function costParts(m: CostMeasures): string[] {
-  const api = m.apiUsd + (m.otherUsd ?? 0);
+  const other = m.otherUsd ?? 0;
   const parts: string[] = [];
-  if (api > 0) parts.push(`${usd(api)} API`);
+  if (m.apiUsd > 0) parts.push(`${usd(m.apiUsd)} API`);
   if (m.notionalUsd > 0) parts.push(`${usd(m.notionalUsd)} plug-in · est.`);
+  if (other > 0) parts.push(`${usd(other)} other`);
   if (parts.length === 0 && m.calls > 0) parts.push("local · free");
   return parts;
 }

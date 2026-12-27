@@ -1,11 +1,12 @@
 import { createHash } from "node:crypto";
 import { tokensFile } from "../../ports/layout.js";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { STEPS, appendLedger, type UsageEvent } from "@wolfpack/usage";
 import { USAGE_STEPS } from "@wolfpack/protocol";
+import { writePack } from "../../ports/pack-file.js";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { OP, bearer, seedTokens, workerTokenFor } from "../../testing/tokens.js";
 
@@ -35,6 +36,56 @@ const get = (h: HubServer, path: string, headers: Record<string, string> = OP) =
 const day = (machine: string, rows: unknown[], d = "2026-12-01") => ({ machine, day: d, rows });
 
 describe("usage routes", () => {
+  it("prices a restated local plug-in row with the pack's usage.prices", async () => {
+    const root = dir();
+    const plugin = join(root, "plugins", "acme");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-plan"], ownCredentials: true } }));
+    vi.stubEnv("WOLFPACK_PLUGINS_DIR", join(root, "plugins"));
+    const localLedgerDir = join(root, "ledger");
+    appendLedger(localLedgerDir, [
+      {
+        id: "p1",
+        ts: "2026-12-01T10:00:00Z",
+        wolf: "ranger",
+        source: "engine",
+        use: "main",
+        provider: "acme-plan",
+        billing: "acme-plan",
+        model: "m1",
+        input: 1_000_000,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        costSource: "unknown",
+      },
+    ]);
+    try {
+      const prices = { version: "t", models: { m1: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+      const dataDir = dir();
+      seedTokens(dataDir, ["alpha"]);
+      const pack = {
+        version: 1 as const,
+        revision: 0,
+        pack: { id: "demo", name: "demo", owner: "owner" },
+        devices: [],
+        machines: {},
+        keys: {},
+        plugins: {},
+        channels: {},
+        workspaces: {},
+        wolves: {},
+      };
+      await writePack(dataDir, { ...pack, usage: { prices } }, { expectRevision: 0 });
+      const h = await createHubServer({ dataDir, localLedgerDir, localMachine: "alpha" });
+      servers.push(h);
+      const stats = await (await get(h, "/v1/usage/stats?by=wolf")).json();
+      expect(stats.total.notionalUsd).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps one summary per machine and day: a re-post replaces it, and stats group across machines", async () => {
     const h = await start();
     const row = { wolf: "ranger", workspace: "acme", step: "chat", item: "work-acme-1", ...M };

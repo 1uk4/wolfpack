@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { parseUsageEvent, type UsageEvent } from "@wolfpack/usage";
+import { parseUsageEvent, type PriceTable, type UsageEvent } from "@wolfpack/usage";
 
 /**
  * Each wolf's tokens over the last 24 hours, from this machine's usage ledger, for the Pack panel (work-wolfpack-UlWjuV0). Rolling,
@@ -18,15 +18,17 @@ interface WolfTokens {
 
 export interface WolfTokensOptions {
   ledgerDir: string;
+  /** The pack's usage.prices, for restated rows. */
+  priceOverride?: PriceTable;
   now?: () => number;
-  read?: (dir: string, since: Date) => Promise<UsageEvent[]>;
+  read?: (dir: string, since: Date, override?: PriceTable) => Promise<UsageEvent[]>;
   minIntervalMs?: number;
   /** A read still running after this long is given up on, so refreshes resume (default 30 s). */
   readTimeoutMs?: number;
 }
 
 /** Async twin of readLedger (packages/usage): the month files from `since` on, a torn line skipped. */
-async function readLedgerAsync(dir: string, since: Date): Promise<UsageEvent[]> {
+async function readLedgerAsync(dir: string, since: Date, override?: PriceTable): Promise<UsageEvent[]> {
   const fromMonth = since.toISOString().slice(0, 7);
   const files = (await readdir(dir).catch(() => [] as string[])).filter((f) => /^\d{4}-\d{2}\.jsonl$/.test(f) && f.slice(0, 7) >= fromMonth).sort();
   const out: UsageEvent[] = [];
@@ -34,7 +36,7 @@ async function readLedgerAsync(dir: string, since: Date): Promise<UsageEvent[]> 
     for (const line of (await readFile(join(dir, f), "utf8")).split("\n")) {
       if (!line.trim()) continue;
       try {
-        const e = parseUsageEvent(JSON.parse(line));
+        const e = parseUsageEvent(JSON.parse(line), override);
         if (e && Date.parse(e.ts) > since.getTime()) out.push(e); // older than the window: not kept
       } catch {
         /* a torn line */
@@ -59,7 +61,7 @@ export function createWolfTokens(o: WolfTokensOptions): { totals(): Map<string, 
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const events = await Promise.race([
-        read(o.ledgerDir, new Date(since)),
+        read(o.ledgerDir, new Date(since), o.priceOverride),
         new Promise<never>((_, rej) => {
           timer = setTimeout(() => rej(new Error("ledger read timed out")), timeoutMs);
         }),

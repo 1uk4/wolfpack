@@ -60,8 +60,13 @@ const AMBIENT = [
 ];
 for (const k of AMBIENT) delete process.env[k];
 
+// Usage billing reads installed plug-ins: its tests must never see the developer's real plug-in folder.
+if (/\/packages\/usage\/|\/[^/]*(usage|cost|wolf-tokens)[^/]*\.test\.ts$/.test(expect.getState().testPath ?? ""))
+  process.env.WOLFPACK_PLUGINS_DIR = mkdtempSync(join(tmpdir(), "usage-test-plugins-"));
+
 // workerd reads/writes its hub pairing (hub.json) from here; tests must never touch the developer's real ~/.wolfpack/workerd.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { expect } from "vitest";
 process.env.WORKERD_CONFIG_DIR = mkdtempSync(join(tmpdir(), "workerd-test-config-"));

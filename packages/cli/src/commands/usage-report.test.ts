@@ -70,6 +70,30 @@ async function run(opts: Parameters<typeof usageCmd>[1]): Promise<string> {
 }
 
 describe("wolfpack usage report", () => {
+  it("prices a restated plug-in row with the price override in its environment", async () => {
+    const plugin = path.join(dir, "plugins", "acme");
+    fs.mkdirSync(plugin, { recursive: true });
+    fs.writeFileSync(path.join(plugin, "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-plan"], ownCredentials: true } }));
+    vi.stubEnv("WOLFPACK_PLUGINS_DIR", path.join(dir, "plugins"));
+    vi.stubEnv("WOLFPACK_USAGE_PRICES", JSON.stringify({ version: "t", models: { m9: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } } }));
+    const row = ev({
+      id: "p1",
+      ts: "2026-10-22T00:00:00Z",
+      wolf: "beta",
+      provider: "acme-plan",
+      billing: "acme-plan",
+      model: "m9",
+      input: 1_000_000,
+      costSource: "unknown",
+    });
+    fs.writeFileSync(path.join(dir, "2026-10.jsonl"), `${row}\n`);
+    try {
+      expect(await run({ json: true })).toContain('"notionalUsd": 10');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("renders the table by wolf", async () => {
     expect(await run({})).toMatchInlineSnapshot(`
       "

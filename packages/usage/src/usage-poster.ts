@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { readLedger } from "./ledger.js";
+import type { PriceTable } from "./price-table.js";
 import { summarizeMachineDays, type SummaryRow } from "./summary.js";
 
 /** The per-machine switch: pack.yaml `machines.<id>.usage.hubSummaries`; anything but an explicit false is on (ADR 0019). */
@@ -44,6 +45,8 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 export interface UsagePosterOptions {
   /** Longest wait for one hub post and for stop() (default 10 s). */
   timeoutMs?: number;
+  /** The pack's usage.prices, for restated rows. */
+  priceOverride?: PriceTable;
   /** The machine ledger (defaultLedgerDir()). */
   ledgerDir: string;
   /** The hub host id: the machine token may post only this machine. */
@@ -120,7 +123,7 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     if (!(await enabled())) return posted;
     try {
       const today = now().toISOString().slice(0, 10);
-      const days = summarizeMachineDays(readLedger(o.ledgerDir), o.machine);
+      const days = summarizeMachineDays(readLedger(o.ledgerDir, undefined, o.priceOverride), o.machine);
       const state = readState(o.stateFile);
       for (const [day, rows] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
         const d = digest(rows);

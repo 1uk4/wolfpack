@@ -43,7 +43,7 @@ import type { KbDirectOptions } from "@wolfpack/kb-read";
 import { loadOrCreateMachineKey } from "../adapters/machine-key.js";
 import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
 import { createV1Client } from "@wolfpack/client";
-import { defaultLedgerDir } from "@wolfpack/usage";
+import { defaultLedgerDir, priceOverrideFromEnv } from "@wolfpack/usage";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
 import { createPackRuntime, type PackRuntime } from "../services/pack-runtime.js";
 import { instancesOf } from "../services/instances.js";
@@ -265,6 +265,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       log(`[workerd] usage: no pack price override: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
+  // The same override for what workerd itself reads from the ledger.
+  const priceOverride = priceOverrideFromEnv(spawnEnv, (l) => log(`[workerd] ${l}`));
   // Each wolfd learns this machine's id from the hub host id (usage stamping, ADR 0018).
   // One switch for the activity lane: the feed below scans it, and each wolfd is told where to write it. Off by default.
   const activityFeedOn = opts.activityFeed === true || /^(1|true|on|yes)$/i.test((env.WORKERD_ACTIVITY_FEED ?? "").trim());
@@ -311,6 +313,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
+        ...(priceOverride ? { priceOverride } : {}),
         machine: hubCfg.hostId,
         client: usageClient,
         stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
@@ -439,7 +442,9 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       send: (load) => liveLoadOk && link!.sendFrame({ t: "load", load }),
     });
     // The same ledger the usage poster reads, and only when it runs: a test that injects a hub never reads the real ledger.
-    const wolfTokens = usageOpts ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir() }) : undefined;
+    const wolfTokens = usageOpts
+      ? createWolfTokens({ ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(), ...(priceOverride ? { priceOverride } : {}) })
+      : undefined;
     presence = createPresenceReporter({
       hostId: hubCfg.hostId,
       machine: machineName(),

@@ -12,7 +12,7 @@
 import { open, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { usage } from "../adapters/usage.js";
-import type { UsageEvent } from "../ports/usage.js";
+import type { PriceTable, UsageEvent } from "../ports/usage.js";
 import type { ThreadCost } from "@wolfpack/protocol";
 
 const DEFAULT_MAX_BYTES = 64 * 1024 * 1024;
@@ -60,6 +60,7 @@ export class ThreadCosts implements ThreadCostSource {
   private readonly totals = new Map<string, Acc>();
   private readonly offsets = new Map<string, number>();
   private readonly idents = new Map<string, Ident>();
+  private readonly priceOverride: PriceTable | undefined;
   private partial = false;
   private seeded = false;
   private chain: Promise<void> = Promise.resolve();
@@ -75,8 +76,9 @@ export class ThreadCosts implements ThreadCostSource {
   /** `maxBytes` caps the seed read; `maxLineBytes` drops longer lines (usage rows are small); `chunkBytes` is the read size (a yield follows each chunk). Both are options so tests can use small ones. */
   constructor(
     private readonly dir: string,
-    opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open } = {},
+    opts: { maxBytes?: number; chunkBytes?: number; maxLineBytes?: number; open?: typeof open; priceOverride?: PriceTable } = {},
   ) {
+    this.priceOverride = opts.priceOverride;
     this.openFile = opts.open ?? open;
     this.maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES;
     this.chunkBytes = opts.chunkBytes ?? CHUNK;
@@ -296,7 +298,7 @@ export class ThreadCosts implements ThreadCostSource {
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
       try {
-        const e = usage().parseEvent(JSON.parse(line));
+        const e = usage().parseEvent(JSON.parse(line), this.priceOverride);
         if (e) this.add(e);
       } catch {
         /* a torn line */

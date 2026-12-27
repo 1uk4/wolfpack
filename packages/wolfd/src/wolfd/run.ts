@@ -526,7 +526,7 @@ async function startConfigured(
     // Legacy readers for backfill: <wolvesRoot>/local/<wolf> is the wolf's home, mirrors of VPS hosts sit next to local.
     const backfill = opts.usageBackfill === undefined ? backfillSourceFor(config.file) : opts.usageBackfill || undefined;
     const usageLedgerDir = opts.usageLedgerDir ?? join(config.den, "usage-ledger");
-    const threadCosts = new ThreadCosts(usageLedgerDir);
+    const threadCosts = new ThreadCosts(usageLedgerDir, opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {});
     const ingester = usage().createIngester({
       onIngested: () => threadCosts.refresh(),
       den: config.den,

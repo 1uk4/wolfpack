@@ -1,5 +1,5 @@
 // wolfpack-test: no-cache
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UsageEvent } from "@wolfpack/usage";
@@ -107,6 +107,26 @@ describe("wolf tokens over the last 24 h", () => {
       expect(t.totals().get("alpha")).toEqual({ input: 10, output: 1 });
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("prices a restated plug-in row with the pack's price override", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wt-price-"));
+    const plugin = join(dir, "plugins", "acme");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, "package.json"), JSON.stringify({ wolfpack: { apiVersion: 1, providers: ["acme-plan"], ownCredentials: true } }));
+    vi.stubEnv("WOLFPACK_PLUGINS_DIR", join(dir, "plugins"));
+    try {
+      const row = { ...ev("alpha", 1, 1_000_000, 0), provider: "acme-plan", billing: "acme-plan", model: "m1", costUsd: undefined, costSource: "unknown" };
+      writeFileSync(join(dir, "2026-12.jsonl"), `${JSON.stringify(row)}\n`);
+      const priceOverride = { version: "t", models: { m1: { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 } } };
+      const t = createWolfTokens({ ledgerDir: dir, now: () => NOW, priceOverride });
+      t.totals();
+      await new Promise((r) => setTimeout(r, 100));
+      expect(t.totals().get("alpha")?.usd).toBe(10);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

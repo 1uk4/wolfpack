@@ -18,7 +18,7 @@ import {
   type UsageSummaryBody,
   type UsageSummaryRow,
 } from "@wolfpack/protocol";
-import { readLedger, summarizeEvents } from "@wolfpack/usage";
+import { loadPriceOverride, readLedger, summarizeEvents, type PriceTable } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
 
@@ -43,6 +43,8 @@ export interface UsageStoreOptions {
   localLedgerDir?: string;
   /** Machine id for ledger rows with no `machine` stamp. Default "local". */
   localMachine?: string;
+  /** The pack's `usage.prices`, for restated local rows. */
+  localPrices?: () => Promise<unknown>;
 }
 
 /** One code-unit order for sorting and for the cursor comparison. */
@@ -97,6 +99,15 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     (!f.item || r.item === f.item) &&
     (!f.step || r.step === f.step);
 
+  /** An unreadable pack or table means the shipped prices: the report still answers. */
+  async function localOverride(): Promise<PriceTable | undefined> {
+    try {
+      return loadPriceOverride(await opts.localPrices?.());
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Every row matching the filters: stored summaries, plus local ledger rows for (machine, day) pairs with no stored summary. */
   async function rows(f: UsageFilters): Promise<UsageSummaryRow[]> {
     const out: UsageSummaryRow[] = [];
@@ -109,7 +120,7 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     }
     if (opts.localLedgerDir) {
       const since = f.since ? new Date(`${f.since}T00:00:00Z`) : undefined;
-      const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since), localMachine);
+      const local: UsageSummaryRow[] = summarizeEvents(readLedger(opts.localLedgerDir, since, await localOverride()), localMachine);
       for (const r of local) if (!stored.has(`${r.machine}\u0001${r.day}`) && matches(r, f)) out.push(r);
     }
     return out.sort((a, b) => cmp(rowKey(a), rowKey(b)));

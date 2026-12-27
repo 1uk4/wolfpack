@@ -46,6 +46,17 @@ describe("console relay through the hub", () => {
     expect((await get("/v1/threads?wolf=ghost")).status).toBe(404);
   });
 
+  it("a browser's Origin from the hub console does not reach the worker's local /v1", async () => {
+    const { get } = await rig();
+    const post = await get("/v1/threads", undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://hub.example" },
+      body: JSON.stringify({ kind: "feature", workItemId: "w1", firstPrompt: "hi", wolf: "alpha" }),
+    });
+    expect(post.status).toBe(201);
+    expect(((await post.json()) as any).origin).toBeNull();
+  });
+
   it("prompt PUT and DELETE cross the hub and the worker link with body and If-Match; a stale etag comes back as a conflict", async () => {
     const { r, token } = await rig();
     const c = createV1Client({ baseUrl: r.hub.url, token });

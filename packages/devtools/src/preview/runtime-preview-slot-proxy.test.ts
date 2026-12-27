@@ -67,4 +67,53 @@ describe("static-shell slot proxy", () => {
     expect(second).toBe("hub POST /v1/echo body=payload");
     expect(connections).toBe(2);
   });
+
+  it("refuses a foreign Host or Origin, on a page, an API call and an upgrade, before anything reaches an upstream", async () => {
+    const reached: string[] = [];
+    const upstream = () => {
+      const s = http.createServer((q, r) => (reached.push(`${q.url} auth=${q.headers.authorization ?? "none"}`), r.end("up")));
+      s.on(
+        "upgrade",
+        (q, sock) => (reached.push(`upgrade ${q.url}`), sock.end("HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n")),
+      );
+      return listen(s);
+    };
+    let seen = 0;
+    const ui = await upstream();
+    const hub = await upstream();
+    const front = await listen(
+      createSlotProxy({ ui: { host: "127.0.0.1", port: ui }, hub: { url: `http://127.0.0.1:${hub}`, token: "T1" }, onRequest: () => seen++ }),
+    );
+    const bad: Record<string, string>[] = [{ Host: `other.example:${front}` }, { Origin: "https://other.example" }, { Origin: "null" }];
+    for (const h of bad) {
+      for (const p of ["/", "/v1/threads", "/v1/events"]) expect([p, h, await status(front, p, h)]).toEqual([p, h, 403]);
+      for (const p of ["/_next/webpack-hmr", "/v1/link"])
+        expect([p, h, await status(front, p, { ...h, Connection: "Upgrade", Upgrade: "websocket" })]).toEqual([p, h, 403]);
+    }
+    expect(reached).toEqual([]);
+    expect(seen).toBe(0);
+
+    // A local browser (any loopback name and port) and its live-reload socket, and a client with no Origin.
+    for (const host of [`127.0.0.1:${front}`, `localhost:${front}`, `[::1]:${front}`]) expect(await status(front, "/v1/threads", { Host: host })).toBe(200);
+    for (const Origin of [`http://127.0.0.1:${front}`, "http://localhost:3000"]) expect(await status(front, "/", { Origin })).toBe(200);
+    expect(await status(front, "/_next/webpack-hmr", { Origin: `http://127.0.0.1:${front}`, Connection: "Upgrade", Upgrade: "websocket" })).toBe(101);
+  });
+
+  it("serves no static file to a foreign Host", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "slot-host-"));
+    fs.writeFileSync(path.join(dir, "index.html"), "SHELL");
+    const front = await listen(createSlotProxy({ staticDir: dir, hub: { url: "http://127.0.0.1:1" } }));
+    expect(await status(front, "/", { Host: "other.example" })).toBe(403);
+    fs.rmSync(dir, { recursive: true });
+  });
 });
+
+/** The status of one request with exactly these headers; fetch cannot set Host. */
+function status(port: number, p: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: "127.0.0.1", port, path: p, headers, agent: false }, (res) => (res.resume(), resolve(res.statusCode ?? 0)));
+    r.on("upgrade", (res, socket) => (socket.destroy(), resolve(res.statusCode ?? 0)));
+    r.on("error", reject);
+    r.end();
+  });
+}

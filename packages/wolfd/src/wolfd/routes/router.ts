@@ -12,6 +12,7 @@ import {
   v1ErrorEnvelopeOf,
   type V1HttpMethod,
 } from "@wolfpack/protocol";
+import { hub } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
 import type { WolfdContext } from "../wolfd-context.js";
 
@@ -42,6 +43,8 @@ export interface RouterOptions {
   checkWolf(name: string): void;
   /** The /healthz body (no auth, in-memory only). */
   health(): unknown;
+  /** Is the server listening on a unix socket (read per request: it listens after the router is built). */
+  unixSocket?(): boolean;
   /** Maps errors that are not HttpErrors (the memory package's cursor error) to an HttpError. */
   mapError?(e: unknown): HttpError | undefined;
 }
@@ -120,6 +123,9 @@ export class Router {
   private async dispatch(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://wolfd");
     res.setHeader(PROTOCOL_VERSION_HEADER, String(PROTOCOL_VERSION));
+    // Before any route, /healthz and streams included.
+    const refusal = hub().localRequestRefusal(req, { unixSocket: this.o.unixSocket?.() });
+    if (refusal) throw new HttpError("forbidden", refusal);
     if (url.pathname === "/healthz" && req.method === "GET") return sendJson(res, 200, this.o.health());
     const m = this.match(req.method ?? "GET", url.pathname);
     if (typeof m !== "object") {

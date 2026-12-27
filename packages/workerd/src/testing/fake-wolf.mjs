@@ -120,6 +120,7 @@ const server = createServer((req, res) => {
         echo: Buffer.concat(bufs).toString("utf8"),
         type: req.headers["content-type"] ?? null,
         auth: req.headers.authorization ?? null,
+        origin: req.headers.origin ?? null,
       }),
     );
     return;

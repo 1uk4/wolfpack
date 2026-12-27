@@ -1,4 +1,8 @@
 /** Serving behaviours beyond the contract: snapshots on engine resync, mid-run attach, message reconstruction. */
+import { mkdtempSync, rmSync } from "node:fs";
+import { request as nodeRequest, type RequestOptions } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseThreadEvent, type ThreadEvent } from "@wolfpack/protocol";
 import { applyEntry, messagesFromEntries } from "./threads/messages.js";
@@ -382,5 +386,51 @@ describe("workspace branch tree route", () => {
     expect(await workIds(["acme-app"])).toBe("work-acme-app-aBcDeFg");
     expect(await workIds(["a", "b"])).toBeUndefined();
     expect(await workIds()).toBeUndefined();
+  });
+});
+
+/** The status of one request with exactly these headers (over TCP or a unix socket); a stream is cut after its head. */
+function status(to: string, path: string, headers: Record<string, string> = {}, method = "GET"): Promise<number> {
+  const u = to.startsWith("unix:") ? undefined : new URL(to);
+  const target: RequestOptions = u ? { host: u.hostname, port: u.port } : { socketPath: to.slice("unix:".length) };
+  return new Promise((resolve, reject) => {
+    const r = nodeRequest({ ...target, path, method, headers }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+      if (String(res.headers["content-type"]).startsWith("text/event-stream")) r.destroy();
+    });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+describe("WolfServer local requests: Host and Origin", () => {
+  it("over TCP refuses a foreign Host, and a foreign or null Origin for a read, a bodyless POST and a stream", async () => {
+    const { url } = await boot(new ScriptedEngine());
+    for (const path of ["/v1/wolves", "/healthz"]) expect(await status(url, path, { Host: "other.example" })).toBe(403);
+    expect(await status(url, "/v1/wolves", { Host: "wolf" })).toBe(403);
+    for (const Origin of ["https://other.example", "null"]) {
+      expect(await status(url, "/v1/wolves", { Origin })).toBe(403);
+      expect(await status(url, `${THREAD}/abort`, { Origin }, "POST")).toBe(403);
+      expect(await status(url, STREAM, { Origin })).toBe(403);
+    }
+    // workerd and the CLI send no Origin; a local console's page is on loopback.
+    expect(await status(url, "/v1/wolves")).toBe(200);
+    expect(await status(url, "/v1/wolves", { Origin: "http://127.0.0.1:3210" })).toBe(200);
+  });
+
+  it("over a unix socket needs no Host name (Node sends `localhost` there) but still refuses a foreign Origin", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "wsock-"));
+    const server = new WolfServer({ name: "w", conversation: new ScriptedEngine() });
+    servers.push(server);
+    await server.attach();
+    const sock = await server.listenSocket(join(dir, "s", "serve.sock"));
+    try {
+      expect(await status(sock, "/v1/wolves", { Host: "localhost" })).toBe(200);
+      expect(await status(sock, "/v1/wolves", { Host: "any.name" })).toBe(200);
+      expect(await status(sock, "/v1/wolves", { Origin: "https://other.example" })).toBe(403);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

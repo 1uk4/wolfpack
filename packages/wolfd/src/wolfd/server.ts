@@ -182,6 +182,7 @@ export class WolfServer {
       defs: allRouteDefs({ ...(opts.env ? { env: opts.env } : {}), ...(opts.keysFetch ? { keysFetch: opts.keysFetch } : {}) }),
       svc,
       checkWolf,
+      unixSocket: () => typeof http.address() === "string",
       health: () => ({
         ...baseHealth("wolfd", life.lagMonitor(), WOLFD_VERSION),
         wolf: name,

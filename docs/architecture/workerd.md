@@ -11,6 +11,16 @@ workerd runs on every machine in the pack. It syncs the pack and generates each 
 
 ## As built
 
+### Host and Origin on the local /v1
+
+workerd and wolfd check both on every request, `/healthz` and event streams included, and answer 403 before a route runs (`localRequestRefusal` in `@wolfpack/client/node`).
+
+- **Host** (TCP) must be `localhost`, `127.0.0.1`, `[::1]`, workerd's `--host`, or the address the request connected to. Over a unix socket it is not checked.
+- **Origin** must be absent, or `http` or `https` on one of those names. `null` is refused. Any port on those names counts as local.
+- Another name for the machine (a DNS name for the `--host` address) is refused, and so is a proxy that puts its own name in front.
+- The hub relay drops the browser's Origin, and workerd drops it before forwarding to wolfd.
+- The local console proxy (`wolfpack up`, the preview) binds loopback and accepts loopback names only.
+
 ### Presence
 
 Built (decision 0030). One presence reporter (`presence.ts`) probes each wolfd (`/healthz`, as `proxy.ts` does); a wolfd that does not answer is offline with no threads. It sends one `report` frame over `/v1/link`: on welcome (when the welcome advertises `inventory`), when a wolf is added or removed, about a second after a wolf changes state, and every 30 s (`presenceEveryMs`). `machine` is not in the frame; the hub takes it from `hello`. `threads` stays empty until thread focus arrives (F13). The frame still carries `entries` (versions, key presence, update state) for the Pack panel; see Deferred. The separate inventory reporter is gone.

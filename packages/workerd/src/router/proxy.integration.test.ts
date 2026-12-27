@@ -1,5 +1,5 @@
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingHttpHeaders } from "node:http";
+import { createServer, request as nodeRequest, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -348,6 +348,74 @@ describe("workerd proxy: settings-save announce", () => {
     } finally {
       await srv.close();
       await new Promise<void>((r) => wolf.close(() => r()));
+    }
+  });
+});
+
+/** The status (and body) of one request with exactly these headers; fetch cannot set Host. A stream is cut after its head. */
+function raw(url: string, path: string, headers: Record<string, string>, method = "GET"): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const r = nodeRequest({ host: u.hostname, port: u.port, path, method, headers }, (res) => {
+      const status = res.statusCode ?? 0;
+      let body = "";
+      if (String(res.headers["content-type"]).startsWith("text/event-stream")) return (r.destroy(), resolve({ status, body }));
+      res.on("data", (d) => (body += d));
+      res.on("end", () => resolve({ status, body }));
+    });
+    r.on("error", reject);
+    r.end();
+  });
+}
+
+describe("workerd local requests: Host and Origin", () => {
+  const paths = ["/v1/wolves", "/healthz", "/direct/v1/wolves"];
+
+  it("refuses a foreign Host on every path, with the error envelope", async () => {
+    for (const path of paths) {
+      const r = await raw(base, path, { Host: "other.example:80" });
+      expect([path, r.status, JSON.parse(r.body).error.code]).toEqual([path, 403, "forbidden"]);
+    }
+  });
+
+  it("refuses a foreign or null Origin for a read, a bodyless POST and a stream", async () => {
+    for (const Origin of ["https://other.example", "null"]) {
+      expect((await raw(base, "/v1/wolves", { Origin })).status).toBe(403);
+      expect((await raw(base, "/v1/threads/alpha%2Fhome/abort", { Origin }, "POST")).status).toBe(403);
+      expect((await raw(base, "/v1/threads/alpha%2Fhome/stream", { Origin })).status).toBe(403);
+    }
+  });
+
+  it("passes a local client with no Origin and a page on loopback (a local console or preview proxy)", async () => {
+    const port = new URL(base).port;
+    for (const Host of [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]) expect((await raw(base, "/v1/wolves", { Host })).status).toBe(200);
+    for (const Origin of ["http://127.0.0.1:3231", "http://localhost:3230", "http://[::1]:3230"])
+      expect((await raw(base, "/v1/wolves", { Origin })).status).toBe(200);
+  });
+
+  // 127.0.0.2 is a second address only where the whole of 127/8 is on the loopback interface.
+  it.skipIf(process.platform !== "linux")("on a wildcard bind accepts the address actually connected to, and no other", async () => {
+    const bound = new WorkerdServer({ registry: sup });
+    const url = (await bound.listen(0, "0.0.0.0")).replace("0.0.0.0", "127.0.0.2");
+    try {
+      const port = new URL(url).port;
+      expect((await raw(url, "/v1/wolves", { Host: `127.0.0.2:${port}` })).status).toBe(200);
+      expect((await raw(url, "/v1/wolves", { Host: `127.0.0.3:${port}` })).status).toBe(403);
+    } finally {
+      await bound.close();
+    }
+  });
+
+  it("accepts the configured --host name, and vets the Origin itself so the wolf never sees it", async () => {
+    const bound = new WorkerdServer({ registry: sup });
+    const url = await bound.listen(0, "127.1"); // a spelling of loopback that is only allowed because it is the configured one
+    try {
+      const host = `127.1:${new URL(url).port}`;
+      const r = await raw(url, "/v1/threads?wolf=alpha", { Host: host, Origin: `http://${host}` }, "POST");
+      expect([r.status, JSON.parse(r.body).origin]).toEqual([201, null]);
+      expect((await raw(base, "/v1/wolves", { Host: host })).status).toBe(403);
+    } finally {
+      await bound.close();
     }
   });
 });

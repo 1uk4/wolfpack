@@ -115,6 +115,7 @@ export function buildContext(m: ContextModules): WolfdContext {
       withWorkspace: (summary) => registry.withWorkspace(summary),
       workspaceOf: (t) => registry.workspaceOf(t),
       openFeature: (id) => handoff.openFeatureThread(id),
+      restoreLoop: (id) => loops.restore(id),
       startLoop: (a) => loops.start(a),
       draftLoop: (a) => {
         if (!opts.loopDraft) throw new HttpError("engine_error", "this wolf cannot draft loops");

@@ -255,8 +255,12 @@ export class ThreadRuntime {
     this.compaction.setAuto(w.snapshot.compactions.length > 0);
     this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
-    this.ownerQueue.load(); // before the pump: it settles them
-    this.held.load();
+    // A loop run that is over (opened again after a restart) is history: what still waits on disk is never sent.
+    const over = this.summary.kind === "loop" && !!this.summary.closed;
+    if (!over) {
+      this.ownerQueue.load(); // before the pump: it settles them
+      this.held.load();
+    }
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);

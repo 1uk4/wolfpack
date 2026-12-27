@@ -12,12 +12,13 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import { DEFAULT_LOOP_THREADS_KEEP, pruneLoopThreads } from "./loop-prune.js";
-import { loadThreads, loopThreadId, removeThread, saveThread, type SavedThread } from "../threads/threads.js";
+import { loadThreads, loopThreadId, removeThread, saveThread, settingsOfSaved, type SavedThread } from "../threads/threads.js";
 
 const { promptSection } = kb();
 
 const DEFAULT_CAP_MINUTES = 60;
 const SUMMARY_MAX = 140;
+const RESTARTED = "wolfd restarted";
 
 interface LoopItem {
   title: string;
@@ -102,7 +103,56 @@ export class LoopThreads {
   /** Runs in flight, by work item: one run per loop at a time. */
   private readonly active = new Map<string, ActiveRun>();
 
+  /** Saved run threads being opened again, by thread id: concurrent requests share one load. */
+  private readonly restoring = new Map<string, Promise<void>>();
+
   constructor(private readonly d: LoopThreadDeps) {}
+
+  /**
+   * A saved run thread is not attached at startup (up to 50 per loop): the first request for it opens it as read-only history.
+   * A saved run that is not live is over, so it is closed whether or not recoverSaved has recorded why yet. Other ids: nothing.
+   */
+  restore(id: string): Promise<void> | undefined {
+    const pending = this.restoring.get(id);
+    if (pending || this.d.threads.has(id) || !id.startsWith(`${this.d.name}/loop-`)) return pending;
+    const load = this.open(id)
+      .catch((e) => this.d.opts.onError?.(new Error(`thread ${id} not opened: ${e instanceof Error ? e.message : String(e)}`)))
+      .finally(() => this.restoring.delete(id));
+    this.restoring.set(id, load);
+    return load;
+  }
+
+  private async open(id: string): Promise<void> {
+    const { den, conversations } = this.d.opts;
+    if (!den || !conversations) return;
+    const saved = () => loadThreads(den, (e) => this.d.opts.onError?.(e)).find((r) => r.id === id && r.kind === "loop");
+    const row = saved();
+    if (!row) return;
+    const conv = await conversations.get(row.conversationId);
+    if (!conv) throw new Error(`conversation ${row.conversationId} is gone`);
+    const now = saved(); // pruned while the conversation loaded: stays gone
+    if (!now) return;
+    const t = this.d.registry.makeThread(
+      {
+        id,
+        wolf: this.d.name,
+        kind: "loop",
+        title: now.title,
+        boundWorkItem: now.workItemId,
+        settings: settingsOfSaved(now),
+        closed: true,
+        closedReason: now.closedReason ?? RESTARTED,
+      },
+      conv,
+    );
+    try {
+      await t.attach();
+    } catch (e) {
+      this.d.threads.delete(id);
+      await t.close().catch(() => {});
+      throw e;
+    }
+  }
 
   private async report(workId: string, runId: string, body: LoopRunResultBody): Promise<void> {
     const send =
@@ -266,12 +316,12 @@ export class LoopThreads {
       if (r.kind !== "loop" || r.closedReason) continue;
       void (async () => {
         try {
-          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: "wolfd restarted" });
+          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED });
         } catch (e) {
           onError(e);
         } finally {
           try {
-            saveThread(den, { ...r, closedReason: "wolfd restarted" }, onError);
+            saveThread(den, { ...r, closedReason: RESTARTED }, onError);
           } catch (e) {
             onError(e);
           }

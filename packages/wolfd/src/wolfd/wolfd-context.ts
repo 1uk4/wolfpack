@@ -75,6 +75,8 @@ interface ThreadOps {
   workspaceOf(t: ThreadRuntime): Promise<ThreadWorkspace | undefined>;
   openFeature(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }>;
   /** Start one loop run in its own thread (work-wolfpack-uQZeXFE). */
+  /** Open a saved loop run thread that is not loaded (after a restart) before a route looks it up. */
+  restoreLoop(id: string): Promise<void> | undefined;
   startLoop(a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<WolfLoopRunResponse>;
   /** Draft a loop from a description; nothing is saved (work-wolfpack-z13FpiK). */
   draftLoop(a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }): Promise<LoopDraftResponse>;

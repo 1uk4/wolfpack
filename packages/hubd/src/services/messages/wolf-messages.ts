@@ -58,9 +58,10 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
   const isOpen = (m: WolfMessage): boolean => m.status === "pending" || m.status === "promoted";
   const requestOf = (m: WolfMessage, list = d.approvals.list()): MessageApprovalRequest | undefined =>
     list.find((r): r is MessageApprovalRequest => r.kind === "message" && r.messageId === m.id);
-  /** Bring an open message in line with its request: adopt its id, and take its decision if it has one. */
-  const converge = (m: WolfMessage, request: MessageApprovalRequest | undefined): WolfMessage => {
-    if (!request || !isOpen(m)) return m;
+  /** Bring an open message in line with its request: adopt its id, and take the owner's decision if it has one. */
+  const converge = (m: WolfMessage, found: MessageApprovalRequest | undefined): WolfMessage => {
+    if (!found || !isOpen(m)) return m;
+    const request = d.approvals.reopenMessage(found);
     if (request.status === "pending") return m.requestId ? m : patch(m.id, { status: "promoted", requestId: request.id });
     const reason = request.reason?.slice(0, WOLF_MESSAGE_REASON_MAX);
     return patch(m.id, {
@@ -107,7 +108,7 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
       const before = get(id);
       const existing = requestOf(before);
       const m = converge(before, existing);
-      if (existing) return { message: m, request: existing, filed: false };
+      if (existing) return { message: m, request: requestOf(m)!, filed: false };
       if (m.status !== "pending") throw new HubError("conflict", `message ${id} is already ${m.status}`);
       const request = d.approvals.fileMessage({ messageId: m.id, from: m.from, to: m.to, text: m.text }, m.fromThread);
       return { message: patch(id, { status: "promoted", requestId: request.id }), request, filed: true };

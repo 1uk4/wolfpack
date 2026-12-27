@@ -1,7 +1,7 @@
 /** A finished loop run's thread is history: nothing on it may start a turn. A running one still works as before. Real engine, scripted model. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../te
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 
 const ID = "work-wolfpack-loop0001";
+const FEATURE = "work-wolfpack-feat0001";
 let tw: TestWolf | undefined;
 let workApi: Server | undefined;
 let root: string | undefined;
@@ -54,7 +55,8 @@ async function boot(script: FauxResponseStep[]): Promise<TestWolf> {
       req.on("end", () => {
         res.setHeader("content-type", "application/json");
         if (req.url?.endsWith("/result")) results.push(JSON.parse(raw));
-        const item = { id: ID, kind: "task", title: "Nightly", stage: "in_build", domain: "wolfpack", dependsOn: [] };
+        const feature = req.url?.includes(FEATURE);
+        const item = { id: feature ? FEATURE : ID, kind: feature ? "feature" : "task", title: "Nightly", stage: "in_build", domain: "wolfpack", dependsOn: [] };
         res.end(JSON.stringify(req.method === "GET" ? { item, body: "## Prompt\n\nCheck.\n" } : { ok: true }));
       });
     });
@@ -63,7 +65,12 @@ async function boot(script: FauxResponseStep[]): Promise<TestWolf> {
   tw = await startTestWolf({
     script,
     hooks: { extensions: (rt) => [plainCardExtension(rt), holdExtension(rt)] },
-    env: { WORK_ENDPOINT: `http://127.0.0.1:${(workApi.address() as AddressInfo).port}`, WORK_TOKEN: "tok" },
+    env: {
+      WOLFPACK_SUBAGENT_SLOT_POLL_MS: "50",
+      WOLFPACK_SUBAGENT_SLOTS: join((root ??= mkdtempSync(join(tmpdir(), "loop-closed-"))), "slots"),
+      WORK_ENDPOINT: `http://127.0.0.1:${(workApi.address() as AddressInfo).port}`,
+      WORK_TOKEN: "tok",
+    },
     root: (root ??= mkdtempSync(join(tmpdir(), "loop-closed-"))), // kept across a restart
   });
   return tw;
@@ -82,7 +89,7 @@ const ask = (...q: string[]) =>
     { stopReason: "toolUse" },
   );
 
-/** The finished thread: no card waits, it is not needs-you, the question is still in the transcript, and skip and compact are refused. */
+/** The finished thread: no card waits, it is not needs-you, the question is still in the transcript, and compact is refused; a skip succeeds; none of it reaches the model. */
 async function expectHistory(id: string, callId: string): Promise<void> {
   const t = (await call("GET", at(id))).body;
   expect(t).toMatchObject({ closed: true, status: "idle", busy: false });
@@ -90,15 +97,14 @@ async function expectHistory(id: string, callId: string): Promise<void> {
   expect(JSON.stringify(t.messages)).toContain("Which branch?");
   expect(await cards()).toEqual([]);
   const requests = tw!.scripted.faux.state.callCount;
-  for (const path of [`${at(id)}/cards/${callId}/skip`, `${at(id)}/compact`]) {
-    const res = await call("POST", path);
-    expect([res.status, res.body.error?.code]).toEqual([409, "thread_closed"]);
-  }
+  expect((await call("POST", `${at(id)}/cards/${callId}/skip`)).status).toBe(200);
+  const res = await call("POST", `${at(id)}/compact`);
+  expect([res.status, res.body.error?.code]).toEqual([409, "thread_closed"]);
   expect(tw!.scripted.faux.state.callCount).toBe(requests);
 }
 
 describe("a finished loop run that left a question card", () => {
-  it("tells the owner the question, drops the card, and refuses skip and compact, before and after a restart", async () => {
+  it("tells the owner the question, drops the card, and lets skip change nothing and refuses compact, before and after a restart", async () => {
     await boot([ask("Which branch?"), fauxAssistantMessage("unused")]);
     const id = await run();
     await vi.waitFor(() => expect(results).toMatchObject([{ status: "ok", needsYou: "Which branch?" }]));
@@ -123,5 +129,67 @@ describe("a running loop run", () => {
     expect(await call("POST", `${at(id)}/cards/${second.callId}/skip`)).toMatchObject({ status: 200 });
     release();
     await vi.waitFor(() => expect(results).toMatchObject([{ status: "ok", summary: "done" }]));
+  });
+});
+
+describe("a card left in a closed feature thread", () => {
+  it("is cleared by a skip without a model request, stays cleared after a restart, and still refuses an answer", async () => {
+    await boot([ask("Which branch?"), fauxAssistantMessage("unused")]);
+    const id = (await call("POST", "/v1/threads", { kind: "feature", workItemId: FEATURE, firstPrompt: "go" })).body.id as string;
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1));
+    const [{ callId }] = await cards();
+    await vi.waitFor(async () => expect((await call("GET", at(id))).body.busy).toBe(false));
+    expect((await call("PATCH", at(id), { closed: true })).status).toBe(200);
+    const requests = tw!.scripted.faux.state.callCount;
+    const answer = await call("POST", `${at(id)}/cards/${callId}/answer`, { answers: { answer: { value: "main" } } });
+    expect([answer.status, answer.body.error?.code]).toEqual([409, "thread_closed"]);
+    expect((await call("POST", `${at(id)}/cards/${callId}/skip`)).status).toBe(200);
+    expect(await cards()).toEqual([]);
+    expect((await call("GET", at(id))).body).toMatchObject({ status: "idle" });
+    expect(tw!.scripted.faux.state.callCount).toBe(requests);
+    await tw!.stop();
+    await boot([]);
+    expect((await call("GET", at(id))).body).toMatchObject({ closed: true, status: "idle" });
+    expect(await cards()).toEqual([]);
+    expect(tw!.scripted.faux.state.callCount).toBe(0);
+  });
+});
+
+describe("a sub-agent of a finished loop run", () => {
+  it("has no card left once the run ends or after a restart, and answering the old one does not resume it", async () => {
+    const reply: FauxResponseStep = (context) => {
+      const seen = JSON.stringify(context.messages);
+      const toolDone = seen.includes('"toolResult"');
+      if (seen.includes("Check.")) return toolDone ? fauxAssistantMessage("SUMMARY: done") : spawn;
+      return toolDone ? fauxAssistantMessage("unused") : ask("Which tag?");
+    };
+    const spawn = fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "look", name: "kid" }), { stopReason: "toolUse" });
+    await boot(Array.from({ length: 6 }, () => reply));
+    mkdirSync(join(root!, "agent", "agents"), { recursive: true });
+    writeFileSync(
+      join(root!, "agent", "agents", "tester.md"),
+      "---\nname: tester\ndescription: A test agent\nmodel: fast\ntools: read, plain_card\n---\n\nYou are a test agent.\n",
+    );
+    const id = await run();
+    await vi.waitFor(() => expect(results).toHaveLength(1));
+    let threadId = "";
+    let callId = "";
+    await vi.waitFor(async () => {
+      threadId = (await call("GET", `${at(id)}/children`)).body.items[0].id;
+      const child = (await call("GET", at(threadId))).body;
+      expect(child.busy).toBe(false);
+      callId = JSON.stringify(child.messages).match(/"callId":"([^"]+)"/)![1];
+    });
+    const refused = async () => {
+      expect(await cards()).toEqual([]);
+      const requests = tw!.scripted.faux.state.callCount;
+      const answer = await call("POST", `${at(threadId)}/cards/${callId}/answer`, { answers: { answer: { value: "v1" } } });
+      expect([answer.status, answer.body.error?.code]).toEqual([409, "thread_closed"]);
+      expect(tw!.scripted.faux.state.callCount).toBe(requests);
+    };
+    await refused();
+    await tw!.stop();
+    await boot([]);
+    await refused();
   });
 });

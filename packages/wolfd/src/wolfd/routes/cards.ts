@@ -90,7 +90,15 @@ export function cardsRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
-        await svc.assertOpen(t);
+        // A closed thread's card is only cleared: nothing reaches the model.
+        const closed = await svc.assertOpen(t).then(
+          () => false,
+          (e: unknown) => {
+            if (e instanceof HttpError && e.code === "thread_closed") return true;
+            throw e;
+          },
+        );
+        if (closed) return c.json(200, t.dismissCard(params.callId));
         if (t.isClassifierCard(params.callId) && svc.handoffRows.owns(params.callId))
           return c.json(200, await svc.handoffRows.answer(params.callId, undefined));
         if (t.isClassifierCard(params.callId)) return c.json(200, await svc.answerClassifierCard(t, params.callId, undefined));

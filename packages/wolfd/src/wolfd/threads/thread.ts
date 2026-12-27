@@ -247,19 +247,21 @@ export class ThreadRuntime {
     this.host.applyTier?.(this.conv, tier)?.catch((e) => this.host.onError(e));
   }
 
-  /** A loop run that is over is history: it takes no message and no turn, and none of its cards waits. */
-  private get runOver(): boolean {
-    return this.summary.kind === "loop" && !!this.summary.closed;
+  /** A loop run that is over, its sub-agents included, is history: no message, no turn, and none of its cards waits. */
+  get runOver(): boolean {
+    return (this.summary.kind === "loop" && !!this.summary.closed) || !!this.host.child?.ofFinishedLoop();
   }
 
   /** The loop run just ended: keep what waits on disk unsent and settle its cards. */
   retireRun(): void {
     this.held.close();
     this.cardOps.supersedePending(true);
+    for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
   }
 
-  /** The transcript still shows a finished run's question; the card itself is gone. */
+  /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed. */
   private dropCardsIfOver(): void {
+    for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
     if (this.runOver) this.cards.dismissUnclaimed(true);
   }
 
@@ -972,6 +974,10 @@ export class ThreadRuntime {
 
   closeClassifierCard(callId: string, closed: "answered" | "skipped"): void {
     this.cardOps.closeClassifierCard(callId, closed);
+  }
+
+  dismissCard(callId: string): SubmitAck {
+    return this.cardOps.dismissCard(callId);
   }
 
   skipCard(callId: string): Promise<SubmitAck> {

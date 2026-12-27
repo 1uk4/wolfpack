@@ -20,11 +20,11 @@ const rowFile = (den: string) => join(den, "wolf-message-rows.json");
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 /** beta's sending side with a home thread and a hub that record what reaches them. */
-function rig(den = tempDen()) {
+function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } })) {
   const errors: unknown[] = [];
   const raised: string[] = [];
   const notices: string[] = [];
-  const api = { messages: { post: async () => ({ message: { id: "msg-1" } }), promote: async () => ({}) } } as unknown as V1Api;
+  const api = { messages: { post, promote: async () => ({}) } } as unknown as V1Api;
   const rows = createMessageRows({
     den,
     wolf: "beta",
@@ -125,6 +125,39 @@ describe("a decision that arrives twice", () => {
     expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "accepted" });
     expect(await inbox.decided({ id: "msg-1", decision: "declined" })).toEqual({ status: "already" });
     expect(seen).toEqual(["msg-1"]);
+  });
+});
+
+describe("a decline that arrives before the post returns", () => {
+  /** A rig whose post hangs until released. */
+  const slow = () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const r = rig(tempDen(), async () => {
+      await held;
+      return { message: { id: "msg-1" } };
+    });
+    return { ...r, release };
+  };
+
+  it("is told to the sender once, as the tool's result", async () => {
+    const r = slow();
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined", reason: "not today" });
+    r.release();
+    await expect(sent).resolves.toEqual({ id: "msg-1", decided: "declined", reason: "not today" });
+    await settle();
+    expect(r.notices).toEqual([]);
+  });
+
+  it("is still told when it was for another message than the one posted", async () => {
+    const r = slow();
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-0", decision: "declined" });
+    r.release();
+    await sent;
+    await settle();
+    expect(r.notices).toEqual(["The owner declined your message (msg-0). It was not delivered.\n\n[wolf-declined id=msg-0]"]);
   });
 });
 

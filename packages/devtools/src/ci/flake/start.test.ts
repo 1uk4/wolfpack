@@ -18,6 +18,8 @@ interface Opts {
   prBody?: string;
   upstream?: string;
   dirty?: boolean;
+  /** When a PR carrying this flake's marker was merged into the base. */
+  mergedAt?: string;
   unpushed?: number;
   build?: "failed" | "timeout";
   /** The job log of the sighting's run attempt; without it GitHub has no such job. */
@@ -51,6 +53,7 @@ function world(o: Opts = {}) {
         return o.jobLog ?? "";
       }
       if (path.includes("/attempts/1/jobs")) return JSON.stringify({ jobs: o.jobLog === undefined ? [] : [{ id: 9, name: "j", conclusion: "failure" }] });
+      if (args.includes("merged")) return JSON.stringify(o.mergedAt ? [{ body: `flake-id: ${id}`, mergedAt: o.mergedAt, isCrossRepository: false }] : []);
       return JSON.stringify(o.prBody ? [{ body: o.prBody.replace("ID", id), isCrossRepository: false }] : []);
     },
     git(args) {
@@ -107,6 +110,12 @@ const EXPIRED = { deadline: "2026-03-03T09:00:00.000Z" };
 const OTHER = "0123456789ab";
 
 describe("ci flake start", () => {
+  it("refuses a flake whose fix was merged after its last sighting", async () => {
+    const w = world({ mergedAt: "2026-03-02T00:00:00Z" });
+    await expect(runStart([w.id], w.port)).rejects.toMatchObject({ exitCode: 2, message: expect.stringContaining("fixed by a PR merged") });
+    expect(existsSync(dir(w.id))).toBe(false);
+  });
+
   it("records a ready run off the upstream and prints where to work", async () => {
     const w = world();
     await runStart([w.id], w.port);

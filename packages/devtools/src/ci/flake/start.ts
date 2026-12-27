@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { EXIT } from "../exit.js";
 import { upstream } from "./flake.js";
-import { groupTests, idsWithOpenPr } from "./next.js";
+import { groupTests, idsWithOpenPr, mergedFixes, trackedBranch, tryGit } from "./next.js";
 import { isMeasuring, type Rebuild, restoreDelay } from "./delay.js";
 import { readJobLog } from "./job-log.js";
 import type { Sighting } from "./log.js";
@@ -71,23 +71,7 @@ async function restoreDeadRuns(port: StartPort): Promise<void> {
   }
 }
 
-/** git's output, or undefined when it fails. */
-function tryGit(port: StartPort, args: string[]): string | undefined {
-  try {
-    return port.git(args);
-  } catch {
-    return undefined;
-  }
-}
-
 const hasBranch = (port: StartPort, branch: string): boolean => tryGit(port, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) !== undefined;
-
-/** The branch a remote-tracking ref such as origin/wolf/x stands for. */
-function trackedBranch(port: StartPort, ref: string, remotes: string[]): string | undefined {
-  const full = tryGit(port, ["rev-parse", "--symbolic-full-name", ref])?.trim();
-  const remote = remotes.find((r) => r && full?.startsWith(`refs/remotes/${r}/`));
-  return remote && full!.slice(`refs/remotes/${remote}/`.length);
-}
 
 /** Uncommitted files, or commits that are on no remote and not in the base. Anything git cannot tell counts as work. */
 function hasWork(port: StartPort, run: RunState): boolean {
@@ -209,6 +193,11 @@ export async function runStart(argv: string[], port: StartPort): Promise<void> {
   const id = testId(test.file, test.name);
   const withPr = idsWithOpenPr(port);
   if ([...test.ids].some((i) => withPr.has(i))) throw fail("openPr", `an open PR already carries flake-id ${id}`);
+
+  // Silent about a base that is no branch: the warning about that comes below.
+  const fixedAt = mergedFixes(port, opts.base, [test], () => {})(test);
+  if (!test.list.some((s) => Date.parse(s.date) > fixedAt))
+    throw fail("usage", `flake ${id} was fixed by a PR merged ${new Date(fixedAt).toISOString()} and has not failed since: run ci flake next`);
 
   const extra = EXTRA_SETUP.find((e) => e.file === test.file);
   const worktree = join(runDir(port.home, id), "worktree");

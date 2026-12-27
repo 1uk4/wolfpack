@@ -191,6 +191,41 @@ describe("wolf messages on the hub", () => {
     expect(alpha.cmds()).toEqual([{ kind: "message.decided", args: { id, from: "alpha", decision: "declined", reason: "n".repeat(500) } }]);
   });
 
+  it("announces each step of a message to the owner's event stream, with its id and status and never its text", async () => {
+    const s = await setup();
+    // An older hub has no message events: a console asks for them only when the list says so.
+    expect((await s.req(s.cast.operator, "GET", "/v1/messages")).body.live).toBe(true);
+    const ctl = new AbortController();
+    const stream = await fetch(`${s.hub.url}/v1/events?types=message.*`, { headers: s.cast.operator, signal: ctl.signal });
+    expect(stream.status).toBe(200);
+    let wire = "";
+    const reading = (async () => {
+      for await (const chunk of stream.body!) wire += Buffer.from(chunk).toString();
+    })().catch(() => undefined);
+    const seen = () => [...wire.matchAll(/^data: (.*)$/gm)].map((m) => JSON.parse(m[1]!)).map((e) => ({ type: e.type, ...e.data }));
+    try {
+      await s.machine("beta");
+      const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
+      const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+      await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
+      const step = (status: string) => ({ type: "message.changed", messageId: id, status });
+      // The last one is the delivery: the status stays `sent`.
+      await eventually(() => seen().length === 4, "four message events");
+      expect(seen()).toEqual([step("pending"), step("promoted"), step("sent"), step("sent")]);
+      const no = (await s.post({ to: "beta", text: "secret two" })).body.message.id;
+      await s.req(s.cast.operator, "POST", `/v1/messages/${no}/decline`);
+      await eventually(() => seen().length === 6, "declined events");
+      expect(seen().slice(4)).toEqual([
+        { type: "message.changed", messageId: no, status: "pending" },
+        { type: "message.changed", messageId: no, status: "declined" },
+      ]);
+      expect(wire).not.toContain("secret");
+    } finally {
+      ctl.abort();
+      await reading;
+    }
+  });
+
   it("refuses to relay wolfd's delivery routes, even for the owner", async () => {
     const s = await setup();
     await s.machine("beta");

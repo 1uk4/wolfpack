@@ -1,13 +1,14 @@
 import type { ComponentType, ReactNode } from "react";
 import type { PanelScope } from "./panel-scope";
 
-/** The eleven systems of the new console (13-console.md §2). */
+/** The systems of the new console (13-console.md §2). */
 export const SYSTEM_IDS = [
   "workspace",
   "workspaces",
   "work",
   "pack",
   "thread",
+  "messages",
   "memory",
   "knowledge",
   "usage",

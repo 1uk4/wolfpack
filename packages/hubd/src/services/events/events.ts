@@ -83,6 +83,7 @@ const PACK_WIDE_TYPES: ReadonlySet<string> = new Set([
   "update.state-changed",
   "needs-you.changed",
   "thread.changed",
+  "message.changed",
 ]);
 
 /**

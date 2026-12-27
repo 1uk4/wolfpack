@@ -9,6 +9,7 @@ import { z } from "zod";
 import { PackGraphNodeKindSchema } from "../graph/schema.js";
 import { MachineLoadSchema } from "../schema/pack/inventory.js";
 import { LoopRunSchema } from "../schema/work/loop-run.js";
+import { WolfMessageStatusSchema } from "../schema/work/wolf-messages.js";
 
 const Id = z.string().min(1);
 
@@ -114,6 +115,8 @@ const DATA = {
   "graph.changed": z.object({ kinds: z.array(PackGraphNodeKindSchema).min(1), revision: z.number().int().nonnegative().optional() }).strict(),
   // needs-you (decision 0072): something that waits for the owner changed. Payload-less on purpose: refetch GET /v1/needs-you.
   "needs-you.changed": z.object({}).strict(),
+  // A wolf-to-wolf message was posted, promoted, decided or delivered (pack-wide). Ids and status only, never the text: refetch GET /v1/messages. Owner and device scopes only.
+  "message.changed": z.object({ messageId: Id, status: WolfMessageStatusSchema }).strict(),
   // stream
   "stream.resync": z.object({ reason: z.string().optional() }).strict(),
 } as const;

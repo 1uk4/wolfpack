@@ -2,7 +2,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { V1Api } from "@wolfpack/client";
 import { createMessageRows } from "./message-rows.js";
 import { createWolfInbox } from "./wolf-inbox.js";
@@ -20,7 +20,7 @@ const rowFile = (den: string) => join(den, "wolf-message-rows.json");
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 /** beta's sending side with a home thread and a hub that record what reaches them. */
-function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } })) {
+function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } }), fails: { raise?: (callId: string) => boolean; submit?: () => boolean } = {}) {
   const errors: unknown[] = [];
   const raised: string[] = [];
   const notices: string[] = [];
@@ -30,12 +30,19 @@ function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } }))
     wolf: "beta",
     hub: () => api,
     home: () => ({
-      raiseClassifierCard: (callId) => void raised.push(callId),
+      raiseClassifierCard: (callId) => {
+        if (fails.raise?.(callId)) throw new Error("cannot raise");
+        raised.push(callId);
+      },
       closeClassifierCard: () => {},
       hasUserMessage: () => false,
-      submit: async (text) => void notices.push(text),
+      submit: async (text) => {
+        if (fails.submit?.()) throw new Error("not now");
+        notices.push(text);
+      },
     }),
     onError: (e) => errors.push(e),
+    retryMs: 5,
   });
   return { den, rows, errors, raised, notices };
 }
@@ -225,5 +232,33 @@ describe("a post that fails after an early decline", () => {
 describe("promote", () => {
   it("refuses an id that has no unanswered row", async () => {
     await expect(rig().rows.promote("msg-9")).rejects.toThrow("no unanswered message msg-9");
+  });
+});
+
+describe("a home thread that fails", () => {
+  it("one row that cannot be raised at restart does not stop the others", () => {
+    const den = tempDen();
+    writeFileSync(
+      rowFile(den),
+      JSON.stringify({
+        rows: [
+          { id: "msg-1", to: "alpha", text: "one" },
+          { id: "msg-2", to: "alpha", text: "two" },
+        ],
+      }),
+    );
+    const r = rig(den, undefined, { raise: (callId) => callId === "wolf-message-msg-1" });
+    r.rows.restore();
+    expect(r.raised).toEqual(["wolf-message-msg-2"]);
+    expect(r.errors).toHaveLength(1);
+  });
+
+  it("is given a decline notice again when it did not take it", async () => {
+    let failures = 2;
+    const r = rig(tempDen(), undefined, { submit: () => failures-- > 0 });
+    await r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await vi.waitFor(() => expect(r.notices).toHaveLength(1));
+    r.rows.close();
   });
 });

@@ -97,12 +97,13 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         const already = () =>
           text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
         if (host.handoffCardOpen(workId)) return already();
-        // A card from before hand-off rows: its yes is in the transcript and is acted on by this call.
+        // A card from before hand-off rows: its yes is in the transcript. It is acted on only while it is the owner's latest word,
+        // so one that was never used (the open failed) cannot open a thread long after.
         const found = await ctx.conversation.latestCard("thread_open", (c) => c.fields.length === 1 && c.fields[0].label.startsWith(`Hand off ${workId} `));
         const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
         const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Handed off ${workId}`)) ?? false;
         const preview = await host.handoffPreview(workId);
-        if (!yes || spent) {
+        if (!yes || spent || found.answerSuperseded) {
           if (!bridge.handoffs) return refuse(`Not handed off: nobody can confirm here.`);
           if (!bridge.handoffs.ask(workId, info.title, preview)) return already();
           return text(

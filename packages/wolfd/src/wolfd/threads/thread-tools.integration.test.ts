@@ -495,6 +495,61 @@ describe("thread_open on a real wolf", () => {
     }
   }, 40_000);
 
+  it("asks again when a yes on a card raised before the upgrade was never used and the owner has spoken since", async () => {
+    const boot = await rigReal();
+    // thread_open as it was before hand-off rows: a paged confirm, raised by the tool itself.
+    const oldTool = (rt: ExtensionRuntime) =>
+      adaptToDurable(
+        {
+          name: "old-threads",
+          tools: [
+            {
+              name: "thread_open",
+              description: "the old tool",
+              raisesCard: true,
+              parameters: Type.Object({}, { additionalProperties: true }),
+              async execute() {
+                const card = confirmCard({ tool: "thread_open", title: "Hand off", question: `Hand off ${FEAT} Plan it to its thread?` });
+                return { content: [{ type: "text" as const, text: "asked" }], card: pagedCard(card) };
+              },
+            },
+          ],
+        },
+        { wolfDen: rt.den, wolfName: "testwolf", onCardTool: rt.onCardTool },
+      );
+    const root = mkdtempSync(join(tmpdir(), "handoff-stale-"));
+    try {
+      tw = await startTestWolf({
+        ...boot,
+        root,
+        script: [toolUse(fauxToolCall("thread_open", { workId: FEAT })), ...oks(2)],
+        hooks: { extensions: (rt) => [oldTool(rt)] },
+      });
+      await tw.submit("hand it off");
+      const [card] = (await tw.client.getThread(tw.home)).pendingCards!;
+      await tw.stop();
+      tw = await startTestWolf({
+        ...boot,
+        root,
+        script: [
+          ...oks(1), // the yes is answered, but thread_open is not called
+          toolUse(fauxToolCall("thread_open", { workId: FEAT })),
+          ...oks(2),
+        ],
+      });
+      await answerPaged(tw.client, tw.home, card!.callId, { confirm: { value: true } });
+      await tw.submit("and much later: hand it off");
+      await vi.waitFor(async () => expect((await tw!.client.getThread(tw!.home)).pendingCards?.map((p) => p.card.meta?.row)).toEqual(["handoff"]), {
+        timeout: 20_000,
+      });
+      expect(await features(tw)).toHaveLength(0);
+    } finally {
+      await tw?.stop();
+      tw = undefined;
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 40_000);
+
   /** A feature thread that already exists, with the owner's autonomy setting on "ask". */
   const existingThread = async (w: TestWolf) => {
     const { id } = await w.client.createThread!("testwolf", { kind: "feature", workItemId: FEAT });

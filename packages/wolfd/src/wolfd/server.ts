@@ -219,7 +219,10 @@ export class WolfServer {
       subagents: () => this.subagents,
       restoreRows: () => messageRows.restore(),
       restoreHandoffs: () => void (opts.threadBridge && handoffRows.restore()),
-      closeRows: () => handoffRows.close(),
+      closeRows: () => {
+        handoffRows.close();
+        messageRows.close();
+      },
       recoverChildren: async () => void (await this.subagents?.recover()),
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->

@@ -9,11 +9,11 @@ export interface Failure {
 }
 
 // oxlint-disable-next-line no-control-regex
-const ANSI = /\u001b\[[0-?]*[ -/]*[@-~]/g;
+const ANSI = /\u001b(?:\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)|[PX^_][^\u001b\n]*\u001b\\|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])/g;
 // oxlint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\u{e0000}-\u{e007f}]/gu;
 
-/** One printable line: no ANSI codes, control or bidi characters, at most 300 long. */
+/** One printable line: no terminal escape sequences, control or bidi characters, at most 300 long. */
 export const clean = (text: string): string => text.replace(ANSI, "").replace(CONTROL, " ").trim().slice(0, 300);
 
 /** The id a test goes by in the flake log and in PR markers. */

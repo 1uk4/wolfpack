@@ -10,6 +10,7 @@ import { EXIT } from "../exit.js";
 import { upstream } from "./flake.js";
 import { groupTests, idsWithOpenPr } from "./next.js";
 import { isMeasuring, type Rebuild, restoreDelay } from "./delay.js";
+import { readJobLog } from "./job-log.js";
 import type { Sighting } from "./log.js";
 import { clean, failureExcerpt, testId } from "./parse.js";
 import type { FlakePort } from "./port.js";
@@ -156,7 +157,7 @@ function saveFailure(port: StartPort, id: string, seen: Sighting[]): string | un
     // A sighting stores the job's name, not its id.
     const job = listJobs(port, repo, newest.runId, newest.attempt).find((j) => clean(j.name) === newest.job);
     if (!job) throw new Error(`run ${newest.runId} attempt ${newest.attempt} has no job ${newest.job}`);
-    const lines = failureExcerpt(port.gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]), newest);
+    const lines = failureExcerpt(readJobLog(port, repo, job.id), newest);
     if (!lines.length) throw new Error("the job log does not show this test failing");
     const file = join(runDir(port.home, id), "failure.txt");
     writeFileSync(file, `${[DATA_HEADING, ...lines].join("\n")}\n`);

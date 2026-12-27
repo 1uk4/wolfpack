@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { CliError } from "../../errors.js";
 import { formatDossier } from "./dossier.js";
 import { nextFlake } from "./next.js";
+import { EXIT } from "../exit.js";
 import type { FlakePort } from "./port.js";
 import { scanRuns } from "./scan.js";
 
@@ -42,9 +43,13 @@ export function runFlake(argv: string[], port: FlakePort): void {
   if (extra.length || !(since > 0) || values.base?.startsWith("-")) throw usage;
 
   if (command === "scan") {
-    const { runs, added } = scanRuns(port, { since, log: values.log });
-    if (values.json) port.print(JSON.stringify({ runs, added: added.length, sightings: added }));
+    const { runs, added, unread } = scanRuns(port, { since, log: values.log });
+    if (values.json) port.print(JSON.stringify({ runs, added: added.length, unread: unread.length, sightings: added }));
     else port.print(`Scanned ${runs} re-run CI runs: ${added.length} new sightings in ${values.log}`);
+    if (unread.length) {
+      const what = `could not read ${unread.length} CI log${unread.length === 1 ? "" : "s"} or job lists; run \`ci flake scan\` again. First: ${unread[0]}`;
+      throw new CliError("unreadLogs", what, { exitCode: EXIT.unreadLogs });
+    }
   } else if (command === "next") {
     const base = values.base ?? upstream(port);
     const test = nextFlake(port, { log: values.log, base });

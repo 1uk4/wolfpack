@@ -540,6 +540,11 @@ describe("sidebar: the wolf row is its home thread", () => {
     assert.equal(luna.querySelector("[data-testid=wolf-subagents]")!.textContent, "2");
     assert.equal(luna.getAttribute("aria-label"), "luna, online, 1 thread, 2 sub-agents");
     assert.doesNotMatch(text(luna), /online/);
+    await act(async () => {
+      luna.querySelector("[data-testid=wolf-subagents]")!.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true }));
+      await tick();
+    });
+    assert.equal(document.querySelector("[role=tooltip]")?.textContent, "2 sub-agents running");
     assert.equal(badge(m.host, "rex").getAttribute("aria-label"), "rex, online, 0 threads, 0 sub-agents");
   });
   it("an offline wolf says offline and shows no counts; a wolf none of whose threads were listed shows none either", async () => {

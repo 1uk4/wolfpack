@@ -12,6 +12,7 @@ import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
+import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ROUTE_DRAG } from "../panes/route-drag";
@@ -222,14 +223,18 @@ export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCoun
       {wolf.online ? null : <span aria-hidden="true">offline</span>}
       {shown ? (
         <>
-          <span aria-hidden="true" data-testid="wolf-threads" className="flex items-center gap-0.5">
-            <MessageSquare className="size-3" />
-            {shown.threads}
-          </span>
-          <span aria-hidden="true" data-testid="wolf-subagents" className="flex items-center gap-0.5">
-            <Bot className="size-3" />
-            {shown.subagents}
-          </span>
+          <Hint label={counted(shown.threads, "thread")}>
+            <span aria-hidden="true" data-testid="wolf-threads" className="flex items-center gap-0.5">
+              <MessageSquare className="size-3" />
+              {shown.threads}
+            </span>
+          </Hint>
+          <Hint label={`${counted(shown.subagents, "sub-agent")} running`}>
+            <span aria-hidden="true" data-testid="wolf-subagents" className="flex items-center gap-0.5">
+              <Bot className="size-3" />
+              {shown.subagents}
+            </span>
+          </Hint>
         </>
       ) : null}
     </span>

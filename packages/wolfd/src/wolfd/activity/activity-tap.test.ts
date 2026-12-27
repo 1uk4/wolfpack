@@ -66,7 +66,7 @@ describe("ActivityTap", () => {
     expect(emitted).toEqual([]);
     // forgotten: the same id coming back with the same item is a fresh bind
     tap.onWolfEvent({ type: "thread-updated", thread: { id: "t1", kind: "feature", title: "x", boundWorkItem: "work-a-1" } });
-    expect(emitted.map((e) => e.verb)).toEqual(["bound"]);
+    expect(emitted.map((e) => e.verb)).toEqual(["thread-idle", "bound"]); // reopened: consoles re-read the list
   });
 
   it("a closed feature thread is reported idle, so consoles re-read the thread list and drop its row", () => {
@@ -74,6 +74,23 @@ describe("ActivityTap", () => {
     // what a graduation emits: the thread was idle all along, then `thread-updated` with closed
     tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.t1!, closed: true } });
     expect(emitted).toMatchObject([{ verb: "thread-idle", actor: { kind: "thread", threadId: "t1" } }]);
+  });
+
+  it("archive, close and reopen of a feature thread each report it idle once; repeats and sub-agents report nothing", () => {
+    const { tap, emitted } = setup();
+    const idle = () => emitted.splice(0).filter((e) => e.verb === "thread-idle").length;
+    const update = (over: Partial<TapThread>, base = threads.t1!) => {
+      tap.onWolfEvent({ type: "thread-updated", thread: { ...base, ...over } });
+      return idle();
+    };
+    expect(update({})).toBe(0);
+    expect(update({ archived: true })).toBe(1);
+    expect(update({ archived: true })).toBe(0);
+    expect(update({})).toBe(1); // unarchived
+    expect(update({ closed: true })).toBe(1);
+    expect(update({ closed: true })).toBe(0);
+    expect(update({})).toBe(1); // reopened
+    expect(update({ closed: true }, threads.c1!)).toBe(0);
   });
 
   it("a busy thread that disappears from the registry stops heartbeating", () => {

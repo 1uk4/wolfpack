@@ -3,7 +3,8 @@
  * activity events for the hub. Observes only; it never changes what wolfd does and never throws.
  *
  *  - thread-status busy/idle  -> thread-active (heartbeat every ACTIVITY_HEARTBEAT_MS while busy) / thread-idle
- *  - thread-updated of a closed (graduated, archived, closed by the owner) or removed feature thread -> thread-idle
+ *  - thread-updated that changes a feature thread's closed (graduated, closed by the owner, removed, reopened) or archived
+ *    state -> thread-idle
  *  - thread-updated boundWorkItem change -> bound / unbound
  *  - thread-updated of a subagent: first sight -> subagent-spawned, state done|failed|stopped -> subagent-finished
  *  - card-pending / card-settled -> needs-you / answered
@@ -31,6 +32,8 @@ export interface TapThread {
   state?: string;
   /** Set when the thread was removed (wolfd emits thread-updated with closed:true on removeThread). */
   closed?: boolean;
+  /** Set on an archived feature thread. */
+  archived?: boolean;
 }
 
 type Ev = { type: string; [k: string]: unknown };
@@ -38,6 +41,8 @@ type Ev = { type: string; [k: string]: unknown };
 export class ActivityTap {
   private beats = new Map<string, ReturnType<typeof setInterval>>();
   private bound = new Map<string, string | undefined>();
+  /** Each feature thread's last seen `closed:archived`; kept after `forget`, so a repeat is not a change. */
+  private listing = new Map<string, string>();
   private seenChild = new Set<string>();
   private finishedChild = new Set<string>();
   private throttle = new ActivityThrottle();
@@ -146,14 +151,20 @@ export class ActivityTap {
     this.workThrottle.forget(id);
   }
 
+  /** The hub turns thread-idle into `thread.changed`, the one thing that makes consoles (on any machine) re-read the thread list. */
+  private listingChanged(t: TapThread): void {
+    if (t.kind !== "feature") return;
+    const now = `${!!t.closed}:${!!t.archived}`;
+    if (now === (this.listing.get(t.id) ?? "false:false")) return;
+    this.listing.set(t.id, now);
+    this.pub.emit({ verb: "thread-idle", actor: this.actor(t, t.id) });
+  }
+
   private threadUpdated(t: TapThread | undefined): void {
     if (!t?.id) return;
-    if (t.closed) {
-      this.forget(t.id);
-      // The hub turns thread-idle into `thread.changed`, the one thing that makes consoles (on any machine) drop the row.
-      if (t.kind === "feature") this.pub.emit({ verb: "thread-idle", actor: this.actor(t, t.id) });
-      return;
-    }
+    if (t.closed) this.forget(t.id);
+    this.listingChanged(t);
+    if (t.closed) return;
     // bound / unbound
     const prev = this.bound.has(t.id) ? this.bound.get(t.id) : undefined;
     const seen = this.bound.has(t.id);

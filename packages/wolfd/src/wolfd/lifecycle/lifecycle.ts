@@ -113,7 +113,8 @@ export class Lifecycle {
         };
         const t = this.d.registry.makeThread(summary, conv);
         this.d.settings.mirrorAutoShip(t);
-        const reason = saved.closedReason ?? (await this.d.grad.closedReasonOf(saved.workItemId, saved.id));
+        const check = saved.closedReason ? { reason: saved.closedReason } : await this.d.grad.checkClosed(saved.workItemId, saved.id);
+        const reason = check.reason;
         if (reason) this.d.grad.markClosed(t, reason, false);
         else if (!this.d.focusStore.get(saved.id)) {
           // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
@@ -128,6 +129,7 @@ export class Lifecycle {
           await t.close().catch(() => {});
           throw e;
         }
+        if (check.unanswered) this.d.grad.recheckLater(saved.id);
       } catch (e) {
         this.d.opts.onError?.(new Error(`thread ${saved.id} not attached: ${e instanceof Error ? e.message : String(e)}`));
       }

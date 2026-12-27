@@ -55,9 +55,12 @@ export function parseSkillFrontmatter(text: string): Record<string, string> {
   return out;
 }
 
-/** Whether only a typed `/<skill>` may start it: the standard `disable-model-invocation: true` key, in any case. */
+/** Whether only a typed `/<skill>` may start it: the standard `disable-model-invocation: true` key, in any case, a trailing comment allowed. */
 export function isTypedOnlySkill(text: string): boolean {
-  return parseSkillFrontmatter(text)["disable-model-invocation"]?.toLowerCase() === "true";
+  const value = parseSkillFrontmatter(text)
+    ["disable-model-invocation"]?.replace(/\s+#.*$/, "")
+    .replace(/^(["'])(.*)\1$/, "$2");
+  return value?.toLowerCase() === "true";
 }
 
 export type SkillCheck = { ok: true; name: string; description: string } | { ok: false; reason: "invalid" | "too_large"; message: string };

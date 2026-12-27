@@ -48,9 +48,13 @@ const TYPED_LINE = "disable-model-invocation: true";
 
 /** The frontmatter block with the typed-only key written, or its lines removed. */
 function setTypedOnly(block: string, on: boolean, eol: string): string {
-  const line = /^disable-model-invocation:[^\r\n]*(\r?\n|$)/gm;
-  if (!on) return block.replace(line, "").replace(/\r?\n$/, "");
-  return line.test(block) ? block.replace(line, (_, end: string) => TYPED_LINE + end) : `${block}${eol}${TYPED_LINE}`;
+  // Switching off drops the whole line, its comment too. Only a line that ends the block takes the line break before it.
+  if (!on) return block.replace(/(?:\r?\n)?^disable-model-invocation:[^\r\n]*(?![\s\S])|^disable-model-invocation:[^\r\n]*\r?\n/gm, "");
+  const line = /^disable-model-invocation:[^\r\n]*?([ \t]+#[^\r\n]*)?$/m;
+  // `$` does not match before `\r`, so match on `\n` endings and put the block's own back.
+  const flat = lf(block);
+  if (!line.test(flat)) return `${block}${eol}${TYPED_LINE}`;
+  return flat.replace(new RegExp(line, "gm"), (_, comment = "") => TYPED_LINE + comment).replace(/\n/g, eol);
 }
 
 /** `text` with the fields applied. Call only when `readSkillFields(text)` is not null. */

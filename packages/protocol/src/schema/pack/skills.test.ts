@@ -24,6 +24,9 @@ describe("skill shape", () => {
     expect(["true", "True", "TRUE", '"true"'].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([true, true, true, true]);
     expect(["false", "yes", ""].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([false, false, false]);
     expect(typed("description: d")).toBe(false);
+    expect(["true # reason", '"true" # reason', "True\t# reason"].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([true, true, true]);
+    expect(["false # true", "true#reason", "# true"].map((v) => typed(`disable-model-invocation: ${v}`))).toEqual([false, false, false]);
+    expect(parseSkillFrontmatter(skill("description: Fix # 12")).description).toBe("Fix # 12");
   });
 
   it("refuses text without frontmatter or a single-line description", () => {

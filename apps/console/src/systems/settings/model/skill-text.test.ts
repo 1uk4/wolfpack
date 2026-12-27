@@ -72,4 +72,44 @@ describe("skill text", () => {
     assert.equal(writeSkillFields(off, { ...readSkillFields(off)!, typedOnly: true }), off.replace("false", "true"));
     assert.equal(newSkillText("a", { description: "d", body: "", typedOnly: true }), "---\nname: a\ndescription: d\ndisable-model-invocation: true\n---\n\n");
   });
+
+  it("gives back the original bytes after the switch goes on and off, wherever the key sits", () => {
+    const KEY = "disable-model-invocation: true";
+    const file = (lines: string[], eol: string) => ["---", ...lines, "---", "x"].join(eol);
+    const set = (text: string, typedOnly: boolean) => writeSkillFields(text, { ...readSkillFields(text)!, typedOnly });
+    for (const eol of ["\n", "\r\n"]) {
+      for (const [before, after] of [
+        [
+          [KEY, "description: a", ""],
+          ["description: a", ""],
+        ],
+        [
+          ["description: a", KEY, ""],
+          ["description: a", ""],
+        ],
+        [
+          ["description: a", "", KEY],
+          ["description: a", ""],
+        ],
+        [[KEY, "description: a"], ["description: a"]],
+        [
+          ["name: n", KEY, "description: a"],
+          ["name: n", "description: a"],
+        ],
+        [["description: a", KEY], ["description: a"]],
+      ] as const)
+        assert.equal(set(file([...before], eol), false), file([...after], eol), JSON.stringify([eol, before]));
+      for (const lines of [["description: a"], ["description: a", ""], ["name: n", "", "description: a", "", ""]]) {
+        const text = file(lines, eol);
+        assert.equal(set(set(text, true), false), text, JSON.stringify(text));
+      }
+    }
+  });
+
+  it("keeps a trailing comment when it rewrites the typed-only line, and drops it with the line", () => {
+    const off = "---\ndisable-model-invocation: false # why\ndescription: a\n---\nx";
+    const on = writeSkillFields(off, { ...readSkillFields(off)!, typedOnly: true });
+    assert.equal(on, off.replace("false", "true"));
+    assert.equal(writeSkillFields(on, { ...readSkillFields(on)!, typedOnly: false }), "---\ndescription: a\n---\nx");
+  });
 });

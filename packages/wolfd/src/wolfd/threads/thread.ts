@@ -173,6 +173,7 @@ export class ThreadRuntime {
       submit: (text, refs, opts) => this.submit(text, "followUp", refs, opts),
       resubmitCardAnswers: (ready) => this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }),
       reopenCards: (ready) => {
+        if (this.runOver) return;
         this.cards.reraise(ready);
         this.cardOps.syncCards();
         this.notify();
@@ -246,6 +247,22 @@ export class ThreadRuntime {
     this.host.applyTier?.(this.conv, tier)?.catch((e) => this.host.onError(e));
   }
 
+  /** A loop run that is over is history: it takes no message and no turn, and none of its cards waits. */
+  private get runOver(): boolean {
+    return this.summary.kind === "loop" && !!this.summary.closed;
+  }
+
+  /** The loop run just ended: keep what waits on disk unsent and settle its cards. */
+  retireRun(): void {
+    this.held.close();
+    this.cardOps.supersedePending(true);
+  }
+
+  /** The transcript still shows a finished run's question; the card itself is gone. */
+  private dropCardsIfOver(): void {
+    if (this.runOver) this.cards.dismissUnclaimed(true);
+  }
+
   /** Attach the single watcher and start pumping. */
   async attach(): Promise<void> {
     const w = await this.conv.watch();
@@ -255,9 +272,7 @@ export class ThreadRuntime {
     this.compaction.setAuto(w.snapshot.compactions.length > 0);
     this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
-    // A loop run that is over (opened again after a restart) is history: what still waits on disk is never sent.
-    const over = this.summary.kind === "loop" && !!this.summary.closed;
-    if (!over) {
+    if (!this.runOver) {
       this.ownerQueue.load(); // before the pump: it settles them
       this.held.load();
     }
@@ -430,6 +445,7 @@ export class ThreadRuntime {
         if (stored && stored.role === "user") this.emit({ type: "message", message: { ...stored } });
         // A dismissal (a skip, or a plain submit superseding cards) changes thread status: wake waiters.
         const closed = this.cards.apply(entry);
+        this.dropCardsIfOver();
         this.cardOps.syncCards(closed);
         const changedIds = this.cards.takeChanged();
         for (const id of changedIds) this.cardOps.announceHeld(id);
@@ -546,6 +562,7 @@ export class ThreadRuntime {
     this.seenEntries = new Set(entries.map((e) => e.id));
     this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
     this.cards.reset(entries);
+    this.dropCardsIfOver();
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
     else this.cardOps.seedAnnounced();
@@ -768,6 +785,7 @@ export class ThreadRuntime {
     // chat off for the provider means an error event naming the use and a use_off refusal, never a turn.
     assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     const s = this.summary;
+    if (this.runOver) throw new HttpError("thread_closed", s.closedReason ?? "this loop run is over");
     const f = this.host.focus.get(s.id);
     return runInTurnContext(
       {

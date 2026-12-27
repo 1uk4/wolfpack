@@ -30,6 +30,7 @@ function fakeThread(o: { submitFails?: boolean } = {}) {
     },
     status: () => "busy",
     lastAssistantText: () => "SUMMARY: ok",
+    reviewView: () => ({ openAsks: [] as string[] }),
     observe: (f: typeof cb) => {
       cb = f;
       return () => {

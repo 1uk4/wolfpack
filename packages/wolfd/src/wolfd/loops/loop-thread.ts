@@ -252,8 +252,11 @@ export class LoopThreads {
       unobserve = thread.observe((ev) => {
         if (ev.type !== "turn-end") return;
         if (ev.reason === "complete") {
+          if (thread.hasQueuedInput) return; // (a card answered mid-run: the turn that reads it is the run's end)
           const reply = thread.lastAssistantText();
-          slot.finish("ok", loopSummary(reply), loopNeedsYou(reply));
+          // A card ends the turn, and with it the run: without a NEEDS-YOU line its question is what the owner is asked.
+          const asked = clip(thread.reviewView().openAsks.join(" / ")) || undefined;
+          slot.finish("ok", loopSummary(reply), loopNeedsYou(reply) ?? asked);
         } else slot.finish("failed", ev.reason === "aborted" ? "the turn was aborted" : "the turn ended in an error");
       });
       timer = setTimeout(() => slot.finish("failed", "time cap reached"), capMinutes * 60_000);

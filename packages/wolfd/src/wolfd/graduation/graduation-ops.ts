@@ -81,6 +81,7 @@ export class GraduationHost {
     const den = this.d.opts.den;
     const saved = den ? loadThreads(den).find((s) => s.id === t.summary.id) : undefined;
     if (den && saved && saved.closedReason !== reason) saveThread(den, { ...saved, closedReason: reason }, (e) => this.d.opts.onError?.(e));
+    if (wasOpen && t.summary.kind === "loop") t.retireRun();
     if (!announce) return [];
     // A thread already closed (wasOpen false) still re-closes its children, idempotently, and returns their ids.
     if (wasOpen) this.d.emit({ type: "thread-updated", thread: t.threadSummary() });

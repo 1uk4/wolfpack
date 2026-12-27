@@ -14,6 +14,7 @@ export function threadMetaRoutes(): RouteDef[] {
       key: "POST /v1/threads/:id/compact",
       handler: async (c) => {
         const t = c.svc.checkThread(c.params.id);
+        await c.svc.assertOpen(t);
         const body = CompactBodySchema.safeParse((await c.body()) ?? {});
         if (!body.success) throw new HttpError("invalid_request", "body must be {instructions?: string}");
         const announce = () => c.svc.threads.emitWolf({ type: "thread-updated", thread: t.threadSummary() });

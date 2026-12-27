@@ -12,6 +12,7 @@ import { NodeExecutionEnv } from "../../packages/wolfd/node_modules/@earendil-wo
 import { openNodeSqliteStorage } from "../../packages/wolfd/node_modules/@earendil-works/pi-durable/dist/storage/sqlite/node.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine } from "@wolfpack/engine";
+import type { MemoryEvent } from "@wolfpack/protocol";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { attachConversationReader } from "@wolfpack/engine/turn/conversation-reader.js";
 import { ENGINE_CONTEXT as ctx } from "@wolfpack/engine/turn";
@@ -89,9 +90,12 @@ async function withWolf(
   during: (w: { den: string; logs: () => string[]; session: string }) => Promise<void>,
   afterClose?: (w: { den: string; logs: () => string[] }) => Promise<void>,
   env: Record<string, string> = {},
+  onEvent: (e: MemoryEvent) => void = () => {},
 ) {
   const den = mkdtempSync(join(tmpdir(), "trig-"));
   dirs.push(den);
+  // Before the boot: the timer runs from then on, and an event with no subscriber is dropped.
+  const unsub = memoryEventsFor(den, "w").subscribe(onEvent);
   const lines: string[] = [];
   vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => void lines.push(a.join(" ")));
   const sm = createScriptedModel([fauxAssistantMessage("REPLY we decided to cache the session lookups for five minutes because of the hot path.")]);
@@ -124,6 +128,7 @@ async function withWolf(
   try {
     await during({ den, logs: () => lines, session: join(den, ".memory/sessions/durable/caching.md") });
   } finally {
+    unsub();
     detach();
     await harness.close(ctx);
   }
@@ -143,9 +148,6 @@ describe("memory use switched off", () => {
     await withWolf(
       { trigger: "timer", threshold: 1, poolTarget: 0 },
       async ({ den, session }) => {
-        const unsub = memoryEventsFor(den, "w").subscribe((e) => {
-          if (e.type === "memory_notice") notices.push(e.message);
-        });
         seedPool(den);
         await eventually(() => expect(notices).toEqual(["Memory is off for the Anthropic key. Turn it on in Settings → Connections."]));
         await staysTrue(() => {
@@ -154,10 +156,12 @@ describe("memory use switched off", () => {
         });
         writeFileSync(usesFile, JSON.stringify({ anthropic: { memory: true } }));
         await eventually(() => expect(existsSync(session)).toBe(true));
-        unsub();
       },
       undefined,
       { WOLFPACK_KEY_USES_FILE: usesFile },
+      (e) => {
+        if (e.type === "memory_notice") notices.push(e.message);
+      },
     );
   });
 

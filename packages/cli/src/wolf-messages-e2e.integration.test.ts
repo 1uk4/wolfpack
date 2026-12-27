@@ -71,13 +71,14 @@ function frames(onFrame: (raw: Buffer, text: string) => void) {
 
 /**
  * A TCP relay to the hub for one machine. `loseNextAck()`: the machine's result of the next `message.deliver` is not forwarded and its link is
- * dropped instead, so the machine reconnects and the hub is still owed the acknowledgement. `lost()` is the result that never arrived.
+ * dropped instead, so the machine reconnects and the hub is still owed the acknowledgement. `loseNextAck({ keepLink: true })` swallows the result
+ * and leaves the link up, so the hub stays waiting for it. `lost()` is the result that never arrived.
  */
 async function hubRelay(hubUrl: string) {
   const port = Number(new URL(hubUrl).port);
   const sockets = new Set<Socket>();
   const delivers: string[] = [];
-  let armed = false;
+  let armed: { keepLink?: boolean } | undefined;
   let lost: { ok: boolean } | undefined;
   const server = createServer((machine) => {
     const hub = connect(port, "127.0.0.1");
@@ -100,9 +101,10 @@ async function hubRelay(hubUrl: string) {
       const up = frames((raw, text) => {
         const frame = text.startsWith("{") ? JSON.parse(text) : {};
         if (armed && frame.t === "cmd.result" && frame.id === delivers.at(-1)) {
-          armed = false;
+          const { keepLink } = armed;
+          armed = undefined;
           lost = frame;
-          drop();
+          if (!keepLink) drop();
         } else if (!machine.destroyed) hub.write(raw);
       });
       const down = frames((raw, text) => {
@@ -118,7 +120,7 @@ async function hubRelay(hubUrl: string) {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-    loseNextAck: () => void (armed = true),
+    loseNextAck: (how: { keepLink?: boolean } = {}) => void (armed = how),
     lost: () => lost,
     delivers: () => delivers.length,
     close: () =>
@@ -150,7 +152,7 @@ async function pairPack(url: string, dataDir: string) {
     const host = `h-${wolf}`;
     await add("/v1/machines", { name: host });
     await add("/v1/wolves", { name: wolf, machine: host, roles: { wolfpack: "contributor" } });
-    machines[wolf] = store.redeem(store.mintPairingCode({ kind: "worker", hostId: host }).code, `e2e-${host}`, "worker", host).token;
+    machines[wolf] = store.redeem(store.mintPairingCode({ scope: `machine:${host}` }).code, `e2e-${host}`).token;
   }
   return { operator, ownerToken: owner.token, machines };
 }
@@ -176,17 +178,21 @@ async function startStack() {
   // Nothing here may use the real home folder; the wolfds get only the env below.
   vi.stubEnv("HOME", join(tmp, "home"));
 
+  const startHub = (port: number) => createHubServer({ dataDir: join(tmp, "hub"), port, authPollMs: 30, curator: { enabled: false }, messageRetryMs: 100 });
+  let serving: ReturnType<typeof startHub> | undefined;
   const hub = await started(
-    () => createHubServer({ dataDir: join(tmp, "hub"), port: 0, authPollMs: 30, curator: { enabled: false }, messageRetryMs: 100 }),
-    (h) => h.close(),
+    () => (serving = startHub(0)),
+    async () => (await serving!).close(),
   );
   const pack = await pairPack(hub.url, join(tmp, "hub"));
 
   const workerds = new Map<Wolf, Promise<RunningWorkerd>>();
-  const relay = await started(
-    () => hubRelay(hub.url),
-    (r) => r.close(),
-  );
+  const startRelay = () =>
+    started(
+      () => hubRelay(hub.url),
+      (r) => r.close(),
+    );
+  const relays = { alpha: await startRelay(), beta: await startRelay() };
   own.steps.push(async () => {
     const closed = await Promise.allSettled([...workerds.values()].map(async (w) => (await w).close()));
     const failed = closed.find((r) => r.status === "rejected");
@@ -204,9 +210,9 @@ async function startStack() {
       wolvesDir,
       port: 0,
       command: [process.execPath, WOLFD],
-      env: { PATH: process.env.PATH, HOME: join(tmp, "home"), WORK_ENDPOINT: hub.url, WORK_TOKEN: token },
-      // beta's link goes through the relay, so a test can lose one of its acknowledgements.
-      hub: { hubUrl: wolf === "beta" ? relay.url : hub.url, token, hostId: `h-${wolf}` },
+      env: { PATH: process.env.PATH, HOME: join(dir, "home"), WORK_ENDPOINT: hub.url, WORK_TOKEN: token },
+      // Each machine has its own relay: it counts the deliveries sent to that machine and can lose one of its acknowledgements.
+      hub: { hubUrl: relays[wolf].url, token, hostId: `h-${wolf}` },
       configDir: join(dir, "config"),
       kbMirrorDir: join(dir, "kb-mirror"),
       kbOps: join(dir, "librarian"),
@@ -251,7 +257,20 @@ async function startStack() {
     api,
     owner,
     home,
-    relay,
+    hubUrl: hub.url,
+    relay: relays.beta,
+    alphaRelay: relays.alpha,
+    /** Runs at this test's cleanup. */
+    cleanup: (step: () => unknown) => void own.steps.push(step),
+    /** The hub stops and starts again on the same port and data dir; resolves when the running machines are linked to it again. */
+    async restartHub() {
+      live();
+      await (await serving!).close();
+      live();
+      serving = startHub(Number(new URL(hub.url).port));
+      await serving;
+      for (const wolf of workerds.keys()) await ready(wolf);
+    },
     startMachine,
     stopMachine,
     tmp,
@@ -294,8 +313,16 @@ async function startStack() {
           `(Message from wolf ${from}, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\n${text}\n\n[wolf-message from=${from} id=${id}]`,
         );
         expect(all.slice(at + 1).some((m) => m.role === "assistant" && m.text === "noted")).toBe(true);
+        // prompt() is refused while a turn runs, so the delivery's own turn must be over.
+        expect((await home(wolf)).busy).toBe(false);
       });
     },
+    /** The wolf's home thread got a notice containing `text` exactly once, and the turn it started is over. */
+    noticed: (wolf: Wolf, text: string) =>
+      eventually(async () => {
+        expect(await s.received(wolf, text)).toBe(1);
+        expect((await home(wolf)).busy).toBe(false);
+      }),
     received: async (wolf: Wolf, text: string) => (await s.texts(wolf)).filter((t) => t.includes(text)).length,
     rowsCleared: (wolf: Wolf) => eventually(async () => expect(await s.rows(wolf)).toEqual([])),
   };
@@ -313,6 +340,9 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     await s.send(id);
     await s.arrived("beta", "alpha", "the build is green", id);
     await s.rowsCleared("alpha");
+    // The delivery command went down beta's machine link only, and alpha's thread never got the message.
+    expect([s.alphaRelay.delivers(), s.relay.delivers()]).toEqual([0, 1]);
+    expect(await s.received("alpha", "[wolf-message")).toBe(0);
   });
 
   it("delivers to a busy recipient only after its running turn ends, not as a steer", async () => {
@@ -340,14 +370,15 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     const id = await s.draft("alpha", "beta", "drop the database");
     await s.owner("POST", `/v1/messages/${id}/decline`, { reason: "not today" });
     await s.rowsCleared("alpha");
-    await eventually(async () =>
-      expect((await s.texts("alpha")).join("\n")).toContain(`The owner declined your message to wolf beta (${id}). It was not delivered. Reason: not today`),
-    );
+    await s.noticed("alpha", `The owner declined your message to wolf beta (${id}). It was not delivered. Reason: not today`);
     // Deliveries to a machine go oldest first: once a later message has arrived, the declined one can no longer be on its way.
     const later = await s.draft("alpha", "beta", "something else");
     await s.send(later);
     await s.arrived("beta", "alpha", "something else", later);
     expect(await s.received("beta", "drop the database")).toBe(0);
+    // A second notice would be queued ahead of this turn.
+    await s.prompt("alpha", "anything else?");
+    expect(await s.received("alpha", `The owner declined your message to wolf beta (${id})`)).toBe(1);
   });
 
   it("holds the recipient's reply for Send too", async () => {
@@ -362,7 +393,7 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     await s.rowsCleared("beta");
   });
 
-  it("promotes an unanswered message into an approval request, and approving the request delivers it", async () => {
+  it("promotes an unanswered message into an approval request, and approving the request delivers it and clears both sides", async () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "please look");
     await s.prompt("alpha", `!call ${JSON.stringify({ promote: id })}`);
@@ -373,6 +404,24 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     expect((await s.owner("POST", `/v1/work/requests/${needs[0].requestId}/approve`)).body.request.status).toBe("approved");
     await s.arrived("beta", "alpha", "please look", id);
     await s.rowsCleared("alpha");
+    expect((await s.owner("GET", "/v1/needs-you")).body.items).toEqual([]);
+  });
+
+  it("clears the row and Needs you when the owner rejects the promoted request, and tells the sender once", async () => {
+    const s = await startStack();
+    const id = await s.draft("alpha", "beta", "may I");
+    await s.prompt("alpha", `!call ${JSON.stringify({ promote: id })}`);
+    const [item] = (await s.owner("GET", "/v1/needs-you")).body.items;
+
+    expect((await s.owner("POST", `/v1/work/requests/${item.requestId}/reject`, { reason: "no need" })).body.request.status).toBe("rejected");
+    await s.rowsCleared("alpha");
+    expect((await s.owner("GET", "/v1/needs-you")).body.items).toEqual([]);
+    expect((await s.messages())[0]).toMatchObject({ id, status: "declined", reason: "no need" });
+    const notice = `The owner declined your message to wolf beta (${id}). It was not delivered. Reason: no need`;
+    await s.noticed("alpha", notice);
+    await s.prompt("alpha", "anything else?");
+    expect(await s.received("alpha", notice)).toBe(1);
+    expect((await s.home("beta")).messages).toEqual([]);
   });
 
   it("closes the promoted request when the owner sends the message itself", async () => {
@@ -398,6 +447,10 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     await s.startMachine("beta");
     await s.arrived("beta", "alpha", "for later", id);
     await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
+    // A second copy would be queued ahead of this turn.
+    await s.prompt("beta", "anything else?");
+    expect(await s.received("beta", "for later")).toBe(1);
+    expect(await s.received("alpha", "[wolf-message")).toBe(0);
   });
 
   it("delivers a message once when the hub sends it again because the acknowledgement was lost", async () => {
@@ -415,6 +468,43 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     expect(await s.received("beta", "only once")).toBe(1);
   });
 
+  it("loses nothing and delivers nothing twice when the hub restarts before the decision and before the delivery is recorded", async () => {
+    const s = await startStack();
+    const first = await s.draft("alpha", "beta", "first");
+
+    // Undecided.
+    await s.restartHub();
+    expect(await s.messages()).toMatchObject([{ id: first, status: "pending" }]);
+    expect((await s.rows("alpha")).map((r) => (r.card.meta as any).messageId)).toEqual([first]);
+    expect((await s.home("beta")).messages).toEqual([]);
+
+    // Beta has taken it, but the hub has not heard so.
+    s.relay.loseNextAck({ keepLink: true });
+    await s.send(first);
+    await eventually(() => expect(s.relay.lost()).toMatchObject({ ok: true }));
+    expect((await s.messages())[0].deliveredAt).toBeUndefined();
+    await s.restartHub();
+    await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
+    expect(s.relay.delivers()).toBe(2);
+    await s.arrived("beta", "alpha", "first", first);
+    await s.rowsCleared("alpha");
+
+    // Sent, and beta has not taken it.
+    const second = await s.draft("alpha", "beta", "second");
+    await s.stopMachine("beta");
+    await s.send(second);
+    await s.restartHub();
+    expect((await s.messages())[0]).toMatchObject({ id: second, status: "sent" });
+    expect((await s.messages())[0].deliveredAt).toBeUndefined();
+    await s.startMachine("beta");
+    await s.arrived("beta", "alpha", "second", second);
+    await eventually(async () => expect((await s.messages())[0].deliveredAt).toBeTruthy());
+
+    // A second copy would be queued ahead of this turn.
+    await s.prompt("beta", "anything else?");
+    expect([await s.received("beta", `id=${first}]`), await s.received("beta", `id=${second}]`)]).toEqual([1, 1]);
+  });
+
   it("raises the waiting row again after the sender's wolfd restarts, and Send still clears it", async () => {
     const s = await startStack();
     const id = await s.draft("alpha", "beta", "still waiting");
@@ -423,6 +513,34 @@ describe("wolf messages between two machines", { timeout: 90_000 }, () => {
     await s.send(id);
     await s.arrived("beta", "alpha", "still waiting", id);
     await s.rowsCleared("alpha");
+  });
+
+  it("lets no machine but the recipient's take its delivery", async () => {
+    const s = await startStack();
+    const id = await s.draft("alpha", "beta", "for beta only");
+    await s.stopMachine("beta");
+    await s.send(id);
+    const alpha = { Authorization: `Bearer ${s.pack.machines.alpha}` };
+    const command = { kind: "message.deliver", args: { id, from: "alpha", to: "beta", text: "for beta only" } };
+    expect((await s.api(alpha, "POST", "/v1/machines/h-beta/commands", command)).status).toBe(403);
+
+    // Alpha's token cannot link up as beta's machine.
+    const link = new WebSocket(`${s.hubUrl.replace("http", "ws")}/v1/link`, { headers: alpha } as any);
+    const answers: any[] = [];
+    s.cleanup(() => link.close());
+    let closed: number | undefined;
+    link.addEventListener("message", (e) => answers.push(JSON.parse(String(e.data))));
+    link.addEventListener("close", (e) => (closed = e.code));
+    link.addEventListener("open", () => link.send(JSON.stringify({ t: "hello", v: 1, hostId: "h-beta", laptop: false, wolves: [] })));
+    await eventually(() => expect(closed).toBe(4401));
+    expect(answers).toMatchObject([{ t: "error", code: "unauthorized" }]);
+
+    // Alpha is linked and reporting all along; the message stays owed until beta is back.
+    await s.prompt("alpha", "anything new?");
+    expect((await s.messages())[0].deliveredAt).toBeUndefined();
+    expect(await s.received("alpha", "[wolf-message")).toBe(0);
+    await s.startMachine("beta");
+    await s.arrived("beta", "alpha", "for beta only", id);
   });
 
   it("refuses a machine token on send and decline", async () => {

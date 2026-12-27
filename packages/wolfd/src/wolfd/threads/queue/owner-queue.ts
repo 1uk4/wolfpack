@@ -23,7 +23,7 @@ interface OwnerQueueDeps {
   ): Promise<SubmitAck>;
   resubmitCardAnswers(ready: ReadyAnswer[]): Promise<{ messageId: string; disposition: string }>;
   reopenCards(ready: ReadyAnswer[]): void;
-  sayUnread(state: string, kept: boolean, texts: readonly string[], files: boolean): void;
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files: boolean, dropped: readonly string[]): void;
   emit(draft: ThreadEventDraft): void;
 }
 
@@ -52,6 +52,8 @@ export class OwnerQueue {
   /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
   private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
+  /** Non-owner messages given up on until a restart (original id -> the key on file), so a × can still remove them. */
+  private readonly gaveUp = new Map<number, number>();
 
   get queuedCount(): number {
     return this.queuedInputs.size;
@@ -66,6 +68,12 @@ export class OwnerQueue {
   load(): void {
     this.ownerQueued.load();
     for (const [fileId, i] of this.ownerQueued) if (i.withdrawn) this.withdrawn.push({ ...i, fileId });
+  }
+
+  /** The engine's own queue, from a snapshot (attach, resync): it outlives a restart, and replaces what was counted before. */
+  seed(inbox: readonly unknown[] | undefined): void {
+    const items = (inbox ?? []) as readonly { id: unknown; mode?: string }[];
+    this.queuedInputs = new Set(items.filter((i) => i.mode !== "write").map((i) => Number(i.id)));
   }
 
   /** An input submission changed state in the engine. */
@@ -116,11 +124,13 @@ export class OwnerQueue {
         .catch((e) => {
           this.deps.host.onError(e);
           if (!item.tries) this.withdrawn.push({ ...item, tries: 1 });
-          else
+          else {
+            if (item.fileId !== undefined) this.gaveUp.set(item.origId ?? item.fileId, item.fileId);
             this.deps.emit({
               type: "error",
               message: "Could not re-send a queued message after the abort: it stays on file and is tried again after a restart.",
             });
+          }
         })
         .finally(() => {
           this.resubmitting = false;
@@ -246,7 +256,9 @@ export class OwnerQueue {
     const owned = items.flatMap((i) => i.typed ?? []).filter((t) => t !== ""); // attachments alone: nothing to keep
     const { state, kept } = await this.deps.host.childOwner!.keep(this.deps.threadId, owned);
     const files = items.some((i) => [...i.refs].length > 0);
-    this.deps.sayUnread(state, kept, kept ? owned : items.map((i) => i.text), files);
+    // When the owner's words are kept, the notice must still name what goes with them that is not theirs.
+    const dropped = kept ? items.filter((i) => fromOther(i) && !i.typed?.some((t) => t !== "")).map((i) => i.text) : [];
+    this.deps.sayUnread(state, kept, kept ? owned : items.map((i) => i.text), files, dropped);
   }
 
   /** May an abort's re-send go out? Not into a sub-agent that was stopped meanwhile: it would start it again. */
@@ -272,6 +284,12 @@ export class OwnerQueue {
       if (gone!.fileId !== undefined) this.ownerQueued.delete(gone!.fileId);
       this.ownerQueued.delete(id);
       this.queuedInputs.delete(id);
+      return;
+    }
+    const given = this.gaveUp.get(id);
+    if (given !== undefined) {
+      this.gaveUp.delete(id);
+      this.ownerQueued.delete(given);
       return;
     }
     // The resend is being sent right now.

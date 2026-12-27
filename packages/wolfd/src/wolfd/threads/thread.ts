@@ -177,7 +177,7 @@ export class ThreadRuntime {
         this.cardOps.syncCards();
         this.notify();
       },
-      sayUnread: (state, kept, texts, files) => this.sayUnread(state, kept, texts, files),
+      sayUnread: (state, kept, texts, files, dropped) => this.sayUnread(state, kept, texts, files, dropped),
       emit: (d) => this.emit(d),
     });
     this.cardOps = new ThreadCardOps({
@@ -253,6 +253,7 @@ export class ThreadRuntime {
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
     this.compaction.setAuto(w.snapshot.compactions.length > 0);
+    this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
     this.ownerQueue.load(); // before the pump: it settles them
     this.held.load();
@@ -286,6 +287,7 @@ export class ThreadRuntime {
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
+    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -314,6 +316,11 @@ export class ThreadRuntime {
   /** How many messages the thread holds (a resume's submit adds one: recover() compares before and after). */
   messageCount(): number {
     return this.messages.length;
+  }
+
+  /** Whether one user message both starts with `start` and ends with `end` (a quote of a marker does not count). */
+  hasUserMessage(start: string, end: string): boolean {
+    return this.messages.some((m) => m.role === "user" && m.text.startsWith(start) && m.text.trimEnd().endsWith(end));
   }
 
   /** Whether a user message contains `needle` (a steer's delivery id: the parent already took it). */
@@ -392,6 +399,7 @@ export class ThreadRuntime {
       }
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
+        this.ownerQueue.seed(ev.inbox);
         this.compaction.setAuto(ev.compactions.length > 0);
       } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
@@ -428,13 +436,14 @@ export class ThreadRuntime {
   }
 
   /** Tell the owner what became of messages an ended sub-agent never read. */
-  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false): void {
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false, dropped: readonly string[] = []): void {
     const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
     const said = JSON.stringify(texts.join("\n\n"));
+    const lost = dropped.length ? ` Not kept, as you did not write it: ${JSON.stringify(dropped.join("\n\n"))}` : "";
     this.emit({
       type: "error",
       message: kept
-        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}`
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}${lost}`
         : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
     });
   }
@@ -751,7 +760,11 @@ export class ThreadRuntime {
         ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}),
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
-      () => this.conv.submit(req),
+      async () => {
+        const r = await this.conv.submit(req);
+        this.host.releaseDeliveries?.(s.id);
+        return r;
+      },
     );
   }
 
@@ -766,7 +779,7 @@ export class ThreadRuntime {
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message) [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }

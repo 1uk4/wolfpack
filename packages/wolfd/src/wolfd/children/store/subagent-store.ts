@@ -14,6 +14,8 @@ export interface Delivery {
   /** Embedded in the steer text, so the parent side can tell it already took this one (exactly-once across a crash). */
   id: string;
   text: string;
+  /** A Stop hit the parent while this waited: not delivered until the parent gets another turn. */
+  held?: true;
 }
 
 export interface ChildRecord {

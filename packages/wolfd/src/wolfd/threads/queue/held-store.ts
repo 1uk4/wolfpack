@@ -48,9 +48,13 @@ export function saveHeld(den: string, threadId: string, items: readonly HeldMess
     return;
   }
   mkdirSync(dirname(f), { recursive: true });
-  const tmp = `${f}.${process.pid}.tmp`;
+  writePrivate(f, `${f}.${process.pid}.tmp`, items);
+}
+/** Temp file then rename, readable by its owner only: a leftover temp file would keep its own mode. */
+function writePrivate(file: string, tmp: string, items: unknown): void {
+  rmSync(tmp, { force: true });
   writeFileSync(tmp, JSON.stringify(items), { mode: 0o600 });
-  renameSync(tmp, f);
+  renameSync(tmp, file);
 }
 /** Delete a thread's held file: only for a thread that will never load again (removed or discarded), never on close. */
 export const removeHeld = (den: string, threadId: string) => rmSync(fileOf(den, threadId), { force: true });
@@ -128,8 +132,7 @@ export class QueuedInputs extends Map<number, QueuedOwner> {
       if (items.length === 0) rmSync(file, { force: true });
       else {
         mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(`${file}.tmp`, JSON.stringify(items), { mode: 0o600 });
-        renameSync(`${file}.tmp`, file);
+        writePrivate(file, `${file}.tmp`, items);
       }
     } catch (e) {
       console.warn(`[thread ${this.threadId}] could not save the queued inputs: ${e instanceof Error ? e.message : e}`);

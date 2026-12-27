@@ -2,11 +2,12 @@
  * The sending side of wolf messages: one owner row on the home thread per message still waiting, kept in `<den>/wolf-message-rows.json`
  * so a restart raises it again. The owner decides on the hub with their sign-in; this side only posts, promotes and hears the decision.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { V1Api } from "@wolfpack/client";
 import { WOLF_MESSAGE_TEXT_MAX, type Card, type WolfMessageDecision } from "@wolfpack/protocol";
 import { confirmCard } from "@wolfpack/engine/turn/cards.js";
+import { wolfDeclinedMarker, withWolfDeclinedMarker } from "../threads/thread-message-marker.js";
 import type { MessageSender } from "./message-tool.js";
 
 interface Row {
@@ -23,6 +24,7 @@ interface Row {
 interface RowHome {
   raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void;
   closeClassifierCard(callId: string, closed: "answered" | "skipped"): void;
+  hasUserMessage(start: string, end: string): boolean;
   submit(text: string, whenBusy: "followUp", refs: [], opts: { origin: "system" }): Promise<unknown>;
 }
 
@@ -87,6 +89,7 @@ export function createMessageRows(d: {
     if (!file) return;
     try {
       mkdirSync(d.den!, { recursive: true });
+      rmSync(`${file}.tmp`, { force: true }); // a leftover would keep its own mode
       writeFileSync(`${file}.tmp`, JSON.stringify({ rows }), { mode: 0o600 });
       renameSync(`${file}.tmp`, file);
     } catch (e) {
@@ -112,8 +115,11 @@ export function createMessageRows(d: {
     d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
   const tellDeclined = (id: string, to: string | undefined, reason: string | undefined): void => {
-    const text = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
+    const said = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
+    const text = withWolfDeclinedMarker(said, id);
     if (telling.has(id)) return;
+    // A crash after the thread took it and before the row was forgotten: the marker is in its history.
+    if (d.home().hasUserMessage("The owner declined your message", wolfDeclinedMarker(id))) return forget(id);
     telling.add(id);
     d.home()
       .submit(text, "followUp", [], { origin: "system" })

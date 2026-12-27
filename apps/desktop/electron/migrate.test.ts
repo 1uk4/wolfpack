@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSy
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { runUpdate } = createRequire(import.meta.url)("./migrate.cjs");
 
@@ -66,6 +66,9 @@ beforeEach(() => {
   backupDir = join(root, "Wolfpack Backup");
   trashDir = join(root, "Trash");
   trashed = 0;
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("runUpdate", () => {
@@ -223,6 +226,24 @@ describe("runUpdate", () => {
     expect(read(join(stateDir, "hub", "kb", "entry.md"))).toBe("kb entry");
     expect(versionOf()).toBe("0.3.4");
     expect(existsSync(join(backupDir, "in-progress.json"))).toBe(false);
+  });
+
+  it("restores twice within one millisecond, keeping both sets of replaced files", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-11T00:00:00Z") });
+    populate();
+    seed("0.3.4");
+    const boom = () => {
+      throw new Error("x");
+    };
+    const first = await run("0.3.5", [{ version: "0.3.5", name: "boom", run: boom }]);
+    writeFileSync(join(wolvesDir, "luna", "den", "memory", "topic.md"), "half migrated");
+    put(join(backupDir, "in-progress.json"), marker("0.3.4", "0.3.5"));
+    const second = await run("0.3.5");
+    expect(first).toMatchObject({ ok: false, restored: true });
+    expect(second).toMatchObject({ ok: false, restored: true, error: "the last update was interrupted" });
+    expect(read(join(wolvesDir, "luna", "den", "memory", "topic.md"))).toBe("den topic");
+    expect(Object.values(snapshot(first.failedDir))).toContain("den topic");
+    expect(Object.values(snapshot(second.failedDir))).toContain("half migrated");
   });
 
   it("still honours an interrupted-update marker whose device number changed (reboot)", async () => {

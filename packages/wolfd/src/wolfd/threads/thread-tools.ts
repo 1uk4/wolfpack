@@ -97,8 +97,8 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         const already = () =>
           text(`The user was already asked to hand off ${workId}; their answer is pending. Do not ask again: your turn ends here.`, { endTurn: true });
         if (host.handoffCardOpen(workId)) return already();
-        // A card from before hand-off rows: its yes is in the transcript. It is acted on only while it is the owner's latest word,
-        // so one that was never used (the open failed) cannot open a thread long after.
+        // A card from before hand-off rows: its yes is in the transcript. It is acted on only while nothing else has come in since (any
+        // user-role entry or another card's answer), so one that was never used (the open failed) cannot open a thread long after.
         const found = await ctx.conversation.latestCard("thread_open", (c) => c.fields.length === 1 && c.fields[0].label.startsWith(`Hand off ${workId} `));
         const yes = found?.status === "answered" && (found.answers?.confirm as { value?: unknown } | undefined)?.value === true;
         const spent = found?.laterResults.some((m) => firstLine(m).startsWith(`Handed off ${workId}`)) ?? false;
@@ -114,8 +114,8 @@ export function createThreadTools(bridge: ThreadBridge, config: { domains: strin
         try {
           return text(handedOffText(workId, await host.open(workId, handoffPointer(workId, preview), me.id)));
         } catch (e) {
-          // The yes stays unspent (no "Handed off" result), so the same call can be retried.
-          return refuse(`Not handed off: ${e instanceof Error ? e.message : String(e)}. The owner's yes still stands; call thread_open again to retry.`);
+          // No "Handed off" result, so an old card's yes counts again on a retry unless other input has come in since.
+          return refuse(`Not handed off: ${e instanceof Error ? e.message : String(e)}. Call thread_open again to retry; the owner may be asked again.`);
         }
       },
     }),

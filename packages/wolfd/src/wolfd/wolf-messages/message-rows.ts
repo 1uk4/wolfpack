@@ -70,7 +70,10 @@ export function createMessageRows(d: {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let closed = false;
   const save = () => store.save(rows);
+  /** Also drops a pending retry: a repeated decision may have got the notice through first. */
   const forget = (id: string): void => {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
     rows = rows.filter((r) => r.id !== id);
     save();
   };

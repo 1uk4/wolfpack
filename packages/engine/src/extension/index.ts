@@ -115,7 +115,7 @@ export interface CardLookup {
   /** `dismissed`: superseded by a plain message; `skipped`: the operator skipped it (never a yes: `answers` is absent). */
   status: "pending" | "answered" | "skipped" | "dismissed";
   answers?: CardAnswers;
-  /** An owner message or another card's answer came after this card's answer. */
+  /** A user-role entry (the owner's, a system notice, a sub-agent report) or another card's answer came after this card's answer. */
   answerSuperseded?: boolean;
   laterResults: ConversationMessage[];
 }

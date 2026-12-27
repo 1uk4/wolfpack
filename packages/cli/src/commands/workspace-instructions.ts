@@ -189,7 +189,9 @@ export async function instructionsSeed(d: SdkDeps, io: Io, ws: string, from?: st
   if (fs.existsSync(sd))
     for (const f of fs.readdirSync(sd).sort())
       if (f.endsWith(".md")) {
-        const t = read(path.join(sd, f));
+        // Same order as the standards loader: the project's copy wins over the shipped one.
+        const own = path.join(root, ".pi", "standards", f);
+        const t = read(isLink(own) || fs.existsSync(own) ? own : path.join(sd, f));
         if (t !== undefined) src.set(f.slice(0, -3).toLowerCase(), t);
       }
   if (!src.size) throw new UsageError(`nothing to seed under ${root} (AGENTS.md, packages/agents/standards/*.md)`);

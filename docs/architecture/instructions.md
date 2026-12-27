@@ -48,7 +48,7 @@ SDK (`packages/client/src/routes/ops.ts`): `workspaces.instructionsList/instruct
 
 - `pull [--dir]` writes `instructions.md` and `standards/<name>.md` under `.wolfpack/instructions/<ws>` (default) and records revisions in a state file there.
 - `push` sends changed files with the recorded revision as `basedOnRevision`. A file whose hub revision moved is skipped and a short diff is printed. It also mirrors `adapter.config.instructions` from `workspace.yaml` to `instructionsSource` when they differ.
-- `seed` reads the repo `AGENTS.md` and `packages/agents/standards/*.md` and writes them once, skipping names already on the hub.
+- `seed` reads the repo `AGENTS.md` and the standards named in `packages/agents/standards/*.md`, taking `.pi/standards/<name>.md` instead where the repo has one, and writes them once, skipping names already on the hub. A `.pi/standards` file with no shipped counterpart is not seeded.
 
 ## Console
 

@@ -35,7 +35,7 @@ Pack › Domains, pick the workspace, open Instructions. You can switch the sour
 ```
 wolfpack workspace instructions pull <ws>   # files in .wolfpack/instructions/<ws>
 wolfpack workspace instructions push <ws>   # send changes; skips docs the hub moved
-wolfpack workspace instructions seed <ws>   # first load from the repo's AGENTS.md and standards
+wolfpack workspace instructions seed <ws>   # first load from the repo's AGENTS.md and standards (.pi/standards wins)
 ```
 
 To move a git workspace to the hub: `seed`, set `instructions: hub` under `adapter.config` in `workspace.yaml`, `push` (this mirrors the choice), then shrink the repo `AGENTS.md` to a pointer.

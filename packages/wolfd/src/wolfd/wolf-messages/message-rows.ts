@@ -115,7 +115,7 @@ export function createMessageRows(d: {
       const api = hub();
       posting++;
       let id: string | undefined;
-      let claimed: { decision: WolfMessageDecision; reason?: string | undefined } | undefined;
+      let claimed: { decision: WolfMessageDecision; reason?: string | undefined; told: boolean } | undefined;
       try {
         const res = await api.messages.post({ path: { name: d.wolf }, body: { to, text, thread: `${d.wolf}/home` } }).catch((e) => {
           // The hub returns the same undecided message for the same text, so a lost answer can be repeated.
@@ -123,7 +123,7 @@ export function createMessageRows(d: {
         });
         id = res.message?.id;
         claimed = id ? early.get(id) : undefined;
-        if (claimed) early.delete(id!);
+        if (claimed) claimed.told = true; // this result tells it; the entry stays for another post in flight
       } finally {
         posted();
       }

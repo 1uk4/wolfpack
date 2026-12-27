@@ -182,6 +182,26 @@ describe("a decline while the same text is being sent again", () => {
   });
 });
 
+describe("a decision between two posts of the same text", () => {
+  it.each(["declined", "sent"] as const)("is the answer to both, and raises no row (%s)", async (decision) => {
+    const release: (() => void)[] = [];
+    const r = rig(tempDen(), async () => {
+      await new Promise<void>((res) => release.push(res));
+      return { message: { id: "msg-1" } };
+    });
+    const first = r.rows.send("alpha", "hi");
+    const second = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision });
+    release[0]!();
+    await expect(first).resolves.toEqual({ id: "msg-1", decided: decision });
+    release[1]!();
+    await expect(second).resolves.toEqual({ id: "msg-1", decided: decision });
+    await settle();
+    expect(r.raised).toEqual([]);
+    expect(r.notices).toEqual([]);
+  });
+});
+
 describe("a post that fails after an early decline", () => {
   it.each(["the hub refused", "The operation timed out"])("tells the decline and keeps nothing (%s)", async (why) => {
     let fail = true;

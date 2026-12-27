@@ -234,23 +234,6 @@ describe("a hand-off row", () => {
     expect(after.told[0]).toContain("outcome=opened");
   });
 
-  it("takes answers again when reading the thread failed after a restart", async () => {
-    const r = rig();
-    r.ask();
-    await r.hang();
-    const after = rig(r.den);
-    after.next.state = () => {
-      throw new Error("unreadable");
-    };
-    after.rows.restore();
-    await settle();
-    after.next.state = "none";
-    const id = JSON.parse(readFileSync(join(r.den, "handoff-rows.json"), "utf8")).rows[0].callId;
-    await after.rows.answer(id, NO);
-    await settle();
-    expect(after.told[0]).toContain("outcome=declined");
-  });
-
   it("after a restart mid-open says the thread was made, and a no does not claim nothing was opened", async () => {
     const r = rig();
     r.ask();

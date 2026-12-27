@@ -26,17 +26,35 @@ afterEach(async () => {
   hub = work = undefined;
   graduated.clear();
   workDown.on = false;
+  workGone.on = false;
+  itemReads.clear();
+  idles.length = 0;
 });
 
 /** Items the fake Work API reports as graduated, and a switch that makes it fail every request. */
 const graduated = new Set<string>();
 const workDown = { on: false };
+/** Makes the fake Work API answer `not_found`; `itemReads` counts the single-item reads per id. */
+const workGone = { on: false };
+const itemReads = new Map<string, number>();
+/** Thread ids of the `thread-idle` events the wolf published to the fake hub. */
+const idles: string[] = [];
 
 async function boot(
   withHook = true,
   root?: string,
 ): Promise<{ w: TestWolf; calls: string[]; archivedSeen: string[][]; fail: { on: boolean }; off: () => void; register: () => void }> {
   hub ??= createServer((req, res) => {
+    if ((req.url ?? "").startsWith("/v1/activity")) {
+      let raw = "";
+      req.on("data", (d) => (raw += d));
+      return void req.on("end", () => {
+        for (const e of (JSON.parse(raw) as { events: { verb: string; actor: { threadId?: string } }[] }).events)
+          if (e.verb === "thread-idle") idles.push(e.actor.threadId!);
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ accepted: 1 }));
+      });
+    }
     if (!(req.url ?? "").startsWith("/v1/events")) {
       res.statusCode = 404;
       return void res.end();
@@ -48,6 +66,11 @@ async function boot(
   work ??= createServer((req, res) => {
     const id = decodeURIComponent((req.url ?? "").split("?")[0]!.split("/").pop() ?? "");
     res.setHeader("content-type", "application/json");
+    itemReads.set(id, (itemReads.get(id) ?? 0) + 1);
+    if (workGone.on) {
+      res.statusCode = 404;
+      return void res.end(JSON.stringify({ error: { code: "not_found", message: "no such item" } }));
+    }
     if (workDown.on) {
       res.statusCode = 503;
       return void res.end("{}");
@@ -248,4 +271,95 @@ describe("a thread left open on a graduated item", () => {
       timeout: 10_000,
     });
   }, 20_000);
+});
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const patch = async (w: TestWolf, id: string, body: object) =>
+  (
+    await fetch(`${w.url}/v1/threads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  ).status;
+
+/** A wolf with one feature thread, and a second start over the same root. */
+async function wolfWithThread(workItemId: string, before: (w: TestWolf, id: string) => Promise<unknown> = async () => false) {
+  const root = mkdtempSync(join(tmpdir(), "grad-restart-"));
+  stops.push(async () => rmSync(root, { recursive: true, force: true }));
+  const first = await boot(false, root);
+  const own = await feature(first.w, workItemId);
+  if (await before(first.w, own)) await vi.waitFor(() => expect(idles).toContain(own), { timeout: 3000 }); // its own report has landed
+  await stops.pop()!(); // stop the first wolf (root is kept)
+  idles.length = 0;
+  return { own, again: async () => (await boot(false, root)).w };
+}
+
+/** Longer than the publisher's 1 s batch delay. */
+const PUBLISHED_MS = 1500;
+
+describe("a restored closed thread and other consoles", () => {
+  const closedThread = () => wolfWithThread("work-wolfpack-shut0001", (w, id) => patch(w, id, { closed: true }));
+
+  it("is reported once when reopened", async () => {
+    const { own, again } = await closedThread();
+    const w = await again();
+    expect(await patch(w, own, { closed: false })).toBe(200);
+    await pause(PUBLISHED_MS);
+    expect(idles).toEqual([own]);
+  });
+
+  it("is not reported for an update that leaves it closed", async () => {
+    const { own, again } = await closedThread();
+    const w = await again();
+    expect(await patch(w, own, { color: null })).toBe(200);
+    await pause(PUBLISHED_MS);
+    expect(idles).toEqual([]);
+  });
+});
+
+describe("the start-up recheck", () => {
+  const ITEM = "work-wolfpack-again001";
+  async function restartUnanswered() {
+    const { again } = await wolfWithThread(ITEM);
+    workDown.on = true;
+    itemReads.clear();
+    return again();
+  }
+
+  it("is cancelled when the wolf stops", async () => {
+    await restartUnanswered();
+    await stops.pop()!();
+    const reads = itemReads.get(ITEM);
+    await pause(1500);
+    expect(itemReads.get(ITEM)).toBe(reads);
+  });
+
+  it("ends once the hub says the item does not exist", async () => {
+    await restartUnanswered();
+    workDown.on = false;
+    workGone.on = true;
+    const reads = itemReads.get(ITEM)!;
+    await vi.waitFor(() => expect(itemReads.get(ITEM)).toBe(reads + 1), { timeout: 3000 });
+    await pause(2500); // the next retry would be 2 s after the first
+    expect(itemReads.get(ITEM)).toBe(reads + 1);
+  }, 15_000);
+});
+
+describe("closing several feature threads", () => {
+  it("goes on to the others when one fails to close", async () => {
+    const { w, off } = await boot();
+    const bad = await feature(w, "work-wolfpack-prom0004");
+    const good = await feature(w, "work-wolfpack-arch0001");
+    const server = w.wolf.server as unknown as { threads: Map<string, { threadSummary(): unknown }> };
+    const thread = server.threads.get(bad)!;
+    const original = thread.threadSummary.bind(thread);
+    thread.threadSummary = () => {
+      throw new Error("summary exploded");
+    };
+    await promote(w, "work-wolfpack-prom0004");
+    thread.threadSummary = original;
+    expect(await isClosed(w, good)).toBe(true);
+    off();
+  });
 });

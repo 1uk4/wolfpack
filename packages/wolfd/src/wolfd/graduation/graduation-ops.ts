@@ -140,8 +140,12 @@ export class GraduationHost {
     const closed: string[] = [];
     for (const t of this.d.threads.values()) {
       if (t.summary.kind === "feature" && t.summary.boundWorkItem && workItemIds.includes(t.summary.boundWorkItem)) {
-        const children = this.markClosed(t, reason);
-        closed.push(t.summary.id, ...children);
+        try {
+          const children = this.markClosed(t, reason);
+          closed.push(t.summary.id, ...children);
+        } catch (e) {
+          this.d.opts.onError?.(new Error(`thread ${t.summary.id} not closed: ${e instanceof Error ? e.message : String(e)}`));
+        }
       }
     }
     return closed;

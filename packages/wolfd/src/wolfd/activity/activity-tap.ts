@@ -151,10 +151,19 @@ export class ActivityTap {
     this.workThrottle.forget(id);
   }
 
+  private static listingOf(t: TapThread): string {
+    return `${!!t.closed}:${!!t.archived}`;
+  }
+
+  /** A thread restored at start-up: remember its state without reporting it, so only a later change is one. */
+  restored(t: TapThread): void {
+    if (t.kind === "feature") this.listing.set(t.id, ActivityTap.listingOf(t));
+  }
+
   /** The hub turns thread-idle into `thread.changed`, the one thing that makes consoles (on any machine) re-read the thread list. */
   private listingChanged(t: TapThread): void {
     if (t.kind !== "feature") return;
-    const now = `${!!t.closed}:${!!t.archived}`;
+    const now = ActivityTap.listingOf(t);
     if (now === (this.listing.get(t.id) ?? "false:false")) return;
     this.listing.set(t.id, now);
     this.pub.emit({ verb: "thread-idle", actor: this.actor(t, t.id) });

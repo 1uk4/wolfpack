@@ -116,7 +116,8 @@ export class Lifecycle {
         const check = saved.closedReason ? { reason: saved.closedReason } : await this.d.grad.checkClosed(saved.workItemId, saved.id);
         const reason = check.reason;
         if (reason) this.d.grad.markClosed(t, reason, false);
-        else if (!this.d.focusStore.get(saved.id)) {
+        this.d.tap?.restored(t.summary);
+        if (!reason && !this.d.focusStore.get(saved.id)) {
           // Upgrade: a thread saved before focus files existed has no focus (the old binding file is no longer read). The feature's
           // domain is the middle part of `work-<domain>-<id>`, as the hub set it at create; no hub call at startup.
           const domain = /^work-([^-]+)-/.exec(saved.workItemId)?.[1];

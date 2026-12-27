@@ -2,12 +2,11 @@
  * The sending side of wolf messages: one owner row on the home thread per message still waiting, kept in `<den>/wolf-message-rows.json`
  * so a restart raises it again. The owner decides on the hub with their sign-in; this side only posts, promotes and hears the decision.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { V1Api } from "@wolfpack/client";
 import { WOLF_MESSAGE_TEXT_MAX, type Card, type WolfMessageDecision } from "@wolfpack/protocol";
 import { confirmCard } from "@wolfpack/engine/turn/cards.js";
 import { wolfDeclinedMarker, withWolfDeclinedMarker } from "../threads/thread-message-marker.js";
+import { openRowStore } from "../cards/row-store.js";
 import type { MessageSender } from "./message-tool.js";
 
 interface Row {
@@ -47,30 +46,6 @@ const isRow = (r: unknown): r is Row => {
   );
 };
 
-/** The rows on file. A file that does not hold only rows is moved aside (never overwritten) and reported; its good rows are kept. */
-function loadRows(file: string | undefined, onError: (e: unknown) => void): Row[] {
-  if (!file) return [];
-  let rows: Row[] = [];
-  let problem: string;
-  try {
-    const list = (JSON.parse(readFileSync(file, "utf8")) as { rows?: unknown } | null)?.rows;
-    if (Array.isArray(list)) rows = list.filter(isRow);
-    if (Array.isArray(list) && rows.length === list.length) return rows;
-    problem = "it does not hold a list of rows";
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-    problem = e instanceof Error ? e.message : String(e);
-  }
-  const aside = `${file}.bad-${Date.now()}`;
-  try {
-    renameSync(file, aside);
-    onError(new Error(`wolf message rows: ${file} was moved to ${aside}: ${problem}`));
-  } catch (e) {
-    onError(new Error(`wolf message rows: ${file} is unusable (${problem}) and could not be moved aside: ${(e as Error).message}`));
-  }
-  return rows;
-}
-
 export function createMessageRows(d: {
   den: string | undefined;
   wolf: string;
@@ -78,26 +53,13 @@ export function createMessageRows(d: {
   home: () => RowHome;
   onError: (e: unknown) => void;
 }): MessageRows {
-  const file = d.den ? join(d.den, "wolf-message-rows.json") : undefined;
-  let rows = loadRows(file, d.onError);
+  const store = openRowStore({ den: d.den, name: "wolf-message-rows.json", label: "wolf message rows", isRow, onError: d.onError });
+  let rows = store.rows;
   /** Decided before the post that made them returned: no row is raised for these. */
   const early = new Map<string, WolfMessageDecision>();
   /** Decline notices on their way to the home thread, so a repeated decision does not send a second one. */
   const telling = new Set<string>();
-  /** Never throws: the hub already holds what a row stands for, so a full disk must not undo the row or the notice. */
-  const save = (): void => {
-    if (!file) return;
-    try {
-      mkdirSync(d.den!, { recursive: true });
-      rmSync(`${file}.tmp`, { force: true }); // a leftover would keep its own mode
-      writeFileSync(`${file}.tmp`, JSON.stringify({ rows }), { mode: 0o600 });
-      renameSync(`${file}.tmp`, file);
-    } catch (e) {
-      d.onError(e);
-    }
-  };
-  // The file was moved aside: write its good rows back, or the next restart would lose them.
-  if (file && rows.length > 0 && !existsSync(file)) save();
+  const save = () => store.save(rows);
   const forget = (id: string): void => {
     rows = rows.filter((r) => r.id !== id);
     save();
@@ -115,6 +77,7 @@ export function createMessageRows(d: {
     d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
   const tellDeclined = (id: string, to: string | undefined, reason: string | undefined): void => {
+    // The console knows this notice by "The owner declined your message" and the marker (apps/console/src/systems/thread/model/thread-message.ts): change both sides.
     const said = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
     const text = withWolfDeclinedMarker(said, id);
     if (telling.has(id)) return;

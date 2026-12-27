@@ -40,6 +40,7 @@ import { FeatureHandoff } from "./threads/feature-handoff.js";
 import { ClassifierOps } from "./focus/classifier-ops.js";
 import { wireChildren } from "./children/child-host.js";
 import { buildContext } from "./context/context-wiring.js";
+import { createHandoffRows } from "./cards/handoff-rows.js";
 import { createMessageRows } from "./wolf-messages/message-rows.js";
 import { createFocusStore } from "./adapters/focus-store.js";
 const { InvalidCursorError } = memory();
@@ -142,7 +143,19 @@ export class WolfServer {
       home: () => registry.home,
       onError: (e) => opts.onError?.(e),
     });
-    if (opts.threadBridge) opts.threadBridge.messages = messageRows;
+    const handoffRows = createHandoffRows({
+      den: opts.den,
+      homeId,
+      home: () => registry.home,
+      opener: () => opts.threadBridge!.host!,
+      refusal: (workId, item) => opts.threadBridge!.refusal?.(workId, item),
+      opened: (workId, message) => tap?.onToolEnd(homeId, "thread_open", { workId }, message, false),
+      onError: (e) => opts.onError?.(e),
+    });
+    if (opts.threadBridge) {
+      opts.threadBridge.messages = messageRows;
+      opts.threadBridge.handoffs = handoffRows;
+    }
     const svc = buildContext({
       focusStore,
       settings,
@@ -162,6 +175,7 @@ export class WolfServer {
       mem,
       ws,
       checkWolf,
+      handoffRows,
     });
     svc.wolfInbox.onDecided(messageRows.decided);
     const router = new Router({
@@ -204,6 +218,8 @@ export class WolfServer {
       ws,
       subagents: () => this.subagents,
       restoreRows: () => messageRows.restore(),
+      restoreHandoffs: () => void (opts.threadBridge && handoffRows.restore()),
+      closeRows: () => handoffRows.close(),
       recoverChildren: async () => void (await this.subagents?.recover()),
     });
     // Construction order: registry (owns ChildSet, ChildLedger) -> manager (createChildren, so makeThread's watchShips thunk sees it) ->

@@ -63,8 +63,19 @@ export const VERSION = stampedVersion(
   { component: "workerd" },
 );
 
+/** Whether a card route's call id names a hand-off row (wolfd's `handoff-<workId>-<ms>`), however it is encoded. */
+function isHandoffCard(callId: string | undefined): boolean {
+  if (callId === undefined) return false;
+  try {
+    return decodeURIComponent(callId).startsWith("handoff-");
+  } catch {
+    return false; // wolfd cannot decode it either
+  }
+}
+
 /** A loopback peer address (IPv4, IPv6 and IPv4-mapped IPv6). */
 export const isLoopbackPeer = (a: string | undefined): boolean => !!a && (a === "::1" || /^(::ffff:)?127\./.test(a));
+
 /** Headers a proxy adds: their presence means the loopback peer is a relay for someone else. */
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded", "via"];
 
@@ -256,6 +267,9 @@ export class WorkerdServer {
       if (s?.kind === "device" && method !== "GET" && method !== "HEAD" && !DEVICE_WRITE_ROUTES.has(m.name))
         return sendError(res, "forbidden", "a device token cannot change wolf configuration");
       if (s?.kind !== "owner" && OWNER_WRITE_ROUTES.has(m.name)) return sendError(res, "forbidden", "only the owner can do this");
+      // A hand-off is the owner's to decide: no wolf or machine credential may write to its card.
+      if ((s?.kind === "machine" || s?.kind === "wolf") && method !== "GET" && method !== "HEAD" && isHandoffCard(m.params.callId))
+        return sendError(res, "forbidden", "only the owner can answer a hand-off");
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "GET /v1/wolves") return this.listWolves(res, only);

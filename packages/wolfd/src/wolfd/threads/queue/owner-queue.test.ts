@@ -25,6 +25,8 @@ function fakeEngine() {
   const queued: number[] = [];
   const submitted: string[] = [];
   const fail = { submits: false };
+  /** Set to keep a submit in flight until it resolves. */
+  const gate: { wait?: Promise<void> } = {};
   const inbox: { id: number; mode: string }[] = [];
   const push = (b: unknown[]) => {
     batches.push(b);
@@ -35,6 +37,7 @@ function fakeEngine() {
     id: "1",
     async submit({ input }: { input: unknown }) {
       submitted.push(String(input));
+      await gate.wait;
       if (fail.submits) throw new Error("engine down");
       const id = nextId++;
       queued.push(id);
@@ -62,7 +65,7 @@ function fakeEngine() {
       };
     },
   };
-  return { conv, submitted, fail, inbox, push };
+  return { conv, submitted, fail, inbox, push, gate };
 }
 
 async function rig(den = tempDen(), extra: object = {}, summary: object = { id: "w/home" }, eng = fakeEngine()) {
@@ -122,5 +125,22 @@ describe("input the engine still has queued", () => {
     eng.push([{ type: "snapshot", entries: [], tools: [], nestedTools: [], compactions: [], inbox: [], agent: {}, usage: { models: {}, tools: {} } }]);
     await settle();
     expect(rt.hasQueuedInput).toBe(false);
+  });
+});
+
+describe("sub-agent results held by a Stop", () => {
+  it("are released by a submit made after it, not by one that was already on its way", async () => {
+    const calls: string[] = [];
+    const { rt, eng } = await rig(tempDen(), { holdDeliveries: () => calls.push("hold"), releaseDeliveries: () => calls.push("release") });
+    let open!: () => void;
+    eng.gate.wait = new Promise<void>((r) => (open = r));
+    const inFlight = rt.submit("on its way", "followUp", [], { origin: "owner" });
+    await settle();
+    await rt.abort({ fromOwner: true });
+    open();
+    await inFlight;
+    expect(calls).toEqual(["hold"]);
+    await rt.submit("after the stop", "followUp", [], { origin: "owner" });
+    expect(calls).toEqual(["hold", "release"]);
   });
 });

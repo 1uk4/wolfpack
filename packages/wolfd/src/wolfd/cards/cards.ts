@@ -596,6 +596,10 @@ export function answerText(cards: readonly ReadyAnswer[]): string {
       const n = note?.attachments?.length ?? 0;
       if ((note?.text ?? "").trim() !== "" || n > 0)
         lines.push(`Note from the user: ${(note?.text ?? "").trim() || "(no text)"}${n ? ` [${n} image${n === 1 ? "" : "s"} attached below]` : ""}`);
+      // A hand-off card from before hand-off rows: nothing opens the thread for it, unlike what thread_open now says.
+      const handoff = card.tool === "thread_open" && (answers.confirm as { value?: unknown } | undefined)?.value === true;
+      const workId = handoff ? /^Hand off (\S+) /.exec(card.fields[0]!.label)?.[1] : undefined;
+      if (workId) lines.push(`To open the thread, call thread_open for ${workId} once more now.`);
       lines.push("The questionnaire is complete: you may proceed.");
       continue;
     }

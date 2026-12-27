@@ -163,6 +163,18 @@ describe("message_wolf", () => {
     expect(await rows(again)).toEqual([]);
   }, 40_000);
 
+  it("still sends the notice when other messages only quote its marker or only open like it", async () => {
+    const { tw } = await drafted([fauxAssistantMessage("one"), fauxAssistantMessage("two"), fauxAssistantMessage("three")]);
+    const quoted = "The log ends with [wolf-declined id=msg-1]";
+    const opening = "The owner declined your message, or so I heard";
+    for (const text of [quoted, opening]) {
+      await tw.client.submit(tw.home, text, { whenBusy: "reject" });
+      for await (const _ of tw.client.watchTurn(tw.home));
+    }
+    await decided(tw, { id: "msg-1", decision: "declined" });
+    await vi.waitFor(async () => expect((await texts(tw)).filter((t) => t.includes("It was not delivered."))).toHaveLength(1), { timeout: 10_000 });
+  }, 30_000);
+
   it("does not repeat a decline notice when wolfd crashed after telling the thread and before recording it", async () => {
     const root = mkdtempSync(join(tmpdir(), "wolf-rows-"));
     dirs.push(root);

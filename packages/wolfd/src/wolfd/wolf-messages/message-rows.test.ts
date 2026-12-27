@@ -32,8 +32,7 @@ function rig(den = tempDen()) {
     home: () => ({
       raiseClassifierCard: (callId) => void raised.push(callId),
       closeClassifierCard: () => {},
-      hasUserText: (needle: string) => notices.some((n) => n.includes(needle)),
-      hasUserMessage: (start: string, end: string) => notices.some((n) => n.startsWith(start) && n.endsWith(end)),
+      hasUserMessage: () => false,
       submit: async (text) => void notices.push(text),
     }),
     onError: (e) => errors.push(e),
@@ -104,15 +103,6 @@ describe("the row file", () => {
 });
 
 describe("a decision that arrives twice", () => {
-  it("still tells the sender when another message merely quotes the decline marker", async () => {
-    const r = rig();
-    await r.rows.send("alpha", "hi");
-    r.notices.push("Report: the log ends with [wolf-declined id=msg-1]");
-    r.rows.decided({ id: "msg-1", decision: "declined" });
-    await settle();
-    expect(r.notices).toHaveLength(2);
-  });
-
   it("tells the sender of a decline once", async () => {
     const r = rig();
     await r.rows.send("alpha", "hi");

@@ -2,7 +2,7 @@
  * Feature threads: open one for a work item, hand work off to it (worktree, opener, brief), end-of-feature, and the thread bridges.
  */
 import { randomUUID } from "node:crypto";
-import { DEFAULT_THREAD_SETTINGS, shipsWithoutCard, type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
+import { DEFAULT_THREAD_SETTINGS, shipsWithoutCard, type ThreadAutonomy, type ThreadSettings, type AnyThreadSummary } from "@wolfpack/protocol";
 import { memory } from "../adapters/memory.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { HttpError } from "../http-error.js";
@@ -11,10 +11,21 @@ import { ThreadRuntime, type WolfEventDraft } from "./thread.js";
 import type { Children } from "../children/children.js";
 import { cwdMoveNote } from "../children/child-text.js";
 import { endOfFeatureText, mergeTarget } from "./end-of-feature.js";
+import type { HandoffPreview } from "../cards/handoff-rows.js";
 import { AUTOSHIP_KEY, BRANCH_BASE_KEY, readDirective } from "./body-directives.js";
 import { prUrlOf } from "./thread-review-tool.js";
 import { withThreadMessageMarker } from "./thread-message-marker.js";
-import { type SavedThread, claimEndOfFeature, releaseEndOfFeature, featureInfo, featureThreadId, loadThreads, removeThread, saveThread } from "./threads.js";
+import {
+  type SavedThread,
+  claimEndOfFeature,
+  releaseEndOfFeature,
+  featureInfo,
+  featureThreadId,
+  loadThreads,
+  removeThread,
+  saveThread,
+  settingsOfSaved,
+} from "./threads.js";
 import { type Workspace } from "@wolfpack/workspaces";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import type { ThreadRegistry } from "./thread-registry.js";
@@ -25,6 +36,9 @@ import type { WorkspaceWiring } from "../workspace/workspace-wiring.js";
 const { gitOk } = workspace();
 
 import type { FocusStore } from "../ports/focus-store.js";
+
+/** A feature thread starts hands-off: it ships its tasks and merges its own pull request without asking. */
+const NEW_FEATURE_AUTONOMY: ThreadAutonomy = "hands-off";
 
 export interface FeatureHandoffDeps {
   focusStore: FocusStore;
@@ -61,22 +75,38 @@ export class FeatureHandoff {
         item: async (id) => {
           if (!memory().isWorkId(id)) return { ok: false, message: "malformed work item id" };
           const r = await memory().fetchWorkItem(id, work());
-          if (r.kind === "ok")
-            return { ok: true, title: r.item.title || id, ...(r.item.kind ? { kind: r.item.kind } : {}), domain: r.item.domain || domainOf(id) };
-          if (r.kind === "not_found") return { ok: false, message: "no such work item" };
+          if (r.kind === "ok") {
+            const finished = Boolean(r.item.archived || r.item.graduated) || ["shipped", "live", "cancelled"].includes(r.item.stage ?? "");
+            return {
+              ok: true,
+              title: r.item.title || id,
+              ...(r.item.kind ? { kind: r.item.kind } : {}),
+              domain: r.item.domain || domainOf(id),
+              ...(finished ? { finished } : {}),
+            };
+          }
+          if (r.kind === "not_found") return { ok: false, message: "no such work item", gone: true };
           if (r.kind === "error") return { ok: false, message: r.message };
           return { ok: true, title: id, domain: domainOf(id) };
         },
-        handoffPreview: async (id) => {
-          const base = await this.branchBaseOf(id);
-          const auto = await this.autoshipOf(id);
-          const notice = base.notice ?? (auto.problem ? `auto-ship not read: ${auto.problem}; card per task` : undefined);
-          return { ...(base.ref ? { baseRef: base.ref } : {}), autoship: auto.on, ...(notice ? { notice } : {}) };
-        },
-        open: async (id, firstPrompt, openerThreadId) => {
+        handoffPreview: (id) => this.handoffPreview(id),
+        open: async (id, firstPrompt, openerThreadId, approved) => {
           const r = await this.openFeatureThread(id);
-          return { ...(await this.handoff(r, { firstPrompt, openerThreadId })), created: r.created };
+          return { ...(await this.handoff(r, { firstPrompt, openerThreadId, approved })), created: r.created };
         },
+        handoffState: (workId, needle) => {
+          const id = featureThreadId(this.d.name, workId);
+          const t = this.d.threads.get(id);
+          // A thread that moved into its worktree has a note before the pointer.
+          if (t) return t.summary.closed ? "closed" : t.hasInput(needle) ? "started" : "exists";
+          // On file but not attached: its messages cannot be read.
+          return this.d.opts.den && loadThreads(this.d.opts.den).some((s) => s.id === id) ? "unknown" : "none";
+        },
+        handoffCardOpen: (workId) =>
+          this.d.threads
+            .get(this.d.homeId)
+            ?.cards.raisedCards()
+            .some((p) => p.card.tool === "thread_open" && p.card.fields[0]?.label.startsWith(`Hand off ${workId} `)) ?? false,
         featureThreads: () => {
           const saved = this.d.opts.den ? loadThreads(this.d.opts.den) : []; // once per call, not per row
           return [...this.d.threads.values()]
@@ -171,6 +201,25 @@ export class FeatureHandoff {
     }
   }
 
+  /** What a hand-off will really do: a new thread's defaults, or an existing thread's own setting and branch. */
+  private async handoffPreview(workId: string): Promise<HandoffPreview> {
+    const threadId = featureThreadId(this.d.name, workId);
+    const saved = this.d.opts.den ? loadThreads(this.d.opts.den).find((s) => s.id === threadId) : undefined;
+    const live = this.d.threads.get(threadId);
+    const thread = saved?.workspace ? "worktree" : saved || live ? "bare" : undefined;
+    let autonomy = live?.settings.autonomy ?? (saved ? settingsOfSaved(saved).autonomy : NEW_FEATURE_AUTONOMY);
+    // With its own worktree already, neither directive is applied again (prepareHandoff).
+    if (thread === "worktree") {
+      const from = saved!.baseRef?.replace(/^origin\//, "");
+      return { ...(from ? { baseRef: from } : {}), autoship: false, autonomy, thread };
+    }
+    const base = await this.branchBaseOf(workId);
+    const auto = await this.autoshipOf(workId);
+    if (auto.on && autonomy === "ask") autonomy = "auto-ship";
+    const notice = base.notice ?? (auto.problem ? `auto-ship not read: ${auto.problem}` : undefined);
+    return { ...(base.ref ? { baseRef: base.ref } : {}), autoship: auto.on, autonomy, ...(thread ? { thread } : {}), ...(notice ? { notice } : {}) };
+  }
+
   /** Open (or return) the feature thread for a work item: an ownerless conversation bound to the feature. */
   openFeatureThread(workItemId: string): Promise<{ summary: AnyThreadSummary; created: boolean }> {
     const pending = this.opening.get(workItemId);
@@ -193,10 +242,10 @@ export class FeatureHandoff {
         kind: "feature",
         title: info.title,
         boundWorkItem: workItemId,
-        settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: "hands-off" },
+        settings: { ...DEFAULT_THREAD_SETTINGS, autonomy: NEW_FEATURE_AUTONOMY },
       };
       // Registry first: a crash after this leaves a thread wolfd re-attaches, never a focus nobody owns.
-      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: "hands-off" }, onError);
+      saveThread(den, { id, conversationId: conv.id, kind: "feature", workItemId, title: info.title, autonomy: NEW_FEATURE_AUTONOMY }, onError);
       let t: ThreadRuntime | undefined;
       try {
         this.d.focusStore.bindFeature(id, { workId: workItemId, domain: info.domain });
@@ -234,7 +283,7 @@ export class FeatureHandoff {
    */
   async handoff(
     open: { summary: AnyThreadSummary; created: boolean },
-    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },
+    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined; approved?: HandoffPreview | undefined },
   ): Promise<AnyThreadSummary> {
     const id = open.summary.id;
     const t = this.d.registry.checkThread(id);
@@ -329,8 +378,8 @@ export class FeatureHandoff {
     return { on: r.value?.toLowerCase() === "tasks", ...(r.problem ? { problem: r.problem } : {}) };
   }
 
-  async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined): Promise<void> {
-    if (shipsWithoutCard(t.settings.autonomy) || !(await this.autoshipOf(workId)).on) return;
+  async applyAutoshipDirective(t: ThreadRuntime, workId: string | undefined, approved?: boolean): Promise<void> {
+    if (shipsWithoutCard(t.settings.autonomy) || !(approved ?? (await this.autoshipOf(workId)).on)) return;
     const next: ThreadSettings = { ...t.settings, autonomy: "auto-ship" };
     this.d.settings.persistSettings(t, next);
     await t.applySettings(next);
@@ -387,17 +436,20 @@ export class FeatureHandoff {
    */
   async prepareHandoff(
     t: ThreadRuntime,
-    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined },
+    h: { firstPrompt?: string | undefined; openerThreadId?: string | undefined; approved?: HandoffPreview | undefined },
   ): Promise<{ moved: Workspace | undefined; notice?: string }> {
     const den = this.d.opts.den;
     const onError = (e: unknown) => this.d.opts.onError?.(e);
     const id = t.summary.id;
     const lookup = () => (den ? loadThreads(den, onError).find((s) => s.id === id) : undefined);
     if (!lookup()) throw new HttpError("engine_error", `thread ${id} is not in the thread registry`); // nothing is created before this check
-    const base = h.firstPrompt && !lookup()?.workspace ? await this.branchBaseOf(lookup()?.workItemId) : {};
+    // What the owner approved is used as shown, never read again.
+    const seen = h.approved;
+    const base: { ref?: string; notice?: string } =
+      h.firstPrompt && !lookup()?.workspace ? (seen ? { ref: seen.baseRef } : await this.branchBaseOf(lookup()?.workItemId)) : {};
     const made = h.firstPrompt ? await this.d.subagents()?.ensureFeatureThreadWorkspace(id, base.ref) : undefined;
     if (made?.created) this.d.ws.invalidateContexts();
-    if (made?.created) await this.applyAutoshipDirective(t, lookup()?.workItemId).catch((e) => onError(e));
+    if (made?.created) await this.applyAutoshipDirective(t, lookup()?.workItemId, seen?.autoship).catch((e) => onError(e));
     try {
       if (h.openerThreadId && !t.summary.openerThreadId) {
         await this.d.opts.beforeOpenerSave?.(id);

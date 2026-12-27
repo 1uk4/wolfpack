@@ -38,7 +38,12 @@ export interface WolfServerOptions {
   /** Subagents: where their roster lives and how their conversations are created. Unset: this wolf has no spawn tools' manager. */
   subagents?: SubagentOptions & { bridge?: { manager?: Children; recordUsage?: (conversationId: string, tokens: number) => void } };
   /** The home thread's handoff tools (thread_open, threads_list): the server fills in their host. Unset: the tools refuse. */
-  threadBridge?: { host?: ThreadHost; messages?: MessageSender };
+  threadBridge?: {
+    host?: ThreadHost;
+    messages?: MessageSender;
+    handoffs?: import("../cards/handoff-rows.js").HandoffRows;
+    refusal?: import("../threads/thread-tools.js").ThreadBridge["refusal"];
+  };
   /** The ask tools' view of thread state (ask_revise validation, hold-your-turn). Unset: the ask tools find none. */
   askBridge?: AskBridge;
   /** thread_review's view of the feature threads (status, branch, last reply, open asks). Unset: the tool finds no threads. */

@@ -283,11 +283,17 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
+  /** Owner Stops so far. */
+  private stops = 0;
+
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
+    if (was && opts.fromOwner) {
+      this.stops++;
+      this.host.holdDeliveries?.(this.summary.id); // before the turn can end
+    }
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -326,6 +332,11 @@ export class ThreadRuntime {
   /** Whether a user message contains `needle` (a steer's delivery id: the parent already took it). */
   hasUserText(needle: string): boolean {
     return this.messages.some((m) => m.role === "user" && m.text.includes(needle));
+  }
+
+  /** Whether the thread has this input: read, held behind a card, or queued in the engine. */
+  hasInput(needle: string): boolean {
+    return this.hasUserText(needle) || this.held.holds(needle) || this.ownerQueue.holds(needle);
   }
 
   /** The text of the newest assistant message (a subagent's final answer once its turn ended), or "". */
@@ -761,8 +772,9 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
+        const stops = this.stops;
         const r = await this.conv.submit(req);
-        this.host.releaseDeliveries?.(s.id);
+        if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
     );
@@ -779,7 +791,7 @@ export class ThreadRuntime {
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined) [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined|handoff-row) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }

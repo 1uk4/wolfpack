@@ -16,12 +16,8 @@ export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
 /** A submit the wolf has not taken yet: drawn as a "Queued" row above the bar, never in the transcript. */
 export interface QueuedRow {
   id: string;
-  kind: "message" | "answers" | "handoff";
+  kind: "message" | "answers";
   text: string;
-  /** `handoff` rows: the card to answer. */
-  callId?: string;
-  /** Dev-only sample row: the buttons act locally, never on a real card. */
-  demo?: true;
   /** `answers` rows: how many pages were answered. */
   pages?: number;
   /** `message` rows: the images sent with it (shown as thumbnails). */
@@ -205,6 +201,7 @@ export class ThreadSession {
   private sendPending = false;
   /** Cards with an answer or skip on the wire: a second action on one is ignored. */
   private cardsInFlight = new Set<string>();
+  private handoffsInFlight = new Map<string, { yes: boolean; done: Promise<void> }>();
   /** Cards the owner answered or skipped: hidden until the server settles them, so a refetch that still lists one (the record only catches up when the turn starts) cannot bring it back. */
   private closedLocal = new Set<string>();
   /** The view unmounted: late replies must not notify. */
@@ -567,6 +564,47 @@ export class ThreadSession {
       },
       Object.keys(answers).length,
     );
+  };
+
+  /**
+   * Answers a hand-off card. Nothing is taken off the cards ahead of the wolf's word (a row card stays listed while its thread opens), and it
+   * rejects on failure, after reading the thread again: the row says it, not the thread's error line.
+   */
+  answerHandoff = (callId: string, yes: boolean): Promise<void> => {
+    // One at a time per card. A second press of the same answer gets the first one's outcome; the other answer is refused.
+    const running = this.handoffsInFlight.get(callId);
+    if (running) return running.yes === yes ? running.done : Promise.reject(new Error("Another answer is on its way."));
+    const done = (async () => {
+      const answers: CardAnswers = { confirm: { value: yes } };
+      this.localError = null;
+      this.note = null;
+      let disposition: string | undefined;
+      try {
+        ({ disposition } = await this.api.answerCard(this.id, callId, answers));
+      } catch (e) {
+        await this.refetch();
+        throw e;
+      }
+      const card = this.view.cards.find((c) => c.callId === callId);
+      if (disposition === "queued") {
+        this.patchCard(callId, (c) => {
+          const { heldSkip: _s, ...rest } = c;
+          return { ...rest, heldAnswer: answers };
+        });
+        this.note = "Held until the other cards are answered. You can still change it.";
+      } else if (card?.card.meta?.["row"] === "handoff") await this.refetch();
+      else {
+        if (card) this.closedLocal.add(callId);
+        this.dropCard(callId);
+        if (disposition === "steered") {
+          this.sendPending = true;
+          this.note = "Sent into the running turn.";
+        } else if (this.status === "ready") this.status = "submitted";
+      }
+      this.change();
+    })().finally(() => this.handoffsInFlight.delete(callId));
+    this.handoffsInFlight.set(callId, { yes, done });
+    return done;
   };
 
   /** Skips a pending card. A held skip replaces a held answer. */

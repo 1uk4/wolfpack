@@ -48,14 +48,13 @@ import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
-import { handoffRows, withoutHandoffs } from "../../systems/thread/model/handoff";
 import { useAskDemo } from "./ask-demo";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
-import { useMessageRows } from "./rows/wolf-message-rows";
+import { useOwnerRows } from "./rows/owner-rows";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
@@ -748,15 +747,9 @@ function Bar({
   const openThread = useOpenThread();
   const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
   const demoAsk = useAskDemo(target.threadId);
-  const { cards: unsplit, handoffs } = withoutHandoffs(demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards);
-  const { cards: rawCards, count: messageCount, lead } = useMessageRows(unsplit);
-  const queueRows = [...handoffRows(handoffs), ...snapshot.queuedRows, ...queuedDemoRows()];
-  const queueProps = {
-    rows: queueRows,
-    lead,
-    onHandoff: (callId: string, yes: boolean) =>
-      queueRows.some((r) => r.demo && r.callId === callId) ? dropDemo(callId) : void session.answerCard(callId, { confirm: { value: yes } }),
-  };
+  const unsplit = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
+  const { cards: rawCards, count: messageCount, lead } = useOwnerRows(unsplit, target.threadId, session);
+  const queueProps = { rows: [...snapshot.queuedRows, ...queuedDemoRows()], lead };
   const cards: BarCards = {
     ...rawCards,
     pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],

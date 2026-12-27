@@ -3,7 +3,7 @@ import React, { act } from "react";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { after, afterEach, describe, it, mock } from "node:test";
 import type { Root } from "react-dom/client";
 import { parseHTML } from "linkedom";
 
@@ -16,6 +16,7 @@ Object.assign(globalThis, { matchMedia: () => ({ matches: true, addEventListener
 
 const { createRoot } = await import("react-dom/client");
 const { CardDock } = await import("./card-dock.tsx");
+const { showHandoffRows } = await import("../../../shared/chat-bar/rows/handoff-row.tsx");
 
 let root: Root | null = null;
 afterEach(() => {
@@ -74,5 +75,38 @@ describe("card-dock message rows", () => {
     root = createRoot(host);
     act(() => root!.render(<CardDock cards={[row]} onAnswer={async () => {}} onSkip={async () => {}} />));
     assert.equal(host.querySelectorAll("button").length, 0);
+  });
+});
+
+describe("card-dock hand-off rows", () => {
+  const card = {
+    callId: "handoff-x-1",
+    card: { tool: "thread_open", fields: [{ id: "confirm", kind: "confirm", label: "q" }], meta: { row: "handoff", title: "Tidy" } },
+  } as never;
+  const draw = (calls: unknown[]) => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const session = { answerHandoff: async (...a: unknown[]) => void calls.push(a), reload: async () => {} };
+    act(() => root!.render(<CardDock cards={[card]} threadId="alpha/home" session={session} onAnswer={async () => {}} onSkip={async () => {}} />));
+    return host;
+  };
+  const yes = (host: HTMLElement) => host.querySelector('button[aria-label="Hand off Tidy"]') as HTMLButtonElement | null;
+
+  it("draws the row card's row when the chat bar is not showing that thread's rows, and answers it", async () => {
+    const calls: unknown[] = [];
+    const host = draw(calls);
+    // The accepted press starts the row's wait for the card to change.
+    mock.timers.enable({ apis: ["setTimeout"] });
+    after(() => mock.timers.reset());
+    await act(async () => yes(host)!.click());
+    assert.deepEqual(calls, [["handoff-x-1", true]]);
+  });
+
+  it("leaves it to the chat bar when the bar shows that thread's rows", () => {
+    let leave!: () => void;
+    act(() => (leave = showHandoffRows("alpha/home")));
+    assert.equal(draw([]).querySelectorAll("button").length, 0);
+    act(() => leave());
   });
 });

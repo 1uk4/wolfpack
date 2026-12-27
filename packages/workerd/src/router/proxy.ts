@@ -12,7 +12,7 @@ import {
   type ErrorCode,
   type WolfSummary,
 } from "@wolfpack/protocol";
-import { baseHealth, createLagMonitor, stampedVersion, type LagMonitor } from "@wolfpack/client/node";
+import { baseHealth, createLagMonitor, localRequestRefusal, stampedVersion, type LagMonitor } from "@wolfpack/client/node";
 import type { WolfRegistry } from "../adapters/registry.js";
 import { getJson, socketOf } from "../adapters/socket.js";
 import { DIRECT_TOKEN_HEADER, directTokenMatches } from "./direct-token.js";
@@ -161,6 +161,8 @@ export function wolfForRoute(params: Record<string, string>, query?: URLSearchPa
 export class WorkerdServer {
   private readonly http: Server;
   private baseUrl = "";
+  /** The configured listen host: a name this server is legitimately reached by. */
+  private host: string | undefined;
   /** Started once listening succeeds (a failed start leaves nothing running); stopped in close(). */
   private lag: LagMonitor | undefined;
 
@@ -179,6 +181,7 @@ export class WorkerdServer {
       this.http.once("error", reject);
       this.http.listen(port, host, () => resolve());
     });
+    this.host = host;
     this.lag ??= createLagMonitor();
     this.baseUrl = `http://${host}:${(this.http.address() as AddressInfo).port}`;
     return this.baseUrl;
@@ -193,6 +196,9 @@ export class WorkerdServer {
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? "/", "http://workerd");
     const method = req.method ?? "GET";
+    // Before any route, /healthz and streams included. The local address covers a wildcard bind.
+    const refusal = localRequestRefusal(req, { names: [this.host, req.socket.localAddress] });
+    if (refusal) return sendError(res, "forbidden", refusal);
     if (url.pathname === "/healthz" && method === "GET") {
       // Deliberately unauthenticated and deliberately rich: the pack-health wolves light (work-wolfpack-LUQ7C2B) needs per-wolf state.
       // workerd listens on loopback or the tailnet only, and publicHealth() keeps it to names, states and restart counts (no secrets, no paths).
@@ -299,7 +305,9 @@ export class WorkerdServer {
     const sock = socketOf(upstream);
     const target = new URL(path, sock ? "http://wolf" : upstream);
     const where = sock ? { socketPath: sock } : { hostname: target.hostname, port: target.port };
-    const up = httpRequest({ ...where, path: target.pathname + target.search, method: req.method, headers: forwardHeaders(req.headers) }, (ur) => {
+    const headers = forwardHeaders(req.headers);
+    delete headers.origin; // vetted here; wolfd does not know the configured --host name
+    const up = httpRequest({ ...where, path: target.pathname + target.search, method: req.method, headers }, (ur) => {
       if (settingsSave && (ur.statusCode ?? 0) >= 200 && (ur.statusCode ?? 0) < 300) {
         // The file is written before wolfd answers: announce once the whole 2xx answer has arrived and our response is done (finished, or the client left after a complete upstream answer).
         let announced = false;

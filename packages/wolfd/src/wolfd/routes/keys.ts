@@ -4,6 +4,7 @@
  * on every turn, so the next turn uses it with no restart. Never log, echo or return a key.
  */
 import type { IncomingMessage } from "node:http";
+import { hub } from "../adapters/hub.js";
 import { keys } from "../adapters/keys.js";
 import type { FetchLike, Uses, UsesByProvider } from "../ports/keys.js";
 import { HttpError } from "../http-error.js";
@@ -18,25 +19,12 @@ export interface KeysRouteOptions {
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** Every call must come from this machine, from a page on loopback (or no page at all), under a loopback Host name (a DNS-rebinding page has its own). */
+/** Stricter than the router's entry check: a loopback Host even over a unix socket, and a peer on this machine. */
 function assertLocal(req: IncomingMessage): void {
-  const host = (req.headers.host ?? "").toLowerCase().replace(/:\d+$/, "");
-  if (!LOCAL_HOSTS.has(host)) throw new HttpError("forbidden", "keys can only be reached as localhost");
+  const refusal = hub().localRequestRefusal(req);
+  if (refusal) throw new HttpError("forbidden", `keys can only be reached from this machine: ${refusal}`);
   const addr = req.socket.remoteAddress;
   if (addr !== undefined && !LOOPBACK.has(addr)) throw new HttpError("forbidden", "keys can only be set from this machine");
-  const origin = req.headers.origin;
-  if (origin !== undefined) {
-    let ok = false;
-    try {
-      const u = new URL(origin);
-      ok = (u.protocol === "http:" || u.protocol === "https:") && (u.hostname === "127.0.0.1" || u.hostname === "localhost");
-    } catch {
-      /* not a URL */
-    }
-    if (!ok) throw new HttpError("forbidden", "keys can only be set from a page on this machine");
-  }
 }
 
 export function keysRoutes(o: KeysRouteOptions): RouteDef[] {

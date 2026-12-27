@@ -3,6 +3,7 @@
  * activity events for the hub. Observes only; it never changes what wolfd does and never throws.
  *
  *  - thread-status busy/idle  -> thread-active (heartbeat every ACTIVITY_HEARTBEAT_MS while busy) / thread-idle
+ *  - thread-updated of a closed (graduated, archived, closed by the owner) or removed feature thread -> thread-idle
  *  - thread-updated boundWorkItem change -> bound / unbound
  *  - thread-updated of a subagent: first sight -> subagent-spawned, state done|failed|stopped -> subagent-finished
  *  - card-pending / card-settled -> needs-you / answered
@@ -147,7 +148,12 @@ export class ActivityTap {
 
   private threadUpdated(t: TapThread | undefined): void {
     if (!t?.id) return;
-    if (t.closed) return this.forget(t.id);
+    if (t.closed) {
+      this.forget(t.id);
+      // The hub turns thread-idle into `thread.changed`, the one thing that makes consoles (on any machine) drop the row.
+      if (t.kind === "feature") this.pub.emit({ verb: "thread-idle", actor: this.actor(t, t.id) });
+      return;
+    }
     // bound / unbound
     const prev = this.bound.has(t.id) ? this.bound.get(t.id) : undefined;
     const seen = this.bound.has(t.id);

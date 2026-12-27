@@ -69,6 +69,13 @@ describe("ActivityTap", () => {
     expect(emitted.map((e) => e.verb)).toEqual(["bound"]);
   });
 
+  it("a closed feature thread is reported idle, so consoles re-read the thread list and drop its row", () => {
+    const { tap, emitted } = setup();
+    // what a graduation emits: the thread was idle all along, then `thread-updated` with closed
+    tap.onWolfEvent({ type: "thread-updated", thread: { ...threads.t1!, closed: true } });
+    expect(emitted).toMatchObject([{ verb: "thread-idle", actor: { kind: "thread", threadId: "t1" } }]);
+  });
+
   it("a busy thread that disappears from the registry stops heartbeating", () => {
     const live: Record<string, TapThread> = { g1: { id: "g1", kind: "feature", title: "G" } };
     const emitted: { verb: string }[] = [];

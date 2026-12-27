@@ -18,11 +18,12 @@ const lines = (p) => {
   return t === "" ? 0 : t.split("\n").length - (t.endsWith("\n") ? 1 : 0);
 };
 
-/** Tracked files plus new ones git does not ignore; undefined outside a git checkout, where every file counts. */
+/** Tracked files plus new ones git does not ignore; undefined, so every file counts, when git fails or lists none (no checkout, or an ignored folder of another repo). */
 function gitFiles(root) {
   try {
     const args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
-    return new Set(execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).split("\0"));
+    const out = execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
+    return out ? new Set(out.split("\0")) : undefined;
   } catch {
     return undefined;
   }

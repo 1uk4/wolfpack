@@ -392,6 +392,20 @@ export function createApprovalStore(d: ApprovalDeps) {
       return done;
     },
     /**
+     * Inside the write queue. Put a message request back to pending when the HUB closed it: a rolled-back hub's `closeOrphans` rejects any
+     * request without a work item, and that is nobody's decision. Returns any other request as it is.
+     */
+    reopenMessage(req: MessageApprovalRequest): MessageApprovalRequest {
+      // Every owner decision is stamped with the owner's token; only the hub's own closing says "hub".
+      if (req.status !== "rejected" || req.decidedBy?.device !== "hub" || req.decidedBy.actor !== "hub") return req;
+      const open: MessageApprovalRequest = { ...req, status: "pending" };
+      delete open.decidedAt;
+      delete open.decidedBy;
+      delete open.reason;
+      save(load().map((r) => (r.id === req.id ? open : r)));
+      return open;
+    },
+    /**
      * Inside the write queue. The hub files a conflict card for a replayed write with a stale If-Match (work-wolfpack-QH2OaKS).
      * The same scope (actor + key) with a pending card returns that card: no second card. A card takes no one-pending-request slot: another
      * key gets its own card, and graduate/archive/reassign requests are not blocked by it.

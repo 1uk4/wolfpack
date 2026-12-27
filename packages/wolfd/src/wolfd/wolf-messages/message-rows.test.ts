@@ -2,13 +2,14 @@
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { V1Api } from "@wolfpack/client";
 import { createMessageRows } from "./message-rows.js";
 import { createWolfInbox } from "./wolf-inbox.js";
 
 const dirs: string[] = [];
 afterEach(() => {
+  vi.useRealTimers();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const tempDen = () => {
@@ -20,7 +21,11 @@ const rowFile = (den: string) => join(den, "wolf-message-rows.json");
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
 /** beta's sending side with a home thread and a hub that record what reaches them. */
-function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } })) {
+function rig(
+  den = tempDen(),
+  post = async () => ({ message: { id: "msg-1" } }),
+  fails: { raise?: (callId: string) => boolean; submit?: (text: string) => Promise<void> } = {},
+) {
   const errors: unknown[] = [];
   const raised: string[] = [];
   const notices: string[] = [];
@@ -30,12 +35,19 @@ function rig(den = tempDen(), post = async () => ({ message: { id: "msg-1" } }))
     wolf: "beta",
     hub: () => api,
     home: () => ({
-      raiseClassifierCard: (callId) => void raised.push(callId),
+      raiseClassifierCard: (callId) => {
+        if (fails.raise?.(callId)) throw new Error("cannot raise");
+        raised.push(callId);
+      },
       closeClassifierCard: () => {},
       hasUserMessage: () => false,
-      submit: async (text) => void notices.push(text),
+      submit: async (text) => {
+        if (fails.submit) return fails.submit(text);
+        notices.push(text);
+      },
     }),
     onError: (e) => errors.push(e),
+    retryMs: 5,
   });
   return { den, rows, errors, raised, notices };
 }
@@ -225,5 +237,86 @@ describe("a post that fails after an early decline", () => {
 describe("promote", () => {
   it("refuses an id that has no unanswered row", async () => {
     await expect(rig().rows.promote("msg-9")).rejects.toThrow("no unanswered message msg-9");
+  });
+});
+
+describe("a home thread that fails", () => {
+  it("one row that cannot be raised at restart does not stop the others", () => {
+    const den = tempDen();
+    writeFileSync(
+      rowFile(den),
+      JSON.stringify({
+        rows: [
+          { id: "msg-1", to: "alpha", text: "one" },
+          { id: "msg-2", to: "alpha", text: "two" },
+        ],
+      }),
+    );
+    const r = rig(den, undefined, { raise: (callId) => callId === "wolf-message-msg-1" });
+    r.rows.restore();
+    expect(r.raised).toEqual(["wolf-message-msg-2"]);
+    expect(r.errors).toHaveLength(1);
+  });
+
+  it("is given a decline notice again when it did not take it", async () => {
+    let failures = 2;
+    const notices: string[] = [];
+    const r = rig(tempDen(), undefined, {
+      submit: async (text) => {
+        if (failures-- > 0) throw new Error("not now");
+        notices.push(text);
+      },
+    });
+    await r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await vi.waitFor(() => expect(notices).toHaveLength(1));
+    r.rows.close();
+  });
+
+  it("is not told a second time by a retry still pending when a repeated decision got through", async () => {
+    vi.useFakeTimers();
+    let failures = 1;
+    const notices: string[] = [];
+    const taken: (() => void)[] = [];
+    // The thread queues the notice: it takes it later, and it is not in its history until then.
+    const r = rig(tempDen(), undefined, {
+      submit: (text) => {
+        if (failures-- > 0) return Promise.reject(new Error("not now"));
+        notices.push(text);
+        return new Promise<void>((res) => taken.push(res));
+      },
+    });
+    await r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    await vi.advanceTimersByTimeAsync(0); // failed: a retry is pending
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    taken[0]!();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(notices).toHaveLength(1);
+  });
+
+  it.each(["a retry is pending", "the notice is on its way"])("is not tried again after close while %s", async (when) => {
+    vi.useFakeTimers();
+    let tries = 0;
+    let fail!: () => void;
+    const r = rig(tempDen(), undefined, {
+      submit: () => {
+        tries++;
+        return new Promise<void>((_, rej) => (fail = () => rej(new Error("not now"))));
+      },
+    });
+    await r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    if (when === "a retry is pending") {
+      fail();
+      await vi.advanceTimersByTimeAsync(0);
+      r.rows.close();
+    } else {
+      r.rows.close();
+      fail();
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(tries).toBe(1);
   });
 });

@@ -96,6 +96,8 @@ export function createConversationReader(harness: Harness): ConversationReader {
     const skipped = new Set<string>();
     const later: ConversationMessage[] = [];
     let userSince = false;
+    let inputSince = false;
+    const superseded = new Set<string>();
     let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
     for (let pages = 0; pages < CARD_SCAN_PAGES; pages++) {
       const page = await conv.entries({ order: "descending" }, PAGE, cursor, ctx);
@@ -106,11 +108,14 @@ export function createConversationReader(harness: Harness): ConversationReader {
           for (const c of ((entry as { data?: unknown }).data as CardAnswerData | undefined)?.cards ?? []) {
             if (c.skipped) skipped.add(c.callId);
             else answers.set(c.callId, c.answers);
+            if (inputSince) superseded.add(c.callId);
           }
+          inputSince = true;
           continue;
         }
         if (kind === USER_ENTRY_KIND) {
           userSince = true;
+          inputSince = true;
           continue;
         }
         for (const message of entry.model ?? []) {
@@ -127,6 +132,7 @@ export function createConversationReader(harness: Harness): ConversationReader {
             card,
             status: answered ? "answered" : skipped.has(m.toolCallId) ? "skipped" : userSince ? "dismissed" : "pending",
             ...(answered ? { answers: answered } : {}),
+            ...(superseded.has(m.toolCallId) ? { answerSuperseded: true } : {}),
             laterResults: later,
           };
         }

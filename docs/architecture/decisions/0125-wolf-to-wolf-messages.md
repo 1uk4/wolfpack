@@ -61,7 +61,13 @@ A wolf's home thread can write to another wolf's home thread. The hub keeps the 
 ## Known limits
 
 - A message can be approved after seeing only the start of its first line.
+- A row whose message the hub has lost (data lost or restored from a backup) can't be dismissed: Send and ✕ only show an error, and neither expiry nor a restart clears it. Stop wolfd, remove the row from the den's `wolf-message-rows.json`, and start it again.
 - Not yet proven with a live model choosing the tool, or across two physical machines.
+
+## Upgrade order
+
+- Ship the console before or with wolfd: an old console draws a message row as an ordinary card, and its answer is refused.
+- Ship workerd before or with wolfd: an old workerd does not refuse machine or wolf tokens on hand-off cards.
 
 ## Hand-offs
 

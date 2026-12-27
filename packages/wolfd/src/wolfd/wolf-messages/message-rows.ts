@@ -31,7 +31,12 @@ export interface MessageRows extends MessageSender {
   decided(d: { id: string; decision: WolfMessageDecision; reason?: string }): void;
   /** After the home thread is attached: raise the waiting rows again and deliver notices a restart interrupted. */
   restore(): void;
+  /** Stop the pending retries. */
+  close(): void;
 }
+
+const RETRY_MS = 1_000;
+const RETRY_MAX_MS = 60_000;
 
 const callIdOf = (id: string) => `wolf-message-${id}`;
 
@@ -52,6 +57,7 @@ export function createMessageRows(d: {
   hub: () => V1Api | undefined;
   home: () => RowHome;
   onError: (e: unknown) => void;
+  retryMs?: number;
 }): MessageRows {
   const store = openRowStore({ den: d.den, name: "wolf-message-rows.json", label: "wolf message rows", isRow, onError: d.onError });
   let rows = store.rows;
@@ -60,8 +66,14 @@ export function createMessageRows(d: {
   let posting = 0;
   /** Decline notices on their way to the home thread, so a repeated decision does not send a second one. */
   const telling = new Set<string>();
+  /** Notice retries, by message id. */
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let closed = false;
   const save = () => store.save(rows);
+  /** Also drops a pending retry: a repeated decision may have got the notice through first. */
   const forget = (id: string): void => {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
     rows = rows.filter((r) => r.id !== id);
     save();
   };
@@ -77,7 +89,7 @@ export function createMessageRows(d: {
     const meta = { row: "message", messageId: r.id, from: d.wolf, to: r.to, text: r.text };
     d.home().raiseClassifierCard(callIdOf(r.id), { ...card, meta }, r.raisedAt);
   };
-  const tellDeclined = (id: string, to: string | undefined, reason: string | undefined): void => {
+  const tellDeclined = (id: string, to: string | undefined, reason: string | undefined, delay = d.retryMs ?? RETRY_MS): void => {
     // The console knows this notice by "The owner declined your message" and the marker (apps/console/src/systems/thread/model/thread-message.ts): change both sides.
     const said = `The owner declined your message${to ? ` to wolf ${to}` : ""} (${id}). It was not delivered.${reason ? ` Reason: ${reason}` : ""}`;
     const text = withWolfDeclinedMarker(said, id);
@@ -88,7 +100,14 @@ export function createMessageRows(d: {
     d.home()
       .submit(text, "followUp", [], { origin: "system" })
       .then(() => forget(id))
-      .catch(d.onError)
+      .catch((e) => {
+        d.onError(e);
+        clearTimeout(timers.get(id));
+        if (closed) return;
+        const timer = setTimeout(() => tellDeclined(id, to, reason, Math.min(delay * 2, RETRY_MAX_MS)), delay);
+        timer.unref();
+        timers.set(id, timer);
+      })
       .finally(() => telling.delete(id));
   };
   /** No post is on its way any more: a decision none of them claimed is told as its own notice. */
@@ -162,10 +181,18 @@ export function createMessageRows(d: {
       tellDeclined(id, row?.to, reason);
     },
     restore() {
-      for (const r of rows) {
-        if (r.declined) tellDeclined(r.id, r.to, r.declined.reason);
-        else raise(r);
+      for (const r of [...rows]) {
+        try {
+          if (r.declined) tellDeclined(r.id, r.to, r.declined.reason);
+          else raise(r);
+        } catch (e) {
+          d.onError(e);
+        }
       }
+    },
+    close() {
+      closed = true;
+      for (const timer of timers.values()) clearTimeout(timer);
     },
   };
 }

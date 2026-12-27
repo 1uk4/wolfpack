@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,7 +30,7 @@ function setup() {
     const approvals = createApprovalStore({ roots: hubRoots(dir), dataDir: dir, knownWolf: () => true });
     return { approvals, messages: createWolfMessageStore({ dataDir: dir, approvals, files }) };
   };
-  return { ...open(), reopen: open, crash };
+  return { ...open(), dir, reopen: open, crash };
 }
 
 describe("wolf message store", () => {
@@ -108,5 +108,28 @@ describe("wolf message store", () => {
     expect(again.decideMessage(a.id, "sent", BY).message).toMatchObject({ status: "declined", reason: "no" });
     again.reconcile();
     expect(again.get(b.id)).toMatchObject({ status: "declined", reason: "no", decidedBy: BY });
+  });
+
+  it("does not take a request the hub closed itself (a rollback's orphan sweep) as the owner's decline", () => {
+    const s = setup();
+    const { id } = s.messages.create({ from: "alpha", to: "beta", text: "hello" });
+    const { request } = s.messages.promote(id);
+    // What a rolled-back hub writes: its closeOrphans knows no request without a work item.
+    const file = join(s.dir, "link", "work-approvals.json");
+    const { requests } = JSON.parse(readFileSync(file, "utf8")) as { requests: object[] };
+    const closed = {
+      status: "rejected",
+      decidedAt: "2026-01-02T03:04:05.000Z",
+      decidedBy: { device: "hub", actor: "hub" },
+      reason: "target gone: the work item no longer exists",
+    };
+    writeFileSync(file, JSON.stringify({ requests: requests.map((r) => ({ ...r, ...closed })) }));
+    const back = s.reopen();
+    back.messages.reconcile();
+    expect(back.messages.get(id)).toMatchObject({ status: "promoted", requestId: request.id });
+    expect(back.messages.get(id).decidedAt).toBeUndefined();
+    expect(back.approvals.list({ status: "pending" })).toMatchObject([{ id: request.id, messageId: id }]);
+    expect(back.approvals.get(request.id)).not.toHaveProperty("reason");
+    expect(back.messages.decideMessage(id, "sent", BY).message.status).toBe("sent");
   });
 });

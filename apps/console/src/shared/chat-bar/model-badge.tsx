@@ -62,14 +62,14 @@ export function ModelBadge({ wolf, threadId, phone }: { wolf: string; threadId: 
           title={`Model: ${badge.label} (${focusHint} focuses the message box)`}
           onClick={toggle}
           className={cn(
-            "flex min-w-0 shrink-0 items-center gap-1.5 rounded-full border bg-accent/60 px-2 py-0.5 font-ui text-xs hover:bg-accent",
-            phone && "min-h-11",
+            "flex min-w-0 items-center gap-1.5 rounded-full border bg-accent/60 px-2 py-0.5 font-ui text-xs hover:bg-accent",
+            phone ? "min-h-11 shrink" : "shrink-0",
             badge.warn && "border-status-attention text-status-attention",
             open && !badge.warn && "border-primary",
           )}
         >
           <Mark />
-          <span className="max-w-28 truncate">{phone ? compactLabel(badge.label, badge.provider) : badge.label}</span>
+          <span className="min-w-0 max-w-28 truncate">{phone ? compactLabel(badge.label, badge.provider) : badge.label}</span>
         </button>
       )}
     />

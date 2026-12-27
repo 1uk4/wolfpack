@@ -26,6 +26,8 @@ export const COMMAND_KINDS = [
   "key.uses",
   "loop.run",
   "loop.draft",
+  "message.deliver",
+  "message.decided",
 ] as const;
 // Decision 0033: the F3 command table names are canonical (`update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` are accepted too.
 /** The components of a machine: update.run may name one (older workerds act on it; the bundle updater updates them all) and the subscription sets a mode per component. */
@@ -84,6 +86,9 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   "loop.run": 15_000,
   /** Loops: one helper model call on the wolf that drafts a loop's prompt and settings (nothing saved). */
   "loop.draft": 70_000,
+  /** Wolf messages: the wolfd stores it and answers at once; delivery to the thread waits for the turn to end. */
+  "message.deliver": 15_000,
+  "message.decided": 15_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -146,6 +151,17 @@ export const CommandArgsSchemas = {
       timezone: z.string().min(1).max(64).optional(),
     })
     .strict(),
+  "message.deliver": z
+    .object({ id: z.string().min(1).max(68), from: z.string().min(1).max(64), to: z.string().min(1).max(64), text: z.string().min(1).max(4000) })
+    .strict(),
+  "message.decided": z
+    .object({
+      id: z.string().min(1).max(68),
+      from: z.string().min(1).max(64),
+      decision: z.enum(["sent", "declined"]),
+      reason: z.string().max(500).optional(),
+    })
+    .strict(),
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
@@ -165,6 +181,8 @@ const AnyArgs = z.union([
   CommandArgsSchemas["key.uses"],
   CommandArgsSchemas["loop.run"],
   CommandArgsSchemas["loop.draft"],
+  CommandArgsSchemas["message.deliver"],
+  CommandArgsSchemas["message.decided"],
 ]);
 
 const CmdBase = z.object({

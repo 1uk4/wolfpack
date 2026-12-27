@@ -100,6 +100,8 @@ export interface BarThread {
   taskId?: string;
   /** The thread that handed this one off (ThreadSummary.openerThreadId); the graph draws an edge from it. */
   openerThreadId?: string;
+  /** When it last started or finished a turn (ThreadSummary.lastActiveAt); older servers send none. */
+  lastActiveAt?: string;
   settings?: { color?: string };
 }
 
@@ -151,12 +153,19 @@ export interface SwitcherGroup {
 export const SWITCHER_RECENT = 6;
 
 /**
- * The switcher list, GROUPED BY WOLF: per wolf the threads that need the owner first (newest first), then the home thread, then the
- * recent feature threads (the list is newest-last on the wire; the newest come first here). Subagent/process threads,
- * children and archived threads are excluded. Wolves without an attachable thread are omitted. Wolves with threads waiting on the
- * owner lead (most waiting first), then the owner wolf, then the roster order (a stable sort).
- * `pagePending` says a thread's open page has a pending paged ask the list row may not show yet.
+ * The switcher's wolves, the librarian left out: the most recently active first. A wolf's time is its newest thread's; a busy thread counts
+ * as now. Wolves without a time follow in roster order.
  */
+export function wolvesByActivity(wolves: readonly WolfLite[], threads: ThreadsByWolf): string[] {
+  const activeAt = (name: string) =>
+    Math.max(0, ...(threads[name] ?? []).map((t) => (t.status === "busy" ? Number.MAX_SAFE_INTEGER : Date.parse(t.lastActiveAt ?? "") || 0)));
+  return wolves
+    .filter((w) => !w.librarian)
+    .map((w) => ({ name: w.name, at: activeAt(w.name) }))
+    .sort((a, b) => b.at - a.at)
+    .map((w) => w.name);
+}
+
 /** The wolf and thread id order of a switcher list, taken when it opens. */
 export type SwitcherOrder = Array<{ wolf: string; threadIds: string[] }>;
 
@@ -185,6 +194,13 @@ export function inFrozenOrder(groups: readonly SwitcherGroup[], frozen: Switcher
   }));
 }
 
+/**
+ * The switcher list, GROUPED BY WOLF: per wolf the threads that need the owner first (newest first), then the home thread, then the
+ * recent feature threads (the list is newest-last on the wire; the newest come first here). Subagent/process threads,
+ * children and archived threads are excluded. Wolves without an attachable thread are omitted. Wolves with threads waiting on the
+ * owner lead (most waiting first), then the owner wolf, then the roster order (a stable sort).
+ * `pagePending` says a thread's open page has a pending paged ask the list row may not show yet.
+ */
 export function buildSwitcher(
   wolves: readonly WolfLite[],
   threads: ThreadsByWolf,

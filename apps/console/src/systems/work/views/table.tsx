@@ -325,7 +325,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
   const items = load.status === "ready" ? load.data.items : null;
   const table = useMemo(() => (items ? buildWorkTable(items, { showGraduated, query, sort }) : null), [items, showGraduated, query, sort]);
   const approvals = loadOf(useApprovals());
-  const pending = useMemo(() => new Set(approvals.status === "ready" ? approvals.data.map((r) => r.workId) : []), [approvals]);
+  const pending = useMemo(() => new Set(approvals.status === "ready" ? approvals.data.flatMap((r) => r.workId ?? []) : []), [approvals]);
   const { ctx: mv, toast } = useWorkWrites(items, async () => {
     try {
       await list.refresh();

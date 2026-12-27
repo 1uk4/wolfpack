@@ -1,5 +1,8 @@
 // Find in a thread: literal matching with UTF-16 offsets, wrap-around stepping, and the match list of the loaded messages.
 // Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/find-bar.tsx.
+import { parseSubagentMessage } from "./subagent-message";
+import { handoffCardText } from "./handoff";
+import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "./thread-message";
 import { renderItems, toolEntryOf } from "./tool-rows";
 import type { ViewMessage } from "./view-types";
 
@@ -53,8 +56,8 @@ export function stepMatch(i: number, n: number, dir: 1 | -1): number {
   return (((i + dir) % n) + n) % n;
 }
 
-/** What has to be open for a match to be seen: a reasoning block, or the tool group and row that hold it (outer first). */
-export type FindContainer = { kind: "reasoning"; key: string } | { kind: "tool"; keys: string[] };
+/** What has to be open for a match to be seen: a reasoning or delivery block, or the tool group and row that hold it (outer first). */
+export type FindContainer = { kind: "reasoning" | "delivery"; key: string } | { kind: "tool"; keys: string[] };
 
 export interface FindMatch {
   messageId: string;
@@ -66,6 +69,14 @@ export interface FindMatch {
 const toolText = (part: Parameters<typeof toolEntryOf>[0]): string => {
   const e = toolEntryOf(part);
   return [e.name, e.summary, e.command ?? "", e.result ?? ""].join("\n");
+};
+
+/** The text a delivery block shows (no preamble, no marker), or undefined for text that is not drawn as one. Same order as the transcript. */
+const deliveryBody = (role: string, text: string): string | undefined => {
+  if (role !== "user") return undefined;
+  const handoff = parseHandoffNotice(text);
+  if (handoff) return handoff.body;
+  return (parseWolfMessage(text) ?? parseWolfDeclined(text) ?? parseSubagentMessage(text) ?? parseThreadMessage(text))?.body;
 };
 
 /**
@@ -83,8 +94,17 @@ export function findInMessages(messages: readonly ViewMessage[], q: string, stan
       for (let i = 0; i < findTextMatches(text, q).length; i++) out.push({ messageId: m.id, ordinal: ordinal++, container });
     };
     for (const item of renderItems(m.parts, m.id.startsWith("live-"), standalone)) {
-      if (item.kind === "text") add(item.part.text ?? "", null);
-      else if (item.kind === "reasoning") add(item.part.text ?? "", { kind: "reasoning", key: `${m.id}:r${item.index}` });
+      if (item.kind === "text") {
+        // The "Handed off" card is always open and shows its own words, not the notice's: nothing to open.
+        const card = m.role === "user" ? parseHandoffNotice(item.part.text ?? "")?.handoff : undefined;
+        if (card) {
+          add(Object.values(handoffCardText(card)).join("\n"), null);
+          continue;
+        }
+        const body = deliveryBody(m.role, item.part.text ?? "");
+        if (body === undefined) add(item.part.text ?? "", null);
+        else add(body, { kind: "delivery", key: `${m.id}:d${item.index}` });
+      } else if (item.kind === "reasoning") add(item.part.text ?? "", { kind: "reasoning", key: `${m.id}:r${item.index}` });
       else if (item.kind === "tool") add(toolText(item.part), { kind: "tool", keys: [`${m.id}:${item.key}`] });
       else if (item.kind === "group") for (const t of item.items) add(toolText(t.part), { kind: "tool", keys: [`${m.id}:${item.key}`, `${m.id}:${t.key}`] });
     }

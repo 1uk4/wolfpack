@@ -56,6 +56,8 @@ export interface WirePackDeps {
   /** Called right after the link exists / the pack summary exists, so late readers (revisions, health, token watcher) see them at once. */
   onLink: (l: Link) => void;
   onPackSummary: (p: PackSummary) => void;
+  /** A machine reported: retry what it is still owed. */
+  onReport: (host: string) => void;
 }
 
 export async function wirePack(opts: HubOptions, d: WirePackDeps) {
@@ -157,6 +159,7 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
     onReport: (h, m, entries, wolves) => {
       machinePresence.report(h, m, entries.slice(0, INVENTORY_MAX_ENTRIES), wolves);
       void pendingPromotes?.deliver(h);
+      d.onReport(h);
     },
     onLoad: (h, load) => {
       // 1 Hz path: memory-only. No report(), no pendingPromotes.deliver, no snapshot, no disk.

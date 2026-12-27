@@ -19,9 +19,9 @@ import { SentAttachments } from "./attachment-chips";
 import { ViewCard } from "./view-card";
 import { ObjectCard } from "./cards/object-registry";
 import { SubagentMessage } from "./cards/subagent-message";
-import { ThreadMessage } from "./cards/thread-message";
+import { HandoffNotice, ThreadMessage, WolfDeclined, WolfMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
-import { parseThreadMessage } from "../model/thread-message";
+import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
@@ -43,7 +43,7 @@ export interface TranscriptProps {
   readAttachment?: ((id: string) => Promise<Blob>) | undefined;
   /** The thread shown: a show_view card taps through to its page when no viewer panel is mounted. */
   threadId?: string | undefined;
-  /** Keys (`<messageId>:r<partIndex>`) of reasoning blocks find opened. */
+  /** Keys (`<messageId>:r<partIndex>`, `:d<partIndex>`) of reasoning and delivery blocks find opened. */
   revealed?: ReadonlySet<string> | undefined;
   /** The message an opened link points at: shown with a brief highlight. */
   flashId?: string | null | undefined;
@@ -163,7 +163,7 @@ function ToggleAnchor(): null {
 const ownerText = (m: ViewMessage): string | null => {
   if (m.role !== "user") return null;
   const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
-  if (texts.some((t) => parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+  if (texts.some((t) => parseWolfMessage(t) || parseWolfDeclined(t) || parseHandoffNotice(t) || parseSubagentMessage(t) || parseThreadMessage(t))) return null;
   return texts.join("\n");
 };
 
@@ -195,15 +195,25 @@ function MessageBody({
   return renderItems(message.parts, message.id.startsWith("live-"), standalone).map((item) => {
     if (item.kind === "text" && message.role === "user") {
       const text = item.part.text ?? "";
+      // Find opens a delivery block the way it opens reasoning: by remounting it open.
+      const found = revealed?.has(`${message.id}:d${item.index}`) === true;
+      const key = `t${item.index}${found ? "-found" : ""}`;
+      const wolf = parseWolfMessage(text);
+      if (wolf) return <WolfMessage key={key} origin={wolf} defaultOpen={found} />;
+      const declined = parseWolfDeclined(text);
+      // Keyed by `found` too: find reopens a closed notice the first time only (a revealed key stays revealed).
+      if (declined) return <WolfDeclined key={key} origin={declined} />;
+      const handoff = parseHandoffNotice(text);
+      if (handoff) return <HandoffNotice key={key} origin={handoff} />;
       const sub = parseSubagentMessage(text);
       if (sub)
         return (
-          <SubagentMessage key={`t${item.index}`} origin={sub} onOpenChild={onOpenChild}>
+          <SubagentMessage key={key} origin={sub} onOpenChild={onOpenChild} defaultOpen={found}>
             {subagents}
           </SubagentMessage>
         );
       const thread = parseThreadMessage(text);
-      if (thread) return <ThreadMessage key={`t${item.index}`} origin={thread} />;
+      if (thread) return <ThreadMessage key={key} origin={thread} defaultOpen={found} />;
     }
     if (item.kind === "text")
       return (

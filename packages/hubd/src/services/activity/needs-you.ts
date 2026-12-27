@@ -7,6 +7,7 @@
  */
 import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
+import { MESSAGE_TEXT_HIDDEN } from "../messages/wolf-messages.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
 export interface WolfAnswer {
@@ -23,6 +24,8 @@ export interface WolfRead {
 }
 
 export interface NeedsYouCaller {
+  /** A device that is not the owner's: message cards are listed without their text. */
+  hideMessageText?: boolean;
   /** The owner: sees everything. */
   all: boolean;
   /** Non-owner: which wolves' cards it may see. */
@@ -121,7 +124,24 @@ export function createNeedsYou(deps: {
     return out;
   }
 
+  /** A wolf message row carries the text in its meta and as a field's description. */
+  function withoutMessageText(i: NeedsYouItem): NeedsYouItem {
+    const card = i.card;
+    if (card?.meta?.["row"] !== "message") return i;
+    const fields = card.fields.map((f) => (f.description === undefined ? f : { ...f, description: MESSAGE_TEXT_HIDDEN }));
+    return { ...i, card: { ...card, fields, meta: { ...card.meta, text: MESSAGE_TEXT_HIDDEN } } };
+  }
+
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
+    if (r.kind === "message")
+      return {
+        key: `approval:${r.id}`,
+        kind: "approval",
+        raisedAt: r.requestedAt,
+        headline: `Message from ${r.from} to ${r.to}`,
+        requestId: r.id,
+        approvalKind: r.kind,
+      };
     if (r.kind === "conflict") {
       const c = r.conflict?.card;
       return {
@@ -180,24 +200,35 @@ export function createNeedsYou(deps: {
   }
 
   return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string }): Promise<NeedsYou> {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" }): Promise<NeedsYou> {
       const after = q.cursor ? afterCursor(q.cursor) : undefined;
       if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
       const got = await sharedRead();
       const t = now();
       const stale = [...new Set(got.unavailable)].sort();
-      const items: NeedsYouItem[] = [];
+      let items: NeedsYouItem[] = [];
       const visibleWolf = (n: string): boolean => caller.all || caller.wolf?.(n) === true;
       for (const [name, c] of cache) {
         if (!visibleWolf(name)) continue;
         if (!got.answers.has(name) && t - c.at > NEEDS_YOU_CACHE_MS) continue; // a stale answer older than the limit is not served
         items.push(...cardItems(name, c.answer));
       }
-      const pendingAll = deps.pendingRequests().filter((r) => r.status === "pending" && (caller.all || caller.domain?.(domainOf(r.workId)) === true));
-      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.map((r) => r.workId))]) : undefined;
-      const visible = alive ? pendingAll.filter((r) => alive.has(r.workId)) : pendingAll;
-      const titles = visible.length ? deps.titleOf?.([...new Set(visible.map((r) => r.workId))]) : undefined;
-      for (const r of visible) items.push(requestItem(r, titles?.get(r.workId)));
+      // A message request has no work item, so no domain: only a caller who reads everything sees it.
+      const pendingAll = deps
+        .pendingRequests()
+        .filter(
+          (r) =>
+            r.status === "pending" &&
+            (r.kind !== "message" || q.include === "message") &&
+            (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)),
+        );
+      const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
+      const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
+      const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;
+      // A promoted message is both a card on the sender's thread and a request: keep the request, and only one this caller sees.
+      const asked = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
+      items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && asked.has(i.card.meta["messageId"])));
+      for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];
       const loopAlive = loopIds.length ? deps.existing?.(loopIds) : undefined;
@@ -217,7 +248,7 @@ export function createNeedsYou(deps: {
       };
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
-      const page = rest.slice(0, limit);
+      const page = caller.hideMessageText ? rest.slice(0, limit).map(withoutMessageText) : rest.slice(0, limit);
       return {
         items: page,
         counts,

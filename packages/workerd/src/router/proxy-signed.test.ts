@@ -91,6 +91,28 @@ describe("direct path with signed tokens and the KB mirror", () => {
     expect((await get(`${r.url}/direct/v1/wolves/alpha/skills/notes`, mint(r.hub, { scope: "wolf:alpha@howler" }))).status).toBe(200);
   });
 
+  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither answer nor skip a hand-off card", async (scope) => {
+    const r = await rig();
+    const post = async (card: string, verb: string, headers: Record<string, string>) =>
+      (await fetch(`${r.url}/direct/v1/threads/alpha%2Fhome/cards/${card}/${verb}`, { method: "POST", headers, body: "{}" })).status;
+    const bearer = (s: string) => ({ authorization: `Bearer ${mint(r.hub, { scope: s })}` });
+    for (const verb of ["answer", "skip", "submit"])
+      for (const card of ["handoff-work-wolfpack-abc1234-1", "%68andoff-work-wolfpack-abc1234-1"])
+        expect(await post(card, verb, bearer(scope)), `${verb} ${card}`).toBe(403);
+    expect(r.seen).toEqual([]); // nothing reached the wolf
+    expect(await post("call-1", "answer", bearer(scope))).toBe(200); // other cards are as before
+    for (const headers of [bearer("owner"), bearer("device"), { [DIRECT_TOKEN_HEADER]: r.localToken }])
+      expect(await post("handoff-work-wolfpack-abc1234-1", "answer", headers)).toBe(200);
+  });
+
+  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither deliver a wolf message nor decide one", async (scope) => {
+    const r = await rig();
+    const post = async (verb: string, headers: Record<string, string>) =>
+      (await fetch(`${r.url}/direct/v1/wolves/alpha/messages/${verb}`, { method: "POST", headers, body: "{}" })).status;
+    for (const verb of ["inbound", "decided"]) expect(await post(verb, { authorization: `Bearer ${mint(r.hub, { scope })}` }), verb).toBe(403);
+    expect(r.seen).toEqual([]); // nothing reached the wolf
+  });
+
   it("accepts a valid signed token with no hub; refuses it once expired, accepting it 1 s before exp", async () => {
     const early = await rig({ now: NOW - 1000 });
     expect(early.cached).toBe(true);

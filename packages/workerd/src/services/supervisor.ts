@@ -489,6 +489,13 @@ export class Supervisor implements WolfRegistry {
     return { busy: r.busy === true, ...(r.reason ? { reason: r.reason } : {}) };
   }
 
+  /** work-wolfpack-5lTvLWP: hand a wolf message (`inbound`) or the owner's decision on one (`decided`) to this wolf's wolfd. Rejects when the wolf is not online or wolfd refuses. */
+  async wolfMessage(name: string, route: "inbound" | "decided", body: object): Promise<{ status: string }> {
+    const url = this.children.get(name)?.url;
+    if (!url) throw new Error(`wolf ${name} is not online`);
+    return (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/messages/${route}`, body, 12_000)) as { status: string };
+  }
+
   /** work-wolfpack-uQZeXFE: ask this wolf's wolfd to start one loop run (its loopRun route). Rejects when the wolf is not online. */
   async loopRun(name: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply> {
     const url = this.children.get(name)?.url;

@@ -9,7 +9,7 @@ import {
   RecordAppendBodySchema,
   PatchWorkBatchSchema,
   SinglePatchWorkOpSchema,
-  type ApprovalRequest,
+  type WorkApprovalRequest,
 } from "@wolfpack/protocol";
 import { writeActor } from "../actor.js";
 import {
@@ -72,7 +72,7 @@ const holdOrRelease: Handler = async (ctx, { req, res, url, params, identity, m 
   const ifMatch = ifMatchOf(req.headers["if-match"]);
   const worker = identity?.kind === "worker";
   const asWolf = worker || actor.kind === "wolf";
-  let filed: ApprovalRequest | undefined;
+  let filed: WorkApprovalRequest | undefined;
   let out: { status: number; body: unknown };
   try {
     // Checked inside the queue, so it is ordered against a retire. A wolf with no registry entry is not refused (registry optional until cutover).

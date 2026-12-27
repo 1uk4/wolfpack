@@ -1,4 +1,4 @@
-/** Seam: the chat bar's name row (src/shared/chat-bar/bar-head BarHead) over AttachedThreadState: the selected wolf's switcher pill and the other wolves' chips, which go to that wolf's HOME thread. */
+/** Seam: the chat bar's name row (src/shared/chat-bar/bar-head BarHead) over AttachedThreadState: the selected wolf's switcher pill and the "use the thread below" icon. */
 import { dom, setWide } from "../../testing/dom.ts";
 import React, { act } from "react";
 import assert from "node:assert/strict";
@@ -27,12 +27,25 @@ const wolves = [
   { name: "howler", status: "online", color: "red" },
   { name: "scout", status: "offline", color: "blue" },
 ];
-const remote = { name: "remote", status: "offline" }; // a wolf on another machine: no colour, no home thread here
 const threads = {
   howler: [{ id: "howler/home", title: "howler", kind: "home", status: "idle" }],
   scout: [
     { id: "scout/g1", title: "Scout feature", kind: "feature", status: "idle" },
     { id: "scout/home", title: "scout", kind: "home", status: "idle" },
+    {
+      id: "scout/shut",
+      title: "Shut",
+      kind: "feature",
+      status: "idle",
+      closed: true,
+    },
+    ...["done", "failed", "stopped"].map((state) => ({
+      id: `scout/${state}`,
+      title: state,
+      kind: "subagent",
+      parentThreadId: "scout/g1",
+      state,
+    })),
   ],
 } as unknown as Threads;
 
@@ -40,7 +53,10 @@ let api!: NonNullable<ReturnType<typeof useAttachedThread>>;
 const Probe = () => ((api = useAttachedThread()!), null);
 let root: Root | null = null;
 let host: HTMLElement;
-beforeEach(() => setWide(true));
+beforeEach(() => {
+  setWide(true);
+  mem.clear();
+});
 afterEach(() => {
   if (root) act(() => root!.unmount());
   root = null;
@@ -57,7 +73,17 @@ async function mount(phone: boolean, title = "Feature one", roster: { name: stri
         <PaneProvider systems={systems}>
           <AttachedThreadState wolves={roster} threads={threads} loaded reload={() => {}} storage={localStorage}>
             <Probe />
-            <BarHead wolf="howler" title={title} working={false} listening={false} open={false} chipRef={() => {}} phone={phone} onToggle={() => {}}>
+            <BarHead
+              wolf="howler"
+              title={title}
+              working={false}
+              listening={false}
+              open={false}
+              chipRef={() => {}}
+              phone={phone}
+              onToggle={() => {}}
+              onAttach={(r) => api.attach(r)}
+            >
               {null}
             </BarHead>
           </AttachedThreadState>
@@ -68,16 +94,6 @@ async function mount(phone: boolean, title = "Feature one", roster: { name: stri
 }
 
 describe("the chat bar's name row", () => {
-  it("paints a remote wolf with no colour and no home thread the Settings colour (wolfColorOf over `<name>/home`)", async () => {
-    const { wolfColorOf } = await import("../wolf-color.ts");
-    const { THREAD_COLORS } = await import("@wolfpack/protocol");
-    await mount(false, "Feature one", [...wolves, remote]);
-    const settingsHex = THREAD_COLORS[wolfColorOf({ name: "remote", color: undefined }, undefined)];
-    const pill = host.querySelector('[data-testid="wolf-avatar"][data-wolf="remote"] > span') as HTMLElement;
-    assert.equal(settingsHex, "#8bd17c");
-    assert.equal(pill.style.background.toLowerCase(), settingsHex);
-  });
-
   it("shows the wolf's name for the home thread, never the bare word home", async () => {
     await mount(false, "howler");
     assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]'), null, "wide: the name shows once");
@@ -86,28 +102,61 @@ describe("the chat bar's name row", () => {
     assert.equal(host.querySelector('[data-testid="chat-bar-chip-title"]')!.textContent, "howler");
   });
 
-  it("shows the selected wolf as the switcher pill and another wolf's chip goes to that wolf's home thread", async () => {
+  const below = () => host.querySelector('[data-testid="thread-below"]') as HTMLElement | null;
+  /** Mounts a second tree standing in for pages that show threads. */
+  async function pages(shown: { id: string; active?: boolean }[]) {
+    const { useAdvertiseThread } = await import("./switcher/thread-below.tsx");
+    const Page = ({ id, active }: { id: string; active?: boolean }) => (useAdvertiseThread(id, active), null);
+    const pageRoot = createRoot(document.createElement("div"));
+    await act(async () => pageRoot.render(shown.map((p) => <Page key={p.id} {...p} />)));
+    return () => act(async () => pageRoot.unmount());
+  }
+
+  it("offers the advertised thread until the chat targets it, and attaches on press", async () => {
     await mount(false);
-    assert.match(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent ?? "", /howler.*Feature one/);
-    assert.equal(host.querySelectorAll('[data-testid="wolf-chip"]').length, 1);
-    await act(async () => (host.querySelector('[data-testid="wolf-chip"][data-wolf="scout"]') as HTMLElement).click());
-    assert.equal(api.attached?.threadId, "scout/home");
+    assert.equal(below(), null);
+    const leave = await pages([{ id: "scout/g1" }]);
+    await act(async () => below()!.click());
+    assert.equal(api.attached?.threadId, "scout/g1");
+    assert.equal(below(), null);
+    await leave();
   });
 
-  it("each other wolf's chip tooltip names that chip's own wolf", async () => {
-    await mount(false, "Feature one", [...wolves, { name: "bear", status: "online", color: "green" }]);
-    const title = (w: string) => host.querySelector(`[data-testid="wolf-chip"][data-wolf="${w}"]`)!.getAttribute("title");
-    assert.equal(title("bear"), "bear: go to home thread");
-    assert.equal(title("scout"), "scout: go to home thread");
+  it("offers nothing for a hidden page, a closed or unlisted thread, a settled subagent, or once the page is gone", async () => {
+    await mount(false);
+    const hidden = await pages([
+      { id: "scout/g1", active: false },
+      { id: "scout/shut" },
+      { id: "scout/unknown" },
+      { id: "scout/done" },
+      { id: "scout/failed" },
+      { id: "scout/stopped" },
+    ]);
+    assert.equal(below() === null, true); // a boolean: diffing a DOM node on failure outlasts the test timeout
+    await hidden();
+    const leave = await pages([{ id: "scout/g1" }]);
+    assert.ok(below() !== null);
+    await leave();
+    assert.equal(below(), null);
   });
 
-  it("on the phone the other wolves are avatar + dot only and the selected pill keeps just the thread title", async () => {
+  it("lists several threads by title, the wolf's name for a home thread", async () => {
+    await mount(false);
+    const leave = await pages([{ id: "scout/g1" }, { id: "scout/home" }]);
+    await act(async () => {
+      below()!.dispatchEvent(Object.assign(new window.Event("keydown", { bubbles: true }), { key: "Enter" }));
+    });
+    assert.deepEqual(
+      [...document.querySelectorAll('[data-testid="thread-below-item"]')].map((i) => i.textContent),
+      ["Scout feature", "scout"],
+    );
+    await leave();
+  });
+
+  it("on the phone the selected pill keeps just the thread title and takes the free space", async () => {
     await mount(true);
-    const chip = host.querySelector('[data-testid="wolf-chip"]')!;
-    assert.equal(chip.textContent, "");
-    assert.equal(chip.querySelectorAll('[data-testid="wolf-dot"]').length, 1);
     assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.textContent, "Feature one");
-    assert.match(host.querySelector('[data-testid="chat-bar-chip"]')!.className, /flex-1/); // the pill takes the free space, no competing spacer
+    assert.match(host.querySelector('[data-testid="chat-bar-chip"]')!.className, /flex-1/);
     assert.equal(host.querySelector('[data-testid="chat-bar-chip"]')!.nextElementSibling?.className.includes("flex-1"), false);
   });
 });

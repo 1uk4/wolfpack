@@ -18,7 +18,7 @@ import { workspace } from "../adapters/workspace.js";
 import { type ChildCtx, fail } from "./child-ctx.js";
 import { summaryOf } from "./child-summary.js";
 import { message } from "./child-spawn.js";
-import { watchParent } from "./child-delivery.js";
+import { holdDeliveries, watchParent } from "./child-delivery.js";
 import { finishStopped, onChildEvent, setState, settle } from "./child-turns.js";
 import { featureWsOf } from "./isolation/child-merge.js";
 import { recreateWorktree, withWorktreeLock } from "./isolation/child-cleanup.js";
@@ -272,6 +272,7 @@ export async function stop(ctx: ChildCtx, id: string, by: "parent" | "owner"): P
   ctx.starting.delete(id);
   if (thread.isRunning) {
     rec.stopping = by;
+    holdDeliveries(ctx, id); // (its own sub-agents' results must not start it again)
     ctx.persist();
     await thread.abort();
     // The turn-end event normally settles the state; make sure it did.

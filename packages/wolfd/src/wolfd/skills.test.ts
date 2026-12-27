@@ -84,6 +84,24 @@ describe("wolfd /skills", () => {
     expect(pack).not.toHaveProperty("overridden");
   });
 
+  it("marks the rows it never loads: a symlinked own folder and a SKILL.md over the size cap", async () => {
+    const { url, den } = await boot();
+    const outside = tmp();
+    writeFileSync(join(outside, "SKILL.md"), md("outside"));
+    seed(den, "fine", md("d"));
+    seed(den, "huge", md("d", "a".repeat(65536)));
+    symlinkSync(outside, join(den, "skills", "linked"));
+    mkdirSync(join(den, "cache", "pack-skills", "vast"), { recursive: true });
+    writeFileSync(join(den, "cache", "pack-skills", "vast", "SKILL.md"), md("d", "a".repeat(65536)));
+    const rows = (await send(url, "GET")).body.skills as { id: string; notLoaded?: true }[];
+    expect(rows.map((r) => [r.id, r.notLoaded ?? false])).toEqual([
+      ["fine", false],
+      ["huge", true],
+      ["linked", true],
+      ["vast", true],
+    ]);
+  });
+
   it("creates, lists, reads, edits and deletes a skill, storing the text verbatim", async () => {
     const { url, den } = await boot();
     expect((await send(url, "GET")).body).toEqual({ skills: [] });

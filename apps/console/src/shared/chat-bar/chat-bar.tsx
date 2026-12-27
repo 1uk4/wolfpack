@@ -48,13 +48,13 @@ import { useFrameComposerDeps, useFrameThreadApi } from "../shell/frame-data";
 import { useSystems } from "../shell/systems-context";
 import { cn } from "../ui/cn";
 import { QueuedStack } from "./queued-stack";
-import { handoffRows, withoutHandoffs } from "../../systems/thread/model/handoff";
 import { useAskDemo } from "./ask-demo";
 import { dismissQueuedDemo, queuedDemoRows } from "./queued-demo";
 import { Hint } from "../ui/hint";
 import { RuntimeContext } from "../app/app";
 import { AttachedThreadProvider, useAttachedThread } from "./attached-thread";
 import { BarCardSurface } from "./bar-card-surface";
+import { useOwnerRows } from "./rows/owner-rows";
 import { BarAsk } from "./bar-ask";
 import { publishBarAskHost, setAskNote, setAskOpened, supersedeAsks, useAskAction, useAskDock, useAskNote, useOpenAskCard } from "./ask-note";
 import { setSpaceContext } from "./space-dictation";
@@ -75,10 +75,10 @@ import { useBarHidden, useFocusedPaneId } from "./bar-visibility";
 import { BAR_Z } from "./bar-z";
 import { onOwnThreadPage, swapTarget } from "./chat-bar-io";
 import { isSupersedable, useBarCards, type BarCards } from "./chat-bar-cards";
-import { ContextTree } from "./context-tree";
+import { ContextTree } from "./switcher/context-tree";
 import { useNeedsYouItems } from "./needs-you-items";
 import { useDockSlot } from "./dock-slot";
-import { FocusThreadButton, MoveChatButton } from "./focus-button";
+import { FocusThreadButton } from "./focus-button";
 import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
@@ -747,13 +747,9 @@ function Bar({
   const openThread = useOpenThread();
   const realCards = useBarCards(`${target.wolf}:${target.threadId}`, snapshot, working);
   const demoAsk = useAskDemo(target.threadId);
-  const { cards: rawCards, handoffs } = withoutHandoffs(demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards);
-  const queueRows = [...handoffRows(handoffs), ...snapshot.queuedRows, ...queuedDemoRows()];
-  const queueProps = {
-    rows: queueRows,
-    onHandoff: (callId: string, yes: boolean) =>
-      queueRows.some((r) => r.demo && r.callId === callId) ? dropDemo(callId) : void session.answerCard(callId, { confirm: { value: yes } }),
-  };
+  const unsplit = demoAsk.length ? { ...realCards, pending: [...realCards.pending, ...demoAsk] } : realCards;
+  const { cards: rawCards, count: messageCount, lead } = useOwnerRows(unsplit, target.threadId, session);
+  const queueProps = { rows: [...snapshot.queuedRows, ...queuedDemoRows()], lead };
   const cards: BarCards = {
     ...rawCards,
     pending: BAR_EXTRAS.cards ? rawCards.pending.filter((p) => !p.card.paged) : [],
@@ -761,8 +757,7 @@ function Bar({
     superseded: BAR_EXTRAS.cards ? rawCards.superseded : [],
     error: BAR_EXTRAS.cards ? rawCards.error : null,
   };
-  // Phone only: the dock can expand into a full-screen sheet (chevron).
-  const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(false); // phone only: the dock can expand into a full-screen sheet (chevron)
   const inset = useKeyboardInset(phone);
   const title = vizOn ? target.wolf : attachedThread ? (attachedThread.kind === "home" ? target.wolf : attachedThread.title) : target.slug;
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
@@ -778,11 +773,10 @@ function Bar({
       ? rawCards.pending.filter((p) => p.card.paged).map((p) => ({ threadId: p.threadId || target.threadId, callId: p.callId }))
       : [],
   );
-  // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise).
-  // The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
+  // The bar draws the ask itself only on a wide screen with the bar expanded: say so, so that thread's page drops its dock sheet (and keeps it otherwise). The dock layout (a phone query match) hosts it too when the page is still 768px+ wide, where the page's own dock sheet would float above the bar.
   const pagedCount = rawCards.pending.filter((p) => p.card.paged).length;
   /** The minimized icon's count: waiting cards and questions on this thread, or the pack-wide needs-you count when that is higher. */
-  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length);
+  const badgeCount = Math.max(needsYouTotal, rawCards.pending.length + messageCount);
   const hostsAsk = !minimized && hasPaged; // every layout draws the ask in the bar (phone dock included), so the page never draws its own
   useEffect(() => {
     publishBarAskHost(hostsAsk ? target.threadId : null);
@@ -862,9 +856,7 @@ function Bar({
   // Every badge of the bar (frame chips, running sub-agents) rides one scrolling row inside the bar's surface, between the card slot and the header.
   const subagentChip = vizOn ? null : <SubagentBadges api={threadApi} threadId={target.threadId} busy={working} />;
   const chipRow = <ChipRow wolf={target.wolf} threadId={target.threadId} vizOn={vizOn} lead={subagentChip} />;
-  const toggleSwitcher = () => (vizOn ? undefined : setSwitcher((s) => (s ? null : target.wolf)));
-  // Over another thread's page the icon moves the bar to that thread; on the bar's own thread (or a non-thread page) it locates the thread on the graph.
-  const locate = swap ? <MoveChatButton onMove={() => doSwap()} /> : <FocusThreadButton target={{ wolf: target.wolf, threadId: target.threadId }} />;
+  const locate = <FocusThreadButton target={target} />;
   const head = (controls: React.ReactNode, isPhone: boolean) => (
     <BarHead
       wolf={target.wolf}
@@ -874,7 +866,8 @@ function Bar({
       open={switcher !== null}
       chipRef={chipRef}
       phone={isPhone}
-      onToggle={toggleSwitcher}
+      onToggle={() => setSwitcher((s) => (s ? null : target.wolf))}
+      onAttach={switchTo}
     >
       {working && (
         <span data-testid="chat-bar-working" data-ws-text="" className="sr-only">
@@ -902,8 +895,7 @@ function Bar({
 
   const swapThread = swap ? api.threads[swap.wolf]?.find((t) => t.id === swap.threadId) : undefined;
   const swapTitle = swap ? (swapThread ? (swapThread.kind === "home" ? swap.wolf : swapThread.title) : swap.slug) : "";
-  // The pane's thread is waiting on the owner: the thread list says needs-you, OR the page itself reports a pending paged ask (page-pending; the list can lag
-  // after a reconnect). The pill turns amber and says Answer; choosing it docks into the pane.
+  // The pane's thread is waiting on the owner: the thread list says needs-you, OR the page itself reports a pending paged ask (page-pending; the list can lag after a reconnect). The pill turns amber and says Answer; choosing it docks into the pane.
   const pageAsk = useSyncExternalStore(
     subscribePagePending,
     () => (swap ? hasPagePendingAsk(swap.wolf, swap.threadId) : false),
@@ -917,6 +909,8 @@ function Bar({
   const compact = !phone && geo.compact;
   // Not while a send's POST is in flight: a failed send puts the text back into this bar's composer, which a swap would have unmounted.
   const [sending, setSending] = useState(false);
+  // Switching (swap pill, wolf pick, thread below) is off during a send and lets a running dictation finish first.
+  const switchTo = sending ? undefined : (to: AttachedRef) => dictation.finish().then(() => api.attach(to));
   // Leaving for a thread's pane (the sheet's footer) waits for a running dictation, so its words land in the draft.
   const leave = (wolf: string, threadId: string, viz: boolean) => {
     setSwitcher(null); // the tree stays open until the run has finished and the pane opens
@@ -927,13 +921,11 @@ function Bar({
     });
   };
   const treeItems = useNeedsYouItems(switcher !== null);
-  const tree = (isPhone: boolean) =>
-    BAR_EXTRAS.switcher && switcher && !vizOn ? (
-      <ContextTree key={switcher} wolf={switcher} items={treeItems} phone={isPhone} onClose={closeSwitcher} onLeave={leave} />
-    ) : null;
+  const treeProps = { items: treeItems, onClose: closeSwitcher, onLeave: leave, onAttach: switchTo, wolvesOnly: vizOn };
+  const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher ? <ContextTree key={switcher} {...treeProps} wolf={switcher} phone={isPhone} /> : null);
   const phoneTree = tree(true);
   const deskTree = tree(false);
-  const doSwap = () => void (swap && !sending && dictation.finish().then(() => api.attach({ wolf: swap.wolf, threadId: swap.threadId, slug: swap.slug })));
+  const doSwap = () => swap && void switchTo?.(swap);
 
   const composer = (extra: { phone?: boolean }) =>
     api.closedReason !== undefined ? (

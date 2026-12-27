@@ -78,6 +78,9 @@ export class ClassifierOps {
   /** The owner answered (or, without `answers`, skipped) a classifier card. */
   async answerClassifierCard(t: ThreadRuntime, callId: string, answers: CardAnswers | undefined, tool?: string): Promise<SubmitAck> {
     const pending = t.cards.pendingAll().find((p) => p.callId === callId);
+    // Rows are external cards too, but only the owner's sign-in decides them, on the hub: nothing here may.
+    if (pending?.card.meta?.row !== undefined)
+      throw new HttpError("invalid_request", `card ${callId} is decided with your sign-in on the hub (send or decline), not here`);
     if (!pending || !this.classifier) throw new HttpError("not_found", `card ${callId}`);
     if (tool !== undefined && tool !== pending.card.tool)
       throw new HttpError("invalid_request", `card ${callId} was raised by "${pending.card.tool}", not "${tool}"; the card is still pending`);

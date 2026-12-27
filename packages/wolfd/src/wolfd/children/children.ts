@@ -20,6 +20,7 @@ import { ensureFeatureThreadWorkspace, undoFeatureThreadWorkspace } from "./isol
 import { discard, list, message, spawn, stopByName } from "./child-spawn.js";
 import { abortFromOwner, canResend, keepPending, send, submitFromOwner } from "./child-start.js";
 import { releaseParent } from "./child-turns.js";
+import { holdDeliveries, releaseDeliveries } from "./child-delivery.js";
 import { recover } from "./child-recover.js";
 
 export interface Children {
@@ -38,6 +39,9 @@ export interface Children {
   stopByName(callerConversationId: string, name: string, abandon?: boolean, confirmed?: boolean): Promise<ToolOutcome>;
   submitFromOwner(threadId: string, text: string, whenBusy: WhenBusy, refs: Parameters<ThreadRuntime["submit"]>[2]): Promise<SubmitAck>;
   abortFromOwner(threadId: string): Promise<void>;
+  /** A thread was stopped, or got another turn: see Delivery.held. */
+  holdDeliveries(parentThreadId: string): void;
+  releaseDeliveries(parentThreadId: string): void;
   canResend(threadId: string): Promise<boolean>;
   keepPending(threadId: string, texts: readonly string[]): ReturnType<typeof keepPending>;
   /** Re-attach every persisted child (call after the feature threads, before the engine resumes). */
@@ -95,6 +99,8 @@ export function createChildren(port: SubagentPort, opts: SubagentOptions): Child
     stopByName: (caller, name, abandon = false, confirmed = false) => stopByName(ctx, caller, name, abandon, confirmed),
     submitFromOwner: (id, text, whenBusy, refs) => submitFromOwner(ctx, id, text, whenBusy, refs),
     abortFromOwner: (id) => abortFromOwner(ctx, id),
+    holdDeliveries: (id) => holdDeliveries(ctx, id),
+    releaseDeliveries: (id) => releaseDeliveries(ctx, id),
     canResend: (id) => canResend(ctx, id),
     keepPending: (id, texts) => keepPending(ctx, id, texts),
     recover: () => recover(ctx),

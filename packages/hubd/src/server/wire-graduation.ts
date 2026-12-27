@@ -11,6 +11,7 @@ import { createNeedsYou } from "../services/activity/needs-you.js";
 import type { createKbSettingsStore } from "../services/kb/kb-settings.js";
 import type { createWorkObservationStore } from "../services/work/work-observations.js";
 import type { createApprovalStore } from "../services/work/work-approvals.js";
+import type { WolfMessageStore } from "../services/messages/wolf-messages.js";
 import type { createEventBus } from "../services/events/events.js";
 import type { createRegistry } from "../services/registry/registry.js";
 import type { Relay } from "../services/relay/index.js";
@@ -24,6 +25,9 @@ export interface WireGraduationDeps {
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   workObservations: ReturnType<typeof createWorkObservationStore>;
   approvals: ReturnType<typeof createApprovalStore>;
+  wolfMessages: WolfMessageStore;
+  /** A message was decided: send its machine commands. */
+  messageDecided: (id: string) => void;
   bus: ReturnType<typeof createEventBus>;
   itemDomain: (id: string) => string | undefined;
   workRev: { n: number };
@@ -219,10 +223,26 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
           );
       }
     }
+    const current = approvals.get(rid);
+    if (current.kind === "message") {
+      // Approve and reject of a message request are the message's own decision (the one decision point).
+      if (current.status !== "pending") {
+        d.wolfMessages.reconcile(); // a message a crash left open behind its decided request
+        throw new HubError("invalid_request", `request ${rid} is already ${current.status}`);
+      }
+      d.wolfMessages.decideMessage(current.messageId, action === "approve" ? "sent" : "declined", by, reason);
+      return approvals.get(rid);
+    }
     return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }
   /** Events after a decision: request changed, requestDecided, graduate-job clear and work-graduated. */
   async function announceRequestDecided(done: ReturnType<typeof decideRequestOnce>) {
+    if (done.kind === "message") {
+      bus.emit({ type: "work-request-changed", requestId: done.id, kind: done.kind, status: done.status });
+      bus.requestDecided(done);
+      d.messageDecided(done.messageId);
+      return;
+    }
     bus.emit({ type: "work-request-changed", requestId: done.id, itemId: done.workId, kind: done.kind, status: done.status });
     const doneDomain = itemDomain(done.workId);
     bus.requestDecided(done, doneDomain);
@@ -236,7 +256,13 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
         doneDomain,
       );
   }
+  /** Events and commands after a direct send or decline. */
+  async function announceMessageDecided(out: { message: { id: string }; request?: ReturnType<typeof decideRequestOnce> }) {
+    if (out.request) await announceRequestDecided(out.request);
+    else d.messageDecided(out.message.id);
+  }
   return {
+    announceMessageDecided,
     announceGraduated,
     needsYou,
     flushObservations,

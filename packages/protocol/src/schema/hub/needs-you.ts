@@ -40,6 +40,8 @@ export type NeedsYouItem = z.infer<typeof NeedsYouItemSchema>;
 export const NeedsYouQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(200).optional(),
   cursor: z.string().min(1).max(512).optional(),
+  /** `message`: also list wolf message requests. A client that does not ask predates them and could not show one. */
+  include: z.literal("message").optional(),
 });
 export type NeedsYouQuery = z.infer<typeof NeedsYouQuerySchema>;
 

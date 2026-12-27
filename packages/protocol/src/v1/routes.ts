@@ -41,6 +41,8 @@ import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { messageRoutes } from "./message-routes.js";
+import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 import { EventsQuerySchema } from "./events.js";
@@ -109,7 +111,7 @@ import {
   PostWorkObservationsResponseSchema,
   WorkObservationsResponseSchema,
 } from "../schema/work/work-observations.js";
-import { LOOP_WOLFD_ROUTES, loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
+import { loopRunRoutes, LoopRunSchema, LoopsResponseSchema } from "../schema/work/loop-run.js";
 import {
   DeviceSchema,
   MintPairingCodeRequestSchema,
@@ -176,14 +178,6 @@ import {
   WorkListResponseSchema,
   WorkspaceStatusSchema,
 } from "../schema/index.js";
-import {
-  WolfFlushObservationsBodySchema,
-  WolfFlushObservationsResponseSchema,
-  WolfGraduationBusyBodySchema,
-  WolfGraduationBusyResponseSchema,
-  WolfGraduationPromoteBodySchema,
-  WolfGraduationPromoteResponseSchema,
-} from "../schema/work/work-observations.js";
 import { ActivityHistoryPageSchema, ActivityHistoryQuerySchema } from "../schema/activity/activity-record.js";
 import { PresenceSnapshotSchema } from "../schema/activity/activity.js";
 import { ModelCatalogQuerySchema, ModelCatalogSchema } from "../schema/hub/models.js";
@@ -263,6 +257,8 @@ const PackNum = z.number().int().nonnegative();
 const PackRev = obj({ revision: PackNum, etag: Id, pack: Bag });
 const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
+/** `include=message`: also the wolf message requests, which an older client cannot parse (they have no work item). */
+const ApprovalListQ = PageQuerySchema.extend({ include: z.literal("message").optional() });
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
 /** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
@@ -685,7 +681,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: ["not_ready", "conflict"],
     note: "Owner only (work-wolfpack-7RBM8p3): the owner already approved, so the set is sent and the item archived at once. `via` says where (card, work, graph); approval goes to the Record.",
   }),
-  r("GET", "/v1/work/requests", { query: ListQ, response: ApprovalListResponseSchema }),
+  r("GET", "/v1/work/requests", { query: ApprovalListQ, response: ApprovalListResponseSchema }),
   r("POST", "/v1/work/:id/requests", {
     body: CreateApprovalRequestBodySchema,
     response: ApprovalResponseSchema,
@@ -704,6 +700,8 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: ["conflict"],
     minimal: true,
   }),
+
+  ...messageRoutes(r),
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
@@ -1055,10 +1053,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
-  loose("POST", "/v1/wolves/:name/work/observations/flush", { body: WolfFlushObservationsBodySchema, response: WolfFlushObservationsResponseSchema }),
-  loose("POST", "/v1/wolves/:name/work/graduation/busy", { body: WolfGraduationBusyBodySchema, response: WolfGraduationBusyResponseSchema }),
-  ...LOOP_WOLFD_ROUTES.map((x) => loose("POST", x.path, x)),
-  loose("POST", "/v1/wolves/:name/work/graduation/promote", { body: WolfGraduationPromoteBodySchema, response: WolfGraduationPromoteResponseSchema }),
+  ...WOLFD_COMMAND_ROUTES.map((x) => loose("POST", x.path, x)),
   loose("GET", "/v1/wolves/:name/memory", { response: MemoryStatusSchema }),
   loose("GET", "/v1/wolves/:name/frame-file", { response: null }),
   loose("GET", "/v1/wolves/:name/memory/session-topics", { response: MemoryTopicsSchema }),
@@ -1157,10 +1152,7 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/threads/:id/attachments/:attachmentId",
   "GET /v1/threads/:id/diagrams/:diagramId",
   "GET /v1/wolves/:name/prompts/:id",
-  "POST /v1/wolves/:name/work/observations/flush",
-  "POST /v1/wolves/:name/work/graduation/busy",
-  ...LOOP_WOLFD_ROUTES.map((x) => `POST ${x.path}`),
-  "POST /v1/wolves/:name/work/graduation/promote",
+  ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",

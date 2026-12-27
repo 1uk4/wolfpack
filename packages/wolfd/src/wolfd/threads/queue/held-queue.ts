@@ -36,6 +36,11 @@ export class HeldQueue {
     return this.items.find((h) => h.text === text);
   }
 
+  /** Whether a held message contains `needle`. */
+  holds(needle: string): boolean {
+    return this.items.some((h) => h.text.includes(needle));
+  }
+
   /** Hold a message (on disk too). Throws when the disk write fails: not held-safe, the caller retries. */
   add(m: Omit<HeldMessage, "id">): string {
     const id = `held-${++this.seq}`;

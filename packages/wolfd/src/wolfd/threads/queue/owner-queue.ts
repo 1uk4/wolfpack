@@ -4,6 +4,7 @@ import type { AttachmentRef, SubmitAck } from "@wolfpack/protocol";
 import type { ReadyAnswer } from "../../cards/cards.js";
 import { HttpError } from "../../http-error.js";
 import type { ThreadHost } from "../thread-host.js";
+import { QueuedInputs, type QueuedOwner } from "./held-store.js";
 
 /** Who sent a message: see Thread.submit. */
 export type SubmitOrigin = "owner" | "agent" | "system";
@@ -18,53 +19,66 @@ interface OwnerQueueDeps {
   submit(
     text: string,
     refs: readonly AttachmentRef[],
-    opts: { origin: SubmitOrigin; resubmit: true; typed: readonly string[]; viaManager?: true },
+    opts: { origin: SubmitOrigin; resubmit?: true; typed: readonly string[]; viaManager?: true },
   ): Promise<SubmitAck>;
   resubmitCardAnswers(ready: ReadyAnswer[]): Promise<{ messageId: string; disposition: string }>;
   reopenCards(ready: ReadyAnswer[]): void;
-  sayUnread(state: string, kept: boolean, texts: readonly string[], files: boolean): void;
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files: boolean, dropped: readonly string[]): void;
   emit(draft: ThreadEventDraft): void;
 }
 
-/** An owner submission the engine accepted as queued: a chat message (text, refs) or a card answer (cardAnswers). */
-export interface QueuedOwner {
-  text: string;
-  typed?: readonly string[];
-  refs: readonly AttachmentRef[];
-  /** Who sent it: a re-send keeps it. Unset for card answers. */
-  origin?: SubmitOrigin;
-  cardAnswers?: ReadyAnswer[];
-  /** The engine id the owner (and the console row) knows this message by; kept across an abort's resubmission. */
-  origId?: number;
-}
+/** A message the owner did not write (another thread's or wolf's): re-sent alone, and kept on file until it is. */
+const fromOther = (i: QueuedOwner) => i.origin !== undefined && i.origin !== "owner";
+type Waiting = QueuedOwner & { tries?: number };
 
 export class OwnerQueue {
-  constructor(private readonly deps: OwnerQueueDeps) {}
+  constructor(private readonly deps: OwnerQueueDeps) {
+    this.ownerQueued = new QueuedInputs(deps.host.den, deps.threadId);
+  }
 
   private queuedInputs = new Set<number>();
   /** Owner steers/follow-ups the engine accepted as queued (submission id -> what was sent), until placed or withdrawn. */
-  private readonly ownerQueued = new Map<number, QueuedOwner>();
+  private readonly ownerQueued: QueuedInputs;
   /** Submission ids the engine has placed (or finished): a submit that returns late must not track these. */
   private readonly settledIds = new Map<number, { status: string; reason?: string }>();
-  /** Owner messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
-  private withdrawn: Array<QueuedOwner & { tries?: number }> = [];
+  /** Messages withdrawn by an abort, waiting to be re-submitted as the next turn (original order). */
+  private withdrawn: Waiting[] = [];
   /** Original submission id -> the engine id its abort-resend got (single-message resends only), so a late × still finds it. */
   private readonly resentAs = new Map<number, { id: number; merged: boolean }>();
   /** The abort-resend being sent right now (from taking the batch until the engine acked or failed): a × in that window edits or waits for it. */
-  private inflight: { items: Array<QueuedOwner & { tries?: number }>; started: boolean; done: Promise<void> } | null = null;
+  private inflight: { items: Waiting[]; started: boolean; done: Promise<void> } | null = null;
   /** Withdraw attempts the engine has not answered yet, per id: their settle event must not trigger a resend. */
   private readonly withdrawing = new Map<number, number>();
   /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
   private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
+  /** Non-owner messages given up on until a restart (original id -> the key on file), so a × can still remove them. */
+  private readonly gaveUp = new Map<number, number>();
 
   get queuedCount(): number {
     return this.queuedInputs.size;
   }
 
+  /** Whether a queued or withdrawn-and-waiting message contains `needle`. */
+  holds(needle: string): boolean {
+    return [...[...this.ownerQueued].map(([, i]) => i), ...this.withdrawn].some((i) => i.text.includes(needle));
+  }
+
   /** Is anything still waiting to reach the model? */
   pending(): boolean {
     return this.ownerQueued.size > 0 || this.withdrawn.length > 0;
+  }
+
+  /** What a previous run left on disk. Call before the engine's events are read: they settle these. */
+  load(): void {
+    this.ownerQueued.load();
+    for (const [fileId, i] of this.ownerQueued) if (i.withdrawn) this.withdrawn.push({ ...i, fileId });
+  }
+
+  /** The engine's own queue, from a snapshot (attach, resync): it outlives a restart, and replaces what was counted before. */
+  seed(inbox: readonly unknown[] | undefined): void {
+    const items = (inbox ?? []) as readonly { id: unknown; mode?: string }[];
+    this.queuedInputs = new Set(items.filter((i) => i.mode !== "write").map((i) => Number(i.id)));
   }
 
   /** An input submission changed state in the engine. */
@@ -79,14 +93,55 @@ export class OwnerQueue {
     const id = Number(r.id);
     if (r.status === "queued") return;
     const kept = this.ownerQueued.get(id);
-    this.ownerQueued.delete(id);
+    if (kept?.withdrawn) return; // already waiting to be sent again
     if (kept) {
-      if (r.status === "unanswered" && r.reason === "aborted" && !this.isOwnerWithdrawn(id)) this.withdrawn.push(kept);
+      if (r.status === "unanswered" && r.reason === "aborted" && !this.isOwnerWithdrawn(id)) this.keepWithdrawn(id, kept);
+      else this.ownerQueued.delete(id);
       return;
     }
     // Not tracked (yet): a submit() may still be awaiting the engine. Remember the outcome for it, bounded.
     this.settledIds.set(id, { status: r.status, ...(r.reason ? { reason: r.reason } : {}) });
     if (this.settledIds.size > 200) this.settledIds.delete(this.settledIds.keys().next().value as number);
+  }
+
+  /** A message an abort withdrew waits to be sent again. A non-owner one stays on file until it has been. */
+  private keepWithdrawn(id: number, item: QueuedOwner): void {
+    if (!fromOther(item)) {
+      this.ownerQueued.delete(id);
+      this.withdrawn.push(item);
+      return;
+    }
+    this.ownerQueued.set(id, { ...item, withdrawn: true });
+    this.withdrawn.push({ ...item, fileId: id });
+  }
+
+  /** Send a withdrawn non-owner message again as its own turn (behind an open card like any other), retried once. */
+  private resubmitAlone(item: Waiting): void {
+    this.resubmitting = true;
+    const send = async (): Promise<void> => {
+      if (this.deps.isChild() && !(await this.mayResend())) return this.dropUnread([item]);
+      await this.deps.submit(item.text, item.refs, { origin: item.origin!, typed: item.typed ?? [] });
+      if (item.fileId !== undefined) this.ownerQueued.delete(item.fileId);
+    };
+    // Deferred: the batch that ended the turn is still being applied.
+    setTimeout(() => {
+      send()
+        .catch((e) => {
+          this.deps.host.onError(e);
+          if (!item.tries) this.withdrawn.push({ ...item, tries: 1 });
+          else {
+            if (item.fileId !== undefined) this.gaveUp.set(item.origId ?? item.fileId, item.fileId);
+            this.deps.emit({
+              type: "error",
+              message: "Could not re-send a queued message after the abort: it stays on file and is tried again after a restart.",
+            });
+          }
+        })
+        .finally(() => {
+          this.resubmitting = false;
+          this.maybeResubmit();
+        });
+    }, 0);
   }
 
   /** After an abort settled (nothing running), send the withdrawn owner messages as one next message. */
@@ -123,10 +178,13 @@ export class OwnerQueue {
       }, 0);
       return;
     }
-    const batch = { items: this.withdrawn, started: false, done: Promise.resolve() };
+    // A non-owner message never joins the owner's text: the owner's go first, then each other one as its own turn.
+    const owners = this.withdrawn.filter((i) => !fromOther(i));
+    if (owners.length === 0) return this.resubmitAlone(this.withdrawn.shift()!);
+    const batch = { items: owners, started: false, done: Promise.resolve() };
     let finish!: () => void;
     batch.done = new Promise<void>((r) => (finish = r));
-    this.withdrawn = [];
+    this.withdrawn = this.withdrawn.filter(fromOther);
     this.resubmitting = true;
     this.inflight = batch;
     const end = (): void => {
@@ -142,7 +200,7 @@ export class OwnerQueue {
       if (items.length === 0) return end();
       batch.started = true;
       if (stopped) {
-        await this.keepUnread(items);
+        await this.dropUnread(items);
         return end();
       }
       const text = items.map((i) => i.text).join("\n\n");
@@ -150,11 +208,9 @@ export class OwnerQueue {
       const typed = items.flatMap((i) => i.typed ?? [i.text]);
       const tries = Math.max(0, ...items.map((i) => i.tries ?? 0));
       const single = items.length === 1 ? items[0] : undefined;
-      // Merged with anyone else's words it is not the owner's message; `typed` still carries what the owner wrote.
-      const origin = items.find((i) => i.origin !== "owner")?.origin ?? "owner";
       // A child's re-send goes to its own engine (viaManager): the owner entry would take it as newly typed by the owner.
       this.deps
-        .submit(text, refs, { origin, resubmit: true, typed, ...(this.deps.isChild() ? { viaManager: true as const } : {}) })
+        .submit(text, refs, { origin: "owner", resubmit: true, typed, ...(this.deps.isChild() ? { viaManager: true as const } : {}) })
         .then((ack) => {
           if (ack.disposition === "queued" || ack.disposition === "steered") {
             for (const i of items) {
@@ -173,7 +229,14 @@ export class OwnerQueue {
             message: `Could not re-send your message after the abort${tries < 1 ? " (will retry once)" : ""}: ${JSON.stringify(text)}`,
           });
           if (tries < 1)
-            this.withdrawn.unshift({ text, typed, refs, origin, tries: tries + 1, ...(single?.origId !== undefined ? { origId: single.origId } : {}) });
+            this.withdrawn.unshift({
+              text,
+              typed,
+              refs,
+              origin: "owner",
+              tries: tries + 1,
+              ...(single?.origId !== undefined ? { origId: single.origId } : {}),
+            });
         })
         .finally(end);
     };
@@ -186,12 +249,21 @@ export class OwnerQueue {
     }, 0);
   }
 
+  /** The sub-agent was stopped or ended: everything still waiting goes with these, in one notice. */
+  private async dropUnread(items: QueuedOwner[]): Promise<void> {
+    const all = [...items, ...this.withdrawn.splice(0)];
+    await this.keepUnread(all);
+    for (const i of all) if (i.fileId !== undefined) this.ownerQueued.delete(i.fileId);
+  }
+
   /** The sub-agent ended before reading these: keep what the owner typed for a resume, and say what became of them. */
   private async keepUnread(items: QueuedOwner[]): Promise<void> {
     const owned = items.flatMap((i) => i.typed ?? []).filter((t) => t !== ""); // attachments alone: nothing to keep
     const { state, kept } = await this.deps.host.childOwner!.keep(this.deps.threadId, owned);
     const files = items.some((i) => [...i.refs].length > 0);
-    this.deps.sayUnread(state, kept, kept ? owned : items.map((i) => i.text), files);
+    // When the owner's words are kept, the notice must still name what goes with them that is not theirs.
+    const dropped = kept ? items.filter((i) => fromOther(i) && !i.typed?.some((t) => t !== "")).map((i) => i.text) : [];
+    this.deps.sayUnread(state, kept, kept ? owned : items.map((i) => i.text), files, dropped);
   }
 
   /** May an abort's re-send go out? Not into a sub-agent that was stopped meanwhile: it would start it again. */
@@ -213,9 +285,16 @@ export class OwnerQueue {
     // An abort may have settled it already and queued it for resubmission: drop that pending resend.
     const pending = this.withdrawn.findIndex((i) => i.origId === id);
     if (pending >= 0) {
-      this.withdrawn.splice(pending, 1);
+      const [gone] = this.withdrawn.splice(pending, 1);
+      if (gone!.fileId !== undefined) this.ownerQueued.delete(gone!.fileId);
       this.ownerQueued.delete(id);
       this.queuedInputs.delete(id);
+      return;
+    }
+    const given = this.gaveUp.get(id);
+    if (given !== undefined) {
+      this.gaveUp.delete(id);
+      this.ownerQueued.delete(given);
       return;
     }
     // The resend is being sent right now.
@@ -270,7 +349,7 @@ export class OwnerQueue {
     if (!settled) this.ownerQueued.set(id, tracked);
     else if (settled.status === "unanswered" && settled.reason === "aborted" && !this.isOwnerWithdrawn(id)) {
       // The withdrawal was pumped before this submit returned.
-      this.withdrawn.push(tracked);
+      this.keepWithdrawn(id, tracked);
       this.maybeResubmit();
     }
   }

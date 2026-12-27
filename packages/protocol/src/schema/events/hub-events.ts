@@ -22,8 +22,9 @@ export const HubWorkChangedEventSchema = hubBase.extend({
 export const HubWorkRequestChangedEventSchema = hubBase.extend({
   type: z.literal("work-request-changed"),
   requestId: z.string(),
-  itemId: z.string(),
-  kind: z.enum(["graduate", "archive", "reassign", "conflict"]),
+  /** Absent for a `message` request. */
+  itemId: z.string().optional(),
+  kind: z.enum(["graduate", "archive", "reassign", "conflict", "message"]),
   status: z.enum(["pending", "approved", "rejected"]),
   domain: z.string().optional(),
 });

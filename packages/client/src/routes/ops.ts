@@ -19,6 +19,11 @@ import type {
   DeviceSchema,
   CreateWorkRequestSchema,
   DeleteWorkResponseSchema,
+  CreateWolfMessageBodySchema,
+  DeclineWolfMessageBodySchema,
+  PromoteWolfMessageResponseSchema,
+  WolfMessageListResponseSchema,
+  WolfMessageResponseSchema,
   DirectGraduateBodySchema,
   DirectGraduateResponseSchema,
   GraduationConfirmBodySchema,
@@ -499,11 +504,18 @@ export const ops = {
     graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
-    listRequests: op<{ query?: PQ } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    listRequests: op<{ query?: PQ & { include?: "message" } } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
     /** Owner only: decide many requests in one call; each id answers on its own (ok, or its error). */
     decideRequests: op<{ body: I<typeof DecideRequestsBodySchema> }, I<typeof DecideRequestsResponseSchema>>("POST", "/v1/work/requests/decide"),
     approveRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/approve"),
     rejectRequest: op<{ path: { rid: string }; body: RejectRequestBody }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/reject"),
+  },
+  messages: {
+    post: op<{ path: { name: string }; body: I<typeof CreateWolfMessageBodySchema> }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/wolves/:name/messages"),
+    list: op<{ query?: PQ & { wolf?: string; status?: string } } | void, I<typeof WolfMessageListResponseSchema>>("GET", "/v1/messages"),
+    send: op<{ path: Id }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/messages/:id/send"),
+    decline: op<{ path: Id; body: I<typeof DeclineWolfMessageBodySchema> }, I<typeof WolfMessageResponseSchema>>("POST", "/v1/messages/:id/decline"),
+    promote: op<{ path: Id }, I<typeof PromoteWolfMessageResponseSchema>>("POST", "/v1/messages/:id/promote"),
   },
   threads: {
     list: op<{ query?: PQ & { wolf?: string; all?: "0" | "1"; archived?: "0" | "1" } } | void, Page<I<typeof AnyThreadSummarySchema>>>("GET", "/v1/threads"),
@@ -592,7 +604,7 @@ export const ops = {
   },
   needsYou: {
     /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */
-    list: op<{ query?: { limit?: number; cursor?: string } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
+    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
   },
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),

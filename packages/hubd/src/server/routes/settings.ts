@@ -1,3 +1,4 @@
+import { callerIsOwner } from "../gates.js";
 import { HubError } from "../errors.js";
 import { parseBody, send } from "../http.js";
 import { modelCatalog, modelQueryAllowed } from "../../adapters/model-catalog.js";
@@ -32,8 +33,10 @@ export function createHubSettingsRoutes(): Record<Name, Handler> {
       const kind = identity?.scope.kind;
       const all = !identity || kind === "owner" || kind === "device";
       const readable = identity ? readableDomains(identity) : undefined;
+      const ownerDevice = !!identity?.tokenId && callerIsOwner(ctx.tokens.list(), identity.tokenId);
+      const hideMessageText = !!identity && identity.kind !== "worker" && !ownerDevice;
       const caller = all
-        ? { all: true }
+        ? { all: true, hideMessageText }
         : {
             all: false,
             wolf: (n: string) =>

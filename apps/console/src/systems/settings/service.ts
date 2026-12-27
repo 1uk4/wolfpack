@@ -115,6 +115,8 @@ export interface SkillRow {
   description: string;
   source: "wolf" | "pack";
   overridden?: boolean;
+  /** wolfd never loads it (only the chat field's "/" list reads this). */
+  notLoaded?: boolean;
   readOnly?: boolean;
 }
 

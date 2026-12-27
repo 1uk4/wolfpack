@@ -17,7 +17,7 @@ import {
 } from "@wolfpack/protocol";
 import type { Workspace } from "@wolfpack/workspaces";
 import { memory } from "../adapters/memory.js";
-import { removeHeld } from "./queue/held-store.js";
+import { removeHeld, removeQueued } from "./queue/held-store.js";
 import { removeSuperseded } from "../cards/superseded-store.js";
 import { HttpError } from "../http-error.js";
 
@@ -287,10 +287,12 @@ export function removeThread(den: string, id: string, onError?: (e: unknown) => 
     loadThreads(den, onError).filter((t) => t.id !== id),
   );
   // The thread never loads again (deleted or discarded), so its held messages have nowhere to go. close() keeps them.
-  try {
-    removeHeld(den, id);
-  } catch (e) {
-    onError?.(e);
+  for (const remove of [removeHeld, removeQueued]) {
+    try {
+      remove(den, id);
+    } catch (e) {
+      onError?.(e);
+    }
   }
   try {
     removeSuperseded(den, id);

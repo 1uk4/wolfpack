@@ -1098,3 +1098,77 @@ describe("ThreadSession steer setting", () => {
     assert.deepEqual(calls, ["reject", "followUp"]);
   });
 });
+
+describe("ThreadSession hand-off answers", () => {
+  const hand = (meta?: Record<string, unknown>) => pending("h1", { card: { tool: "thread_open", fields: [], ...(meta ? { meta } : {}) } });
+  const open = (meta?: Record<string, unknown>) => {
+    const f = fake();
+    let listed = [hand(meta)];
+    f.getResult = () => detail([], { pendingCards: listed });
+    const s = session(f);
+    s.applyDetail(detail([], { pendingCards: listed }));
+    return { f, s, list: (...cards: never[]) => void (listed = cards) };
+  };
+
+  it("rejects a failed answer after reading the thread again, so the card is there exactly when the wolf still lists it", async () => {
+    for (const [status, listed] of [
+      [404, true],
+      [404, false],
+      [409, false],
+      [500, true],
+    ] as const) {
+      const { f, s, list } = open();
+      f.answer = async () => Promise.reject(Object.assign(new Error("boom"), { status }));
+      if (!listed) list();
+      await assert.rejects(s.answerHandoff("h1", true), /boom/);
+      assert.deepEqual(callIds(s), listed ? ["h1"] : []);
+      assert.equal(s.getSnapshot().error, null);
+    }
+  });
+
+  it("keeps an accepted row card and shows what the wolf now says about it", async () => {
+    const { f, s, list } = open({ row: "handoff" });
+    list(hand({ row: "handoff", state: "opening" }));
+    // wolfd answers every hand-off row with "queued" (cards/handoff-rows.ts): not the held-behind-other-cards "queued".
+    f.answer = async () => ({ disposition: "queued" });
+    await s.answerHandoff("h1", true);
+    assert.equal(cardOf(s, "h1").heldAnswer, undefined);
+    assert.equal(s.getSnapshot().note, null);
+    assert.deepEqual(f.answers, [{ callId: "h1", answers: { confirm: { value: true } } }]);
+    assert.equal(cardOf(s, "h1").card.meta?.["state"], "opening");
+  });
+
+  it("says nothing about holding when the row is gone before the wolf's answer arrives", async () => {
+    const { f, s, list } = open({ row: "handoff" });
+    f.answer = async () => {
+      list();
+      s.applyDetail(detail([]));
+      return { disposition: "queued" };
+    };
+    await s.answerHandoff("h1", false);
+    assert.equal(s.getSnapshot().note, null);
+  });
+
+  it("drops an accepted paged card, and keeps a held one with its answer", async () => {
+    const a = open();
+    await a.s.answerHandoff("h1", true);
+    assert.deepEqual(callIds(a.s), []);
+    const b = open();
+    b.f.answer = async () => ({ disposition: "queued" });
+    await b.s.answerHandoff("h1", true);
+    assert.deepEqual(cardOf(b.s, "h1").heldAnswer, { confirm: { value: true } });
+  });
+
+  it("gives a second press in flight the first one's outcome and refuses the other answer, sending one request", async () => {
+    const { f, s } = open();
+    let fail!: () => void;
+    f.answer = () => new Promise((_, rej) => (fail = () => rej(new Error("boom"))));
+    const first = assert.rejects(s.answerHandoff("h1", true), /boom/);
+    const second = assert.rejects(s.answerHandoff("h1", true), /boom/);
+    await assert.rejects(s.answerHandoff("h1", false), /on its way/);
+    await flush();
+    fail();
+    await Promise.all([first, second]);
+    assert.equal(f.answers.length, 1);
+  });
+});

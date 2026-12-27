@@ -54,6 +54,8 @@ export const DEFAULT_TOPIC_TYPES: TopicTypes = {
   // The hub emits needs-you.changed alongside every request.created/decided, so request.* is not asked for here.
   "needs-you": ["needs-you.changed"],
   "kb.changed": ["kb.*"],
+  // Wolf-to-wolf messages (the Messages page). Gated: a hub without the type refuses it (capabilities.ts).
+  messages: ["message.*"],
   "memory.observations": [],
 };
 

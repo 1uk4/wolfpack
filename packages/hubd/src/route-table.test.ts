@@ -20,6 +20,7 @@ import { PACK_SKILLS_ROUTE_NAMES } from "./server/routes/pack-skills.js";
 import { WORKSPACES_ROUTE_NAMES } from "./server/routes/workspaces.js";
 import { WORK_ROUTE_NAMES } from "./server/routes/work.js";
 import { APPROVALS_ROUTE_NAMES } from "./server/routes/approvals.js";
+import { MESSAGE_ROUTE_NAMES } from "./server/routes/messages.js";
 import { GRADUATION_ROUTE_NAMES } from "./server/routes/graduation.js";
 import { LOOPS_ROUTE_NAMES } from "./server/routes/loops.js";
 import { LOOP_RUN_ROUTE_NAMES } from "./server/routes/loop-runs.js";
@@ -62,6 +63,7 @@ describe("route table (static)", () => {
       ...PACK_SKILLS_ROUTE_NAMES,
       ...WORK_ROUTE_NAMES,
       ...APPROVALS_ROUTE_NAMES,
+      ...MESSAGE_ROUTE_NAMES,
       ...GRADUATION_ROUTE_NAMES,
       ...WORK_OBSERVATIONS_ROUTE_NAMES,
       ...LOOP_RUN_ROUTE_NAMES,

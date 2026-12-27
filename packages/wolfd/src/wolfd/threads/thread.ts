@@ -42,11 +42,12 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
+import { reportLongTools } from "../long-tools.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -81,8 +82,6 @@ export type { ThreadHost, WolfEventDraft };
  * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
  */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** A tool call in flight this long (ms) is reported to the console and the log; then again at most this often per call. */
-const LONG_TOOL_MS = 5 * 60_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
@@ -107,6 +106,8 @@ export class ThreadRuntime {
   private readonly compaction: ThreadCompaction;
   private running: { turnId: string; startedAt: string } | null = null;
   private turnStarts = 0;
+  /** Newest turn start or end; after a restart, the newest message of the stored history. */
+  private lastActiveAt?: string;
   private messages: ThreadMessage[] = [];
   private readonly cutFlag = new OwnerCutFlag();
   ownerInterrupting = (): boolean => this.cutFlag.on;
@@ -176,7 +177,7 @@ export class ThreadRuntime {
         this.cardOps.syncCards();
         this.notify();
       },
-      sayUnread: (state, kept, texts, files) => this.sayUnread(state, kept, texts, files),
+      sayUnread: (state, kept, texts, files, dropped) => this.sayUnread(state, kept, texts, files, dropped),
       emit: (d) => this.emit(d),
     });
     this.cardOps = new ThreadCardOps({
@@ -252,13 +253,16 @@ export class ThreadRuntime {
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
     this.compaction.setAuto(w.snapshot.compactions.length > 0);
+    this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
+    this.ownerQueue.load(); // before the pump: it settles them
     this.held.load();
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
     this.pump = this.runPump(w);
     if (this.held.length > 0) this.held.drain(); // held before a restart: delivered once no card is pending
+    this.ownerQueue.maybeResubmit(); // withdrawn before a restart and not sent again yet
   }
 
   async close(): Promise<void> {
@@ -279,10 +283,17 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
+  /** Owner Stops so far. */
+  private stops = 0;
+
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
+    if (was && opts.fromOwner) {
+      this.stops++;
+      this.host.holdDeliveries?.(this.summary.id); // before the turn can end
+    }
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -313,9 +324,19 @@ export class ThreadRuntime {
     return this.messages.length;
   }
 
+  /** Whether one user message both starts with `start` and ends with `end` (a quote of a marker does not count). */
+  hasUserMessage(start: string, end: string): boolean {
+    return this.messages.some((m) => m.role === "user" && m.text.startsWith(start) && m.text.trimEnd().endsWith(end));
+  }
+
   /** Whether a user message contains `needle` (a steer's delivery id: the parent already took it). */
   hasUserText(needle: string): boolean {
     return this.messages.some((m) => m.role === "user" && m.text.includes(needle));
+  }
+
+  /** Whether the thread has this input: read, held behind a card, or queued in the engine. */
+  hasInput(needle: string): boolean {
+    return this.hasUserText(needle) || this.held.holds(needle) || this.ownerQueue.holds(needle);
   }
 
   /** The text of the newest assistant message (a subagent's final answer once its turn ended), or "". */
@@ -389,6 +410,7 @@ export class ThreadRuntime {
       }
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
+        this.ownerQueue.seed(ev.inbox);
         this.compaction.setAuto(ev.compactions.length > 0);
       } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
@@ -425,13 +447,14 @@ export class ThreadRuntime {
   }
 
   /** Tell the owner what became of messages an ended sub-agent never read. */
-  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false): void {
+  sayUnread(state: string, kept: boolean, texts: readonly string[], files = false, dropped: readonly string[] = []): void {
     const why = state === "failed" ? "failed" : state === "stopped" ? "was stopped" : "is no longer running";
     const said = JSON.stringify(texts.join("\n\n"));
+    const lost = dropped.length ? ` Not kept, as you did not write it: ${JSON.stringify(dropped.join("\n\n"))}` : "";
     this.emit({
       type: "error",
       message: kept
-        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}`
+        ? `Not re-sent, because the sub-agent ${why}. Kept${files ? " (without attachments)" : ""}, and delivered if it is resumed: ${said}${lost}`
         : `Not re-sent and not kept, because the sub-agent ${why}: ${said}`,
     });
   }
@@ -458,33 +481,14 @@ export class ThreadRuntime {
     this.stallTimer = undefined;
   }
 
-  /** A tool call in flight past LONG_TOOL_MS: tell the console (wolf event `thread.tool-running`) and log once per call with the thread id. Re-sent at most every LONG_TOOL_MS per call, whatever stallMs is. */
-  private reportLongTools(): void {
-    const now = Date.now();
-    for (const [callId, t] of this.toolStarts) {
-      if (!this.toolsInFlight.has(callId) || now - t.at < LONG_TOOL_MS) continue;
-      const last = this.longToolReported.get(callId);
-      if (last !== undefined && now - last < LONG_TOOL_MS) continue;
-      this.longToolReported.set(callId, now);
-      const seconds = Math.round((now - t.at) / 1000);
-      if (last === undefined) {
-        console.warn(`[thread ${this.summary.id}] tool ${t.name} (${callId}) running for ${seconds}s`);
-      }
-      try {
-        this.host.emitWolf({ type: "thread.tool-running", data: { threadId: this.summary.id, toolName: t.name, callId, seconds } });
-      } catch {
-        /* observer only */
-      }
-    }
-  }
-
   private checkStall(): void {
     const turn = this.running;
     if (!turn || this.host.closing()) return;
     const limit = this.stallMs();
     // A tool task running (a long bash command) is not silence from the model: check again later.
     if (this.toolsInFlight.size > 0) {
-      this.reportLongTools();
+      const running = [...this.toolStarts].filter(([callId]) => this.toolsInFlight.has(callId));
+      reportLongTools(this.summary.id, running, this.longToolReported, (e) => this.host.emitWolf(e));
       return this.armWatchdog(limit);
     }
     const idle = Date.now() - this.lastActivity;
@@ -536,6 +540,7 @@ export class ThreadRuntime {
   private resetMessages(entries: EngineSnapshot["entries"]): void {
     this.messages = messagesFromEntries(entries);
     this.seenEntries = new Set(entries.map((e) => e.id));
+    this.lastActiveAt = newestActivity(entries, this.lastActiveAt);
     this.cards.reset(entries);
     // The first baseline (attach) announces nothing: a connection's baseline carries the pending cards.
     if (this.attached) this.cardOps.syncCards();
@@ -602,6 +607,7 @@ export class ThreadRuntime {
       draft = { ...draft, startedAt };
       this.running = { turnId: draft.turnId, startedAt };
       this.turnStarts++;
+      this.lastActiveAt = startedAt;
       this.cutFlag.on = false;
       this.lastActivity = Date.now();
       this.toolsInFlight.clear();
@@ -615,6 +621,7 @@ export class ThreadRuntime {
     this.replay.push(full);
     if (draft.type === "turn-end") {
       this.running = null;
+      this.lastActiveAt = new Date().toISOString();
       this.disarmWatchdog();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
@@ -689,7 +696,7 @@ export class ThreadRuntime {
       status: this.status(),
       ...this.turnStartedField(),
       ...this.boundItemField(),
-      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings) }),
+      ...(this.isChild ? {} : { settings: resolveThreadSettings(this.settings), ...(this.lastActiveAt ? { lastActiveAt: this.lastActiveAt } : {}) }),
     };
   }
 
@@ -717,7 +724,7 @@ export class ThreadRuntime {
       return list.length ? { attachments: list } : {};
     };
     const ownCards = this.cards.pending();
-    const pendingCards = [...ownCards, ...this.descendantCards()]
+    const pendingCards = [...this.cards.pendingAll(), ...this.descendantCards()]
       .map((c, i) => ({ c, i }))
       .sort((a, b) => Date.parse(a.c.raisedAt) - Date.parse(b.c.raisedAt) || a.i - b.i) // by instant (Z and +00:00 forms mix), stable on ties
       .map((x) => x.c);
@@ -764,7 +771,12 @@ export class ThreadRuntime {
         ...(f ? { focus: { workspace: f.workspace, ...(f.itemId ? { itemId: f.itemId } : {}), since: f.since } } : {}),
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
-      () => this.conv.submit(req),
+      async () => {
+        const stops = this.stops;
+        const r = await this.conv.submit(req);
+        if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
+        return r;
+      },
     );
   }
 
@@ -779,7 +791,7 @@ export class ThreadRuntime {
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
-    if (!fromOwner && !opts.resubmit && /\[delivery [^\]]+\]\s*$/.test(text)) {
+    if (!fromOwner && !opts.resubmit && /\[(delivery|wolf-message|wolf-declined|handoff-row) [^\]]+\]\s*$/.test(text)) {
       const dup = this.held.findByText(text);
       if (dup) return { messageId: dup.id, disposition: "held" };
     }
@@ -928,8 +940,8 @@ export class ThreadRuntime {
     return this.cardOps.answerCard(callId, rawAnswers, tool);
   }
 
-  raiseClassifierCard(callId: string, card: Card): void {
-    this.cardOps.raiseClassifierCard(callId, card);
+  raiseClassifierCard(callId: string, card: Card, raisedAt?: string): void {
+    this.cardOps.raiseClassifierCard(callId, card, raisedAt);
   }
 
   isClassifierCard(callId: string): boolean {

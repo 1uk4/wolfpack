@@ -38,8 +38,9 @@ class Recording extends ScriptedEngine {
   }
 }
 
-async function boot(delayMs = 1) {
+async function boot(delayMs = 1, prepare?: (den: string) => void) {
   const den = tmpDen();
+  prepare?.(den);
   const engine = new Recording({ delayMs, id: "900" });
   const s = new WolfServer({ name: "w", den, conversation: engine });
   servers.push(s);
@@ -63,6 +64,18 @@ async function boot(delayMs = 1) {
 }
 
 describe("/<skill> in an owner message", () => {
+  it("is not loaded for an agent's message re-sent after a restart, which goes once", async () => {
+    const { engine, view } = await boot(1, (den) => {
+      seed(den, "tidy", md("Sweep the floor."));
+      mkdirSync(join(den, "queued"), { recursive: true });
+      const entry = { id: 5, text: "/tidy the hall", refs: [], origin: "agent", origId: 5, withdrawn: true };
+      writeFileSync(join(den, "queued", "w%2Fhome.json"), JSON.stringify([entry]));
+    });
+    expect(await view(1)).toEqual(["/tidy the hall"]);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(engine.got).toEqual(["/tidy the hall"]);
+  });
+
   it("gives the model the wolf's own skill with the typed text, and the view only the typed text", async () => {
     const { den, engine, post, view } = await boot();
     seed(den, "tidy", md("Sweep the floor.", "Tidy Up"));

@@ -31,6 +31,8 @@ The `task_*` tools live in `packages/memory-extension/unified-tasks.ts` and call
 | `task_note` | `work.appendRecord` | `POST /v1/work/:id/record` |
 | `task_update`, `task_stage`, `task_move`, `task_schedule`, `task_link`, `task_done` | `work.update` | `PATCH /v1/work/:id` |
 | `task_graduate`, archiving through `task_stage` | `work.fileRequest` | `POST /v1/work/:id/requests` |
+| `thread_open` (wolfd tool, home thread only; [0125](decisions/0125-wolf-to-wolf-messages.md)) | none: an owner row in wolfd | none |
+| `message_wolf` (wolfd tool, home thread only; [0125](decisions/0125-wolf-to-wolf-messages.md)) | `messages.post`, `messages.promote` | `POST /v1/wolves/:name/messages`, `POST /v1/messages/:id/promote` |
 
 Behaviour worth knowing:
 
@@ -77,7 +79,7 @@ Where an explicit `WORK_ENDPOINT` and `WORK_TOKEN` pair exists, the per-wolf cre
 
 `packages/hubd/src/services/auth/scope-policy.ts` holds `WOLF_VERBS`: every non-public hub route has an entry, `allow` or `owner-only`.
 
-- **owner-only** (a wolf token gets 403 `forbidden`, message `a wolf-scoped token cannot do this: <route> is owner-only`): approval decisions and the approval list, token issue and gate actions, device pairing codes and revocation, pack, machine, wolf, host, domain and subscription edits, workspace writes, the observation flush, KB direct writes and management (commit, section removal, rebuilds, settings, curation plan, retire, move, delete, restore), the machine command channel and key routes, settings, preferences and console presence.
+- **owner-only** (a wolf token gets 403 `forbidden`, message `a wolf-scoped token cannot do this: <route> is owner-only`): approval decisions and the approval list, listing, sending and declining wolf messages, token issue and gate actions, device pairing codes and revocation, pack, machine, wolf, host, domain and subscription edits, workspace writes, the observation flush, KB direct writes and management (commit, section removal, rebuilds, settings, curation plan, retire, move, delete, restore), the machine command channel and key routes, settings, preferences and console presence.
 - **allow**: work reads and writes (create, patch, batch, record, delete, hold, unhold, graduation requests), observations, filing approval requests, contributions, graduation status and preview, KB search, match, entries, graph and manifest reads, pack, machine, wolf and workspace reads, events, activity ingest and history, usage posts, and registry reads. `allow` only lets the token reach the handler: the handler still makes the wolf act as itself and keeps its own checks (assignee rules, domain checks).
 
 The table only adds refusals; it never grants more than the route's `ROUTE_SCOPES` or handler check. Five pure reads the CLI exposes were widened to wolf tokens: usage, usage stats, KB history, KB activity and activity stats. A machine token still cannot read them: the route scope at dispatch is the only guard, and `hubd.scopes.test.ts` asserts a 403 for each of the five. A wolf token reads them pack-wide, without a per-domain grant filter ([0044](decisions/0044-wolf-tokens-read-pack-wide-usage-and-kb-activity.md)). The console uses an owner token and is unaffected.

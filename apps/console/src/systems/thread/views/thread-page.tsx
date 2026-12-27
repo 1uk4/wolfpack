@@ -1,4 +1,5 @@
 "use client";
+import { useAdvertiseThread } from "../../../shared/chat-bar/switcher/thread-below";
 import { hasWolfColor, wolfColorTokens } from "../../../shared/wolf-color";
 import { useFramePresence, useFrameThreads } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
@@ -7,7 +8,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import type { CSSProperties, ReactNode } from "react";
 import type { ThreadApi } from "../api";
 import { useSharedThreadSession } from "../model/session";
-import { isHandoff } from "../model/handoff";
+import { isHandoffCard } from "../../../shared/chat-bar/rows/handoff";
 import { runOpen, toolEntryOf } from "../model/tool-rows";
 import { colorLabel, threadAccent, threadCssVars } from "../model/thread-color";
 import { createDrafts, type DraftPort } from "../model/drafts";
@@ -153,6 +154,7 @@ function ThreadPageBody({
   revealSeq,
 }: ThreadPageProps): ReactNode {
   const { session, snapshot, retry } = useSharedThreadSession(api, id);
+  useAdvertiseThread(id, active);
   // TH-01.31: no fade above the dock while an ask sheet covers it.
   const askCovers = useAskSheetOpen(id);
   const dragging = usePageDrop((files) => {
@@ -192,7 +194,7 @@ function ThreadPageBody({
   // The hidden-task mark is stored per thread and item (wp.task-pin.hidden.v1), so it survives a reload; the agent's pin({objectId: "task"}) calls share it.
   const [hiddenTick, setHiddenTick] = useState(0);
   const taskHidden = useMemo(() => isTaskHidden(id, boundTask), [id, boundTask, hiddenTick]); // oxlint-disable-line react-hooks/exhaustive-deps
-  const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true && !isHandoff(c));
+  const pagedPending = snapshot.cards.some((c) => (c.card as { paged?: boolean }).paged === true && !isHandoffCard(c));
   const turnState = snapshot.status;
   useThreadPageEffects({
     id,
@@ -553,7 +555,7 @@ function ThreadPageBody({
               className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
             >
               <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
-              <CardDock cards={snapshot.cards} onAnswer={session.answerCard} onSkip={session.skipCard} />
+              <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
               <DockStack ctx={ctx} />
               <div ref={dockRef} data-testid="thread-dock-slot" />
             </div>

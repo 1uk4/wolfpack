@@ -45,6 +45,12 @@ export interface LifecycleDeps {
   subagents(): Children | undefined;
   /** Re-attach the persisted children. Called once, after every parent thread attached (see start()). */
   recoverChildren(): Promise<void>;
+  /** Raise the wolf message rows again, once the home thread is attached. */
+  restoreRows(): void;
+  /** Raise the hand-off rows again, once the feature threads are attached: an interrupted one is settled from its thread. */
+  restoreHandoffs(): void;
+  /** Stop the rows' timers. */
+  closeRows(): void;
 }
 
 /** Boot and shutdown: attaching the threads, listening on a port or a unix socket, and closing everything in order. */
@@ -72,6 +78,7 @@ export class Lifecycle {
   /** Attach every thread's watcher (home, then the persisted feature threads) and start pumping. Call before listen(). */
   async attach(): Promise<void> {
     await this.d.registry.home.attach();
+    this.d.restoreRows();
     this.d.settings.mirrorAutoShip(this.d.registry.home);
     // A store with history already has its home thread: createThread then answers 200, not 201.
     this.d.registry.setHomeCreated(this.d.registry.home.hadHistory);
@@ -83,7 +90,7 @@ export class Lifecycle {
     void workspace()
       .sweepChangeSnapshots(den, [this.d.homeId, ...rows.map((t) => t.id)])
       .catch((e) => this.d.opts.onError?.(e));
-    if (!conversations) return;
+    if (!conversations) return this.d.restoreHandoffs();
     this.d.loops.recoverSaved(rows); // a restart ended every loop run in flight
     for (const saved of rows) {
       if (saved.kind === "loop") continue; // a run is one turn: its thread is never re-attached
@@ -125,6 +132,7 @@ export class Lifecycle {
         this.d.opts.onError?.(new Error(`thread ${saved.id} not attached: ${e instanceof Error ? e.message : String(e)}`));
       }
     }
+    this.d.restoreHandoffs();
     // Children last, after every parent attached: before that a parent is unattached (its outbox must be kept, resuming.at is unreadable).
     // makeThread's watchShips already saw the manager: server.ts builds the manager before any thread is made.
     await this.d.recoverChildren();
@@ -161,6 +169,7 @@ export class Lifecycle {
 
   async close(): Promise<void> {
     this.closing = true;
+    this.d.closeRows();
     this.d.ws.releaseHook();
     this.d.grad.stop();
     this.d.mem.stop();

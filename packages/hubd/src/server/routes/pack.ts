@@ -199,6 +199,8 @@ const machineCommand: Handler = async (ctx, { req, res, params, identity }) => {
   // Console/browser tokens only; the token was verified against tokens.json on this request (a revoked device is 401 above). Body (sealed key bytes) is never logged or stored.
   ctx.gates.ownerCaller(identity); // sealed key.set and restarts: an owner device, like key ack
   const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
+  // Wolf messages reach a machine only from the hub's own delivery: stored, and approved by the owner.
+  if (body.kind.startsWith("message.")) throw new HubError("invalid_request", `${body.kind} is sent by the hub only; post to /v1/messages`);
   const out = await ctx.commandHub.run(params.id!, body);
   // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
   if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && body.kind === "update.run")

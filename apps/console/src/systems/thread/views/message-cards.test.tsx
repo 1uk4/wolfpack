@@ -242,4 +242,128 @@ describe("delivery blocks", () => {
     assert.equal(q(host, "subagent-message"), null);
     assert.equal(q(host, "thread-message"), null);
   });
+
+  const PREAMBLE = "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)";
+  const MARK = "[wolf-message from=alpha id=msg-0a1b]";
+
+  it("draws another wolf's message as the same block, named for the sender, with only its text", async () => {
+    const host = await draw(`${PREAMBLE}\n\nThe build is green.\n\n${MARK}`);
+    flat(q(host, "thread-message") as HTMLElement);
+    assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "from-wolf");
+    assert.equal(q(host, "thread-message-label")?.textContent, "From alpha");
+    assert.equal(q(host, "thread-message-label")?.getAttribute("title"), "From wolf alpha, not from the owner");
+    assert.equal(q(host, "thread-message-status")?.textContent, "wolf, not owner");
+    collapsed(host, "thread-message");
+    await click(q(host, "thread-message-status"));
+    assert.equal(q(host, "thread-message-body")?.textContent?.trim(), "The build is green.");
+    assert.equal(q(host, "user-message") === null, true);
+  });
+
+  it("keeps every line of a wolf message, also one that quotes the preamble", async () => {
+    for (const body of ["First line.\n\nSecond line.", `You wrote:\n\n${PREAMBLE}\n\nold text`]) {
+      const host = await draw(`${PREAMBLE}\n\n${body}\n\n${MARK}`);
+      await click(q(host, "thread-message-status"));
+      const shown = q(host, "thread-message-body")?.textContent ?? "";
+      for (const line of body.split("\n").filter(Boolean)) assert.ok(shown.includes(line), line);
+      assert.equal(shown.includes("wolf-message"), false);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a wolf message", async () => {
+    for (const text of [
+      `Hello\n\n${MARK}`,
+      `${PREAMBLE}\n\nHello\n\n${MARK}\n\nand more`,
+      `${PREAMBLE}\n\nHello\n\n[wolf-message from=beta id=msg-0a1b]`,
+      `Look:\n\n${PREAMBLE}\n\nHello\n\n${MARK}`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text); // a boolean: diffing a DOM node outlasts the run
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  const DECLINED = "The owner declined your message to wolf beta (msg-1). It was not delivered. Reason: not today";
+
+  it("draws wolfd's declined notice as an open notice, without the marker line", async () => {
+    for (const said of [DECLINED, "The owner declined your message (msg-1). It was not delivered."]) {
+      const host = await draw(`${said}\n\n[wolf-declined id=msg-1]`);
+      assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "declined");
+      assert.equal(q(host, "thread-message-label")?.textContent, "Message declined");
+      assert.equal(q(host, "thread-message-body")?.textContent?.trim(), said);
+      assert.equal(q(host, "user-message") === null, true);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  const handoffNotice = (said: string, outcome: string) =>
+    `${said}\n\n[handoff-row id=handoff-work-wolfpack-AbCdEfG-1 work=work-wolfpack-AbCdEfG outcome=${outcome}]`;
+  const OPENED =
+    "Handed off work-wolfpack-AbCdEfG: thread feature-AbCdEfG, branch feat/x, created, pointer accepted. It works on its own; do not poll.\nDo not call thread_open again for it.";
+  const DECLINED_HANDOFF = "The owner declined the hand-off of work-wolfpack-AbCdEfG. Nothing was opened. Do not ask again unless they bring it up.";
+  const DROPPED = "work-wolfpack-AbCdEfG was not handed off: its thread is closed. Do not ask again unless that changes.";
+
+  it("draws wolfd's opened hand-off notice as the Handed off card with a link to the thread", async () => {
+    // The card takes the wolf's name from the page it is on; linkedom has no location.
+    const win = window as unknown as { location?: { hash: string } };
+    const before = win.location;
+    win.location = { hash: "#/threads?id=howler%2Fhome" };
+    try {
+      const host = await draw(handoffNotice(OPENED, "opened"));
+      assert.equal(q(host, "handoff-card-open")?.getAttribute("href"), "#/threads?id=howler%2Ffeature-AbCdEfG");
+      assert.equal(q(host, "user-message") === null, true);
+      assert.equal(host.textContent?.includes("[handoff-row"), false);
+    } finally {
+      win.location = before;
+    }
+  });
+
+  it("draws the other hand-off notices as titled notices in plain text, without the marker", async () => {
+    // The last one is wolfd's opened text after an unclean open: it names no thread, so there is no card to link.
+    const unclean = "Handed off work-wolfpack-AbCdEfG: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.";
+    for (const [said, outcome, title] of [
+      [DECLINED_HANDOFF, "declined", "Hand-off declined"],
+      [DROPPED, "dropped", "Hand-off closed"],
+      [unclean, "opened", "Handed off"],
+    ] as const) {
+      const host = await draw(handoffNotice(said, outcome));
+      assert.equal(q(host, "thread-message-label")?.textContent, title);
+      assert.equal(q(host, "thread-message-body")?.textContent, said);
+      assert.equal(q(host, "user-message") === null, true);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a hand-off notice", async () => {
+    for (const text of [
+      handoffNotice("Hello", "declined"),
+      handoffNotice(`Look: ${DECLINED_HANDOFF}`, "declined"),
+      `${handoffNotice(DROPPED, "dropped")}\n\nand more`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text);
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a declined notice", async () => {
+    for (const text of [
+      "Hello\n\n[wolf-declined id=msg-1]",
+      `Look: ${DECLINED}\n\n[wolf-declined id=msg-1]`,
+      `${DECLINED}\n\n[wolf-declined id=msg-1]\n\nand more`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text);
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
 });

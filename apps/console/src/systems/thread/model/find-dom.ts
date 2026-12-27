@@ -5,6 +5,9 @@ import { findTextMatches } from "./find";
 /** The attribute that marks a subtree as session content: nothing outside such a root is searched. */
 export const FIND_ROOT_ATTR = "data-find-root";
 
+/** The attribute that leaves a subtree (a block's header) out of the search, without hiding it from anyone. */
+export const FIND_SKIP_ATTR = "data-find-skip";
+
 /** Part of a match inside one text node. `node` is a DOM Text node. */
 export interface DomSegment {
   node: { data: string };
@@ -58,6 +61,7 @@ const isSpace = (c: string): boolean => c === " " || c === "\n" || c === "\t" ||
 const hidden = (el: Element): boolean =>
   NEVER.has(el.tagName) ||
   el.hasAttribute("hidden") ||
+  el.hasAttribute(FIND_SKIP_ATTR) ||
   el.getAttribute("role") === "menu" ||
   el.getAttribute("aria-hidden") === "true" ||
   el.classList.contains("katex-mathml");

@@ -118,8 +118,9 @@ describe("a wolf message the thread has queued or held", () => {
     const { tw, post } = await start([fauxAssistantMessage("ok")]);
     await post("inbound", { id: "msg-5", from: "alpha", text: "please deploy" });
     await vi.waitFor(async () => expect(await texts(tw)).toHaveLength(1), { timeout: 10_000 });
-    expect((await texts(tw))[0]).toContain(
-      "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\nplease deploy",
+    // The console parses this exact text (thread/model/thread-message.ts, parseWolfMessage): change both together.
+    expect((await texts(tw))[0]).toBe(
+      "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\nplease deploy\n\n[wolf-message from=alpha id=msg-5]",
     );
   }, 30_000);
 

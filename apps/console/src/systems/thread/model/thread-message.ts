@@ -25,3 +25,24 @@ export function parseThreadMessage(text: string): ThreadMessageOrigin | undefine
   if (body.startsWith(prefix)) body = body.slice(prefix.length);
   return { from, to: m[2]!, ...(m[3] ? { fallback: "opener-gone" as const } : {}), body };
 }
+
+/**
+ * A message another wolf sent, approved by the owner: a fixed preamble, the text, and a last marker line
+ * `[wolf-message from=<wolf> id=<message id>]` (wolfd's withWolfMessageMarker). PURE.
+ */
+export interface WolfMessageOrigin {
+  wolf: string;
+  /** The message text alone, without the preamble and the marker. */
+  body: string;
+}
+
+const WOLF_MARKER = /\n\n\[wolf-message from=([^\s\]]+) id=[^\s\]]+\]\s*$/;
+
+/** Both the marker at the very end and the preamble naming the same wolf, or it is not a wolf message. */
+export function parseWolfMessage(text: string): WolfMessageOrigin | undefined {
+  const m = WOLF_MARKER.exec(text);
+  if (!m) return undefined;
+  const wolf = m[1]!;
+  const preamble = `(Message from wolf ${wolf}, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\n`;
+  return text.startsWith(preamble) ? { wolf, body: text.slice(preamble.length, m.index) } : undefined;
+}

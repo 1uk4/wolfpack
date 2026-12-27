@@ -242,4 +242,47 @@ describe("delivery blocks", () => {
     assert.equal(q(host, "subagent-message"), null);
     assert.equal(q(host, "thread-message"), null);
   });
+
+  const PREAMBLE = "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)";
+  const MARK = "[wolf-message from=alpha id=msg-0a1b]";
+
+  it("draws another wolf's message as the same block, named for the sender, with only its text", async () => {
+    const host = await draw(`${PREAMBLE}\n\nThe build is green.\n\n${MARK}`);
+    flat(q(host, "thread-message") as HTMLElement);
+    assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "from-wolf");
+    assert.equal(q(host, "thread-message-label")?.textContent, "From alpha");
+    assert.equal(q(host, "thread-message-label")?.getAttribute("title"), "From wolf alpha, not from the owner");
+    assert.equal(q(host, "thread-message-status")?.textContent, "wolf, not owner");
+    collapsed(host, "thread-message");
+    await click(q(host, "thread-message-status"));
+    assert.equal(q(host, "thread-message-body")?.textContent?.trim(), "The build is green.");
+    assert.equal(q(host, "user-message") === null, true);
+  });
+
+  it("keeps every line of a wolf message, also one that quotes the preamble", async () => {
+    for (const body of ["First line.\n\nSecond line.", `You wrote:\n\n${PREAMBLE}\n\nold text`]) {
+      const host = await draw(`${PREAMBLE}\n\n${body}\n\n${MARK}`);
+      await click(q(host, "thread-message-status"));
+      const shown = q(host, "thread-message-body")?.textContent ?? "";
+      for (const line of body.split("\n").filter(Boolean)) assert.ok(shown.includes(line), line);
+      assert.equal(shown.includes("wolf-message"), false);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a wolf message", async () => {
+    for (const text of [
+      `Hello\n\n${MARK}`,
+      `${PREAMBLE}\n\nHello\n\n${MARK}\n\nand more`,
+      `${PREAMBLE}\n\nHello\n\n[wolf-message from=beta id=msg-0a1b]`,
+      `Look:\n\n${PREAMBLE}\n\nHello\n\n${MARK}`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text); // a boolean: diffing a DOM node outlasts the run
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
 });

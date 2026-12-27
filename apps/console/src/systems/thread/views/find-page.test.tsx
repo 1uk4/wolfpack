@@ -32,6 +32,25 @@ Object.assign(globalThis, {
 
 // React feature-detects `input` events with `'oninput' in document`; linkedom lacks it, so React would wait for IE-style polyfill events.
 (dom.document as unknown as Record<string, unknown>).oninput = null;
+// linkedom has no CSS Custom Highlight API (a browser boundary): record what would be painted.
+type FakeRange = { node: { data: string; parentElement: Element }; start: number; end: number };
+const painted = new Map<string, { ranges: FakeRange[] }>();
+Object.assign(globalThis, {
+  CSS: { highlights: painted },
+  Highlight: class {
+    ranges: FakeRange[];
+    constructor(...ranges: FakeRange[]) {
+      this.ranges = ranges;
+    }
+  },
+});
+(dom.document as unknown as Record<string, unknown>).createRange = () => {
+  const r = {} as FakeRange;
+  return Object.assign(r, {
+    setStart: (node: FakeRange["node"], start: number) => Object.assign(r, { node, start }),
+    setEnd: (_node: unknown, end: number) => Object.assign(r, { end }),
+  });
+};
 // React reads the DOM at import: load it after the globals exist.
 const { createRoot } = await import("react-dom/client");
 const { ThreadsRoute } = await import("./index.ts");
@@ -66,11 +85,11 @@ const detail = (messages: unknown[], hasMore: boolean) => ({
   hasMore,
   pendingCards: [],
 });
-const apiOf = (hasMore: boolean): Api =>
+const apiOf = (hasMore: boolean, newest: unknown[] = NEWEST): Api =>
   ({
     snapshotFirst: false,
     listThreads: async () => [],
-    getThread: async (_id: string, o?: { before?: string }) => (o?.before ? detail(OLDER, false) : detail(NEWEST, hasMore)) as never,
+    getThread: async (_id: string, o?: { before?: string }) => (o?.before ? detail(OLDER, false) : detail(newest, hasMore)) as never,
     getThreadFocus: async () => ({ workspace: null, itemId: null }),
     submit: async () => ({ messageId: "m", disposition: "started" }) as never,
     abort: async () => {},
@@ -82,14 +101,14 @@ const apiOf = (hasMore: boolean): Api =>
     },
   }) as Api;
 
-async function show(hash: string, hasMore = false): Promise<HTMLElement> {
+async function show(hash: string, hasMore = false, newest?: unknown[]): Promise<HTMLElement> {
   const host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
     root!.render(
       <ThreadProviders>
-        <ThreadsRoute api={apiOf(hasMore)} hash={hash} />
+        <ThreadsRoute api={apiOf(hasMore, newest)} hash={hash} />
       </ThreadProviders>,
     );
     await tick();
@@ -130,6 +149,49 @@ describe("find in a thread", () => {
     assert.equal(count(), "1 of 3");
     await key({ key: "Escape" });
     assert.equal(document.querySelector("[data-testid=find-bar]"), null);
+  });
+});
+
+describe("find in a delivery block", () => {
+  const DELIVERIES = {
+    "wolf message":
+      "(Message from wolf alpha, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\nalpha says the kettle is on.\n\n[wolf-message from=alpha id=msg-0a1b]",
+    "thread message": "Report from work-wolfpack-abc: the thread kettle is on.\n\n[thread-message from=work-wolfpack-abc to=home]",
+    "sub-agent message": 'Sub-agent "beta" completed after 7s.\n\nbeta kettle is on.\n\n[delivery d-1]',
+  };
+  /** Opens find on a thread holding one delivery and searches `q`. */
+  async function search(text: string, q: string) {
+    painted.clear();
+    await show("#/threads?id=howler%2Ff1", false, [{ id: "d1", role: "user", text, at }]);
+    await key({ key: "f", metaKey: true });
+    await typeInto(document.querySelector("[data-testid=find-bar] input") as HTMLInputElement, q);
+    // The block opens when the first act ends; the highlight of the opened text is a frame after that.
+    await act(tick);
+  }
+  const marked = (name: string) =>
+    (painted.get(name)?.ranges ?? []).map((r) => ({
+      text: r.node.data.slice(r.start, r.end),
+      inBody: r.node.parentElement.closest("[data-testid$=-message-body]") !== null,
+    }));
+
+  for (const [name, text] of Object.entries(DELIVERIES))
+    it(`opens a collapsed ${name} and marks the word in its text`, async () => {
+      await search(text, "kettle");
+      assert.equal(document.querySelector("[data-testid=find-count]")!.textContent, "1 of 1");
+      assert.deepEqual(marked("thread-find-active"), [{ text: "kettle", inBody: true }]);
+    });
+
+  it("marks the word in the text, not the same word in the block's header", async () => {
+    await search(DELIVERIES["wolf message"], "alpha");
+    assert.deepEqual(marked("thread-find-active"), [{ text: "alpha", inBody: true }]);
+    assert.deepEqual(marked("thread-find"), []);
+  });
+
+  it("finds nothing for a word that is only in the header", async () => {
+    await search(DELIVERIES["wolf message"], "owner");
+    assert.equal(marked("thread-find").length + marked("thread-find-active").length, 0);
+    // Left out of find only: a screen reader still hears the header.
+    assert.equal(document.querySelector("[data-testid=thread-message] [aria-hidden=true]:not(svg)"), null);
   });
 });
 

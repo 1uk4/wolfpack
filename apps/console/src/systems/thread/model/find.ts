@@ -1,6 +1,7 @@
 // Find in a thread: literal matching with UTF-16 offsets, wrap-around stepping, and the match list of the loaded messages.
 // Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/find-bar.tsx.
 import { parseSubagentMessage } from "./subagent-message";
+import { handoffCardText } from "./handoff";
 import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "./thread-message";
 import { renderItems, toolEntryOf } from "./tool-rows";
 import type { ViewMessage } from "./view-types";
@@ -74,8 +75,7 @@ const toolText = (part: Parameters<typeof toolEntryOf>[0]): string => {
 const deliveryBody = (role: string, text: string): string | undefined => {
   if (role !== "user") return undefined;
   const handoff = parseHandoffNotice(text);
-  // The "Handed off" card shows none of the notice's words.
-  if (handoff) return handoff.handoff ? "" : handoff.body;
+  if (handoff) return handoff.body;
   return (parseWolfMessage(text) ?? parseWolfDeclined(text) ?? parseSubagentMessage(text) ?? parseThreadMessage(text))?.body;
 };
 
@@ -95,6 +95,12 @@ export function findInMessages(messages: readonly ViewMessage[], q: string, stan
     };
     for (const item of renderItems(m.parts, m.id.startsWith("live-"), standalone)) {
       if (item.kind === "text") {
+        // The "Handed off" card is always open and shows its own words, not the notice's: nothing to open.
+        const card = m.role === "user" ? parseHandoffNotice(item.part.text ?? "")?.handoff : undefined;
+        if (card) {
+          add(Object.values(handoffCardText(card)).join("\n"), null);
+          continue;
+        }
         const body = deliveryBody(m.role, item.part.text ?? "");
         if (body === undefined) add(item.part.text ?? "", null);
         else add(body, { kind: "delivery", key: `${m.id}:d${item.index}` });

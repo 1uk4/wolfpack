@@ -56,7 +56,7 @@ export function createMessageRows(d: {
   const store = openRowStore({ den: d.den, name: "wolf-message-rows.json", label: "wolf message rows", isRow, onError: d.onError });
   let rows = store.rows;
   /** Decided while a post was on its way: the post that returns that id reports it, and no row is raised. */
-  const early = new Map<string, { decision: WolfMessageDecision; reason?: string | undefined }>();
+  const early = new Map<string, { decision: WolfMessageDecision; reason?: string | undefined; told: boolean }>();
   let posting = 0;
   /** Decline notices on their way to the home thread, so a repeated decision does not send a second one. */
   const telling = new Set<string>();
@@ -94,7 +94,7 @@ export function createMessageRows(d: {
   /** No post is on its way any more: a decision none of them claimed is told as its own notice. */
   const posted = (): void => {
     if (--posting > 0) return;
-    for (const [id, e] of early) if (e.decision === "declined") tellDeclined(id, undefined, e.reason);
+    for (const [id, e] of early) if (e.decision === "declined" && !e.told) tellDeclined(id, undefined, e.reason);
     early.clear();
   };
   const hub = (): V1Api => {
@@ -147,7 +147,9 @@ export function createMessageRows(d: {
     },
     decided({ id, decision, reason }) {
       const row = rows.find((r) => r.id === id);
-      if (!row && posting > 0) return void early.set(id, { decision, reason });
+      // A post on its way may return this id, also when a row is up (the same text sent again): it must not raise one.
+      if (posting > 0) early.set(id, { decision, reason, told: row !== undefined || early.get(id)?.told === true });
+      if (!row && posting > 0) return;
       if (row) d.home().closeClassifierCard(callIdOf(id), decision === "sent" ? "answered" : "skipped");
       if (decision === "sent") {
         if (row) forget(id);

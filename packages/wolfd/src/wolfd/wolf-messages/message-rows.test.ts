@@ -161,6 +161,47 @@ describe("a decline that arrives before the post returns", () => {
   });
 });
 
+describe("a decline while the same text is being sent again", () => {
+  it.each(["declined", "sent"] as const)("raises no new row for a message just %s", async (decision) => {
+    let release: (() => void) | undefined;
+    let hold = false;
+    const r = rig(tempDen(), async () => {
+      if (hold) await new Promise<void>((res) => (release = res));
+      return { message: { id: "msg-1" } };
+    });
+    await r.rows.send("alpha", "hi");
+    hold = true;
+    const again = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision });
+    await settle();
+    release!();
+    await expect(again).resolves.toEqual({ id: "msg-1", decided: decision });
+    await settle();
+    expect(r.raised).toEqual(["wolf-message-msg-1"]);
+    expect(r.notices).toHaveLength(decision === "declined" ? 1 : 0);
+  });
+});
+
+describe("a post that fails after an early decline", () => {
+  it.each(["the hub refused", "The operation timed out"])("tells the decline and keeps nothing (%s)", async (why) => {
+    let fail = true;
+    let reject!: () => void;
+    const r = rig(tempDen(), async () => {
+      if (fail) await new Promise<void>((_, rej) => (reject = () => rej(new Error(why))));
+      return { message: { id: "msg-1" } };
+    });
+    const sent = r.rows.send("alpha", "hi");
+    r.rows.decided({ id: "msg-1", decision: "declined" });
+    reject();
+    await expect(sent).rejects.toThrow(why);
+    await settle();
+    expect(r.notices).toEqual(["The owner declined your message (msg-1). It was not delivered.\n\n[wolf-declined id=msg-1]"]);
+    fail = false;
+    await expect(r.rows.send("alpha", "hi")).resolves.toEqual({ id: "msg-1" });
+    expect(r.raised).toEqual(["wolf-message-msg-1"]);
+  });
+});
+
 describe("promote", () => {
   it("refuses an id that has no unanswered row", async () => {
     await expect(rig().rows.promote("msg-9")).rejects.toThrow("no unanswered message msg-9");

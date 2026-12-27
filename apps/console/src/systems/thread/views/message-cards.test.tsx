@@ -309,11 +309,17 @@ describe("delivery blocks", () => {
 
   it("draws wolfd's opened hand-off notice as the Handed off card with a link to the thread", async () => {
     // The card takes the wolf's name from the page it is on; linkedom has no location.
-    (window as unknown as { location: { hash: string } }).location = { hash: "#/threads?id=howler%2Fhome" };
-    const host = await draw(handoffNotice(OPENED, "opened"));
-    assert.equal(q(host, "handoff-card-open")?.getAttribute("href"), "#/threads?id=howler%2Ffeature-AbCdEfG");
-    assert.equal(q(host, "user-message") === null, true);
-    assert.equal(host.textContent?.includes("[handoff-row"), false);
+    const win = window as unknown as { location?: { hash: string } };
+    const before = win.location;
+    win.location = { hash: "#/threads?id=howler%2Fhome" };
+    try {
+      const host = await draw(handoffNotice(OPENED, "opened"));
+      assert.equal(q(host, "handoff-card-open")?.getAttribute("href"), "#/threads?id=howler%2Ffeature-AbCdEfG");
+      assert.equal(q(host, "user-message") === null, true);
+      assert.equal(host.textContent?.includes("[handoff-row"), false);
+    } finally {
+      win.location = before;
+    }
   });
 
   it("draws the other hand-off notices as titled notices in plain text, without the marker", async () => {

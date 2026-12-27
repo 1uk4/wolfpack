@@ -168,6 +168,8 @@ export function createHandoffRows(d: {
   /** Rows whose open has not returned, which may be longer than they show "opening". */
   const running = new Set<string>();
   const telling = new Set<string>();
+  /** Rows waiting on git to name their thread: no answer is taken meanwhile. */
+  const settling = new Set<string>();
   /** Time limits and notice retries, by call id. */
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   let closed = false;
@@ -278,7 +280,15 @@ export function createHandoffRows(d: {
   const settle = async (r: Row, restarted: boolean, e?: unknown): Promise<void> => {
     const state = stateOf(r);
     if (state === "closed" || (e instanceof HttpError && e.code === "thread_closed")) return drop(r, "its thread is closed.");
-    if (state === "started" && !r.before?.same) return opened(r, await uncleanText(r));
+    if (state === "started" && !r.before?.same) {
+      // The only wait here: claim the row, so no answer lands on it meanwhile.
+      settling.add(r.callId);
+      try {
+        return opened(r, await uncleanText(r));
+      } finally {
+        settling.delete(r.callId);
+      }
+    }
     const why = (): string => {
       if (state === "unknown") return WHY.unknown;
       if (state === "started") return WHY.again;
@@ -348,7 +358,7 @@ export function createHandoffRows(d: {
       const bad = answers && validateAnswers(cardOf(r), answers);
       if (bad) throw new HttpError("invalid_request", bad);
       // Synchronous from here to the claim: the first answer wins.
-      if (opening.has(callId)) throw new HttpError("conflict", `the thread for ${r.workId} is already being opened`);
+      if (opening.has(callId) || settling.has(callId)) throw new HttpError("conflict", `the thread for ${r.workId} is already being opened`);
       if ((answers?.confirm as { value?: unknown } | undefined)?.value === true) {
         const resumed = running.has(callId); // past its time limit: wait for the same open, never start a second
         if (!resumed) r.before = before(r);

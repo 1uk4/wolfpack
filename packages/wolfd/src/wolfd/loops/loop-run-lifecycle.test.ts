@@ -23,6 +23,7 @@ function fakeThread(o: { submitFails?: boolean } = {}) {
   let cb: ((ev: { type: string; reason?: string }) => void) | undefined;
   const t = {
     isRunning: true,
+    hasQueuedInput: false,
     attach: async () => {},
     close: async () => {},
     abort: async () => {
@@ -93,6 +94,27 @@ describe("loop run lifecycle", () => {
     await vi.advanceTimersByTimeAsync(30 * 60_000);
     expect(await start(loops, "r3")).toEqual({ status: "already_running" });
     expect(reports.map((r) => r.runId)).toEqual(["r1"]);
+  });
+
+  it("ends ok when the queue record for input the run already read arrives after the turn's end, or never", async () => {
+    const late = fakeThread();
+    const never = fakeThread();
+    const { loops, reports } = make({ threads: [late, never], minutes: 1 });
+    for (const [t, runId] of [
+      [late, "r1"],
+      [never, "r2"],
+    ] as const) {
+      await start(loops, runId);
+      t.isRunning = false;
+      t.hasQueuedInput = true;
+      t.end("complete");
+      if (t === late) t.hasQueuedInput = false;
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+    }
+    expect(reports.map((r) => [r.runId, r.body.status])).toEqual([
+      ["r1", "ok"],
+      ["r2", "ok"],
+    ]);
   });
 
   it("still reports the result when closing the thread throws", async () => {

@@ -16,6 +16,8 @@ import { loadThreads, loopThreadId, removeThread, saveThread, settingsOfSaved, t
 
 const { promptSection } = kb();
 
+const QUEUE_RECHECK_MS = 100;
+const QUEUE_RECHECKS = 50;
 const DEFAULT_CAP_MINUTES = 60;
 const SUMMARY_MAX = 140;
 const RESTARTED = "wolfd restarted";
@@ -235,6 +237,7 @@ export class LoopThreads {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        clearTimeout(recheck);
         unobserve();
         release();
         void (async () => {
@@ -249,17 +252,36 @@ export class LoopThreads {
           }
         })();
       };
+      // A turn ended well. Input still queued (a card answered mid-run) gets its own turn, which ends the run instead. The
+      // record that takes it off the queue can follow the turn's end with no event after it, so look again, a bounded time.
+      let completed: (() => void) | undefined;
+      let recheck: NodeJS.Timeout | undefined;
+      const finishWhenDrained = (left: number) => {
+        clearTimeout(recheck);
+        if (done || thread.isRunning) return;
+        if (thread.hasQueuedInput && left > 0) {
+          recheck = setTimeout(() => finishWhenDrained(left - 1), QUEUE_RECHECK_MS);
+          recheck.unref?.();
+        } else completed?.();
+      };
       unobserve = thread.observe((ev) => {
         if (ev.type !== "turn-end") return;
         if (ev.reason === "complete") {
-          if (thread.hasQueuedInput) return; // (a card answered mid-run: the turn that reads it is the run's end)
-          const reply = thread.lastAssistantText();
-          // A card ends the turn, and with it the run: without a NEEDS-YOU line its question is what the owner is asked.
-          const asked = clip(thread.reviewView().openAsks.join(" / ")) || undefined;
-          slot.finish("ok", loopSummary(reply), loopNeedsYou(reply) ?? asked);
+          completed = () => {
+            const reply = thread.lastAssistantText();
+            // A card ends the turn, and with it the run: without a NEEDS-YOU line its question is what the owner is asked.
+            const asked = clip(thread.reviewView().openAsks.join(" / ")) || undefined;
+            slot.finish("ok", loopSummary(reply), loopNeedsYou(reply) ?? asked);
+          };
+          if (thread.hasQueuedInput) finishWhenDrained(QUEUE_RECHECKS);
+          else completed();
         } else slot.finish("failed", ev.reason === "aborted" ? "the turn was aborted" : "the turn ended in an error");
       });
-      timer = setTimeout(() => slot.finish("failed", "time cap reached"), capMinutes * 60_000);
+      timer = setTimeout(() => {
+        // The cap passing while only the queue is waited on does not fail a run that completed.
+        if (completed && !thread.isRunning) completed();
+        else slot.finish("failed", "time cap reached");
+      }, capMinutes * 60_000);
       timer.unref?.();
       this.d.emit({ type: "thread-status", threadId: id, status: t.status() });
       await t.submit(loopPrompt({ ...item, durationMinutes: capMinutes }), "steer", [], { origin: "system" });

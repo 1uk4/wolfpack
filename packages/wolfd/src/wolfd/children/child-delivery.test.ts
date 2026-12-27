@@ -36,9 +36,9 @@ describe("a delivery the parent queued", () => {
 });
 
 describe("a delivery for a loop run", () => {
-  const send = async (summary: { kind: string; closed?: boolean }) => {
+  const send = async (runOver: boolean) => {
     const sent: string[] = [];
-    const parent = { summary, isRunning: false, hasQueuedInput: false, cards: { pending: () => [] }, hasUserText: () => false };
+    const parent = { runOver, isRunning: false, hasQueuedInput: false, cards: { pending: () => [] }, hasUserText: () => false };
     const submit = async (text: string) => (sent.push(text), { messageId: "2", disposition: "started" });
     const rec = { id: "w/sub-1", parentThreadId: "w/loop-x", outbox: [{ id: "d-1", n: 1, text: "done" }] };
     const ctx = {
@@ -55,8 +55,8 @@ describe("a delivery for a loop run", () => {
     return { sent: sent.length, kept: rec.outbox.length };
   };
 
-  it("reaches a running run and stays in the outbox once the run is over", async () => {
-    expect(await send({ kind: "loop" })).toEqual({ sent: 1, kept: 0 });
-    expect(await send({ kind: "loop", closed: true })).toEqual({ sent: 0, kept: 1 });
+  it("reaches a parent in a running run and stays in the outbox once the run is over, with no error or retry", async () => {
+    expect(await send(false)).toEqual({ sent: 1, kept: 0 });
+    expect(await send(true)).toEqual({ sent: 0, kept: 1 });
   });
 });

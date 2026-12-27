@@ -132,6 +132,21 @@ describe("a running loop run", () => {
   });
 });
 
+describe("a run that ends with one of two sibling cards answered", () => {
+  it("asks the owner only the question still open", async () => {
+    const asking = fauxAssistantMessage([plainCall({ question: "Which branch?" }), plainCall({ question: "Which tag?" }), fauxToolCall("hold", {})], {
+      stopReason: "toolUse",
+    });
+    await boot([asking, fauxAssistantMessage("waiting")]);
+    const id = await run();
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(2));
+    const [first] = await cards();
+    await call("POST", `${at(id)}/cards/${first.callId}/answer`, { answers: { answer: { value: "main" } } });
+    release();
+    await vi.waitFor(() => expect(results).toMatchObject([{ status: "ok", needsYou: "Which tag?" }]));
+  });
+});
+
 describe("a card left in a closed feature thread", () => {
   it("is cleared by a skip without a model request, stays cleared after a restart, and still refuses an answer", async () => {
     await boot([ask("Which branch?"), fauxAssistantMessage("unused")]);

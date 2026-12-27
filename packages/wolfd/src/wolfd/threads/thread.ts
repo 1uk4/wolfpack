@@ -735,7 +735,8 @@ export class ThreadRuntime {
   /** What thread_review reads, without copying the transcript: the last non-empty assistant text and the labels of this thread's own pending cards (oldest first). */
   reviewView(): { lastReply?: string; openAsks: string[] } {
     const last = [...this.messages].reverse().find((m) => m.role === "assistant" && !m.compaction && m.text.trim());
-    const openAsks = this.cards.pending().map((p) => p.card.fields.map((f) => f.label).join(" / "));
+    const unanswered = this.cards.pending().filter((p) => !p.heldAnswer && !p.heldSkip); // held for a sibling: no longer asked
+    const openAsks = unanswered.map((p) => p.card.fields.map((f) => f.label).join(" / "));
     return { ...(last ? { lastReply: last.text } : {}), openAsks };
   }
 

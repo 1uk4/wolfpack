@@ -188,8 +188,9 @@ export function actorOf(t: Pick<TokenRecord, "kind" | "hostId" | "owner">): Acto
   return t.kind === "worker" ? { id: t.hostId ?? "unknown-host", kind: "wolf" } : { id: t.owner, kind: "operator" };
 }
 
-/** The scope string of a record: its explicit scope, else a legacy worker token is machine:<hostId>, a console token owner, anything else device. */
+/** The scope string of a record: its explicit scope ("owner" only with the owner flag), else a legacy worker token is machine:<hostId>, an owner-flagged token owner, anything else device. */
 export function scopeOfRecord(t: Pick<TokenRecord, "kind" | "hostId" | "scope" | "isOwner">): string {
+  if (t.scope === "owner" && !t.isOwner) return "device"; // the owner flag was cleared: the stored scope no longer counts
   if (t.scope) return t.scope;
   if (t.kind === "worker") return `machine:${t.hostId ?? "unknown-host"}`;
   return t.isOwner ? "owner" : "device"; // matches ownerCaller: only the owner FLAG makes an owner

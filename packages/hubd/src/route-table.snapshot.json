@@ -64,7 +64,7 @@
   },
   "DELETE /v1/wolves/:name/prompts/:id": {
     "none": "401 unauthenticated",
-    "browser": "404 not_found",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
@@ -1331,14 +1331,14 @@
   },
   "POST /v1/wolves/:name/settings/restart": {
     "none": "401 unauthenticated",
-    "browser": "404 not_found",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
   "POST /v1/wolves/:name/settings/reveal": {
     "none": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
@@ -1618,14 +1618,14 @@
   },
   "PUT /v1/wolves/:name/prompts/:id": {
     "none": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
   "PUT /v1/wolves/:name/settings": {
     "none": "401 unauthenticated",
-    "browser": "handler",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"

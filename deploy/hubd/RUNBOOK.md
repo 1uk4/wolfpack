@@ -152,7 +152,7 @@ workerd announces wolves by **name** (`<wolf>`), not by id (ddkyhT). Wolves must
 
 1. A console (owner) token for the pack calls. On my-hub (single-use, 10 minutes):
 ```
-umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
+umask 077; runuser -u hubd -- /usr/bin/node /opt/wolfpack-hubd/current/hubd.mjs pair --kind console --owner --data-dir /var/lib/hubd
 H=http://<tailnet-ip>:3150
 TOKEN=$(curl -sS -H 'Content-Type: application/json' -X POST $H/v1/pair -d '{"code":"<code>","label":"<admin-user>","kind":"console"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')   # keep in the shell, never echo
 A="Authorization: Bearer $TOKEN"; J='Content-Type: application/json'

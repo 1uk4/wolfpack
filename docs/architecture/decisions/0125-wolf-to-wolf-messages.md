@@ -14,6 +14,8 @@ A wolf's home thread can write to another wolf's home thread. The hub keeps the 
 
 - The owner approves every message, replies included. There is no auto-send, and a wolf cannot approve. A message is another wolf's text entering a thread, so a person sees it first.
 - The console calls `POST /v1/messages/:id/send` or `/decline` with the owner's sign-in. A machine token is refused.
+- A wolf token reads a message request only as its sender, and no wolf's event stream hears of it. A device that is not the owner's sees the request without its text.
+- workerd's `/direct` refuses `machine:` and `wolf:` tokens on the delivery and decided routes.
 - wolfd raises the chat row as a card but refuses to answer or skip it.
 - This is a hub policy, not a local security boundary. wolfd has no loopback auth, so a local process could drop a row, fake a decline or fake an incoming message. It cannot send: only the hub releases a message.
 

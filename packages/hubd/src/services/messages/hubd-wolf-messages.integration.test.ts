@@ -9,7 +9,8 @@ import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
-import { wolfCast } from "../../testing/tokens.js";
+import { bearer, registerWolfOnHost, wolfCast } from "../../testing/tokens.js";
+import { createTokenStore } from "../auth/auth.js";
 
 const tmp: string[] = [];
 const servers: HubServer[] = [];
@@ -252,5 +253,64 @@ describe("wolf messages on the hub", () => {
     const other = await s.req(s.cast.wolves.beta!, "POST", `/v1/messages/${id}/promote`);
     const unknown = await s.req(s.cast.wolves.beta!, "POST", "/v1/messages/msg-none/promote");
     expect([unknown.status, unknown.body.error.code, unknown.body.error.message]).toEqual([403, "forbidden", other.body.error.message]);
+  });
+
+  it("lets a wolf token read a message request only as its sender, and tells no wolf's event stream of it", async () => {
+    const s = await setup();
+    // gamma shares alpha's machine.
+    await registerWolfOnHost(s.hub, s.cast.operator, "gamma", "h-alpha");
+    const scoped = async (wolf: string) =>
+      bearer((await s.req(s.cast.operator, "POST", "/v1/tokens", { scope: `wolf:${wolf}@h-alpha`, label: wolf })).body.signedToken);
+    const [alpha, gamma] = [await scoped("alpha"), await scoped("gamma")];
+    const ctl = new AbortController();
+    const listen = async (who: Record<string, string>) => {
+      const stream = await fetch(`${s.hub.url}/v1/events?types=request.*`, { headers: who, signal: ctl.signal });
+      expect(stream.status).toBe(200);
+      const heard = { wire: "" };
+      void (async () => {
+        for await (const chunk of stream.body!) heard.wire += Buffer.from(chunk).toString();
+      })().catch(() => undefined);
+      return heard;
+    };
+    try {
+      const [atOwner, atGamma] = [await listen(s.cast.operator), await listen(gamma)];
+      const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
+      const rid = (await s.req(alpha, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+      const other = await s.req(gamma, "GET", `/v1/work/requests/${rid}`);
+      expect([other.status, other.body.error.message]).toEqual([403, "not your request"]);
+      expect((await s.req(alpha, "GET", `/v1/work/requests/${rid}`)).body.request.text).toBe("secret words");
+      await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
+      await eventually(() => atOwner.wire.includes("request.decided"), "the owner's events");
+      await sleep(50);
+      expect(atGamma.wire).not.toContain(rid);
+    } finally {
+      ctl.abort();
+    }
+  });
+
+  it("shows a device that is not the owner's a message request without its text, and lets it create, read or decide nothing", async () => {
+    const s = await setup();
+    const store = createTokenStore(s.hub.dataDir);
+    const device = bearer(store.redeem(store.mintPairingCode({ kind: "browser" }).code, "guest", "browser").token);
+    const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    const hidden = { id: rid, from: "alpha", to: "beta", text: "Only an owner device can read this message." };
+    expect((await s.req(device, "GET", "/v1/work/requests")).body.requests).toMatchObject([hidden]);
+    expect((await s.req(device, "GET", `/v1/work/requests/${rid}`)).body.request).toMatchObject(hidden);
+    expect((await s.post({ to: "beta", text: "x" }, "alpha", device)).status).toBe(403);
+    expect((await s.req(device, "GET", "/v1/messages")).status).toBe(403);
+    for (const path of [`/v1/messages/${id}/send`, `/v1/messages/${id}/decline`, `/v1/work/requests/${rid}/approve`])
+      expect((await s.req(device, "POST", path)).status, path).toBe(403);
+    expect((await s.req(device, "POST", "/v1/work/requests/decide", { decisions: [{ id: rid, action: "approve" }] })).status).toBe(403);
+    expect((await s.messages())[0].status).toBe("promoted");
+  });
+
+  it("refuses a caller with no credential on every message route", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    expect((await s.post({ to: "beta", text: "y" }, "alpha", {})).status).toBe(401);
+    expect((await s.req({}, "GET", "/v1/messages")).status).toBe(401);
+    for (const verb of ["send", "decline", "promote"]) expect((await s.req({}, "POST", `/v1/messages/${id}/${verb}`)).status, verb).toBe(401);
+    expect((await s.messages()).map((m: { status: string }) => m.status)).toEqual(["pending"]);
   });
 });

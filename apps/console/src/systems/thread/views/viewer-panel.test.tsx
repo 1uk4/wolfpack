@@ -205,4 +205,95 @@ describe("viewer-panel", () => {
     });
     assert.match(q(h, "viewer-object-missing")?.textContent ?? "", /isn't in this thread any more/);
   });
+
+  describe("full screen", () => {
+    const toggle = (h: HTMLElement) => q(h, "viewer-full");
+    const panel = (h: HTMLElement) => q(h, "viewer-panel")!;
+    const escape = (target: EventTarget) =>
+      act(async () => {
+        target.dispatchEvent(Object.assign(new dom.window.Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" }) as never);
+      });
+    const readFrame = async () => new Blob(["<h1>hi</h1>"], { type: "text/html" });
+    async function frame(mode: "visible" | "hidden" = "visible") {
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+      const render = (m: "visible" | "hidden") =>
+        act(async () => {
+          root!.render(
+            <React.Activity mode={m}>
+              <ViewerPanel wolf="w" threadId="w/t" readers={readers} readFrame={readFrame} />
+            </React.Activity>,
+          );
+        });
+      vs.openView("w", "w/t", { kind: "frame", id: "a.html", wolf: "w", rev: 1 });
+      await render(mode);
+      return { host, render };
+    }
+
+    it("covers the window and returns at the previous width, keeping the same iframe under the same parent", async () => {
+      const { writeViewerWidth } = await import("../model/viewer-width.ts");
+      writeViewerWidth(localStorage as never, 600);
+      const { host } = await frame();
+      const iframe = q(host, "frame-iframe")!;
+      const parent = iframe.parentElement;
+      assert.equal(panel(host).style.width, "600px");
+      assert.equal(toggle(host)!.getAttribute("aria-label"), "Full screen");
+      await click(toggle(host));
+      assert.equal(toggle(host)!.getAttribute("aria-label"), "Back to two panes");
+      assert.equal(panel(host).getAttribute("data-full"), "true");
+      assert.ok(!panel(host).style.width, "no fixed width in full screen");
+      assert.equal(q(host, "viewer-placeholder")!.style.width, "600px", "the chat column does not reflow");
+      assert.equal(q(host, "viewer-resize"), null);
+      assert.equal(q(host, "frame-iframe") === iframe && iframe.parentElement === parent, true);
+      await click(toggle(host));
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      assert.equal(panel(host).style.width, "600px");
+      assert.equal(q(host, "viewer-placeholder"), null);
+      assert.equal(q(host, "frame-iframe") === iframe, true);
+    });
+
+    it("Escape leaves full screen and keeps the panel, after anything opened on top of it", async () => {
+      const { pushEscLayer } = await import("../../../shared/ui/dismiss.ts");
+      const { host } = await frame();
+      await click(toggle(host));
+      let onTop = 0;
+      const pop = pushEscLayer(() => void onTop++);
+      await escape(document);
+      pop();
+      assert.equal(onTop, 1);
+      assert.equal(panel(host).getAttribute("data-full"), "true");
+      await escape(document);
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      await escape(window);
+      assert.equal(q(host, "viewer-panel"), null, "the next Escape closes the panel as before");
+    });
+
+    it("ends when the panel is closed or the thread is left", async () => {
+      const { host, render } = await frame();
+      await click(toggle(host));
+      await click(q(host, "viewer-close"));
+      await act(async () => {
+        vs.openView("w", "w/t", { kind: "work", id: "a" });
+      });
+      assert.equal(panel(host).getAttribute("data-full"), null);
+      await click(toggle(host));
+      await render("hidden");
+      await render("visible");
+      assert.equal(panel(host).getAttribute("data-full"), null);
+    });
+
+    it("is not offered on a phone, where the panel already covers the screen", async () => {
+      const win = dom.window as unknown as { matchMedia: unknown };
+      const mq = win.matchMedia;
+      win.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+      try {
+        const { host } = await frame();
+        assert.ok(panel(host));
+        assert.equal(toggle(host), null);
+      } finally {
+        win.matchMedia = mq;
+      }
+    });
+  });
 });

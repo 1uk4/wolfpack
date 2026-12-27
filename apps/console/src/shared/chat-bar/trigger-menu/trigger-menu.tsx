@@ -4,7 +4,7 @@
  * The list that opens above the chat field on a trigger character (`@`, `/`). The field keeps focus and drives it (useTriggerMenu); this is the
  * listbox alone, portalled and anchored on `anchor`, so no pane clips it.
  */
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "../../ui/cn";
 import { Popover, PopoverAnchor, PopoverContent } from "../../ui/popover";
 import { filterItems, optionId, type TriggerItem } from "./trigger";
@@ -18,9 +18,9 @@ export interface TriggerMenuProps<T extends TriggerItem> {
   query: string;
   activeId: string | undefined;
   onPick: (item: T) => void;
-  /** A press or focus outside the menu and its anchor, or Escape. */
+  /** Escape. A press outside does not call it: the field loses focus, which closes the menu until it is focused again. */
   onClose: () => void;
-  /** The element the menu opens above and takes its width from: the field or a box around it. It must contain the field, or focusing the field closes the menu. */
+  /** The element the menu opens above and takes its width from: the field or a box around it. */
   anchor: RefObject<HTMLElement | null>;
   /** The listbox's accessible name. */
   label: string;
@@ -28,12 +28,46 @@ export interface TriggerMenuProps<T extends TriggerItem> {
   empty: ReactNode;
 }
 
-export function TriggerMenu<T extends TriggerItem>({ id, open, items, query, activeId, onPick, onClose, anchor, label, empty }: TriggerMenuProps<T>) {
+/** The empty state as shown; it hands its words to the live region, which was there before them. */
+function Empty({ children, onText }: { children: ReactNode; onText: (text: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => onText(box.current?.textContent ?? ""));
+  useEffect(() => () => onText(""), [onText]);
+  return (
+    <div ref={box} className="flex min-h-11 items-center px-3.5 py-2 font-ui text-sm text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
+export function TriggerMenu<T extends TriggerItem>(props: TriggerMenuProps<T>) {
+  const [spoken, setSpoken] = useState("");
+  return (
+    <>
+      <div role="status" className="sr-only">
+        {spoken}
+      </div>
+      {props.open && <Menu {...props} onEmpty={setSpoken} />}
+    </>
+  );
+}
+
+function Menu<T extends TriggerItem>({
+  id,
+  items,
+  query,
+  activeId,
+  onPick,
+  onClose,
+  anchor,
+  label,
+  empty,
+  onEmpty,
+}: TriggerMenuProps<T> & { onEmpty: (text: string) => void }) {
   const activeRow = useRef<HTMLDivElement>(null);
   useEffect(() => {
     activeRow.current?.scrollIntoView?.({ block: "nearest" });
-  }, [activeId, open]);
-  if (!open) return null;
+  }, [activeId]);
   const matches = filterItems(items, query);
   return (
     <Popover open onOpenChange={(o) => !o && onClose()}>
@@ -45,18 +79,16 @@ export function TriggerMenu<T extends TriggerItem>({ id, open, items, query, act
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.isComposing && e.preventDefault()}
-        onInteractOutside={(e) => {
-          if (anchor.current?.contains(e.target as Node)) e.preventDefault();
-        }}
+        // Only Escape closes the word for good.
+        onInteractOutside={(e) => e.preventDefault()}
         onMouseDown={(e) => e.preventDefault()}
         // Set here: the popover's own inline maxHeight beats a class.
         style={{ maxHeight: "min(18rem, var(--radix-popover-content-available-height))" }}
         className="w-[min(max(var(--radix-popover-trigger-width),18rem),calc(100vw-1rem))] py-1"
       >
-        <div role="status">
-          {matches.length === 0 && <div className="flex min-h-11 items-center px-3.5 py-2 font-ui text-sm text-muted-foreground">{empty}</div>}
-        </div>
-        {matches.length > 0 && (
+        {matches.length === 0 ? (
+          <Empty onText={onEmpty}>{empty}</Empty>
+        ) : (
           <div id={id} role="listbox" aria-label={label}>
             {matches.map((item, i) => (
               // oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- the field holds focus and takes the keys

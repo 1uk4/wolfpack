@@ -8,6 +8,8 @@ export interface TriggerMenuOptions<T extends TriggerItem> {
   /** The field's text and caret (the selection end). */
   text: string;
   caret: number;
+  /** False closes the menu and keeps what Escape and picks closed. Default true. */
+  focused?: boolean;
   /** A pick: the new text, and where the caret goes in it. The caller writes both to the field. */
   onApply: (next: { text: string; caret: number }) => void;
 }
@@ -30,7 +32,7 @@ function applyPick(text: string, trigger: ActiveTrigger, name: string): { text: 
   return { text: text.slice(0, trigger.start) + word + (after.startsWith(" ") ? after : ` ${after}`), caret: end + 1 };
 }
 
-export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret, onApply }: TriggerMenuOptions<T>): TriggerMenuState<T> {
+export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret, focused = true, onApply }: TriggerMenuOptions<T>): TriggerMenuState<T> {
   const id = useId();
   const trigger = findTrigger(text, caret, rule);
   // Escape closes this trigger word; it is forgotten once the caret leaves it or it is deleted.
@@ -40,7 +42,7 @@ export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret
   const [picked, setPicked] = useState<readonly { start: number; word: string }[]>([]);
   const intact = picked.filter((p) => text.slice(p.start, wordEnd(text, p.start + p.word.length)) === p.word);
   if (intact.length !== picked.length) setPicked(intact);
-  const open = trigger !== null && dismissed !== trigger.start && !intact.some((p) => p.start === trigger.start);
+  const open = focused && trigger !== null && dismissed !== trigger.start && !intact.some((p) => p.start === trigger.start);
   const query = trigger?.query ?? "";
   const matches = open ? filterItems(items, query) : [];
   // The highlight is an item, held for one trigger and query, so items that arrive or reorder do not move it.
@@ -53,7 +55,7 @@ export function useTriggerMenu<T extends TriggerItem>({ rule, items, text, caret
 
   const onPick = (item: T) => {
     if (!trigger) return;
-    const name = item.label;
+    const name = item.insert ?? item.label;
     setPicked([...intact, { start: trigger.start, word: `${trigger.char}${name}` }]);
     onApply(applyPick(text, trigger, name));
   };

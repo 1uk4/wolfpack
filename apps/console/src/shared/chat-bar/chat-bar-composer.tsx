@@ -34,6 +34,7 @@ import type { AskAction, AskDock } from "./ask-note";
 import { useRegisterBarDrop } from "./bar-drop";
 import { DICTATION_KEYLESS, DictationMicButton, ElapsedTime, LiveMeter, openDeepgramKeyInPack, setDictationFocus, type BarDictation } from "./bar-dictation";
 import { DICTATION_AUTOSEND_EVENT, setSpaceContext } from "./space-dictation";
+import { useComposerTriggers } from "./trigger-menu/use-composer-triggers";
 
 const isTouch = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
@@ -146,6 +147,8 @@ export default function ChatBarComposer({
     },
     [drafts, key],
   );
+
+  const triggers = useComposerTriggers({ target, text: value, onText: put, fieldRef, off: !!dock || dictation.active });
 
   // Every mount re-reads the saved draft; what was typed before it loaded wins.
   useEffect(() => {
@@ -344,7 +347,11 @@ export default function ChatBarComposer({
           </ul>
         )}
         {/* One input pill, one step darker than the bar: mic, text (borderless), paperclip, round send. The bar's own outline is the only border. */}
-        <div data-testid="input-pill" className="group/pill flex min-h-12 items-center gap-1.5 rounded-md bg-background py-1 pr-1.5 pl-1">
+        <div
+          ref={triggers.anchorRef}
+          data-testid="input-pill"
+          className="group/pill flex min-h-12 items-center gap-1.5 rounded-md bg-background py-1 pr-1.5 pl-1"
+        >
           <DictationMicButton dictation={dictation} />
           {dictation.active && (
             <>
@@ -365,7 +372,15 @@ export default function ChatBarComposer({
               "field-sizing-content max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1 py-2 text-base outline-none placeholder:text-muted-foreground md:text-sm",
               dictation.active && "hidden",
             )}
-            onChange={(e) => (dock ? dock.onText(e.target.value) : put(e.target.value))}
+            {...triggers.fieldProps}
+            onChange={(e) => {
+              triggers.onType(e.target);
+              if (dock) dock.onText(e.target.value);
+              else put(e.target.value);
+            }}
+            onSelect={(e) => triggers.onCaret(e.currentTarget)}
+            onFocus={triggers.onFocus}
+            onBlur={triggers.onBlur}
             onPaste={(e) => {
               if (!canAttach) return;
               const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
@@ -374,6 +389,7 @@ export default function ChatBarComposer({
               (dock ? dock.files : chips)?.add(files);
             }}
             onKeyDown={(e) => {
+              if (triggers.onKeyDown(e)) return;
               if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
                 e.preventDefault();
                 dictate();
@@ -507,6 +523,7 @@ export default function ChatBarComposer({
           )}
         </div>
       </form>
+      {triggers.menus}
     </>
   );
   // Docked: the form is the answer field's own composer; the bar keeps only a slim note where it stood.

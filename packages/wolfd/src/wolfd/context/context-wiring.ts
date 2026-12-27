@@ -97,7 +97,7 @@ export function buildContext(m: ContextModules): WolfdContext {
       actions: () => (opts.den ? graduationActionsFor(opts.den) : undefined),
       failure: (e) => grad.graduationFailure(e),
       threadRunningReason: (id) => grad.threadRunningReason(id),
-      promoteOnce: (id) => grad.promoteOnce(id),
+      onGraduationCommand: (id) => grad.onGraduationCommand(id),
     },
     streams: { activity: (req, res, url) => events.activityStream(req, res, url), memory: (req, res) => mem.stream(req, res) },
     ws: m.ws,

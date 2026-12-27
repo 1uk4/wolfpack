@@ -191,7 +191,7 @@ describe("sidebar", () => {
     assert.equal(focusRoute(m.host), "/threads?id=t2");
     const again = [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))!;
     assert.equal(again.getAttribute("aria-current"), "page");
-    assert.match(text(m.host.querySelector("[data-testid=wolf-badge]")!), /online/);
+    assert.match(m.host.querySelector("[data-testid=wolf-badge]")!.getAttribute("aria-label")!, /, online/);
     assert.ok(m.host.querySelector("[data-testid=needs-you-dot]") === null, "the open thread needs no mark");
   });
 
@@ -528,10 +528,44 @@ describe("sidebar: wolf groups", () => {
 
 describe("sidebar: the wolf row is its home thread", () => {
   const wolfRows = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].filter((a) => a.querySelector("[data-testid=orchestrator-icon]"));
-  it("one row per wolf with its name, role and online word, and no separate Home row", async () => {
+  const badge = (host: Element, wolf: string) =>
+    [...host.querySelectorAll("[data-testid=wolf-badge]")].find((b) => b.getAttribute("aria-label")!.startsWith(wolf))!;
+  it("an online wolf row counts its open feature threads and running sub-agents, without the word online", async () => {
+    rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t1", title: "From home", status: "busy", state: "running" });
+    rows.push({ id: "s2", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "From feature", status: "busy", state: "running" });
+    rows.push({ id: "s3", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Settled", status: "idle", state: "done" });
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const luna = badge(m.host, "luna");
+    assert.equal(luna.querySelector("[data-testid=wolf-threads]")!.textContent, "1", "the closed thread and the home thread are not counted");
+    assert.equal(luna.querySelector("[data-testid=wolf-subagents]")!.textContent, "2");
+    assert.equal(luna.getAttribute("aria-label"), "luna, online, 1 thread, 2 sub-agents");
+    assert.doesNotMatch(text(luna), /online/);
+    await act(async () => {
+      luna.querySelector("[data-testid=wolf-subagents]")!.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true }));
+      await tick();
+    });
+    assert.equal(document.querySelector("[role=tooltip]")?.textContent, "2 sub-agents running");
+    assert.equal(badge(m.host, "rex").getAttribute("aria-label"), "rex, online, 0 threads, 0 sub-agents");
+  });
+  it("an offline wolf says offline and shows no counts; a wolf none of whose threads were listed shows none either", async () => {
+    const wolves = {
+      list: async () => ({
+        items: [
+          { name: "luna", state: "offline" },
+          { name: "nova", state: "online" },
+        ],
+      }),
+    };
+    const m = await mountView(view, { hash: "#/work", api: { ...api, wolves }, prefs });
+    assert.equal(text(badge(m.host, "luna")), "offline");
+    assert.equal(badge(m.host, "luna").getAttribute("aria-label"), "luna, offline");
+    assert.equal(text(badge(m.host, "nova")), "");
+    assert.equal(badge(m.host, "nova").getAttribute("aria-label"), "nova, online");
+  });
+  it("one row per wolf with its name and role, and no separate Home row", async () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const luna = wolfRows(m.host).find((a) => /luna/.test(text(a)))!;
-    assert.match(text(luna), /luna.*orchestrator.*online/);
+    assert.match(text(luna), /luna.*orchestrator/);
     assert.equal(wolfRows(m.host).length, 2);
     assert.ok(!rowTitles(m.host).some((r) => /^Home|Luna home/.test(r)));
   });

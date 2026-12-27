@@ -2,7 +2,7 @@
 // The pieces of the sidebar that are not the list itself: the wolf long-press sheet and prefs menu, the wolf header row, the thread row
 // menu with its remove confirmation, and the footer's notify toggle. Data comes in through props or ./frame-data.
 import { WorkingShimmer } from "../ui/working-shimmer";
-import { ChevronDown, ChevronRight, Eye, Moon } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Eye, MessageSquare, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import type { SubagentSummary } from "@wolfpack/protocol";
@@ -12,10 +12,12 @@ import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
 import { createLongPress } from "../ui/long-press";
+import { Hint } from "../ui/hint";
 import { WolfpackMark } from "../ui/wolfpack-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { ROUTE_DRAG } from "../panes/route-drag";
 import type { FrameWolf } from "./frame-data";
+import type { WolfCounts } from "../thread/thread-lists";
 
 export type WolfMenuProps = { wolf: string; pinned: boolean; hidden: boolean; onPin: () => void; onHide: () => void; onSheet: () => void };
 
@@ -203,18 +205,38 @@ export function WolfPrefsMenu({ pinned, hidden, onPin, onHide }: WolfMenuProps):
   );
 }
 
-/** The wolf's liveness beside its group: a dot plus a word, never colour alone. */
-export function WolfBadge({ wolf }: { wolf: FrameWolf }): ReactNode {
+const counted = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The wolf's liveness beside its group, never colour alone: offline says so; online shows its thread and sub-agent counts, when known. */
+export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCounts | undefined }): ReactNode {
+  const shown = wolf.online ? counts : undefined;
+  const words = shown ? `, ${counted(shown.threads, "thread")}, ${counted(shown.subagents, "sub-agent")}` : "";
   return (
     <span
       role="status"
-      aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}`}
+      aria-label={`${wolf.name}, ${wolf.online ? "online" : "offline"}${words}`}
       data-testid="wolf-badge"
       data-online={wolf.online}
-      className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+      className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
     >
       <span aria-hidden="true" className={`size-2 rounded-full ${wolf.online ? "bg-emerald-500" : "bg-muted-foreground/40"}`} />
-      <span aria-hidden="true">{wolf.online ? "online" : "offline"}</span>
+      {wolf.online ? null : <span aria-hidden="true">offline</span>}
+      {shown ? (
+        <>
+          <Hint label={counted(shown.threads, "thread")}>
+            <span aria-hidden="true" data-testid="wolf-threads" className="flex items-center gap-0.5">
+              <MessageSquare className="size-3" />
+              {shown.threads}
+            </span>
+          </Hint>
+          <Hint label={`${counted(shown.subagents, "sub-agent")} running`}>
+            <span aria-hidden="true" data-testid="wolf-subagents" className="flex items-center gap-0.5">
+              <Bot className="size-3" />
+              {shown.subagents}
+            </span>
+          </Hint>
+        </>
+      ) : null}
     </span>
   );
 }
@@ -225,7 +247,17 @@ export const HOME_ROLE = "orchestrator";
 export type WolfFold = { expanded: boolean; onToggle: () => void };
 
 /** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. While `working` the mark itself is the shimmer, so the subtitle carries text only. */
-export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWolf; subtitle?: ReactNode; working?: boolean }): ReactNode {
+export function WolfRowBody({
+  wolf,
+  counts,
+  subtitle,
+  working = false,
+}: {
+  wolf: FrameWolf;
+  counts?: WolfCounts | undefined;
+  subtitle?: ReactNode;
+  working?: boolean;
+}): ReactNode {
   return (
     <>
       <span className="min-w-0 grow">
@@ -237,7 +269,7 @@ export function WolfRowBody({ wolf, subtitle, working = false }: { wolf: FrameWo
           {subtitle ?? HOME_ROLE}
         </span>
       </span>
-      <WolfBadge wolf={wolf} />
+      <WolfBadge wolf={wolf} counts={counts} />
     </>
   );
 }
@@ -261,7 +293,17 @@ export function WolfFoldButton({ wolf, fold }: { wolf: string; fold: WolfFold })
 }
 
 /** A known wolf with no home thread held: a non-link row in the same look as the home row. */
-export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: WolfMenuProps; fold?: WolfFold }): ReactNode {
+export function WolfHeaderRow({
+  wolf,
+  counts,
+  menu,
+  fold,
+}: {
+  wolf: FrameWolf;
+  counts?: WolfCounts | undefined;
+  menu?: WolfMenuProps | undefined;
+  fold?: WolfFold | undefined;
+}): ReactNode {
   const handle = useWolfHandle(menu);
   return (
     <div
@@ -270,13 +312,13 @@ export function WolfHeaderRow({ wolf, menu, fold }: { wolf: FrameWolf; menu?: Wo
       className={cn(
         "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3",
         fold ? "pl-8 max-md:pl-11" : "pl-3",
-        menu && "max-md:pr-12",
+        menu && "pr-9 max-md:pr-12",
         !wolf.online && "opacity-50",
       )}
     >
       {fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
       <div className="flex min-w-0 grow items-center gap-2" {...handle}>
-        <WolfRowBody wolf={wolf} />
+        <WolfRowBody wolf={wolf} counts={counts} />
       </div>
       {menu ? <WolfPrefsMenu {...menu} /> : null}
     </div>

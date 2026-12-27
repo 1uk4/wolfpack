@@ -125,7 +125,7 @@ interface GraduationOps {
   actions(): ReturnType<typeof graduationActionsFor> | undefined;
   failure(e: unknown): { code: ErrorCode; message: string };
   threadRunningReason(workItemId: string): string | undefined;
-  promoteOnce(itemId: string): Promise<"started" | "already">;
+  onGraduationCommand(itemId: string): Promise<"started" | "already">;
 }
 
 export interface WolfdContext {

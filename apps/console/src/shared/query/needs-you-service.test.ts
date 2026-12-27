@@ -39,6 +39,23 @@ describe("needs-you service", () => {
     assert.deepEqual(m.invalidate!({ rid: "r1", decision: "approve" }, {}), [keys.list()]);
   });
 
+  it("asks for message requests, and asks without them when an older hub refuses the parameter", async () => {
+    const asked: unknown[] = [];
+    const list = { items: [], counts: {}, stale: [], next: null };
+    const api = {
+      needsYou: {
+        list: async (a: { query?: unknown }) => {
+          asked.push(a.query);
+          if (a.query) throw Object.assign(new Error("Unrecognized key"), { code: "invalid_request" });
+          return list;
+        },
+      },
+    };
+    const q = queries.list(api as never);
+    assert.equal(await (q.queryFn as (c: object) => Promise<unknown>)({}), list);
+    assert.deepEqual(asked, [{ include: "message" }, undefined]);
+  });
+
   it("the needs-you topic rereads the list, and the list keeps a device copy for the bell's stored view", () => {
     assert.deepEqual(events.topics["needs-you"]!.keys!({} as never), [keys.list()]);
     assert.equal(queries.list({} as never).meta?.persist, true);

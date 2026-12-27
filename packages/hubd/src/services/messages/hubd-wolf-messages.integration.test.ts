@@ -113,7 +113,7 @@ describe("wolf messages on the hub", () => {
     const promoted = await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`);
     expect(promoted.body.request).toMatchObject({ kind: "message", messageId: id, status: "pending", requestedBy: { wolf: "alpha" } });
     const rid = promoted.body.request.id;
-    const needs = await s.req(s.cast.operator, "GET", "/v1/needs-you");
+    const needs = await s.req(s.cast.operator, "GET", "/v1/needs-you?include=message");
     expect(needs.body.items).toMatchObject([{ kind: "approval", approvalKind: "message", requestId: rid }]);
     const done = await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
     expect(done.body.request).toMatchObject({ status: "approved" });
@@ -276,7 +276,7 @@ describe("wolf messages on the hub", () => {
       const [atOwner, atGamma] = [await listen(s.cast.operator), await listen(gamma)];
       const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
       const rid = (await s.req(alpha, "POST", `/v1/messages/${id}/promote`)).body.request.id;
-      const other = await s.req(gamma, "GET", `/v1/work/requests/${rid}`);
+      const other = await s.req(gamma, "GET", `/v1/work/requests/${rid}?include=message`);
       expect([other.status, other.body.error.message]).toEqual([403, "not your request"]);
       expect((await s.req(alpha, "GET", `/v1/work/requests/${rid}`)).body.request.text).toBe("secret words");
       await s.req(s.cast.operator, "POST", `/v1/work/requests/${rid}/approve`);
@@ -295,7 +295,7 @@ describe("wolf messages on the hub", () => {
     const id = (await s.post({ to: "beta", text: "secret words" })).body.message.id;
     const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
     const hidden = { id: rid, from: "alpha", to: "beta", text: "Only an owner device can read this message." };
-    expect((await s.req(device, "GET", "/v1/work/requests")).body.requests).toMatchObject([hidden]);
+    expect((await s.req(device, "GET", "/v1/work/requests?include=message")).body.requests).toMatchObject([hidden]);
     expect((await s.req(device, "GET", `/v1/work/requests/${rid}`)).body.request).toMatchObject(hidden);
     expect((await s.post({ to: "beta", text: "x" }, "alpha", device)).status).toBe(403);
     expect((await s.req(device, "GET", "/v1/messages")).status).toBe(403);
@@ -312,5 +312,16 @@ describe("wolf messages on the hub", () => {
     expect((await s.req({}, "GET", "/v1/messages")).status).toBe(401);
     for (const verb of ["send", "decline", "promote"]) expect((await s.req({}, "POST", `/v1/messages/${id}/${verb}`)).status, verb).toBe(401);
     expect((await s.messages()).map((m: { status: string }) => m.status)).toEqual(["pending"]);
+  });
+
+  it("gives a message request only to a client that asks, in the list and in needs-you, with counts to match", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    const get = async (path: string) => (await s.req(s.cast.operator, "GET", path)).body;
+    expect((await get("/v1/work/requests")).requests).toEqual([]);
+    expect((await get("/v1/work/requests?include=message")).requests).toMatchObject([{ id: rid, kind: "message" }]);
+    expect(await get("/v1/needs-you")).toMatchObject({ items: [], counts: { total: 0, approval: 0 } });
+    expect(await get("/v1/needs-you?include=message")).toMatchObject({ items: [{ requestId: rid }], counts: { total: 1, approval: 1 } });
   });
 });

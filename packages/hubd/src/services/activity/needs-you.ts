@@ -189,7 +189,7 @@ export function createNeedsYou(deps: {
   }
 
   return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string }): Promise<NeedsYou> {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" }): Promise<NeedsYou> {
       const after = q.cursor ? afterCursor(q.cursor) : undefined;
       if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
       const got = await sharedRead();
@@ -205,7 +205,12 @@ export function createNeedsYou(deps: {
       // A message request has no work item, so no domain: only a caller who reads everything sees it.
       const pendingAll = deps
         .pendingRequests()
-        .filter((r) => r.status === "pending" && (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)));
+        .filter(
+          (r) =>
+            r.status === "pending" &&
+            (r.kind !== "message" || q.include === "message") &&
+            (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)),
+        );
       const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
       const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;

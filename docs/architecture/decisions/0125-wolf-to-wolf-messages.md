@@ -36,6 +36,7 @@ A wolf's home thread can write to another wolf's home thread. The hub keeps the 
 ## Needs you
 
 - When the owner is away, the sender can promote an unanswered message: `message_wolf {promote: <id>}` files one `message` request with no work item. The wolf decides to do this; nothing promotes on a timer.
+- The request list and Needs you include message requests only for `?include=message`: an older console cannot show one. It keeps the sender's card instead, so its count and list agree.
 - A promoted message counts once in Needs you: the request is listed and the sender's card is left out. The chat row stays.
 
 ## Limits

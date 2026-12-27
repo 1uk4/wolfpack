@@ -82,7 +82,9 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
       if (identity?.kind === "worker") throw requestForbidden("a worker token can only file approval requests");
       const status = url.searchParams.get("status") ?? "pending";
       if (!["pending", "approved", "rejected"].includes(status)) throw new HubError("invalid_request", "status must be pending, approved or rejected");
-      const found = approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined });
+      // A client that does not ask predates message requests (no work item): its whole list would fail to parse.
+      const withMessages = url.searchParams.get("include") === "message";
+      const found = approvals.list({ status, workId: url.searchParams.get("workId") ?? undefined }).filter((r) => withMessages || r.kind !== "message");
       return send(res, 200, { requests: found.map((r) => shownTo(ctx, identity, r)) });
     },
     hubGetApproval: async (ctx, { res, params, identity }) => {

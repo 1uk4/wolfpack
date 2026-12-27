@@ -15,8 +15,18 @@ export const keys = {
   list: (): QueryKey => ["needs-you", "list"],
 };
 
+/** Message requests are sent only to a client that asks. An older hub refuses the parameter, and has none to send. */
+async function list(api: Api, signal: AbortSignal): Promise<NeedsYouList> {
+  try {
+    return await api.needsYou.list({ query: { include: "message" } }, { signal });
+  } catch (e) {
+    if ((e as { code?: string } | null)?.code !== "invalid_request") throw e;
+    return api.needsYou.list({}, { signal });
+  }
+}
+
 export const queries = {
-  list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => api.needsYou.list({}, { signal }), meta: { persist: true } }),
+  list: (api: Api): QueryDef<NeedsYouList> => ({ queryKey: keys.list(), queryFn: ({ signal }) => list(api, signal), meta: { persist: true } }),
 };
 
 export const mutations = {

@@ -112,4 +112,13 @@ describe("skill text", () => {
     assert.equal(on, off.replace("false", "true"));
     assert.equal(writeSkillFields(on, { ...readSkillFields(on)!, typedOnly: false }), "---\ndescription: a\n---\nx");
   });
+
+  it("switching on rewrites only the key's own line in CRLF and mixed-ending files", () => {
+    for (const text of [
+      "---\r\ndisable-model-invocation: false # why\r\ndescription: a\r\n---\r\nx\r\n",
+      "---\r\nname: n\ndisable-model-invocation: false # why\r\ndescription: a\nextra: 1\r\n---\nx",
+      "---\nname: n\r\ndescription: a\r\ndisable-model-invocation: false # why\n---\r\nx",
+    ])
+      assert.equal(writeSkillFields(text, { ...readSkillFields(text)!, typedOnly: true }), text.replace("false # why", "true # why"), JSON.stringify(text));
+  });
 });

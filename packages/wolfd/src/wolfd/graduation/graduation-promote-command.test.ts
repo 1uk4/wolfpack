@@ -64,7 +64,12 @@ async function boot(
         }),
       );
     }
-    res.end(JSON.stringify({ item: { id, stage: "build", kind: "feature", domain: "wolfpack", dependsOn: [], title: "T", graduated: graduated.has(id) ? "2026-12-01" : null }, body: "" }));
+    res.end(
+      JSON.stringify({
+        item: { id, stage: "build", kind: "feature", domain: "wolfpack", dependsOn: [], title: "T", graduated: graduated.has(id) ? "2026-12-01" : null },
+        body: "",
+      }),
+    );
   });
   if (!hub.listening) await new Promise<void>((r) => hub!.listen(0, "127.0.0.1", r));
   if (!work.listening) await new Promise<void>((r) => work!.listen(0, "127.0.0.1", r));
@@ -239,6 +244,8 @@ describe("a thread left open on a graduated item", () => {
     const { w, own } = await restart(false);
     expect((await w.client.listThreads("testwolf", { all: true })).find((t) => t.id === own)?.closed).toBeFalsy();
     workDown.on = false;
-    await vi.waitFor(async () => expect((await w.client.listThreads("testwolf", { all: true })).find((t) => t.id === own)?.closed).toBe(true), { timeout: 10_000 });
+    await vi.waitFor(async () => expect((await w.client.listThreads("testwolf", { all: true })).find((t) => t.id === own)?.closed).toBe(true), {
+      timeout: 10_000,
+    });
   }, 20_000);
 });

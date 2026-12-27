@@ -36,7 +36,7 @@ describe("the chat field's skill list", () => {
       skills: [
         row("wolf", "ship"),
         row("pack", "ship", "ship", { overridden: true }),
-        row("pack", "tidy"),
+        row("pack", "tidy", "tidy", { typedOnly: true }),
         // Listed, but wolfd never loads it: no row, and it does not take the word "tidy" from the pack skill.
         row("wolf", "linked", "tidy", { notLoaded: true }),
       ],

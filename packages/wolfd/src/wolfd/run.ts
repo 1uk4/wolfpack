@@ -53,7 +53,7 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { AskBridge, createAskExtension } from "../extensions/ask.js";
 import { diagramProblem } from "../diagrams.js";
 import { loadExtensions, reportLoad, withoutProvided } from "../loader.js";
-import { composeProjectContext, effectiveSkills } from "./context/context.js";
+import { composeProjectContext, listedSkills } from "./context/context.js";
 import { WorkspaceInstructions } from "./workspace/workspace-instructions.js";
 import { createV1Client } from "@wolfpack/client";
 import { loadPlugins } from "@wolfpack/engine/plugins";
@@ -438,7 +438,7 @@ async function startConfigured(
   /** Every input of the prompt that can change while wolfd runs. Read it before composing, never after. */
   const promptKey = () => {
     const snap = wi?.snapshot(wsId);
-    const skills = effectiveSkills(config.den).map((s) => [s.name, s.description, s.path]);
+    const skills = listedSkills(config.den).map((s) => [s.name, s.description, s.path]);
     return JSON.stringify([snap?.instructions, snap?.instructionsSource, skills]);
   };
   const bootKey = promptKey();

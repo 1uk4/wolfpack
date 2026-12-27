@@ -15,6 +15,7 @@ import {
   SKILL_MAX_BYTES,
   SkillIdSchema,
   SkillReadIdSchema,
+  isTypedOnlySkill,
   parseSkillFrontmatter,
   validateSkillText,
   type SkillView,
@@ -53,7 +54,8 @@ function locate(den: string, id: string): { dir: string; file: string; exists: b
 
 function view(id: string, text: string): SkillView {
   const fm = parseSkillFrontmatter(text);
-  return { id, name: fm.name || id, description: fm.description ?? "", source: "wolf", etag: promptEtag(text), text };
+  const typed = isTypedOnlySkill(text) ? { typedOnly: true as const } : {};
+  return { id, name: fm.name || id, description: fm.description ?? "", source: "wolf", etag: promptEtag(text), ...typed, text };
 }
 
 const tooBig = (file: string) => statSync(file).size > SKILL_MAX_BYTES;

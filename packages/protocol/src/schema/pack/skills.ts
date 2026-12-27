@@ -29,6 +29,8 @@ export const SkillViewSummarySchema = z.object({
   notLoaded: z.literal(true).optional(),
   /** Present when the folder name is not a valid id, or it or SKILL.md or the skills root is a symlink: the API cannot change it. */
   readOnly: z.literal(true).optional(),
+  /** `disable-model-invocation: true`: not in the prompt's skills index, run only by `/<skill>`. An older wolfd leaves it out. */
+  typedOnly: z.literal(true).optional(),
 });
 export type SkillViewSummary = z.infer<typeof SkillViewSummarySchema>;
 
@@ -51,6 +53,11 @@ export function parseSkillFrontmatter(text: string): Record<string, string> {
     if (kv) out[kv[1]!] = kv[2]!.trim().replace(/^(["'])(.*)\1$/, "$2");
   }
   return out;
+}
+
+/** Whether only a typed `/<skill>` may start it: the standard `disable-model-invocation: true` key, in any case. */
+export function isTypedOnlySkill(text: string): boolean {
+  return parseSkillFrontmatter(text)["disable-model-invocation"]?.toLowerCase() === "true";
 }
 
 export type SkillCheck = { ok: true; name: string; description: string } | { ok: false; reason: "invalid" | "too_large"; message: string };

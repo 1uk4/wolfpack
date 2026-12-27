@@ -65,6 +65,7 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 - Symlinks: a symlinked skill folder or `SKILL.md` is listed `readOnly` (only the linked `SKILL.md` loads into the prompt, not a linked folder), and reading or writing it by id is 403. A symlinked `<den>/skills` is listed and read with every skill `readOnly`, and writes are 403. The list still shows the name and description of a symlinked skill, read through the link; its text is never served by id.
 - Writes are the owner's: the hub relay and the signed direct path refuse device, wolf and machine tokens.
 - This guards the API, not the disk. A wolf with file tools can still edit its own den, and a process on the machine can call workerd's plain `/v1` or wolfd's socket, which check no token.
+- Typed only: `disable-model-invocation: true` (any case) leaves the skill out of the prompt's skills index, so the wolf never starts it itself and it costs no context; `/<skill>` still loads it, and it still hides a pack skill of the same name. With nothing left to list there is no Skills block. Console: Settings > Skills, "Only when I type it"; the list reports `typedOnly`.
 
 ## Running a skill with /
 

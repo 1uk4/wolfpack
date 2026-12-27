@@ -160,6 +160,38 @@ describe("settings skills", () => {
     assert.equal(rows[2], "linkedRead-onlyFrom a link");
   });
 
+  it("labels a typed-only skill in the list", async () => {
+    const { api } = fake({
+      listSkills: async () => ({
+        skills: [
+          { id: "notes", name: "notes", description: "Own notes", source: "wolf", etag: "a", typedOnly: true },
+          { id: "tidy", name: "tidy", description: "Tidy up", source: "wolf", etag: "b" },
+        ],
+      }),
+    });
+    const m = await mountView(<SkillsSection />, { hash: WOLF, api });
+    assert.deepEqual(
+      [...m.host.querySelectorAll("li")].map((li) => li.textContent),
+      ["notesTyped onlyOwn notes", "tidyTidy up"],
+    );
+  });
+
+  it("switches a skill to typed only and back, saving the key and keeping the rest of the file", async () => {
+    const { api, calls } = fake();
+    const m = await mountView(<SkillsSection />, { hash: `${WOLF}&skill=notes`, api });
+    const toggle = () => field(m.host, "Only when I type it");
+    assert.equal(toggle().getAttribute("aria-checked"), "false");
+    assert.match(text(m.host), /The wolf won't see this skill until you type its command\./);
+    await click(toggle());
+    await click(btn(m.host, /^Save$/));
+    await click(toggle());
+    await click(btn(m.host, /^Save$/));
+    assert.deepEqual(
+      calls.map((c) => (c[0] as { body: { text: string } }).body.text),
+      [TEXT.replace("Keep notes\n", "Keep notes\ndisable-model-invocation: true\n"), TEXT],
+    );
+  });
+
   it("creates a pack-wide skill from the three fields, and refuses a bad name beside the field", async () => {
     const { api, calls } = fake();
     const m = await mountView(<SkillsSection />, { hash: "#/settings?page=skills", api });

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { childInstructions } from "@wolfpack/prompts";
-import { DEFAULT_STRUCTURED_OUTPUT_GUIDANCE, composeProjectContext, findUp, loadSkills } from "./context.js";
+import { DEFAULT_STRUCTURED_OUTPUT_GUIDANCE, composeProjectContext, findUp, listedSkills, loadSkills } from "./context.js";
+import { invokedSkills } from "./skill-command.js";
 
 let home: string;
 beforeEach(() => {
@@ -232,6 +233,44 @@ describe("orchestrator rules in the system prompt", () => {
   it("uses the wolf's override instead", () => {
     put("wolf/agent/prompts/orchestrator-rules.md", "MY RULES");
     expect(compose().text).toContain("# Orchestrator rules\n\nMY RULES\n\nSubagent roster:");
+  });
+});
+
+describe("a typed-only skill", () => {
+  const skill = (name: string, more = "") => `---\nname: ${name}\ndescription: About ${name}\n${more}---\nSteps of ${name}.\n`;
+  const TYPED = "disable-model-invocation: True\n";
+  const compose = () => composeProjectContext({ name: "w", cwd: home, den: join(home, "den"), home });
+
+  it("is left out of the skills index, and with nothing else to list there is no Skills block", () => {
+    put("den/skills/deploy/SKILL.md", skill("deploy", TYPED));
+    put("den/skills/notes/SKILL.md", skill("notes", "disable-model-invocation: false\n"));
+    const some = compose();
+    expect(some.instructions).toContain("- notes: About notes");
+    expect(some.instructions).not.toContain("deploy");
+    rmSync(join(home, "den/skills/notes"), { recursive: true });
+    const none = compose();
+    expect(none.blocks.map((b) => b.id)).not.toContain("skills");
+    expect(none.instructions).not.toContain("# Skills");
+  });
+
+  it("is still loaded when the owner types its command", () => {
+    put("den/skills/deploy/SKILL.md", skill("deploy", TYPED));
+    expect(invokedSkills(join(home, "den"), ["/deploy now"])).toContain("Steps of deploy.");
+  });
+
+  it("still hides a pack skill of the same name", () => {
+    put("den/skills/deploy/SKILL.md", skill("deploy", TYPED));
+    put("den/cache/pack-skills/ship/SKILL.md", skill("deploy"));
+    expect(compose().instructions).not.toContain("About deploy");
+    expect(invokedSkills(join(home, "den"), ["/deploy"])).toContain("wolf skill");
+  });
+
+  it("changes the listed skills when only the setting is switched, so the next turn recomposes", () => {
+    const listed = () => listedSkills(join(home, "den")).map((s) => s.name);
+    put("den/skills/deploy/SKILL.md", skill("deploy"));
+    expect(listed()).toEqual(["deploy"]);
+    put("den/skills/deploy/SKILL.md", skill("deploy", TYPED));
+    expect(listed()).toEqual([]);
   });
 });
 

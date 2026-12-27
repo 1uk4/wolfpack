@@ -4,7 +4,7 @@
 // names keep a device copy for offline reading; the hub config, prompts, a wolf's settings and the console pref never do.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import { parseSkillFrontmatter } from "@wolfpack/protocol";
+import { isTypedOnlySkill, parseSkillFrontmatter } from "@wolfpack/protocol";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -118,6 +118,8 @@ export interface SkillRow {
   /** wolfd never loads it (only the chat field's "/" list reads this). */
   notLoaded?: boolean;
   readOnly?: boolean;
+  /** Left out of the wolf's prompt. An older wolfd does not say. */
+  typedOnly?: boolean;
 }
 
 /** A wolf's skill is versioned by its etag, a pack skill by its revision. */
@@ -168,7 +170,7 @@ export const skillQueries = {
         setTypeSupported(EVENT, true);
         return res.skills.map((d) => {
           const fm = parseSkillFrontmatter(d.text ?? "");
-          return { id: d.name, name: fm.name || d.name, description: fm.description ?? "", source: "pack" as const };
+          return { id: d.name, name: fm.name || d.name, description: fm.description ?? "", source: "pack" as const, typedOnly: isTypedOnlySkill(d.text ?? "") };
         });
       } catch (e) {
         if ((e as { status?: number }).status === 404) setTypeSupported(EVENT, false);

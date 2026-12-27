@@ -9,6 +9,8 @@ export const EXIT = {
   weakProof: 4,
   openPr: 5,
   leftover: 6,
+  /** `flake scan` could not read some CI logs */
+  unreadLogs: 7,
   busy: 75,
   outOfTime: 124,
 } as const;

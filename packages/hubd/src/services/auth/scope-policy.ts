@@ -95,6 +95,12 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   // a wolf's own skills, relayed to its host: writes are the owner's (work-wolfpack-1bFhZVj)
   putSkill: OWNER,
   deleteSkill: OWNER,
+  // the same for a wolf's prompts and settings (work-wolfpack-hK7Q3FY)
+  putPrompt: OWNER,
+  resetPrompt: OWNER,
+  putWolfSettings: OWNER,
+  revealWolfSetting: OWNER,
+  restartWolf: OWNER,
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
@@ -167,10 +173,18 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
 };
 
 /**
- * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, and a token keeps its "owner"
- * scope after its owner flag is cleared, so ROUTE_SCOPES alone would still admit it (work-wolfpack-1bFhZVj). Add a relayed owner write here.
+ * Relayed routes that also need an owner DEVICE. The hub relay has no handler of its own to call ownerCaller, so this is a second layer behind
+ * ROUTE_SCOPES (which already reads a cleared owner flag as "device"): the owner flag itself is checked (work-wolfpack-1bFhZVj). Add a relayed owner write here.
  */
-export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set(["putSkill", "deleteSkill"]);
+export const OWNER_DEVICE_RELAY_ROUTES: ReadonlySet<string> = new Set([
+  "putSkill",
+  "deleteSkill",
+  "putPrompt",
+  "resetPrompt",
+  "putWolfSettings",
+  "revealWolfSetting",
+  "restartWolf",
+]);
 
 /**
  * Wolf-token verb table (F14-5). EVERY non-public hub route has an entry: `allow` (a wolf token reaches the handler, which still makes it act as

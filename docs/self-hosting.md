@@ -100,10 +100,10 @@ Check it: `systemctl status hubd` and `curl -s http://<tailnet-ip>:3150/healthz`
 
 ### Pair your first device
 
-Create a pairing code as the `hubd` user, then redeem it from the console or a browser (`--kind` is `worker`, `console` or `browser`; a code is single-use and valid for 10 minutes):
+Create a pairing code as the `hubd` user, then redeem it from the console or a browser (`--kind` is `worker`, `console` or `browser`; a code is single-use and valid for 10 minutes). Add `--owner` for your own console or browser: only an owner device can change the pack, workspaces or wolf settings:
 
 ```sh
-sudo runuser -u hubd -- <node> <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --data-dir /var/lib/hubd
+sudo runuser -u hubd -- <node> <install-dir>/wolfpack-hubd/current/hubd.mjs pair --kind console --owner --data-dir /var/lib/hubd
 ```
 
 For a worker machine use `--kind worker --host-id <host-name>`; on that machine run `workerd pair http://<hub-address>:3150 <code>`. Codes are short-lived and single-use.
@@ -164,7 +164,7 @@ The console is a static export that hubd serves at `/` (`HUBD_STATIC_DIR=/opt/wo
 bash /tmp/console-bundle/console/setup.sh install --bundle /tmp/console-bundle/console
 ```
 
-Browsers pair once with `hubd pair --kind browser --url <base>`; the console then sends each browser's own device token to the hub. Put HTTPS in front of hubd.
+Browsers pair once with `hubd pair --kind browser --url <base>` (add `--owner` for your own); the console then sends each browser's own device token to the hub. Put HTTPS in front of hubd.
 
 ### HTTPS with Tailscale (optional)
 

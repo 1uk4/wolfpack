@@ -163,8 +163,6 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect((await tw.client.getThread(tw.home)).status).toBe("idle");
   });
 
-  // The tool's cwd here is the wolf den (a temp dir, not a git repo), so these tests exercise the title rule only;
-  // the git rule is covered in ship-checklist.integration.test.ts.
   const CHECKLIST = "Pre-ship UI checklist";
   const shipOnce = async (title: string): Promise<{ hold: string; shipped: string; id: string }> => {
     const t = add({ kind: "task", title });
@@ -186,22 +184,20 @@ describe("durable task_done ship gate (confirm card)", () => {
     return { hold: seen[0], shipped: seen[1], id: t.id };
   };
 
-  it("a task whose title names the console gets the pre-ship checklist in the hold and the ship reply", async () => {
+  it("a task whose title names the console ships with no checklist text in the hold or the ship reply", async () => {
     const r = await shipOnce("Console composer overflow on phone");
-    expect(r.hold).toContain(CHECKLIST);
-    expect(r.shipped).toContain(`Shipped: ${r.id}`);
-    expect(r.shipped).toContain(CHECKLIST);
-  });
-
-  it("a non-console task ships with no checklist", async () => {
-    const r = await shipOnce("Hub retry backoff");
     expect(r.hold).not.toContain(CHECKLIST);
     expect(r.shipped).toContain(`Shipped: ${r.id}`);
     expect(r.shipped).not.toContain(CHECKLIST);
+  });
+
+  it("a confirmed single task ships", async () => {
+    const r = await shipOnce("Hub retry backoff");
+    expect(r.shipped).toContain(`Shipped: ${r.id}`);
     expect(items.get(r.id)!.stage).toBe("shipped");
   });
 
-  it("a two-id ship with one console task puts the checklist on the multi card hold", async () => {
+  it("a two-id ship raises one multi card and ships both", async () => {
     const a = add({ kind: "task", title: "Console sidebar spacing" });
     const b = add({ kind: "task", title: "Hub retry backoff" });
     const seen: string[] = [];
@@ -221,10 +217,8 @@ describe("durable task_done ship gate (confirm card)", () => {
     expect(d.pendingCards![0].card.fields[0]).toMatchObject({ kind: "multi", options: [{ value: a.id }, { value: b.id }] });
     await answerShips(tw, d.pendingCards![0].callId, [a.id, b.id]);
     await drain(tw);
-    expect(seen[0]).toContain(CHECKLIST);
     expect(seen[1]).toContain(`Shipped: ${a.id}`);
     expect(seen[1]).toContain(`Shipped: ${b.id}`);
-    expect(seen[1].split(CHECKLIST)).toHaveLength(2); // once for the whole ship, not per task
   });
 
   it("a long title is kept whole in the field label", async () => {

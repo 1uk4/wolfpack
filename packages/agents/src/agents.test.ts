@@ -99,10 +99,10 @@ describe("orchestrator work-id rule", () => {
 });
 
 describe("orchestrator UI-check rule", () => {
-  it("points UI checks at the verify-ui standard without naming this repo's preview setup", async () => {
+  it("states the UI check essentials without naming this repo's preview setup", async () => {
     const { orchestratorRules } = await import("./orchestrator.js");
     const rules = orchestratorRules({ opsRef: "x", surface: "wolfd" });
-    expect(rules).toContain("verify-ui standard");
+    expect(rules).toContain("desktop and a phone width");
     expect(rules).not.toContain("3230");
     expect(rules).not.toContain("run preview");
   });

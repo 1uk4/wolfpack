@@ -106,3 +106,13 @@ describe("findInMessages on a declined notice", () => {
     assert.deepEqual(findInMessages(messages, "delivered")[0]?.container, { kind: "delivery", key: "m1:d0" });
   });
 });
+
+describe("findInMessages on a hand-off notice", () => {
+  it("does not find the marker the notice hides", () => {
+    const text =
+      "The owner declined the hand-off of work-wolfpack-AbCdEfG. Nothing was opened.\n\n[handoff-row id=h1 work=work-wolfpack-AbCdEfG outcome=declined]";
+    const messages = [{ id: "m1", role: "user" as const, parts: [{ type: "text", id: "m1-t0", text }] }] as never;
+    assert.equal(findInMessages(messages, "handoff-row").length, 0);
+    assert.deepEqual(findInMessages(messages, "opened")[0]?.container, { kind: "delivery", key: "m1:d0" });
+  });
+});

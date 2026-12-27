@@ -1,7 +1,7 @@
 // Find in a thread: literal matching with UTF-16 offsets, wrap-around stepping, and the match list of the loaded messages.
 // Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/find-bar.tsx.
 import { parseSubagentMessage } from "./subagent-message";
-import { parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "./thread-message";
+import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "./thread-message";
 import { renderItems, toolEntryOf } from "./tool-rows";
 import type { ViewMessage } from "./view-types";
 
@@ -71,8 +71,13 @@ const toolText = (part: Parameters<typeof toolEntryOf>[0]): string => {
 };
 
 /** The text a delivery block shows (no preamble, no marker), or undefined for text that is not drawn as one. Same order as the transcript. */
-const deliveryBody = (role: string, text: string): string | undefined =>
-  role === "user" ? (parseWolfMessage(text) ?? parseWolfDeclined(text) ?? parseSubagentMessage(text) ?? parseThreadMessage(text))?.body : undefined;
+const deliveryBody = (role: string, text: string): string | undefined => {
+  if (role !== "user") return undefined;
+  const handoff = parseHandoffNotice(text);
+  // The "Handed off" card shows none of the notice's words.
+  if (handoff) return handoff.handoff ? "" : handoff.body;
+  return (parseWolfMessage(text) ?? parseWolfDeclined(text) ?? parseSubagentMessage(text) ?? parseThreadMessage(text))?.body;
+};
 
 /**
  * The matches in the loaded messages, in reading order. Reasoning and tool text count even while their block is collapsed,

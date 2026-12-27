@@ -1129,9 +1129,24 @@ describe("ThreadSession hand-off answers", () => {
   it("keeps an accepted row card and shows what the wolf now says about it", async () => {
     const { f, s, list } = open({ row: "handoff" });
     list(hand({ row: "handoff", state: "opening" }));
+    // wolfd answers every hand-off row with "queued" (cards/handoff-rows.ts): not the held-behind-other-cards "queued".
+    f.answer = async () => ({ disposition: "queued" });
     await s.answerHandoff("h1", true);
+    assert.equal(cardOf(s, "h1").heldAnswer, undefined);
+    assert.equal(s.getSnapshot().note, null);
     assert.deepEqual(f.answers, [{ callId: "h1", answers: { confirm: { value: true } } }]);
     assert.equal(cardOf(s, "h1").card.meta?.["state"], "opening");
+  });
+
+  it("says nothing about holding when the row is gone before the wolf's answer arrives", async () => {
+    const { f, s, list } = open({ row: "handoff" });
+    f.answer = async () => {
+      list();
+      s.applyDetail(detail([]));
+      return { disposition: "queued" };
+    };
+    await s.answerHandoff("h1", false);
+    assert.equal(s.getSnapshot().note, null);
   });
 
   it("drops an accepted paged card, and keeps a held one with its answer", async () => {

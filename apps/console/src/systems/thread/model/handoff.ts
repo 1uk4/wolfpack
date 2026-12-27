@@ -17,10 +17,15 @@ export interface HandoffResult {
 
 const HANDED_OFF = /^Handed off (work-[\w-]+): thread (\S+?), branch (.+?), (created|reused), pointer (accepted|not accepted)/;
 
-export function parseHandoffResult(entry: Pick<ToolEntry, "name" | "status" | "result">): HandoffResult | null {
-  if (entry.name !== "thread_open" || entry.status !== "done" || !entry.result) return null;
-  const m = HANDED_OFF.exec(entry.result.trimStart());
+/** The "Handed off …" sentence: a `thread_open` result in older transcripts, and the start of wolfd's opened notice (thread-message.ts). */
+export function parseHandedOff(text: string): HandoffResult | null {
+  const m = HANDED_OFF.exec(text.trimStart());
   if (!m) return null;
   const branch = m[3]!;
   return { workId: m[1]!, threadId: m[2]!, ...(branch === "(none)" ? {} : { branch }), created: m[4] === "created", pointerAccepted: m[5] === "accepted" };
+}
+
+export function parseHandoffResult(entry: Pick<ToolEntry, "name" | "status" | "result">): HandoffResult | null {
+  if (entry.name !== "thread_open" || entry.status !== "done" || !entry.result) return null;
+  return parseHandedOff(entry.result);
 }

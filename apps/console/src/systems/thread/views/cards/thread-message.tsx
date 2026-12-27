@@ -8,24 +8,38 @@ import { hashRoute } from "../../../../shared/manifest";
 import { useFeatureThread } from "../../hooks";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { WorkIdChip } from "../../../../shared/ui/work-id-chip";
-import type { ThreadMessageOrigin, WolfDeclinedOrigin, WolfMessageOrigin } from "../../model/thread-message";
+import type { HandoffNoticeOrigin, ThreadMessageOrigin, WolfDeclinedOrigin, WolfMessageOrigin } from "../../model/thread-message";
+import { HandoffCard } from "./handoff-card";
 
-/** wolfd's notice of a declined message: the same block, open from the start since it is one line. */
+const HANDOFF_TITLE = { opened: "Handed off", declined: "Hand-off declined", dropped: "Hand-off closed" };
+
+/** wolfd's notice of a declined message. */
 export function WolfDeclined({ origin }: { origin: WolfDeclinedOrigin }): ReactNode {
+  return <Notice direction="declined" title="Message declined" body={origin.body} />;
+}
+
+/** wolfd's notice of what became of a hand-off: the card for the thread it opened, else a titled notice. */
+export function HandoffNotice({ origin }: { origin: HandoffNoticeOrigin }): ReactNode {
+  if (origin.handoff) return <HandoffCard handoff={origin.handoff} />;
+  return <Notice direction={`handoff-${origin.outcome}`} title={HANDOFF_TITLE[origin.outcome]} body={origin.body} />;
+}
+
+/** A wolfd notice: the same block, open from the start since it is short. */
+function Notice({ direction, title, body }: { direction: string; title: string; body: string }): ReactNode {
   const { open, bodyId, onLine, chevron } = useDeliveryToggle("thread-message", true);
   return (
-    <div data-testid="thread-message" data-direction="declined" className={MESSAGE_BLOCK}>
+    <div data-testid="thread-message" data-direction={direction} className={MESSAGE_BLOCK}>
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the chevron is the keyboard toggle */}
       <div {...{ [FIND_SKIP_ATTR]: "" }} onClick={onLine} className="flex min-w-0 cursor-pointer items-center gap-2 font-ui text-xs text-muted-foreground">
         {chevron}
         <span data-testid="thread-message-label" className="min-w-0 flex-1 truncate font-medium uppercase tracking-wide">
-          Message declined
+          {title}
         </span>
       </div>
       {open && (
-        // Plain text, as the owner block: the reason is the owner's own words, not markdown.
+        // Plain text, as the owner block: a reason or an error in it is not markdown.
         <div id={bodyId} data-testid="thread-message-body" className="wp-prose whitespace-pre-wrap text-foreground">
-          {origin.body}
+          {body}
         </div>
       )}
     </div>

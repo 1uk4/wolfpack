@@ -29,6 +29,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       setSent(null);
     }
   };
+  const [threadFailed, setThreadFailed] = useState(false);
   const Icon = item.kind === "card" ? MessageCircleQuestion : item.kind === "loop" ? Repeat : ShieldCheck;
   const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
   // An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
@@ -43,7 +44,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           : `${label} approval`;
   const body = (
     <>
-      <span className="truncate text-sm font-medium">{headline}</span>
+      <span className={`${item.kind === "loop" ? "line-clamp-2" : "truncate"} text-sm font-medium`}>{headline}</span>
       <span className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
         {item.kind !== "card" && item.workId ? <WorkIdChip id={item.workId} inert /> : null}
         <span className="truncate">
@@ -67,6 +68,19 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
         ) : (
           <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</div>
         )}
+        {item.kind === "loop" && item.workId ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <OpenLoopThread item={item} onFailed={setThreadFailed} />
+            <Button
+              label={`Clear ${headline}`}
+              disabled={!canAct || clear.busy}
+              busy={clear.busy}
+              onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : null}
       </div>
       {askable ? (
         <div className="flex flex-wrap items-center gap-2 pl-6">
@@ -96,18 +110,10 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           )}
         </div>
       ) : null}
-      {item.kind === "loop" && item.workId ? (
-        <div className="flex flex-wrap items-center gap-2 pl-6">
-          <OpenLoopThread item={item} />
-          <Button
-            label={`Clear ${headline}`}
-            disabled={!canAct || clear.busy}
-            busy={clear.busy}
-            onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}
-          >
-            Clear
-          </Button>
-        </div>
+      {threadFailed ? (
+        <p role="alert" className="pl-6 text-xs text-destructive">
+          Couldn't check the thread. Try again.
+        </p>
       ) : null}
       {clear.notice && !clear.notice.ok ? (
         <p role="alert" className="pl-6 text-xs text-destructive">

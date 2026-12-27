@@ -31,6 +31,7 @@ The `task_*` tools live in `packages/memory-extension/unified-tasks.ts` and call
 | `task_note` | `work.appendRecord` | `POST /v1/work/:id/record` |
 | `task_update`, `task_stage`, `task_move`, `task_schedule`, `task_link`, `task_done` | `work.update` | `PATCH /v1/work/:id` |
 | `task_graduate`, archiving through `task_stage` | `work.fileRequest` | `POST /v1/work/:id/requests` |
+| `thread_open` (wolfd tool, home thread only; [0125](decisions/0125-wolf-to-wolf-messages.md)) | none: an owner row in wolfd | none |
 | `message_wolf` (wolfd tool, home thread only; [0125](decisions/0125-wolf-to-wolf-messages.md)) | `messages.post`, `messages.promote` | `POST /v1/wolves/:name/messages`, `POST /v1/messages/:id/promote` |
 
 Behaviour worth knowing:

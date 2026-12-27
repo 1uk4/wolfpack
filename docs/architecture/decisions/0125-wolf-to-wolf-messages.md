@@ -26,7 +26,7 @@ A wolf's home thread can write to another wolf's home thread. The hub keeps the 
 ## Delivery
 
 - The recipient gets the message after its current turn, never as a steer, and it is held while a card is open. A message cannot cut into work in progress.
-- The text starts "(Message from wolf <wolf>, not from the owner…)", says it carries no owner authority, and ends with a `[wolf-message …]` marker line. The console does not parse that marker yet, so the thread shows the raw text, not a "From <wolf>:" message.
+- The text starts "(Message from wolf <wolf>, not from the owner…)", says it carries no owner authority, and ends with a `[wolf-message …]` marker line.
 - The sender is told of a decline, with the reason if one was given. It is told nothing extra when a message is approved.
 - `status` and `deliveredAt` are separate. `sent` means the owner approved. `deliveredAt` means the recipient's wolfd accepted the message, not that it was read. This keeps an approval visible while the recipient's machine is off.
 - The hub retries delivery and the decline notice until the machine takes them, and wolfd ignores ids it has already handled.
@@ -43,20 +43,38 @@ A wolf's home thread can write to another wolf's home thread. The hub keeps the 
 - Delivery and the decline notice stop 30 days after the decision. The message stays in the store.
 - A repeated post with the same sender, recipient and text returns the undecided message, so a lost answer is safe to retry.
 
-## Events and the log
+## In the thread
 
-These land with the message log (work-wolfpack-rnZ5NkK).
+- An incoming message is drawn as a block labelled "From <wolf>". The console wants both the marker and the preamble naming the same wolf.
+- The sender's decline notice is drawn as a "Message declined" notice, not as the owner's words. It is matched by its opening words ("The owner declined your message") and its `[wolf-declined id=…]` end marker, so wolfd and the console change together.
+
+## Events and the log
 
 - `message.changed` carries the message id and status only, never the text. The console refetches the list.
 - The message list says `live: true` when the hub sends that event. An older hub refuses an unknown event type and drops the whole stream, so the console asks for it only then.
-- The log is a read-only page under Threads, showing the newest 200. Sending and declining stay where the owner is asked. It has no sidebar link of its own: the Threads · Messages switch leads to it.
+- The log is a read-only page at `#/messages`, under Threads, showing the newest 200. Sending and declining stay where the owner is asked. It has no sidebar link of its own: the Threads · Messages switch leads to it.
 
 ## Known limits
 
 - A message can be approved after seeing only the start of its first line.
-- A crash while telling a wolf of a decline can repeat the notice (being fixed in work-wolfpack-HzfOrzB).
 - Not yet proven with a live model choosing the tool, or across two physical machines.
 
 ## Hand-offs
 
-To be filled in: hand-offs move onto the same chat row in work-wolfpack-YW5sCN5.
+`thread_open` raises the same kind of owner row, with no hub involved (work-wolfpack-YW5sCN5). Code: `packages/wolfd/src/wolfd/cards/{handoff-rows,row-store}.ts`, `threads/feature-handoff.ts`, `routes/cards.ts`.
+
+- Rows are saved in the den's `handoff-rows.json`, so a restart raises them again. Messages and turns do not close them.
+- The owner's yes opens the thread in the background, with no second tool call. "Opening" is saved first, so a restart settles the row from what the thread shows.
+- Before opening, what the row showed is compared with what would run now. If it changed, nothing opens and the row asks again. An item that can no longer be handed off closes the row.
+- After 5 minutes the row says opening is slow and can be answered again. The first open may still finish; a second is never started.
+- The home thread is told the outcome by a system message, a ✕ or Cancel included.
+
+### Who can answer
+
+- workerd refuses `machine:` and `wolf:` tokens that write to a hand-off card.
+- Owner's decision, 26 Dec 2026: a process on the wolf's own machine that calls wolfd directly can still answer a hand-off row. Accepted for now, as with earlier hand-off cards, because a hand-off only opens a thread of that same wolf.
+- Rejected: the hub decides, as for messages. It closes that gap, but is more work, and there would be no hand-offs while the hub is down.
+
+## Stopped turns
+
+A sub-agent result queued when the owner stops its parent's turn, or stops the parent sub-agent, is held until the parent's next turn, so Stop is not undone. A new result still starts a turn, and the held ones go with it.

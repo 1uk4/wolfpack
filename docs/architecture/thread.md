@@ -36,6 +36,8 @@ After each turn of a thread with a focus, a fast-tier classifier says stay or sw
 
 A wolf message waiting for the owner is also a card on the sender's home thread, drawn as a row. It survives owner messages and turns, and only the hub decides it ([0125](decisions/0125-wolf-to-wolf-messages.md)).
 
+A hand-off asked by `thread_open` is the same kind of row, decided by wolfd and kept in `handoff-rows.json` (same decision).
+
 ## Subagents
 
 `SubagentSummary` (a `ThreadSummary` plus `parentThreadId` and the run fields) is what `/children` returns. Depth is 1: a child cannot spawn. Spawning from home needs a workspace (a `cwd`, a profile cwd or a focus). Caps (per wolf 3, per host 6) are read-only in wolf settings (`subagentCaps`). wolfd sets `WOLFPACK_THREAD_ID` in agent shells; the CLI defaults `--workspace` to it.

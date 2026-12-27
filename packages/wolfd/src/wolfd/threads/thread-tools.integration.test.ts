@@ -58,6 +58,7 @@ function setup(
     },
     handoffCardOpen: () => opts.cardOpen ?? false,
     handoffState: () => "none",
+    handoffThread: async () => undefined,
     featureThreads: () => threads,
     message: async () => "started",
     reportHome: async () => ({ to: "w/home", noted: true }),

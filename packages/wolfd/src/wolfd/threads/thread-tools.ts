@@ -17,6 +17,8 @@ export interface ThreadHost {
   item(workId: string): Promise<HandoffItem>;
   /** What the feature's thread shows now, for an open that did not finish: \`pointer\` is the first message it should have. */
   handoffState(workId: string, pointer: string): HandoffState;
+  /** The attached feature thread and its branch; rejects when the branch cannot be read. */
+  handoffThread(workId: string): Promise<{ id: string; branch?: string } | undefined>;
   /** What a hand-off would do, read from the feature's body (or its initiative's) by the same code the real hand-off uses. */
   handoffPreview(workId: string): Promise<HandoffPreview>;
   /** Open or reuse the feature thread and submit the pointer into it (createThread with a brief). */

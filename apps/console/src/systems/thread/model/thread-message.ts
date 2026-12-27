@@ -70,7 +70,7 @@ export interface HandoffNoticeOrigin {
   outcome: "opened" | "declined" | "dropped";
   /** The text without the marker. */
   body: string;
-  /** Opened, and the text names the thread. Absent after an open that did not finish cleanly. */
+  /** Opened, and the text names the thread. */
   handoff?: HandoffResult;
 }
 

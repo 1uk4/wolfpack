@@ -36,6 +36,7 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
     title?: string;
     finished?: boolean;
     autoship?: boolean;
+    thread?: { id: string; branch?: string };
   } = {};
   const rows = createHandoffRows({
     den,
@@ -56,6 +57,7 @@ function rig(den = tempDen(), limits: { openTimeoutMs?: number; retryMs?: number
       item: async () => ({ ok: true, title: next.title ?? "Plan it", kind: "feature", domain: "wolfpack", ...(next.finished ? { finished: true } : {}) }),
       handoffPreview: async () => ({ autoship: next.autoship ?? false, autonomy: next.autoship ? "auto-ship" : "ask" }),
       handoffState: (_workId, needle) => (typeof next.state === "function" ? next.state(needle) : (next.state ?? "none")),
+      handoffThread: async () => next.thread,
       open: async (workId) => {
         await next.open?.();
         opened.push(workId);
@@ -168,6 +170,26 @@ describe("a hand-off row", () => {
     expect(after.cards.size).toBe(0);
     expect(after.opened).toEqual([]);
     expect(after.told.join()).toContain("outcome=opened");
+  });
+
+  it.each([
+    ["created", "none" as const],
+    ["reused", "exists" as const],
+  ])("names the %s thread when an open that did not finish cleanly had delivered the pointer", async (how, was) => {
+    const r = rig();
+    r.next.state = was;
+    r.next.thread = { id: "w/feat-1", branch: "feat/abc" };
+    r.ask();
+    const id = r.callId();
+    r.next.open = () => {
+      r.next.state = "started";
+      return Promise.reject(new Error("boom"));
+    };
+    await r.rows.answer(id, YES);
+    await settle();
+    expect(r.told).toEqual([
+      `Handed off ${ID}: thread w/feat-1, branch feat/abc, ${how}, pointer accepted. Opening it did not finish cleanly. It works on its own; do not poll.\nDo not call thread_open again for it.\n\n[handoff-row id=${id} work=${ID} outcome=opened]`,
+    ]);
   });
 
   it("after a restart mid-open says the thread was made, and a no does not claim nothing was opened", async () => {

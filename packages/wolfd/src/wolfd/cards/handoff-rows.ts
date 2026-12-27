@@ -120,6 +120,8 @@ interface HandoffOpener {
   item(workId: string): Promise<HandoffItem>;
   handoffState(workId: string, needle: string): HandoffState;
   handoffPreview(workId: string): Promise<HandoffPreview>;
+  /** The feature's thread and its branch (`(none)` as in handedOffText when it has none); undefined when there is no thread to name. */
+  handoffThread(workId: string): Promise<{ id: string; branch?: string } | undefined>;
   /** \`approved\`: cut the thread from what the owner saw instead of reading it again. */
   open(workId: string, firstPrompt: string, openerThreadId: string, approved?: HandoffPreview): Promise<ThreadSummary & { created: boolean }>;
 }
@@ -260,12 +262,23 @@ export function createHandoffRows(d: {
     raise(r);
   };
 
+  /** The pointer is in the thread though opening it failed: the same sentence as handedOffText when the thread can be named. */
+  const uncleanText = async (r: Row): Promise<string> => {
+    const t = await d
+      .opener()
+      .handoffThread(r.workId)
+      .catch((e) => void d.onError(e));
+    if (!t || !r.before)
+      return `Handed off ${r.workId}: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.`;
+    const how = r.before.exists ? "reused" : "created";
+    return `Handed off ${r.workId}: thread ${t.id}, branch ${t.branch ?? "(none)"}, ${how}, pointer accepted. Opening it did not finish cleanly. It works on its own; do not poll.`;
+  };
+
   /** After an open that threw, or one a restart cut short: act on what the thread shows. */
-  const settle = (r: Row, restarted: boolean, e?: unknown): void => {
+  const settle = async (r: Row, restarted: boolean, e?: unknown): Promise<void> => {
     const state = stateOf(r);
     if (state === "closed" || (e instanceof HttpError && e.code === "thread_closed")) return drop(r, "its thread is closed.");
-    if (state === "started" && !r.before?.same)
-      return opened(r, `Handed off ${r.workId}: its thread has the pointer, though opening it did not finish cleanly. It works on its own; do not poll.`);
+    if (state === "started" && !r.before?.same) return opened(r, await uncleanText(r));
     const why = (): string => {
       if (state === "unknown") return WHY.unknown;
       if (state === "started") return WHY.again;
@@ -297,7 +310,7 @@ export function createHandoffRows(d: {
     } catch (e) {
       d.onError(e);
       // Already decided (something after the decision threw): the card must not come back.
-      if (r.tell === undefined) settle(r, false, e);
+      if (r.tell === undefined) await settle(r, false, e);
     }
   };
 
@@ -366,7 +379,7 @@ export function createHandoffRows(d: {
       for (const r of [...rows]) {
         try {
           if (r.tell !== undefined) tell(r);
-          else if (r.opening) settle(r, true);
+          else if (r.opening) void settle(r, true).catch(d.onError);
           else raise(r);
         } catch (e) {
           d.onError(e);

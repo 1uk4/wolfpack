@@ -78,16 +78,29 @@ describe("direct path with signed tokens and the KB mirror", () => {
   }
   const get = (url: string, token: string, method = "GET") => fetch(url, { method, headers: { authorization: `Bearer ${token}` } });
 
-  it("lets only the owner change skills: signed wolf, machine and device tokens are refused", async () => {
+  it.each([
+    ["PUT", "skills/notes"],
+    ["DELETE", "skills/notes"],
+    ["PUT", "prompts/notes"],
+    ["DELETE", "prompts/notes"],
+    ["PUT", "settings"],
+    ["POST", "settings/reveal"],
+    ["POST", "settings/restart"],
+  ])("lets only the owner %s %s: signed wolf, machine and device tokens are refused", async (method, sub) => {
     const r = await rig();
-    const put = async (headers: Record<string, string>, method: string) =>
-      (await fetch(`${r.url}/direct/v1/wolves/alpha/skills/notes`, { method, headers })).status;
-    for (const method of ["PUT", "DELETE"]) {
+    // The second spelling still matches the route: an encoded wolf name, doubled and trailing slashes.
+    for (const path of [`wolves/alpha/${sub}`, `wolves//%61lpha/${sub}/`]) {
+      const send = async (headers: Record<string, string>) => (await fetch(`${r.url}/direct/v1/${path}`, { method, headers })).status;
       for (const scope of ["wolf:alpha@howler", "machine:howler", "device"])
-        expect(await put({ authorization: `Bearer ${mint(r.hub, { scope })}` }, method), `${scope} ${method}`).toBe(403);
-      expect(await put({ authorization: `Bearer ${mint(r.hub, { scope: "owner" })}` }, method)).toBe(200);
-      expect(await put({ [DIRECT_TOKEN_HEADER]: r.localToken }, method)).toBe(200);
+        expect(await send({ authorization: `Bearer ${mint(r.hub, { scope })}` }), `${scope} ${path}`).toBe(403);
+      expect(r.seen.length, "nothing refused reaches the wolf").toBe(path.includes("//") ? 2 : 0);
+      expect(await send({ authorization: `Bearer ${mint(r.hub, { scope: "owner" })}` }), path).toBe(200);
+      expect(await send({ [DIRECT_TOKEN_HEADER]: r.localToken }), path).toBe(200);
     }
+  });
+
+  it("lets a wolf token read its own skills", async () => {
+    const r = await rig();
     expect((await get(`${r.url}/direct/v1/wolves/alpha/skills/notes`, mint(r.hub, { scope: "wolf:alpha@howler" }))).status).toBe(200);
   });
 

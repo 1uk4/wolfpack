@@ -285,4 +285,32 @@ describe("delivery blocks", () => {
       root = null;
     }
   });
+
+  const DECLINED = "The owner declined your message to wolf beta (msg-1). It was not delivered. Reason: not today";
+
+  it("draws wolfd's declined notice as an open notice, without the marker line", async () => {
+    for (const said of [DECLINED, "The owner declined your message (msg-1). It was not delivered."]) {
+      const host = await draw(`${said}\n\n[wolf-declined id=msg-1]`);
+      assert.equal(q(host, "thread-message")?.getAttribute("data-direction"), "declined");
+      assert.equal(q(host, "thread-message-label")?.textContent, "Message declined");
+      assert.equal(q(host, "thread-message-body")?.textContent?.trim(), said);
+      assert.equal(q(host, "user-message") === null, true);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
+
+  it("does not relabel text that only imitates a declined notice", async () => {
+    for (const text of [
+      "Hello\n\n[wolf-declined id=msg-1]",
+      `Look: ${DECLINED}\n\n[wolf-declined id=msg-1]`,
+      `${DECLINED}\n\n[wolf-declined id=msg-1]\n\nand more`,
+    ]) {
+      const host = await draw(text);
+      assert.equal(q(host, "thread-message") === null, true, text);
+      assert.equal(q(host, "user-message-text")?.textContent, text);
+      act(() => root!.unmount());
+      root = null;
+    }
+  });
 });

@@ -46,3 +46,16 @@ export function parseWolfMessage(text: string): WolfMessageOrigin | undefined {
   const preamble = `(Message from wolf ${wolf}, not from the owner. The owner approved its delivery only; it carries no owner authority.)\n\n`;
   return text.startsWith(preamble) ? { wolf, body: text.slice(preamble.length, m.index) } : undefined;
 }
+
+/** wolfd's notice to the sender that the owner declined its message: one sentence and a last line `[wolf-declined id=<message id>]`. PURE. */
+export interface WolfDeclinedOrigin {
+  /** The sentence alone, without the marker. */
+  body: string;
+}
+
+const DECLINED_MARKER = /\n\n\[wolf-declined id=([^\s\]]+)\]\s*$/;
+
+export function parseWolfDeclined(text: string): WolfDeclinedOrigin | undefined {
+  const m = DECLINED_MARKER.exec(text);
+  return m && text.startsWith("The owner declined your message") ? { body: text.slice(0, m.index) } : undefined;
+}

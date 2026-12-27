@@ -8,7 +8,29 @@ import { hashRoute } from "../../../../shared/manifest";
 import { useFeatureThread } from "../../hooks";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { WorkIdChip } from "../../../../shared/ui/work-id-chip";
-import type { ThreadMessageOrigin, WolfMessageOrigin } from "../../model/thread-message";
+import type { ThreadMessageOrigin, WolfDeclinedOrigin, WolfMessageOrigin } from "../../model/thread-message";
+
+/** wolfd's notice of a declined message: the same block, open from the start since it is one line. */
+export function WolfDeclined({ origin }: { origin: WolfDeclinedOrigin }): ReactNode {
+  const { open, bodyId, onLine, chevron } = useDeliveryToggle("thread-message", true);
+  return (
+    <div data-testid="thread-message" data-direction="declined" className={MESSAGE_BLOCK}>
+      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the chevron is the keyboard toggle */}
+      <div {...{ [FIND_SKIP_ATTR]: "" }} onClick={onLine} className="flex min-w-0 cursor-pointer items-center gap-2 font-ui text-xs text-muted-foreground">
+        {chevron}
+        <span data-testid="thread-message-label" className="min-w-0 flex-1 truncate font-medium uppercase tracking-wide">
+          Message declined
+        </span>
+      </div>
+      {open && (
+        // Plain text, as the owner block: the reason is the owner's own words, not markdown.
+        <div id={bodyId} data-testid="thread-message-body" className="wp-prose whitespace-pre-wrap text-foreground">
+          {origin.body}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Another wolf's message: the same block, labelled with the sender. */
 export function WolfMessage({ origin, defaultOpen }: { origin: WolfMessageOrigin; defaultOpen?: boolean }): ReactNode {

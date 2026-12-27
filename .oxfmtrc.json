@@ -1,0 +1,10 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "tabWidth": 2,
+  "singleQuote": false,
+  "semi": true,
+  "trailingComma": "all",
+  "printWidth": 160,
+  "ignorePatterns": ["**/*.json", "**/*.md", "**/dist/**", "**/.next/**", "**/out/**", "**/node_modules/**", "**/data/**", "pnpm-lock.yaml", "**/__fixtures__/**"]
+}

@@ -1,5 +1,6 @@
 {
   "name": "@wolfpack/protocol",
+  "description": "Versioned zod wire schemas for everything that crosses HTTP and SSE between wolfpack components.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
@@ -7,17 +8,11 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": "./dist/index.js",
-    "./attachments": "./dist/attachments.js",
-    "./ledger-time": "./dist/ledger-time.js",
-    "./objects": "./dist/objects.js",
-    "./stub": "./dist/stub/index.js",
-    "./contract": "./dist/contract/index.js",
-    "./health-lag": "./dist/health-lag.js",
-    "./update-state": "./dist/update-state.js",
-    "./updates": "./dist/updates.js",
-    "./runtime-home": "./dist/runtime-home.js",
-    "./seal": "./dist/seal.js",
-    "./providers": "./dist/providers.js"
+    "./graph": "./dist/graph/index.js",
+    "./attachments": "./dist/schema/thread/attachments.js",
+    "./ledger-time": "./dist/schema/activity/ledger-time.js",
+    "./objects": "./dist/schema/objects/object-views.js",
+    "./testing": "./dist/testing/index.js"
   },
   "scripts": {
     "build": "tsc --build",
@@ -26,11 +21,16 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/protocol/src"
   },
   "dependencies": {
+    "@wolfpack/work": "*",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

@@ -8,7 +8,10 @@ import { parseAgentDefinition, type AgentDefinition, type AgentSource, type List
 
 /** The profiles shipped with wolfpack (`packages/agents/agents`). */
 export function bundledAgentsDir(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "agents");
+  const here = dirname(fileURLToPath(import.meta.url));
+  // In the install bundle the code sits at the bundle top, so `agents/` is beside it, not one level up.
+  const beside = join(here, "agents");
+  return existsSync(beside) ? beside : resolve(here, "..", "agents");
 }
 
 // The shipped standards folder is resolved once (it never moves); standard TEXT is not cached: an override edit applies on the next load.
@@ -29,6 +32,16 @@ export function bundledStandardsDir(): string {
   return standardsDir;
 }
 
+/** Capabilities a standard needs from the workspace adapter (01: `standards.needs`). The git standard is skipped for a folder workspace. */
+export const DEFAULT_STANDARD_NEEDS: Readonly<Record<string, readonly string[]>> = { git: ["status", "history"] };
+
+/** Whether the workspace can follow standard `name`. No capabilities declared (a git checkout, or no workspace file) = every standard applies. */
+function standardApplies(name: string, opts: DiscoverOptions): boolean {
+  if (!opts.capabilities) return true;
+  const needs = opts.standardNeeds?.[name] ?? DEFAULT_STANDARD_NEEDS[name] ?? [];
+  return needs.every((c) => opts.capabilities?.[c] === true);
+}
+
 const STANDARD_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
 /**
@@ -44,11 +57,13 @@ export function standardsFor(declared: readonly string[] = []): string[] {
 }
 
 /**
- * One standard's text, read fresh each time. Precedence, highest first: the project's `<cwd>/.pi/standards/<name>.md`, the wolf's
+ * One standard's text, read fresh each time. Precedence, highest first: the workspace's hub standard (`hubStandards`), the project's `<cwd>/.pi/standards/<name>.md`, the wolf's
  * `<agentDir>/standards/<name>.md`, the shipped default. Undefined (with a loud error naming the agent, standard and path) when
  * the shipped default cannot be read either.
  */
 function readStandard(agent: string, name: string, opts: DiscoverOptions): string | undefined {
+  const hub = opts.hubStandards?.[name.toLowerCase()];
+  if (hub !== undefined) return hub.trim();
   for (const dir of [join(opts.cwd, ".pi", "standards"), join(opts.agentDir, "standards")]) {
     try {
       return readFileSync(join(dir, `${name}.md`), "utf8").trim();
@@ -73,7 +88,7 @@ function readStandard(agent: string, name: string, opts: DiscoverOptions): strin
  * An invalid standard name throws; a standard that cannot be read is logged and left out (the agent still loads).
  */
 function withStandards<T extends AgentDefinition>(def: T, opts: DiscoverOptions): T {
-  const names = standardsFor(def.standards);
+  const names = standardsFor(def.standards).filter((n) => standardApplies(n, opts));
   if (!names.length) return def;
   const texts = names.map((n) => readStandard(def.name, n, opts)).filter((t): t is string => t !== undefined);
   return { ...def, body: [def.body, ...texts].filter(Boolean).join("\n\n---\n\n") };
@@ -88,6 +103,12 @@ export interface DiscoverOptions {
   packageDirs?: readonly string[];
   /** @internal Tests only. Where the shipped standards live; default: the bundled `standards` folder. Tests point it at a fixture. */
   standardsDir?: string;
+  /** Adapter capabilities of the workspace (workspace.yaml). A standard whose needed capabilities are false is left out; the override order is unchanged. Unset: all standards apply. */
+  capabilities?: Readonly<Record<string, boolean>>;
+  /** Per-standard needed capabilities from workspace.yaml `standards.needs`; replaces the default for the names it lists. */
+  standardNeeds?: Readonly<Record<string, readonly string[]>>;
+  /** The workspace's standards already fetched from the hub, by lower-case name. A hub standard always wins over the project, wolf and shipped ones; `capabilities` still filters first. */
+  hubStandards?: Readonly<Record<string, string>>;
 }
 
 /** Directories in precedence order, lowest first. */
@@ -104,7 +125,9 @@ export function discoverAgents(opts: DiscoverOptions): ListedAgentDefinition[] {
   const agents = new Map<string, ListedAgentDefinition>();
   for (const { path: dir, source } of sources(opts)) {
     if (!existsSync(dir)) continue;
-    for (const file of readdirSync(dir).sort().filter((entry) => entry.endsWith(".md"))) {
+    for (const file of readdirSync(dir)
+      .sort()
+      .filter((entry) => entry.endsWith(".md"))) {
       const parsed = parseAgentDefinition(readFileSync(join(dir, file), "utf8"), file.replace(/\.md$/, ""));
       if (!parsed) continue;
       try {

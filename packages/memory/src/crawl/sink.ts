@@ -23,11 +23,7 @@ export interface CrawlSink {
  *  is a per-user /var/folders path) so the dev microscope is where you expect. */
 export const DEFAULT_SINK_BASE = "/tmp/wolfpack-crawl";
 
-export function createSink(
-  sessionId: string,
-  base?: string,
-  quiet = false
-): CrawlSink {
+export function createSink(sessionId: string, base?: string, quiet = false): CrawlSink {
   const dir = join(base ?? DEFAULT_SINK_BASE, sessionId);
   mkdirSync(dir, { recursive: true });
   const logPath = join(dir, "run.log");

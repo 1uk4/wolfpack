@@ -1,170 +1,156 @@
-# CI: VERIFY only. No secrets, no artifacts published (release artifacts are built at release time, not here).
-# Feature work (any push, PR into a non-stable branch): affected-only. A "release" (PR into stable, push to stable): the whole suite,
-# tracer and release-smoke unconditionally, plus the eval project. Live tests (real Claude) never run here: `wolfpack pr prepare` runs them on the Mac.
-# scripts/affected.mjs decides what runs: changed packages + their transitive dependents.
+# CI PR GATE: VERIFY only, target under 3 minutes. No secrets, no artifacts published.
+# Runs on pull requests only: guards, lint, typecheck (own job), affected unit tests (`vitest --project default`: spawns no process) and console tests.
+# A PR into stable also calls after-merge.yml (full mode) as the `stable` job, so the required `ci` check enforces the slow stream too.
+# A PR into wolf/1uk4 calls it with scope=runtime as the `runtime` job: slow project and stub tracer, only when wolfd, hubd, workerd, kb*, memory, extensions or the private tracer are affected (the base branch breaks otherwise).
+# Everything slow (`--project slow`, tracer, console-smoke, eval) is after-merge.yml: after merge, nightly, and on PRs into stable.
+# No serial detect job: every job runs scripts/affected.mjs itself (.github/actions/affected, ~2 s) and gates its steps on the result.
+# Caches are only restored here; after-merge.yml saves them on push to wolf/1uk4. Live tests (real Claude) never run here.
 name: ci
 on:
-  push:
-    branches: ['**']   # tag pushes (<component>/vX.Y.Z) are release.yml's, not CI's
   pull_request:
 permissions:
   contents: read
-# Concurrency stays per branch so a newer commit cancels the older run. It cannot dedupe the same sha on two branches (different groups);
-# that case is handled by the coveredByPr gate in `detect`: a push whose sha is the head of an open PR skips, the pull_request run does the work.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  detect:
+  checks:
+    # dependency guard, private terms, oxlint and oxfmt (whole repo, blocking), UI guard.
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read   # for the covered-by-PR lookup below
-    outputs:
-      coveredByPr: ${{ steps.cov.outputs.coveredByPr }}
-      prNumber: ${{ steps.cov.outputs.prNumber }}
-      affected: ${{ steps.a.outputs.affected }}
-      any: ${{ steps.flags.outputs.any }}
-      release: ${{ steps.release.outputs.release }}
+    timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          package-manager-cache: false   # no install in this job: skip v6's automatic cache restore/save
-      - id: cov
-        name: covered by an open PR? (push only; the pull_request run is the full superset)
-        if: github.event_name == 'push'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.sha }}
-          REPO: ${{ github.repository }}
-        run: |
-          # Matches on head sha, not branch name: a PR branch that lags behind does not cover this commit.
-          # Any API failure, forbidden answer or unparsable output falls back to "not covered" = run everything. Never to skipping.
-          covered=false; pr=""
-          if out=$(gh api "repos/$REPO/commits/$SHA/pulls" 2>/dev/null) && pr=$(printf '%s' "$out" | jq -r --arg sha "$SHA" '[.[] | select(.state == "open" and .head.sha == $sha)][0].number // empty' 2>/dev/null) && [ -n "$pr" ]; then
-            covered=true
-          else
-            pr=""
-          fi
-          echo "coveredByPr=$covered" >> "$GITHUB_OUTPUT"
-          echo "prNumber=$pr" >> "$GITHUB_OUTPUT"
-          echo "coveredByPr=$covered prNumber=$pr"
-      - id: release
-        name: release run? (PR into stable or push to stable)
-        env:
-          RELEASE: ${{ github.base_ref == 'stable' || github.ref == 'refs/heads/stable' }}
-        run: echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
-      - id: a
-        name: affected packages
-        env:
-          RELEASE: ${{ steps.release.outputs.release }}
-          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-        run: |
-          # a release runs everything: an empty base makes affected.mjs mark all packages
-          if [ "$RELEASE" = true ]; then BASE=""; fi
-          # first push / zero sha / unreachable base => affected.mjs marks everything
-          node scripts/affected.mjs "$BASE" "$HEAD" --github-output
-      - id: flags
-        run: |
-          node -e 'const a=JSON.parse(process.env.A);console.log("any="+(a.all||a.packages.length>0||a.extensionsTests||a.scriptsTests||a.desktopTests))' >> "$GITHUB_OUTPUT"
-        env:
-          A: ${{ steps.a.outputs.affected }}
-
-
-  # verify was one serialized job (install+build, tsc, vitest, console tests). It is now three parallel jobs (checks, vitest x2 shards, console-tests) behind the single `ci` aggregate.
-  # Each job repeats the same setup (install, test env, tsc --build of the affected projects: the tests import workspace packages from dist).
-  checks:
-    # lockfile guard + console lint + tsc --build (typecheck of the affected projects). No other workspace has a real lint script (they echo "no lint configured").
-    needs: detect
-    if: needs.detect.outputs.any == 'true' && needs.detect.outputs.coveredByPr != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      A: ${{ needs.detect.outputs.affected }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: lockfile guard (package-lock.json is current, both locks agree)
-        # npm still builds the release from package-lock.json; this fails a PR that changed a package.json without regenerating both locks.
-        # Both guards run even if one fails; the last step fails the job.
-        id: lock
+      - uses: ./.github/actions/affected
+      - if: env.ANY == 'true'
+        uses: ./.github/actions/setup
+      - name: dependency guard (every import is declared in its package.json)
+        if: env.ANY == 'true'
+        id: deps
         continue-on-error: true
-        run: pnpm check:lockfiles
-      - name: lint (console, eslint)
+        run: pnpm check:deps
+      - name: import layers (packages import downward only)
+        if: env.ANY == 'true'
+        run: pnpm check:imports
+      - name: repo layout (top-level dirs, apps set, scripts glue, one decisions folder)
+        if: env.ANY == 'true'
+        run: pnpm check:layout
+      - name: kebab-case file and folder names
+        if: env.ANY == 'true'
+        run: pnpm check:names
+      - name: package manifests (name, license, private, type, engines, exports, README)
+        if: env.ANY == 'true'
+        run: pnpm check:packages
+      - name: test placement (no tests/ or fixtures/ dirs)
+        if: env.ANY == 'true'
+        run: pnpm check:tests
+      - name: file and folder sizes (over 1000 lines, over 25 files per folder)
+        if: env.ANY == 'true'
+        run: pnpm check:sizes
+      - name: re-export shims (only folder index barrels and package entry files may be pure re-exports)
+        if: env.ANY == 'true'
+        run: pnpm check:shims
+      - name: knip (unused files, exports and dependencies)
+        if: env.ANY == 'true'
+        run: pnpm check:knip
+      - name: private terms (the public export names no private host, IP, path, wolf or product)
+        # The denylist is private and not exported; where the file is absent the script prints a notice and passes.
+        if: env.ANY == 'true'
+        id: priv
+        continue-on-error: true
+        run: node scripts/check-private-terms.mjs --denylist .github/privacy-denylist.txt
+      - name: lint (oxlint, blocking)
+        if: env.ANY == 'true'
         id: lint
         continue-on-error: true
-        run: pnpm --filter @wolfpack/console lint
-      - name: tsc --build (affected projects)
-        id: tsc
+        run: pnpm lint
+      - name: format (oxfmt, blocking)
+        if: env.ANY == 'true'
+        id: fmt
         continue-on-error: true
+        run: pnpm format:check
+      - name: UI guard (console, warn only)
+        # ADR 0116: never fails CI; new offenders beyond apps/console/scripts/check-ui.allow.json print as warnings
+        if: env.ANY == 'true'
+        continue-on-error: true
+        run: pnpm --filter @wolfpack/console check:ui
+      - name: fail if any check failed
+        if: always() && env.ANY == 'true'
+        env:
+          DEPS: ${{ steps.deps.outcome }}
+          PRIV: ${{ steps.priv.outcome }}
+          LINT: ${{ steps.lint.outcome }}
+          FMT: ${{ steps.fmt.outcome }}
+        run: |
+          echo "dependency guard: $DEPS; private terms: $PRIV; lint: $LINT; format: $FMT"
+          if [ "$DEPS" != success ] || [ "$PRIV" != success ] || [ "$LINT" != success ] || [ "$FMT" != success ]; then exit 1; fi
+
+  typecheck:
+    # tsc --build of the affected projects, plus memory's test typecheck. Its own job so it runs parallel to the tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - if: env.ANY == 'true'
+        uses: ./.github/actions/setup
+      - name: tsc --build (affected projects)
+        if: env.ANY == 'true'
         run: |
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           # if/else, not `a && b || c`: with that form a failing tsc fell through to the echo and the step passed.
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
-      - name: fail if any check failed
-        if: always()
-        env:
-          LOCK: ${{ steps.lock.outcome }}
-          LINT: ${{ steps.lint.outcome }}
-          TSC: ${{ steps.tsc.outcome }}
+      - name: typecheck extensions
+        # After tsc --build: the extensions import the packages' built declarations (wolfd, engine, memory), so they must be fresh.
+        if: (success() || failure()) && env.ANY == 'true'
+        run: pnpm typecheck:extensions
+      - name: typecheck memory with its tests
+        # packages/memory/tsconfig.json excludes tests and src/testing; tsconfig.test.json checks them, and only the typecheck script runs it.
+        if: (success() || failure()) && env.ANY == 'true'
         run: |
-          echo "lockfile guard: $LOCK; console lint: $LINT; tsc --build: $TSC"
-          if [ "$LOCK" != success ] || [ "$LINT" != success ] || [ "$TSC" != success ]; then exit 1; fi
+          if node -e 'process.exit(JSON.parse(process.env.A).packages.includes("@wolfpack/memory") ? 0 : 1)'; then pnpm --filter @wolfpack/memory typecheck; else echo "memory not affected"; fi
 
   vitest:
-    # same affected-packages command as the old verify job plus vitest's --shard, applied after the file filter, so the shards together run every file once
-    needs: detect
-    if: needs.detect.outputs.any == 'true' && needs.detect.outputs.coveredByPr != 'true'
+    # affected unit tests, default project only (no integration, no spawned processes). The shards apply vitest's --shard after the file filter, so together they run every file once.
+    # tsc --build stays: workspace packages resolve through dist. It is incremental against the restored tsc cache (a few seconds when warm).
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: ["1/3", "2/3", "3/3"]
     env:
-      A: ${{ needs.detect.outputs.affected }}
       SHARD: ${{ matrix.shard }}
-      WOLFPACK_DESKTOP_TEST_NODE: "1"   # apps/desktop supervisor test runs the runtime bundles under this job's Node 22 (no Electron binary on the runner)
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: test environment (git identity + pack models block; no secrets)
-        # Some suites commit in temp repos and resolve models from ~/.wolfpack/config.yaml, which a dev box has and a runner does not.
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.invalid
-          git config --global init.defaultBranch main
-          mkdir -p ~/.wolfpack
-          printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: subscription\n    vps: api\n' > ~/.wolfpack/config.yaml
-      - name: tsc --build (affected projects)
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - if: env.ANY == 'true'
+        uses: ./.github/actions/setup
+      - if: env.ANY == 'true'
+        uses: ./.github/actions/test-env
+      - name: tsc --build (affected projects; incremental, workspace packages resolve through dist)
+        if: env.ANY == 'true'
         run: |
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
-      - name: desktop runtime bundles (the supervisor test starts the real hubd, workerd and wolfd)
-        if: needs.detect.outputs.affected && (fromJSON(needs.detect.outputs.affected).all || fromJSON(needs.detect.outputs.affected).desktopTests)
-        run: |
-          pnpm -r --filter "./packages/*" build
-          node apps/desktop/scripts/build-runtime.mjs
       - name: vitest (affected packages, shard ${{ matrix.shard }})
+        if: env.ANY == 'true'
         run: |
           ALL=$(node -p 'JSON.parse(process.env.A).all')
           if [ "$ALL" = true ]; then pnpm exec vitest run --project default --shard "$SHARD"; exit; fi
           mapfile -t F < <(node -e '
             const a=JSON.parse(process.env.A);
             const f=[...a.vitestPaths];
-            if(a.extensionsTests)f.push("extensions/");
+            if(a.extensionsTests)f.push("packages/memory-extension/","packages/browser-extension/","packages/telegram-extension/");
             if(a.scriptsTests)f.push("scripts/");
             if(a.desktopTests)f.push("apps/desktop/electron/");
             console.log(f.join("\n"))')
@@ -172,116 +158,145 @@ jobs:
           if [ -n "${F[0]:-}" ]; then pnpm exec vitest run --project default --shard "$SHARD" "${F[@]}"; else echo "no vitest paths affected"; fi
 
   console-tests:
-    needs: detect
-    if: needs.detect.outputs.any == 'true' && needs.detect.outputs.coveredByPr != 'true' && fromJSON(needs.detect.outputs.affected).consoleTests
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # 3 shards of the sorted test-file list (apps/console/scripts/shard-files.mjs); the `ci` aggregate needs all of them
+    timeout-minutes: 4
+    # 5 shards of the sorted test-file list (apps/console/scripts/shard-files.mjs)
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: ["1/5", "2/5", "3/5", "4/5", "5/5"]
     name: console-tests (${{ matrix.shard }})
     env:
-      A: ${{ needs.detect.outputs.affected }}
       CONSOLE_TEST_SHARD: ${{ matrix.shard }}
-      CONSOLE_TEST_TIMINGS: "1"   # spec reporter plus the 15 slowest files at the end
+      CONSOLE_TEST_TIMINGS: "1" # spec reporter plus the 15 slowest files at the end
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: test environment (git identity + pack models block; no secrets)
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.invalid
-          git config --global init.defaultBranch main
-          mkdir -p ~/.wolfpack
-          printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: subscription\n    vps: api\n' > ~/.wolfpack/config.yaml
+          fetch-depth: 0
+      - uses: ./.github/actions/affected
+      - if: env.CONSOLE == 'true'
+        uses: ./.github/actions/setup
+      - if: env.CONSOLE == 'true'
+        uses: ./.github/actions/test-env
       - name: tsc --build (affected projects)
+        if: env.CONSOLE == 'true'
         run: |
           mapfile -t P < <(node -p 'JSON.parse(process.env.A).tsProjects.join("\n")')
           if [ ${#P[@]} -gt 0 ]; then pnpm exec tsc --build "${P[@]}"; else echo "no TS projects affected"; fi
       - name: console tests
+        if: env.CONSOLE == 'true'
         run: pnpm --filter @wolfpack/console test
 
-  tracer:
-    needs: detect
-    if: needs.detect.outputs.coveredByPr != 'true' && (needs.detect.outputs.release == 'true' || fromJSON(needs.detect.outputs.affected).tracer)
+  install-e2e:
+    # The laptop path of the worker installer on Linux (dash as /bin/sh): build the bundle, prove it runs from an empty dir, run the real install.sh with no node on PATH
+    # (it downloads Node and checks the pinned sha256), then `wolfpack join` against an unreachable hub and a fake hub. Runs only when the installer, bundle or join code changed.
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: stub tracer (hubd + workerd + stub wolfd, no secrets)
-        run: infra/tracer/run-tracer.sh
-      - name: upload tracer logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tracer-out
-          path: infra/tracer/out/
-          retention-days: 7
-          if-no-files-found: ignore
-
-  release-smoke:
-    needs: detect
-    if: needs.detect.outputs.coveredByPr != 'true' && (needs.detect.outputs.release == 'true' || fromJSON(needs.detect.outputs.affected).release)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 22
-          package-manager-cache: false   # no install in this job: skip v6's automatic cache restore/save
-      - name: build wolfd release (x64, local only, not uploaded)
-        run: scripts/build-wolfd-release.sh --arch x64 --out "$RUNNER_TEMP/rel"
-      - name: smoke the tarball
-        run: scripts/smoke-wolfd-release.sh "$(ls "$RUNNER_TEMP"/rel/wolfd-*-linux-x64.tar.gz)"
-
-  eval:
-    # slow evals (KB tree-rules, llm-split), release runs only; skipped (counts as passing) elsewhere
-    needs: detect
-    if: needs.detect.outputs.release == 'true' && needs.detect.outputs.coveredByPr != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 4
-    concurrency:
-      group: ci-eval-${{ github.event.pull_request.number || github.ref }}
-      cancel-in-progress: false   # an eval run is expensive: let it finish rather than cancel on a new push
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - name: test environment (git identity + pack models block; no secrets)
+          fetch-depth: 0
+      - name: changed?
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.invalid
-          git config --global init.defaultBranch main
-          mkdir -p ~/.wolfpack
-          printf 'models:\n  main:  { model: claude-opus-5-5 }\n  smart: { model: claude-sonnet-5-5 }\n  fast:  { model: claude-haiku-5-5 }\n  transport:\n    local: subscription\n    vps: api\n' > ~/.wolfpack/config.yaml
-      - name: build kb and the projects it references (the evals import @wolfpack/engine from dist)
-        run: pnpm exec tsc --build packages/kb
-      - run: pnpm test:eval
+          if git diff --name-only "$BASE" "$HEAD" | grep -Eq '^(packages/|pnpm-lock\.yaml$|scripts/install/|\.github/workflows/ci\.yml$)'; then echo run=true >> "$GITHUB_OUTPUT"; else echo run=false >> "$GITHUB_OUTPUT"; fi
+      - if: steps.changed.outputs.run == 'true'
+        uses: ./.github/actions/setup
+      - name: build the bundle, prove it runs from an empty dir and starts a first wolf
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          pnpm build:packages
+          node scripts/install/build-install-bundle.mjs --out "$RUNNER_TEMP/bundle" --version ci-e2e
+          node scripts/install/check-install-bundle.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+          node scripts/install/e2e-wolf-start.mjs "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz"
+      - name: install.sh under dash with no node on PATH (downloads node, verifies the pinned sha256)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -eu
+          T="$RUNNER_TEMP/tools"; mkdir -p "$T"
+          for t in sh dash curl tar cut head mktemp uname rm mv cp mkdir cat chmod sed grep printf sha256sum gzip ls ln readlink id sleep systemctl loginctl; do p="$(command -v $t || true)"; if [ -n "$p" ]; then ln -sf "$p" "$T/$t"; fi; done
+          ! PATH="$T" command -v node
+          export H="$RUNNER_TEMP/home"; mkdir -p "$H"
+          SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz.sha256")"
+          node --input-type=module -e 'import { INSTALL_SCRIPT } from "./packages/hubd/dist/server/pages/install-script.js"; process.stdout.write(INSTALL_SCRIPT)' > "$RUNNER_TEMP/install.sh"
+          env -i PATH="$T" HOME="$H" dash "$RUNNER_TEMP/install.sh" --no-join --bundle-file "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" --bundle-sha256 "$SHA"
+          env -i PATH="$T" HOME="$H" "$H/.local/bin/wolfpack" --help | head -3
+          # a wrong bundle sha256 must die and leave the install untouched
+          if env -i PATH="$T" HOME="$H" dash "$RUNNER_TEMP/install.sh" --no-join --bundle-file "$RUNNER_TEMP/bundle/wolfpack-bundle.tar.gz" --bundle-sha256 0000; then echo 'bad sha accepted'; exit 1; fi
+      - name: wolfpack join (unreachable hub, then a fake hub with --no-start)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -eu
+          T="$RUNNER_TEMP/tools"; H="$RUNNER_TEMP/home"
+          W() { env -i PATH="$T" HOME="$H" "$H/.local/bin/wolfpack" "$@"; }
+          out="$(W join http://127.0.0.1:9 --code X 2>&1 || true)"; echo "$out"
+          echo "$out" | grep -q 'tailscale up'
+          cat > "$RUNNER_TEMP/fakehub.mjs" <<'JS'
+          import http from "node:http";
+          http.createServer((req, res) => {
+            res.setHeader("content-type", "application/json");
+            if (req.url === "/v1/pair") { req.resume(); return req.on("end", () => res.end(JSON.stringify({ token: "t", tokenId: "i", hostId: "h1" }))); }
+            res.end("{}");
+          }).on("upgrade", (req, sock) => sock.destroy()).listen(7199, "127.0.0.1");
+          JS
+          node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
+          trap 'kill $HUB 2>/dev/null || true' EXIT
+          sleep 1
+          W join http://127.0.0.1:7199 --code X --no-start
+          test "$(stat -c %a "$H/.wolfpack/workerd/keys.env")" = 600
+          test "$(stat -c %a "$H/.wolfpack/workerd/hub.json")" = 600
+          U="$H/.config/systemd/user/wolfpack-workerd.service"
+          grep -q -- '--key-file' "$U" && grep -q 'Restart=on-failure' "$U"
+          # a second run keeps the pairing
+          W join http://127.0.0.1:7199 --code X --no-start | grep -q 'already paired'
+      - name: systemd --user start (skipped when the runner has no user session)
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          set -u
+          sudo loginctl enable-linger "$USER" 2>/dev/null || true
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          if ! systemctl --user show-environment >/dev/null 2>&1; then echo "::notice::no systemd --user session on this runner: start step skipped"; exit 0; fi
+          T="$RUNNER_TEMP/tools"; H="$RUNNER_TEMP/home"
+          node "$RUNNER_TEMP/fakehub.mjs" & HUB=$!
+          trap 'systemctl --user disable --now wolfpack-workerd.service 2>/dev/null || true; rm -f "$HOME/.config/systemd/user/wolfpack-workerd.service"; kill $HUB 2>/dev/null || true' EXIT
+          sleep 1
+          env -i PATH="$T:/usr/bin:/bin" HOME="$HOME" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" "$H/.local/bin/wolfpack" join http://127.0.0.1:7199 --code X
+          ok=0
+          for i in $(seq 1 20); do if systemctl --user is-active --quiet wolfpack-workerd.service; then ok=1; break; fi; sleep 1; done
+          if [ "$ok" != 1 ]; then journalctl --user -u wolfpack-workerd --no-pager | tail -20 || true; echo "worker service never became active"; exit 1; fi
+
+  stable:
+    # PR into stable only: the full slow stream (slow project, tracer, console-smoke, eval). Skipped elsewhere; a skipped job counts as passing in `ci`.
+    if: github.base_ref == 'stable'
+    uses: ./.github/workflows/after-merge.yml
+    permissions:
+      contents: read
+      issues: write # the called workflow's report job asks for it (it never runs on PRs, but the grant must cover it)
+
+  runtime:
+    # PR into wolf/1uk4 only: slow project + stub tracer when runtime packages, extensions or the tracer are affected (scope=runtime; the called jobs skip themselves otherwise). Skipped elsewhere; counts as passing in `ci`.
+    if: github.base_ref == 'wolf/1uk4'
+    uses: ./.github/workflows/after-merge.yml
+    with:
+      scope: runtime
+    permissions:
+      contents: read
+      issues: write
 
   ci:
+    # the one required check: fails if any gate job failed or was cancelled
     if: always()
-    needs: [detect, checks, vitest, console-tests, tracer, release-smoke, eval]
+    needs: [checks, typecheck, vitest, console-tests, install-e2e, stable, runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: covered by PR (a push whose sha is the head of an open PR; the pull_request run is the check)
-        if: needs.detect.outputs.coveredByPr == 'true'
-        env:
-          PR: ${{ needs.detect.outputs.prNumber }}
-        run: |
-          echo "covered by PR #$PR run; see the pull_request check"
       - name: all required jobs passed or were skipped
-        if: needs.detect.outputs.coveredByPr != 'true'
         run: |
           echo '${{ toJSON(needs.*.result) }}'
-          if echo '${{ toJSON(needs.*.result) }}' | grep -Eq 'failure|cancelled'; then exit 1; fi
+          bad=$(echo '${{ toJSON(needs.*.result) }}' | jq -r '[.[] | select(. != "success" and . != "skipped")] | length')
+          if [ "$bad" != 0 ]; then exit 1; fi

@@ -1,0 +1,36 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { defaultModels, localChildEnv, resolveUpOptions, scaffoldWolf } from "./up.js";
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "up-"));
+
+describe("wolfpack up", () => {
+  it("scaffolds one wolf once and never overwrites its identity", () => {
+    const home = tmp();
+    const a = scaffoldWolf({ home, wolf: "scout" });
+    expect(a.created).toBe(true);
+    fs.writeFileSync(path.join(a.dir, "agent/AGENTS.md"), "mine");
+    const b = scaffoldWolf({ home, wolf: "scout" });
+    expect(b.created).toBe(false);
+    expect(fs.readFileSync(path.join(a.dir, "agent/AGENTS.md"), "utf8")).toBe("mine");
+    expect(fs.readFileSync(path.join(a.dir, "wolf.yaml"), "utf8")).toContain('name: "scout"\n');
+  });
+
+  it("drops inherited hub settings so a local wolfd does no hub lookups", () => {
+    const out = localChildEnv({ WORK_ENDPOINT: "http://h", WORK_TOKEN: "t", WOLFPACK_HUB_URL: "u", ANTHROPIC_API_KEY: "k", PATH: "/bin" });
+    expect(out).toEqual({ ANTHROPIC_API_KEY: "k", PATH: "/bin" });
+  });
+
+  it("generates an api transport table", () => {
+    expect(JSON.parse(defaultModels()).transport).toBe("api");
+  });
+
+  it("resolves ports from flags over env and rejects bad or equal ports", () => {
+    const o = resolveUpOptions({ "console-port": 4000 }, { WOLFPACK_UP_CONSOLE_PORT: "5000", WOLFPACK_HOME: "/h" }, "/x");
+    expect([o.consolePort, o.wolfdPort, o.home, o.wolf]).toEqual([4000, 3141, "/h", "scout"]);
+    expect(() => resolveUpOptions({ "wolfd-port": 99999 }, {}, "/x")).toThrow(/not a port/);
+    expect(() => resolveUpOptions({ "wolfd-port": 4000, "console-port": 4000 }, {}, "/x")).toThrow(/must differ/);
+  });
+});

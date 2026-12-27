@@ -1,0 +1,7 @@
+{
+  "sizeUnits": "world",
+  "nodeSize": 3,
+  "arrowLength": 14,
+  "regions": { "bitmap": 384, "enabled": true },
+  "physics": { "depthMode": "vertical" }
+}

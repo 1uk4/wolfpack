@@ -1,0 +1,73 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // Blocking in CI (pnpm check:knip). Every ignore names its reason.
+  "ignoreIssues": {
+    // built d.ts of hubd (present after a build) mentions zod through a re-exported schema type
+    "packages/hubd/dist/**": ["unlisted"],
+    // console: ~580 exports used only inside their own file; unexporting is a separate sweep
+    "apps/console/**": ["exports", "types", "duplicates", "files", "dependencies", "devDependencies", "unlisted"],
+    // desktop .cjs module.exports lists; knip --fix mangles them
+    "apps/desktop/**": ["exports"],
+    // deliberate duplicate-export aliases
+
+    "packages/kb-core/src/knowledge-lint.ts": ["duplicates"],
+    "packages/kb-core/src/work.ts": ["duplicates"],
+    "packages/memory/src/den/den.ts": ["duplicates"],
+    "packages/kb-store/src/store/retired-entries.ts": ["duplicates"],
+  },
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.mjs", "scripts/*.test.ts", "scripts/ui-review/*.{mjs,test.ts}", "deploy/**/*.mjs"],
+      // root project: scripts and deploy only (other top-level folders are not part of the published tree)
+      "project": ["scripts/**/*.{mjs,ts}", "deploy/**/*.mjs", "*.{ts,mjs}"],
+      // devDeps used by root tooling/scripts knip cannot see
+      "ignoreDependencies": [
+        "@resvg/resvg-js",
+        "@wolfpack/engine",
+        "@wolfpack/wolfd",
+        "@wolfpack/kb-read",
+        "@wolfpack/kb-core",
+        "@wolfpack/kb-curate",
+        "@wolfpack/kb-store",
+        "@wolfpack/memory",
+        "tldts",
+        "turbo",
+        "typebox",
+      ],
+    },
+    "apps/console": {
+      "entry": ["scripts/*.{mjs,ts}", "static-shell/*.mjs", "src/**/*.test.{ts,tsx}", "scripts/*.test.ts"],
+    },
+    "apps/desktop": {
+      "ignoreDependencies": ["electron-builder", "concurrently", "app-builder-lib"],
+      // preload.cjs has no importer: Electron loads it by path (path.join(__dirname, "preload.cjs") in main.cjs)
+      "entry": ["electron/setup/setup.js", "electron/preload.cjs", "scripts/*.mjs"],
+    },
+    "packages/telegram-extension": {
+      "entry": ["index.ts"],
+    },
+    "packages/memory-extension": { "entry": ["**/*.integration.test.ts"], "ignoreDependencies": ["@earendil-works/pi-durable"] },
+    "packages/browser-extension": { "entry": ["**/*.integration.test.ts"] },
+    // tsconfig project reference; entry resolved by path at runtime
+    // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
+    "packages/devtools": {
+      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs"],
+      "ignoreBinaries": ["iconutil"],
+    },
+    "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
+    // resolved at runtime through createRequire
+    "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
+    // system binary
+    // bench/: run by hand (node bench/run-ts.mjs …), not imported
+    "packages/hubd": { "entry": ["bench/*.{mjs,ts}"], "ignoreBinaries": ["systemd-notify"] },
+    // entries spawned by path in tests; root-oneshot is an esbuild entry of the pack bundle (its main is called by deploy/update/updater-root.mjs);
+    // journalctl is a system binary
+    "packages/workerd": {
+      "entry": ["src/adapters/fake-work-server-entry.mjs", "src/testing/fake-wolf.mjs", "src/services/updater/root-oneshot.ts"],
+      "ignoreBinaries": ["journalctl"],
+    },
+    // vite-node: run by scripts/CLI, not imported
+    "packages/kb-store": { "ignoreDependencies": ["vite-node"] },
+    "packages/kb-curate": { "entry": ["scripts/kb-health.mjs"], "ignoreDependencies": ["vite-node"] },
+  },
+}

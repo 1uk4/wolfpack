@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Console test runner: tsx --test over the given files (default: every tests/**/*.test.{ts,tsx}), 120 s per file.
-# Agents: do not run this directly. Use `wolfpack test run apps/console/tests/<file>` (shared queue, one file at a time).
+# Console test runner: tsx --test over the given files (default: every src and scripts **/*.test.{ts,tsx}), 120 s per file.
+# Agents: do not run this directly. Use `wolfpack run test -- run apps/console/src/<file>` (shared queue, one file at a time).
 # CI runs the whole suite through `pnpm --filter @wolfpack/console test`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,8 +13,8 @@ else
   exit 127
 fi
 if [ "$#" -eq 0 ]; then
-  # tests/ mirrors the source tree, so collect recursively.
-  set -- $(find tests -type f -name '*.test.ts' -o -name '*.test.tsx' | sort)
+  # tests sit next to their sources, so collect recursively.
+  set -- $(find src scripts -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) | sort)
   # CONSOLE_TEST_SHARD=N/M (CI) runs only shard N of M of the sorted list; unset runs everything.
   if [ -n "${CONSOLE_TEST_SHARD:-}" ]; then
     set -- $(node scripts/shard-files.mjs "$CONSOLE_TEST_SHARD" "$@")
@@ -25,5 +25,5 @@ if [ -n "${CONSOLE_TEST_TIMINGS:-}" ]; then
   # CI: keep the readable spec output, then list the slowest files.
   REPORTERS=(--test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/slowest-reporter.mjs --test-reporter-destination=stdout)
 fi
-# Per-file limit; keep the default equal to CONSOLE_FILE_TIMEOUT_MS in packages/cli/src/test-runner.ts.
+# Per-file limit; keep the default equal to CONSOLE_FILE_TIMEOUT_MS in packages/devtools/src/test-runner.ts.
 NODE_ENV=test exec "$TSX" --test --test-timeout="${CONSOLE_TEST_TIMEOUT_MS:-120000}" ${REPORTERS[@]+"${REPORTERS[@]}"} "$@"

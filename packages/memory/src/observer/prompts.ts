@@ -4,10 +4,7 @@
  * This file provides the dynamic prompt builders for live and document modes.
  */
 
-import {
-  LIVE_OBSERVER_USER_PROMPT,
-  CRAWL_OBSERVER_USER_PROMPT,
-} from "../config/prompts/observations.js";
+import { LIVE_OBSERVER_USER_PROMPT, CRAWL_OBSERVER_USER_PROMPT } from "../config/prompts/observations.js";
 import { fillPromptTemplate } from "../config/prompts/template.js";
 
 /**
@@ -26,10 +23,7 @@ export function buildObserverPrompt(chunkText: string): string {
  * document date (may be empty/undefined when undated).
  * Uses CRAWL_OBSERVER_SYSTEM from @wolfpack/engine.
  */
-export function buildCrawlObserverPrompt(
-  chunkText: string,
-  sourceDate?: string
-): string {
+export function buildCrawlObserverPrompt(chunkText: string, sourceDate?: string): string {
   return fillPromptTemplate(CRAWL_OBSERVER_USER_PROMPT, {
     sourceDate: sourceDate && sourceDate.trim() ? sourceDate : "(unknown — leave undated unless the text states a date)",
     chunkText,

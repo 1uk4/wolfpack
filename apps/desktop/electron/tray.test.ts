@@ -14,7 +14,14 @@ it("hides instead of quitting when the last window closes in app runtime, so the
 it("brings a minimised or tray-hidden window forward, and does nothing without a window", () => {
   const mk = (minimized: boolean, visible: boolean) => {
     const calls: string[] = [];
-    return { calls, isMinimized: () => minimized, isVisible: () => visible, restore: () => calls.push("restore"), show: () => calls.push("show"), focus: () => calls.push("focus") };
+    return {
+      calls,
+      isMinimized: () => minimized,
+      isVisible: () => visible,
+      restore: () => calls.push("restore"),
+      show: () => calls.push("show"),
+      focus: () => calls.push("focus"),
+    };
   };
   const minimised = mk(true, true);
   focusFirstWindow(minimised);

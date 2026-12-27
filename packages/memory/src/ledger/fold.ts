@@ -5,12 +5,7 @@
  * Observations use first-valid-record-wins semantics keyed by timestamp.
  * Drops are tombstones — once dropped, an observation never comes back.
  */
-import type {
-  Observation,
-  LedgerEvent,
-  ObservationsRecorded,
-  ObservationsDropped,
-} from "./types.js";
+import type { Observation, LedgerEvent, ObservationsRecorded, ObservationsDropped } from "./types.js";
 
 export interface FoldedLedger {
   /** All recorded observations (including dropped) */
@@ -54,9 +49,7 @@ export function foldLedger(events: LedgerEvent[]): FoldedLedger {
   }
 
   const observations = Array.from(byTimestamp.values());
-  const activeObservations = observations.filter(
-    (o) => !droppedTimestamps.has(o.timestamp)
-  );
+  const activeObservations = observations.filter((o) => !droppedTimestamps.has(o.timestamp));
 
   return {
     observations,
@@ -78,13 +71,8 @@ export function poolTokens(observations: Observation[]): number {
  * Select observations to promote (consolidate) — the oldest above the target.
  * Returns the overflow batch and the remaining buffer.
  */
-export function selectPromotionOverflow(
-  active: Observation[],
-  targetTokens: number
-): { promote: Observation[]; keep: Observation[] } {
-  const sorted = [...active].sort((a, b) =>
-    a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
-  );
+export function selectPromotionOverflow(active: Observation[], targetTokens: number): { promote: Observation[]; keep: Observation[] } {
+  const sorted = [...active].sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
 
   // Keep the most recent up to targetTokens, promote the rest
   let keepTokens = 0;
@@ -108,7 +96,5 @@ export function selectPromotionOverflow(
  * Sort observations chronologically.
  */
 export function sortObservations(observations: Observation[]): Observation[] {
-  return [...observations].sort((a, b) =>
-    a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0
-  );
+  return [...observations].sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
 }

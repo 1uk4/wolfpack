@@ -15,12 +15,15 @@
  *   KB_BASE               — knowledge-base root (resolve curated entries)
  *   WOLFPACK_DOMAIN       — default domain for claims (default: wolfpack)
  */
+import { loadWolfPlugins } from "@wolfpack/engine/plugins";
 import { createEngine, engineSteps, loadModelTable, type ModelTable } from "@wolfpack/engine";
-import type { KbRoots } from "@wolfpack/kb/shared";
-import { consolidateSession } from "./consolidate.js";
+import type { KbRoots } from "@wolfpack/kb-core";
+import { createKbPort } from "@wolfpack/kb-read/client";
+import { hubTargetFromEnv } from "@wolfpack/client/glue";
+import { consolidateSession } from "./consolidation/consolidate.js";
 import { listSessionIds } from "./session/memory.js";
-import { getConsolidatedSessions } from "./den.js";
-import { readResendSet, resendDenTopics } from "./resend.js";
+import { getConsolidatedSessions } from "./den/den.js";
+import { readResendSet, resendDenTopics } from "./den/resend.js";
 import { resolve } from "node:path";
 
 async function main(): Promise<void> {
@@ -49,6 +52,7 @@ async function main(): Promise<void> {
 
   let table: ModelTable;
   try {
+    await loadWolfPlugins(); // wolf.yaml plugins: register their providers before the table is resolved
     ({ table } = loadModelTable());
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
@@ -81,21 +85,24 @@ async function main(): Promise<void> {
       }
     : undefined;
   const defaultDomain = process.env.WOLFPACK_DOMAIN ?? "wolfpack";
+  // The CLI is a composition root: it builds the KB port memory is handed everywhere else.
+  const kb = kbRoots ? createKbPort({ roots: kbRoots, hub: hubTargetFromEnv(process.env) }) : undefined;
 
   // Backfill: emit a contribution delta for EVERY existing den topic (not just
   // ones changed this session). Seeds the KB with a wolf's accumulated memory.
   // Includes archived topics; distill outputs are reused when a body is unchanged.
   if (flags["emit-den"]) {
-    if (!kbRoots) {
+    if (!kbRoots || !kb) {
       console.error("--emit-den requires KB_OPS (librarian-ops root)");
       process.exit(1);
     }
-    // Archived topics (absorbed by Dewey; latest version per id, rejects too)
+    // Archived topics (absorbed by the librarian; latest version per id, rejects too)
     // first, then pending ones. Forced: bodies emitted before are re-sent.
     const set = readResendSet(resolvedDen);
     const { archived, pending, topics } = set;
     const stats = await resendDenTopics(set, {
       engine,
+      kb,
       roots: kbRoots,
       wolf: wolfName,
       defaultDomain,
@@ -104,7 +111,7 @@ async function main(): Promise<void> {
     const emitted = stats.emitted;
     console.log(`  distill: ${stats.distilled} distilled, ${stats.split} split, ${stats.held} held, ${stats.pending} pending`);
     console.log(
-      `emit-den: ${emitted} deltas from ${topics.length} topics (${archived.length} archived, ${pending.length} pending) \u2192 ${kbRoots.opsRoot}/inbox/${wolfName}`
+      `emit-den: ${emitted} deltas from ${topics.length} topics (${archived.length} archived, ${pending.length} pending) \u2192 ${kbRoots.opsRoot}/inbox/${wolfName}`,
     );
     return;
   }
@@ -116,16 +123,12 @@ async function main(): Promise<void> {
     sessionIds = [flags.session];
   } else if (flags.all) {
     const allSessions = listSessionIds(resolvedMemory);
-    const done = new Set(
-      getConsolidatedSessions(resolvedDen).map((s) => s.sessionId)
-    );
+    const done = new Set(getConsolidatedSessions(resolvedDen).map((s) => s.sessionId));
     sessionIds = allSessions.filter((s) => !done.has(s));
   } else {
     // Default: show available sessions
     const allSessions = listSessionIds(resolvedMemory);
-    const done = new Set(
-      getConsolidatedSessions(resolvedDen).map((s) => s.sessionId)
-    );
+    const done = new Set(getConsolidatedSessions(resolvedDen).map((s) => s.sessionId));
     const pending = allSessions.filter((s) => !done.has(s));
 
     console.log(`Wolf: ${wolfName}`);
@@ -166,13 +169,13 @@ async function main(): Promise<void> {
       memoryRoot: resolvedMemory,
       sessionId,
       kbRoots,
+      kb,
       defaultDomain,
       skipClaims: !kbRoots,
     });
 
     console.log(
-      `  Topics: ${result.topicsProcessed} processed ` +
-        `(${result.topicsMerged} merged, ${result.topicsCreated} created, ${result.topicsSkipped} skipped)`
+      `  Topics: ${result.topicsProcessed} processed ` + `(${result.topicsMerged} merged, ${result.topicsCreated} created, ${result.topicsSkipped} skipped)`,
     );
     if (result.claimsSubmitted > 0) {
       console.log(`  Claims: ${result.claimsSubmitted} submitted`);

@@ -11,7 +11,7 @@ import {
   recordFeatureId,
 } from "./binding.js";
 
-const base = { kind: "task", assignee: "1uk4", wolf: "1uk4", bound: false };
+const base = { kind: "task", assignee: "howler", wolf: "howler", bound: false };
 
 describe("shouldBindOnCreate", () => {
   it("binds a task/issue/spike assigned to this wolf when nothing is bound", () => {
@@ -19,7 +19,7 @@ describe("shouldBindOnCreate", () => {
   });
   it("does not bind when something is bound, when assigned elsewhere, or for workspaces", () => {
     expect(shouldBindOnCreate({ ...base, bound: true })).toBe(false);
-    expect(shouldBindOnCreate({ ...base, assignee: "hal" })).toBe(false);
+    expect(shouldBindOnCreate({ ...base, assignee: "alpha" })).toBe(false);
     for (const kind of ["feature", "initiative", "idea"]) expect(shouldBindOnCreate({ ...base, kind })).toBe(false);
   });
   it("an explicit bind wins for bindable items, never for workspaces", () => {
@@ -29,7 +29,7 @@ describe("shouldBindOnCreate", () => {
   });
   it("says why it did not bind", () => {
     expect(notBoundReason({ ...base, bound: true })).toContain("already bound");
-    expect(notBoundReason({ ...base, assignee: "hal" })).toContain("hal");
+    expect(notBoundReason({ ...base, assignee: "alpha" })).toContain("alpha");
     expect(notBoundReason({ ...base, kind: "feature" })).toContain("workspaces");
     expect(notBoundReason({ ...base, bind: false })).toContain("bind was false");
   });
@@ -53,7 +53,8 @@ describe("headsUp", () => {
 
 describe("texts", () => {
   it("rules cover bind-first, one per session, rebind, relay subagent reports", () => {
-    for (const w of ["BEFORE", "One bound item per session", "Rebind", "relay the decisions and findings", "not kept in memory"]) expect(BINDING_RULES).toContain(w);
+    for (const w of ["BEFORE", "One bound item per session", "Rebind", "relay the decisions and findings", "not kept in memory"])
+      expect(BINDING_RULES).toContain(w);
   });
   it("status label: short title or unbound", () => {
     expect(bindingLabel(null)).toBe("⛓ unbound");
@@ -73,11 +74,15 @@ describe("texts", () => {
 });
 
 describe("recordFeatureId", () => {
-  const client = (items: Record<string, any>) => ({ get: async (id: string) => { if (!items[id]) throw new Error("404"); return items[id]; } });
+  const client = (items: Record<string, any>) => ({
+    get: async (id: string) => {
+      if (!items[id]) throw new Error("404");
+      return items[id];
+    },
+  });
   it("is the parent only when it is a real feature", async () => {
-    const c = client({ f: { id: "f", kind: "feature" }, inbox: { id: "inbox", kind: "feature", container: true } });
+    const c = client({ f: { id: "f", kind: "feature" } });
     expect(await recordFeatureId(c as any, { partOf: "f" })).toBe("f");
-    expect(await recordFeatureId(c as any, { partOf: "inbox" })).toBeUndefined();
     expect(await recordFeatureId(c as any, { partOf: "gone" })).toBeUndefined();
     expect(await recordFeatureId(c as any, {})).toBeUndefined();
   });
@@ -88,13 +93,14 @@ describe("createSerial", () => {
     const { createSerial } = await import("./binding.js");
     const serial = createSerial();
     const log: string[] = [];
-    const job = (name: string, ms: number, fail = false) => serial(async () => {
-      log.push(`start ${name}`);
-      await new Promise((r) => setTimeout(r, ms));
-      log.push(`end ${name}`);
-      if (fail) throw new Error(name);
-      return name;
-    });
+    const job = (name: string, ms: number, fail = false) =>
+      serial(async () => {
+        log.push(`start ${name}`);
+        await new Promise((r) => setTimeout(r, ms));
+        log.push(`end ${name}`);
+        if (fail) throw new Error(name);
+        return name;
+      });
     const results = await Promise.allSettled([job("a", 20, true), job("b", 1), job("c", 1)]);
     expect(log).toEqual(["start a", "end a", "start b", "end b", "start c", "end c"]);
     expect(results.map((r) => r.status)).toEqual(["rejected", "fulfilled", "fulfilled"]);

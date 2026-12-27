@@ -1,0 +1,37 @@
+# The root half of the one update path (work-wolfpack-KpWRQGm). Instances: run | rollback, nothing else (polkit allows exactly these two for the
+# workerd-wolves user; updater-root.mjs refuses any other). workerd writes /var/lib/workerd-wolves/update-request.json (channel, force, clearFailed);
+# this unit PARSES it, takes the bundle URL and sha256 from the release manifest, switches /opt/wolfpack/wolfpack, restarts hubd, every wolfd@* and
+# workerd-wolves (in that order, one at a time) and judges health itself. It is its own cgroup, so restarting workerd-wolves cannot kill it.
+# By hand: `deploy/update/setup.sh dry-run` runs everything except the switch and the restarts.
+[Unit]
+Description=Wolfpack update (%i)
+After=network-online.target
+Wants=network-online.target
+AssertPathExists=/opt/wolfpack/update/updater-root.mjs
+
+[Service]
+Type=oneshot
+# Root-owned, 600. The ONLY place a test manifest URL (WOLFPACK_UPDATE_MANIFEST_URL, loopback or github.com) is honoured.
+EnvironmentFile=-/etc/wolfpack/update.env
+# The directory workerd writes its request into (the same variable the workerd-wolves unit sets): ONE path for both sides.
+Environment=WORKERD_CONFIG_DIR=/var/lib/workerd-wolves
+# Only one oneshot at a time, either instance: flock -n refuses at once (exit 75) while another holds it. (Conflicts= between @run and @rollback is
+# deliberately NOT used: starting the other instance would STOP the one that is mid-switch.) The updater also keeps /opt/wolfpack/update/lock.
+ExecStart=/usr/bin/flock -n -E 75 /opt/wolfpack/update/oneshot.lock /usr/bin/node /opt/wolfpack/update/updater-root.mjs %i
+# Worst case, one CPU, 1 hubd + up to 3 wolfd@ + workerd-wolves: a unit restart takes at most its stop (30 s) plus its start timeout (hubd 300 s,
+# the others 90 s): 330 + 3*120 + 120 = 810 s of restarts; health is one deadline of 60 s plus two settles of 6 s = 72 s; so a leg is 882 s.
+# The worst path is three legs: the update, the watchdog's own rollback, and (if the watchdog is lost after that) one more leg back: 3*882 s.
+# Download + verify + unpack: 300 s. Total 882*3 + 300 = 2946 s (49.1 min); 60 min is the margin.
+TimeoutStartSec=60min
+# Needs root (it restarts system units and writes /opt/wolfpack), so keep what hardening fits.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/wolfpack /var/lib/workerd-wolves
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+UMask=0022

@@ -1,0 +1,69 @@
+/** Run history of loops: `<dataDir>/loops/<workId>.runs.json`, the last 60 runs of one loop, newest first. Written atomically; each loop's file is read once and then served from memory (this hub is its only writer). */
+import { readFileSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { writeFileAtomic } from "@wolfpack/memory";
+import { LoopRunSchema, type LoopRun } from "@wolfpack/protocol";
+
+const LOOP_RUNS_KEEP = 60;
+
+export interface LoopRunStore {
+  /** Newest first. */
+  list(workId: string, limit?: number): LoopRun[];
+  /** The run still running or waiting, if any. */
+  current(workId: string): LoopRun | undefined;
+  /** Insert a run, or replace the one with the same runId. */
+  put(workId: string, run: LoopRun): Promise<void>;
+  /** Finished runs (ok, failed, skipped) that ended within the last 7 days of `now`, counted by status. */
+  recent7d(workId: string, now: number): { ok: number; failed: number; skipped: number };
+}
+
+export function createLoopRunStore(dir: string): LoopRunStore {
+  const file = (id: string) => join(dir, `${id.replace(/[^A-Za-z0-9._-]/g, "_")}.runs.json`);
+  const cache = new Map<string, LoopRun[]>();
+  const chains = new Map<string, Promise<void>>();
+  const read = (id: string): LoopRun[] => {
+    const hit = cache.get(id);
+    if (hit) return hit;
+    const runs = load(id);
+    cache.set(id, runs);
+    return runs;
+  };
+  const load = (id: string): LoopRun[] => {
+    try {
+      const r = LoopRunSchema.array().safeParse(JSON.parse(readFileSync(file(id), "utf8")));
+      return r.success ? r.data : [];
+    } catch {
+      return []; // missing or unreadable history reads as empty
+    }
+  };
+  return {
+    list: (id, limit = LOOP_RUNS_KEEP) => read(id).slice(0, limit),
+    current: (id) => read(id).find((r) => r.status === "running" || r.status === "waiting"),
+    async put(id, run) {
+      const runs = [...read(id)];
+      const at = runs.findIndex((r) => r.runId === run.runId);
+      if (at >= 0) runs[at] = run;
+      else runs.unshift(run);
+      const kept = runs.slice(0, LOOP_RUNS_KEEP);
+      cache.set(id, kept);
+      // Writes of one file are chained, and each writes the cache as it is then: renames can't land out of order, the last file is the latest state.
+      const prev = chains.get(id) ?? Promise.resolve();
+      const write = prev
+        .catch(() => undefined)
+        .then(async () => {
+          await mkdir(dir, { recursive: true });
+          await writeFileAtomic(file(id), JSON.stringify(cache.get(id)));
+        });
+      chains.set(id, write);
+      await write;
+    },
+    recent7d(id, now) {
+      const out = { ok: 0, failed: 0, skipped: 0 };
+      for (const r of read(id))
+        if ((r.status === "ok" || r.status === "failed" || r.status === "skipped") && r.endedAt && now - Date.parse(r.endedAt) <= 7 * 86_400_000)
+          out[r.status]++;
+      return out;
+    },
+  };
+}

@@ -32,5 +32,4 @@ describe("desktop updater feed", () => {
     expect(workflow).toMatch(/gh release create desktop-latest --prerelease/);
     expect(workflow).toMatch(/gh release upload desktop-latest[^\n]*latest-mac\.yml[^\n]*--clobber/);
   });
-
 });

@@ -5,9 +5,15 @@
     "outDir": "dist"
   },
   "include": ["src"],
+  "exclude": ["**/*.test.ts", "src/testing/**"],
   "references": [
+    { "path": "../agents" },
+    { "path": "../client" },
     { "path": "../engine" },
-    { "path": "../kb" },
-    { "path": "../protocol" }
+    { "path": "../kb-core" },
+    { "path": "../kb-curate" },
+    { "path": "../kb-read" },
+    { "path": "../protocol" },
+    { "path": "../work" }
   ]
 }

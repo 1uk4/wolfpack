@@ -1,0 +1,56 @@
+{
+ "nodes": [
+  {
+   "id": "dom:acme",
+   "kind": "domain",
+   "depth": 0,
+   "label": "acme"
+  },
+  {
+   "id": "sec:sec-acme-SecCc03",
+   "kind": "section",
+   "depth": 1,
+   "label": "Section One"
+  },
+  {
+   "id": "sec:sec-acme-SecBb02",
+   "kind": "section",
+   "depth": 1,
+   "label": "Section Two"
+  },
+  {
+   "id": "sec:sec-acme-SecAa01",
+   "kind": "section",
+   "depth": 1,
+   "label": "Section Three"
+  },
+  {
+   "id": "ent:kb-acme-Tz00002",
+   "kind": "entry",
+   "depth": 2,
+   "label": "Example entry title"
+  }
+ ],
+ "edges": [
+  {
+   "source": "dom:acme",
+   "target": "sec:sec-acme-SecCc03",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-SecCc03",
+   "target": "sec:sec-acme-SecBb02",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-SecBb02",
+   "target": "sec:sec-acme-SecAa01",
+   "kind": "hierarchy"
+  },
+  {
+   "source": "sec:sec-acme-SecAa01",
+   "target": "ent:kb-acme-Tz00002",
+   "kind": "hierarchy"
+  }
+ ]
+}

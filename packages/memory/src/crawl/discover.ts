@@ -14,14 +14,7 @@ export interface DiscoverOptions {
 }
 
 /** Junk that is never knowledge, excluded by default. */
-export const DEFAULT_EXCLUDES = [
-  "**/.obsidian/**",
-  "**/.stfolder/**",
-  "**/node_modules/**",
-  "**/.git/**",
-  "**/.DS_Store",
-  "**/TaskNotes/Views/**",
-];
+export const DEFAULT_EXCLUDES = ["**/.obsidian/**", "**/.stfolder/**", "**/node_modules/**", "**/.git/**", "**/.DS_Store", "**/TaskNotes/Views/**"];
 
 const DEFAULT_INCLUDES = ["**/*.md"];
 
@@ -95,18 +88,11 @@ function walk(root: string): SourceFile[] {
  * Discover source files under `root`, applying include/exclude. Returns a
  * deterministic, lexicographically sorted list.
  */
-export function discoverSources(
-  root: string,
-  opts: DiscoverOptions = {}
-): SourceFile[] {
-  const includes = (opts.include?.length ? opts.include : DEFAULT_INCLUDES).map(
-    globToRegExp
-  );
+export function discoverSources(root: string, opts: DiscoverOptions = {}): SourceFile[] {
+  const includes = (opts.include?.length ? opts.include : DEFAULT_INCLUDES).map(globToRegExp);
   const excludes = [...DEFAULT_EXCLUDES, ...(opts.exclude ?? [])].map(globToRegExp);
 
   return walk(root)
-    .filter(
-      (f) => matchesAny(f.relPath, includes) && !matchesAny(f.relPath, excludes)
-    )
+    .filter((f) => matchesAny(f.relPath, includes) && !matchesAny(f.relPath, excludes))
     .sort((a, b) => a.relPath.localeCompare(b.relPath));
 }

@@ -113,7 +113,7 @@ describe("bundled visualizer", () => {
     const def = loadAgent("visualizer", { cwd: tmp(), agentDir: tmp() });
     expect(def).not.toBeNull();
     const tools = (def?.tools ?? "").split(",").map((t) => t.trim());
-    expect(tools).toEqual(["read", "write", "edit", "grep", "find", "ls"]);
+    expect(tools).toEqual(["read", "write", "edit", "grep", "find", "ls", "kb_map", "kb_read", "kb_search"]);
     expect(def?.cwd).toBe("../frames");
     expect(def?.isolation).toBe("none");
   });
@@ -152,6 +152,44 @@ describe("standards", () => {
       }
     }
     expect(loadAgent("worker", opts)?.body).toMatch(/^my worker/);
+  });
+
+  it("skips a standard whose needed capabilities the workspace lacks (folder: no git standard), keeping every other standard and the override order", () => {
+    const standardsDir = fixtureStandards();
+    const agentDir = tmp();
+    put(join(agentDir, "agents"), "worker.md", "---\nname: worker\nstandards: testing, git\n---\nmy worker");
+    put(join(agentDir, "standards"), "git.md", "# Wolf git override\n");
+    const folder = { cwd: tmp(), agentDir, standardsDir, capabilities: { isolate: false, status: false, history: false, review: false } };
+    const body = loadAgent("worker", folder)?.body;
+    expect(count(body, MARK)).toBe(1);
+    expect(body).not.toContain(GIT_MARK);
+    expect(body).not.toContain("# Wolf git override");
+    // A git workspace (or none declared) still gets the wolf's override of the git standard.
+    expect(loadAgent("worker", { ...folder, capabilities: { isolate: true, status: true, history: true, review: false } })?.body).toContain(
+      "# Wolf git override",
+    );
+    expect(loadAgent("worker", { cwd: folder.cwd, agentDir, standardsDir })?.body).toContain("# Wolf git override");
+    // A workspace can declare what a standard needs: a custom standard that needs review is skipped without it.
+    put(agentDir + "/agents", "worker.md", "---\nname: worker\nstandards: extra\n---\nmy worker");
+    expect(loadAgent("worker", { ...folder, standardNeeds: { extra: ["review"] } })?.body).not.toContain("# Extra standard");
+  });
+
+  it("a hub standard wins over project, wolf and shipped standards (case-insensitive name), and never reaches a folder workspace for git", () => {
+    const standardsDir = fixtureStandards();
+    const agentDir = tmp();
+    const cwd = tmp();
+    put(join(agentDir, "agents"), "worker.md", "---\nname: worker\nstandards: testing, git\n---\nmy worker");
+    put(join(cwd, ".pi", "standards"), "testing.md", "# Project testing\n");
+    put(join(agentDir, "standards"), "testing.md", "# Wolf testing\n");
+    const hubStandards = { testing: "# Hub testing\n", git: "# Hub git\n" };
+    const body = loadAgent("worker", { cwd, agentDir, standardsDir, hubStandards })?.body;
+    expect(body).toContain("# Hub testing");
+    expect(body).not.toContain("# Project testing");
+    expect(body).not.toContain("# Wolf testing");
+    // Without a hub doc the project override still wins over the wolf's.
+    expect(loadAgent("worker", { cwd, agentDir, standardsDir })?.body).toContain("# Project testing");
+    const folder = { cwd, agentDir, standardsDir, hubStandards, capabilities: { isolate: false, status: false, history: false, review: false } };
+    expect(loadAgent("worker", folder)?.body).not.toContain("# Hub git");
   });
 
   it("a wolf's standards override wins over the shipped one and is read fresh on every load (no cache); another wolf keeps the default", () => {

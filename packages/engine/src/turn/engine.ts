@@ -1,0 +1,528 @@
+/**
+ * WolfEngine: the one typed seam over @earendil-works/pi-durable. No HTTP, no protocol wire concerns; the serving
+ * layer composes this with `mapEngineEvents` + `stampEvent`. Nothing outside src/engine/ should import pi-durable
+ * going forward (existing harness internals migrate later).
+ */
+import { dirname } from "node:path";
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { Models } from "@earendil-works/pi-ai/models";
+import { createModels } from "@earendil-works/pi-ai/models";
+import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
+import {
+  CompactionEntry,
+  ConversationBusy,
+  createRegistry,
+  Harness,
+  ProviderDoc,
+  watchEvents,
+  type AgentChange,
+  type Conversation,
+  type Extension,
+  type Submission,
+  type UserInput,
+} from "@earendil-works/pi-durable";
+import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+import { compactionSettings, contextTokens, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
+import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
+import { attachConversationReader } from "./conversation-reader.js";
+import { backupSessionStore, type BackupResult } from "./backup.js";
+import type { EngineEvent, EngineSnapshot } from "./events.js";
+import { engineVersion } from "./version.js";
+import { steerConversation, stopConversation } from "./interrupt.js";
+import { CUT_NOTE_KIND, createCutLog, describeCut, STOP_FINAL_KIND, replaceAbortText, type CutKind } from "../tools/interrupt.js";
+import { SubagentOwner, subagentOwnerExtension } from "./owner.js";
+
+const ctx = BACKGROUND_CONTEXT;
+/** Entry kinds the console never shows (messages.ts keeps only pi.user / pi.assistant): the model-only cut note and the hidden final-step prompt. */
+export { CUT_NOTE_KIND, STOP_FINAL_KIND };
+function fallbackEntry(line: string) {
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  return {
+    kind: "pi.assistant",
+    model: [
+      {
+        role: "assistant",
+        content: [{ type: "text", text: line }],
+        api: "wolfpack",
+        provider: "wolfpack",
+        model: "stop-fallback",
+        usage: zero,
+        stopReason: "stop",
+        timestamp: Date.now(),
+      },
+    ],
+  } as never;
+}
+
+export type WhenBusy = "steer" | "followUp" | "reject";
+export type ThinkingLevel = NonNullable<AgentChange["thinkingLevel"]>;
+
+/** Thrown by submit() with whenBusy "reject" while a turn is running. Serving maps it to `busy` (409). */
+export class EngineBusyError extends Error {
+  constructor() {
+    super("conversation is busy");
+    this.name = "EngineBusyError";
+  }
+}
+
+export interface WolfEngineOptions {
+  /** Default: pi-ai's anthropic provider (api transport; reads ANTHROPIC_API_KEY). */
+  models?: Models;
+  /** Installed in the registry; conversations select tools from these by name. */
+  extensions?: readonly Extension[];
+  /** Working directory of conversations that don't set their own. Default: process.cwd(). */
+  cwd?: string;
+  /** Back up the store before the first open under this engine version. Default true. See backup.ts. */
+  backup?: boolean;
+  /** Engine fault reports (task faults, session failures). */
+  onReport?: (error: unknown) => void;
+  /** wolf.yaml `compaction:`. Unset: pi-durable's defaults. See compaction.ts. */
+  compaction?: CompactionConfig;
+}
+
+export interface ConfigureOptions {
+  model?: { provider: string; modelId: string };
+  thinkingLevel?: ThinkingLevel | null;
+  /** Names of tools (from installed extensions) this conversation may use. */
+  tools?: readonly string[];
+  cwd?: string;
+  /** System-prompt instructions rendered after every extension section. `null` clears. */
+  instructions?: string | null;
+}
+
+export interface SubmitOptions {
+  /** Plain text, or text + image parts (pi-ai content). */
+  input: UserInput;
+  whenBusy: WhenBusy;
+  /**
+   * The input answers pending cards: it is placed as a card-answer entry instead of a plain user message (the model
+   * still sees `input` as a user message). See cards.ts.
+   */
+  cardAnswers?: CardAnswerData;
+  /** Owner Steer: with whenBusy steer, cut the running tools at once instead of waiting for the tool round. Other steers (handoffs, subagent briefs) keep waiting. */
+  interrupt?: boolean;
+}
+
+export interface SubmitResult {
+  /** Engine id of the admitted submission (the protocol's messageId). */
+  messageId: string;
+  disposition: "started" | "steered" | "queued";
+}
+
+export interface EngineWatch {
+  /** State at attach, captured atomically with the subscription (no gap/dup before the first batch). */
+  snapshot: EngineSnapshot;
+  /** One array per engine commit. Ends when stop() is called or the engine closes. */
+  batches: AsyncIterable<readonly EngineEvent[]>;
+  stop(): Promise<void>;
+}
+
+export interface EngineConversation {
+  readonly id: string;
+  submit(opts: SubmitOptions): Promise<SubmitResult>;
+  /**
+   * Remove a submission that is still queued (pi-durable `Submission.abort`: its inbox item goes and it settles unanswered, so
+   * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
+   */
+  withdraw(messageId: string): Promise<"withdrawn" | "taken" | "unknown">;
+  /** Abort the running turn; resolves when idle. The event stream reports it (turn-end reason aborted). */
+  abort(opts?: { stop?: boolean }): Promise<void>;
+  configure(opts: ConfigureOptions): Promise<void>;
+  /**
+   * Manual compaction (reason "manual"; extension beforeCompact hooks run first, inside pi-durable). Works while a turn
+   * runs. Resolves once admitted; `done` settles (never rejects) when the compaction task has finished.
+   */
+  compact(instructions?: string): Promise<{ taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>;
+  /** Context size, window and compaction history. `compacting` covers manual compactions this process started. */
+  contextStats(): Promise<EngineContextStats & { compacting: boolean }>;
+  /** Engine-native events; feed `batches` through mapEngineEvents (seed with `snapshot`). */
+  watch(): Promise<EngineWatch>;
+}
+
+export interface WolfEngine {
+  /** pi-durable version in use. */
+  readonly version: string;
+  /** Set when open() backed up the store. */
+  readonly backup?: BackupResult;
+  readonly conversations: {
+    /** The store's reserved root conversation, created on first call. `init` applies only at creation. */
+    root(init?: ConfigureOptions): Promise<EngineConversation>;
+    get(id: string): Promise<EngineConversation | undefined>;
+    create(init?: ConfigureOptions): Promise<EngineConversation>;
+    /**
+     * A conversation owned by a parked task of `ownerId` (a subagent's): memory treats it as task-owned. The task is
+     * a background task of the owner, so aborting the owner's turn does not touch it. Returns the owning task's id.
+     */
+    createOwned(ownerId: string, init?: ConfigureOptions): Promise<{ conversation: EngineConversation; taskId: string }>;
+    /** Terminate a subagent's owner task (it is abort-marked and ends `aborted`); the owned conversation's work is aborted with it. */
+    releaseOwner(taskId: string): Promise<void>;
+    /** The id the model provider sees as the conversation's stream `sessionId` (undefined until its first request). */
+    providerSessionId(id: string): Promise<string | undefined>;
+  };
+  /**
+   * @internal test seam: the opened pi-durable Harness, for tests that must create forks and task-owned
+   * conversations (nothing in the serving path does yet). Don't use it elsewhere.
+   */
+  readonly harness: Harness;
+  /** Names of every tool the installed extensions register (what a conversation with no `tools` selection is offered). */
+  toolNames(): string[];
+  /** Continue interrupted work. Call on every start. */
+  resume(): void;
+  close(): Promise<void>;
+}
+
+export async function openWolfEngine(storagePath: string, opts: WolfEngineOptions = {}): Promise<WolfEngine> {
+  const version = engineVersion();
+  const backup = opts.backup === false ? undefined : backupSessionStore(storagePath, { engineVersion: version });
+
+  const models = opts.models ?? defaultModels();
+  const registry = createRegistry();
+  for (const ext of opts.extensions ?? []) registry.install(ext);
+  registry.install(subagentOwnerExtension);
+  const cutLog = createCutLog();
+  registry.install(cutLog.extension);
+  /** Cut calls by call id -> the wording their tool-end shows (stream only; the model reads the note entry). */
+  const cutHeads = new Map<string, string>();
+  const staleHeads = new Map<string, string[]>();
+
+  /** A cut call's tool-end shows the cut wording instead of pi-durable's generic "was aborted". */
+  const cutWording = (e: EngineEvent): EngineEvent => {
+    if (e.type !== "tool_execution_end") return e;
+    const head = cutHeads.get(e.toolCallId);
+    const msg = e.entry?.model?.[0] as { content?: unknown } | undefined;
+    if (!head || !msg || !Array.isArray(msg.content)) return e;
+    cutHeads.delete(e.toolCallId);
+    const content = (msg.content as Array<{ type: string; text?: string }>).map((b) =>
+      b.type === "text" && b.text ? { ...b, text: replaceAbortText(b.text, head) } : b,
+    );
+    return { ...e, entry: { ...e.entry, model: [{ ...msg, content }, ...(e.entry?.model ?? []).slice(1)] } } as EngineEvent;
+  };
+
+  interface CutRun {
+    note: string | undefined;
+  }
+  /** Abort the conversation; calls running at that moment are recorded as cut (wording for the stream, one note for the model). */
+  const cutRunning = async (conv: Conversation, kind: CutKind): Promise<CutRun> => {
+    const calls = cutLog.running(String(conv.id));
+    const at = Date.now();
+    const heads = calls.map((c) => ({ c, head: describeCut(c.name, c.args, at - c.startedAt, kind) }));
+    for (const { c, head } of heads) cutHeads.set(c.id, head);
+    await conv.abort(ctx);
+    cutLog.forget(String(conv.id)); // idle now: nothing of this conversation is running, whatever its hooks did
+    // The stream's tool-end consumes the wording; with nobody watching it would stay, so the conversation's next cut drops what is left (call ids are unique, so a stale head never matches).
+    for (const id of staleHeads.get(String(conv.id)) ?? []) cutHeads.delete(id);
+    staleHeads.set(
+      String(conv.id),
+      heads.map(({ c }) => c.id),
+    );
+    return { note: heads.length ? heads.map((h) => h.head).join("\n") : undefined };
+  };
+  const writeNote = async (conv: Conversation, note: string | undefined) => {
+    if (!note) return;
+    await conv.submit({ type: "write", entry: { kind: CUT_NOTE_KIND, model: [{ role: "user", content: note, timestamp: Date.now() }] } }, ctx);
+  };
+
+  const storage = await openNodeSqliteStorage(storagePath);
+  const defaultCwd = opts.cwd ?? process.cwd();
+  const harness = await Harness.open(
+    storage,
+    {
+      models,
+      registry,
+      env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? defaultCwd }),
+      onReport: opts.onReport,
+      ...((): { settings?: { compaction: NonNullable<ReturnType<typeof compactionSettings>> } } => {
+        const c = compactionSettings(models, opts.compaction);
+        return c ? { settings: { compaction: c } } : {};
+      })(),
+    },
+    ctx,
+  );
+
+  const detachReader = attachConversationReader(harness, dirname(storagePath));
+
+  const toolsByName = (names: readonly string[]) => {
+    const all = registry.snapshot().tools();
+    return names.map((n) => {
+      const hit = all.find((t) => t.tool.name === n);
+      if (!hit) throw new Error(`unknown tool: ${n}`);
+      return hit.tool;
+    });
+  };
+
+  const agentChange = (c: ConfigureOptions = {}) => ({
+    ...(c.model ? { model: c.model } : {}),
+    ...(c.thinkingLevel !== undefined ? { thinkingLevel: c.thinkingLevel } : {}),
+    ...(c.tools ? { tools: toolsByName(c.tools) } : {}),
+    ...(c.cwd ? { cwd: c.cwd } : {}),
+    ...(c.instructions !== undefined ? { instructions: c.instructions } : {}),
+  });
+
+  const manual = new Map<string, { taskId: string; done: Promise<{ status: "ok" | "failed"; error?: string }> }>();
+  const statsCache = new Map<string, { head: string; count: number; lastAt: number | undefined }>();
+
+  const wrap = (conv: Conversation): EngineConversation => {
+    /** The running Stop final step: the owner's next message cancels it and gets the tools back before anything is submitted. */
+    interface StopFinal {
+      cancelled: boolean;
+      sub?: Submission;
+      /** The tools-off change (and the read of the tools it replaces): restore waits for it, so tools never end up off. */
+      configured: Promise<unknown>;
+      restore(): Promise<void>;
+    }
+    let stopFinal: StopFinal | undefined;
+    const endStopFinal = async (): Promise<void> => {
+      const s = stopFinal;
+      stopFinal = undefined;
+      if (!s) return;
+      s.cancelled = true;
+      await s.restore();
+    };
+    /** Owner steers of this conversation run one after another, so none sees "busy" or is lost. */
+    let steerChain: Promise<unknown> = Promise.resolve();
+    return {
+      id: String(conv.id),
+
+      async compact(instructions) {
+        const id = String(conv.id);
+        const running = manual.get(id);
+        if (running) return running;
+        const taskId = await conv.compact(instructions, ctx);
+        const done = harness
+          .waitForTask(taskId, ctx)
+          .then(
+            (): { status: "ok" | "failed"; error?: string } => ({ status: "ok" }),
+            (e): { status: "ok" | "failed"; error?: string } => ({ status: "failed", error: e instanceof Error ? e.message : String(e) }),
+          )
+          .then((r) => {
+            manual.delete(id);
+            statsCache.delete(id);
+            return r;
+          });
+        const entry = { taskId: String(taskId), done };
+        manual.set(id, entry);
+        return entry;
+      },
+
+      async contextStats() {
+        const id = String(conv.id);
+        const view = await conv.context(ctx);
+        // Compaction history: cached on the newest entry id; the history only grows when an entry is appended.
+        // A compaction's head marker may carry a higher id than the kept tail, so key on both.
+        const head = `${view.head?.id ?? -1}:${view.entries.reduce((m, e) => Math.max(m, e.id as number), -1)}`;
+        let hist = statsCache.get(id);
+        if (!hist || hist.head !== head) {
+          let count = 0;
+          let lastAt: number | undefined;
+          let cursor: Awaited<ReturnType<Conversation["entries"]>>["next"];
+          do {
+            const page = await conv.entries({ order: "descending" }, 200, cursor, ctx);
+            for (const e of page.items) {
+              if (!CompactionEntry.is(e)) continue;
+              count++;
+              if (lastAt === undefined) lastAt = (e.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+            }
+            cursor = page.next;
+          } while (cursor);
+          hist = { head, count, lastAt };
+          statsCache.set(id, hist);
+        }
+        let window: number | undefined;
+        const ref = (await conv.agent(ctx)).model;
+        if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
+        // Live compactions (manual or automatic) live in the conversation's snapshot.
+        let compacting = manual.has(id);
+        if (!compacting) {
+          const stream = await watchEvents(harness, conv.id, ctx);
+          try {
+            compacting = stream.snapshot.compactions.length > 0;
+          } finally {
+            await stream.stop().catch(() => {});
+          }
+        }
+        return {
+          tokens: contextTokens(view),
+          ...(window ? { window, ...thresholds(window, opts.compaction) } : {}),
+          compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
+          compacting,
+        };
+      },
+
+      async submit({ input, whenBusy, cardAnswers, interrupt }) {
+        const inStopFinal = stopFinal !== undefined;
+        await endStopFinal(); // tools back on before any owner input starts a turn
+        const send = async (busy: WhenBusy) => {
+          let sub;
+          try {
+            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}) }, ctx);
+          } catch (err) {
+            if (err instanceof ConversationBusy) throw new EngineBusyError();
+            throw err;
+          }
+          const status = (await sub.status(ctx)).status;
+          const disposition = status === "queued" ? (busy === "steer" ? "steered" : "queued") : "started";
+          return { messageId: String(sub.id), disposition } as const;
+        };
+        // Interrupt only when it cuts a running tool (or the Stop final step): a model step in flight is not thrown away, the steer is placed at the next boundary.
+        if (whenBusy !== "steer" || !interrupt || (!inStopFinal && cutLog.running(String(conv.id)).length === 0)) return send(whenBusy);
+        // Steer interrupts at once: cut the running tools, then deliver as the next turn's input (the abort withdraws queued inputs, so after it).
+        let cut: CutRun = { note: undefined };
+        const run = steerChain.then(() =>
+          steerConversation({
+            tryStart: () => send("reject").catch((e) => (e instanceof EngineBusyError ? ("busy" as const) : Promise.reject(e))),
+            abort: async () => void (cut = await cutRunning(conv, "steer")),
+            note: () => writeNote(conv, cut.note),
+            deliver: () => send("reject"),
+            log: (m) => console.warn(m),
+          }),
+        );
+        steerChain = run.catch(() => {});
+        return run;
+      },
+
+      async withdraw(messageId) {
+        const r = await harness.abortSubmission(Number(messageId) as never, ctx, conv.id);
+        // Every other abortSubmission result (already started, steered in, completed, aborted) means it is no longer queued: taken.
+        return r === "aborted" ? "withdrawn" : r === "not_found" ? "unknown" : "taken";
+      },
+
+      async abort(o) {
+        if (!o?.stop) return conv.abort(ctx);
+        // Owner Stop: when it cuts a running tool, follow with one short no-tools reply; otherwise a plain abort.
+        let cut: CutRun = { note: undefined };
+        // Resolves once the tools are dead and noted; the short reply then runs on its own (nobody waits on the model).
+        let mine: StopFinal | undefined;
+        await stopConversation({
+          abort: async () => void (cut = await cutRunning(conv, "stop")),
+          note: () => writeNote(conv, cut.note),
+          finalStep: async (instruction, token) => {
+            if (!cut.note) return; // nothing was cut: no reply to add
+            // Registered before the first await: an owner submit arriving at any point from here on cancels the step and restores the tools after the tools-off change.
+            let prior: readonly unknown[] = [];
+            const state: StopFinal = {
+              cancelled: false,
+              configured: Promise.resolve(),
+              restore: async () => {
+                await state.configured.catch(() => {});
+                await conv.configure({ tools: prior.map((t) => (t as { tool?: unknown }).tool ?? t) } as never, ctx);
+              },
+            };
+            state.configured = (async () => {
+              prior = (await conv.agent(ctx)).tools;
+              await conv.configure({ tools: [] } as never, ctx); // tools off for this one step, restored after whatever happens
+            })();
+            mine = state;
+            stopFinal = state;
+            try {
+              await state.configured;
+              if (state.cancelled || token.cancelled) return; // an owner message or the timeout got here first: submit nothing
+              state.sub = await conv.submit({ type: "input", content: instruction, whenBusy: "reject", entry: { kind: STOP_FINAL_KIND } }, ctx);
+              await state.sub.wait(ctx);
+            } finally {
+              if (stopFinal === state) stopFinal = undefined;
+              await state.restore();
+            }
+          },
+          fallback: async (line) => {
+            // Only while the final step's own submission is the one running: otherwise a newer owner turn is active and stays untouched.
+            const sub = mine?.sub;
+            if (!mine || !sub || (await sub.status(ctx)).status !== "placed") return;
+            await conv.abort(ctx);
+            await conv.submit({ type: "write", entry: fallbackEntry(line) }, ctx);
+          },
+          log: (m) => console.warn(m),
+        });
+      },
+
+      async configure(c) {
+        await conv.configure(agentChange(c), ctx);
+      },
+
+      async watch() {
+        const stream = await watchEvents(harness, conv.id, ctx);
+        const queue: (readonly EngineEvent[])[] = [];
+        let wake: (() => void) | undefined;
+        let done = false;
+        stream.closed.then(() => {
+          done = true;
+          wake?.();
+        });
+        stream.start(async (events) => {
+          queue.push(events.map(cutWording));
+          wake?.();
+        });
+        async function* batches() {
+          while (true) {
+            const next = queue.shift();
+            if (next) yield next;
+            else if (done) return;
+            else await new Promise<void>((r) => (wake = r));
+          }
+        }
+        return {
+          snapshot: stream.snapshot,
+          batches: batches(),
+          stop: async () => {
+            await stream.stop();
+          },
+        };
+      },
+    };
+  };
+
+  return {
+    version,
+    backup,
+    conversations: {
+      async root(init) {
+        const conv = await harness.root(ctx, { agent: agentChange(init) });
+        return wrap(conv);
+      },
+      async get(id) {
+        const conv = await harness.conversation(Number(id) as never, ctx);
+        return conv ? wrap(conv) : undefined;
+      },
+      async create(init) {
+        return wrap(await harness.createConversation({ ownership: { kind: "ownerless" }, agent: agentChange(init) }, ctx));
+      },
+      async createOwned(ownerId, init) {
+        const taskId = await harness.commit(
+          (tx) => tx.createTask(SubagentOwner, {}, { ownership: { kind: "conversation" }, conversationId: Number(ownerId) as never, background: true }),
+          ctx,
+        );
+        let conv: Conversation;
+        try {
+          conv = await harness.createConversation({ ownership: { kind: "task", taskId }, agent: agentChange(init) }, ctx);
+        } catch (e) {
+          await harness.abortTask(taskId, ctx).catch(() => {});
+          throw e;
+        }
+        return { conversation: wrap(conv), taskId: String(taskId) };
+      },
+      async releaseOwner(taskId) {
+        await harness.abortTask(Number(taskId) as never, ctx);
+      },
+      async providerSessionId(id) {
+        return (await harness.snapshot(ProviderDoc, Number(id) as never, ctx))?.sessionId;
+      },
+    },
+    harness,
+    toolNames: () =>
+      registry
+        .snapshot()
+        .tools()
+        .map((t) => t.tool.name),
+    resume: () => harness.resume(),
+    close: async () => {
+      detachReader();
+      await harness.close(ctx);
+    },
+  };
+}
+
+function defaultModels(): Models {
+  const models = createModels();
+  models.setProvider(anthropicProvider());
+  return models;
+}

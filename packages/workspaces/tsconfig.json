@@ -4,5 +4,6 @@
     "rootDir": "src",
     "outDir": "dist"
   },
+  "references": [{ "path": "../protocol" }, { "path": "../work" }],
   "include": ["src"]
 }

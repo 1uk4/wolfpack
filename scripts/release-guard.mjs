@@ -8,8 +8,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const TOKEN_PATTERNS = [
-  ["anthropic key", /sk-ant-[A-Za-z0-9_-]{16,}/],
+const TOKEN_PATTERNS = [
+  // `sk-ant-si-` is a word-list marker inside the vendored Claude binary (agent SDK 0.3.354+), not a key
+  ["anthropic key", /sk-ant-(?!si-)[A-Za-z0-9_-]{16,}/],
   ["github token", /\bgh[pousr]_[A-Za-z0-9]{30,}/],
   ["github fine-grained pat", /github_pat_[A-Za-z0-9_]{30,}/],
   // a real PEM has a base64 body right after the header; bare header literals (parsers, vendored binaries) do not count
@@ -41,7 +42,7 @@ function* walk(dir) {
 }
 
 /** Scan a directory; returns findings [{file, reason}] (paths relative to dir). Never prints matched text. */
-export function scanDir(dir) {
+function scanDir(dir) {
   const findings = [];
   for (const f of walk(dir)) {
     const rel = f.slice(dir.length + 1);
@@ -57,7 +58,9 @@ export function scanArtifact(path) {
   const tmp = mkdtempSync(join(tmpdir(), "release-guard-"));
   try {
     // list first: catches .env even if it is empty or a special member
-    const names = execFileSync("tar", ["-tzf", path], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\n").filter(Boolean);
+    const names = execFileSync("tar", ["-tzf", path], { encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\n")
+      .filter(Boolean);
     const pre = names.filter((n) => isEnvFile(n)).map((n) => ({ file: n, reason: "env file" }));
     execFileSync("tar", ["-xzf", path, "-C", tmp]);
     const seen = new Set(pre.map((f) => f.file + f.reason));
@@ -69,7 +72,10 @@ export function scanArtifact(path) {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const target = process.argv[2];
-  if (!target) { console.error("usage: release-guard.mjs <artifact.tar.gz|dir>"); process.exit(2); }
+  if (!target) {
+    console.error("usage: release-guard.mjs <artifact.tar.gz|dir>");
+    process.exit(2);
+  }
   const findings = scanArtifact(target);
   if (findings.length) {
     for (const f of findings) console.error(`GUARD FAIL: ${f.file}: ${f.reason}`);

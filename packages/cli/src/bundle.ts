@@ -1,185 +1,26 @@
 /**
- * pi-durable harness bundle builder (remote wolves).
- *
- * A wolf's identity (harness.cjs, wolf.yaml, models.json, AGENTS.md and its
- * extensions) is built here from the repo plus the wolf's config, then shipped
- * to a host agent by `wolf sync`. Extensions are bundled with esbuild into
- * self-contained `index.js` files; the VPS never needs the monorepo.
+ * pi-durable extension builder. Extensions are bundled with esbuild into
+ * self-contained `index.js` files (no monorepo needed where they run).
  */
 
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import os from "node:os";
-import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
-import { wolfDenDir, writeModelTable, type ModelTable } from "@wolfpack/engine";
-import { getExtension, extensionsDir } from "./extensions.js";
-import { buildDenExtension, findDenExtension } from "./den-extensions.js";
-import { MODELS_FILE_NAME, modelTableHash } from "./models.js";
+import { wolfDenDir } from "@wolfpack/engine";
+import { getExtension, extensionsDir } from "./core/extensions.js";
+import { buildDenExtension, findDenExtension } from "./core/den-extensions.js";
 
 /** Packages the harness supplies to a pi-durable extension at load time; never bundled. */
-const DURABLE_EXTERNALS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "grammy"];
+const DURABLE_EXTERNALS = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui"];
 
-/** Config fields the bundle needs for settings.json + persona. */
-export interface BundleWolfConfig {
-  id?: string;
-  name: string;
-  role: string;
-  specialty?: string;
-  domains?: string[];
-  extensions: string[];
+/** Build-time constants for an extension bundle: a bundled CJS file has no import.meta.url, so its package version is baked in. */
+export function extDefine(version: string | undefined): Record<string, string> {
+  return { __WOLFPACK_EXT_VERSION__: JSON.stringify(version ?? "0.0.0") };
 }
 
-/** Config fields for pi-durable harness bundle (includes extra config for wolf.yaml). */
-export interface HarnessBundleConfig extends BundleWolfConfig {
-  /** The wolf's model table, resolved on this machine (location vps). Shipped
-   *  as models.json — the VPS never resolves models itself. */
-  models: ModelTable;
-  extraConfig?: Record<string, unknown>;
-  /**
-   * The wolf's den `extensions/` dir on this machine. Keys that aren't repo
-   * extensions are looked up here (index.ts is built, index.js shipped as is).
-   */
-  denExtensionsDir?: string;
-}
-
-/** Version + content identity of one bundled extension (drift detection). */
-export interface ExtensionStamp {
-  /** Logical key (wolf.yaml `extensions: [...]`). */
-  key: string;
-  /** Package name. */
-  name: string;
-  /** package.json version (human-facing). */
-  version: string;
-  /** sha256 of the bundled entry output (catches same-version source changes). */
-  hash: string;
-}
-
-/** Manifest of everything a bundle installed — stored per wolf for drift checks. */
-export interface BundleManifest {
-  builtAt: string;
-  extensions: ExtensionStamp[];
-  /** modelTableHash of the shipped models.json (pi-durable bundles; drift). */
-  modelTableHash?: string;
-}
-
-/** Feed an asset's contents into the hash: a file's bytes, or every file under a folder (sorted, with relative paths). */
-function hashAsset(hash: ReturnType<typeof createHash>, abs: string, rel = path.basename(abs)): void {
-  if (fs.statSync(abs).isDirectory()) {
-    for (const entry of fs.readdirSync(abs).sort()) hashAsset(hash, path.join(abs, entry), `${rel}/${entry}`);
-    return;
-  }
-  hash.update(rel);
-  hash.update(fs.readFileSync(abs));
-}
-
-/**
- * Compute the stamp (version + content hash) an extension *would* get right now,
- * without building a full bundle. Used by `status`/`list` to detect drift.
- * Hashes the esbuild output of the package's `pi-durable` entrypoint plus its asset folders.
- * Returns undefined if the extension is unknown or missing from the repo.
- */
-export async function stampExtension(
-  key: string,
-): Promise<ExtensionStamp | undefined> {
-  const ext = getExtension(key);
-  if (!ext) return undefined;
-  const srcDir = path.join(extensionsDir(), ext.dir);
-  if (!fs.existsSync(srcDir)) return undefined;
-  const pkg = JSON.parse(
-    fs.readFileSync(path.join(srcDir, "package.json"), "utf8"),
-  ) as {
-    name?: string;
-    version?: string;
-    "pi-durable"?: { extensions?: string[] };
-    wolfpack?: { assets?: string[]; externals?: string[] };
-  };
-  const hash = createHash("sha256");
-  for (const entry of pkg["pi-durable"]?.extensions ?? []) {
-    const built = await esbuild.build({
-      entryPoints: [path.resolve(srcDir, entry)],
-      bundle: true,
-      platform: "node",
-      format: "cjs",
-      target: "node20",
-      external: DURABLE_EXTERNALS.concat(pkg.wolfpack?.externals ?? []),
-      write: false,
-      logLevel: "silent",
-    });
-    for (const f of built.outputFiles) hash.update(f.contents);
-  }
-  for (const asset of pkg.wolfpack?.assets ?? []) {
-    const abs = path.resolve(srcDir, asset);
-    if (fs.existsSync(abs)) hashAsset(hash, abs);
-  }
-  return {
-    key,
-    name: pkg.name ?? ext.dir,
-    version: pkg.version ?? "0.0.0",
-    hash: hash.digest("hex").slice(0, 16),
-  };
-}
-
-/** Generate a baseline persona (AGENTS.md) from the wolf's config. */
-function renderPersona(cfg: BundleWolfConfig): string {
-  const lines = [`# ${cfg.name} — Wolf Identity`, ""];
-  lines.push("## Role", cfg.role || cfg.name, "");
-  if (cfg.specialty) lines.push("## Specialty", cfg.specialty, "");
-  if (cfg.domains?.length) {
-    lines.push("## Domains", cfg.domains.map((d) => `- ${d}`).join("\n"), "");
-  }
-  lines.push(
-    "## Memory",
-    "- Your den (`$WOLF_DEN`) is your PRIVATE working memory across sessions.",
-    "- Read `$WOLF_DEN/tasks/` at startup for active work.",
-    "",
-  );
-  lines.push(
-    "## Shared Knowledge Base",
-    "Separate from your private den, the pack shares a librarian-curated knowledge",
-    "base — the source of truth for shared knowledge. It lives at",
-    "`knowledge/base/domains/<domain>/` as a read-only mirror kept current by the",
-    "librarian (Dewey). Your den is private; the KB is shared truth.",
-    "",
-    "Before answering a question about a domain — or contributing knowledge to it —",
-    "consult the KB and READ IT FRESH (it syncs continuously and may have changed",
-    "since earlier in your session):",
-    "- `knowledge/base/domains/<domain>/_registry.md` — the topic map: what topics",
-    "  exist and how mature they are. Check it before writing, to extend an existing",
-    "  topic instead of duplicating it.",
-    "- `knowledge/base/domains/<domain>/INDEX.md` — the entry list (titles → files).",
-    "- the entry files under `.../entries/` for detail.",
-    "",
-    "Never answer a shared-domain question from your den or a cached view — re-read",
-    "the registry and index at the moment you need them.",
-    "",
-  );
-  return lines.join("\n");
-}
-
-/** Return type for pi-durable harness bundle (individual files, not tarball). */
-export interface BuiltHarnessBundle {
-  /** Path to the bundled harness.cjs file */
-  harnessPath: string;
-  /** Path to the generated wolf.yaml */
-  wolfYamlPath: string;
-  /** Path to the generated AGENTS.md */
-  agentsMdPath: string;
-  /** Path to the resolved model table (models.json) */
-  modelsPath: string;
-  /** Manifest recorded in wolf.yaml `bundle:` (extension stamps + model table hash) */
-  manifest: BundleManifest;
-  /** Extension keys that were missing (skipped) */
-  missing: string[];
-  /** Extension keys actually included */
-  included: string[];
-  /** Temporary directory (caller must clean up) */
-  tmpDir: string;
-}
-
-/** Why an extension was skipped by the last buildDurableExtension call (key -> reason); `wolfpack sync` prints it. */
+/** Why an extension was skipped by the last buildDurableExtension call (key -> reason); `wolfpack pack apply` prints it. */
 export const skipReasons = new Map<string, string>();
 
 export interface BuildDurableOptions {
@@ -188,7 +29,7 @@ export interface BuildDurableOptions {
 }
 
 /**
- * Build one pi-durable extension into `<extDir>/<dir>/index.js` (the layout `wolfpack sync` ships and wolfd/harness
+ * Build one pi-durable extension into `<extDir>/<dir>/index.js` (the layout `wolfpack pack apply` ships and wolfd/harness
  * load from `<den>/extensions/`). A repo extension is bundled from its package.json `pi-durable` entrypoint; any other
  * key is an owner extension looked up in `denExtensionsDir`. Returns false (skipped) when it can't be built.
  */
@@ -207,11 +48,12 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
       return false;
     }
   }
-  const srcDir = path.join(extensionsDir(), ext.dir);
+  const srcDir = path.join(extensionsDir(), ext.srcDir);
   if (!fs.existsSync(srcDir)) return false;
 
   const pkgPath = path.join(srcDir, "package.json");
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as {
+    version?: string;
     "pi-durable"?: { extensions?: string[] };
     /** Optional dynamic requires the bundle never reaches (kept out of the bundle instead of failing the build). */
     wolfpack?: { externals?: string[]; playwrightCore?: boolean };
@@ -279,6 +121,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
       format: "cjs",
       target: "node20",
       plugins: playwrightRoot,
+      define: extDefine(pkg.version),
       external: DURABLE_EXTERNALS.concat(pkg.wolfpack?.externals ?? []),
       logLevel: "silent",
     });
@@ -301,7 +144,7 @@ export async function buildDurableExtension(key: string, extDir: string, denExte
 }
 
 /**
- * Install CURRENT extension bundles (built from this checkout exactly as `wolfpack sync` builds them) into a dev
+ * Install CURRENT extension bundles (built from this checkout exactly as `wolfpack pack apply` builds them) into a dev
  * root's den: `<devRoot>/den/extensions/<dir>/index.js` (`<devRoot>/dens/<wolf>/extensions/...` for a wolf of a shared sandbox). Replaces the named extensions' dirs; others are untouched.
  */
 export async function installDevExtensions(
@@ -329,194 +172,4 @@ export async function installDevExtensions(
     fs.rmSync(staging, { recursive: true, force: true });
   }
   return { included, missing };
-}
-
-/**
- * pi-claude-bridge-stateless imports the Agent SDK statically (only as the default `queryFn`). The SDK is ESM and is not
- * resolvable from harness.cjs on a VPS (global install, no node_modules above the bundle), so a plain external
- * require would throw when the bridge initialises. The harness always injects the query function it resolved
- * itself (engine loadQuery: harness tree, NODE_PATH, global install), so the bridge's own import is stubbed.
- * Both stubs apply to importers under pi-claude-bridge-stateless only (BRIDGE_IMPORTER). pnpm names the git dependency
- * by its package.json name (pi-claude-bridge), npm by the dependency key (-stateless), so both directory names match.
- */
-const BRIDGE_IMPORTER = /[\\/]pi-claude-bridge(-stateless)?[\\/]/;
-
-export function stubBridgeSdkPlugin(): esbuild.Plugin {
-  return {
-    name: "stub-bridge-agent-sdk",
-    setup(build) {
-      build.onResolve({ filter: /^@anthropic-ai\/claude-agent-sdk$/ }, (args) =>
-        BRIDGE_IMPORTER.test(args.importer) ? { path: "claude-agent-sdk-stub", namespace: "bridge-sdk-stub" } : undefined,
-      );
-      build.onLoad({ filter: /.*/, namespace: "bridge-sdk-stub" }, () => ({
-        contents: 'export function query() { throw new Error("claude-stateless: the Agent SDK query function must be injected (queryFn)"); }',
-        loader: "js",
-      }));
-      // The stateless bridge's skills.ts imports pi-coding-agent for formatSkillsForPrompt, which the stateless provider
-      // never calls. Bundled, pi-coding-agent's config.js runs fileURLToPath(import.meta.url) at load, which is undefined
-      // in CJS and crashes the harness. Stub it for the bridge only.
-      build.onResolve({ filter: /^@earendil-works\/pi-coding-agent$/ }, (args) =>
-        BRIDGE_IMPORTER.test(args.importer) ? { path: "pi-coding-agent-stub", namespace: "bridge-pca-stub" } : undefined,
-      );
-      build.onLoad({ filter: /.*/, namespace: "bridge-pca-stub" }, () => ({
-        contents: 'export function formatSkillsForPrompt() { throw new Error("claude-stateless: pi-coding-agent is not available in the harness bundle"); }',
-        loader: "js",
-      }));
-    },
-  };
-}
-
-/** Version of the @earendil-works/pi-durable the harness bundle is built against (resolved from the harness package). */
-export function piDurableVersion(repoRoot: string): string {
-  const req = createRequire(path.join(repoRoot, "packages/harness/package.json"));
-  let dir = path.dirname(req.resolve("@earendil-works/pi-durable"));
-  for (let i = 0; i < 6; i++) {
-    try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
-      if (pkg.name === "@earendil-works/pi-durable") return String(pkg.version);
-    } catch { /* keep walking up */ }
-    dir = path.dirname(dir);
-  }
-  return "unknown";
-}
-
-/**
- * A wolf this bundle ships to a VPS IS the live wolf, so its durable memory is opted in explicitly:
- * `memory: { live: true }`. memoryGate (extensions/wolfpack-memory/unified.ts) is deliberately fail-closed and
- * stays so; the opt-in belongs to the deployer, not to the harness (which also runs unsandboxed in dev).
- * An explicit `memory.live` or `memory.enabled: false` in the wolf's config is respected.
- * Librarians get `live: true` too: the Oct 24 Dewey bundle had no memory gate, so its memory extension was active,
- * and live: true keeps that behaviour under the gate.
- */
-export function withLiveMemory(extra: Record<string, unknown> | undefined, extensions: readonly string[]): Record<string, unknown> | undefined {
-  const mem = extra?.memory;
-  if (mem !== undefined && (typeof mem !== "object" || mem === null)) return extra;
-  if (mem === undefined && !extensions.includes("memory")) return extra;
-  const memory = (mem ?? {}) as Record<string, unknown>;
-  if (memory.live !== undefined || memory.enabled === false) return extra;
-  return { ...extra, memory: { ...memory, live: true } };
-}
-
-/**
- * Bundle @wolfpack/harness + extensions for pi-durable runtime.
- *
- * Uses esbuild to produce:
- * - harness.cjs (~1.2-2.4MB) from packages/harness/src/bin/harness.ts
- * - Extensions bundled separately in extensions/<name>/index.js
- * - wolf.yaml config file
- * - models.json (the resolved model table)
- * - AGENTS.md persona file
- *
- * Returns file paths — caller reads, base64-encodes, and ships to VPS.
- */
-export async function buildHarnessBundle(
-  cfg: HarnessBundleConfig,
-  wolfId: string,
-): Promise<BuiltHarnessBundle> {
-  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "wolfpack-harness-"));
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-
-  const included: string[] = [];
-  const missing: string[] = [];
-
-  // 1. Bundle harness.cjs via esbuild
-  const harnessEntry = path.join(repoRoot, "packages/harness/src/bin/harness.ts");
-  const harnessPath = path.join(outDir, "harness.cjs");
-  await esbuild.build({
-    entryPoints: [harnessEntry],
-    outfile: harnessPath,
-    bundle: true,
-    platform: "node",
-    format: "cjs",
-    target: "node20",
-    external: ["@anthropic-ai/claude-agent-sdk", "grammy"],
-    plugins: [stubBridgeSdkPlugin()],
-    // import.meta.url is empty in CJS and pi-durable is not on the VPS disk: bake its version in (engine/version.ts).
-    define: { __PI_DURABLE_VERSION__: JSON.stringify(piDurableVersion(repoRoot)) },
-    logLevel: "silent",
-  });
-
-  // 2. Bundle extensions separately
-  const extDir = path.join(outDir, "extensions");
-  fs.mkdirSync(extDir, { recursive: true });
-
-  for (const key of cfg.extensions) {
-    if (await buildDurableExtension(key, extDir, cfg.denExtensionsDir)) included.push(key);
-    else missing.push(key);
-  }
-
-  // 3. Generate wolf.yaml
-  const wolfYamlLines: string[] = [
-    `id: ${wolfId}`,
-    `name: ${cfg.name}`,
-    `runtime: pi-durable`,
-    `role: ${cfg.role}`,
-  ];
-  if (cfg.specialty) wolfYamlLines.push(`specialty: ${cfg.specialty}`);
-  if (cfg.domains?.length) {
-    wolfYamlLines.push(`domains:`);
-    for (const d of cfg.domains) wolfYamlLines.push(`  - ${d}`);
-  }
-  if (included.length) {
-    wolfYamlLines.push(`extensions:`);
-    for (const e of included) wolfYamlLines.push(`  - ${e}`);
-  }
-  wolfYamlLines.push(`harness:`);
-  wolfYamlLines.push(`  storage: session.sqlite`);
-
-  // Bundle manifest for drift detection: extension stamps + model table hash.
-  const stamps: ExtensionStamp[] = [];
-  for (const key of included) {
-    const stamp = await stampExtension(key);
-    if (stamp) stamps.push(stamp);
-  }
-  const manifest: BundleManifest = {
-    builtAt: new Date().toISOString(),
-    extensions: stamps,
-    modelTableHash: modelTableHash(cfg.models),
-  };
-  wolfYamlLines.push(`bundle:`);
-  wolfYamlLines.push(`  builtAt: "${manifest.builtAt}"`);
-  wolfYamlLines.push(`  modelTableHash: "${manifest.modelTableHash}"`);
-  wolfYamlLines.push(stamps.length ? `  extensions:` : `  extensions: []`);
-  for (const s of stamps) {
-    wolfYamlLines.push(`    - key: ${s.key}`);
-    wolfYamlLines.push(`      name: ${s.name}`);
-    wolfYamlLines.push(`      version: ${s.version}`);
-    wolfYamlLines.push(`      hash: "${s.hash}"`);
-  }
-
-  // Include extra config (memory, telegram, etc.)
-  const extraConfig = withLiveMemory(cfg.extraConfig, cfg.extensions);
-  if (extraConfig) {
-    const { stringify: yamlStringify } = await import("yaml");
-    for (const [key, value] of Object.entries(extraConfig)) {
-      if (value !== undefined && value !== null) {
-        const serialized = yamlStringify({ [key]: value }).trim();
-        wolfYamlLines.push(serialized);
-      }
-    }
-  }
-
-  const wolfYamlPath = path.join(outDir, "wolf.yaml");
-  fs.writeFileSync(wolfYamlPath, wolfYamlLines.join("\n") + "\n");
-
-  // 4. Resolved model table, next to wolf.yaml on the VPS
-  const modelsPath = path.join(outDir, MODELS_FILE_NAME);
-  writeModelTable(modelsPath, cfg.models);
-
-  // 5. Generate AGENTS.md persona
-  const agentsMdPath = path.join(outDir, "AGENTS.md");
-  fs.writeFileSync(agentsMdPath, renderPersona(cfg));
-
-  return {
-    harnessPath,
-    wolfYamlPath,
-    agentsMdPath,
-    modelsPath,
-    manifest,
-    missing,
-    included,
-    tmpDir: outDir,
-  };
 }

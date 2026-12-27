@@ -1,7 +1,7 @@
 /**
  * Crawl service: run orchestration for a KB crawl, host-neutral (no harness / pi imports).
  *
- * The extension tools (crawl_run / crawl_status / crawl_stop / crawl_release, extensions/wolfpack-memory) are thin wrappers
+ * The extension tools (crawl_run / crawl_status / crawl_stop / crawl_release, packages/memory-extension) are thin wrappers
  * over this. A host supplies the pieces that are host-specific (the LLM engine in `runner.run`, the planner in `planner`).
  *
  *   startRun / stopRun / status / listRuns   run lifecycle. Every run is recorded at <runDir>/run.json (state, pid, times,
@@ -20,13 +20,29 @@
  * alive AND its heartbeat (`updatedAt`) is fresh.
  */
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { execFileSync } from "node:child_process";
 import { hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { acquireLock, bootsDiffer, lockHeld, refreshLock, releaseLock, type HeldLock, type LockEnv } from "./lock.js";
 import { emitCrawl, type EmitCrawlOptions, type EmitCrawlResult } from "./emit.js";
-import { checkHubContributionsDetailed, emitCrawlToHub, entryRef, hubTargetFromEnv, listDomainsOnHub, readHubReceiptsDetailed, redactUrl, scrubSecrets, type HubTarget } from "./hub.js";
+import { entryRef, listDomainsOnHub } from "./hub.js";
+import { hubTargetFromEnv, type HubTarget } from "@wolfpack/client/glue";
+import { redactUrl, scrubSecrets } from "@wolfpack/kb-core/redact";
+import type { KbPort } from "../kb-port/kb-port.js";
 import { readPlan } from "./plan.js";
 import { DEFAULT_CRAWL_CONCURRENCY, runCrawl, type RunCrawlOptions, type RunCrawlResult } from "./run.js";
 import {
@@ -100,8 +116,11 @@ export interface ReleaseRecord {
   skipped: number;
   /** Credentials stripped. */
   dest: string;
+  /** Where the release was routed: "hub" = queued in the inbox lane for the feeder to deliver to the hub (never a claim that the hub has it). */
   via: "hub" | "inbox";
-  /** Entries the hub refused (a possible secret) in this attempt; absent when none. */
+  /** True when the entries were queued for a feeder to deliver (via "hub"); delivery is not confirmed here. */
+  queued?: true;
+  /** Entries refused (a possible secret, found before submit) in this attempt; absent when none. */
   refused?: number;
   /** Value-free refs (`entryRef`) of the refused entries. */
   refusedRefs?: string[];
@@ -118,7 +137,8 @@ export interface RunView {
   live: boolean;
 }
 
-export type ReleaseTarget = { kind: "hub"; hub: HubTarget } | { kind: "inbox"; opsRoot: string } | { kind: "none" };
+/** `hub`: contributions are queued in the inbox lane `<opsRoot>/inbox/<wolf>` and the machine's feeder delivers them; with no `opsRoot` there is no lane to queue into, so nothing can be released. */
+export type ReleaseTarget = { kind: "hub"; hub: HubTarget; opsRoot?: string } | { kind: "inbox"; opsRoot: string } | { kind: "none" };
 
 export type CrawlServiceErrorCode =
   | "no-target"
@@ -139,13 +159,18 @@ export type CrawlServiceErrorCode =
   | "domains-unknown";
 
 export class CrawlServiceError extends Error {
-  constructor(readonly code: CrawlServiceErrorCode, message: string) {
+  constructor(
+    readonly code: CrawlServiceErrorCode,
+    message: string,
+  ) {
     super(message);
   }
 }
 
 export interface CrawlServiceOptions {
   crawlHome: string;
+  /** The one door to the KB: releases are filed through `kb.submit`, receipts and the hub check are read through it (decision 0084). */
+  kb: KbPort;
   env: NodeJS.ProcessEnv | Record<string, string | undefined>;
   runner: CrawlRunner;
   /** The host's plan drafting (crawl-core's draft). */
@@ -233,7 +258,7 @@ const KEEP_FINISHED = 5;
 const SAVE_THROTTLE_MS = 1000;
 const RELEASE_LOCK_MAX_AGE_MS = 30 * 60_000;
 const MAX_RELEASES = 20;
-/** Run-dir sidecar naming the entries (refs only) the hub refused in the latest release attempt. */
+/** Run-dir sidecar naming the entries (refs only) refused as a possible secret in the latest release attempt. */
 const REFUSED_FILE = "release-refused.json";
 
 const alive = (pid: number): boolean => {
@@ -268,14 +293,51 @@ export function bootId(): string {
 /** The release target for `env`: the hub when WOLFPACK_HUB_URL is set, else the KB_OPS inbox, else none. */
 export function releaseTarget(env: Record<string, string | undefined> = process.env): ReleaseTarget {
   const hub = hubTargetFromEnv(env);
-  if (hub) return { kind: "hub", hub };
+  if (hub) return { kind: "hub", hub, ...(env.KB_OPS ? { opsRoot: env.KB_OPS } : {}) };
   if (env.KB_OPS) return { kind: "inbox", opsRoot: env.KB_OPS };
   return { kind: "none" };
 }
 
+/** Why a target cannot take a release (checked before the user confirms), else undefined. */
+export const undeliverable = (t: ReleaseTarget): string | undefined =>
+  t.kind === "hub" && !t.opsRoot
+    ? "A hub is configured (WOLFPACK_HUB_URL) but there is no inbox lane to queue into (KB_OPS is not set here), so nothing can be released from this process. Run it where the machine's feeder drains an inbox (a wolf with WOLFPACK_HUB_KB=1, or workerd with WORKERD_FEED=1), or set KB_OPS."
+    : undefined;
+
+/** What a hub release means, for people: the entry is queued locally, not yet at the hub. */
+export const QUEUED_NOTE =
+  "queued in this machine's inbox lane, NOT yet at the hub: the machine's feeder delivers it (a wolf needs WOLFPACK_HUB_KB=1; link-only workerd needs WORKERD_FEED=1). If no feeder runs, it stays queued.";
+
 /** Where a release goes, for people: hub URLs are redacted. */
 export const describeTarget = (t: ReleaseTarget, wolf: string): string =>
-  t.kind === "hub" ? `hub ${redactUrl(t.hub.baseUrl)} as wolf "${wolf}"` : t.kind === "inbox" ? `inbox lane "${wolf}"` : "no target";
+  t.kind === "hub"
+    ? `inbox lane "${wolf}", delivered to hub ${redactUrl(t.hub.baseUrl)} by the machine's feeder`
+    : t.kind === "inbox"
+      ? `inbox lane "${wolf}"`
+      : "no target";
+
+/** Most receipt pages one preview reads (a page is up to 200 receipts); a longer history reads as partial, never as "none". */
+const RECEIPT_PAGES_MAX = 50;
+
+/**
+ * The den topic ids the KB has already handled for `wolf`, read through the port: every page of receipts, plus the old `curated` list an
+ * older hub answers alone. `value` undefined = unknown (the hub did not answer), never "none curated"; `reason` says why.
+ */
+async function curatedThroughPort(kb: KbPort, wolf: string): Promise<{ value?: Set<string>; reason?: string }> {
+  const out = new Set<string>();
+  let cursor: string | undefined;
+  let read = 0;
+  for (let i = 0; i < RECEIPT_PAGES_MAX; i++) {
+    const page = await kb.receipts({ wolf, ...(cursor ? { cursor } : {}) });
+    if (!page) return { reason: "hub receipts: the hub did not answer (unreachable, refused or an older hub)" };
+    read += page.receipts.length;
+    for (const r of page.receipts) out.add(r.denTopicId);
+    for (const id of page.curated ?? []) out.add(id);
+    if (!page.next) return { value: out };
+    cursor = page.next;
+  }
+  return { reason: `hub receipts: more receipts than one preview reads (${read} read in ${RECEIPT_PAGES_MAX} pages)` };
+}
 
 export function parseConcurrency(v: number | string | undefined): number | undefined {
   if (v === undefined) return undefined;
@@ -289,7 +351,14 @@ export function envConcurrency(env: Record<string, string | undefined>): number 
   return Number.isFinite(raw) && raw >= 1 ? Math.min(Math.floor(raw), CRAWL_CONCURRENCY_MAX) : DEFAULT_CRAWL_CONCURRENCY;
 }
 
-const fromSnapshot = (s: ProgressSnapshot): RunProgress => ({ total: s.total, rows: new Map(s.rows.map((r) => [r.topic, r])), journey: s.journey, gateFailures: s.gateFailures, usage: s.usage, startedAt: s.startedAt });
+const fromSnapshot = (s: ProgressSnapshot): RunProgress => ({
+  total: s.total,
+  rows: new Map(s.rows.map((r) => [r.topic, r])),
+  journey: s.journey,
+  gateFailures: s.gateFailures,
+  usage: s.usage,
+  startedAt: s.startedAt,
+});
 
 const STATES = new Set<string>(["running", "done", "failed", "gate-failed", "cancelled"]);
 type ReadRun = { kind: "none" } | { kind: "unsupported"; version: unknown } | { kind: "corrupt"; reason: string } | { kind: "ok"; rec: RunRecord };
@@ -308,7 +377,8 @@ function readRun(runDir: string): ReadRun {
     if (!r || r.version !== 1) return { kind: "corrupt", reason: "unknown version" };
     if (typeof r.state !== "string" || !STATES.has(r.state)) return { kind: "corrupt", reason: "bad state" };
     if (typeof r.pid !== "number") return { kind: "corrupt", reason: "no pid" };
-    if (!r.progress || typeof r.progress !== "object" || !Array.isArray((r.progress as ProgressSnapshot).rows)) return { kind: "corrupt", reason: "no progress snapshot" };
+    if (!r.progress || typeof r.progress !== "object" || !Array.isArray((r.progress as ProgressSnapshot).rows))
+      return { kind: "corrupt", reason: "no progress snapshot" };
     return { kind: "ok", rec: r as RunRecord };
   } catch (e) {
     return { kind: "corrupt", reason: e instanceof Error ? e.message : String(e) };
@@ -386,7 +456,10 @@ export interface CrawlService {
    * (running-elsewhere) is only stopped with `force`: a cancel marker is written which its owner honours at its next heartbeat
    * (`requested: true`); the record is never rewritten under a live owner.
    */
-  stopRun(runDir?: string, opts?: { force?: boolean }): { stopped: string; takenOver?: boolean; requested?: boolean } | { error: "none" | "ambiguous" | "foreign"; running: string[]; pid?: number };
+  stopRun(
+    runDir?: string,
+    opts?: { force?: boolean },
+  ): { stopped: string; takenOver?: boolean; requested?: boolean } | { error: "none" | "ambiguous" | "foreign"; running: string[]; pid?: number };
   status(opts?: { runDir?: string; wolf?: string }): StatusResult;
   listRuns(): RunView[];
   releaseTarget(): ReleaseTarget;
@@ -512,7 +585,8 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
   function listRuns(): RunView[] {
     const out = new Map<string, RunView>();
     for (const h of held.values()) out.set(norm(h.rec.runDir), viewOfHeld(h));
-    for (const dir of scanCrawlDirs(bases)) if (!out.has(norm(dir)) && (hasFile(dir, "run.json") || hasFile(dir, "observations.jsonl"))) out.set(norm(dir), viewOfDisk(dir));
+    for (const dir of scanCrawlDirs(bases))
+      if (!out.has(norm(dir)) && (hasFile(dir, "run.json") || hasFile(dir, "observations.jsonl"))) out.set(norm(dir), viewOfDisk(dir));
     return [...out.values()];
   }
 
@@ -547,15 +621,27 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
     switch (view.state) {
       case "running":
       case "running-elsewhere":
-        return { ok: false, code: "run-active", message: `${dir} is still running${view.record ? ` (pid ${view.record.pid})` : ""}; wait for it to finish before releasing.` };
+        return {
+          ok: false,
+          code: "run-active",
+          message: `${dir} is still running${view.record ? ` (pid ${view.record.pid})` : ""}; wait for it to finish before releasing.`,
+        };
       case "interrupted":
         return { ok: false, code: "run-active", message: `${dir} was interrupted and is unfinished; resume it with crawl_run before releasing.` };
       case "failed":
       case "cancelled":
       case "gate-failed":
-        return { ok: false, code: "run-not-done", message: `${dir} ${view.state === "gate-failed" ? "was refused by the gate" : view.state}; it is not a finished crawl and cannot be released.` };
+        return {
+          ok: false,
+          code: "run-not-done",
+          message: `${dir} ${view.state === "gate-failed" ? "was refused by the gate" : view.state}; it is not a finished crawl and cannot be released.`,
+        };
       case "unsupported":
-        return { ok: false, code: "unsupported", message: `${dir} was written by a newer crawl service (unsupported run.json version); use that version to release it.` };
+        return {
+          ok: false,
+          code: "unsupported",
+          message: `${dir} was written by a newer crawl service (unsupported run.json version); use that version to release it.`,
+        };
       case "corrupt":
         return { ok: false, code: "corrupt", message: `${dir} has an unreadable run.json (kept as run.json.corrupt); inspect it before releasing.` };
       default:
@@ -563,7 +649,8 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
     }
   };
 
-  const reserveName = (source: string, domain: string) => `.reserve-${createHash("sha1").update(source).digest("hex").slice(0, 12)}-${domain.replace(/[^\w.-]/g, "_")}`;
+  const reserveName = (source: string, domain: string) =>
+    `.reserve-${createHash("sha1").update(source).digest("hex").slice(0, 12)}-${domain.replace(/[^\w.-]/g, "_")}`;
 
   const svc: CrawlService = {
     crawlHome,
@@ -597,8 +684,15 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       if ((o.localDomains?.() ?? null) || goodHubDomains()) return;
       const target = releaseTarget(env);
       if (target.kind === "none") return; // nothing is ever released from here: no domain source to check against
-      if (target.kind === "hub") throw new CrawlServiceError("domains-unknown", `The hub's domain registry (${redactUrl(target.hub.baseUrl)}) could not be read and there is no local KB mirror, so the plan's domain cannot be checked. Try again when the hub is reachable.`);
-      throw new CrawlServiceError("domains-unknown", "The KB's declared domains could not be read here (no readable KB_BASE + KB_OPS) and no hub is configured, so the plan's domain cannot be checked.");
+      if (target.kind === "hub")
+        throw new CrawlServiceError(
+          "domains-unknown",
+          `The hub's domain registry (${redactUrl(target.hub.baseUrl)}) could not be read and there is no local KB mirror, so the plan's domain cannot be checked. Try again when the hub is reachable.`,
+        );
+      throw new CrawlServiceError(
+        "domains-unknown",
+        "The KB's declared domains could not be read here (no readable KB_BASE + KB_OPS) and no hub is configured, so the plan's domain cannot be checked.",
+      );
     },
 
     outstanding(plan) {
@@ -618,7 +712,8 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       } catch (e) {
         throw new CrawlServiceError("bad-plan", `Cannot read the plan ${input.planPath}: ${e instanceof Error ? e.message : String(e)}`);
       }
-      if (input.concurrency !== undefined && parseConcurrency(input.concurrency) === undefined) throw new CrawlServiceError("bad-concurrency", `concurrency must be a number between 1 and ${CRAWL_CONCURRENCY_MAX}.`);
+      if (input.concurrency !== undefined && parseConcurrency(input.concurrency) === undefined)
+        throw new CrawlServiceError("bad-concurrency", `concurrency must be a number between 1 and ${CRAWL_CONCURRENCY_MAX}.`);
       const concurrency = parseConcurrency(input.concurrency) ?? envConcurrency(env);
       // The only await: domains. After it, check + reservation are synchronous, so overlapping calls cannot both start a plan.
       await svc.refreshDomains();
@@ -629,9 +724,11 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       const resume = input.resume;
       if (resume) {
         const st = heldFor(resume.runDir) ? viewOfHeld(heldFor(resume.runDir)!).state : viewOfDisk(resume.runDir).state;
-        if (st === "unsupported") throw new CrawlServiceError("unsupported", `${resume.runDir} has a run.json written by a newer crawl service; it cannot be resumed by this version.`);
+        if (st === "unsupported")
+          throw new CrawlServiceError("unsupported", `${resume.runDir} has a run.json written by a newer crawl service; it cannot be resumed by this version.`);
         if (st === "corrupt") throw new CrawlServiceError("corrupt", `${resume.runDir} has an unreadable run.json; it cannot be resumed.`);
-        if (releasing.has(norm(resume.runDir)) || lockHeld(join(resume.runDir, "release.lock"), releaseLockMaxAge, lockEnv)) throw new CrawlServiceError("releasing", `${resume.runDir} is being released; it cannot be resumed now.`);
+        if (releasing.has(norm(resume.runDir)) || lockHeld(join(resume.runDir, "release.lock"), releaseLockMaxAge, lockEnv))
+          throw new CrawlServiceError("releasing", `${resume.runDir} is being released; it cannot be resumed now.`);
       }
       mkdirSync(crawlHome, { recursive: true });
       const reservation = join(crawlHome, reserveName(plan.source, plan.domain));
@@ -719,29 +816,31 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
         if (!anyRunning()) stopTimer();
         throw new CrawlServiceError("start-failed", `crawl run failed to start: ${rec.error}`);
       }
-      const settle = pending.then(
-        (res) => {
-          rec.finishedAt = now();
-          if (res.dir) rec.runDir = res.dir;
-          if (res.cancelled) rec.state = "cancelled";
-          else if (res.ok) rec.state = "done";
-          else {
-            rec.state = "gate-failed";
-            rec.failures = (res.failures ?? []).map(clean);
-          }
-        },
-        (e) => {
-          rec.finishedAt = now();
-          rec.state = "failed";
-          rec.error = clean(e instanceof Error ? e.message : String(e));
-        },
-      ).then(() => {
-        save(h, true);
-        unreserve();
-        if (!rec.runDir.startsWith("pending-")) rmSync(join(rec.runDir, CANCEL_MARKER), { force: true });
-        prune();
-        if (!anyRunning()) stopTimer();
-      });
+      const settle = pending
+        .then(
+          (res) => {
+            rec.finishedAt = now();
+            if (res.dir) rec.runDir = res.dir;
+            if (res.cancelled) rec.state = "cancelled";
+            else if (res.ok) rec.state = "done";
+            else {
+              rec.state = "gate-failed";
+              rec.failures = (res.failures ?? []).map(clean);
+            }
+          },
+          (e) => {
+            rec.finishedAt = now();
+            rec.state = "failed";
+            rec.error = clean(e instanceof Error ? e.message : String(e));
+          },
+        )
+        .then(() => {
+          save(h, true);
+          unreserve();
+          if (!rec.runDir.startsWith("pending-")) rmSync(join(rec.runDir, CANCEL_MARKER), { force: true });
+          prune();
+          if (!anyRunning()) stopTimer();
+        });
       settling.add(settle);
       void settle.finally(() => settling.delete(settle));
       return { runDir: rec.runDir, concurrency, resumed: !!resume, batches: resume ? resume.missing.length : plan.batches.length };
@@ -804,11 +903,17 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       const dir = svc.resolveRunDir(runDir);
       const guard = releaseGuard(dir);
       if (!guard.ok) throw new CrawlServiceError(guard.code, guard.message);
+      const noLane = undeliverable(releaseTarget(env));
+      if (noLane) throw new CrawlServiceError("no-target", noLane);
       const plan = readPlan(join(dir, "plan.yaml"));
       const opsRoot = env.KB_OPS || undefined;
-      const roots = { ...(opsRoot ? { opsRoot } : {}), ...(env.KB_BASE ? { kbBase: env.KB_BASE } : {}), ...(ro.roots?.denLocal ? { denLocal: ro.roots.denLocal } : {}) };
+      const roots = {
+        ...(opsRoot ? { opsRoot } : {}),
+        ...(env.KB_BASE ? { kbBase: env.KB_BASE } : {}),
+        ...(ro.roots?.denLocal ? { denLocal: ro.roots.denLocal } : {}),
+      };
       // Built locally (never touches the hub or the inbox): a dry run renders into the sink.
-      const preview = await runner.emit(dir, { dryRun: true, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
+      const preview = await runner.emit(dir, { kb: o.kb, dryRun: true, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
       const items = preview.contributions;
       const toEmit = items.filter((c) => c.status === "emit").length;
       const release = readReleaseState(dir, opsRoot, ro.wolf, denTopicIdsForPlan(plan));
@@ -825,15 +930,31 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
       let hubState: "ok" | "unknown" = "ok";
       const hubWarnings: string[] = [];
       if (target.kind === "hub") {
-        // Hub receipts / check endpoints (work-wolfpack-ZBZPAZ9); undefined (unknown) on an older hub or while the hub is unreachable.
-        const rc = await readHubReceiptsDetailed(target.hub, ro.wolf);
+        // Receipts and the check, through the port (work-wolfpack-ZBZPAZ9); undefined (unknown) on an older hub or while the hub is unreachable.
+        const rc = await curatedThroughPort(o.kb, ro.wolf);
         for (const id of rc.value ?? []) curated.add(id);
-        const ck = await checkHubContributionsDetailed(target.hub, items.filter((c) => c.status === "emit").map((c) => ({ denTopicId: c.denTopicId, contentHash: c.contentHash })), ro.wolf);
-        hubUnchanged = ck.value;
+        const ck = await o.kb.check({
+          wolf: ro.wolf,
+          items: items.filter((c) => c.status === "emit").map((c) => ({ denTopicId: c.denTopicId, contentHash: c.contentHash })),
+        });
+        hubUnchanged = ck.unchanged ? new Set(ck.unchanged) : undefined;
         for (const reason of [rc.reason, ck.reason]) if (reason) hubWarnings.push(reason);
         if (rc.value === undefined && hubUnchanged === undefined) hubState = "unknown";
       }
-      return { preview, items, toEmit, unchanged: items.length - toEmit, release, curated, hubUnchanged, hubState, hubWarnings, target, journeyMissing: !hasFile(dir, "history.json"), plan };
+      return {
+        preview,
+        items,
+        toEmit,
+        unchanged: items.length - toEmit,
+        release,
+        curated,
+        hubUnchanged,
+        hubState,
+        hubWarnings,
+        target,
+        journeyMissing: !hasFile(dir, "history.json"),
+        plan,
+      };
     },
 
     async release(runDir, ro) {
@@ -849,26 +970,43 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
         if (!locked) throw new CrawlServiceError("releasing", `${dir} is being released by another process.`);
         // Everything is rechecked now that nothing else can release this dir.
         const target = releaseTarget(env);
-        if (target.kind === "none") throw new CrawlServiceError("no-target", "No release target is configured here (neither WOLFPACK_HUB_URL nor KB_OPS), so this cannot be released.");
+        if (target.kind === "none")
+          throw new CrawlServiceError("no-target", "No release target is configured here (neither WOLFPACK_HUB_URL nor KB_OPS), so this cannot be released.");
+        const noLane = undeliverable(target);
+        if (noLane) throw new CrawlServiceError("no-target", noLane);
         const guard = releaseGuard(dir);
         if (!guard.ok) throw new CrawlServiceError(guard.code, guard.message);
-        if (!hasFile(dir, "history.json")) throw new CrawlServiceError("journey-missing", "The run's journey is not written yet — finish it (resume the run) before releasing.");
+        if (!hasFile(dir, "history.json"))
+          throw new CrawlServiceError("journey-missing", "The run's journey is not written yet — finish it (resume the run) before releasing.");
         const opsRoot = env.KB_OPS || undefined;
-        const roots = { ...(opsRoot ? { opsRoot } : {}), ...(env.KB_BASE ? { kbBase: env.KB_BASE } : {}), ...(ro.roots?.denLocal ? { denLocal: ro.roots.denLocal } : {}) };
+        const roots = {
+          ...(opsRoot ? { opsRoot } : {}),
+          ...(env.KB_BASE ? { kbBase: env.KB_BASE } : {}),
+          ...(ro.roots?.denLocal ? { denLocal: ro.roots.denLocal } : {}),
+        };
         // A release can outlast the lock max age (a big hub batch): keep the lock fresh for as long as the emit runs.
         const keepAlive = setInterval(() => refreshLock(locked!, lockEnv), Math.max(10, Math.min(releaseRefreshMs, releaseLockMaxAge / 3)));
         keepAlive.unref?.();
         let r: Awaited<ReturnType<CrawlRunner["emit"]>>;
         try {
-          r = await runner.emit(dir, { dryRun: false, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
+          r = await runner.emit(dir, { kb: o.kb, dryRun: false, wolf: ro.wolf, sinkBase: crawlHome, quiet: true, roots });
         } finally {
           clearInterval(keepAlive);
         }
         const via = target.kind === "hub" ? "hub" : "inbox";
         const warnings: string[] = [];
+        if (via === "hub" && r.emitted > 0) warnings.push(`${r.emitted} entr${r.emitted === 1 ? "y" : "ies"} ${QUEUED_NOTE}`);
         const refusedRefs = (r.rejected ?? []).map((x) => entryRef(x.denTopicId));
-        const entry: ReleaseRecord = { at: now(), emitted: r.emitted, skipped: r.skipped, dest: r.dest, via, ...(refusedRefs.length ? { refused: refusedRefs.length, refusedRefs } : {}) };
-        // A release that sent NOTHING because the hub refused entries is not a release: it must not make the run look "released" (emitted.json / run.json `release`).
+        const entry: ReleaseRecord = {
+          at: now(),
+          emitted: r.emitted,
+          skipped: r.skipped,
+          dest: r.dest,
+          via,
+          ...(via === "hub" ? { queued: true as const } : {}),
+          ...(refusedRefs.length ? { refused: refusedRefs.length, refusedRefs } : {}),
+        };
+        // A release that sent NOTHING because entries were refused is not a release: it must not make the run look "released" (emitted.json / run.json `release`).
         const sentNothing = r.emitted === 0 && refusedRefs.length > 0;
 
         // emitted.json: keep the first real release at the top level; every attempt goes in `releases`.
@@ -878,7 +1016,10 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
         } catch {
           /* first release */
         }
-        const prevTop = prev && typeof prev.at === "number" ? ({ at: prev.at, emitted: prev.emitted ?? 0, skipped: prev.skipped ?? 0, dest: prev.dest ?? "", via: prev.via ?? via } as ReleaseRecord) : undefined;
+        const prevTop =
+          prev && typeof prev.at === "number"
+            ? ({ at: prev.at, emitted: prev.emitted ?? 0, skipped: prev.skipped ?? 0, dest: prev.dest ?? "", via: prev.via ?? via } as ReleaseRecord)
+            : undefined;
         const keepPrev = !!prevTop && (prevTop.emitted > 0 || entry.emitted === 0);
         const top = keepPrev ? prevTop! : entry;
         const releases = [...(prev?.releases ?? (prevTop ? [prevTop] : [])), entry].slice(-MAX_RELEASES);
@@ -906,7 +1047,10 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
           }
         }
         for (const w of (r as { warnings?: string[] }).warnings ?? []) warnings.push(w);
-        for (const x of r.rejected ?? []) warnings.push(`NOT released: the hub refused entry ${entryRef(x.denTopicId)} (${x.message.replace(/^hub rejected the contribution \(400\): /, "").slice(0, 240)}). It stays unreleased until the entry is edited or left out; there is no override.`);
+        for (const x of r.rejected ?? [])
+          warnings.push(
+            `NOT released: entry ${entryRef(x.denTopicId)} was refused (${x.message.slice(0, 240)}). It stays unreleased until the entry is edited or left out; there is no override.`,
+          );
         return { ...r, via, warnings };
       } finally {
         if (locked) releaseLock(locked);
@@ -942,10 +1086,9 @@ export function createCrawlService(o: CrawlServiceOptions): CrawlService {
   return svc;
 }
 
-/** The production runner pieces that need no host: a real release goes hub-first, the dry run is always local. */
-export function defaultEmit(env: Record<string, string | undefined>): CrawlRunner["emit"] {
+/** The production emit: every release is filed through the `KbPort` the service passes in; the dry run renders into the sink. */
+export function defaultEmit(): CrawlRunner["emit"] {
   return (runDir, opts) => {
-    const hub = opts.dryRun ? undefined : hubTargetFromEnv(env);
-    return hub ? emitCrawlToHub(runDir, hub, opts) : emitCrawl(runDir, opts);
+    return emitCrawl(runDir, opts);
   };
 }

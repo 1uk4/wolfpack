@@ -57,7 +57,10 @@ function parseOptionalBoolean(value: string | undefined): boolean | undefined {
 /** Parse a comma-separated frontmatter value into a trimmed list (or undefined). */
 export function parseCommaList(value: string | undefined): string[] | undefined {
   if (value == null) return undefined;
-  const list = value.split(",").map((s) => s.trim()).filter(Boolean);
+  const list = value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   return list.length > 0 ? list : undefined;
 }
 
@@ -85,12 +88,7 @@ export function parseAgentDefinition(content: string, fallbackName: string): Age
     description: getFrontmatterValue(frontmatter, "description"),
     model: getFrontmatterValue(frontmatter, "model"),
     tools: getFrontmatterValue(frontmatter, "tools"),
-    systemPromptMode:
-      systemPromptMode === "replace"
-        ? "replace"
-        : systemPromptMode === "append"
-          ? "append"
-          : undefined,
+    systemPromptMode: systemPromptMode === "replace" ? "replace" : systemPromptMode === "append" ? "append" : undefined,
     skills: getFrontmatterValue(frontmatter, "skill") ?? getFrontmatterValue(frontmatter, "skills"),
     subagentAgents: parseCommaList(getFrontmatterValue(frontmatter, "subagent_agents")),
     standards: parseCommaList(getFrontmatterValue(frontmatter, "standards")),
@@ -102,8 +100,7 @@ export function parseAgentDefinition(content: string, fallbackName: string): Age
     cli: getFrontmatterValue(frontmatter, "cli"),
     isolation: parseIsolation(getFrontmatterValue(frontmatter, "isolation")),
     body: body || undefined,
-    disableModelInvocation:
-      getFrontmatterValue(frontmatter, "disable-model-invocation")?.toLowerCase() === "true",
+    disableModelInvocation: getFrontmatterValue(frontmatter, "disable-model-invocation")?.toLowerCase() === "true",
   };
 }
 

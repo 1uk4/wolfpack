@@ -19,7 +19,7 @@
 ---
 
 ## Where it runs
-- **Authority:** Dewey, the librarian wolf, on **the VPS host** (wolf id `<wolf-id>`).
+- **Authority:** the librarian, the librarian wolf, on **the VPS host** (wolf id `<wolf-id>`).
   KB at `/home/wolf-<wolf-id>/knowledge/base`; den-local state (ledger, sections,
   vectors) at `/var/lib/wolfpack-kb/<wolf-id>`. The harness runs the sweep tick on a
   1-minute timer, one contribution per tick (on a local Mac, a launchd job runs
@@ -27,7 +27,7 @@
   `/opt/wolfpack-kb/cli.cjs` by `wolf sync`.
 - **Mirrors:** every other wolf gets each `domains/<domain>/` folder as a
   **read-only** mirror, mirrored by `workerd` `kb-sync` from hubd. Syncthing no longer carries the KB; it carries den backups only, pending H3GuSmC. Edits or deletions on a mirror never reach
-  Dewey — change the KB on the VPS host (e.g. `kb retire`), never by editing the mirror.
+  the librarian — change the KB on the VPS host (e.g. `kb retire`), never by editing the mirror.
 - **Contributions** flow wolf → `opsRoot/inbox/<wolf>/` → sweep. Wolves produce
   them by promoting den topics (`emitDelta`), crawling documents, or graduating
   shipped work.
@@ -42,7 +42,8 @@ knowledge/base/domains/<domain>/
   work/<work-id>.md     Factory work items
 <denLocal>/
   ledger/events.jsonl   KB event log (append-only source of truth)
-  sections/_sections.json   section tree snapshot
+  sections/_sections.json   section tree (bare array; each section's entryIds are the only
+                            record of entry membership; entries have no `section:` line)
   vectors/              embedding cache (never synced)
 ```
 
@@ -55,20 +56,19 @@ packages/engine/src/
   config/vocab.ts             closed vocabularies (ENTRY_KINDS, WORK_KINDS, STAGES,
                               RELATION_KINDS, FACET_KEYS)
   config/tuning.ts            numeric knobs (EMBED, SWEEP, HIERARCHY, DIGEST)
-packages/kb/src/
+packages/kb-core, kb-store, kb-read, kb-curate (was packages/kb/src/)
   schema/knowledge.ts         Entry, Section, LlmOpinion ⊕ DerivedFacts ⊕ CuratorOverrides
                               → assembleEntry()
   schema/work.ts              WorkItem + work events (Factory)
   shared/                     contribution/event/registry/digest schemas, ids, paths
   client/                     wolf side: emitDelta, work-store, work-ops (no LLM)
-  librarian/                  Dewey side: sweep, route, hierarchy, sections, oracles,
+  librarian/                  the librarian side: sweep, route, hierarchy, sections, oracles,
                               produce, commit, domains (INDEX + digest), registry,
-                              ledger, summarize, embed, intake, retire, observability
+                              ledger, summarize, embed, intake, retire
   cli.ts                      wolfpack-kb: status | sweep | reindex | rebuild-vectors
                               | reorg | retire
-packages/kb/scripts/
+packages/kb-curate/scripts/
   kb-health.mjs               section-tree health (balance, cohesion, summaries)
-  backfill-sections.mjs       per-domain section-tree builder for a new domain
 ```
 
 ---
@@ -109,7 +109,7 @@ The vector cache (`cache.jsonl`) is compacted to the vectors of current entries
 after a reorg, or once it holds over twice as many vectors as there are entries.
 
 ## The section tree
-Every entry belongs to exactly one section; sections nest (single parent). Knobs
+Every entry belongs to exactly one section; sections nest (single parent). Membership lives only in `_sections.json` (`entryIds`); entries carry no `section:` frontmatter line (readers fall back to an old one). Mirrors read membership from `_digest.json`; entries listed nowhere show in the digest's Unplaced bucket (`sec-<domain>-unplaced`) until the sweep places them. See `deploy/hubd/RUNBOOK.md` section 8. Knobs
 live in `tuning.ts → HIERARCHY` (`fitThreshold`, `splitAt`, `mergeBelow`,
 `maxDepth`) and `SECTION_TREE`. **`wolfpack-kb reorg [domain]`**
 maintains it: fixes member counts, splits/merges/crystallizes, and re-summarizes
@@ -133,6 +133,11 @@ in their subtree are omitted. Consumers:
 entry files, records `entry_retired` in the ledger (the registry drops the entry,
 and a topic left empty), and re-renders the registry, INDEX and digest. Run
 `reorg <domain>` afterwards to refresh section member counts.
+
+On a store a running hub owns (a live `run/kb-writer.lock` or a fresh hub curator lease), every direct
+write verb of `wolfpack-kb` (sweep, reindex, reorg, retire, rebuild, rebuild --restore) refuses with a
+non-zero exit and names what to use: the hub curator for sweep and reorg, `hubd rebuild` for rebuild, `hubd kb-retire`
+for retire. Reindex has no hub route yet and refuses too. `--dry-run` stays allowed.
 
 ---
 

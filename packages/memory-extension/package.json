@@ -1,0 +1,35 @@
+{
+  "name": "@wolfpack/memory-extension",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi extension for wolfpack memory system — observer, consolidator, den management",
+  "exports": {
+    ".": "./durable.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@wolfpack/client": "*",
+    "@wolfpack/engine": "*",
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-curate": "*",
+    "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
+    "@wolfpack/memory": "*",
+    "@wolfpack/protocol": "*",
+    "@wolfpack/wolfd": "*"
+  },
+  "wolfpack": {
+    "assets": [
+      "../agents/prompts"
+    ]
+  },
+  "pi-durable": {
+    "extensions": [
+      "./durable.ts"
+    ]
+  }
+}

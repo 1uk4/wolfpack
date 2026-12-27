@@ -1,12 +1,14 @@
 {
   "name": "@wolfpack/workerd",
+  "description": "The per-machine daemon: hub link, local /v1 proxy, outbox, pack updates, local work copy and keys.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./updater-migrate": "./dist/services/updater/migrate.js"
   },
   "bin": {
     "workerd": "dist/bin/workerd.js"
@@ -18,17 +20,26 @@
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/workerd/src"
   },
   "dependencies": {
+    "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/harness": "*",
-    "@wolfpack/kb": "*",
+    "@wolfpack/kb-curate": "*",
+    "@wolfpack/kb-read": "*",
+    "@wolfpack/kb-store": "*",
     "@wolfpack/protocol": "*",
-    "ws": "~8.22.0"
+    "@wolfpack/usage": "*",
+    "@wolfpack/work": "*",
+    "@wolfpack/workspaces": "*",
+    "ws": "~8.22.0",
+    "yaml": "^2.6.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.2",
-    "@wolfpack/client": "*",
     "@wolfpack/hubd": "*",
     "typescript": "^5.7.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

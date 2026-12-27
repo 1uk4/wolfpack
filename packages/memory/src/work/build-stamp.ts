@@ -21,7 +21,7 @@ export function buildStamp(dirs: string[]): number {
   return newest;
 }
 
-// Where this module lives. In a bundle (the pi-durable harness.cjs) there is no
+// Where this module lives. In a bundle (a CJS bundle) there is no
 // module URL and no source tree beside it: the check is then off, never a crash.
 function moduleDir(): string | undefined {
   try {

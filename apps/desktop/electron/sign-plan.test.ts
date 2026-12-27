@@ -4,7 +4,12 @@ import { expect, it } from "vitest";
 import { planBuild, parseSignature, sameEntitlements } from "../scripts/sign-plan.mjs";
 
 const ID = '  1) ABCDEF "Developer ID Application: Acme (TEAM123456)"\n     1 valid identities found\n';
-const base = { env: { PATH: "/usr/bin", APPLE_ID: "a@b.c", APPLE_TEAM_ID: "T", APPLE_API_KEY: "k", APPLE_KEYCHAIN_PROFILE: "old" }, identities: ID, probeNotary: () => true, profile: "WOLFPACK_NOTARY" };
+const base = {
+  env: { PATH: "/usr/bin", APPLE_ID: "a@b.c", APPLE_TEAM_ID: "T", APPLE_API_KEY: "k", APPLE_KEYCHAIN_PROFILE: "old" },
+  identities: ID,
+  probeNotary: () => true,
+  profile: "WOLFPACK_NOTARY",
+};
 
 it("--sign-only signs without notarizing: no notary probe, no APPLE_* env, notarize=false", () => {
   let probed = false;

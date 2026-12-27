@@ -1,0 +1,27 @@
+/** Seam: the header toggles: the context chip opening the side panel (TH-02.30). */
+import { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import { mountView, text, unmountView } from "../../../testing/mount-view.tsx";
+
+const { ContextChip } = await import("./context-chip.tsx");
+const { isPanelOpen } = await import("../model/panel-host.ts");
+afterEach(() => unmountView());
+
+describe("header toggles", () => {
+  it("opens and closes the side panel when the context chip is clicked", async () => {
+    const context = { tokens: 1000, window: 200000, compactions: 0 } as never;
+    const m = await mountView(<ContextChip context={context} turnRunning={false} busy={false} error={null} onCompact={() => {}} />, { hash: "#/", api: {} });
+    const chip = m.host.querySelector("[data-testid=context-chip]") as HTMLElement;
+    const before = isPanelOpen();
+    await act(async () => {
+      chip.click();
+    });
+    assert.equal(isPanelOpen(), !before);
+    await act(async () => {
+      chip.click();
+    });
+    assert.equal(isPanelOpen(), before);
+    assert.ok(text(m.host).length > 0);
+  });
+});

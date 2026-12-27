@@ -1,0 +1,379 @@
+[
+ {
+  "callId": "toolu_01HzGNTF6x1R8m9r8rfZqW8E",
+  "name": "ask",
+  "args": {},
+  "textOffset": 426,
+  "result": "Example task A (work-wolfpack-Ex00001), \"Example task B (work-wolfpack-Ex00002)\", \"Example task C (work-wolfpack-Ex00003)\", Example task D (work-wolfpack-Ex00004), Example task E (work-wolfpack-Ex00005), Example task F (work-wolfpack-Ex00006), \"Example task G (work-wolfpack-Ex00007)\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "ship_ok",
+     "label": "Which of these work for you in this build?",
+     "description": "I'll ship each one you tick. Anything left unticked stays open; tell me what's wrong with it in the note.",
+     "optional": true,
+     "kind": "multi",
+     "options": [
+      {
+       "label": "Example task A",
+       "value": "work-wolfpack-Ex00001",
+       "tradeoff": "Checked at both widths."
+      },
+      {
+       "label": "Example task B",
+       "value": "work-wolfpack-Ex00002",
+       "tradeoff": "Checked at both widths."
+      },
+      {
+       "label": "Example task C",
+       "value": "work-wolfpack-Ex00003",
+       "tradeoff": "Checked at both widths."
+      },
+      {
+       "label": "Example task D",
+       "value": "work-wolfpack-Ex00004",
+       "tradeoff": "Leave it unticked if it should sit higher still."
+      },
+      {
+       "label": "Example task E",
+       "value": "work-wolfpack-Ex00005",
+       "tradeoff": "Tick it only if you've tried it."
+      },
+      {
+       "label": "Example task F",
+       "value": "work-wolfpack-Ex00006",
+       "tradeoff": "Tick it only if you've tried it."
+      },
+      {
+       "label": "Example task G",
+       "value": "work-wolfpack-Ex00007",
+       "tradeoff": "Tick it only if you've tried it."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Ready to ship",
+     "fields": [
+      "ship_ok"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "ship_ok": {
+    "value": [
+     "work-wolfpack-Ex00001",
+     "work-wolfpack-Ex00002",
+     "work-wolfpack-Ex00003",
+     "work-wolfpack-Ex00004",
+     "work-wolfpack-Ex00005",
+     "work-wolfpack-Ex00006",
+     "work-wolfpack-Ex00007"
+    ]
+   }
+  },
+  "closed": "answered"
+ },
+ {
+  "callId": "toolu_017M2RRhHmSi4g2h6zr1FvTL",
+  "name": "ask",
+  "args": {},
+  "textOffset": 1001,
+  "result": "Questionnaire delivered (1 page, one question each). This turn is over. The owner fills in the pages at their own pace, going back and forth, and submits ONCE: you then get one message with every page's answers and an optional note from the owner. Nothing arrives before that. `ask_revise` can still replace the pages the owner has not moved past yet. A plain chat message from the owner replaces the whole set and arrives with whatever was already answered.",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "record_seen",
+     "label": "After you submit a form, what does the page show where the questions were?",
+     "description": "This tells me which of the three problems to fix. A screenshot pasted into the Other box helps most.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Nothing, or just a collapsed row",
+       "value": "tool_row",
+       "tradeoff": "I fix it so the record shows reliably after you submit."
+      },
+      {
+       "label": "A \"Answers\" record, but the answers read wrong or unclear",
+       "value": "labels",
+       "tradeoff": "I make it show the option labels you clicked, not their internal values."
+      },
+      {
+       "label": "The record is fine, but I want it to look like something else",
+       "value": "look",
+       "tradeoff": "Describe or paste the look in the Other box; it's a design change, not a fix."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Answers on the page",
+     "fields": [
+      "record_seen"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "dismissed": true,
+  "closed": "superseded"
+ },
+ {
+  "callId": "toolu_01B5NDT4UVmCbNrYYYnNQkxV",
+  "name": "ask",
+  "args": {},
+  "textOffset": 0,
+  "result": "Before the release (before); The text is too small and the panel looks cramped.; Show a logo and then the title. Put the date next to the title.; other: \"I would rather finish the list view first. The form should open as a dialog.\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "graph_anim_timing",
+     "label": "When should the missing chart animations be done?",
+     "description": "We are listing which animations the old chart had and which ones the new chart is missing. Some were driven by live updates.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Before the release",
+       "value": "before",
+       "tradeoff": "The app feels finished on day one, but the release moves back by a feature."
+      },
+      {
+       "label": "After the release",
+       "value": "after",
+       "tradeoff": "The release comes sooner, but the chart feels flat until then."
+      },
+      {
+       "label": "Only the live ones first",
+       "value": "live_before",
+       "tradeoff": "Live-update motion comes back first, and the visual extras wait. That's a middle path."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "status_panel",
+     "label": "What should change in the settings panel?",
+     "description": "The settings drawer on the main page. Tell me what's missing, wrong or in the way. Or say 'match the old one'.",
+     "optional": true,
+     "kind": "free-text"
+    },
+    {
+     "id": "thread_header",
+     "label": "What should the page header show, and in what order?",
+     "description": "Today it shows only a title. Say what you want, or skip this and I'll propose a layout.",
+     "optional": true,
+     "kind": "free-text"
+    },
+    {
+     "id": "usability_pass",
+     "label": "How do you want to do the usability pass?",
+     "description": "The goal is that you can do your daily work in the new version.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Use the preview for real work now",
+       "value": "use_now",
+       "tradeoff": "You find the real problems fastest, but it is a preview and you may hit rough edges."
+      },
+      {
+       "label": "Fix the first four items, then use it",
+       "value": "fix_first",
+       "tradeoff": "It's smoother when you start, but you find the remaining problems later."
+      },
+      {
+       "label": "I write a checklist of flows to test",
+       "value": "checklist",
+       "tradeoff": "It's thorough and repeatable, but it costs you time up front."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Chart animations",
+     "fields": [
+      "graph_anim_timing"
+     ]
+    },
+    {
+     "title": "Settings panel",
+     "fields": [
+      "status_panel"
+     ]
+    },
+    {
+     "title": "Page header",
+     "fields": [
+      "thread_header"
+     ]
+    },
+    {
+     "title": "Usability pass",
+     "fields": [
+      "usability_pass"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "graph_anim_timing": {
+    "value": "before"
+   },
+   "status_panel": {
+    "value": "The text is too small and the panel looks cramped."
+   },
+   "thread_header": {
+    "value": "Show a logo and then the title. Put the date next to the title."
+   },
+   "usability_pass": {
+    "value": "I would rather finish the list view first. The form should open as a dialog.",
+    "other": true
+   }
+  },
+  "closed": "answered"
+ },
+ {
+  "callId": "toolu_015M4P4K9sXZwmJA75zZPTa3",
+  "name": "ask",
+  "args": {},
+  "textOffset": 2461,
+  "result": "Ship all 8 and close the group (ship_all); Build the export before the switch (build); yes (Yes); \"Ship the 8, archive the old task, close the group (ship)\"",
+  "isError": false,
+  "card": {
+   "tool": "ask",
+   "fields": [
+    {
+     "id": "ws_close",
+     "label": "How do I close the 8 open tasks in group A?",
+     "description": "Three can only be seen live after the switch: the editor, the status dots and the sync.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Ship all 8 and close the group",
+       "value": "ship_all",
+       "tradeoff": "Clean list now; anything wrong after the switch becomes a new task."
+      },
+      {
+       "label": "Ship 5; move the 3 to a later check",
+       "value": "split",
+       "tradeoff": "Honest about what's unseen; the group closes now, and the 3 wait until checked."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "chat_close",
+     "label": "What about the unbuilt export and the phone form?",
+     "description": "The export saves form answers to a file, as in the previous version. The desktop form is done.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Build the export before the switch",
+       "value": "build",
+       "tradeoff": "Same as the previous version on day one; delays the switch about half a day."
+      },
+      {
+       "label": "Ship the form task; move the export and phone to after launch",
+       "value": "later",
+       "tradeoff": "Switch sooner; for a while, answers can't be exported and the phone keeps the popup."
+      },
+      {
+       "label": "Drop the export",
+       "value": "drop",
+       "tradeoff": "Less work; you lose that feature for good."
+      }
+     ],
+     "allowOther": true
+    },
+    {
+     "id": "soft_close",
+     "label": "Archive the file-move task and close the migration group?",
+     "description": "You dropped the move. The old service keeps running until the switch, then gets retired.",
+     "optional": true,
+     "kind": "confirm"
+    },
+    {
+     "id": "polish_close",
+     "label": "How do I close the 9 open polish tasks?",
+     "description": "8 are finished and in the preview; the read-only task (Ex00008) was replaced.",
+     "optional": true,
+     "kind": "single",
+     "options": [
+      {
+       "label": "Ship the 8, archive the old task, close the group",
+       "value": "ship",
+       "tradeoff": "Clean list; any issue you still see becomes a new task."
+      },
+      {
+       "label": "Ship the 8, archive the old task, keep the group open",
+       "value": "keep_open",
+       "tradeoff": "Keeps a place for more polish before the switch; one more open group."
+      }
+     ],
+     "allowOther": true
+    }
+   ],
+   "steps": [
+    {
+     "title": "Group A",
+     "fields": [
+      "ws_close"
+     ]
+    },
+    {
+     "title": "Forms",
+     "fields": [
+      "chat_close"
+     ]
+    },
+    {
+     "title": "Migration",
+     "fields": [
+      "soft_close"
+     ]
+    },
+    {
+     "title": "Polish",
+     "fields": [
+      "polish_close"
+     ]
+    }
+   ],
+   "paged": true
+  },
+  "answer": {
+   "ws_close": {
+    "value": "ship_all"
+   },
+   "chat_close": {
+    "value": "build"
+   },
+   "soft_close": {
+    "value": true
+   },
+   "polish_close": {
+    "value": "ship"
+   }
+  },
+  "closed": "answered"
+ }
+]

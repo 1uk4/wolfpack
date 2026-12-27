@@ -67,13 +67,13 @@ export async function extractBatch(
   batchTopic: string,
   files: DatedFile[],
   sink: CrawlSink,
-  opts: ExtractOptions = {}
+  opts: ExtractOptions = {},
 ): Promise<CrawlObservation[]> {
   const out: CrawlObservation[] = [];
   let scanned = 0;
   for (const f of files) {
     if (opts.signal?.aborted) break;
-    const sourceDate = ordersJourney(f.dateInfo) ? f.dateInfo.date ?? "" : "";
+    const sourceDate = ordersJourney(f.dateInfo) ? (f.dateInfo.date ?? "") : "";
     let raw: string;
     try {
       raw = readFileSync(f.absPath, "utf-8");
@@ -110,4 +110,3 @@ export async function extractBatch(
   }
   return out;
 }
-

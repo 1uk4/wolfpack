@@ -1,0 +1,40 @@
+{
+  "name": "@wolfpack/kb-read",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The read side of the KB: pure functions (match scoring, revision retention constants, usage-window maths). Imports only kb-core/kb-store.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./graph": "./dist/graph/index.js",
+    "./graph/*": "./dist/graph/*.js",
+    "./client": "./dist/client/index.js",
+    "./client/*": "./dist/client/*.js",
+    "./kb-match": "./dist/kb-match.js",
+    "./kb-search": "./dist/kb-search.js",
+    "./entry-section": "./dist/entry-section.js"
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/kb-read/src",
+    "lint": "echo \"no lint configured for @wolfpack/kb-read\""
+  },
+  "dependencies": {
+    "@wolfpack/kb-core": "*",
+    "@wolfpack/kb-store": "*",
+    "@wolfpack/protocol": "*",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

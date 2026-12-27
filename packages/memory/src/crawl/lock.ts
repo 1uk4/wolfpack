@@ -19,7 +19,7 @@
 import { randomBytes } from "node:crypto";
 import { linkSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 
-export const UNREADABLE_GRACE_MS = 5000;
+const UNREADABLE_GRACE_MS = 5000;
 const TAKEOVER_MAX_AGE_MS = 10_000;
 
 export interface LockEnv {
@@ -33,7 +33,7 @@ export interface LockEnv {
   /** Test hook: runs under the takeover guard, just before the stale file is renamed aside. */
   beforeTake?: (file: string) => void;
 }
-export interface LockBody {
+interface LockBody {
   pid: number;
   host: string;
   boot: string;

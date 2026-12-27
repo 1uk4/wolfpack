@@ -14,20 +14,24 @@
     "composite": true
   },
   "files": [],
-  "exclude": ["infra/**", "extensions/**", "apps/**", "node_modules/**", "vitest.config.ts"],
+  "exclude": ["packages/*-extension/**", "apps/**", "node_modules/**", "vitest.config.ts"],
   "references": [
     { "path": "packages/engine" },
+    { "path": "packages/usage" },
     { "path": "packages/agents" },
     { "path": "packages/memory" },
-    { "path": "packages/kb" },
+    { "path": "packages/prompts" },
+    { "path": "packages/kb-core" },
+    { "path": "packages/kb-curate" },
+    { "path": "packages/kb-read" },
     { "path": "packages/client" },
     { "path": "packages/protocol" },
-    { "path": "packages/harness" },
+    { "path": "packages/wolfd" },
     { "path": "packages/workerd" },
     { "path": "packages/hubd" },
-    { "path": "packages/work-server" },
-    { "path": "packages/agent" },
+    { "path": "packages/work" },
     { "path": "packages/cli" },
+    { "path": "packages/devtools" },
     { "path": "packages/workspaces" }
   ]
 }

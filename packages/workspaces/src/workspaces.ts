@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { git, gitOk } from "./git.js";
 
 const realpath = (p: string) => realpathSync.native(p);
@@ -41,6 +41,8 @@ export interface MergeOptions {
   autosquash?: boolean;
   /** Changed lines per commit above which a size note is added. Default SIZE_TRIGGER_LINES. */
   sizeTrigger?: number;
+  /** workspace.yaml adapter.config.merge: `rebase-ff` (default, rebase then fast-forward) or `merge-commit` (rebase, then a merge commit). */
+  merge?: "rebase-ff" | "merge-commit";
 }
 
 /** workspaces.root from a parsed wolf.yaml, else <wolfHome>/workspaces. */
@@ -59,12 +61,7 @@ export function branchSlug(branch: string): string {
 
 /** Throws unless the slug is safe to embed in a branch name and a path. */
 export function assertSlug(slug: string, what = "slug"): void {
-  if (
-    !/^[a-z0-9][a-z0-9._-]*$/i.test(slug) ||
-    slug.includes("..") ||
-    slug.includes("--") ||
-    slug.toLowerCase().endsWith(".lock")
-  ) {
+  if (!/^[a-z0-9][a-z0-9._-]*$/i.test(slug) || slug.includes("..") || slug.includes("--") || slug.toLowerCase().endsWith(".lock")) {
     throw new Error(`invalid ${what} ${JSON.stringify(slug)}: use letters, digits, ".", "_" and "-" (no "..", no "--", no trailing ".lock")`);
   }
 }
@@ -74,14 +71,39 @@ export function featureBranch(featureSlug: string): string {
   return `feat/${featureSlug}`;
 }
 
+/** A sub-agent child branch as wolfd names it: `feat/<feature>--<name>-<8 hex>` (a feature thread's own branch never ends so). */
+export function isChildBranch(branch: string): boolean {
+  return /--[a-z0-9][a-z0-9-]*-[0-9a-f]{8}$/.test(branch);
+}
+
+/** A home child's branch (cut from the wolf's checkout, with no feature branch to merge into): `feat/home--<name>-<8 hex>`. */
+export function isHomeChildBranch(branch: string): boolean {
+  return branch.startsWith("feat/home--") && isChildBranch(branch);
+}
+
 export function childBranch(featureSlug: string, childSlug: string): string {
   assertSlug(featureSlug, "feature slug");
   assertSlug(childSlug, "child slug");
   return `feat/${featureSlug}--${childSlug}`;
 }
 
-/** <root>/<repo>/<branch-slug> */
-export function workspacePath(root: string, repoName: string, branch: string): string {
+/**
+ * <root>/<workspace>/<branch-slug> when the repo's main worktree (`mainDir`) sits inside a workspace folder under root,
+ * else the old <root>/<repo>/<branch-slug>.
+ */
+export function workspacePath(root: string, repoName: string, branch: string, mainDir?: string): string {
+  if (mainDir) {
+    const real = (p: string) => {
+      try {
+        return realpathSync.native(p);
+      } catch {
+        return resolve(p);
+      }
+    };
+    const rel = relative(real(root), real(mainDir));
+    const first = rel.split(sep)[0];
+    if (rel && first && first !== ".." && !isAbsolute(rel) && rel.includes(sep)) return join(root, first, branchSlug(branch));
+  }
   return join(root, repoName, branchSlug(branch));
 }
 
@@ -100,7 +122,7 @@ export async function repoOf(cwd: string): Promise<RepoInfo | null> {
 /** Why `branch` cannot be created fresh under `root` (it, or its worktree path, already exists), or null when it is free. */
 export async function workspaceConflict(opts: { root: string; repo: RepoInfo; branch: string }): Promise<string | null> {
   if (await branchExists(opts.repo.mainDir, opts.branch)) return `branch ${opts.branch} already exists in ${opts.repo.mainDir}`;
-  const path = workspacePath(opts.root, opts.repo.name, opts.branch);
+  const path = workspacePath(opts.root, opts.repo.name, opts.branch, opts.repo.mainDir);
   if (await exists(path)) return `${path} already exists`;
   return null;
 }
@@ -126,7 +148,10 @@ async function worktreeOf(dir: string, branch: string): Promise<string | null> {
 }
 
 async function exists(p: string): Promise<boolean> {
-  return stat(p).then(() => true, () => false);
+  return stat(p).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function ensureWorktree(repo: RepoInfo, branch: string, path: string, startPoint: string): Promise<Workspace> {
@@ -147,43 +172,51 @@ async function ensureWorktree(repo: RepoInfo, branch: string, path: string, star
 /**
  * Create feat/<featureSlug> (cut from the current HEAD of `baseDir`) and its worktree, if missing.
  * Idempotent: an existing branch/worktree is returned as is.
+ * With `baseRef`, a new branch is cut from `origin/<baseRef>` after fetching it instead (a failure to fetch is an error,
+ * never a fallback to HEAD).
  */
 export async function ensureFeatureWorkspace(opts: {
   root: string;
   repo: RepoInfo;
   featureSlug: string;
   baseDir: string;
+  baseRef?: string;
 }): Promise<Workspace> {
   const branch = featureBranch(opts.featureSlug);
-  const head = await gitOk(opts.baseDir, ["rev-parse", "HEAD"]);
-  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch), head);
+  const path = workspacePath(opts.root, opts.repo.name, branch, opts.repo.mainDir);
+  if (opts.baseRef === undefined) {
+    return ensureWorktree(opts.repo, branch, path, await gitOk(opts.baseDir, ["rev-parse", "HEAD"]));
+  }
+  const ref = opts.baseRef;
+  if (!/^[A-Za-z0-9._/-]+$/.test(ref) || ref.startsWith("-") || ref.includes("..")) {
+    throw new Error(`invalid base ref ${JSON.stringify(ref)}: letters, digits, . _ / - only, no leading - and no ..`);
+  }
+  // An existing worktree or branch is reused untouched; only a fresh branch needs the base.
+  if ((await worktreeOf(opts.repo.mainDir, branch)) || (await branchExists(opts.repo.mainDir, branch))) {
+    return ensureWorktree(opts.repo, branch, path, "HEAD");
+  }
+  const fetched = await git(opts.repo.mainDir, ["fetch", "--no-tags", "origin", `+refs/heads/${ref}:refs/remotes/origin/${ref}`]);
+  if (fetched.code !== 0) throw new Error(`could not fetch base branch origin/${ref}: ${fetched.stderr.trim()}`);
+  const start = await git(opts.repo.mainDir, ["rev-parse", "--verify", `refs/remotes/origin/${ref}^{commit}`]);
+  if (start.code !== 0) throw new Error(`base branch origin/${ref} does not exist after fetching it`);
+  return ensureWorktree(opts.repo, branch, path, start.stdout.trim());
 }
 
 /** Create feat/<slug>--<child> cut from the feature branch, plus its worktree (idempotent). */
-export async function createChildWorkspace(opts: {
-  root: string;
-  featureWs: Workspace;
-  featureSlug: string;
-  childSlug: string;
-}): Promise<Workspace> {
+export async function createChildWorkspace(opts: { root: string; featureWs: Workspace; featureSlug: string; childSlug: string }): Promise<Workspace> {
   const { featureWs } = opts;
   const branch = childBranch(opts.featureSlug, opts.childSlug);
-  return ensureWorktree(featureWs.repo, branch, workspacePath(opts.root, featureWs.repo.name, branch), featureWs.branch);
+  return ensureWorktree(featureWs.repo, branch, workspacePath(opts.root, featureWs.repo.name, branch, featureWs.repo.mainDir), featureWs.branch);
 }
 
 /**
  * A child with no feature: feat/home--<slug> cut from the current HEAD of `baseDir` (a checkout of `repo`), plus its
  * worktree (idempotent). Merging it back is left to the caller.
  */
-export async function createHomeChildWorkspace(opts: {
-  root: string;
-  repo: RepoInfo;
-  childSlug: string;
-  baseDir: string;
-}): Promise<Workspace> {
+export async function createHomeChildWorkspace(opts: { root: string; repo: RepoInfo; childSlug: string; baseDir: string }): Promise<Workspace> {
   const branch = childBranch("home", opts.childSlug);
   const head = await gitOk(opts.baseDir, ["rev-parse", "HEAD"]);
-  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch), head);
+  return ensureWorktree(opts.repo, branch, workspacePath(opts.root, opts.repo.name, branch, opts.repo.mainDir), head);
 }
 
 async function isDirty(dir: string): Promise<boolean> {
@@ -199,7 +232,7 @@ async function removeWorkspace(ws: Workspace, force: boolean): Promise<void> {
 }
 
 async function assertOnBranch(ws: Workspace, role: string): Promise<void> {
-  const cur = (await gitOk(ws.path, ["branch", "--show-current"]));
+  const cur = await gitOk(ws.path, ["branch", "--show-current"]);
   if (cur !== ws.branch) {
     throw new Error(`${role} workspace ${ws.path} has ${cur === "" ? "a detached HEAD" : cur} checked out, expected ${ws.branch}`);
   }
@@ -213,7 +246,9 @@ function serialised<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const run = prev.then(fn, fn);
   const tail = run.catch(() => undefined);
   mergeLocks.set(key, tail);
-  void tail.then(() => { if (mergeLocks.get(key) === tail) mergeLocks.delete(key); });
+  void tail.then(() => {
+    if (mergeLocks.get(key) === tail) mergeLocks.delete(key);
+  });
   return run;
 }
 
@@ -229,7 +264,9 @@ async function rebaseOnto(child: Workspace, featureWs: Workspace): Promise<Merge
   const rebase = await git(child.path, ["rebase", featureWs.branch]);
   if (rebase.code === 0) return null;
   const files = (await git(child.path, ["diff", "--name-only", "-z", "--diff-filter=U"])).stdout
-    .split("\0").map((s) => s.trim()).filter(Boolean);
+    .split("\0")
+    .map((s) => s.trim())
+    .filter(Boolean);
   const abort = await git(child.path, ["rebase", "--abort"]);
   if (abort.code !== 0) {
     throw new Error(`rebase of ${child.branch} failed and could not be aborted in ${child.path}: ${abort.stderr.trim()}`);
@@ -372,7 +409,10 @@ export function mergeChild(child: Workspace, featureWs: Workspace, hooks: MergeH
       const conflict = await rebaseOnto(child, featureWs);
       if (conflict) return { ...conflict, ...extra };
       await hooks.beforeFastForward?.(attempt);
-      const ff = await git(featureWs.path, ["merge", "--ff-only", child.branch]);
+      const ff =
+        opts.merge === "merge-commit"
+          ? await git(featureWs.path, ["merge", "--no-ff", "-m", `Merge ${child.branch} into ${featureWs.branch}`, child.branch])
+          : await git(featureWs.path, ["merge", "--ff-only", child.branch]);
       if (ff.code === 0) {
         await removeWorkspace(child, true);
         await pruneBackups(featureWs.repo.mainDir, child.branch);

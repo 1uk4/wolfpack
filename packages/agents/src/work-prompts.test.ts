@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resolvePrompt, writePromptOverride } from "./prompts.js";
 import { newWorkPrompt } from "./work-prompts.js";
 
-const golden = (name: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8");
+const golden = (name: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), "testing", name), "utf8");
 
 let home: string;
 beforeEach(() => {

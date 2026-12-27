@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { readDomainRegistry } from "@wolfpack/kb/shared";
+import { readDomainRegistry } from "@wolfpack/kb-core";
 
 interface DomainInfo {
   name: string;
@@ -19,7 +19,7 @@ function readDomainInfo(domain: string, kbBase?: string): DomainInfo {
   const topics: string[] = [];
 
   if (kbBase) {
-    // The declared-domain registry is the source of truth for descriptions.
+    // The declared-domain registry (<kbBase>/workspaces.json, written by KbSync from the hub's pack) is the source of truth for descriptions.
     const declared = readDomainRegistry(kbBase)[domain];
     if (declared?.label) label = declared.label;
     if (declared?.description) description = declared.description.replace(/\s+/g, " ");
@@ -33,7 +33,9 @@ function readDomainInfo(domain: string, kbBase?: string): DomainInfo {
         const descMatch = raw.match(/description:\s*(.+)/);
         if (labelMatch) label = labelMatch[1].trim();
         if (descMatch) description = descMatch[1].trim().replace(/^["']|["']$/g, "");
-      } catch { /* skip */ }
+      } catch {
+        /* skip */
+      }
     }
 
     const digestPath = join(kbBase, "domains", domain, "_digest.json");
@@ -47,17 +49,16 @@ function readDomainInfo(domain: string, kbBase?: string): DomainInfo {
           }
         };
         collectTitles(digest.sections ?? []);
-      } catch { /* skip */ }
+      } catch {
+        /* skip */
+      }
     }
   }
 
   return { name: domain, label, description, topics };
 }
 
-export function buildDomainContext(
-  domains: string[],
-  kbBase?: string,
-): string {
+export function buildDomainContext(domains: string[], kbBase?: string): string {
   if (domains.length <= 1) return "";
 
   const infos = domains.map((d) => readDomainInfo(d, kbBase));
@@ -75,7 +76,7 @@ export function buildDomainContext(
     "Classify by SUBJECT. Work on software itself (its code, prompts, skills, agents, " +
       "tools, infrastructure) belongs to the domain that owns that software, even when " +
       "the software serves another domain: changing how a billing skill records invoices " +
-      "is a software change; the invoice itself is a billing fact."
+      "is a software change; the invoice itself is a billing fact.",
   );
 
   return lines.join("\n");
@@ -91,10 +92,7 @@ export function buildDomainContext(
  * Returns "" only when the KB has nothing to say about the domain (no meta,
  * no digest).
  */
-export function buildCrawlDomainContext(
-  domain: string,
-  kbBase?: string,
-): string {
+export function buildCrawlDomainContext(domain: string, kbBase?: string): string {
   const d = readDomainInfo(domain, kbBase);
   const descriptive = d.description && d.description !== d.name;
   if (!descriptive && d.topics.length === 0) return "";

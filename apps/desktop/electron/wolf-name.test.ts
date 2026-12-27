@@ -7,8 +7,8 @@ const { suggestedWolfName } = require("./wolf-name.cjs");
 const { wolfIdFor } = require("./setup.cjs");
 
 describe("suggested wolf name", () => {
-	it("is 'Alpha wolf' (id alpha-wolf) for every Mac user, not the account's first name", () => {
-		expect(suggestedWolfName()).toBe("Alpha wolf");
-		expect(wolfIdFor(suggestedWolfName())).toBe("alpha-wolf");
-	});
+  it("is 'Alpha wolf' (id alpha-wolf) for every Mac user, not the account's first name", () => {
+    expect(suggestedWolfName()).toBe("Alpha wolf");
+    expect(wolfIdFor(suggestedWolfName())).toBe("alpha-wolf");
+  });
 });

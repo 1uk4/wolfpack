@@ -1,0 +1,1 @@
+# CI check names that scripts/merge-green.mjs may rerun once when they fail. One exact check name per line; # starts a comment.

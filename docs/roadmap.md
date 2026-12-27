@@ -20,7 +20,7 @@ These hold across every phase — they are the fixed points the roadmap builds a
 
 2. **The KB is a first-class component, not a wolf.**
    It is a dockerized **service** that owns the store and speaks an API. Certain wolves
-   (Dewey) hold a **write** token and manage it; everyone else holds a **read** token.
+   (the librarian) hold a **write** token and manage it; everyone else holds a **read** token.
    The store stays plain files (git- and Obsidian-native) behind the daemon.
 
 3. **The VPS is authoritative. The Mac is a cold backup + ephemeral worker host.**
@@ -73,7 +73,7 @@ Make the KB authoritative on the VPS and reachable over Tailscale.
 - **KB daemon** wrapping the existing file engine: `resolve` / `search` / `contribute`
   **+ WorkItem CRUD** endpoints.
 - **Ollama** sidecar (embeddings for search + routing); automated **sweep** on a timer;
-  **token auth** (Dewey = write, others = read).
+  **token auth** (the librarian = write, others = read).
 - **KB client pi extension** — API calls replace wolves reading a synced KB copy
   directly. This is the piece your own dev env needs first.
 - **Syncthing** no longer carries the KB or ops lanes (hub-only). It stays only for den backups (`den-<host>-<wolf-id>`) until feature H3GuSmC builds a backup system and removes it.

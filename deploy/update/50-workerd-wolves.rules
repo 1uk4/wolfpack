@@ -1,0 +1,11 @@
+// workerd-wolves may start/stop/restart wolfd@<name>.service, and start the one update oneshot for the machine command channel's
+// update.run / update.rollback (packages/workerd/src/router/commands.ts): wolfpack-update@(run|rollback).service. Nothing else.
+// deploy/update/setup.sh installs this file; packages/workerd/src/router/commands.test.ts evaluates it.
+polkit.addRule(function (action, subject) {
+  if (action.id == "org.freedesktop.systemd1.manage-units" && subject.user == "workerd-wolves") {
+    var unit = action.lookup("unit"), verb = action.lookup("verb");
+    if (/^wolfd@[a-z0-9][a-z0-9-]*\.service$/.test(unit) && (verb == "start" || verb == "stop" || verb == "restart")) return polkit.Result.YES;
+    // The one update path (deploy/update/): the root oneshot, instances run and rollback only.
+    if (/^wolfpack-update@(run|rollback)\.service$/.test(unit) && verb == "start") return polkit.Result.YES;
+  }
+});

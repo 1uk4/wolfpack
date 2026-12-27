@@ -6,13 +6,7 @@
  * identity. See docs/crawl-spec.md.
  */
 export * from "./schemas.js";
-export {
-  discoverSources,
-  globToRegExp,
-  matchesAny,
-  DEFAULT_EXCLUDES,
-  type DiscoverOptions,
-} from "./discover.js";
+export { discoverSources, globToRegExp, matchesAny, DEFAULT_EXCLUDES, type DiscoverOptions } from "./discover.js";
 export {
   resolveDate,
   resolveDates,
@@ -24,21 +18,8 @@ export {
   dateFromGit,
   type ResolveDateOptions,
 } from "./dates.js";
-export {
-  buildPlan,
-  slugify,
-  patternStem,
-  batchDate,
-  type BuildPlanOptions,
-} from "./group.js";
-export {
-  writePlan,
-  readPlan,
-  resolveBatchFiles,
-  gatePlan,
-  renderPlanSummary,
-  type GateContext,
-} from "./plan.js";
+export { buildPlan, slugify, patternStem, batchDate, type BuildPlanOptions } from "./group.js";
+export { writePlan, readPlan, resolveBatchFiles, gatePlan, renderPlanSummary, type GateContext } from "./plan.js";
 export { createSink, DEFAULT_SINK_BASE, type CrawlSink } from "./sink.js";
 export { planCrawl, type PlanCrawlOptions, type PlanCrawlResult } from "./plan.js";
 export {
@@ -53,12 +34,7 @@ export {
   type CrawlUsageStats,
 } from "./run.js";
 export { resumeCrawl } from "./resume.js";
-export {
-  extractBatch,
-  chunkText,
-  type CrawlObservation,
-  type ExtractOptions,
-} from "./extract.js";
+export { extractBatch, chunkText, type CrawlObservation, type ExtractOptions } from "./extract.js";
 export {
   consolidateTopic,
   createRunningDigest,
@@ -72,18 +48,10 @@ export {
   type CrawlEvent,
   type TopicTemporal,
 } from "./consolidate.js";
-export {
-  buildJourney,
-  renderHistoryDoc,
-  JourneyResultSchema,
-  type JourneyResult,
-} from "./journey.js";
-export {
-  emitCrawl,
-  type EmitCrawlOptions,
-  type EmitCrawlResult,
-  type EmitContribution,
-} from "./emit.js";
-export { emitCrawlToHub, hubTargetFromEnv, postContribution, HubHttpError, HubRejectedError, entryRef, redactUrl, scrubSecrets, listDomainsOnHub, readHubReceipts, checkHubContributions, readHubReceiptsDetailed, checkHubContributionsDetailed, CHECK_CHUNK, type HubRead, type HubTarget } from "./hub.js";
+export { buildJourney, renderHistoryDoc, JourneyResultSchema, type JourneyResult } from "./journey.js";
+export { emitCrawl, type EmitCrawlOptions, type EmitCrawlResult, type EmitContribution } from "./emit.js";
+export { hubTargetFromEnv, type HubTarget } from "@wolfpack/client/glue";
+export { entryRef, listDomainsOnHub } from "./hub.js";
+export { redactUrl, scrubSecrets } from "@wolfpack/kb-core/redact";
 export * from "./runs.js";
 export * from "./service.js";

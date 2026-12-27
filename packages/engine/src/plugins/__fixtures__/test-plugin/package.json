@@ -1,0 +1,1 @@
+{ "name": "test-plugin", "private": true, "wolfpack": { "apiVersion": 1, "entry": "./index.js", "providers": ["fixture-main"], "engineProviders": ["fixture-engine"] } }

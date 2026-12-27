@@ -1,0 +1,35 @@
+{
+  "name": "@wolfpack/browser-extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "pi-durable extension: a guarded headless Chromium (Playwright) for wolves. Written from scratch; OFF unless wolf.yaml `browser: { enabled: true }`.",
+  "exports": {
+    ".": "./durable.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "keywords": [
+    "wolfpack",
+    "browser"
+  ],
+  "dependencies": {
+    "@wolfpack/engine": "*",
+    "playwright-core": "1.63.0",
+    "tldts": "7.4.19"
+  },
+  "wolfpack": {
+    "playwrightCore": true,
+    "externals": [
+      "chromium-bidi",
+      "chromium-bidi/*",
+      "electron"
+    ]
+  },
+  "pi-durable": {
+    "extensions": [
+      "./durable.ts"
+    ]
+  }
+}

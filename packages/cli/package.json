@@ -1,38 +1,54 @@
 {
   "name": "@wolfpack/cli",
+  "description": "The wolfpack command line: wolf and pack management, hub and workspace commands, usage and KB views, and the run entry for repo commands.",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./config": "./dist/core/config.js",
+    "./paths": "./dist/core/paths.js",
+    "./extensions": "./dist/core/extensions.js",
+    "./bundle": "./dist/bundle.js"
+  },
   "bin": {
     "wolfpack": "dist/bin/wolfpack.js"
   },
   "ci": {
-    "affectedBy": ["@wolfpack/hubd", "@wolfpack/workerd"]
+    "affectedBy": [
+      "@wolfpack/hubd",
+      "@wolfpack/workerd"
+    ]
   },
   "scripts": {
-    "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\"",
+    "build": "tsc --build && node -e \"import('node:fs').then(f=>{f.chmodSync('dist/bin/wolfpack.js',0o755);})\" && node scripts/write-build-stamp.mjs",
+    "cli:docs": "tsc --build && node dist/cli/docs.js",
     "typecheck": "tsc --noEmit",
     "lint": "echo \"no lint configured for @wolfpack/cli\"",
     "test": "vitest run --project default --root ../.. --config vitest.config.ts packages/cli/src"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "^1.1.0",
-    "@wolfpack/agents": "*",
+    "@wolfpack/client": "*",
     "@wolfpack/engine": "*",
-    "@wolfpack/kb": "*",
+    "@wolfpack/usage": "*",
+    "@wolfpack/hubd": "*",
+    "@wolfpack/workerd": "*",
+    "@wolfpack/protocol": "*",
     "esbuild": "^0.28.0",
-    "nanoid": "^5.1.0",
-    "tldts": "7.4.19",
-    "yaml": "^2.6.0"
+    "yaml": "^2.6.0",
+    "@wolfpack/workspaces": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0",
-    "@wolfpack/harness": "*"
+    "typescript": "^5.7.0"
   },
   "optionalDependencies": {
     "playwright-core": "1.63.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
   }
 }

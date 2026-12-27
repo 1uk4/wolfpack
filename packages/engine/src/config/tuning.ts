@@ -50,7 +50,7 @@ export const SWEEP = {
   nearMissScore: 0.8,
   /** Candidates (best first) shown to the LLM subject check. */
   mergeCandidates: 3,
-    /** Failed attempts (across ticks) before a contribution is parked. */
+  /** Failed attempts (across ticks) before a contribution is parked. */
   maxAttempts: 3,
   /** Time budget for a tick's one contribution: past it the item is retried
    *  once, then parked, so a tick always ends (and writes its ledger).
@@ -95,7 +95,7 @@ export const HIERARCHY = {
  * The algorithm has two modes:
  *
  * 1. FULL REBUILD (agglomerative bottom-up)
- *    Triggered manually via `kb_reorg --rebuild` or when drift exceeds threshold.
+ *    Triggered by a rebuild or when drift exceeds threshold.
  *    Starts with each entry as its own cluster, merges the most similar pair
  *    repeatedly until target root count is reached. The merge history becomes
  *    the tree hierarchy — early merges are leaf sections, late merges are roots.
@@ -119,6 +119,11 @@ export const HIERARCHY = {
  *     contributes 50x more to the parent's name than a 1-entry child
  */
 export const SECTION_TREE = {
+  /**
+   * Kill switch for ancestor repair in the live sweep (work-wolfpack-JuiR9G5): default on. Turn it off without a deploy with the
+   * env var KB_ANCESTOR_REPAIR=off (or 0/false) on the hub process; the code default stays true.
+   */
+  ancestorRepair: true,
 
   // ── Placement: recursive descent ──────────────────────────────────────
 
@@ -133,22 +138,22 @@ export const SECTION_TREE = {
    */
   abstractionByKind: {
     architecture: 0.15,
-    overview: 0.20,
+    overview: 0.2,
     reference: 0.25,
-    decision: 0.40,
-    process: 0.50,
-    product: 0.50,
+    decision: 0.4,
+    process: 0.5,
+    product: 0.5,
     policy: 0.55,
-    changelog: 0.70,
-    incident: 0.80,
-    fact: 0.90,
+    changelog: 0.7,
+    incident: 0.8,
+    fact: 0.9,
   } as Record<string, number>,
 
   /**
    * Default abstraction score when entry kind is not in the map.
    * 0.5 = middle of the tree.
    */
-  defaultAbstraction: 0.50,
+  defaultAbstraction: 0.5,
 
   /**
    * Maturity adjustment. Multiplied against abstraction score.
@@ -260,7 +265,7 @@ export const SECTION_TREE = {
    * and its children promoted to the wrapper's parent. Prevents redundant
    * "wrapper named after its dominant child" chains.
    */
-  dominantChildThreshold: 0.80,
+  dominantChildThreshold: 0.8,
 
   // ── Centroid recalculation (drift detection) ──────────────────────────
 
@@ -273,7 +278,7 @@ export const SECTION_TREE = {
    * At 600 entries: triggers after 60 mutations.
    * Prevents stale centroids from accumulating placement errors.
    */
-  driftRecalcThreshold: 0.10,
+  driftRecalcThreshold: 0.1,
 
   // ── Naming ────────────────────────────────────────────────────────────
 
@@ -328,6 +333,14 @@ export const SECTION_TREE = {
     leftoverSilhouette: 0,
     /** A move needs the best other section to beat the own (leave-one-out) one by this much. */
     misplacedMargin: 0.05,
+    /** Rebuild refinement proposes a move only when the best other section beats the own one by this much (the sweep keeps misplacedMargin). */
+    moveMargin: 0.1,
+    /** Rebuild shape: a lone domain root with section children is dissolved; its children become roots and its direct entries move to the nearest of them. Applies only when the domain has exactly one root. */
+    dissolveEmptyRoot: true,
+    /** Rebuild shape: a top-level section with fewer entries than this (subtree) folds under the nearest big top-level section... */
+    minTopLevel: 12,
+    /** ...when its centroid cosine to that section is at least this. */
+    foldFloor: 0.6,
     /** LLM-proposed split: a category survives with at least this share of leave-one-out-coherent members (and >= minGroup of them). */
     llmMinCoherence: 0.7,
     /** At most this many categories are taken from one LLM answer (the prompt asks for 2-5); further ones are ignored and their members become leftovers. */
@@ -348,10 +361,32 @@ export const SECTION_TREE = {
     reuseJaccard: 0.5,
     /** ...and also keeps its title and summary at or above this; between the two it keeps the id and is re-named. */
     reuseKeepLabelJaccard: 0.7,
+    /**
+     * Ancestor repair (work-wolfpack-JuiR9G5). An ancestor is re-judged when its subtree has grown by this share since it
+     * was last judged (0.25 = a quarter more entries). Lower = more LLM calls, higher = slower repairs.
+     */
+    ancestorGrowth: 0.25,
+    /** At most this many ancestors are re-judged per insert (deepest first), which bounds the LLM calls of one insert. */
+    ancestorMaxJudges: 2,
+    /** At most this many ancestor judgements (LLM calls) in one whole sweep, whatever the number of inserts. */
+    ancestorMaxJudgesPerSweep: 4,
+    /**
+     * Depth-weighted stability: restructuring near the root needs a stronger signal. With w = 1 at a root and 0 at the deepest
+     * level that may split, the bars are: size above splitAbove*(1 + w*depthSplitAboveExtra), minGroup + round(w*depthMinGroupExtra),
+     * llmMinCoherence raised towards depthMaxCoherence, and a coverage raised from minCoverage towards depthMaxCoverage.
+     */
+    depthSplitAboveExtra: 1,
+    depthMinGroupExtra: 2,
+    depthMaxCoherence: 0.95,
+    depthMaxCoverage: 0.95,
+    /**
+     * Guard against stable-but-wrong upper levels: a section whose best k-means silhouette (centred vectors, k up to kMax, checked for
+     * sections of at most diagnosticsMaxMembers) reaches this is judged with the leaf-level bars, whatever its depth.
+     */
+    incoherentSilhouette: 0.6,
     /** Fixed base seed (combined with a hash of the member ids). */
     seed: 1337,
   },
-
 } as const;
 
 /**
@@ -369,7 +404,7 @@ export const CRAWL = {
 
 /**
  * Context digest (DESIGN — see kb/shared/schemas/digest.ts). How much of the
- * pack's existing knowledge Dewey briefs a wolf with at consolidation time.
+ * pack's existing knowledge the librarian briefs a wolf with at consolidation time.
  * Keep lean: summaries, not bodies. Selection is title/keyword match wolf-side
  * (no embeddings needed there).
  */
@@ -383,4 +418,3 @@ export const DIGEST = {
   /** Include the gap list once the health loop lands. */
   includeGaps: false,
 } as const;
-

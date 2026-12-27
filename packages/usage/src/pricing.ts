@@ -60,8 +60,8 @@ function stampFor(via: Via, override?: PriceTable): string {
  * `cacheWrite1h` is Anthropic's 1h-retention share of cacheWrite, when known.
  */
 export function priceEvent(e: UnpricedEvent, reported?: number, cacheWrite1h?: number, override?: PriceTable): UsageEvent {
-  if (reported !== undefined && reported > 0) return { ...e, costUsd: reported, costSource: "reported" };
   const subscription = e.billing === "subscription";
+  if (reported !== undefined && reported > 0) return { ...e, costUsd: reported, costSource: subscription ? "notional" : "reported" };
   const hit = resolvePrice(subscription ? "anthropic" : e.provider, e.model, override);
   if (!hit) return { ...e, costSource: "unknown" };
   const usage: Usage = {

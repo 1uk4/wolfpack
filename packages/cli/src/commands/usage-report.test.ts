@@ -77,9 +77,9 @@ describe("wolfpack usage report", () => {
 
         WOLF    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  PLUG-IN · EST.  COST OTHER
         alpha       2   2.1k      3k          2k           20   7.2k     $0.50           $1.25       $0.00
-        ranger      2    200     100          2k           20   2.3k     $0.00           $0.00       $0.10
+        ranger      2    200     100          2k           20   2.3k     $0.10           $0.00       $0.00
         ──────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ──────────────  ──────────
-        TOTAL       4   2.3k    3.1k          4k           40   9.5k     $0.50           $1.25       $0.10
+        TOTAL       4   2.3k    3.1k          4k           40   9.5k     $0.60           $1.25       $0.00
 
         1 call(s) unpriced (model not in the pi-ai catalog)
         ledger: <ledger>
@@ -95,10 +95,10 @@ describe("wolfpack usage report", () => {
 
         MODEL    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  PLUG-IN · EST.  COST OTHER
         m2           1     2k      3k          1k           10     6k     $0.00           $1.25       $0.00
-        m1           2    200     100          2k           20   2.3k     $0.50           $0.00       $0.10
+        m1           2    200     100          2k           20   2.3k     $0.60           $0.00       $0.00
         mystery      1    100      50          1k           10   1.2k     $0.00           $0.00       $0.00
         ───────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ──────────────  ──────────
-        TOTAL        4   2.3k    3.1k          4k           40   9.5k     $0.50           $1.25       $0.10
+        TOTAL        4   2.3k    3.1k          4k           40   9.5k     $0.60           $1.25       $0.00
 
         1 call(s) unpriced (model not in the pi-ai catalog)
         ledger: <ledger>
@@ -146,9 +146,9 @@ describe("wolfpack usage report", () => {
             "cacheRead": 1000,
             "cacheWrite": 10,
             "totalTokens": 1160,
-            "apiUsd": 0,
+            "apiUsd": 0.1,
             "notionalUsd": 0,
-            "otherUsd": 0.1,
+            "otherUsd": 0,
             "unpriced": 0
           }
         ],
@@ -160,9 +160,9 @@ describe("wolfpack usage report", () => {
           "cacheRead": 4000,
           "cacheWrite": 40,
           "totalTokens": 9490,
-          "apiUsd": 0.5,
+          "apiUsd": 0.6,
           "notionalUsd": 1.25,
-          "otherUsd": 0.1,
+          "otherUsd": 0,
           "unpriced": 1
         }
       }

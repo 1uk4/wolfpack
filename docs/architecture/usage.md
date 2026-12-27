@@ -11,12 +11,12 @@ Where the code deviates from the design decisions below, the reason is recorded 
 `@wolfpack/usage` (`packages/usage`) owns the event. One `UsageEvent` is one model call, from any source (`engine`, `pi`, `durable`). Fields:
 
 - identity and time: `id` (set when the event enters the ledger), `ts`, `wolf`, `source`, `session`, `use` (`main`, `subagent`, `step:<engine step>`).
-- model: `provider`, `billing` (`api`, `subscription` or the provider id), `model`.
+- model: `provider`, `billing` (`api`, `subscription` for a plug-in that brings its own credentials, or the provider id when unknown), `model`.
 - tokens: `input`, `output`, `cacheRead`, `cacheWrite`.
 - cost: `costUsd`, `costSource` (`reported`, `computed`, `notional`, `unknown`), `priceTable` (the table version the cost used).
 - stamp: `machine`, `workspace`, `item`, `thread`, `step`. All optional; old rows lack them.
 
-`STEPS` is the closed set for `step`: `chat`, `subagent`, `observe`, `consolidate`, `distill`, `curate`, `graduation`, `tidy`, `other`. `parseUsageEvent` keeps old rows as they are and drops a stamp field of the wrong type or a `step` outside `STEPS`, so spend is never lost to a bad field. protocol mirrors `STEPS` as `USAGE_STEPS`; a hubd test pins the two equal.
+`STEPS` is the closed set for `step`: `chat`, `subagent`, `observe`, `consolidate`, `distill`, `curate`, `graduation`, `tidy`, `other`. `parseUsageEvent` restates the billing of rows stored under the provider id (an API-key provider reads as `api`; a plug-in installed here with `ownCredentials` as `subscription`, priced from the catalog when the row has no cost) and drops a stamp field of the wrong type or a `step` outside `STEPS`, so spend is never lost to a bad field. protocol mirrors `STEPS` as `USAGE_STEPS`; a hubd test pins the two equal.
 
 Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/engine/src/models/engine.ts`. It is a total `Record` over the pipeline steps, so a new engine step must choose a value. Examples: `classify` is `observe`, `consolidate` and `workRecord` are `consolidate`, `distill` is `distill`, `workDistill` is `graduation`, `workTidy` is `tidy`, the section and subject steps (`produce`, `contradict`, `matchSubject`, `sectionSummary` and the like) are `curate`, and `workLog` and `workCompact` are `other`. Old rows with no `step` are mapped from `use` when summarised (`main` is `chat`, `subagent` is `subagent`, `step:<name>` is the name if it is in `STEPS`, else `other`).
 

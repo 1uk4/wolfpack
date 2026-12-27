@@ -41,7 +41,12 @@ const row = (id: string, thread: string, input: number, costUsd?: number): Usage
 describe("thread cost", () => {
   it("totals each thread on its own, and a row appended later moves the total after the next turn", async () => {
     dir = mkdtempSync(join(tmpdir(), "wolf-cost-"));
-    tw = await startTestWolf({ script: [fauxAssistantMessage("ok")], usageLedgerDir: dir, usageIngest: async () => {}, usageIngestDebounceMs: 0 });
+    tw = await startTestWolf({
+      script: [fauxAssistantMessage("ok"), fauxAssistantMessage("ok"), fauxAssistantMessage("ok")],
+      usageLedgerDir: dir,
+      usageIngest: async () => {},
+      usageIngestDebounceMs: 0,
+    });
     const other = (await tw.client.createThread!("testwolf", { kind: "feature", workItemId: "work-wolfpack-feat0001" })).id;
     appendLedger(dir, [row("e1", "testwolf/home", 10, 0.5), row("e2", "testwolf/home", 5, 0.25), row("e3", other, 100, 9)]);
     const first = await tw.client.v1.threads.cost({ path: { id: tw.home } });
@@ -66,6 +71,11 @@ describe("thread cost", () => {
     for await (const _ of tw.client.watchTurn(tw.home));
     await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: other } })).notionalUsd).toBe(2);
     expect((await tw.client.v1.threads.cost({ path: { id: other } })).apiUsd).toBe(9);
+    // An unknown provider bills as itself: its spend is the "other" part.
+    appendLedger(dir, [{ ...row("e6", other, 1, 3), provider: "mystery", billing: "mystery" }]);
+    await tw.client.submit(tw.home, "again", { whenBusy: "reject" });
+    for await (const _ of tw.client.watchTurn(tw.home));
+    await expect.poll(async () => (await tw!.client.v1.threads.cost({ path: { id: other } })).otherUsd).toBe(3);
 
     appendLedger(dir, [row("e4", "testwolf/home", 1, 0.1)]);
     await tw.client.submit(tw.home, "go", { whenBusy: "reject" });

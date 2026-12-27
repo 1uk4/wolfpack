@@ -328,7 +328,7 @@ export class ThreadCosts implements ThreadCostSource {
       a.usd = (a.usd ?? 0) + e.costUsd;
       if (e.billing === "api") a.apiUsd += e.costUsd;
       else if (e.billing === "subscription") a.notionalUsd += e.costUsd;
-      else if (e.billing === "other") a.otherUsd += e.costUsd;
+      else a.otherUsd += e.costUsd;
     }
     if (!a.since || e.ts < a.since) a.since = e.ts;
     this.totals.set(e.thread, a);

@@ -6,13 +6,16 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { getProviders } from "@earendil-works/pi-ai/compat";
+import { hasOwnCredentials } from "./own-credentials.js";
+import { priceLoggedEvent } from "./pricing.js";
 
 /** Where the call was observed. */
 export type UsageSource = "engine" | "pi" | "durable";
 
 /**
- * How the call is paid for: `api` (metered key), `subscription` (a flat-rate
- * plug-in provider: cost is notional), or the provider's id for anything else (e.g. `openrouter`).
+ * How the call is paid for: `api` (metered key), `subscription` (a plug-in that brings its own
+ * credentials: cost is notional), or the provider's id when the provider is unknown.
  */
 export type UsageBilling = "api" | "subscription" | (string & {});
 
@@ -62,7 +65,20 @@ export interface UsageEvent {
 const STAMP_FIELDS = ["machine", "workspace", "item", "thread", "priceTable"] as const;
 
 /**
- * Parse one stored usage row. Old rows pass through unchanged. A new field of
+ * Rows stored before billingFor knew the provider carry its id as `billing`. Restate them on read (the file is not touched):
+ * an API-key provider is `api`; a plug-in with its own credentials is notional, priced from the catalog if the row has no cost.
+ * A provider that is neither (including a plug-in no longer installed here) stays as stored.
+ */
+function restateBilling(e: UsageEvent): UsageEvent {
+  if (typeof e.provider !== "string" || e.billing !== e.provider) return e;
+  const billing = billingFor(e.provider);
+  if (billing !== "subscription") return { ...e, billing };
+  const out = priceLoggedEvent({ ...e, billing });
+  return out.costSource === "unknown" ? out : { ...out, costSource: "notional" };
+}
+
+/**
+ * Parse one stored usage row. Old rows pass through, their billing restated (restateBilling). A new field of
  * the wrong type, or a `step` outside STEPS, is dropped; the row is kept so
  * spend is never lost.
  */
@@ -73,17 +89,13 @@ export function parseUsageEvent(raw: unknown): UsageEvent | undefined {
     if (k in out && typeof out[k] !== "string") delete out[k];
   }
   if ("step" in out && !STEPS.includes(out.step as Step)) delete out.step;
-  return out as unknown as UsageEvent;
+  return restateBilling(out as unknown as UsageEvent);
 }
 
-/** Billing for a provider id. Unknown providers bill as themselves. */
+/** Billing for a provider id: own-credential plug-ins first, then pi-ai's API-key providers. Unknown providers bill as themselves. */
 export function billingFor(provider: string): UsageBilling {
-  switch (provider) {
-    case "anthropic":
-      return "api";
-    default:
-      return provider;
-  }
+  if (hasOwnCredentials(provider)) return "subscription";
+  return (getProviders() as string[]).includes(provider) ? "api" : provider;
 }
 
 /** The den's usage log for a timestamp: <den>/usage/<YYYY-MM>.jsonl. */

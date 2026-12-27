@@ -125,6 +125,23 @@ export function useFrameWolfPrefs(): { prefs: WolfPrefs; save: (next: WolfPrefs)
   return { prefs, save };
 }
 
+/** Asks whether a thread can still be opened: false when it was removed (404); any other failure rejects. */
+export function useFrameThreadExists(): (id: string) => Promise<boolean> {
+  const rt = useRuntime();
+  return useCallback(
+    async (id) => {
+      try {
+        await rt.client.api.threads.get({ path: { id }, query: { limit: 1 } });
+        return true;
+      } catch (e) {
+        if ((e as { status?: number } | null)?.status === 404) return false;
+        throw e;
+      }
+    },
+    [rt],
+  );
+}
+
 /** Close, reopen or remove a feature thread. Each rejects with the server's message. */
 export function useFrameThreadActions(): {
   close: (id: string) => Promise<void>;

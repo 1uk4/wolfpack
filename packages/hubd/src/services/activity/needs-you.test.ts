@@ -192,12 +192,27 @@ describe("needs-you aggregate", () => {
         pendingRequests: () => [],
         titleOf: () => new Map([["work-docs-L1", "digest"]]),
         loopAttention: () => [{ workId: "work-docs-L1", runId: "r1", raisedAt: "2026-12-01T09:00:00Z", text: "approve it" }],
+        loopRun: (w, r) => (w === "work-docs-L1" && r === "r1" ? { wolf: "wolf-a", threadId: "t9" } : undefined),
       });
     const seen = await mk().read({ all: false, domain: (d) => d === "docs" }, {});
     expect(seen.items.map((i) => i.key)).toEqual(["loop:work-docs-L1"]);
+    expect(seen.items[0]).toMatchObject({ wolf: "wolf-a", threadId: "t9" });
     const hidden = await mk().read({ all: false, domain: (d) => d === "other" }, {});
     expect(hidden.items).toEqual([]);
     expect(hidden.counts.loop).toBe(0);
+  });
+
+  it("leaves wolf and threadId off a loop entry whose run is gone", async () => {
+    const ny = createNeedsYou({
+      readWolves: async () => ({ answers: new Map(), unavailable: [], wolves: [] }),
+      pendingRequests: () => [],
+      loopAttention: () => [{ workId: "work-docs-L1", runId: "old", raisedAt: "2026-12-01T09:00:00Z", text: "approve it" }],
+      loopRun: () => undefined,
+    });
+    const got = await ny.read({ all: true }, {});
+    expect(got.items).toHaveLength(1);
+    expect(got.items[0]).not.toHaveProperty("threadId");
+    expect(got.items[0]).not.toHaveProperty("wolf");
   });
 
   it("pages over the sorted order with a cursor while counts cover everything", async () => {

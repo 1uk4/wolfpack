@@ -38,6 +38,7 @@ export interface WireGraduationDeps {
   curator: () => Curator | undefined;
   pendingPromotes: () => PendingPromotes | undefined;
   loopAttention: () => { workId: string; runId: string; raisedAt: string; text: string }[];
+  loopRun: (workId: string, runId: string) => { wolf: string; threadId?: string } | undefined;
 }
 
 export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
@@ -97,6 +98,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       return out;
     },
     loopAttention: d.loopAttention,
+    loopRun: d.loopRun,
     now: opts.now,
   });
   /** F7-8: ask the assignee's machine to push its pooled observations for `itemId`, then report what the hub holds. A machine that cannot answer is a warning, never an error. */

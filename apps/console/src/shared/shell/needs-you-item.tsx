@@ -8,6 +8,7 @@ import { useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-ho
 import { WorkIdChip } from "../ui/work-id-chip";
 import { Button } from "../ui/page";
 import { ageText } from "./needs-you-model";
+import { loopHref, OpenLoopThread } from "./needs-you-loop-open";
 
 /** How often the ages on the list are refreshed. */
 export const AGE_TICK_MS = 30_000;
@@ -28,6 +29,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       setSent(null);
     }
   };
+  const [threadFailed, setThreadFailed] = useState(false);
   const Icon = item.kind === "card" ? MessageCircleQuestion : item.kind === "loop" ? Repeat : ShieldCheck;
   const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
   // An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
@@ -42,7 +44,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           : `${label} approval`;
   const body = (
     <>
-      <span className="truncate text-sm font-medium">{headline}</span>
+      <span className={`${item.kind === "loop" ? "line-clamp-2" : "truncate"} text-sm font-medium`}>{headline}</span>
       <span className="flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
         {item.kind !== "card" && item.workId ? <WorkIdChip id={item.workId} inert /> : null}
         <span className="truncate">
@@ -53,18 +55,32 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       </span>
     </>
   );
+  const link = item.kind === "loop" ? loopHref(item) : href;
   const askable = item.kind === "approval" && item.requestId;
   return (
     <li className="flex flex-col gap-1 px-4 py-2">
       <div className="flex items-start gap-2">
         <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        {href ? (
-          <a href={href} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+        {link ? (
+          <a href={link} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
             {body}
           </a>
         ) : (
           <div className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">{body}</div>
         )}
+        {item.kind === "loop" && item.workId ? (
+          <div className="flex shrink-0 items-center gap-2">
+            <OpenLoopThread item={item} onFailed={setThreadFailed} />
+            <Button
+              label={`Clear ${headline}`}
+              disabled={!canAct || clear.busy}
+              busy={clear.busy}
+              onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}
+            >
+              Clear
+            </Button>
+          </div>
+        ) : null}
       </div>
       {askable ? (
         <div className="flex flex-wrap items-center gap-2 pl-6">
@@ -94,17 +110,10 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
           )}
         </div>
       ) : null}
-      {item.kind === "loop" && item.workId ? (
-        <div className="flex pl-6">
-          <Button
-            label={`Clear ${headline}`}
-            disabled={!canAct || clear.busy}
-            busy={clear.busy}
-            onClick={() => void clear.run({ workId: item.workId! }, "Cleared")}
-          >
-            Clear
-          </Button>
-        </div>
+      {threadFailed ? (
+        <p role="alert" className="pl-6 text-xs text-destructive">
+          Couldn't check the thread. Try again.
+        </p>
       ) : null}
       {clear.notice && !clear.notice.ok ? (
         <p role="alert" className="pl-6 text-xs text-destructive">

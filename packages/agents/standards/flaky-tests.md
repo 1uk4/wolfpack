@@ -14,7 +14,7 @@ One flake per run. The result is either a proven fix in an open pull request, or
 
 ## Commands
 
-Run them from the repository checkout. `F` stands for `node packages/devtools/dist/bin.js ci flake`.
+Run them from the repository checkout, not from the run's worktree. First, in that checkout: `git fetch origin`, `pnpm install --frozen-lockfile` and `pnpm --filter @wolfpack/devtools build`, so the tools and the base are current. `F` stands for `node packages/devtools/dist/bin.js ci flake`.
 `repro` and `prove` can take 25 minutes: give the bash call a timeout of 3000 seconds, in the foreground.
 
 | Exit code | Meaning | What to do |
@@ -24,13 +24,14 @@ Run them from the repository checkout. `F` stands for `node packages/devtools/di
 | 3 | not reproduced, or still failing | see steps 3 and 5 |
 | 4 | the proof is weak or out of date | see step 5 |
 | 5 | an open pull request exists | leave it, end the run |
-| 6 | work left over | remove nothing by hand, report it |
+| 6 | work left over | remove nothing by hand. From `start`: see step 1. From `finish`: do what the message says, for example push or commit, and try once more. Otherwise end the run with a `NEEDS-YOU:` line that quotes the message |
 | 75 | another run is active | end the run |
 | 124 | out of time | finish as failed, with the write-up |
 
 ## Steps
 
 **1. Pick.** `F scan`, then `F next --base origin/wolf/1uk4`. No flake to pick: end the run and say so. Then `F start <id> --base origin/wolf/1uk4 --minutes 45`: that leaves room inside the run's 60-minute cap, which already counts the setup and the scan. Use the `flake-id` it prints from here on, and note the worktree and the deadline.
+If `start` exits 6, an earlier run was cut off. The message names its worktree, `…/runs/<old id>/worktree`. Run `F finish <old id> --outcome failed`, which saves its work before removing it, then `start` again. If that does not work, end the run with a `NEEDS-YOU:` line that quotes the message: until it is settled, every later night stops here too.
 
 **2. Understand.** Read `failure.txt`, the test and the code it runs. Look at past attempts in the `next` output, and at commits since the first failure: it may already be fixed. Write down one sentence: "It fails when X happens before Y." Common causes: a timer that beats the work it waits for, two events in the same tick or second, state shared between tests, a process or port that is not ready yet, a slow machine.
 
@@ -39,15 +40,15 @@ Run them from the repository checkout. `F` stands for `node packages/devtools/di
 The delay goes before that line, so choose one your fix will probably leave alone: `prove` uses the same line again. Without an idea for a delay, run `F repro <id>` alone (plain and under CPU load).
 Not reproduced: try up to two other places. A delay that makes the test fail with a different error than CI does not count. A delay cannot force two events into the same millisecond, and does not work in browser code. Still nothing: go to step 7.
 
-**4. Fix.** Make the smallest change that removes the cause. Good fixes wait for the event itself, read a clock once, give each test its own state, or close what the test opened. If the cause is in product code, fix it there. Run the test file once. Then commit, following `packages/agents/standards/git.md`.
+**4. Fix.** Make the smallest change that removes the cause. Good fixes wait for the event itself, read a clock once, give each test its own state, or close what the test opened. If the cause is in product code, fix it there. Run the test file once. Commit, following `packages/agents/standards/git.md`. Then run `node packages/devtools/dist/bin.js ci check` in the worktree, and fix and commit what it reports before you prove.
 
 **5. Prove.** `F prove <id>`. It rebuilds, checks the change against the rules, and repeats the failing condition at least 50 times.
-- Exit 3: the fix is wrong. Go back to step 2 if there is time.
+- Exit 3: the fix is wrong. Go back to step 2 if there is time. A new `repro` needs the original code, so undo the fix with `git revert` commits first.
 - Exit 4: read the reason. Never work around a rule by moving code to where the rule does not look.
 - A raised time limit needs `--timeout-evidence '<why this test needs longer>'`, works only for the flaky test and its hooks, and only when the test really timed out. Say what is slow and why that is normal.
-- Any edit after this makes the proof invalid: commit and prove again.
+- Any edit after this makes the proof invalid: commit, run `ci check` and prove again.
 
-**6. Open the pull request.** Run `node packages/devtools/dist/bin.js ci check` in the worktree and fix what it reports (then prove again). Push `flake/<id>` without force. Open a pull request into `wolf/1uk4` whose body has:
+**6. Open the pull request.** Push `flake/<id>` without force. Open a pull request into `wolf/1uk4` whose body has:
 - the cause in one or two sentences, and what the fix does;
 - the measured result: how often it failed before, how many passes after, under which condition, and where the delay was;
 - the block of flags that `prove` printed, unchanged, if there was one. The pull request must then be a draft;

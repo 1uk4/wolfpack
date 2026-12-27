@@ -37,6 +37,7 @@ export function DesktopUpdateBanner(): ReactNode {
   return (
     <div
       data-testid="update-banner"
+      data-above-cover=""
       className={`fixed right-4 bottom-4 ${zClass.toast} flex items-center gap-3 rounded-lg border border-border bg-popover px-4 py-3 shadow-lg`}
     >
       <div className="text-sm">

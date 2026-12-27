@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { isCovered } from "../../../shared/viewer/cover";
 import { findInMessages, stepMatch } from "../model/find";
 import { applyFindHighlights, clearFindHighlights, findDomMatches, matchElement } from "../model/find-dom";
 import { messageAnchorId } from "../model/anchors";
@@ -25,7 +26,7 @@ export function useThreadFind(messages: readonly ViewMessage[], openRow: (key: s
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
+      if (!isCovered() && (e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setOpen(true);
         inputRef.current?.focus();

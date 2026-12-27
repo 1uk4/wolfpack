@@ -3,12 +3,13 @@
 // persistence and the header controls are the old viewer's; the bodies come from `readers` (Work and Knowledge register them through the
 // "viewer.reader" slot, so Thread never imports them). Frames are read through `readFrame` (the hub) and drawn by FrameReader.
 import { ArrowLeft, Maximize2, Minimize2, Pin, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { FrameReader } from "./frame-reader";
 import { objectCards } from "./cards/object-registry";
 import type { ObjectBlock } from "../model/pins";
 import { pinView, unpinView, useThreadPins } from "../model/pin-store";
 import { useMacWindowButtons } from "../../../shared/shell/electron-chrome";
+import { coverOutside } from "../../../shared/viewer/cover";
 import { pushEscLayer } from "../../../shared/ui/dismiss";
 import { zClass } from "../../../shared/ui/z-layers";
 import { viewKey } from "../../../shared/viewer/view-descriptor";
@@ -79,11 +80,25 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
   const isFull = full && canFull && shown;
   const mac = useMacWindowButtons();
   useEffect(() => {
-    if (!shown) setFull(false);
-  }, [shown]);
+    if (!shown || !canFull) setFull(false);
+  }, [shown, canFull]);
   useEffect(() => () => setFull(false), [wolf, threadId]); // also runs when a kept thread page is hidden
+  const root = useRef<HTMLElement | null>(null);
+  const toggle = useRef<HTMLButtonElement | null>(null);
+  const rootRef = useCallback(
+    (el: HTMLElement | null) => {
+      root.current = el;
+      panelRef?.(el);
+    },
+    [panelRef],
+  );
+  useLayoutEffect(() => (isFull && root.current ? coverOutside(root.current) : undefined), [isFull]);
+  const flip = (next: boolean) => {
+    setFull(next);
+    toggle.current?.focus({ preventScroll: true });
+  };
   // The newest Esc layer wins: a dialog opened over full screen closes first, and the panel's own Esc stays unheard.
-  useEffect(() => (isFull ? pushEscLayer(() => setFull(false)) : undefined), [isFull]);
+  useEffect(() => (isFull ? pushEscLayer(() => flip(false)) : undefined), [isFull]);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const widthRef = useRef(width);
   widthRef.current = width;
@@ -135,10 +150,11 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
       {/* Holds the docked column's width while the panel covers the window, so the chat keeps its layout and scroll position. */}
       {isFull && !fill && <div aria-hidden data-testid="viewer-placeholder" className="shrink-0" style={{ width }} />}
       <aside
-        ref={panelRef}
+        ref={rootRef}
         data-testid="viewer-panel"
         data-kind={top.kind}
         data-full={isFull || undefined}
+        {...(isFull ? { role: "dialog", "aria-modal": true, "aria-label": title } : {})}
         onPointerDownCapture={pane === undefined ? undefined : () => v.setActivePane(pane)}
         className={`flex flex-col bg-background text-sm text-foreground ${frameClass}`}
         style={desktop && !fill && pane === undefined && !isFull ? { width } : undefined}
@@ -180,7 +196,7 @@ export function ViewerPanel({ wolf, threadId, readers, fill, headerExtra, panelR
           </span>
           {headerExtra}
           {canFull && (
-            <button type="button" aria-label={fullLabel} title={fullLabel} data-testid="viewer-full" onClick={() => setFull(!isFull)} className={btn}>
+            <button type="button" aria-label={fullLabel} title={fullLabel} data-testid="viewer-full" ref={toggle} onClick={() => flip(!isFull)} className={btn}>
               <FullIcon className="size-4" aria-hidden />
             </button>
           )}

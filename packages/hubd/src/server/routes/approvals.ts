@@ -1,5 +1,6 @@
 import { HubError, requestForbidden } from "../errors.js";
 import { callerIsOwner } from "../gates.js";
+import { MESSAGE_TEXT_HIDDEN } from "../../services/messages/wolf-messages.js";
 import { writeActor } from "../actor.js";
 import { parseBody, send, checkV1Body } from "../http.js";
 import { WORK_ID } from "@wolfpack/work";
@@ -20,7 +21,7 @@ type Name = (typeof APPROVALS_ROUTE_NAMES)[number];
 /** A device that is not the owner's sees a message request listed, without its text (a worker token is checked by the route itself). */
 function shownTo<T extends { kind: string }>(ctx: Parameters<Handler>[0], identity: Parameters<Handler>[1]["identity"], r: T): T {
   const full = !identity || identity.kind === "worker" || (!!identity.tokenId && callerIsOwner(ctx.tokens.list(), identity.tokenId));
-  return full || r.kind !== "message" ? r : { ...r, text: "Only an owner device can read this message." };
+  return full || r.kind !== "message" ? r : { ...r, text: MESSAGE_TEXT_HIDDEN };
 }
 
 const decideOne: Handler = async (ctx, { req, res, params, identity, m }) => {
@@ -90,8 +91,8 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
     hubGetApproval: async (ctx, { res, params, identity }) => {
       const { registry, approvals } = ctx;
       const r = approvals.get(params.rid);
-      // A wolf token reads a message only as its sender: wolves sharing a machine do not read each other's.
-      const othersMessage = r.kind === "message" && identity?.scope.kind === "wolf" && identity.scope.wolf !== r.from;
+      // Of worker tokens, only the sender's own wolf token reads a message: a machine or legacy host token does not.
+      const othersMessage = r.kind === "message" && !(identity?.scope.kind === "wolf" && identity.scope.wolf === r.from);
       if (
         identity?.kind === "worker" &&
         (othersMessage ||

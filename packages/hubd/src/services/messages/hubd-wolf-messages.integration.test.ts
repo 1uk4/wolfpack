@@ -9,7 +9,7 @@ import WebSocket from "ws";
 import { LINK_PROTOCOL_VERSION, parseLinkFrame, type LinkFrame } from "@wolfpack/protocol";
 import { createHubServer, type HubServer } from "../../server.js";
 import { FIXTURE_DOMAIN } from "../../testing/fixture.js";
-import { bearer, registerWolfOnHost, wolfCast } from "../../testing/tokens.js";
+import { bearer, mintScopedWorkerToken, registerWolfOnHost, wolfCast } from "../../testing/tokens.js";
 import { createTokenStore } from "../auth/auth.js";
 
 const tmp: string[] = [];
@@ -323,5 +323,59 @@ describe("wolf messages on the hub", () => {
     expect((await get("/v1/work/requests?include=message")).requests).toMatchObject([{ id: rid, kind: "message" }]);
     expect(await get("/v1/needs-you")).toMatchObject({ items: [], counts: { total: 0, approval: 0 } });
     expect(await get("/v1/needs-you?include=message")).toMatchObject({ items: [{ requestId: rid }], counts: { total: 1, approval: 1 } });
+  });
+
+  it("lets no machine or legacy host token read a message request, the sender's machine included", async () => {
+    const s = await setup();
+    const id = (await s.post({ to: "beta", text: "x" })).body.message.id;
+    const rid = (await s.req(s.cast.wolves.alpha!, "POST", `/v1/messages/${id}/promote`)).body.request.id;
+    for (const who of [s.cast.wolves.alpha!, bearer(mintScopedWorkerToken(s.hub.dataDir, "h-alpha"))]) {
+      const got = await s.req(who, "GET", `/v1/work/requests/${rid}`);
+      expect([got.status, got.body.error?.message]).toEqual([403, "not your request"]);
+    }
+  });
+
+  it("hides the text on a message card in needs-you from a device that is not the owner's", async () => {
+    const s = await setup();
+    const store = createTokenStore(s.hub.dataDir);
+    const device = bearer(store.redeem(store.mintPairingCode({ kind: "browser" }).code, "guest", "browser").token);
+    const card = {
+      tool: "message_wolf",
+      title: "alpha → beta",
+      fields: [{ id: "confirm", kind: "confirm", label: "Send this message to beta?", description: "secret words" }],
+      meta: { row: "message", messageId: "msg-1", from: "alpha", to: "beta", text: "secret words" },
+    };
+    const ws = new WebSocket(s.hub.url.replace("http", "ws") + "/v1/link", { headers: { Authorization: s.cast.wolves.alpha!.Authorization! } });
+    sockets.push(ws);
+    ws.on("message", (d) => {
+      const p = parseLinkFrame(d.toString());
+      if (!p.ok) return;
+      if (p.frame.t === "welcome") ws.send(JSON.stringify({ t: "report", entries: [] }));
+      if (p.frame.t !== "req") return;
+      const body = p.frame.path.includes("/cards")
+        ? { cards: [{ callId: "c1", threadId: "alpha/home", raisedAt: "2026-12-01T10:00:00Z", card }] }
+        : { threads: [] };
+      ws.send(JSON.stringify({ t: "res", id: p.frame.id, status: 200, headers: { "content-type": "application/json" } }));
+      ws.send(JSON.stringify({ t: "chunk", id: p.frame.id, seq: 0, enc: "b64", data: Buffer.from(JSON.stringify(body)).toString("base64") }));
+      ws.send(JSON.stringify({ t: "end", id: p.frame.id }));
+    });
+    await new Promise<void>((res, rej) => (ws.once("open", () => res()), ws.once("error", rej)));
+    ws.send(
+      JSON.stringify({
+        t: "hello",
+        v: LINK_PROTOCOL_VERSION,
+        hostId: "h-alpha",
+        laptop: false,
+        wolves: [{ name: "alpha", domains: [FIXTURE_DOMAIN] }],
+        kbRevisions: {},
+        commands: [],
+      }),
+    );
+    const read = async (who: Record<string, string>) => (await s.req(who, "GET", "/v1/needs-you")).body.items;
+    await eventually(async () => (await read(s.cast.operator)).length === 1, "the card");
+    expect((await read(s.cast.operator))[0].card).toEqual(card);
+    const [hidden] = await read(device);
+    expect(JSON.stringify(hidden)).not.toContain("secret");
+    expect(hidden.card.meta.text).toBe("Only an owner device can read this message.");
   });
 });

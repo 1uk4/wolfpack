@@ -7,6 +7,7 @@
  */
 import type { ApprovalRequest, NeedsYou, NeedsYouItem } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
+import { MESSAGE_TEXT_HIDDEN } from "../messages/wolf-messages.js";
 
 /** One wolf's raw answers: its pending cards and its thread list. Parsed loosely: a bad row is skipped, never thrown. */
 export interface WolfAnswer {
@@ -23,6 +24,8 @@ export interface WolfRead {
 }
 
 export interface NeedsYouCaller {
+  /** A device that is not the owner's: message cards are listed without their text. */
+  hideMessageText?: boolean;
   /** The owner: sees everything. */
   all: boolean;
   /** Non-owner: which wolves' cards it may see. */
@@ -119,6 +122,14 @@ export function createNeedsYou(deps: {
       });
     }
     return out;
+  }
+
+  /** A wolf message row carries the text in its meta and as a field's description. */
+  function withoutMessageText(i: NeedsYouItem): NeedsYouItem {
+    const card = i.card;
+    if (card?.meta?.["row"] !== "message") return i;
+    const fields = card.fields.map((f) => (f.description === undefined ? f : { ...f, description: MESSAGE_TEXT_HIDDEN }));
+    return { ...i, card: { ...card, fields, meta: { ...card.meta, text: MESSAGE_TEXT_HIDDEN } } };
   }
 
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
@@ -237,7 +248,7 @@ export function createNeedsYou(deps: {
       };
       const rest = after ? items.filter(after) : items;
       const limit = q.limit ?? DEFAULT_LIMIT;
-      const page = rest.slice(0, limit);
+      const page = caller.hideMessageText ? rest.slice(0, limit).map(withoutMessageText) : rest.slice(0, limit);
       return {
         items: page,
         counts,

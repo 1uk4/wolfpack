@@ -147,3 +147,10 @@ describe("a plug-in's non-Anthropic model", () => {
     expect(readBack("ambiguous", { ...stored, model: "gpt-5" })).toMatchObject({ costSource: "unknown" });
   });
 });
+
+describe("a model the catalog lists once", () => {
+  // gpt-5-codex is listed by one reseller only, so nothing confirms its rate.
+  it("stays unpriced", () => {
+    expect(readBack("single", { ...stored, model: "gpt-5-codex" })).toMatchObject({ costSource: "unknown" });
+  });
+});

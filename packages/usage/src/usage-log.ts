@@ -67,8 +67,8 @@ const STAMP_FIELDS = ["machine", "workspace", "item", "thread", "priceTable"] as
 
 /**
  * Rows stored before billingFor knew the provider carry its id as `billing`. Restate them on read (the file is not touched):
- * an API-key provider is `api`; a plug-in with its own credentials is notional, priced from the catalog if the row has no cost.
- * A provider that is neither (including a plug-in no longer installed here) stays as stored.
+ * a metered built-in provider is `api`; a plug-in with its own credentials is notional, priced with `override`, else the shipped
+ * prices and catalog, if the row has no cost. Any other provider (a flat-rate built-in, a plug-in not installed here) stays as stored.
  */
 function restateBilling(e: UsageEvent, override?: PriceTable): UsageEvent {
   if (typeof e.provider !== "string" || e.billing !== e.provider) return e;

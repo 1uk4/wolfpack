@@ -29,9 +29,10 @@ export function catalogModel(provider: string, model: string): CatalogModel | un
   return byId.get(model) ?? byId.get(model.slice(model.lastIndexOf("/") + 1));
 }
 
-let byModelId: Map<string, CatalogModel | null> | undefined;
+/** A model id's metered listings: how many providers have it, and the rates if they all agree (else null). */
+let byModelId: Map<string, { model: CatalogModel | null; providers: number }> | undefined;
 
-/** The catalog model for an id whose provider is unknown: only when every metered entry with that id has the same rates. */
+/** The catalog model for an id whose provider is unknown: only when two or more providers list it, all at the same rates. */
 function unambiguousModel(model: string): CatalogModel | undefined {
   if (!byModelId) {
     byModelId = new Map();
@@ -39,11 +40,15 @@ function unambiguousModel(model: string): CatalogModel | undefined {
       for (const m of getModels(provider)) {
         if (!m.cost.input && !m.cost.output) continue; // a plan's zero rates say nothing about the API price
         const seen = byModelId.get(m.id);
-        if (seen === undefined) byModelId.set(m.id, m);
-        else if (seen && JSON.stringify(seen.cost) !== JSON.stringify(m.cost)) byModelId.set(m.id, null);
+        if (!seen) byModelId.set(m.id, { model: m, providers: 1 });
+        else {
+          seen.providers++;
+          if (seen.model && JSON.stringify(seen.model.cost) !== JSON.stringify(m.cost)) seen.model = null;
+        }
       }
   }
-  return byModelId.get(model) ?? undefined;
+  const hit = byModelId.get(model);
+  return hit && hit.providers > 1 ? (hit.model ?? undefined) : undefined;
 }
 
 /** An event before pricing. */

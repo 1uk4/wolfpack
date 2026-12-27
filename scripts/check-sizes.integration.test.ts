@@ -28,3 +28,13 @@ it("skips what git ignores, but counts tracked files in an ignored folder and ne
   expect(r.errors).toEqual([{ file: "apps/c/src/new.ts", lines: 1001 }]);
   expect(r.folders).toEqual([{ dir: "packages/a/out", files: 26 }]);
 });
+
+it("counts every file of a copy that sits in an ignored folder of another git repo", () => {
+  const copy = join(root, "ignored/copy");
+  mkdirSync(join(copy, "packages/a/src"), { recursive: true });
+  writeFileSync(join(copy, "packages/a/src/big.ts"), "x\n".repeat(1001));
+  writeFileSync(join(root, ".gitignore"), "ignored/\n");
+  execFileSync("git", ["init", "-q"], { cwd: root });
+
+  expect(checkSizes(copy).errors).toEqual([{ file: "packages/a/src/big.ts", lines: 1001 }]);
+});

@@ -66,7 +66,7 @@ import { Transcript, type ToolRenderItem } from "./transcript";
 import { SettledAsk } from "./ask/settled-ask";
 import { setPagePendingAsk } from "../../../shared/chat-bar/page-pending";
 import { DiagramProvider } from "./cards/diagram-context";
-import { usePanelOpen } from "./panel-host";
+import { PanePanelProvider, usePanelOpen, usePanePanel } from "./panel-host";
 import { Aside, DockStack, HeaderExtras, Overlay, type ThreadPageCtx } from "./extension-points";
 
 const leaveToList = (): void => goTo("#/threads");
@@ -219,7 +219,15 @@ function ThreadPageBody({
   };
   // Viz mode (TH-01.36): the transcript, composer and status panel hide while the viewer fills the width. The Aside publishes the mode for the bar.
   const { viz } = useViz(snapshot.thread?.wolf ?? "", id, false);
-  const [rootRef, top] = useTopOffset(active);
+  const [topRef, top] = useTopOffset(active);
+  const [panePanel, paneRef] = usePanePanel(id);
+  const rootRef = useCallback(
+    (el: HTMLElement | null) => {
+      topRef(el);
+      paneRef(el);
+    },
+    [topRef, paneRef],
+  );
   // Close and reopen. The stream has no closed event: the detail is read again after each write.
   const write = useWrite();
   const closeInfo = snapshot.thread as { closed?: boolean; closedReason?: string } | null;
@@ -362,7 +370,7 @@ function ThreadPageBody({
         color={setColor}
       />
     ) : null;
-  const [panelOpen, setPanelOpenState] = usePanelOpen();
+  const [panelOpen, setPanelOpenState] = usePanelOpen(panePanel);
   const panelItems: PaneAction[] = loaded
     ? [{ id: "side-panel", label: "Side panel", icon: PanelRight, checked: panelOpen, onSelect: () => setPanelOpenState(!panelOpen) }]
     : [];
@@ -475,95 +483,97 @@ function ThreadPageBody({
 
   return (
     <DiagramProvider>
-      <section
-        ref={rootRef}
-        data-testid="thread-page"
-        style={style}
-        data-dragging={dragging || undefined}
-        className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
-      >
-        {!inPane && (
-          <ThreadHeader
-            title={headTitle}
-            leading={lead}
-            working={working}
-            state={snapshot.connection}
-            timer={<TurnTimer ctx={ctx} />}
-            {...(loaded
-              ? {
-                  actions: (
-                    <>
-                      <HeaderExtras ctx={ctx} />
-                      {menu}
-                    </>
-                  ),
-                }
-              : {})}
-          />
-        )}
-        {api.remove && (
-          <RemoveThreadDialog
-            open={removing}
-            wolf={snapshot.thread?.wolf}
-            title={snapshot.thread?.title ?? ""}
-            remove={() => api.remove!(id)}
-            onCancel={() => setRemoving(false)}
-            onRemoved={() => {
-              setRemoving(false);
-              onRemoved();
-            }}
-          />
-        )}
-        {write.error && (
-          <p role="alert" className="px-4 py-1 text-sm text-destructive">
-            {write.error}
-          </p>
-        )}
-        {find.open && (
-          <FindBar
-            query={find.query}
-            onQuery={find.setQuery}
-            count={find.count}
-            index={find.index}
-            onStep={find.step}
-            onClose={find.close}
-            inputRef={find.inputRef}
-          />
-        )}
-        <div className="flex min-h-0 flex-1">
-          <div
-            data-testid="thread-column"
-            onClickCapture={openLinkInViewer}
-            hidden={viz}
-            className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"}
-          >
-            {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+      <PanePanelProvider value={panePanel}>
+        <section
+          ref={rootRef}
+          data-testid="thread-page"
+          style={style}
+          data-dragging={dragging || undefined}
+          className={`relative flex h-[calc(var(--dvh)-var(--thread-top)-4rem-var(--safe-bottom))] min-h-0 flex-col md:h-[calc(var(--dvh)-var(--thread-top))] ${dragging ? "ring-2 ring-inset ring-(color:--thread-accent)" : ""}`}
+        >
+          {!inPane && (
+            <ThreadHeader
+              title={headTitle}
+              leading={lead}
+              working={working}
+              state={snapshot.connection}
+              timer={<TurnTimer ctx={ctx} />}
+              {...(loaded
+                ? {
+                    actions: (
+                      <>
+                        <HeaderExtras ctx={ctx} />
+                        {menu}
+                      </>
+                    ),
+                  }
+                : {})}
+            />
+          )}
+          {api.remove && (
+            <RemoveThreadDialog
+              open={removing}
+              wolf={snapshot.thread?.wolf}
+              title={snapshot.thread?.title ?? ""}
+              remove={() => api.remove!(id)}
+              onCancel={() => setRemoving(false)}
+              onRemoved={() => {
+                setRemoving(false);
+                onRemoved();
+              }}
+            />
+          )}
+          {write.error && (
+            <p role="alert" className="px-4 py-1 text-sm text-destructive">
+              {write.error}
+            </p>
+          )}
+          {find.open && (
+            <FindBar
+              query={find.query}
+              onQuery={find.setQuery}
+              count={find.count}
+              index={find.index}
+              onStep={find.step}
+              onClose={find.close}
+              inputRef={find.inputRef}
+            />
+          )}
+          <div className="flex min-h-0 flex-1">
             <div
-              className="relative flex min-h-0 flex-1 flex-col overflow-clip"
-              style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
+              data-testid="thread-column"
+              onClickCapture={openLinkInViewer}
+              hidden={viz}
+              className={viz ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col overflow-clip"}
             >
-              {statusPanel && (
-                <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">
-                  {statusPanel}
-                </div>
-              )}
-              {body}
+              {/* The status panel floats over the top of the transcript with no band behind it (owner, 2026-12-09); the transcript pads its top by --status-offset so the first message clears the collapsed card. */}
+              <div
+                className="relative flex min-h-0 flex-1 flex-col overflow-clip"
+                style={statusPanel ? ({ "--status-offset": "3.5rem" } as CSSProperties) : undefined}
+              >
+                {statusPanel && (
+                  <div data-testid="status-column" className="pointer-events-none absolute inset-x-0 top-0 z-10 flex min-w-0 flex-col">
+                    {statusPanel}
+                  </div>
+                )}
+                {body}
+              </div>
+              <div
+                data-testid="thread-dock"
+                data-fade={askCovers ? "none" : "4rem"}
+                className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
+              >
+                <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
+                <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
+                <DockStack ctx={ctx} />
+                <div ref={dockRef} data-testid="thread-dock-slot" />
+              </div>
             </div>
-            <div
-              data-testid="thread-dock"
-              data-fade={askCovers ? "none" : "4rem"}
-              className={`relative shrink-0${askCovers ? "" : " before:pointer-events-none before:absolute before:inset-x-0 before:-top-16 before:h-16 before:bg-linear-to-t before:from-background before:to-transparent"}`}
-            >
-              <StallNotice ctx={ctx} working={working} compacting={threadContext?.compacting === true} />
-              <CardDock cards={snapshot.cards} threadId={id} session={session} onAnswer={session.answerCard} onSkip={session.skipCard} />
-              <DockStack ctx={ctx} />
-              <div ref={dockRef} data-testid="thread-dock-slot" />
-            </div>
+            <Aside ctx={ctx} />
           </div>
-          <Aside ctx={ctx} />
-        </div>
-        <Overlay ctx={ctx} />
-      </section>
+          <Overlay ctx={ctx} />
+        </section>
+      </PanePanelProvider>
     </DiagramProvider>
   );
 }

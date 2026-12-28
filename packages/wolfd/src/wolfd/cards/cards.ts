@@ -498,7 +498,8 @@ export class CardTracker {
   reviseTarget(callId: string): { keep: number; usedIds: string[]; card: Card } | { problem: string } {
     const r = this.raised.get(callId);
     if (!r) return { problem: `ask_revise: there is no open questionnaire with call id "${callId}" (unknown, already complete, skipped or superseded).` };
-    if (!r.card.paged || !r.card.steps) return { problem: `ask_revise: call "${callId}" is not an ask questionnaire.` };
+    // A revise keeps the card's tool, which the console trusts (a task_graduate pick approves): only `ask` pages may change.
+    if (r.card.tool !== "ask" || !r.card.paged || !r.card.steps) return { problem: `ask_revise: call "${callId}" is not an ask questionnaire.` };
     if (this.claimed.has(callId)) return { problem: `ask_revise: "${callId}" is being submitted; nothing left to replace.` };
     const keep = this.paged.get(callId)?.reached ?? 0;
     if (keep >= r.card.steps.length) return { problem: `ask_revise: the owner has moved past every page of "${callId}"; there is nothing left to replace.` };

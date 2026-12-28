@@ -24,7 +24,7 @@ function toLf(s: string): string {
  * Per line: is it inside a fenced code block (``` or ~~~, CommonMark rules: closing fence is the same char, at least as long,
  * nothing else on the line). The fence lines themselves count as fenced. `unclosed` is true when the last fence never closes.
  */
-function fenceMap(lines: string[]): { fenced: boolean[]; unclosed: boolean } {
+export function fenceMap(lines: string[]): { fenced: boolean[]; unclosed: boolean } {
   const fenced: boolean[] = [];
   let open: { ch: string; len: number } | undefined;
   for (const l of lines) {

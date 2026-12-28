@@ -1,4 +1,6 @@
 // Loops' service: the loop list (GET /v1/loops), one loop's runs, today's runs of several loops, and the writes through the Work API.
+import { fenceMap } from "@wolfpack/kb-core/section-edit";
+import { promptSection } from "@wolfpack/kb-core/work";
 import type { CreateWorkRequest } from "@wolfpack/protocol";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -85,8 +87,6 @@ export interface SaveLoopInput {
   prompt?: string;
   /** What the editor started from: only the parts that differ are written. Absent: write everything (making an item a loop). */
   prev?: { write: LoopWrite; prompt?: string };
-  /** Making an item a loop: write `prompt` only when the item has no `## Prompt` section yet. */
-  promptIfMissing?: boolean;
   /** The `enabled` value to write when the item has no loop block yet (making it a loop). An item that is already a loop keeps its own. */
   enabled?: boolean;
 }
@@ -132,7 +132,6 @@ async function patchWork(api: Api, id: string, build: (item: Record<string, unkn
 
 const sameLoop = (a: LoopWrite["loop"], b: LoopWrite["loop"]): boolean =>
   a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes && sameModel(a.model, b.model);
-const hasPromptSection = (item: Record<string, unknown>): boolean => typeof item.body === "string" && /^## Prompt\s*$/m.test(item.body);
 
 const messageOf = (e: unknown): string => (e instanceof Error && e.message ? e.message : "the hub refused it");
 /** Names the failed step; a lost write race already carries its own plain sentence. */
@@ -141,7 +140,14 @@ async function step<T>(label: string, run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (e) {
     const m = messageOf(e);
-    throw new Error(/^Someone else changed/.test(m) ? m : `${label} failed: ${m}`);
+    throw new Error(/^Someone else /.test(m) ? m : `${label} failed: ${m}`);
+  }
+}
+
+/** A new Prompt section under an unclosed fence would be read as code, so every retry would add another. */
+function assertPromptCanBeAdded(body: string): void {
+  if (!promptSection(body) && fenceMap(body.replace(/\r\n?/g, "\n").split("\n")).unclosed) {
+    throw new Error("The item's text has an open ``` block. Close it first, then try again.");
   }
 }
 
@@ -151,7 +157,17 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
   if (v.prompt !== undefined && v.prompt !== prev?.prompt) {
     const text = v.prompt;
     await step("Saving the prompt", () =>
-      patchWork(api, id, (item) => (v.promptIfMissing && hasPromptSection(item) ? null : { section: { name: "Prompt", text } })),
+      patchWork(api, id, (item) => {
+        const body = String(item.body ?? "");
+        // Making a loop (no `prev`): a prompt added since the page loaded is not ours to replace.
+        const current = prev ? "" : promptSection(body);
+        if (current) {
+          if (current === text.replace(/\r\n?/g, "\n").trim()) return null;
+          throw new Error("Someone else added a prompt to this item, so yours was not saved. Check the item's prompt, then make the loop again.");
+        }
+        assertPromptCanBeAdded(body);
+        return { section: { name: "Prompt", text } };
+      }),
     );
   }
   if (!prev || prev.write.durationMinutes !== write.durationMinutes) {
@@ -294,7 +310,12 @@ export const mutations = {
     mutationFn: (id) => runLoopNow(api, id),
     invalidate: (id) => [keys.list(), keys.runs(id), ["loops", "today"]],
   }),
-  save: (api: Api): MutationDef<SaveLoopInput, void> => ({ mutationFn: (v) => saveLoopWrites(api, v), invalidate: refreshWithWork }),
+  save: (api: Api): MutationDef<SaveLoopInput, void> => ({
+    mutationFn: (v) => saveLoopWrites(api, v),
+    invalidate: refreshWithWork,
+    // A half-done "Make it a loop" (no `prev`) must show what went through. Not the editor: a refetch would move its `prev` under unchanged fields, and a retry would write them over the newer values.
+    invalidateOnError: (v) => (v.prev ? [] : refreshWithWork()),
+  }),
   create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
     mutationFn: async (v) => {
       if (v.resume) return createLoopItem(api, v);

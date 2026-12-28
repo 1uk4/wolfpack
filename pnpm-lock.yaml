@@ -275,6 +275,9 @@ importers:
       '@wolfpack/client':
         specifier: '*'
         version: link:../../packages/client
+      '@wolfpack/kb-core':
+        specifier: '*'
+        version: link:../../packages/kb-core
       '@wolfpack/protocol':
         specifier: '*'
         version: link:../../packages/protocol

@@ -29,6 +29,7 @@ import {
   roleOfWorkKind,
   WORK_LINK_RELS,
   LoopSchema,
+  storedLoop,
   type Loop,
   promptSection,
 } from "@wolfpack/kb-core/work";
@@ -161,7 +162,7 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
   if (input.standing) events.push({ type: "work.standing", id, at: event.at, standing: true });
   if (input.loop) {
     const loop = assertLoopValid(withModelPick(input.loop), { assignee: input.assignee, durationMinutes: null, body: "" });
-    events.push({ type: "work.loop", id, at: event.at, loop });
+    events.push(...loopEvents(id, event.at, loop));
   }
 
   appendWorkLedger(roots, events);
@@ -537,6 +538,16 @@ function withModelPick(raw: unknown, current?: Loop["model"]): unknown {
   return pick === undefined || pick === null ? rest : { ...rest, model: pick };
 }
 
+/**
+ * The events of one loop write, for one ledger append: the block, then the pick when it differs from `previous`. Removing the
+ * loop needs no pick event: the fold drops the pick with the block.
+ */
+function loopEvents(id: WorkId, at: string, loop: Loop | null, previous?: Loop["model"]): [WorkEvent, ...WorkEvent[]] {
+  const block: WorkEvent = { type: "work.loop", id, at, loop: loop && storedLoop(loop) };
+  const changed = loop && (loop.model?.provider !== previous?.provider || loop.model?.id !== previous?.id);
+  return changed ? [block, { type: "work.loop-model", id, at, model: loop.model ?? null }] : [block];
+}
+
 /** Set (a block) or remove (null) the loop block. Owner-only at the hub; this op does not know the actor. */
 export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { event: WorkEvent; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
@@ -550,8 +561,9 @@ export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { even
           ...assertLoopValid(withModelPick(raw, item.loop?.model), { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }),
           lastRun: item.loop?.lastRun ?? null,
         };
-  const event: WorkEvent = { type: "work.loop", id: id as WorkId, at: now(), loop };
-  appendWorkLedger(roots, [event]);
+  const events = loopEvents(id as WorkId, now(), loop, item.loop?.model);
+  const event = events[0];
+  appendWorkLedger(roots, events);
   const updated = loadWorkState(roots).get(id as WorkId)!;
   commitWorkItem(roots, updated, body);
   return { event, item: updated };
@@ -566,7 +578,7 @@ export function recordLoopRun(roots: KbRoots, id: string, patch: { lastRun?: Loo
   if (!item?.loop) throw new Error(`work item ${id} is not a loop`);
   if (patch.lastRun !== undefined) {
     const loop = LoopSchema.parse({ ...item.loop, lastRun: patch.lastRun });
-    appendWorkLedger(roots, [{ type: "work.loop", id: id as WorkId, at: now(), loop }]);
+    appendWorkLedger(roots, loopEvents(id as WorkId, now(), loop, item.loop.model));
   }
   if (patch.nextRunAt !== undefined) scheduleWork(roots, id, { scheduledFor: patch.nextRunAt, durationMinutes: item.durationMinutes });
   const updated = loadWorkState(roots).get(id as WorkId)!;

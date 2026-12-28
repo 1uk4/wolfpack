@@ -63,6 +63,40 @@ const events: WorkEvent[] = [
   { type: "work.assigned", id: task, at: "2026-10-09 12:10", assignee: wolf("alpha") },
 ];
 
+describe("loop model pick", () => {
+  const BLOCK = { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null } as const;
+  const MODEL = { provider: "acme", id: "small-1" };
+  const item = id("work-acme-Lp00001");
+  const at = "2026-10-09 10:00";
+  const created = { type: "work.created", id: item, at, kind: "task", domain: "acme", title: "loopy", assignee: "owner" };
+  const loop = (value: object | null) => ({ type: "work.loop", id: item, at, loop: value });
+  const pick = (model: object | null) => ({ type: "work.loop-model", id: item, at, model });
+  const log = [created, loop(BLOCK), pick(MODEL), loop({ ...BLOCK, enabled: false }), pick(null), pick(MODEL), loop(null), loop(BLOCK)].map((e) =>
+    parseWorkEvent(e)!,
+  );
+  const after = (n: number) => foldWork(log.slice(0, n)).get(item)!.loop;
+
+  it("is kept by later loop writes, cleared by null, and dropped with the loop", () => {
+    expect(after(3)).toEqual({ ...BLOCK, model: MODEL });
+    expect(after(4)).toEqual({ ...BLOCK, enabled: false, model: MODEL });
+    expect(after(5)).toEqual({ ...BLOCK, enabled: false });
+    expect(after(8)).toEqual(BLOCK);
+  });
+
+  it("folds the same from any seed without changing the seed", () => {
+    for (let cut = 0; cut <= log.length; cut++) {
+      const seed = foldWork(log.slice(0, cut));
+      const before = structuredClone([...seed]);
+      expect(foldWork(log.slice(cut), seed).get(item)).toEqual(foldWork(log).get(item));
+      expect([...seed]).toEqual(before);
+    }
+  });
+
+  it("is never part of a work.loop event", () => {
+    expect(parseWorkEvent(loop({ ...BLOCK, model: MODEL }))).toBeNull();
+  });
+});
+
 describe("foldWork incremental seed", () => {
   const created = (i: WorkId, extra: Record<string, unknown> = {}): WorkEvent =>
     ({

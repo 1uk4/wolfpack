@@ -187,7 +187,7 @@ describe("Make it a loop: the prompt", () => {
     const mine = document.body.querySelector("textarea")!;
     // linkedom keeps a controlled textarea's text in defaultValue only.
     assert.equal((mine as HTMLTextAreaElement).defaultValue, "My own words.");
-    assert.ok(mine.hasAttribute("readonly"));
+    assert.ok(mine.hasAttribute("readOnly"));
     await act(async () => arrive(`${STARTER}\n## Prompt\n\nMy own words.\n`));
     assert.equal(document.body.querySelector("textarea"), null);
   });

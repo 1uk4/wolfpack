@@ -21,9 +21,9 @@ Other item fields: `assignee` is the wolf, `durationMinutes` the time cap per ru
 
 - Pick a model in the loop editor, the new loop wizard or "Make it a loop". Without a pick the loop follows the wolf's default, also when that changes.
 - The pick applies to the loop's own thread, not to sub-agents it starts.
-- If the picked model is unavailable or fails before it replies or calls a tool, the run is sent once more on the default, under the same time cap. Run history then says so, for example "Opus 5 failed, used the default Sonnet 5".
+- If the picked model is unavailable, the run goes to the default. If it fails before it replies or calls a tool, the run is sent once more on the default, under the same time cap. A pick that is the default is not retried. Run history then says so, for example "Opus 5 failed, used the default Sonnet 5".
 - Over the API, a `loop` PATCH without `model` keeps the pick and `"model": null` clears it. A picked model is not checked against the wolf's models when saved.
-- Run history names the model of each run made since loop models shipped. It is the model asked for: if a provider answers with another model by itself, history still shows the one asked for.
+- Run history names the model of each run that started on an updated wolf; a skipped run has none. It is the model asked for: if a provider answers with another model by itself, history still shows the one asked for.
 
 ### Updating to a release with loop models
 

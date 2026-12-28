@@ -71,8 +71,9 @@ export function createLoopRunStore(dir: string): LoopRunStore {
           const latest = cache.get(id)!;
           const bare = latest.map(({ model: _model, fallbackFrom: _fallbackFrom, ...rest }) => rest);
           const models = latest.flatMap(({ runId, model, fallbackFrom }) => (model || fallbackFrom ? [[runId, { model, fallbackFrom }]] : []));
-          await writeFileAtomic(file(id), JSON.stringify(bare));
+          // Labels first: a crash in between leaves an unused label, not a run without its model.
           await writeFileAtomic(modelsFile(id), JSON.stringify(Object.fromEntries(models)));
+          await writeFileAtomic(file(id), JSON.stringify(bare));
         });
       chains.set(id, write);
       await write;

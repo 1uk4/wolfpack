@@ -119,6 +119,25 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
     threads.status === "ready" ? threads.data.filter((t) => t.wolf === name) : undefined,
   );
   const pick = (key: string) => void update.run({ name, etag, body: colourPatch(persona, key) }, "Colour saved.");
+  const phone = !useIsWide();
+  const swatches = (
+    <span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
+      {colourSwatches().map((s) => (
+        <button
+          key={s.key}
+          type="button"
+          role="radio"
+          aria-checked={s.key === current}
+          aria-label={s.key}
+          title={s.key}
+          disabled={!writes || update.busy}
+          onClick={() => pick(s.key)}
+          style={{ background: s.hex }}
+          className={`hit-area size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`}
+        />
+      ))}
+    </span>
+  );
   return (
     <Card embedded={embedded} title="Pack entry" label="Pack entry">
       <FieldRow label="Machine">
@@ -128,23 +147,10 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
         <span style={{ ...wolfColorStyle(current), color: "var(--wolf-accent)" }} className="inline-flex" aria-hidden="true">
           <WolfpackMark className="size-4" />
         </span>
-        <span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
-          {colourSwatches().map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              role="radio"
-              aria-checked={s.key === current}
-              aria-label={s.key}
-              title={s.key}
-              disabled={!writes || update.busy}
-              onClick={() => pick(s.key)}
-              style={{ background: s.hex }}
-              className={`hit-area size-6 rounded-full ${s.key === current ? "ring-2 ring-foreground ring-offset-2 ring-offset-card" : ""}`}
-            />
-          ))}
-        </span>
+        {phone ? null : swatches}
       </FieldRow>
+      {/* On a phone the dots are too wide for the value column and cover the label, so they go under the row. */}
+      {phone ? <div className="flex justify-end px-3.5 pb-3">{swatches}</div> : null}
       <Notice notice={update.notice} />
     </Card>
   );

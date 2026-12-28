@@ -1,11 +1,13 @@
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { deflateSync } from "node:zlib";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { DEFAULT_IMAGE_LIMITS, type ImageProcessor } from "@earendil-works/pi-durable/tools";
-import { headerSize, lazyImageProcessor } from "./tools.js";
+import { headerSize, lazyImageProcessor, loadPhoton } from "./tools.js";
 
 const crc = (b: Buffer) => {
   let c = ~0;
@@ -154,6 +156,45 @@ describe("fallback messages and structural failures", () => {
     await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
     await p.prepare(solidPng(8, 8), "image/png", DEFAULT_IMAGE_LIMITS);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("loadPhoton", () => {
+  /** A PNG signature and IHDR only: enough to give a size, nothing to decode. */
+  const header = (width: number, height: number) => {
+    const b = Buffer.alloc(33);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+    b.write("IHDR", 12);
+    b.writeUInt32BE(width, 16);
+    b.writeUInt32BE(height, 20);
+    return b;
+  };
+  /** The module URL of a fresh folder, as a bundled wolfd's would be. */
+  const folder = (fill: (wasm: string) => void = () => {}) => {
+    const dir = mkdtempSync(join(tmpdir(), "photon-"));
+    fill(join(dir, "photon_rs_bg.wasm"));
+    return pathToFileURL(join(dir, "wolfd.mjs")).href;
+  };
+  const durable = createRequire(createRequire(import.meta.url).resolve("@earendil-works/pi-durable/images/node"));
+  const shipped = () => folder((to) => copyFileSync(durable.resolve("@silvia-odwyer/photon/photon_rs_bg.wasm"), to));
+
+  it("with the wasm beside it, refuses an image over 50 million pixels from its header", async () => {
+    const p = lazyImageProcessor(() => loadPhoton(shipped()));
+    await expect(p.prepare(header(10_000, 5001), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(
+      "image is 10000x5001 (50010000 pixels), over the limit of 50000000 pixels; send a smaller image",
+    );
+    // at the limit it goes to Photon, which finds nothing to decode
+    await expect(p.prepare(header(10_000, 5000), "image/png", DEFAULT_IMAGE_LIMITS)).resolves.toBeUndefined();
+  });
+
+  it("without the wasm beside it, uses the installed package and does not cap pixels", async () => {
+    const p = lazyImageProcessor(() => loadPhoton(folder()));
+    await expect(p.prepare(header(10_000, 5001), "image/png", DEFAULT_IMAGE_LIMITS)).resolves.toBeUndefined();
+  });
+
+  it("reports why the wasm beside it cannot be read instead of falling back", async () => {
+    const p = lazyImageProcessor(() => loadPhoton(folder((wasm) => mkdirSync(wasm))));
+    await expect(p.prepare(header(2600, 2400), "image/png", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(/image processor is unavailable \(EISDIR/);
   });
 });
 

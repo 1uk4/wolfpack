@@ -94,22 +94,48 @@ function passthrough(bytes: Uint8Array, mimeType: string, limits: ImageLimits, w
 
 /** Failures no retry will fix: the environment cannot run Photon at all (e.g. no `import.meta.url` in a CJS bundle). */
 const structural = (e: unknown) => {
+  // A failed file read (its message names the .wasm) may pass: retry it.
+  if ((e as NodeJS.ErrnoException).syscall) return false;
   const m = e instanceof Error ? e.message : String(e);
   return /import\.meta|reading 'endsWith'|\bfilename\b.*(undefined|must be)|Cannot find (module|package)|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNKNOWN_FILE_EXTENSION|wasm/i.test(
     m,
   );
 };
 
+/** The most pixels Photon takes on the calling thread: it blocks the whole wolf (8000x8000 measured at 3.5 s). */
+const MAX_IN_PROCESS_PIXELS = 50_000_000;
+
+/** A refusal of this image: it says nothing about whether the processor works. */
+class ImageRefused extends Error {}
+
 /**
  * Release bundles carry `photon_rs_bg.wasm` beside the bundled file (scripts/install/copy-image-wasm.mjs): no package is there to resolve it
- * from, nor the worker script, so Photon runs on the calling thread. From source or an installed package there is no such file.
+ * from, nor the worker script, so Photon runs on the calling thread, capped by the header's pixel count (an unreadable header is not capped).
+ * From source or an installed package there is no such file. `base` is this module's URL.
  */
-async function loadPhoton(): Promise<ImageProcessor> {
-  // A CJS bundle has no `import.meta.url`: the catch leaves that to the package loader, which reports it.
-  const wasm = await Promise.resolve()
-    .then(() => readFile(new URL("./photon_rs_bg.wasm", import.meta.url)))
-    .catch(() => undefined);
-  return wasm ? createPhotonImages(wasm) : createNodePhotonImages();
+export async function loadPhoton(base: string = import.meta.url): Promise<ImageProcessor> {
+  // A CJS bundle has no `import.meta.url`: that is left to the package loader, which reports it.
+  if (!base?.startsWith("file:")) return createNodePhotonImages();
+  let wasm: Uint8Array;
+  try {
+    wasm = await readFile(new URL("./photon_rs_bg.wasm", base));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    return createNodePhotonImages();
+  }
+  const photon = createPhotonImages(wasm);
+  return {
+    async prepare(bytes, mimeType, limits) {
+      const size = headerSize(bytes, mimeType);
+      const pixels = size ? size.width * size.height : 0;
+      if (pixels > MAX_IN_PROCESS_PIXELS) {
+        throw new ImageRefused(
+          `image is ${size!.width}x${size!.height} (${pixels} pixels), over the limit of ${MAX_IN_PROCESS_PIXELS} pixels; send a smaller image`,
+        );
+      }
+      return photon.prepare(bytes, mimeType, limits);
+    },
+  };
 }
 
 /**
@@ -132,8 +158,8 @@ export function lazyImageProcessor(load: () => Promise<ImageProcessor> = loadPho
         worked = true;
         return out;
       } catch (e) {
-        // Once it has handled an image, a failure is about that image: surface it.
-        if (worked) throw e;
+        // A refusal, or any failure once it has handled an image, is about that image: surface it.
+        if (worked || e instanceof ImageRefused) throw e;
         loaded = undefined;
         const why = e instanceof Error ? e.message : String(e);
         if (structural(e)) {

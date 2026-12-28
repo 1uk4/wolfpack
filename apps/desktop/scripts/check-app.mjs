@@ -45,6 +45,7 @@ const mustExist = [
   "embed-model/model.onnx",
   "embed-model/tokenizer.json",
   "embed-model/tokenizer_config.json",
+  "wolfd/photon_rs_bg.wasm",
 ];
 for (const rel of mustExist) {
   const p = path.join(runtime, rel);

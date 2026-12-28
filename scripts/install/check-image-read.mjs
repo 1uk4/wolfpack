@@ -1,6 +1,7 @@
 /**
- * Release check (work-wolfpack-TJwpHzb): a bundled wolfd, copied to a place with no node_modules above it, must shrink an image over the
- * read tool's limits. Used by check-install-bundle.mjs and the desktop app's check-app.mjs.
+ * Release check (work-wolfpack-TJwpHzb): a bundled wolfd, run where it lies, must shrink an image over the read tool's limits. Nothing is
+ * copied: a caller whose bundle has node_modules above it must also check that the wasm file is beside wolfd. Used by check-install-bundle.mjs
+ * and the desktop app's check-app.mjs.
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";

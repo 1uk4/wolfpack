@@ -162,6 +162,10 @@ function MemoryModelRow({ name, etag, wolf }: { name: string; etag: string; wolf
   const saved = (wolf.runtime as { memory?: { model?: unknown } } | undefined)?.memory?.model;
   const current = typeof saved === "string" ? saved : undefined;
   const off = !writes || update.busy;
+  const loadError =
+    catalog.error && !catalog.data ? (
+      <StateBlock kind="error" text={friendlyLoadError(catalog.error, "the model list")} onRetry={() => void catalog.refresh()} />
+    ) : null;
   return (
     <>
       <FieldRow
@@ -171,8 +175,11 @@ function MemoryModelRow({ name, etag, wolf }: { name: string; etag: string; wolf
           </>
         }
       >
-        {catalog.error && !catalog.data ? (
-          <StateBlock kind="error" text={friendlyLoadError(catalog.error, "the model list")} onRetry={() => void catalog.refresh()} />
+        {/* On a phone the error is too wide for the value column, so it goes under the row. */}
+        {loadError ? (
+          phone ? null : (
+            loadError
+          )
         ) : (
           <ModelPicker
             models={models}
@@ -202,6 +209,7 @@ function MemoryModelRow({ name, etag, wolf }: { name: string; etag: string; wolf
           />
         )}
       </FieldRow>
+      {phone ? loadError : null}
       <Notice notice={update.notice} />
     </>
   );

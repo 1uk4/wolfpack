@@ -1,4 +1,6 @@
 // Loops' service: the loop list (GET /v1/loops), one loop's runs, today's runs of several loops, and the writes through the Work API.
+import { fenceMap } from "@wolfpack/kb-core/section-edit";
+import { promptSection } from "@wolfpack/kb-core/work";
 import type { CreateWorkRequest } from "@wolfpack/protocol";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
@@ -138,7 +140,14 @@ async function step<T>(label: string, run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (e) {
     const m = messageOf(e);
-    throw new Error(/^Someone else changed/.test(m) ? m : `${label} failed: ${m}`);
+    throw new Error(/^Someone else /.test(m) ? m : `${label} failed: ${m}`);
+  }
+}
+
+/** A new Prompt section under an unclosed fence would be read as code, so every retry would add another. */
+function assertPromptCanBeAdded(body: string): void {
+  if (!promptSection(body) && fenceMap(body.replace(/\r\n?/g, "\n").split("\n")).unclosed) {
+    throw new Error("The item's text has an open ``` block. Close it first, then try again.");
   }
 }
 
@@ -147,7 +156,19 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
   const { id, write, prev } = v;
   if (v.prompt !== undefined && v.prompt !== prev?.prompt) {
     const text = v.prompt;
-    await step("Saving the prompt", () => patchWork(api, id, () => ({ section: { name: "Prompt", text } })));
+    await step("Saving the prompt", () =>
+      patchWork(api, id, (item) => {
+        const body = String(item.body ?? "");
+        // Making a loop (no `prev`): a prompt added since the page loaded is not ours to replace.
+        const current = prev ? "" : promptSection(body);
+        if (current) {
+          if (current === text.replace(/\r\n?/g, "\n").trim()) return null;
+          throw new Error("Someone else added a prompt to this item, so yours was not saved. Check the item's prompt, then make the loop again.");
+        }
+        assertPromptCanBeAdded(body);
+        return { section: { name: "Prompt", text } };
+      }),
+    );
   }
   if (!prev || prev.write.durationMinutes !== write.durationMinutes) {
     await step("Saving the time cap", () => patchWork(api, id, () => ({ schedule: { minutes: write.durationMinutes } })));
@@ -289,7 +310,12 @@ export const mutations = {
     mutationFn: (id) => runLoopNow(api, id),
     invalidate: (id) => [keys.list(), keys.runs(id), ["loops", "today"]],
   }),
-  save: (api: Api): MutationDef<SaveLoopInput, void> => ({ mutationFn: (v) => saveLoopWrites(api, v), invalidate: refreshWithWork }),
+  save: (api: Api): MutationDef<SaveLoopInput, void> => ({
+    mutationFn: (v) => saveLoopWrites(api, v),
+    invalidate: refreshWithWork,
+    // A save can fail half way: what did go through must show.
+    invalidateOnError: refreshWithWork,
+  }),
   create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
     mutationFn: async (v) => {
       if (v.resume) return createLoopItem(api, v);

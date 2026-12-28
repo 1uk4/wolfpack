@@ -2,14 +2,14 @@
 // "Make it a loop" on a work item (the `work.actions` slot): the loop editor in a sheet with the defaults, saved through the Work API (Prompt, cap, loop block).
 // Owner gate: the work page's own write gate arrives as `disabled`; a paired console is the owner's (see the report), so there is no separate role check.
 import { Repeat } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { SlotProps } from "../../../shared/manifest";
 import { Button } from "../../../shared/ui/button";
 import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { refusalText } from "../../../shared/app/refusal";
 import { useLoopsTimezone, useSaveLoop } from "../hooks";
-import { carriedPrompt, DEFAULT_SETTINGS, hasPrompt, promptProblem, type LoopSettings } from "../model";
+import { carriedPrompt, currentPrompt, DEFAULT_SETTINGS, promptProblem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
 
 export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
@@ -20,15 +20,18 @@ export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop,
   const [typed, setTyped] = useState<string | null>(null);
   const save = useSaveLoop();
   const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
+  const promptId = useId();
   const close = () => {
+    save.reset();
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
     setTyped(null);
   };
   if (isLoop || notServed) return null;
   if (made) return <span className="text-xs text-muted-foreground">Now a loop</span>;
-  // An item with its own Prompt section runs that one: no field, nothing written to it.
-  const own = hasPrompt(body);
+  // An item with its own Prompt section runs that one: shown, not edited, nothing written to it.
+  const current = currentPrompt(body);
+  const own = current !== "";
   const prompt = typed ?? (own ? "" : carriedPrompt(body, title));
   const problem = own ? undefined : promptProblem(prompt);
   return (
@@ -38,20 +41,28 @@ export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop,
       </Button>
       <Sheet open={open} onClose={close} title="Make it a loop">
         <div className="overflow-y-auto p-4 @container">
-          {own ? null : (
-            <label className="mb-4 flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground uppercase">Prompt</span>
-              <textarea
-                className="min-h-32 rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground"
-                value={prompt}
-                onChange={(e) => setTyped(e.target.value)}
-              />
+          {own ? (
+            <div className="mb-4 flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted-foreground uppercase">Prompt on this item</span>
+              <p className="max-h-48 overflow-y-auto text-sm whitespace-pre-wrap text-foreground">{current}</p>
+            </div>
+          ) : (
+            <div className="mb-4 flex flex-col gap-1">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-muted-foreground uppercase">Prompt</span>
+                <textarea
+                  className="min-h-32 rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground"
+                  value={prompt}
+                  onChange={(e) => setTyped(e.target.value)}
+                  {...(problem ? { "aria-describedby": promptId } : {})}
+                />
+              </label>
               {problem ? (
-                <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+                <span id={promptId} role="alert" className="text-xs text-red-600 dark:text-red-400">
                   {problem}
                 </span>
               ) : null}
-            </label>
+            </div>
           )}
           {/* Remounts the editor so the draft resets on each open. */}
           {tz ? (

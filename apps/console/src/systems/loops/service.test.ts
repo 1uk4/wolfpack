@@ -110,6 +110,25 @@ describe("loop writes", () => {
     await assert.rejects(saveLoopWrites(api, { id: "work-a", write }), /Saving the loop settings failed: This item is not a loop yet/);
   });
 
+  it("making a loop never overwrites a different prompt added meanwhile, and carries on when it is the same text", async () => {
+    const body = "# T\n\n## Prompt\n\nTheirs.\n";
+    const taken = fakeApi({}, [], body);
+    await assert.rejects(saveLoopWrites(taken.api, { id: "work-a", write, prompt: "Mine.", enabled: true }), /^Error: Someone else added a prompt/);
+    assert.deepEqual(taken.calls, []);
+    const same = fakeApi({}, [], body);
+    await saveLoopWrites(same.api, { id: "work-a", write, prompt: "Theirs.\n", enabled: true });
+    assert.deepEqual(
+      same.calls.map((c) => Object.keys(c.body as object)),
+      [["schedule"], ["loop"]],
+    );
+  });
+
+  it("writes no prompt into an item whose text has an unclosed code block", async () => {
+    const { api, calls } = fakeApi({}, [], "# T\n\n```\nhalf a block\n");
+    await assert.rejects(saveLoopWrites(api, { id: "work-a", write, prompt: "Mine.", enabled: true }), /open ``` block/);
+    assert.deepEqual(calls, []);
+  });
+
   it("finds the domain's Loops initiative on page 2 through the real client, sending workspace like the hub requires", async () => {
     const listCalls: URL[] = [];
     const row = (id: string, domain: string, title: string) => ({

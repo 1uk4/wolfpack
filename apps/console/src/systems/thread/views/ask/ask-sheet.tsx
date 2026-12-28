@@ -328,8 +328,10 @@ export function AskSheet({
     // The answers show as a Queued row above the bar until the submit settles.
     const untrack = api ? sessionEntry(api, threadId).session.trackPendingAnswers(callId, Object.keys(draftAnswers(card, draft, skippedIds)).length) : () => {};
     try {
-      const r = await submit.run({ answers: draftAnswers(card, draft, skippedIds), stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
+      const answers = draftAnswers(card, draft, skippedIds);
+      const r = await submit.run({ answers, stepsKey: key, ...(note.trim() ? { note: { text: note.trim() } } : {}) });
       if (r.ok) {
+        if (api) sessionEntry(api, threadId).session.approvePicks(pending, answers);
         submitted.current = true;
         void clearAskDrafts(askDrafts, threadId, callId, fieldIds);
         skipNoteSave.current = note !== "";
@@ -693,6 +695,7 @@ export function AskSheet({
                 onClick={() =>
                   void skipOther.run().then((r) => {
                     if (!r.ok) setError(errorText(r.error, "Could not skip."));
+                    else if (api) sessionEntry(api, threadId).session.approvePicks(pending, {});
                   })
                 }
                 className="min-h-11 rounded-md border border-input px-4 md:min-h-9"

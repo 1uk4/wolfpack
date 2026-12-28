@@ -55,7 +55,7 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
     compact: (id) => client.threads.compact({ path: { id }, body: {} }),
     getContext: (id) => client.threads.context({ path: { id } }),
     answerCard: (id, callId, answers) => client.threads.answerCard({ path: { id, callId }, body: { answers } }),
-    approveGraduations: async (ids, signal) => {
+    approveGraduations: async (ids, wolf, signal) => {
       const work = client.work;
       if (!work) return;
       const left = new Set(ids);
@@ -63,11 +63,16 @@ export function createSdkThreadApi(client: SdkClient, options: SdkOptions = {}):
       const deadline = now() + APPROVE_DEADLINE_MS;
       while (left.size && !signal?.aborted && now() < deadline) {
         try {
-          const open = (await work.listRequests()).requests.filter((r) => r.status === "pending" && r.kind === "graduate" && left.has(r.workId!));
+          const open = (await work.listRequests()).requests.filter(
+            (r) => r.status === "pending" && r.kind === "graduate" && r.requestedBy.wolf === wolf && left.has(r.workId!),
+          );
           if (open.length && !signal?.aborted) {
             try {
-              await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
-              for (const r of open) left.delete(r.workId!);
+              const { results } = await work.decideRequests({ body: { decisions: open.map((r) => ({ id: r.id, action: "approve" as const })) } });
+              // The call succeeds even when some decisions fail: only the `ok` ones are done.
+              const done = new Set(results.filter((x) => x.ok).map((x) => x.id));
+              for (const r of open) if (done.has(r.id)) left.delete(r.workId!);
+              if (done.size < open.length) console.warn("approveGraduations: the hub refused a graduation request; retrying");
             } catch {
               console.warn("approveGraduations: deciding the graduation requests failed; retrying");
             }

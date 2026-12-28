@@ -725,7 +725,14 @@ describe("ThreadSession cards", () => {
       calls.push(ids);
     };
     const s = session(f);
-    s.applyDetail(withCards(pending("g1", { card: { tool: "task_graduate", fields: [{ id: "picked", kind: "multi", options: [] }] } }), pending("c2")));
+    s.applyDetail(
+      withCards(
+        pending("g1", {
+          card: { tool: "task_graduate", meta: { wolf: "howler" }, fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }] }] },
+        }),
+        pending("c2"),
+      ),
+    );
     await s.answerCard("g1", { picked: { value: ["work-x-a"] } });
     await s.answerCard("c2", { q: { value: "x" } });
     assert.deepEqual(calls, [["work-x-a"]]);

@@ -3,7 +3,6 @@
  * home thread. The first prompt is the item's `## Prompt`; the first turn's end (or the time cap) is the run's end, reported to the hub.
  * A turn on the loop's picked model that errors before doing anything is sent once more on the default (loop-model.ts).
  */
-import { isV1Error } from "@wolfpack/client";
 import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, type AnyThreadSummary, type LoopRunResultBody, type WolfLoopRunResponse } from "@wolfpack/protocol";
 import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
@@ -178,7 +177,7 @@ export class LoopThreads {
         return await send(workId, runId, body);
       } catch (e) {
         // A hub older than the model fields refuses them: send the rest at once, without spending the retry.
-        if (isV1Error(e, "invalid_request") && (body.model || body.fallbackFrom)) {
+        if (hubPort().isInvalidRequest(e) && (body.model || body.fallbackFrom)) {
           const { model: _m, fallbackFrom: _f, ...rest } = body;
           body = rest;
           attempt--;

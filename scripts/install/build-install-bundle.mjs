@@ -8,7 +8,8 @@
  * workerd/updater-root-core.mjs + workerd/wolfd-unit.sh + wolfd/launch.sh (the root host's updater, wolfd command and wolfd launcher, deploy/update/bundle/),
  * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
- * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den).
+ * extensions/<dir>/index.js (the repo extensions prebuilt as `pack apply` builds them; workerd copies them into a new wolf's den) and
+ * LICENSE, NOTICE and licenses/ (the licence texts).
  * Native modules: none are bundled. ws, onnxruntime and the like are optional and left external (ws falls back to plain JS).
  */
 import { execFileSync } from "node:child_process";
@@ -76,6 +77,7 @@ cpSync(path.join(root, "deploy/update/bundle/launch.sh"), path.join(top, "wolfd/
 chmodSync(path.join(top, "workerd/wolfd-unit.sh"), 0o755);
 chmodSync(path.join(top, "wolfd/launch.sh"), 0o755);
 for (const dir of BUNDLE_ASSET_DIRS) cpSync(path.join(root, "packages", "agents", dir), path.join(top, dir), { recursive: true });
+for (const f of ["LICENSE", "NOTICE", "licenses"]) cpSync(path.join(root, f), path.join(top, f), { recursive: true });
 const builtKeys = [];
 for (const key of BUNDLE_EXTENSIONS) {
   if (await buildDurableExtension(key, path.join(top, "extensions"))) builtKeys.push(key);

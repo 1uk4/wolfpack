@@ -3,13 +3,15 @@
  * Proves an install bundle runs on its own (work-wolfpack-wUaTZft): extracts it into an empty temp dir (no node_modules, no repo above it)
  * and runs `--help` on the CLI, workerd and wolfd entries. A missing dependency or a bad bundle shows up as an import error / non-zero exit.
  * Then has the bundled wolfd resize a large image as its read tool would (work-wolfpack-TJwpHzb).
- * Also checks the shipped defaults (prompts/, agents/, standards/) and the memory extension a new wolf needs (work-wolfpack-ZGWxUy5).
+ * Also checks the shipped defaults (prompts/, agents/, standards/) and the memory extension a new wolf needs (work-wolfpack-ZGWxUy5),
+ * and the licence texts (LICENSE, NOTICE, every file of licenses/).
  *   node scripts/install/check-install-bundle.mjs <wolfpack-bundle.tar.gz>
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkImageRead } from "./check-image-read.mjs";
 
 const bundle = process.argv[2];
@@ -53,7 +55,8 @@ try {
     failed = true;
     console.error(`FAIL versions.json: ${e.message}`);
   }
-  for (const f of ["console/index.html", "hubd/hubd.mjs"]) {
+  const licences = readdirSync(fileURLToPath(new URL("../../licenses", import.meta.url))).map((f) => `licenses/${f}`);
+  for (const f of ["console/index.html", "hubd/hubd.mjs", "LICENSE", "NOTICE", ...licences]) {
     if (!existsSync(path.join(top, f))) {
       failed = true;
       console.error(`FAIL ${f} missing`);

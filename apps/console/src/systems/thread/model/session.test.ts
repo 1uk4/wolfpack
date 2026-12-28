@@ -738,6 +738,71 @@ describe("ThreadSession cards", () => {
     assert.deepEqual(calls, [["work-x-a"]]);
   });
 
+  describe("graduation approval polls", () => {
+    const grad = pending("g1", {
+      card: {
+        tool: "task_graduate",
+        meta: { wolf: "howler" },
+        fields: [{ id: "picked", kind: "multi", options: [{ value: "work-x-a" }, { value: "work-x-b" }] }],
+      },
+    });
+    const picks = (...value: string[]) => ({ picked: { value } });
+    function polls() {
+      const f = fake();
+      const started: { ids: string[]; signal: AbortSignal; finish: () => void }[] = [];
+      (f.api as unknown as { approveGraduations: (ids: string[], wolf: string, raisedAt: string, signal: AbortSignal) => Promise<void> }).approveGraduations = (
+        ids,
+        _wolf,
+        _raisedAt,
+        signal,
+      ) => new Promise<void>((finish) => started.push({ ids, signal, finish }));
+      f.answer = async () => ({ disposition: "queued" });
+      const s = session(f);
+      s.applyDetail(withCards(grad, pending("c2")));
+      return { s, started };
+    }
+
+    it("does not start again for the same picks while the poll runs, and does once it has ended", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      await s.answerCard("g1", picks("work-x-a"));
+      assert.equal(started.length, 1);
+      started[0]!.finish();
+      await Promise.resolve();
+      await s.answerCard("g1", picks("work-x-a"));
+      assert.equal(started.length, 2);
+    });
+
+    it("a changed answer replaces the poll and a skip cancels it", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      await s.answerCard("g1", picks("work-x-b"));
+      assert.deepEqual(
+        started.map((p) => [p.ids, p.signal.aborted]),
+        [
+          [["work-x-a"], true],
+          [["work-x-b"], false],
+        ],
+      );
+      await s.skipCard("g1");
+      assert.equal(started[1]!.signal.aborted, true);
+      assert.equal(started.length, 2);
+    });
+
+    it("a held answer the wolf supersedes cancels its poll", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a"));
+      s.applyEvent(ev(7, { type: "card-settled", callId: "g1", outcome: "dismissed", closed: "superseded" }));
+      assert.equal(started[0]!.signal.aborted, true);
+    });
+
+    it("never sends an id the card did not offer", async () => {
+      const { s, started } = polls();
+      await s.answerCard("g1", picks("work-x-a", "work-x-z"));
+      assert.deepEqual(started[0]!.ids, ["work-x-a"]);
+    });
+  });
+
   it("a started answer takes the card out of the stack", async () => {
     const f = fake();
     const s = session(f);

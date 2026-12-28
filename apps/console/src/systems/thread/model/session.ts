@@ -10,7 +10,7 @@ import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
 
-/** The graduation approvals started per api client, by card: the latest picks and what stops their poller. */
+/** The graduation approvals still running per api client, by card: their picks and what stops the poller. */
 const approvals = new WeakMap<ThreadApi, Map<string, { ids: string; ctl: AbortController }>>();
 
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
@@ -408,6 +408,7 @@ export class ThreadSession {
         break;
       case "card-settled":
         if (event.closed === "superseded") this.sendPending = false;
+        if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
         break;
       case "turn-end":
@@ -540,8 +541,8 @@ export class ThreadSession {
    * the offered and picked items graduate with this console's authority. A later answer of the same card replaces the earlier one.
    * The poller outlives this session (the owner may move on); only closing the page stops it, leaving the requests in Needs you.
    */
-  approvePicks = (pending: Pick<PendingCard, "callId" | "card">, answers: CardAnswers): void => {
-    const { card, callId } = pending;
+  approvePicks = (pending: Pick<PendingCard, "callId" | "card" | "raisedAt">, answers: CardAnswers): void => {
+    const { card, callId, raisedAt } = pending;
     const wolf = card.meta?.["wolf"];
     if (card.tool !== "task_graduate" || typeof wolf !== "string" || !this.api.approveGraduations) return;
     let byCard = approvals.get(this.api);
@@ -552,11 +553,24 @@ export class ThreadSession {
     const key = `${this.id}/${callId}`;
     const before = byCard.get(key);
     if (before?.ids === ids.join()) return;
-    before?.ctl.abort();
+    this.cancelApproval(callId);
+    if (!ids.length) return;
     const ctl = new AbortController();
     byCard.set(key, { ids: ids.join(), ctl });
-    if (ids.length) void this.api.approveGraduations(ids, wolf, ctl.signal).catch(() => console.warn("approveGraduations failed"));
+    void this.api
+      .approveGraduations(ids, wolf, raisedAt, ctl.signal)
+      .catch(() => console.warn("approveGraduations failed"))
+      .finally(() => {
+        if (byCard.get(key)?.ctl === ctl) byCard.delete(key);
+      });
   };
+
+  private cancelApproval(callId: string): void {
+    const byCard = approvals.get(this.api);
+    const key = `${this.id}/${callId}`;
+    byCard?.get(key)?.ctl.abort();
+    byCard?.delete(key);
+  }
 
   /** Answers a pending card. A held answer replaces a held skip. */
   answerCard = (callId: string, answers: CardAnswers): Promise<void> => {

@@ -16,7 +16,14 @@ const card = (tool: string) => ({
   paged: true,
   steps: [{ title: "Graduate 3 items?", fields: ["picked"] }],
 });
-const req = (id: string, workId: string, wolf = "howler") => ({ id, workId, kind: "graduate", status: "pending", requestedBy: { wolf } });
+const req = (id: string, workId: string, wolf = "howler") => ({
+  id,
+  workId,
+  kind: "graduate",
+  status: "pending",
+  requestedBy: { wolf },
+  requestedAt: "2026-12-27T09:05:00.000Z",
+});
 
 let seq = 0;
 async function submit(tool: string, picked: string[], o: { fail?: boolean } = {}) {

@@ -2,7 +2,7 @@ import { button, mountView, text, tick, unmountView } from "../../testing/mount-
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { act } from "react";
+import { act, useState } from "react";
 import { V1ClientError } from "@wolfpack/client";
 import { assertSectionText } from "@wolfpack/kb-core/section-edit";
 
@@ -36,6 +36,17 @@ describe("Make it a loop when the loops list cannot load", () => {
 
 // The body the store writes for a new item (kb-store work-store.ts, no body given).
 const STARTER = "\n# T\n\n## Plan\n\n## Notes\n";
+
+async function type(el: Element, value: string) {
+  // linkedom has no oninput, so React's onChange for a textarea runs its fallback: focus, then a key event.
+  Object.assign(el, { attachEvent() {}, detachEvent() {} });
+  Object.defineProperty(el, "value", { value, writable: true, configurable: true });
+  await act(async () => {
+    el.dispatchEvent(new window.Event("focusin", { bubbles: true }));
+    el.dispatchEvent(new window.Event("keyup", { bubbles: true }));
+    await tick();
+  });
+}
 
 /** Opens the sheet on an item with this body; the fake hub refuses section text as the real one does. */
 async function openFor(body: string) {
@@ -138,16 +149,46 @@ describe("Make it a loop: the prompt", () => {
 
   it("says in plain words what to change when a typed prompt has a large heading", async () => {
     const m = await openFor(STARTER);
-    const el = m.field()!;
-    // linkedom has no oninput, so React's onChange for a textarea runs its fallback: focus, then a key event.
-    Object.assign(el, { attachEvent() {}, detachEvent() {} });
-    Object.defineProperty(el, "value", { value: "## Do this", configurable: true });
-    await act(async () => {
-      el.dispatchEvent(new window.Event("focusin", { bubbles: true }));
-      el.dispatchEvent(new window.Event("keyup", { bubbles: true }));
-      await tick();
-    });
+    await type(m.field()!, "## Do this");
     assert.match(text(document.body), /Start heading lines with ### instead of # or ##/);
     assert.equal(m.makeLoop().disabled, true);
+  });
+
+  it("keeps the typed text visible when the item got another prompt meanwhile, and once when it is the same text", async () => {
+    let body = STARTER;
+    let arrive: (body: string) => void = () => {};
+    const api = {
+      work: {
+        listLoops: async () => ({ timezone: "UTC", items: [] }),
+        get: async () => ({ item: {}, etag: "e", body }),
+        update: async () => ({}),
+      },
+    };
+    function Page() {
+      const [prompt, setPrompt] = useState(STARTER);
+      arrive = setPrompt;
+      return <MakeLoopAction id="work-alpha-Task001" title="T" domain="alpha" prompt={prompt} disabled={false} />;
+    }
+    await mountView(<Page />, { hash: "#/work", api });
+    await act(async () => {
+      button(document.body, /Make it a loop/)!.click();
+      await tick();
+    });
+    await type(document.body.querySelector("textarea")!, "My own words.");
+    body = `${STARTER}\n## Prompt\n\nTheirs.\n`;
+    await act(async () => {
+      document.body.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      await tick();
+    });
+    assert.match(text(document.body), /Someone else added a prompt/);
+    await act(async () => arrive(body));
+    assert.match(text(document.body), /Prompt on this itemTheirs\./);
+    assert.match(text(document.body), /Your text \(not saved\)/);
+    const mine = document.body.querySelector("textarea")!;
+    // linkedom keeps a controlled textarea's text in defaultValue only.
+    assert.equal((mine as HTMLTextAreaElement).defaultValue, "My own words.");
+    assert.ok(mine.hasAttribute("readonly"));
+    await act(async () => arrive(`${STARTER}\n## Prompt\n\nMy own words.\n`));
+    assert.equal(document.body.querySelector("textarea"), null);
   });
 });

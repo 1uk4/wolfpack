@@ -34,6 +34,8 @@ export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop,
   const own = current !== "";
   const prompt = typed ?? (own ? "" : carriedPrompt(body, title));
   const problem = own ? undefined : promptProblem(prompt);
+  // Text the owner typed before the item got a prompt of its own: kept on screen, never sent.
+  const unsaved = own && typed?.trim() && typed.replace(/\r\n?/g, "\n").trim() !== current ? typed : null;
   return (
     <>
       <Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
@@ -45,6 +47,17 @@ export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop,
             <div className="mb-4 flex flex-col gap-1">
               <span className="text-xs font-medium text-muted-foreground uppercase">Prompt on this item</span>
               <p className="max-h-48 overflow-y-auto text-sm whitespace-pre-wrap text-foreground">{current}</p>
+              {unsaved !== null ? (
+                <label className="mt-3 flex flex-col gap-1">
+                  <span className="text-xs font-medium text-muted-foreground uppercase">Your text (not saved)</span>
+                  <textarea
+                    readOnly
+                    className="min-h-32 rounded-md border border-dashed border-border bg-background px-2 py-2 text-sm text-muted-foreground"
+                    value={unsaved}
+                  />
+                  <span className="text-xs text-muted-foreground">Make loop uses the prompt on this item, not your text.</span>
+                </label>
+              ) : null}
             </div>
           ) : (
             <div className="mb-4 flex flex-col gap-1">

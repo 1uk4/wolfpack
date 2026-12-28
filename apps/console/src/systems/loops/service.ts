@@ -313,8 +313,8 @@ export const mutations = {
   save: (api: Api): MutationDef<SaveLoopInput, void> => ({
     mutationFn: (v) => saveLoopWrites(api, v),
     invalidate: refreshWithWork,
-    // A save can fail half way: what did go through must show.
-    invalidateOnError: refreshWithWork,
+    // A half-done "Make it a loop" (no `prev`) must show what went through. Not the editor: a refetch would move its `prev` under unchanged fields, and a retry would write them over the newer values.
+    invalidateOnError: (v) => (v.prev ? [] : refreshWithWork()),
   }),
   create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
     mutationFn: async (v) => {

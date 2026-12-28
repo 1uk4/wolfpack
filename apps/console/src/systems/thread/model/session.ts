@@ -1,7 +1,7 @@
 // The session of one thread: what the page reads (messages, status, paging) and what it does (send, steer, abort, load earlier).
 // It grows from `reduceThread` (events fold into a ThreadView) and `runThreadWatch` (which feeds it); it replaces neither.
 // The class is plain state with no React, so it is testable against a fake ThreadApi. `useThreadSession` is the thin hook over it.
-import type { Attachment, CardAnswers, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
+import type { Attachment, CardAnswers, PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getNewestPage, runThreadWatch, type ThreadApi, type WatchState } from "../api";
 import { activityLabel, emptyThreadView, reduceThread, viewFromDetail, type ThreadView } from "./index";
@@ -9,6 +9,9 @@ import { projectMessages, userText } from "./project";
 import { cardsOfThread, closedOf, type CardCall } from "./thread-cards";
 import { sessionEntry } from "./session-registry";
 import type { ViewMessage } from "./view-types";
+
+/** The graduation approvals still running per api client, by card: their picks and what stops the poller. */
+const approvals = new WeakMap<ThreadApi, Map<string, { ids: string; ctl: AbortController }>>();
 
 /** ready: idle. submitted: a send went out and no output yet. streaming: output is arriving. error: the stream gave up. */
 export type SessionStatus = "ready" | "submitted" | "streaming" | "error";
@@ -206,10 +209,6 @@ export class ThreadSession {
   private closedLocal = new Set<string>();
   /** The view unmounted: late replies must not notify. */
   private disposed = false;
-  /** Aborted on dispose: stops the graduation approval pollers. */
-  private approveCtl = new AbortController();
-  /** Work ids a graduation poller is already watching: a replayed answer starts no second one. */
-  private approving = new Set<string>();
   /** The server error text the owner dismissed; hidden until the server says something else. */
   private dismissedServer: string | null = null;
   /** Per-consumer refusal callbacks of a shared session, keyed by the consumer's token. */
@@ -231,8 +230,6 @@ export class ThreadSession {
 
   setDisposed(v: boolean): void {
     this.disposed = v;
-    if (v) this.approveCtl.abort();
-    else if (this.approveCtl.signal.aborted) this.approveCtl = new AbortController();
   }
 
   /** A consumer of a shared session registers its refusal callback under its token; returns the removal. */
@@ -411,6 +408,7 @@ export class ThreadSession {
         break;
       case "card-settled":
         if (event.closed === "superseded") this.sendPending = false;
+        if (event.outcome === "dismissed") this.cancelApproval(event.callId); // a held answer the wolf dropped approves nothing
         this.scheduleRefetch();
         break;
       case "turn-end":
@@ -538,24 +536,50 @@ export class ThreadSession {
     };
   };
 
+  /**
+   * The one approval step, called once the wolf has taken an answer (or a skip: `{}`) of `pending`. A task_graduate pick is the owner's approval:
+   * the offered and picked items graduate with this console's authority. A later answer of the same card replaces the earlier one.
+   * The poller outlives this session (the owner may move on); only closing the page stops it, leaving the requests in Needs you.
+   */
+  approvePicks = (pending: Pick<PendingCard, "callId" | "card" | "raisedAt">, answers: CardAnswers): void => {
+    const { card, callId, raisedAt } = pending;
+    const wolf = card.meta?.["wolf"];
+    if (card.tool !== "task_graduate" || typeof wolf !== "string" || !this.api.approveGraduations) return;
+    let byCard = approvals.get(this.api);
+    if (!byCard) approvals.set(this.api, (byCard = new Map()));
+    const field = card.fields.find((f) => f.id === "picked");
+    const offered = new Set(field?.kind === "multi" ? field.options.map((o) => o.value) : []);
+    const ids = pickedIds(answers).filter((id) => offered.has(id));
+    const key = `${this.id}/${callId}`;
+    const before = byCard.get(key);
+    if (before?.ids === ids.join()) return;
+    this.cancelApproval(callId);
+    if (!ids.length) return;
+    const ctl = new AbortController();
+    byCard.set(key, { ids: ids.join(), ctl });
+    void this.api
+      .approveGraduations(ids, wolf, raisedAt, ctl.signal)
+      .catch(() => console.warn("approveGraduations failed"))
+      .finally(() => {
+        if (byCard.get(key)?.ctl === ctl) byCard.delete(key);
+      });
+  };
+
+  private cancelApproval(callId: string): void {
+    const byCard = approvals.get(this.api);
+    const key = `${this.id}/${callId}`;
+    byCard?.get(key)?.ctl.abort();
+    byCard?.delete(key);
+  }
+
   /** Answers a pending card. A held answer replaces a held skip. */
   answerCard = (callId: string, answers: CardAnswers): Promise<void> => {
-    // A task_graduate pick is the owner's approval: the picked items graduate with this console's authority once the answer is sent.
-    const picked = this.view.cards.find((c) => c.callId === callId)?.card.tool === "task_graduate" ? pickedIds(answers) : [];
+    const pending = this.view.cards.find((c) => c.callId === callId);
     return this.cardAction(
       callId,
       async () => {
         const ack = await this.api.answerCard(this.id, callId, answers);
-        const fresh = picked.filter((id) => !this.approving.has(id));
-        if (fresh.length && this.api.approveGraduations) {
-          for (const id of fresh) this.approving.add(id);
-          void this.api
-            .approveGraduations(fresh, this.approveCtl.signal)
-            .catch(() => console.warn("approveGraduations failed"))
-            .finally(() => {
-              for (const id of fresh) this.approving.delete(id);
-            });
-        }
+        if (pending) this.approvePicks(pending, answers);
         return ack;
       },
       (c) => {
@@ -611,15 +635,21 @@ export class ThreadSession {
   };
 
   /** Skips a pending card. A held skip replaces a held answer. */
-  skipCard = (callId: string): Promise<void> =>
-    this.cardAction(
+  skipCard = (callId: string): Promise<void> => {
+    const pending = this.view.cards.find((c) => c.callId === callId);
+    return this.cardAction(
       callId,
-      () => this.api.skipCard(this.id, callId),
+      async () => {
+        const ack = await this.api.skipCard(this.id, callId);
+        if (pending) this.approvePicks(pending, {});
+        return ack;
+      },
       (c) => {
         const { heldAnswer: _a, ...rest } = c;
         return { ...rest, heldSkip: true };
       },
     );
+  };
 
   setConnection = (state: WatchState): void => {
     this.connection = state;

@@ -1,16 +1,18 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
-/** True at md and up (min-width 768px). False on the server and before mount, so the phone layout is the first paint. */
+const QUERY = "(min-width: 768px)";
+const hasMedia = (): boolean => typeof window !== "undefined" && typeof window.matchMedia === "function";
+
+function subscribe(onChange: () => void): () => void {
+  if (!hasMedia()) return () => {};
+  const mq = window.matchMedia(QUERY);
+  mq.addEventListener("change", onChange);
+  return () => mq.removeEventListener("change", onChange);
+}
+const isWide = (): boolean => hasMedia() && window.matchMedia(QUERY).matches;
+
+/** True at md and up (min-width 768px), from the first client render. False on the server and while hydrating, so the markup matches. */
 export function useIsWide(): boolean {
-  const [wide, setWide] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 768px)");
-    const sync = () => setWide(mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-  return wide;
+  return useSyncExternalStore(subscribe, isWide, () => false);
 }

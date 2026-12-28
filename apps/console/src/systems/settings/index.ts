@@ -8,7 +8,6 @@ import { HubSection } from "./views/hub";
 import { PaneWidthsSection } from "./views/pane-widths";
 import { PromptsSection } from "./views/prompts";
 import { PromptViewerReader } from "./views/prompt-viewer";
-import { WolvesSection } from "./views/wolves";
 
 export default defineSystem({
   id: "settings",
@@ -28,7 +27,6 @@ export default defineSystem({
   settings: [
     { id: "appearance", title: "Appearance", order: 0, view: AppearanceSection },
     { id: "keyboard", title: "Keyboard", order: 10, view: KeyboardSection },
-    { id: "wolves", title: "Wolves", order: 30, view: WolvesSection },
     { id: "prompts", title: "Prompts", order: 40, view: PromptsSection },
     { id: "pane-widths", title: "Pane widths", order: 15, view: PaneWidthsSection },
     { id: "hub", title: "Hub", order: 50, view: HubSection },

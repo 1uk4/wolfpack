@@ -95,6 +95,27 @@ describe("Pack wolf page", () => {
     ]);
   });
 
+  it("saves the memory model to the pack with the entry's etag, offering Anthropic models only", async () => {
+    const f = fakeApi();
+    const models = [
+      { provider: "anthropic", id: "opus", label: "Opus", kind: "chat", codingChat: true },
+      { provider: "openai", id: "gpt-9", label: "GPT 9", kind: "chat", codingChat: true },
+    ];
+    const api = { ...f.api, models: { list: async () => ({ source: "builtin", models }) } };
+    const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
+    await act(async () => {
+      (m.host.querySelector('[aria-label="Memory model"]') as HTMLElement).click();
+      await tick();
+    });
+    assert.equal(document.body.querySelector('[data-testid="model-row-gpt-9"]'), null);
+    await act(async () => {
+      (document.body.querySelector('[data-testid="model-row-opus"]') as HTMLElement).click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.update, [[{ path: { name: "alpha" }, body: { runtime: { memory: { model: "opus" } } } }, { ifMatch: "e.4" }]]);
+    assert.match(text(m.host), /Memory model saved\./);
+  });
+
   it("shows the saved model with a restart note and button only while it differs from the running one", async () => {
     const f = fakeApi();
     const models = [

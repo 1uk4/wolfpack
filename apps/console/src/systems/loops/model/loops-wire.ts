@@ -13,6 +13,8 @@ export function mapRun(r: LoopRun): Run {
     ...(r.endedAt ? { endedAt: r.endedAt } : {}),
     ...(r.dropsAt ? { dropsAt: r.dropsAt } : {}),
     ...(r.summary ? { summary: r.summary } : {}),
+    ...(r.model ? { model: r.model } : {}),
+    ...(r.fallbackFrom ? { fallbackFrom: r.fallbackFrom } : {}),
   };
 }
 

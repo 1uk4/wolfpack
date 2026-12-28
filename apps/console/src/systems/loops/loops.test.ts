@@ -15,7 +15,7 @@ import {
   type LoopItem,
   type Run,
 } from "./model/loops-model.ts";
-import { mapLoop } from "./model/loops-wire.ts";
+import { mapLoop, mapRun } from "./model/loops-wire.ts";
 import { axisTicks, cronOccurrences, dayBounds, dayPercent, laneDots, nowStripLoops, progressFraction, zoneLabel } from "./model/loops-today.ts";
 
 const NOW = Date.parse("2026-12-24T08:00:00Z");
@@ -241,6 +241,18 @@ describe("loops today model", () => {
 });
 
 describe("wire mapping", () => {
+  it("keeps the model a run used and the pick it fell back from", () => {
+    const run = mapRun({
+      runId: "r1",
+      wolf: "atlas",
+      status: "ok",
+      model: { provider: "anthropic", id: "mid-1" },
+      fallbackFrom: { provider: "anthropic", id: "big-1" },
+    });
+    assert.deepEqual(run.model, { provider: "anthropic", id: "mid-1" });
+    assert.deepEqual(run.fallbackFrom, { provider: "anthropic", id: "big-1" });
+  });
+
   it("maps a GET /v1/loops item: cap, next run, prompt, last run as a finished run, current run", () => {
     const item = mapLoop({
       id: "work-x",

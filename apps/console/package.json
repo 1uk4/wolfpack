@@ -30,6 +30,7 @@
     "@tanstack/query-persist-client-core": "^5.108.4",
     "@tanstack/react-query": "^5.108.4",
     "@wolfpack/client": "*",
+    "@wolfpack/kb-core": "*",
     "@wolfpack/protocol": "*",
     "@wolfpack/work": "*",
     "@xyflow/react": "^12.11.3",

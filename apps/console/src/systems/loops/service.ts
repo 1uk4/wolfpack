@@ -85,8 +85,6 @@ export interface SaveLoopInput {
   prompt?: string;
   /** What the editor started from: only the parts that differ are written. Absent: write everything (making an item a loop). */
   prev?: { write: LoopWrite; prompt?: string };
-  /** Making an item a loop: write `prompt` only when the item has no `## Prompt` section yet. */
-  promptIfMissing?: boolean;
   /** The `enabled` value to write when the item has no loop block yet (making it a loop). An item that is already a loop keeps its own. */
   enabled?: boolean;
 }
@@ -132,7 +130,6 @@ async function patchWork(api: Api, id: string, build: (item: Record<string, unkn
 
 const sameLoop = (a: LoopWrite["loop"], b: LoopWrite["loop"]): boolean =>
   a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes && sameModel(a.model, b.model);
-const hasPromptSection = (item: Record<string, unknown>): boolean => typeof item.body === "string" && /^## Prompt\s*$/m.test(item.body);
 
 const messageOf = (e: unknown): string => (e instanceof Error && e.message ? e.message : "the hub refused it");
 /** Names the failed step; a lost write race already carries its own plain sentence. */
@@ -150,9 +147,7 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
   const { id, write, prev } = v;
   if (v.prompt !== undefined && v.prompt !== prev?.prompt) {
     const text = v.prompt;
-    await step("Saving the prompt", () =>
-      patchWork(api, id, (item) => (v.promptIfMissing && hasPromptSection(item) ? null : { section: { name: "Prompt", text } })),
-    );
+    await step("Saving the prompt", () => patchWork(api, id, () => ({ section: { name: "Prompt", text } })));
   }
   if (!prev || prev.write.durationMinutes !== write.durationMinutes) {
     await step("Saving the time cap", () => patchWork(api, id, () => ({ schedule: { minutes: write.durationMinutes } })));

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { act } from "react";
 import { V1ClientError } from "@wolfpack/client";
+import { assertSectionText } from "@wolfpack/kb-core/section-edit";
 
 const { MakeLoopAction } = await import("./views/make-loop.tsx");
 
@@ -30,5 +31,79 @@ describe("Make it a loop when the loops list cannot load", () => {
     });
     assert.match(text(document.body), /Could not load the time zone: disk full/);
     assert.doesNotMatch(text(document.body), /Loading the time zone/);
+  });
+});
+
+// The body the store writes for a new item (kb-store work-store.ts, no body given).
+const STARTER = "\n# T\n\n## Plan\n\n## Notes\n";
+
+/** Opens the sheet on an item with this body; the fake hub refuses section text as the real one does. */
+async function openFor(body: string) {
+  const writes: Record<string, unknown>[] = [];
+  const api = {
+    work: {
+      listLoops: async () => ({ timezone: "UTC", items: [] }),
+      get: async () => ({ item: {}, etag: "e", body }),
+      update: async (a: { body: { section?: { text: string } } }) => {
+        if (a.body.section) assertSectionText(a.body.section.text);
+        writes.push(a.body);
+        return {};
+      },
+    },
+  };
+  await mountView(<MakeLoopAction id="work-alpha-Task001" title="T" domain="alpha" prompt={body} disabled={false} />, { hash: "#/work", api });
+  await act(async () => {
+    button(document.body, /Make it a loop/)!.click();
+    await tick();
+  });
+  const field = () => document.body.querySelector("textarea");
+  const makeLoop = () => button(document.body, /Make loop/)!;
+  const submit = () =>
+    act(async () => {
+      document.body.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      await tick();
+    });
+  return { writes, field, makeLoop, submit };
+}
+
+describe("Make it a loop: the prompt", () => {
+  it("starts empty for an item with only the starter text, and makes no loop until one is written", async () => {
+    const m = await openFor(STARTER);
+    assert.equal(m.field()?.value, "");
+    assert.equal(m.makeLoop().disabled, true);
+    assert.match(text(document.body), /Write the prompt the wolf runs/);
+    await m.submit();
+    assert.deepEqual(m.writes, []);
+  });
+
+  it("keeps an existing Prompt section and writes no prompt", async () => {
+    const m = await openFor(`${STARTER}\n## Prompt\n\nRead the inbox.\n`);
+    assert.equal(m.field(), null);
+    await m.submit();
+    assert.deepEqual(
+      m.writes.map((w) => Object.keys(w)),
+      [["schedule"], ["loop"]],
+    );
+  });
+
+  it("carries the owner's text and headings over with smaller headings", async () => {
+    const m = await openFor("\n# T\n\nRead the inbox.\n\n## Plan\n\n1. Sort it\n\n## Later\n\n## Notes\n\n## Record\n\n- 10:00 [hub·note] made\n");
+    await m.submit();
+    assert.deepEqual(m.writes[0], { section: { name: "Prompt", text: "Read the inbox.\n\n#### Plan\n\n1. Sort it\n\n#### Later" } });
+  });
+
+  it("says in plain words what to change when a typed prompt has a large heading", async () => {
+    const m = await openFor(STARTER);
+    const el = m.field()!;
+    // linkedom has no oninput, so React's onChange for a textarea runs its fallback: focus, then a key event.
+    Object.assign(el, { attachEvent() {}, detachEvent() {} });
+    Object.defineProperty(el, "value", { value: "## Do this", configurable: true });
+    await act(async () => {
+      el.dispatchEvent(new window.Event("focusin", { bubbles: true }));
+      el.dispatchEvent(new window.Event("keyup", { bubbles: true }));
+      await tick();
+    });
+    assert.match(text(document.body), /Start heading lines with ### instead of # or ##/);
+    assert.equal(m.makeLoop().disabled, true);
   });
 });

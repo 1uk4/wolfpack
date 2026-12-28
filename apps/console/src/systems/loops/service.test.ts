@@ -49,15 +49,6 @@ describe("loop writes", () => {
     );
   });
 
-  it("make-it-a-loop keeps an existing ## Prompt section", async () => {
-    const { api, calls } = fakeApi({}, [], "## Prompt\nkeep me\n");
-    await saveLoopWrites(api, { id: "work-a", write, prompt: "doc text", promptIfMissing: true, enabled: true });
-    assert.deepEqual(
-      calls.map((c) => Object.keys(c.body as object)),
-      [["schedule"], ["loop"]],
-    );
-  });
-
   const newLoop = { title: "Digest", domain: "personal", wolf: "atlas", prompt: "P", settings: { ...write.loop, durationMinutes: 20 }, parent: "work-init" };
   const loopItem = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } };
 

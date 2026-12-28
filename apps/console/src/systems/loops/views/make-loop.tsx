@@ -9,21 +9,28 @@ import { StateBlock } from "../../../shared/ui/page";
 import { Sheet } from "../../../shared/ui/sheet";
 import { refusalText } from "../../../shared/app/refusal";
 import { useLoopsTimezone, useSaveLoop } from "../hooks";
-import { DEFAULT_SETTINGS, type LoopSettings } from "../model";
+import { carriedPrompt, DEFAULT_SETTINGS, hasPrompt, promptProblem, type LoopSettings } from "../model";
 import { LoopEditor } from "./loop-editor";
 
-export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
+export function MakeLoopAction({ id, title, assignee, prompt: body = "", isLoop, disabled }: SlotProps["work.actions"]): ReactNode {
   const [open, setOpen] = useState(false);
   const [made, setMade] = useState(false);
   const [draft, setDraft] = useState<LoopSettings>(DEFAULT_SETTINGS);
+  // null: not edited, so the field follows the item's body.
+  const [typed, setTyped] = useState<string | null>(null);
   const save = useSaveLoop();
   const { timezone: tz, error: tzError, notServed } = useLoopsTimezone();
   const close = () => {
     setOpen(false);
     setDraft(DEFAULT_SETTINGS);
+    setTyped(null);
   };
   if (isLoop || notServed) return null;
   if (made) return <span className="text-xs text-muted-foreground">Now a loop</span>;
+  // An item with its own Prompt section runs that one: no field, nothing written to it.
+  const own = hasPrompt(body);
+  const prompt = typed ?? (own ? "" : carriedPrompt(body, title));
+  const problem = own ? undefined : promptProblem(prompt);
   return (
     <>
       <Button variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
@@ -31,6 +38,21 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
       </Button>
       <Sheet open={open} onClose={close} title="Make it a loop">
         <div className="overflow-y-auto p-4 @container">
+          {own ? null : (
+            <label className="mb-4 flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted-foreground uppercase">Prompt</span>
+              <textarea
+                className="min-h-32 rounded-md border border-border bg-background px-2 py-2 text-sm text-foreground"
+                value={prompt}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+              {problem ? (
+                <span role="alert" className="text-xs text-red-600 dark:text-red-400">
+                  {problem}
+                </span>
+              ) : null}
+            </label>
+          )}
           {/* Remounts the editor so the draft resets on each open. */}
           {tz ? (
             <LoopEditor
@@ -41,6 +63,7 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
               tz={tz}
               saveLabel="Make loop"
               busy={save.busy}
+              saveDisabled={problem !== undefined}
               {...(save.error ? { error: refusalText(save.error) } : {})}
               onCancel={close}
               onSave={() => {
@@ -59,7 +82,7 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
                       durationMinutes,
                     },
                     enabled: true,
-                    ...(prompt ? { prompt, promptIfMissing: true } : {}),
+                    ...(own ? {} : { prompt }),
                   })
                   .then((r) => {
                     if (!r.ok) return;

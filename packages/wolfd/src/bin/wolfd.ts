@@ -7,6 +7,7 @@
  */
 import { parseArgs } from "node:util";
 import { loadWolfConfig } from "@wolfpack/engine";
+import { checkImage } from "@wolfpack/engine/tools";
 import { usage } from "../wolfd/adapters/usage.js";
 import { isSupervised, startWolf } from "../wolfd/run.js";
 
@@ -19,10 +20,16 @@ async function main(): Promise<void> {
       port: { type: "string", short: "p" },
       socket: { type: "string", short: "s" },
       help: { type: "boolean", short: "h" },
+      "check-image": { type: "string" },
     },
   });
   if (values.help) {
     console.log(USAGE);
+    return;
+  }
+  // Release checks only (scripts/install/check-image-read.mjs): resize one image as the read tool would, then exit.
+  if (values["check-image"]) {
+    console.log(`wolfd: image ${await checkImage(values["check-image"])}`);
     return;
   }
   if (!values.config) {

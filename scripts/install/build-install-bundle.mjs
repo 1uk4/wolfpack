@@ -4,7 +4,7 @@
  * (GET /v1/install on the hub) unpacks, so a fresh machine needs no git, pnpm or build.
  *   node scripts/install/build-install-bundle.mjs [--out DIR] [--channel stable|main] [--version X] [--ref R]     (run after `pnpm build:packages`; default out: dist-release)
  * Writes <out>/wolfpack-bundle-<version>.tar.gz, a copy <out>/wolfpack-bundle.tar.gz (the fixed name the installer downloads) and a .sha256 beside each.
- * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs, hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
+ * Layout (top dir `wolfpack/`): wolfpack.mjs (CLI), workerd.mjs, wolfd/wolfd.mjs (with photon_rs_bg.wasm beside it), hubd/hubd.mjs, console/ (static export for HUBD_STATIC_DIR),
  * workerd/updater-root-core.mjs + workerd/wolfd-unit.sh + wolfd/launch.sh (the root host's updater, wolfd command and wolfd launcher, deploy/update/bundle/),
  * versions.json (per-component versions, docs/design/one-update-path.md), VERSION (the bundle version, scheme in bundle-versions.mjs), bin/wolfpack (sh wrapper that finds node),
  * prompts/ agents/ standards/ (the shipped defaults wolfd resolves one level above wolfd/, work-wolfpack-ZGWxUy5) and
@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
+import { copyImageWasm } from "./copy-image-wasm.mjs";
 import { bundleFileName, defaultBundleVersion, engineVersionDefine, versionsFromCheckout } from "./bundle-versions.mjs";
 import { buildDurableExtension, skipReasons } from "../../packages/cli/dist/bundle.js";
 import { AVAILABLE_EXTENSIONS } from "../../packages/cli/dist/core/extensions.js";
@@ -62,6 +63,7 @@ for (const [entry, file] of [
 ]) {
   await esbuild.build({ ...common, entryPoints: [path.join(root, entry)], outfile: path.join(top, file) });
 }
+copyImageWasm(path.join(top, "wolfd"));
 // What a root host needs beyond the entry points (deploy/update/setup.sh, units/): the root updater core, workerd's wolfd command and wolfd's launcher.
 mkdirSync(path.join(top, "workerd"), { recursive: true });
 await esbuild.build({

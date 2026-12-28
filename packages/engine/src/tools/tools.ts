@@ -4,13 +4,16 @@ import {
   createEditTool,
   type BashExecution,
   createReadTool,
+  DEFAULT_IMAGE_LIMITS,
   createWriteTool,
   type ImageLimits,
   type ImageProcessor,
   type PreparedImage,
 } from "@earendil-works/pi-durable/tools";
+import { createPhotonImages } from "@earendil-works/pi-durable/images";
 import { createNodePhotonImages } from "@earendil-works/pi-durable/images/node";
 import { defineExtension, type Extension } from "@earendil-works/pi-durable";
+import { readFile } from "node:fs/promises";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -98,6 +101,18 @@ const structural = (e: unknown) => {
 };
 
 /**
+ * Release bundles carry `photon_rs_bg.wasm` beside the bundled file (scripts/install/copy-image-wasm.mjs): no package is there to resolve it
+ * from, nor the worker script, so Photon runs on the calling thread. From source or an installed package there is no such file.
+ */
+async function loadPhoton(): Promise<ImageProcessor> {
+  // A CJS bundle has no `import.meta.url`: the catch leaves that to the package loader, which reports it.
+  const wasm = await Promise.resolve()
+    .then(() => readFile(new URL("./photon_rs_bg.wasm", import.meta.url)))
+    .catch(() => undefined);
+  return wasm ? createPhotonImages(wasm) : createNodePhotonImages();
+}
+
+/**
  * Without a processor `read` rejects any image over 2000px a side or 4.5 MiB, which covers an ordinary retina
  * screenshot, so the model gets an error instead of the picture. Photon (WASM, in a worker thread) shrinks and
  * re-encodes to fit. Loaded on the first image so wolves that never read one do not pay for it. When it cannot be
@@ -105,7 +120,7 @@ const structural = (e: unknown) => {
  * resolve its WASM or worker from a CJS bundle, which is the deployed harness today) is warned about once and
  * remembered for the process; a transient one is retried on the next image.
  */
-export function lazyImageProcessor(load: () => Promise<ImageProcessor> = createNodePhotonImages): ImageProcessor {
+export function lazyImageProcessor(load: () => Promise<ImageProcessor> = loadPhoton): ImageProcessor {
   let loaded: Promise<ImageProcessor> | undefined;
   let worked = false;
   let unavailable: string | undefined;
@@ -194,6 +209,14 @@ export function withDefaultBashTimeout<T extends { execute: (...a: any[]) => any
       }
     },
   } as T;
+}
+
+/** `wolfd --check-image`: what `read` does with an image file, so a release check can prove the built bundle can resize. Returns the sizes. */
+export async function checkImage(path: string): Promise<string> {
+  const out = await lazyImageProcessor().prepare(new Uint8Array(await readFile(path)), "image/png", DEFAULT_IMAGE_LIMITS);
+  if (!out?.resized) throw new Error("image was not resized");
+  const { from, to } = out.resized;
+  return `${from.width}x${from.height} -> ${to.width}x${to.height}`;
 }
 
 // (the same four tools as createCodingTools, with write and edit held to a worktree child's root: see fence.ts)

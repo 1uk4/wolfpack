@@ -24,7 +24,7 @@ const models = [
 
 const gpt = { provider: "openai", id: "sonnet", label: "GPT Sonnet", kind: "chat", codingChat: true, reachable: true };
 
-function setup(thread: unknown, putError?: string, tierModels?: { model: string; provider: string }) {
+function setup(thread: unknown, putError?: string, tierModels?: { model: string; provider?: string }) {
   const puts: unknown[] = [];
   let current = thread;
   const api = {
@@ -32,7 +32,8 @@ function setup(thread: unknown, putError?: string, tierModels?: { model: string;
     wolves: {
       settingsView: async () => {
         if (!tierModels) throw new Error("offline");
-        return { tierModels: { smart: tierModels.model }, tierProviders: { smart: tierModels.provider } };
+        const providers = tierModels.provider ? { tierProviders: { smart: tierModels.provider } } : {};
+        return { tierModels: { smart: tierModels.model }, ...providers };
       },
     },
     threads: {
@@ -116,7 +117,7 @@ describe("model badge and picker", () => {
     assert.equal(ticked(host, "model-row-sonnet"), "true");
   });
   it("offers a plain Wolf default row when the default is unknown or not listed", async () => {
-    for (const tierModels of [undefined, { model: "retired", provider: "anthropic" }]) {
+    for (const tierModels of [undefined, { model: "retired", provider: "anthropic" }, { model: "sonnet" }]) {
       const s = setup({ model: { provider: "anthropic", id: "opus" } }, undefined, tierModels);
       const { host } = await mountView(<ModelBadge wolf="ada" threadId="ada/a" phone={false} />, { hash: "#/", api: s.api });
       await open(host);

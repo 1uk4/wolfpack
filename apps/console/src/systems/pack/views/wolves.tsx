@@ -9,7 +9,7 @@ import { hashRoute } from "../../../shared/manifest";
 import { friendlyLoadError } from "../../../shared/friendly-error";
 import { loadOf, unwrap, useNoticed, type Load } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
-import { Button, Chip, ConfirmButton, List, Row } from "../../../shared/ui/page";
+import { Button, Chip, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui/page";
 import { useRestartWolf, usePutWolfSettings, useWolfSettings } from "../hooks";
 import { ModelPicker, ModelSelectTrigger } from "../../../shared/chat-bar/model-picker";
 import { tierLabel, tierPick } from "../../../shared/chat-bar/model-picker-rules";
@@ -171,32 +171,36 @@ function MemoryModelRow({ name, etag, wolf }: { name: string; etag: string; wolf
           </>
         }
       >
-        <ModelPicker
-          models={models}
-          includeAll
-          providers={MEMORY_MODEL_PROVIDERS}
-          value={current !== undefined ? tierPick(models, current, undefined, MEMORY_MODEL_PROVIDERS[0]) : null}
-          onChange={async (m) => (m ? update.run({ name, etag, body: { runtime: { memory: { model: m.id } } } }, "Memory model saved.") : undefined)}
-          notice={
-            update.notice && !update.notice.ok ? (
-              <p role="alert" className="px-3.5 pt-2 font-ui text-xs text-destructive">
-                {update.notice.text}
-              </p>
-            ) : undefined
-          }
-          phone={phone}
-          busy={update.busy}
-          disabled={!writes}
-          trigger={({ open, toggle }) => (
-            <ModelSelectTrigger
-              label="Memory model"
-              name={current !== undefined ? tierLabel(models, current) : "Default"}
-              open={open}
-              toggle={toggle}
-              disabled={off}
-            />
-          )}
-        />
+        {catalog.error && !catalog.data ? (
+          <StateBlock kind="error" text={friendlyLoadError(catalog.error, "the model list")} onRetry={() => void catalog.refresh()} />
+        ) : (
+          <ModelPicker
+            models={models}
+            includeAll
+            providers={MEMORY_MODEL_PROVIDERS}
+            value={current !== undefined ? tierPick(models, current, undefined, MEMORY_MODEL_PROVIDERS[0]) : null}
+            onChange={async (m) => (m ? update.run({ name, etag, body: { runtime: { memory: { model: m.id } } } }, "Memory model saved.") : undefined)}
+            notice={
+              update.notice && !update.notice.ok ? (
+                <p role="alert" className="px-3.5 pt-2 font-ui text-xs text-destructive">
+                  {update.notice.text}
+                </p>
+              ) : undefined
+            }
+            phone={phone}
+            busy={update.busy}
+            disabled={!writes}
+            trigger={({ open, toggle }) => (
+              <ModelSelectTrigger
+                label="Memory model"
+                name={current !== undefined ? tierLabel(models, current) : "Default"}
+                open={open}
+                toggle={toggle}
+                disabled={off}
+              />
+            )}
+          />
+        )}
       </FieldRow>
       <Notice notice={update.notice} />
     </>

@@ -17,6 +17,7 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { checkImageRead } from "../../../scripts/install/check-image-read.mjs";
 import { REQUIRED_EXTERNALS } from "./runtime-externals.mjs";
 import { parseSignature, sameEntitlements } from "./sign-plan.mjs";
 
@@ -44,6 +45,7 @@ const mustExist = [
   "embed-model/model.onnx",
   "embed-model/tokenizer.json",
   "embed-model/tokenizer_config.json",
+  "wolfd/photon_rs_bg.wasm",
 ];
 for (const rel of mustExist) {
   const p = path.join(runtime, rel);
@@ -124,6 +126,13 @@ if (shippedPlugins.length) bad(`runtime ships a plug-in package (${shippedPlugin
   );
   if (r.status === 0) ok("onnxruntime_binding.node loads (dlopen)");
   else bad(`onnxruntime_binding.node does not load: ${(r.stdout || r.stderr).trim().slice(0, 400)}`);
+}
+
+// The read tool must shrink a large image under the app's own binary (work-wolfpack-TJwpHzb).
+try {
+  ok(`wolfd reads a large image: ${checkImageRead(bin, path.join(runtime, "wolfd", "wolfd.mjs"), { ...process.env, ELECTRON_RUN_AS_NODE: "1" })}`);
+} catch (e) {
+  bad(`wolfd cannot resize a large image: ${e.message}`);
 }
 
 /** Signed modes: the dmg container next to the .app folder is signed too (skipped when the build left none). */

@@ -6,7 +6,7 @@
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { refusalText } from "../app/refusal";
+import { notOwnerText, refusalText } from "../app/refusal";
 import { PERSIST_GC_TIME } from "./persist";
 
 /** What QueryView draws: a query with its stored-copy note folded in (see `loadOf`). */
@@ -42,7 +42,10 @@ export interface QueryShape<T> {
 }
 
 export function asClientError(e: unknown): V1ClientError {
-  if (e instanceof V1ClientError) return e;
+  if (e instanceof V1ClientError) {
+    if (e.code === "forbidden") e.message = notOwnerText(e.message) ?? e.message; // in place: views compare the same object across renders
+    return e;
+  }
   return new V1ClientError("bad_response", e instanceof Error ? e.message : "The request failed.");
 }
 

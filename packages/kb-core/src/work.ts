@@ -20,6 +20,7 @@
  *   • area       — `area` field (marketing, analysis, …)    [horizontal grouping]
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
+import { ThreadModelRefSchema } from "@wolfpack/protocol";
 import { z } from "zod";
 import {
   WORK_KINDS,
@@ -99,9 +100,18 @@ export const LoopSchema = z
       .object({ at: z.string().datetime({ offset: true }), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) })
       .strict()
       .nullable(),
+    /** The model picked for this loop; absent = the wolf's default (never null). */
+    model: ThreadModelRefSchema.optional(),
   })
   .strict();
 export type Loop = z.infer<typeof LoopSchema>;
+
+/**
+ * The loop block as a `work.loop` event (and a file's `loop:` line) stores it: without `model`. Releases before the pick read it
+ * strictly and drop a block with a key they do not know, so the pick is stored apart (`work.loop-model`, `loopModel:`).
+ */
+const StoredLoopSchema = LoopSchema.omit({ model: true });
+export const storedLoop = ({ model: _model, ...loop }: Loop): Omit<Loop, "model"> => loop;
 
 /** The text under the body's `## Prompt` heading (to the next H1/H2), trimmed; "" when absent. Headings inside code fences do not count. */
 export function promptSection(body: string): string {
@@ -256,7 +266,9 @@ export const WorkEvent = z.discriminatedUnion("type", [
     durationMinutes: z.number().int().positive().nullable(),
   }),
   /** Set (a block) or remove (null) the loop block. The hub's scheduler writes lastRun/scheduledFor through the same event. */
-  z.object({ type: z.literal("work.loop"), id: WorkId, at: z.string(), ...ATTR, loop: LoopSchema.nullable() }),
+  z.object({ type: z.literal("work.loop"), id: WorkId, at: z.string(), ...ATTR, loop: StoredLoopSchema.nullable() }),
+  /** The loop's picked model, or null to clear it. Its own type so that an older release skips it and keeps the rest of the loop. */
+  z.object({ type: z.literal("work.loop-model"), id: WorkId, at: z.string(), ...ATTR, model: ThreadModelRefSchema.nullable() }),
   /** Mark or unmark an initiative as standing (never completes). */
   z.object({ type: z.literal("work.standing"), id: WorkId, at: z.string(), ...ATTR, standing: z.boolean() }),
 ]);
@@ -381,7 +393,10 @@ export function foldWork(events: WorkEvent[], seed?: ReadonlyMap<WorkId, WorkIte
         break;
       case "work.loop":
         if (e.loop === null) delete next.loop;
-        else next.loop = e.loop;
+        else next.loop = cur.loop?.model ? { ...e.loop, model: cur.loop.model } : e.loop;
+        break;
+      case "work.loop-model":
+        if (cur.loop) next.loop = e.model ? { ...cur.loop, model: e.model } : storedLoop(cur.loop);
         break;
       case "work.standing":
         next.standing = e.standing;

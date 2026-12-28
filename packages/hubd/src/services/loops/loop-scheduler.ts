@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { Cron } from "croner";
 import type { Loop } from "@wolfpack/kb-core/work";
-import type { LoopRun } from "@wolfpack/protocol";
+import type { LoopRun, LoopRunResultBody } from "@wolfpack/protocol";
 import type { LoopRunStore } from "../../ports/loop-runs.js";
 
 export interface LoopItem {
@@ -23,7 +23,7 @@ export interface LoopItem {
 }
 
 export type DispatchOutcome =
-  | { kind: "started"; threadId: string }
+  | { kind: "started"; threadId: string; model?: LoopRun["model"]; fallbackFrom?: LoopRun["model"] }
   | { kind: "busy" }
   | { kind: "already_running" }
   | { kind: "offline" } // not connected, or workerd too old for loop.run
@@ -60,7 +60,7 @@ export interface LoopScheduler {
   /** Start a run now (owner's Run now); the schedule is unchanged. */
   runNow(id: string): Promise<{ run: LoopRun } | { error: "not_found" | "not_a_loop" | "already_running" }>;
   /** The wolf's result for a run. `false`: no such running run. */
-  onResult(id: string, runId: string, result: { status: "ok" | "failed"; summary: string; needsYou?: string }): Promise<boolean>;
+  onResult(id: string, runId: string, result: LoopRunResultBody): Promise<boolean>;
 }
 
 const MINUTE = 60_000;
@@ -159,7 +159,8 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
     };
     switch (out.kind) {
       case "started": {
-        const started: LoopRun = { ...running, threadId: out.threadId };
+        const { threadId, model, fallbackFrom } = out;
+        const started: LoopRun = { ...running, threadId, ...(model ? { model } : {}), ...(fallbackFrom ? { fallbackFrom } : {}) };
         await o.store.put(item.id, started);
         o.emit("loop.run.started", item, started);
         return;
@@ -332,7 +333,9 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
       const cur = o.store.current(id);
       const item = o.readItem(id);
       if (!cur || cur.runId !== runId || cur.status !== "running" || !item) return false; // running with or without a threadId
-      await finish(item, cur, result.status, result.summary, {}, true, result.status === "ok" ? result.needsYou : undefined);
+      // A result that names its model replaces the started pair as a unit; one without (older wolf, restart report) leaves it.
+      const ran = result.model ? { model: result.model, fallbackFrom: result.fallbackFrom } : {};
+      await finish(item, cur, result.status, result.summary, ran, true, result.status === "ok" ? result.needsYou : undefined);
       return true;
     },
   };

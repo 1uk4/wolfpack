@@ -40,6 +40,7 @@ export const ThreadModelRefSchema = z.object({ provider: z.string().min(1), id: 
 export const ThreadModelSchema = z
   .object({ model: ThreadModelRefSchema.nullable(), effective: ThreadModelRefSchema.optional(), fallback: z.boolean().optional() })
   .strict();
+export type ThreadModelRef = z.infer<typeof ThreadModelRefSchema>;
 export type ThreadModel = z.infer<typeof ThreadModelSchema>;
 /** Set the focus: a workspace, an item (its workspace is then the item's), or both. At least one. */
 export const PutThreadFocusBodySchema = z

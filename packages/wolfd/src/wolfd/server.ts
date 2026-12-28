@@ -125,7 +125,17 @@ export class WolfServer {
       dropChangeSets: (ids) => ws.dropChangeSets(ids),
     });
     const handoff = new FeatureHandoff({ name, opts, threads, homeId, emit, focusStore, subagents: () => this.subagents, registry, grad, focus, settings, ws });
-    const loops = new LoopThreads({ name, opts, threads, homeId, registry, focusStore, emit, close: (t, reason) => void grad.markClosed(t, reason) });
+    const loops = new LoopThreads({
+      name,
+      opts,
+      threads,
+      homeId,
+      registry,
+      focusStore,
+      emit,
+      close: (t, reason) => void grad.markClosed(t, reason),
+      effectiveModel: (t, stored) => settings.effectiveModelView(t, stored),
+    });
     const cls: ClassifierOps = new ClassifierOps({ opts, threads, focus, handoff, focusStore });
     this.subagents = wireChildren({ name, opts, settleMs, focusStore, threads, emit, registry, classifier: () => cls.classifier, ws, handoff });
     handoff.installBridges();

@@ -8,6 +8,7 @@
  * never retry automatically). The rest come from the worker.
  */
 import { z } from "zod";
+import type { ThreadModelRef } from "../commands/commands.js";
 
 export const COMMAND_KINDS = [
   "key.set",
@@ -257,7 +258,7 @@ export interface LogsData {
 
 /** Reply data of `loop.run` (ok true): the wolf started the run, or says why not. */
 export type LoopRunReply =
-  | { status: "started"; threadId: string }
+  | { status: "started"; threadId: string; model?: ThreadModelRef; fallbackFrom?: ThreadModelRef }
   | { status: "busy" }
   | { status: "already_running" }
   | { status: "unavailable"; reason: string };

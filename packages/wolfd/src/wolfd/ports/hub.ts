@@ -44,6 +44,8 @@ export interface HubPort extends Pick<
       onPackSkillsChanged?: () => void;
     },
   ): () => void;
+  /** Whether the hub refused a request as invalid (for example a field an older hub does not know). */
+  isInvalidRequest(e: unknown): boolean;
   /** Pushes pooled observations for one work item (`POST /v1/work/:id/observations`). */
   postObservations(
     target: HubTarget,

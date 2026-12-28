@@ -685,5 +685,29 @@ describe("work-ops", () => {
       expect(after.scheduledFor).toBe("2026-12-26T07:00:00+00:00");
       expect(after.durationMinutes).toBe(20);
     });
+
+    it("stores a pick as its own event beside a model-free work.loop, only when it changes, in one write", () => {
+      const model = { provider: "acme", id: "small-1" };
+      const t = mk({ loop: { ...LOOP, enabled: false, model } });
+      setLoop(roots, t.id, { ...LOOP, enabled: false, model });
+      setLoop(roots, t.id, { ...LOOP, enabled: false, whenBusy: "parallel", model: null });
+      recordLoopRun(roots, t.id, { lastRun: { at: "2026-12-24T07:00:00Z", status: "ok", summary: "done" } });
+      const events = readWorkLedger(roots).filter((e) => e.type === "work.loop" || e.type === "work.loop-model");
+      expect(events.map((e) => e.type)).toEqual(["work.loop", "work.loop-model", "work.loop", "work.loop", "work.loop-model", "work.loop"]);
+      expect(events[3]!.w).toBe(events[4]!.w);
+      expect(
+        readFileSync(workLedgerFile(roots), "utf-8")
+          .split("\n")
+          .filter((l) => l.includes('"work.loop"') && l.includes('"model"')),
+      ).toEqual([]);
+    });
+
+    it("recordLoopRun keeps the loop's model pick", () => {
+      const t = mk();
+      const model = { provider: "acme", id: "small-1" };
+      setLoop(roots, t.id, { ...LOOP, enabled: false, model });
+      recordLoopRun(roots, t.id, { lastRun: { at: "2026-12-24T07:00:00Z", status: "ok", summary: "done" } });
+      expect(loadWorkState(roots).get(t.id)!.loop?.model).toEqual(model);
+    });
   });
 });

@@ -1,4 +1,6 @@
-/** Run history of loops: `<dataDir>/loops/<workId>.runs.json`, the last 60 runs of one loop, newest first. Written atomically; each loop's file is read once and then served from memory (this hub is its only writer). */
+/** Run history of loops: `<dataDir>/loops/<workId>.runs.json`, the last 60 runs of one loop, newest first. Written atomically; each loop's file is read once and then served from memory (this hub is its only writer).
+ * A run's `model`/`fallbackFrom` live beside it in `<workId>.run-models.json`, by runId: an older hub validates runs.json strictly, reads a file it cannot as
+ * empty and overwrites it, so that file keeps the old shape. Losing the label file loses the labels only. A later run field needs the same treatment. */
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,6 +8,7 @@ import { writeFileAtomic } from "@wolfpack/memory";
 import { LoopRunSchema, type LoopRun } from "@wolfpack/protocol";
 
 const LOOP_RUNS_KEEP = 60;
+const RunModelsSchema = LoopRunSchema.pick({ model: true, fallbackFrom: true }).strip();
 
 export interface LoopRunStore {
   /** Newest first. */
@@ -20,6 +23,7 @@ export interface LoopRunStore {
 
 export function createLoopRunStore(dir: string): LoopRunStore {
   const file = (id: string) => join(dir, `${id.replace(/[^A-Za-z0-9._-]/g, "_")}.runs.json`);
+  const modelsFile = (id: string) => file(id).replace(/\.runs\.json$/, ".run-models.json");
   const cache = new Map<string, LoopRun[]>();
   const chains = new Map<string, Promise<void>>();
   const read = (id: string): LoopRun[] => {
@@ -29,13 +33,24 @@ export function createLoopRunStore(dir: string): LoopRunStore {
     cache.set(id, runs);
     return runs;
   };
-  const load = (id: string): LoopRun[] => {
+  const readJson = (path: string): unknown => {
     try {
-      const r = LoopRunSchema.array().safeParse(JSON.parse(readFileSync(file(id), "utf8")));
-      return r.success ? r.data : [];
+      return JSON.parse(readFileSync(path, "utf8"));
     } catch {
-      return []; // missing or unreadable history reads as empty
+      return undefined; // missing or unreadable reads as empty
     }
+  };
+  // Entry by entry, unknown fields dropped: one run this version cannot read must not blank the history that the next put rewrites.
+  const load = (id: string): LoopRun[] => {
+    const rows = readJson(file(id));
+    if (!Array.isArray(rows)) return [];
+    const models = new Map(Object.entries(readJson(modelsFile(id)) ?? {}));
+    return rows.flatMap((row) => {
+      const run = LoopRunSchema.strip().safeParse(row);
+      if (!run.success) return [];
+      const label = RunModelsSchema.safeParse(models.get(run.data.runId));
+      return [{ ...run.data, ...(label.success ? label.data : {}) }];
+    });
   };
   return {
     list: (id, limit = LOOP_RUNS_KEEP) => read(id).slice(0, limit),
@@ -53,7 +68,12 @@ export function createLoopRunStore(dir: string): LoopRunStore {
         .catch(() => undefined)
         .then(async () => {
           await mkdir(dir, { recursive: true });
-          await writeFileAtomic(file(id), JSON.stringify(cache.get(id)));
+          const latest = cache.get(id)!;
+          const bare = latest.map(({ model: _model, fallbackFrom: _fallbackFrom, ...rest }) => rest);
+          const models = latest.flatMap(({ runId, model, fallbackFrom }) => (model || fallbackFrom ? [[runId, { model, fallbackFrom }]] : []));
+          // Labels first: a crash in between leaves an unused label, not a run without its model.
+          await writeFileAtomic(modelsFile(id), JSON.stringify(Object.fromEntries(models)));
+          await writeFileAtomic(file(id), JSON.stringify(bare));
         });
       chains.set(id, write);
       await write;

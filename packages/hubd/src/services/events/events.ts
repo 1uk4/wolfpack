@@ -200,6 +200,7 @@ const FIELD_EVENTS: ReadonlySet<string> = new Set([
   "work.scheduled",
   "work.standing",
   "work.loop",
+  "work.loop-model",
   "work.moved",
   "work.noted",
 ]);

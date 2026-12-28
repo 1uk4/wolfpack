@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { createBrowserClient } from "@wolfpack/client/browser";
 import type { Api } from "../../shared/sdk";
-import { createLoopItem, draftLoop, ensureLoopsInitiative, isThreadRemoved, runLoopNow, saveLoopWrites } from "./service.ts";
+import { createLoopItem, draftLoop, ensureLoopsInitiative, isThreadRemoved, runLoopNow, saveLoopWrites, setLoopEnabled } from "./service.ts";
 
 type Call = { op: string; body?: unknown; ifMatch?: string };
 function fakeApi(
@@ -155,6 +155,54 @@ describe("loop writes", () => {
     assert.deepEqual(
       listCalls.map((u) => u.searchParams.get("workspace")),
       listCalls.map(() => "demo"),
+    );
+  });
+});
+
+describe("a loop's model pick", () => {
+  const pick = { provider: "acme", id: "large-1" };
+  const stored = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null, model: pick } };
+  const withModel = (model: typeof pick | null) => ({ ...write, loop: { ...write.loop, ...(model ? { model } : {}) } });
+  const loopOf = (c: Call | undefined) => (c!.body as { loop: Record<string, unknown> }).loop;
+
+  it("is written when set or cleared (null), and left out when unchanged", async () => {
+    const save = async (from: typeof pick | null, to: typeof pick | null, repeat: string = write.loop.repeat) => {
+      const { api, calls } = fakeApi(stored);
+      const next = withModel(to);
+      await saveLoopWrites(api, { id: "work-a", write: { ...next, loop: { ...next.loop, repeat } }, prev: { write: withModel(from) } });
+      return calls;
+    };
+    assert.deepEqual(loopOf((await save(null, pick))[0]).model, pick);
+    assert.equal(loopOf((await save(pick, null))[0]).model, null);
+    assert.equal("model" in loopOf((await save(pick, pick, "0 9 * * *"))[0]), false);
+    assert.deepEqual(await save(pick, { ...pick }), []);
+  });
+
+  it("survives pause and resume: the toggle leaves it out of the write", async () => {
+    for (const enabled of [false, true]) {
+      const { api, calls } = fakeApi(stored);
+      await setLoopEnabled(api, "work-a", enabled);
+      assert.equal("model" in loopOf(calls[0]), false);
+    }
+  });
+
+  it("is in the created loop, and resuming a failed create does not overwrite it", async () => {
+    const { api, calls } = fakeApi(stored);
+    const n = {
+      title: "Digest",
+      domain: "personal",
+      wolf: "atlas",
+      prompt: "P",
+      settings: { ...write.loop, durationMinutes: 20, model: pick },
+      parent: "work-init",
+    };
+    await createLoopItem(api, n);
+    assert.deepEqual(loopOf(calls[0]).model, pick);
+    calls.length = 0;
+    await createLoopItem(api, { ...n, resume: { id: "work-new1", from: "enable" } });
+    assert.deepEqual(
+      calls.map((c) => "model" in loopOf(c)),
+      [false],
     );
   });
 });

@@ -44,11 +44,20 @@ export function MakeLoopAction({ id, assignee, prompt, isLoop, disabled }: SlotP
               {...(save.error ? { error: refusalText(save.error) } : {})}
               onCancel={close}
               onSave={() => {
-                const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = draft;
+                const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes, model } = draft;
                 void save
                   .run({
                     id,
-                    write: { loop: { repeat, whenBusy, ifOffline, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}) }, durationMinutes },
+                    write: {
+                      loop: {
+                        repeat,
+                        whenBusy,
+                        ifOffline,
+                        ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
+                        ...(model ? { model } : {}),
+                      },
+                      durationMinutes,
+                    },
                     enabled: true,
                     ...(prompt ? { prompt, promptIfMissing: true } : {}),
                   })

@@ -437,7 +437,7 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
       archived: true,
       scheduledFor: "2026-11-01T09:00",
       durationMinutes: 30,
-      loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null },
+      loop: { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null, model: { provider: "acme", id: "small-1" } },
     } as unknown as WorkItem;
     const fm = /^---\n([\s\S]*?)\n---/.exec(renderWorkItem(full, "b", 3))![1]!;
     const keys = fm
@@ -459,6 +459,20 @@ describe("frontmatter carried through a rewrite (work-wolfpack-J9FbhqR)", () => 
     };
     commitWorkItem(r, { ...testItem, loop } as unknown as WorkItem);
     expect(resolveWorkItem(r, "acme", "work-acme-Ft00001")!.item.loop).toEqual(loop);
+  });
+
+  it("keeps the loop's model pick out of the loop: line and reads it back", () => {
+    const r = roots();
+    const model = { provider: "acme", id: "it's-1" };
+    const loop = { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null, model };
+    commitWorkItem(r, { ...testItem, loop } as unknown as WorkItem);
+    const back = resolveWorkItem(r, "acme", "work-acme-Ft00001")!;
+    expect(back.item.loop).toEqual(loop);
+    expect(
+      readFileSync(back.filePath, "utf-8")
+        .split("\n")
+        .find((l) => l.startsWith("loop:")),
+    ).not.toContain("model");
   });
 
   it("fails closed when the existing file cannot be read", () => {

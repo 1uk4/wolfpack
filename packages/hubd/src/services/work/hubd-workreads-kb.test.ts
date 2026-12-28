@@ -328,6 +328,16 @@ describe("hub work reads: precedence, caching, errors", () => {
     expect(st.standing).toBe(false);
   });
 
+  it("a touched file item keeps its loop's model pick", () => {
+    const roots = rig();
+    const T3 = "work-wolfpack-MMMMMMM";
+    const loop = { repeat: "0 7 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null };
+    const model = { provider: "acme", id: "small-1" };
+    put(roots, "wolfpack", T3, md(T3, "wolfpack", { extra: [`loop: '${JSON.stringify(loop)}'`, `loopModel: '${JSON.stringify(model)}'`] }));
+    ledger(roots, { type: "work.retitled", id: T3, at: "2026-01-04 10:00", title: "Renamed" });
+    expect(loadMergedWorkState(roots, "wolfpack").get(T3)!.loop).toEqual({ ...loop, model });
+  });
+
   it("an untouched file item keeps links, schedule and standing", () => {
     const roots = rig();
     put(roots, "wolfpack", T3, md(T3, "wolfpack", { extra: [`dependsOn:\n  - ${T1}`, 'scheduledFor: "2026-04-01 09:00"', "standing: true"] }));

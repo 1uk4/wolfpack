@@ -14,7 +14,6 @@ import type { ConsoleSettings } from "./model/console-settings";
 
 type Prefs = BrowserClient["prefs"];
 export type HubSettings = { settings: Answer<Api["settings"]["get"]> | null };
-export type WolfEntry = Answer<Api["wolves"]["get"]>;
 export type WolfTiers = Answer<Api["wolves"]["settingsView"]>;
 export type SystemMaps = Answer<Api["wolves"]["systemMaps"]>;
 export type PromptList = Answer<Api["wolves"]["listPrompts"]>;
@@ -24,7 +23,6 @@ export const keys = {
   hub: (): QueryKey => ["settings", "hub"],
   console: (): QueryKey => ["settings", "console"],
   wolves: (): QueryKey => ["settings", "wolves"],
-  wolf: (name: string): QueryKey => ["settings", "wolf", name],
   tiers: (name: string): QueryKey => ["settings", "tiers", name],
   maps: (name: string): QueryKey => ["settings", "system-maps", name],
   prompts: (name: string): QueryKey => ["settings", "prompts", name],
@@ -56,10 +54,6 @@ export const queries = {
       return { wolves: page ? page.items.map((w) => String((w as { name?: unknown }).name ?? "")).filter(Boolean) : null };
     },
     meta: { persist: true },
-  }),
-  wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
-    queryKey: keys.wolf(name),
-    queryFn: ({ signal }) => api.wolves.get({ path: { name } }, { signal }),
   }),
   tiers: (api: Api, name: string): QueryDef<WolfTiers> => ({
     queryKey: keys.tiers(name),
@@ -98,12 +92,6 @@ export const mutations = {
     mutationFn: (v) => api.wolves.resetPrompt({ path: { name: v.name, id: v.id } }, { ifMatch: v.etag }),
     invalidate: (v) => [keys.prompts(v.name)],
     invalidateOnError: (v, e) => (STALE.includes(e.code) ? [keys.prompts(v.name)] : []),
-  }),
-  /** Changes a wolf's models, with the etag the wolf loaded. */
-  updateWolf: (api: Api): MutationDef<{ name: string; body: Record<string, unknown>; etag: string }, unknown> => ({
-    mutationFn: (v) => api.wolves.update({ path: { name: v.name }, body: v.body }, { ifMatch: v.etag }),
-    invalidate: (v) => [keys.wolf(v.name)],
-    invalidateOnError: (v, e) => (STALE.includes(e.code) ? [keys.wolf(v.name)] : []),
   }),
 };
 

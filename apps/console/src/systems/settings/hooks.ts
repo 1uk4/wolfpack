@@ -17,12 +17,11 @@ import {
   type SkillRow,
   type SkillVersion,
   type SystemMaps,
-  type WolfEntry,
   type WolfTiers,
 } from "./service";
 
 export { mayHaveWritten };
-export type { HubSettings, PromptList, SkillDoc, SkillRow, SkillVersion, SystemMaps, WolfEntry };
+export type { HubSettings, PromptList, SkillDoc, SkillRow, SkillVersion, SystemMaps };
 
 function useApi() {
   return useRuntime().client.api;
@@ -40,9 +39,6 @@ export function useConsoleSettings(): QueryShape<ConsoleSettings> {
 }
 export function useWolfNames(): QueryShape<{ wolves: string[] | null }> {
   return useServiceQuery(queries.wolves(useApi()));
-}
-export function useWolfEntry(name: string): QueryShape<WolfEntry> {
-  return useServiceQuery(queries.wolf(useApi(), name));
 }
 export function useWolfPrompts(name: string): QueryShape<PromptList> {
   return useServiceQuery(queries.prompts(useApi(), name));
@@ -68,9 +64,6 @@ export function useSavePrompt() {
 }
 export function useResetPrompt() {
   return useServiceMutation(mutations.resetPrompt(useApi()));
-}
-export function useUpdateWolf() {
-  return useServiceMutation(mutations.updateWolf(useApi()));
 }
 
 // --- Settings > Skills

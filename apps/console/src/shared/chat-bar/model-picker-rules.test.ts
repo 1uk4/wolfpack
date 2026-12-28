@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ModelRow } from "@wolfpack/protocol";
-import { tierPick, tierLabel, pickerProviders, badgeVisible, compactLabel, defaultDetail } from "./model-picker-rules.ts";
+import { tierPick, tierLabel, pickerProviders, badgeVisible, compactLabel } from "./model-picker-rules.ts";
 
 const row = (o: Partial<ModelRow> & { id: string }): ModelRow => ({ provider: "anthropic", label: o.id, kind: "chat", codingChat: true, ...o });
 const rows: ModelRow[] = [
@@ -23,8 +23,6 @@ describe("model picker rules", () => {
       [false, true, false, false],
     );
     assert.equal(compactLabel("Claude Sonnet 5.5", "anthropic"), "Sonnet 5.5");
-    assert.equal(defaultDetail({ model: null, effective: { provider: "anthropic", id: "opus" } }, rows), "Opus 5.5");
-    assert.equal(defaultDetail({ model: { provider: "anthropic", id: "opus" } }, rows), null);
   });
 });
 

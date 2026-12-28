@@ -1,4 +1,4 @@
-import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+import { button, createConnectionStore, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -93,6 +93,54 @@ describe("Pack wolf page", () => {
     assert.deepEqual(puts, [
       [{ path: { name: "alpha" }, body: { set: { "models.fast.provider": "openai", "models.fast.model": "gpt-9" } } }, { ifMatch: "s1" }],
     ]);
+  });
+
+  it("saves the memory model to the pack with the entry's etag, offering Anthropic models only", async () => {
+    const f = fakeApi();
+    const models = [
+      { provider: "anthropic", id: "opus", label: "Opus", kind: "chat", codingChat: true },
+      { provider: "openai", id: "gpt-9", label: "GPT 9", kind: "chat", codingChat: true },
+    ];
+    const api = { ...f.api, models: { list: async () => ({ source: "builtin", models }) } };
+    const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
+    await act(async () => {
+      (m.host.querySelector('[aria-label="Memory model"]') as HTMLElement).click();
+      await tick();
+    });
+    assert.equal(document.body.querySelector('[data-testid="model-row-gpt-9"]'), null);
+    await act(async () => {
+      (document.body.querySelector('[data-testid="model-row-opus"]') as HTMLElement).click();
+      await tick();
+    });
+    assert.deepEqual(f.calls.update, [[{ path: { name: "alpha" }, body: { runtime: { memory: { model: "opus" } } } }, { ifMatch: "e.4" }]]);
+    assert.match(text(m.host), /Memory model saved\./);
+  });
+
+  it("disables the memory model picker while the hub is offline", async () => {
+    const connection = createConnectionStore();
+    connection.report("fail");
+    const api = { ...fakeApi().api, models: { list: async () => ({ source: "builtin", models: [] }) } };
+    const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api, connection });
+    assert.equal((m.host.querySelector('[aria-label="Memory model"]') as HTMLButtonElement).disabled, true);
+  });
+
+  it("says the model list failed to load in place of the memory model picker, and retries", async () => {
+    let fail = true;
+    const list = async () => {
+      if (fail) throw new Error("GET /v1/models failed");
+      return { source: "builtin", models: [{ provider: "anthropic", id: "opus", label: "Opus", kind: "chat", codingChat: true }] };
+    };
+    const api = { ...fakeApi().api, models: { list } };
+    const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
+    assert.match(text(m.host), /Couldn.t load the model list/);
+    assert.equal(m.host.querySelector('[aria-label="Memory model"]'), null);
+    fail = false;
+    await act(async () => {
+      button(m.host, /^retry$/i)!.click();
+      await tick();
+    });
+    assert.notEqual(m.host.querySelector('[aria-label="Memory model"]'), null);
+    assert.doesNotMatch(text(m.host), /Couldn.t load the model list/);
   });
 
   it("shows the saved model with a restart note and button only while it differs from the running one", async () => {

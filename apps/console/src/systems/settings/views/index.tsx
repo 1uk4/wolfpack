@@ -31,7 +31,6 @@ import { KeyboardSection } from "./keyboard";
 import { PaneWidthsSection } from "./pane-widths";
 import { PromptsSection } from "./prompts";
 import { SkillsSection } from "./skills";
-import { WolvesSection as WolfModelsSection } from "./wolves";
 
 const hrefOf = (q: Record<string, string>): string => hashRoute("/settings", q);
 
@@ -131,7 +130,6 @@ export function SettingsPage(): ReactNode {
                   <GoRow href={hrefOf({ page: "skills", wolf })}>Skills of {wolf}</GoRow>
                 </Group>
                 {embed("pack-wolves")}
-                <WolfModelsSection />
               </>
             ),
           };

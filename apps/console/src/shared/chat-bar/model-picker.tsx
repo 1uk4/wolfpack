@@ -2,13 +2,15 @@
 
 /**
  * The one model picker, used by the chat bar's badge and by every settings page that picks a model. Presentational: it lists the hub catalog's rows
- * (provider tabs when there is more than one provider, name, one-line description, in/out price per 1M tokens, a check on the current pick), an
- * optional "default" row and an optional footer. A popover on desktop, a bottom sheet (rows of 44px or more) on the phone. The provider list comes
+ * (provider tabs when there is more than one provider, name, one-line description, in/out price per 1M tokens, a check on the current pick), a
+ * "Default" badge on the default model when the pick may follow one, and an optional footer. A popover on desktop, a bottom sheet (rows of 44px or more) on the phone. The provider list comes
  * from the catalog rows only, so a new provider needs no change here. Rules live in model-picker-rules.ts.
  */
-import { BotIcon, CheckIcon, ChevronDownIcon, KeyRoundIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, KeyRoundIcon } from "lucide-react";
 import { forwardRef, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent, type ReactNode } from "react";
 import type { ModelRow } from "@wolfpack/protocol";
+import { ProviderLogo } from "../provider-logo";
+import { Badge } from "../ui/badge";
 import { cn } from "../ui/cn";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
 import { Sheet } from "../ui/sheet";
@@ -22,12 +24,15 @@ export interface ModelRef {
 export interface ModelPickerProps {
   /** Catalog rows (`useModelCatalog().data`). Rows that are not coding-chat are not listed. */
   models: readonly ModelRow[];
-  /** The current pick; null when none (the default row, if any, is ticked). Compared on provider and id. */
+  /** The current pick; null when none (the default, if offered, is ticked). Compared on provider and id. */
   value: ModelRef | null;
-  /** Called with the picked row, or null for the default row. Return false (or reject) to keep the picker open. */
+  /** Called with the picked row, or null for the default. Return false (or reject) to keep the picker open. */
   onChange: (model: ModelRef | null) => void | boolean | Promise<void | boolean>;
-  /** The first row, e.g. "Wolf default" with its detail. Omit for pickers that always hold a model. */
-  defaultRow?: { label: string; detail?: string | null };
+  /**
+   * The pick may follow the wolf's default: `model` is badged, and picking it sends null. When it is unknown or not listed, a plain "Wolf default"
+   * row is shown instead. Omit for pickers that always hold a model.
+   */
+  wolfDefault?: { model: ModelRef | null };
   /** Text under the rows, e.g. "Sticks to this thread." */
   footer?: ReactNode;
   /** Extra content above the footer, e.g. a warning or an error. */
@@ -46,15 +51,11 @@ export interface ModelPickerProps {
   onOpen?: () => void;
 }
 
-export function Mark() {
-  return <BotIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />;
-}
-
 export function ModelPicker({
   models,
   value,
   onChange,
-  defaultRow,
+  wolfDefault,
   footer,
   notice,
   trigger,
@@ -72,7 +73,10 @@ export function ModelPicker({
   const list = useRef<HTMLDivElement>(null);
   const providers = pickerProviders(models, { ...(includeAll ? { includeAll } : {}), ...(only ? { providers: only } : {}), current: value });
   const frozen = busy || saving;
-  const active = providers.find((p) => p.provider === (tab ?? value?.provider)) ?? providers[0];
+  const same = (a: ModelRef | null | undefined, b: ModelRef) => a?.provider === b.provider && a.id === b.id;
+  const dflt = wolfDefault?.model;
+  const badged = !!dflt && providers.some((p) => p.models.some((m) => same(dflt, m)));
+  const active = providers.find((p) => p.provider === (tab ?? value?.provider ?? dflt?.provider)) ?? providers[0];
   const toggle = () => {
     if (disabled) return;
     if (!open) {
@@ -143,7 +147,7 @@ export function ModelPicker({
                 p.dim && "border-dashed opacity-50",
               )}
             >
-              <Mark />
+              <ProviderLogo provider={p.provider} size={14} />
               {p.label}
               {p.dim && <KeyRoundIcon aria-hidden className="size-3" />}
             </button>
@@ -151,7 +155,7 @@ export function ModelPicker({
         </div>
       )}
       <div ref={list} role="listbox" tabIndex={0} aria-label="Models" aria-busy={frozen || undefined} onKeyDown={onKeys} className="flex flex-col">
-        {defaultRow && (
+        {wolfDefault && !badged && (
           <button
             type="button"
             role="option"
@@ -162,14 +166,14 @@ export function ModelPicker({
             className={cn(rowCls, "disabled:opacity-50", !value && "bg-accent/50")}
           >
             <span className="min-w-0 flex-1">
-              <b className="font-semibold">{defaultRow.label}</b>{" "}
-              <span className="text-xs text-muted-foreground">· {defaultRow.detail ?? "follows the wolf's setting"}</span>
+              <b className="font-semibold">Wolf default</b> <span className="text-xs text-muted-foreground">· follows the wolf's setting</span>
             </span>
             <span className="w-4">{!value && <CheckIcon aria-hidden className="size-4 text-primary" />}</span>
           </button>
         )}
         {active?.models.map((m) => {
-          const cur = value?.provider === m.provider && value.id === m.id;
+          const isDefault = !!wolfDefault && same(dflt, m);
+          const cur = value ? same(value, m) : isDefault;
           return (
             <button
               key={m.id}
@@ -177,13 +181,14 @@ export function ModelPicker({
               role="option"
               aria-selected={cur}
               data-testid={`model-row-${m.id}`}
-              disabled={m.disabled || frozen}
+              disabled={(m.disabled && !isDefault) || frozen}
               aria-current={cur ? "true" : undefined}
-              onClick={() => void pick(m)}
+              onClick={() => void pick(isDefault ? null : m)}
               className={cn(rowCls, "disabled:opacity-50 disabled:hover:bg-transparent", cur && "bg-accent/50")}
             >
               <span className="min-w-0 flex-1">
                 <b className="font-semibold">{m.label}</b>
+                {isDefault && <Badge className="ml-1.5 py-0">Default</Badge>}
                 {m.hint && <span className="text-xs text-muted-foreground"> · {m.hint}</span>}
                 {(m.why ?? m.price) && <span className="block text-xs text-muted-foreground">{m.why ?? `${m.price} per 1M tokens (in / out)`}</span>}
               </span>

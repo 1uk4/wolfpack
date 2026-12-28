@@ -103,7 +103,7 @@ export interface CreateWorkInput {
   /** Initiatives only: never completes (see WorkItem.standing). */
   standing?: boolean;
   /** Loop block (owner-only; the hub gates the actor). Validated like setLoop, against an empty body. */
-  loop?: Loop;
+  loop?: Omit<Loop, "model"> & { model?: Loop["model"] | null };
 }
 
 export interface CreateWorkResult {
@@ -160,7 +160,7 @@ export function createWork(roots: KbRoots, input: CreateWorkInput): CreateWorkRe
   const events: WorkEvent[] = [event];
   if (input.standing) events.push({ type: "work.standing", id, at: event.at, standing: true });
   if (input.loop) {
-    const loop = assertLoopValid(input.loop, { assignee: input.assignee, durationMinutes: null, body: "" });
+    const loop = assertLoopValid(withModelPick(input.loop), { assignee: input.assignee, durationMinutes: null, body: "" });
     events.push({ type: "work.loop", id, at: event.at, loop });
   }
 
@@ -529,6 +529,14 @@ function assertLoopValid(raw: unknown, item: { assignee: string | null | undefin
   return { ...loop, repeat: loop.repeat.trim() };
 }
 
+/** A written block's `model` as stored: omitted keeps `current`, null clears it (the key is absent, never null). */
+function withModelPick(raw: unknown, current?: Loop["model"]): unknown {
+  if (!raw || typeof raw !== "object") return raw;
+  const { model, ...rest } = raw as Record<string, unknown>;
+  const pick = model === undefined ? current : model;
+  return pick === undefined || pick === null ? rest : { ...rest, model: pick };
+}
+
 /** Set (a block) or remove (null) the loop block. Owner-only at the hub; this op does not know the actor. */
 export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { event: WorkEvent; item: WorkItem } {
   const item = loadWorkState(roots).get(id as WorkId);
@@ -539,7 +547,7 @@ export function setLoop(roots: KbRoots, id: string, raw: unknown | null): { even
     raw === null
       ? null
       : {
-          ...assertLoopValid(raw, { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }),
+          ...assertLoopValid(withModelPick(raw, item.loop?.model), { assignee: item.assignee as string | null, durationMinutes: item.durationMinutes, body }),
           lastRun: item.loop?.lastRun ?? null,
         };
   const event: WorkEvent = { type: "work.loop", id: id as WorkId, at: now(), loop };

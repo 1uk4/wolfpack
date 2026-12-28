@@ -20,6 +20,7 @@
  *   • area       — `area` field (marketing, analysis, …)    [horizontal grouping]
  * Both live inside one `domain` (the hard boundary + the KB propagation unit).
  */
+import { ThreadModelRefSchema } from "@wolfpack/protocol";
 import { z } from "zod";
 import {
   WORK_KINDS,
@@ -99,6 +100,8 @@ export const LoopSchema = z
       .object({ at: z.string().datetime({ offset: true }), status: z.enum(["ok", "failed", "skipped"]), summary: z.string().max(140) })
       .strict()
       .nullable(),
+    /** The model picked for this loop; absent = the wolf's default (never null). */
+    model: ThreadModelRefSchema.optional(),
   })
   .strict();
 export type Loop = z.infer<typeof LoopSchema>;

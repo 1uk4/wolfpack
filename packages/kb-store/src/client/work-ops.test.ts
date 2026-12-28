@@ -685,5 +685,13 @@ describe("work-ops", () => {
       expect(after.scheduledFor).toBe("2026-12-26T07:00:00+00:00");
       expect(after.durationMinutes).toBe(20);
     });
+
+    it("recordLoopRun keeps the loop's model pick", () => {
+      const t = mk();
+      const model = { provider: "acme", id: "small-1" };
+      setLoop(roots, t.id, { ...LOOP, enabled: false, model });
+      recordLoopRun(roots, t.id, { lastRun: { at: "2026-12-24T07:00:00Z", status: "ok", summary: "done" } });
+      expect(loadWorkState(roots).get(t.id)!.loop?.model).toEqual(model);
+    });
   });
 });

@@ -134,7 +134,10 @@ export class ThreadReplay {
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${eventJson(ev)}\n\n`);
+    const frame = (ev: ThreadEvent) => {
+      const data = eventJson(ev);
+      if (data !== undefined) res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${data}\n\n`);
+    };
     let ka: ReturnType<typeof setInterval> | undefined;
     const stopKa = () => {
       if (ka) clearInterval(ka);

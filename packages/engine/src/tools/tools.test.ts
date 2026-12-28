@@ -187,6 +187,71 @@ describe("loadPhoton", () => {
     await expect(p.prepare(header(10_000, 5000), "image/png", DEFAULT_IMAGE_LIMITS)).resolves.toBeUndefined();
   });
 
+  /** A BMP file and info header only. `dib` 12 is the old header with 16-bit sizes. */
+  const bmp = (width: number, height: number, dib = 40) => {
+    const b = Buffer.alloc(64);
+    b.write("BM", 0);
+    b.writeUInt32LE(dib, 14);
+    if (dib === 12) {
+      b.writeUInt16LE(width, 18);
+      b.writeUInt16LE(height, 20);
+    } else {
+      b.writeInt32LE(width, 18);
+      b.writeInt32LE(height, 22);
+    }
+    return b;
+  };
+
+  it.each([
+    ["a BMP", "image/bmp", bmp(10_000, 6000)],
+    ["a top-down BMP", "image/bmp", bmp(10_000, -6000)],
+    ["a BMP with the old header", "image/bmp", bmp(10_000, 6000, 12)],
+    // SOI, two fill bytes, then SOF0: height 6000, width 10000
+    ["a JPEG with fill bytes", "image/jpeg", Buffer.from("ffd8ffffffc0000b081770271001011100", "hex")],
+    // 1x1 screen, a comment block, then a 10000x6000 frame
+    ["a GIF with a frame larger than its screen", "image/gif", Buffer.from("474946383961010001000000" + "0021fe016100" + "2c000000001027701700", "hex")],
+    // VP8X canvas 1x1, then a VP8 chunk declaring 10000x6000
+    [
+      "a WebP with a picture larger than its canvas",
+      "image/webp",
+      Buffer.from("524946462800000057454250" + "565038580a00000000000000000000000000" + "565038200a0000001000009d012a10277017", "hex"),
+    ],
+  ])("with the wasm beside it, refuses %s over the limit", async (_, mimeType, bytes) => {
+    const p = lazyImageProcessor(() => loadPhoton(shipped()));
+    await expect(p.prepare(bytes, mimeType, DEFAULT_IMAGE_LIMITS)).rejects.toThrow("image is 10000x6000 (60000000 pixels), over the limit");
+  });
+
+  it("with the wasm beside it, refuses an image whose size cannot be read and keeps the processor", async () => {
+    const load = vi.fn(() => loadPhoton(shipped()));
+    const p = lazyImageProcessor(load);
+    // a restart marker before the size: a decoder skips it, a length-based walk would be misled
+    for (const hex of ["ffd8ffd00004000000000000", "ffd8000000000000"]) {
+      await expect(p.prepare(Buffer.from(hex, "hex"), "image/jpeg", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(
+        "can't read the image's size; save it as PNG or JPEG and try again",
+      );
+    }
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("with the wasm beside it, still converts a small BMP", async () => {
+    const p = lazyImageProcessor(() => loadPhoton(shipped()));
+    const file = Buffer.alloc(58);
+    bmp(1, 1).copy(file, 0, 0, 58);
+    file.writeUInt32LE(58, 2);
+    file.writeUInt32LE(54, 10);
+    file.writeUInt16LE(1, 26);
+    file.writeUInt16LE(24, 28);
+    expect((await p.prepare(file, "image/bmp", DEFAULT_IMAGE_LIMITS))?.mimeType).toBe("image/png");
+  });
+
+  it("without a usable processor, a small BMP is still not sent as it is", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const p = lazyImageProcessor(async () => {
+      throw new Error("boom");
+    });
+    await expect(p.prepare(bmp(1, 1), "image/bmp", DEFAULT_IMAGE_LIMITS)).rejects.toThrow(/unsupported or unreadable image/);
+  });
+
   it("without the wasm beside it, uses the installed package and does not cap pixels", async () => {
     const p = lazyImageProcessor(() => loadPhoton(folder()));
     await expect(p.prepare(header(10_000, 5001), "image/png", DEFAULT_IMAGE_LIMITS)).resolves.toBeUndefined();

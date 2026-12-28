@@ -152,9 +152,9 @@ interface Body {
   rep: Repeller;
   gid: number;
   placed: boolean;
-  /** Where the wolf rests when nothing pulls it: its ring slot, fixed once the map has nodes (before that the layout centre is a placeholder). */
+  /** Where the wolf rests when nothing pulls it: its ring slot. `restAt` is the layout centre it was latched at; null while the map has no nodes (the centre is a placeholder). */
   rest: Pt;
-  restFixed: boolean;
+  restAt: Pt | null;
   /** The node the wolf is working at (world): the faint tether is drawn to it while it lingers; its radius (screen px) keeps the badge clear of the dot. */
   target?: Pt;
   targetRPx?: number;
@@ -170,6 +170,9 @@ interface Group extends Elastic {
 /** Floating positions are saved when they moved more than this (world) and at most this often (ms). */
 const SAVE_MIN_MOVE = 2;
 const SAVE_EVERY_MS = 15000;
+/** A resting spot is latched again once the layout centre is this far from where it was latched: a fraction of the extent radius, and never less than the floor (world). */
+const REST_RELATCH_FRACTION = 0.5;
+const REST_RELATCH_MIN = 100;
 /** World coordinates beyond this are a runaway, never a place (matches the positions store). */
 const SANE_COORD = 1e5;
 /** A trail's actor: followed live, with its last position as the fallback. */
@@ -778,14 +781,16 @@ export class LiveOverlay {
           gid: this.nextGid++,
           placed: false,
           rest: slot,
-          restFixed: false,
+          restAt: null,
         };
         this.bodies.set(w.name, b);
       }
       bodies.push(b);
-      if (!b.restFixed) {
+      const r = host.extentRadius?.();
+      const moved = b.restAt && r != null && Math.hypot(centre.x - b.restAt.x, centre.y - b.restAt.y) > Math.max(REST_RELATCH_MIN, r * REST_RELATCH_FRACTION);
+      if (!b.restAt || moved) {
         b.rest = slot;
-        b.restFixed = host.extentRadius?.() !== null;
+        b.restAt = r === null ? null : { x: centre.x, y: centre.y };
       }
     }
     // Groups and sub-agents first (they exist before this frame's events pull them), then the events of new trails.

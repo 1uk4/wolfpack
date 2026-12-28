@@ -16,7 +16,7 @@ const host: OverlayHost = {
   fontFamily: "sans-serif",
 };
 
-function rig(saved?: Batch) {
+function rig(saved?: Batch, on: OverlayHost = host) {
   const o = new LiveOverlay(() => {});
   const batches: Batch[] = [];
   o.onPersist = (b) => batches.push(b);
@@ -28,10 +28,10 @@ function rig(saved?: Batch) {
     for (let i = 0; i < n; i++) {
       wall += 16;
       t += 16;
-      o.step(t, 0.016, host, 0.5);
+      o.step(t, 0.016, on, 0.5);
     }
   };
-  const wolf = () => o.items(host, 0.5, wall).find((it) => it.kind === "wolf")!;
+  const wolf = () => o.items(on, 0.5, wall).find((it) => it.kind === "wolf")!;
   return { o, batches, frames, wolf };
 }
 const withClock = <T>(fn: () => T): T => {
@@ -79,4 +79,43 @@ test("a saved den pin from before is ignored and never written back", () =>
       Object.keys(Object.assign({}, ...batches)).filter((id) => id.startsWith("homeden")),
       [],
     );
+  }));
+
+/** A wolf on a layout whose centre (and node extent) the test moves about. */
+function moving() {
+  const layout = { x: 0, y: 0, extent: 1000 as number | null };
+  const r = rig(undefined, { ...host, center: () => ({ x: layout.x, y: layout.y }), extentRadius: () => layout.extent });
+  const away = (x: number, y: number) => Math.hypot(r.wolf().x - x, r.wolf().y - y);
+  return { ...r, layout, away };
+}
+
+test("a wolf rests round the nodes that arrive after a placeholder centre", () =>
+  withClock(() => {
+    const { frames, layout, away } = moving();
+    layout.extent = null;
+    frames(100);
+    Object.assign(layout, { x: 3000, y: 2000, extent: 1000 });
+    frames(900);
+    assert.ok(away(3000, 2000) < 100);
+  }));
+
+test("a wolf glides after a layout centre that moves a long way", () =>
+  withClock(() => {
+    const { frames, layout, away } = moving();
+    frames(600);
+    Object.assign(layout, { x: 3000, y: 2000 });
+    frames(1);
+    assert.ok(away(0, 0) < 100, "no jump");
+    frames(900);
+    assert.ok(away(3000, 2000) < 100);
+  }));
+
+test("a resting wolf does not follow a small move of the layout centre", () =>
+  withClock(() => {
+    const { frames, wolf, layout, away } = moving();
+    frames(600);
+    const at = { x: wolf().x, y: wolf().y };
+    layout.x = 300;
+    frames(900);
+    assert.ok(away(at.x, at.y) < 5);
   }));

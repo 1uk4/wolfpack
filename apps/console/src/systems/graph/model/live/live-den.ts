@@ -1,7 +1,7 @@
 /**
  * THE WOLF STATE MACHINE (pure): resting -> working -> lingering -> returning -> resting (work-wolfpack-LX5JYDd, concept frames/polish p-den).
  * An event sends the wolf along waypoints (one leg to the target) at the pace; it settles
- * at the target (lingering). It goes home `returnAfterEventSec` after its last event, or `returnAfterIdleSec`
+ * at the target (lingering). It returns to its resting spot `returnAfterEventSec` after its last event, or `returnAfterIdleSec`
  * after its thread went idle; never while it has a needs-you question. Times are wall ms, motion is dt seconds.
  */
 import { floatStep } from "./live-wolf-float";

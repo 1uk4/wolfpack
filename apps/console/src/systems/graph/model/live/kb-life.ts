@@ -33,9 +33,6 @@ export const KB_WAIT_MAX_MS = 60_000;
 const KB_CURATOR_TTL_MS = 30_000;
 export const KB_FILL_EASE_MS = 600;
 export const KB_MAX_TOPICS_PER_WOLF = 8;
-/** Domains kept; past this the oldest is forgotten. */
-export const KB_MAX_DOMAINS = 50;
-const withDomain = (list: string[], d: string | undefined): string[] => (d && !list.includes(d) ? [...list, d].slice(-KB_MAX_DOMAINS) : list);
 
 export interface KbWolf {
   count: number;
@@ -112,8 +109,6 @@ export interface KbLife {
   pulses: KbPulse[];
   /** Topic ids the curator is working on now (curate-start without a done yet), and when each began. */
   curator: Record<string, number>;
-  /** Domains seen. */
-  domains: string[];
   lastStartAt: number;
   slotSeq: number;
   reduced: boolean;
@@ -126,7 +121,6 @@ export const emptyKbLife = (now = 0, reduced = false): KbLife => ({
   flights: [],
   pulses: [],
   curator: {},
-  domains: [],
   lastStartAt: -Infinity,
   slotSeq: 0,
   reduced,
@@ -176,8 +170,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
       const topics = s.topics.filter((t) => t.id !== id);
       const own = s.topics.findIndex((t) => t.id === id);
       const ownT = own >= 0 && own < KB_RING_MAX ? s.topics[own] : undefined;
-      const domains = withDomain(s.domains, domain);
-      if (s.flights.some((f) => f.id === id)) return { ...s, now, topics, domains }; // a repeat of the same promote
+      if (s.flights.some((f) => f.id === id)) return { ...s, now, topics }; // a repeat of the same promote
       let flights = [
         ...s.flights,
         {
@@ -201,7 +194,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         const drop = queued[0]!;
         flights = flights.filter((f) => f !== drop); // the one thing that is dropped: an absurd backlog, oldest first
       }
-      return { ...s, now, topics, domains, flights, slotSeq: ownT ? s.slotSeq : s.slotSeq + 1 };
+      return { ...s, now, topics, flights, slotSeq: ownT ? s.slotSeq : s.slotSeq + 1 };
     }
     case "curate-start": {
       const id = topicOf(e);
@@ -224,10 +217,9 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         ...(d.tokens !== undefined ? { tokens: d.tokens } : {}),
       };
       const domain = result.domain;
-      const domains = withDomain(s.domains, domain);
       const hit = id ? s.flights.find((f) => f.id === id && !f.result) : undefined;
       if (hit) {
-        return { ...s, now, curator, domains, flights: s.flights.map((f) => (f === hit ? { ...f, result, ...(domain && !f.domain ? { domain } : {}) } : f)) };
+        return { ...s, now, curator, flights: s.flights.map((f) => (f === hit ? { ...f, result, ...(domain && !f.domain ? { domain } : {}) } : f)) };
       }
       const flight: KbFlight = {
         id: id ?? e.id,
@@ -241,7 +233,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         result,
         synthetic: true,
       };
-      return { ...s, now, curator, domains, flights: [...s.flights, flight], slotSeq: s.slotSeq + 1 };
+      return { ...s, now, curator, flights: [...s.flights, flight], slotSeq: s.slotSeq + 1 };
     }
   }
   return s;
@@ -411,7 +403,6 @@ export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: n
   const have = new Set(s.flights.map((f) => f.id));
   let flights = s.flights.filter((f) => !f.pending || f.result || listed.has(f.id));
   let slotSeq = s.slotSeq;
-  let domains = s.domains;
   for (const i of items) {
     if (have.has(i.denTopicId) || flights.length >= KB_PENDING_MAX) continue;
     flights = [
@@ -428,9 +419,8 @@ export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: n
         pending: true,
       },
     ];
-    domains = withDomain(domains, i.domain);
   }
-  return flights.length === s.flights.length && flights.every((f, i) => f === s.flights[i]) ? s : { ...s, now, flights, slotSeq, domains };
+  return flights.length === s.flights.length && flights.every((f, i) => f === s.flights[i]) ? s : { ...s, now, flights, slotSeq };
 }
 
 /** The wolf's gathered topics in slot order (for drawing them beside it). */

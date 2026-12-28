@@ -6,14 +6,13 @@ import type { MotionMode } from "./motion-mode";
 export interface LiveTuning {
   /** Seconds a wolf (or a feature group's chat pull) takes for a trip: the concept's pace slider (8-60). */
   paceSec: number;
-  /** A wolf goes home this long after its last event, or after the idle one once its thread is idle and the turn has ended (seconds). */
+  /** A wolf leaves for its resting spot this long after its last event, or after the idle one once its thread is idle and the turn has ended (seconds). */
   returnAfterEventSec: number;
   returnAfterIdleSec: number;
   /** Speed cap of a wolf's trip (ref px per second, on the eased path's peak). */
   maxWolfSpeedPx: number;
   /** Resting orbit: radius (ref px), extra radius for an offline wolf, angular speed (rad/s), breathing amplitude (ref px) and rate (rad/s). */
   restRadiusPx: number;
-  kbRingPx: number;
   kbMaxItems: number;
   restOfflineExtraPx: number;
   restOrbitRadPerSec: number;
@@ -86,7 +85,6 @@ export const LIVE_TUNING: LiveTuning = {
   returnAfterIdleSec: 45,
   maxWolfSpeedPx: 900,
   restRadiusPx: 84,
-  kbRingPx: 40,
   kbMaxItems: 6,
   restOfflineExtraPx: 12,
   restOrbitRadPerSec: 0.05,

@@ -95,7 +95,7 @@ const TOOL_CAP = 4096;
 const ARG_STRING_CAP = 1024;
 
 /** Cut at `n` UTF-16 units without splitting a surrogate pair. */
-function sliceSafe(s: string, n: number): string {
+export function sliceSafe(s: string, n: number): string {
   if (s.length <= n) return s;
   let end = n;
   const c = s.charCodeAt(end - 1);

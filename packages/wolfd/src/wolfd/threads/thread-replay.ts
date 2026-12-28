@@ -5,6 +5,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { SSE_DONE, type Actor, type InFlightPartial, type ThreadDetail, type ThreadEvent } from "@wolfpack/protocol";
 import type { ResyncDraft } from "@wolfpack/engine/turn";
+import { eventJson } from "./fit-event.js";
 
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
@@ -133,7 +134,7 @@ export class ThreadReplay {
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     });
-    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${JSON.stringify(ev)}\n\n`);
+    const frame = (ev: ThreadEvent) => res.write(`id: ${boot}:${ev.type === "snapshot" ? ev.upToId : ev.id}\ndata: ${eventJson(ev)}\n\n`);
     let ka: ReturnType<typeof setInterval> | undefined;
     const stopKa = () => {
       if (ka) clearInterval(ka);

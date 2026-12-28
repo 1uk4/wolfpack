@@ -2,6 +2,7 @@
  * A thread event as sent on the stream. The hub drops a stream whose unfinished block passes 1 MiB, and the same event
  * comes back on every reconnect, so no event may be bigger. In order: a snapshot keeps only the newest messages that fit
  * (the client reads older ones through `before`), long strings are cut, then bulky structures are replaced or dropped.
+ * A card is never shortened: it is sent whole or left out, and so are the answers saved on it.
  * Ids are never cut, so cursors resume as before, and the thread read (`GET /v1/threads/:id`) still returns everything.
  */
 import type { PendingCard, ThreadDetail, ThreadEvent, ThreadMessage } from "@wolfpack/protocol";
@@ -63,7 +64,7 @@ function newestThatFit(thread: ThreadDetail, inFlight: boolean): ThreadDetail {
   }
   const sizes = all.map((m) => Buffer.byteLength(JSON.stringify(m)) + 1);
   // The paging fields are added below, so they count here; the cursor is a message id.
-  const paging = Buffer.byteLength(JSON.stringify({ hasMore: true, cursor: "" })) + Math.max(0, ...all.map((m) => m.id.length));
+  const paging = Buffer.byteLength(JSON.stringify({ hasMore: true, cursor: "" })) + all.reduce((n, m) => Math.max(n, m.id.length), 0);
   let size = Buffer.byteLength(JSON.stringify(thread)) + paging;
   let start = 0;
   while (size > EVENT_MAX_BYTES && start < keepFrom) size -= sizes[start++]!;
@@ -76,15 +77,19 @@ function fromMessage(thread: ThreadDetail, start: number): ThreadDetail {
   return { ...thread, messages, hasMore: true, cursor: messages[0]!.id };
 }
 
-/** A copy with every string but ids cut to `max`; a tool call that lost text is marked the way a capped one is. */
+/** A copy with every string but ids, cards and saved answers cut to `max`; a tool call that lost text is marked the way a capped one is. */
 function cutStrings(value: unknown, max: number): unknown {
   if (typeof value === "string") return value.length <= max ? value : `${sliceSafe(value, max)}…`;
   if (Array.isArray(value)) return value.map((v) => cutStrings(v, max));
   if (!value || typeof value !== "object") return value;
+  const { callId, raisedAt } = value as { callId?: unknown; raisedAt?: unknown };
+  // A pending card stays whole; on a tool call or a settled card, so do the card and what was answered on it.
+  if (typeof callId === "string" && typeof raisedAt === "string") return value;
   const update = (value as { type?: unknown }).type === "tool-update";
   const out: Record<string, unknown> = Object.fromEntries(
     Object.entries(value).map(([k, v]) => {
       if (typeof v === "string" && /^(id|cursor)$|Id$/.test(k)) return [k, v];
+      if (typeof callId === "string" && /^(card|answer|pageAnswers|draft)$/.test(k)) return [k, v];
       if (update && k === "output" && typeof v === "string") return [k, tail(v, max)];
       return [k, cutStrings(v, max)];
     }),
@@ -121,11 +126,8 @@ function lightMessage(m: ThreadMessage): ThreadMessage {
   };
 }
 
-/** A pending card without its bulky extras. Its fields stay whole in number: without them it could not be answered. */
-const lightCard = (p: PendingCard): PendingCard => ({
-  ...drop(p, ["heldAnswer", "pageAnswers", "draft", "note"]),
-  card: drop(p.card, ["meta", "brief"]),
-});
+/** A pending card without bulky `meta`, which is facts for the console; what the owner reads or answered stays. */
+const lightCard = (p: PendingCard): PendingCard => ({ ...p, card: drop(p.card, ["meta"]) });
 
 function withoutBulk(ev: ThreadEvent): ThreadEvent {
   switch (ev.type) {

@@ -124,4 +124,44 @@ describe("thread stream event size", () => {
     expect(t.pendingCards[0].callId).toBe("c0");
     expect(t.pendingCards.length).toBeGreaterThan(100);
   });
+
+  describe("a card waiting for the owner", () => {
+    const value = `option-${"v".repeat(3000)}`;
+    const fields = [
+      {
+        kind: "single" as const,
+        id: "q",
+        label: "Approve the plan?",
+        description: "plan ".repeat(2000),
+        options: [
+          { value, label: "Yes" },
+          { value: "no", label: "No" },
+        ],
+      },
+    ];
+    const saved = { q: { value } };
+    const card = { tool: "ask", fields };
+    const pending = { callId: "p", threadId: "t", raisedAt: AT, card, heldAnswer: saved, pageAnswers: saved, draft: saved };
+    const calls = () => Array.from({ length: 200 }, (_, i) => ({ callId: `c${i}`, name: "bash", args: {}, result: "r".repeat(4096) }));
+    const turn = () => msg("m2", "assistant", "a", [...calls(), { callId: "p", name: "ask", args: {}, card, answer: saved, pageAnswers: saved }]);
+
+    it("arrives whole beside bulky tool calls, in a snapshot and in a live event", () => {
+      const t = snapshotOf({ busy: true, messages: [msg("m1", "user", "go"), turn()], pendingCards: [pending] as never }).thread;
+      expect(t.pendingCards).toEqual([pending]);
+      expect(t.messages.at(-1).tools.at(-1)).toMatchObject({ card, answer: saved, pageAnswers: saved });
+      expect(sent({ ...base, type: "message", message: turn() }).message.tools.at(-1)).toMatchObject({ card, answer: saved, pageAnswers: saved });
+    });
+
+    it("is left out, never shortened, when it cannot fit", () => {
+      const huge = { ...pending, callId: "huge", card: { tool: "ask", fields: [{ ...fields[0]!, description: "x".repeat(900_000) }] } };
+      const t = snapshotOf({ pendingCards: [huge, pending] as never }).thread;
+      expect(t.pendingCards).toEqual([pending]);
+      expect(sent({ ...base, type: "card-pending", card: huge })).toBeUndefined();
+    });
+  });
+
+  it("trims a very long transcript", () => {
+    const messages = Array.from({ length: 200_000 }, (_, i) => msg(`m${i}`, "user", "hi"));
+    expect(snapshotOf({ messages }).thread.messages.at(-1).id).toBe("m199999");
+  });
 });

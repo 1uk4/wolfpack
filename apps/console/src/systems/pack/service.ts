@@ -8,7 +8,7 @@ import { setTypeSupported, typeSupported } from "../../shared/events/capabilitie
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
-import { keys as frameKeys, type WorkspaceRow } from "../../shared/query/frame-service";
+import { keys as frameKeys, type WorkspaceRow, queries as frameQueries } from "../../shared/query/frame-service";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand, ranUpdate } from "../../shared/app/command-result";
@@ -408,10 +408,7 @@ const wolfKey = (name: string) => ["pack", "wolf", name] as const;
 const promptsKey = (name: string) => ["pack", "wolf", name, "prompts"] as const;
 
 export const wolfQueries = {
-  settings: (api: Api, name: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({
-    queryKey: [...wolfKey(name), "settings"],
-    queryFn: ({ signal }) => api.wolves.settingsView({ path: { name } }, { signal }),
-  }),
+  settings: frameQueries.wolfSettings,
   wolf: (api: Api, name: string): QueryDef<WolfEntry> => ({
     queryKey: [...wolfKey(name)],
     queryFn: async ({ signal }) => {

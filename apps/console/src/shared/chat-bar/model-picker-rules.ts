@@ -97,11 +97,20 @@ export const compactLabel = (label: string, provider: string | null): string => 
 export const badgeVisible = (t: { kind?: string; closed?: boolean; parentThreadId?: string } | undefined): boolean =>
   t === undefined || ((t.kind === undefined || t.kind === "home" || t.kind === "feature") && !t.closed && !t.parentThreadId);
 
-/** The "Wolf default" row's detail: the model it resolves to when known. */
-export const defaultDetail = (thread: ThreadModel | undefined, rows: readonly ModelRow[] | undefined): string | null =>
-  thread && !thread.model && thread.effective
-    ? (rows?.find((r) => r.provider === thread.effective!.provider && r.id === thread.effective!.id)?.label ?? thread.effective.id)
-    : null;
+/**
+ * The model a thread follows when it has no pick of its own: what the wolf says it runs (`effective`, only while there is no pick), else the model of
+ * the thread's tier in the wolf's settings. Null when neither says, or the tier is unknown, or the wolf is too old to name the provider.
+ */
+export function wolfDefault(
+  thread: ThreadModel | undefined,
+  settings: { tierModels: Record<string, string>; tierProviders?: Record<string, string> | undefined } | undefined,
+  tier: string | undefined,
+): { provider: string; id: string } | null {
+  if (thread && !thread.model && thread.effective) return thread.effective;
+  const id = tier ? settings?.tierModels[tier] : undefined;
+  const provider = tier ? settings?.tierProviders?.[tier] : undefined;
+  return id && provider ? { provider, id } : null;
+}
 
 /** The picker's current pick for a tier: the tier's own provider when the catalog lists that provider with this id (the same id can be listed under two providers), else the first catalog row with that id, else `fallback`. */
 export function tierPick(

@@ -48,6 +48,8 @@ export const keys = {
   /** The hub's model catalog, and the catalog as one wolf's machine sees it. Same keys the thread system used, so existing cache entries carry over. */
   models: (): QueryKey => ["thread", "models"],
   wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
+  /** Under the Pack wolf page's prefix, so its saves refetch this. */
+  wolfSettings: (wolf: string): QueryKey => ["pack", "wolf", wolf, "settings"],
 };
 
 export const queries = {
@@ -62,6 +64,11 @@ export const queries = {
     queryKey: keys.wolfModels(wolf),
     staleTime: 60_000,
     queryFn: async ({ signal }) => withDevFixture((await api.models.list({ query: { wolf } }, { signal })).models),
+  }),
+  /** The wolf host's settings view: among others, the model each tier runs (`tierModels`, `tierProviders`). */
+  wolfSettings: (api: Api, wolf: string): QueryDef<Awaited<ReturnType<Api["wolves"]["settingsView"]>>> => ({
+    queryKey: keys.wolfSettings(wolf),
+    queryFn: ({ signal }) => api.wolves.settingsView({ path: { name: wolf } }, { signal }),
   }),
   /** The ids of a feature's direct child work items (grandchildren are not followed), for the panel scope filter. Follows the cursor up to MAX_CHILD_PAGES pages; `truncated` is set when the cap cut the list. */
   featureChildIds: (api: Api, feature: string): QueryDef<FeatureChildren> => ({

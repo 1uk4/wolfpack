@@ -23,3 +23,8 @@ export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
   const api = useRuntime().client.api;
   return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
 }
+
+/** One wolf's host settings view (GET /v1/wolves/:name/settings); an error while the wolf is out of reach. */
+export function useWolfSettingsView(wolf: string) {
+  return useServiceQuery(queries.wolfSettings(useRuntime().client.api, wolf));
+}

@@ -22,6 +22,8 @@ interface AfterResponseCall {
 
 export interface TestWolfOptions {
   script: FauxResponseStep[];
+  /** Model ids the scripted provider lists beside the tiers' own. */
+  extraModels?: string[];
   hooks?: {
     afterResponse?: (call: AfterResponseCall) => void | Promise<void>;
     /** Runs before a handoff records the opener on a feature thread; throw to fail just that save. */
@@ -69,7 +71,7 @@ export interface TestWolf {
 export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
   const name = opts.name ?? "testwolf";
   const root = opts.root ?? mkdtempSync(join(tmpdir(), "test-wolf-"));
-  const scripted = createScriptedModel(opts.script);
+  const scripted = createScriptedModel(opts.script, opts.extraModels);
   const tier = { model: scripted.modelId, modelSource: "default", provider: scripted.provider, piModel: `${scripted.provider}/${scripted.modelId}` };
   writeFileSync(
     join(root, "models.json"),

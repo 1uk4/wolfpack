@@ -28,6 +28,8 @@ export interface ScriptedEngineOptions {
   delayMs?: number;
   /** Conversation id. Default "scripted". */
   id?: string;
+  /** Per run, by the model configured when it starts (undefined = never configured): another script, or `fail` to end it in a model error. */
+  turn?: (model: string | undefined) => { script?: ScriptStep[]; fail?: string } | undefined;
 }
 
 interface Run {
@@ -44,6 +46,9 @@ const ev = (e: unknown) => e as EngineEvent;
 export class ScriptedEngine implements EngineConversation {
   readonly id: string;
   readonly configured: ConfigureOptions[] = [];
+  /** The model configured at each submit that started a run. */
+  readonly ranOn: Array<string | undefined> = [];
+  private readonly turn: ScriptedEngineOptions["turn"];
   private readonly script: ScriptStep[];
   private readonly delayMs: number;
   private nextId = 1;
@@ -58,6 +63,7 @@ export class ScriptedEngine implements EngineConversation {
     this.script = opts.script ?? DEFAULT_FIXTURE.script;
     this.delayMs = opts.delayMs ?? 10;
     this.id = opts.id ?? "scripted";
+    this.turn = opts.turn;
   }
 
   /** Manual compactions requested (their instructions). */
@@ -261,15 +267,18 @@ export class ScriptedEngine implements EngineConversation {
       ev({ type: "turn_start" }),
     ]);
 
+    const model = this.configured.at(-1)?.model?.modelId;
+    this.ranOn.push(model);
+    const turn = this.turn?.(model);
     let toolN = 0;
-    const closeRound = (stopReason: string, extra: unknown[] = []) => {
+    const closeRound = (stopReason: string, extra: unknown[] = [], errorMessage?: string) => {
       const round = run.round;
       if (!round) return;
       run.round = undefined;
       const finalText = this.finalOverride ?? round.text + (round.tail ?? "");
       this.finalOverride = undefined;
       const content = [...(finalText ? [{ type: "text", text: finalText }] : []), ...extra];
-      const message = { role: "assistant", content, stopReason };
+      const message = { role: "assistant", content, stopReason, ...(errorMessage ? { errorMessage } : {}) };
       this.emit([ev({ type: "message_end", entry: this.entry("pi.assistant", message) })]);
     };
     const openRound = () => {
@@ -287,7 +296,7 @@ export class ScriptedEngine implements EngineConversation {
       }
     };
 
-    for (const step of this.script) {
+    for (const step of turn?.script ?? this.script) {
       if (!(await this.pause(run))) {
         closeRound("aborted");
         return this.finish(run, subId, "aborted");
@@ -316,17 +325,25 @@ export class ScriptedEngine implements EngineConversation {
       const message = { role: "toolResult", toolCallId, toolName: step.name, content: [{ type: "text", text: step.result }], isError: false };
       this.emit([ev({ type: "tool_execution_end", toolCallId, toolName: step.name, entry: this.entry("pi.tool_result", message) })]);
     }
+    if (turn?.fail) {
+      openRound();
+      closeRound("error", [], turn.fail);
+      return this.finish(run, subId, "error");
+    }
     closeRound("stop");
     return this.finish(run, subId, "done");
   }
 
-  private finish(run: Run, subId: number, outcome: "done" | "aborted"): void {
+  private finish(run: Run, subId: number, outcome: "done" | "aborted" | "error"): void {
     if (outcome === "aborted" && run.round) {
       const message = { role: "assistant", content: run.round.text ? [{ type: "text", text: run.round.text }] : [], stopReason: "aborted" };
       run.round = undefined;
       this.emit([ev({ type: "message_end", entry: this.entry("pi.assistant", message) })]);
     }
-    const record = outcome === "done" ? { type: "input", status: "done", id: subId } : { type: "input", status: "unanswered", reason: "aborted", id: subId };
+    const record =
+      outcome === "done"
+        ? { type: "input", status: "done", id: subId }
+        : { type: "input", status: "unanswered", reason: outcome === "error" ? "model_error" : "aborted", id: subId };
     this.emit([ev({ type: "turn_end" }), ev({ type: "run_end", inputs: run.inputs }), ev({ type: "submission", record })]);
   }
 }

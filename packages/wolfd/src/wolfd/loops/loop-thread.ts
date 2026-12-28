@@ -1,8 +1,10 @@
 /**
  * Loop threads (work-wolfpack-uQZeXFE): one plain thread per run of a loop work item. No worktree, bound to the loop item, never the
  * home thread. The first prompt is the item's `## Prompt`; the first turn's end (or the time cap) is the run's end, reported to the hub.
+ * A turn on the loop's picked model that errors before doing anything is sent once more on the default (loop-model.ts).
  */
-import { DEFAULT_THREAD_SETTINGS, type AnyThreadSummary, type LoopRunResultBody, type WolfLoopRunResponse } from "@wolfpack/protocol";
+import { isV1Error } from "@wolfpack/client";
+import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, type AnyThreadSummary, type LoopRunResultBody, type WolfLoopRunResponse } from "@wolfpack/protocol";
 import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
 import { memory } from "../adapters/memory.js";
@@ -12,7 +14,8 @@ import type { ThreadRegistry } from "../threads/thread-registry.js";
 import type { FocusStore } from "../ports/focus-store.js";
 import type { WolfServerOptions } from "../lifecycle/options.js";
 import { DEFAULT_LOOP_THREADS_KEEP, pruneLoopThreads } from "./loop-prune.js";
-import { loadThreads, loopThreadId, removeThread, saveThread, settingsOfSaved, type SavedThread } from "../threads/threads.js";
+import { loadThreads, loopThreadId, removeThread, saveThread, settingsOfSaved, type SavedThread, type ThreadModelRef } from "../threads/threads.js";
+import { hasActed, RunModel, type EffectiveModel } from "./loop-model.js";
 
 const { promptSection } = kb();
 
@@ -27,6 +30,8 @@ interface LoopItem {
   domain: string;
   prompt: string;
   durationMinutes: number;
+  /** The loop's picked model; absent = the wolf's default. */
+  model?: ThreadModelRef;
   lastRun?: { at: string; status: string; summary: string };
 }
 
@@ -40,6 +45,8 @@ export interface LoopThreadDeps {
   emit(draft: WolfEventDraft): void;
   /** Mark a thread closed read-only history (keeps the record). */
   close(t: ThreadRuntime, reason: string): void;
+  /** The model a thread with this stored pick runs on. */
+  effectiveModel?: EffectiveModel;
   /** Closed run threads kept per loop (default 50). */
   keep?: number;
   /** Read the loop item; undefined reason-less = unreadable. Default: the Work API. */
@@ -84,13 +91,15 @@ async function defaultReadItem(work: WolfServerOptions["work"], workId: string):
   if (!prompt) return { error: "the item has no ## Prompt section" };
   const str = (v: unknown): string => (typeof v === "string" ? v : "");
   const mins = typeof it.durationMinutes === "number" && it.durationMinutes > 0 ? it.durationMinutes : DEFAULT_CAP_MINUTES;
-  const loop = it.loop as { lastRun?: { at?: unknown; status?: unknown; summary?: unknown } | null } | null | undefined;
+  const loop = it.loop as { model?: unknown; lastRun?: { at?: unknown; status?: unknown; summary?: unknown } | null } | null | undefined;
   const lr = loop?.lastRun;
+  const pick = ThreadModelRefSchema.safeParse(loop?.model);
   return {
     title: str(it.title) || workId,
     domain: str(it.domain) || /^work-([^-]+)-/.exec(workId)?.[1] || "",
     prompt,
     durationMinutes: mins,
+    ...(pick.success ? { model: pick.data } : {}),
     ...(lr ? { lastRun: { at: str(lr.at), status: str(lr.status), summary: str(lr.summary) } } : {}),
   };
 }
@@ -168,6 +177,13 @@ export class LoopThreads {
       try {
         return await send(workId, runId, body);
       } catch (e) {
+        // A hub older than the model fields refuses them: send the rest at once, without spending the retry.
+        if (isV1Error(e, "invalid_request") && (body.model || body.fallbackFrom)) {
+          const { model: _m, fallbackFrom: _f, ...rest } = body;
+          body = rest;
+          attempt--;
+          continue;
+        }
         if (attempt >= 1)
           return void this.d.opts.onError?.(new Error(`loop ${workId} run ${runId}: result not delivered: ${e instanceof Error ? e.message : String(e)}`));
         await new Promise((r) => setTimeout(r, 1000));
@@ -231,6 +247,17 @@ export class LoopThreads {
       t = this.d.registry.makeThread(summary, conv);
       await t.attach();
       const thread = t;
+      const model = new RunModel({
+        den,
+        threadId: id,
+        thread,
+        pick: item.model,
+        effective: this.d.effectiveModel,
+        canSwitch: !!conversations.setTier,
+        onError,
+      });
+      await model.apply();
+      const started = model.ran;
       const capMinutes = item.durationMinutes > 0 ? item.durationMinutes : DEFAULT_CAP_MINUTES;
       let done = false;
       slot.finish = (status, text, needsYou) => {
@@ -240,6 +267,7 @@ export class LoopThreads {
         clearTimeout(recheck);
         unobserve();
         release();
+        const { ran } = model; // as of now: a model switch still under way has run nothing
         void (async () => {
           try {
             if (status === "failed" && thread.isRunning) await thread.abort().catch(() => {});
@@ -247,7 +275,7 @@ export class LoopThreads {
           } catch (e) {
             onError(e);
           } finally {
-            await this.report(workId, runId, { status, summary: clip(text), ...(needsYou ? { needsYou } : {}) }).catch(onError);
+            await this.report(workId, runId, { status, summary: clip(text), ...(needsYou ? { needsYou } : {}), ...ran }).catch(onError);
             await this.prune(workId).catch(onError);
           }
         })();
@@ -264,8 +292,28 @@ export class LoopThreads {
           recheck.unref?.();
         } else completed?.();
       };
+      const prompt = loopPrompt({ ...item, durationMinutes: capMinutes });
+      const send = () => thread.submit(prompt, "steer", [], { origin: "system" });
+      const errored = "the turn ended in an error";
+      /** Set while the failed pick is replaced: turn ends in that window belong to the failed attempt. */
+      let switching = false;
+      const retryOnDefault = async () => {
+        switching = true;
+        try {
+          if (thread.isRunning) await thread.abort(); // a queued message started its own run on the pick
+          if (done) return;
+          await model.fallBack();
+          if (done) return;
+          switching = false;
+          await send();
+          if (done && thread.isRunning) await thread.abort(); // the cap passed while the prompt was on its way
+        } catch (e) {
+          onError(e);
+          slot.finish("failed", errored);
+        }
+      };
       unobserve = thread.observe((ev) => {
-        if (ev.type !== "turn-end") return;
+        if (ev.type !== "turn-end" || switching) return;
         if (ev.reason === "complete") {
           completed = () => {
             const reply = thread.lastAssistantText();
@@ -275,7 +323,9 @@ export class LoopThreads {
           };
           if (thread.hasQueuedInput) finishWhenDrained(QUEUE_RECHECKS);
           else completed();
-        } else slot.finish("failed", ev.reason === "aborted" ? "the turn was aborted" : "the turn ended in an error");
+        } else if (ev.reason === "aborted") slot.finish("failed", "the turn was aborted");
+        else if (model.onPick && !hasActed(thread)) void retryOnDefault();
+        else slot.finish("failed", errored);
       });
       timer = setTimeout(() => {
         // The cap passing while only the queue is waited on does not fail a run that completed.
@@ -284,8 +334,8 @@ export class LoopThreads {
       }, capMinutes * 60_000);
       timer.unref?.();
       this.d.emit({ type: "thread-status", threadId: id, status: t.status() });
-      await t.submit(loopPrompt({ ...item, durationMinutes: capMinutes }), "steer", [], { origin: "system" });
-      return { status: "started", threadId: id };
+      await send();
+      return { status: "started", threadId: id, ...started };
     } catch (e) {
       // The run never started: nothing is reported to the hub (the route answers the error).
       clearTimeout(timer);
@@ -341,7 +391,7 @@ export class LoopThreads {
       if (r.kind !== "loop" || r.closedReason) continue;
       void (async () => {
         try {
-          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED });
+          if (r.runId) await this.report(r.workItemId, r.runId, { status: "failed", summary: RESTARTED, ...r.ran });
         } catch (e) {
           onError(e);
         } finally {

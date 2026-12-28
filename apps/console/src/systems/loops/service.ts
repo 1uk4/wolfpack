@@ -3,7 +3,7 @@ import type { CreateWorkRequest } from "@wolfpack/protocol";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
-import { mapLoop, mapRun, type CreateStep, type LoopItem, type LoopSettings, type Run } from "./model";
+import { mapLoop, mapRun, sameModel, type CreateStep, type LoopItem, type LoopSettings, type Run } from "./model";
 
 export const keys = {
   list: (): QueryKey => ["loops", "list"],
@@ -74,7 +74,8 @@ export interface LoopsData {
 }
 
 export interface LoopWrite {
-  loop: Pick<LoopSettings, "repeat" | "whenBusy" | "ifOffline" | "dropAfterMinutes">;
+  /** `model` null or absent: the wolf's default. */
+  loop: Pick<LoopSettings, "repeat" | "whenBusy" | "ifOffline" | "dropAfterMinutes" | "model">;
   durationMinutes: number;
 }
 export interface SaveLoopInput {
@@ -130,7 +131,7 @@ async function patchWork(api: Api, id: string, build: (item: Record<string, unkn
 }
 
 const sameLoop = (a: LoopWrite["loop"], b: LoopWrite["loop"]): boolean =>
-  a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes;
+  a.repeat === b.repeat && a.whenBusy === b.whenBusy && a.ifOffline === b.ifOffline && a.dropAfterMinutes === b.dropAfterMinutes && sameModel(a.model, b.model);
 const hasPromptSection = (item: Record<string, unknown>): boolean => typeof item.body === "string" && /^## Prompt\s*$/m.test(item.body);
 
 const messageOf = (e: unknown): string => (e instanceof Error && e.message ? e.message : "the hub refused it");
@@ -162,7 +163,9 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
         const cur = (item as { loop?: { enabled?: boolean; lastRun?: LoopBlock["lastRun"] } }).loop;
         const enabled = cur ? cur.enabled : v.enabled;
         if (enabled === undefined) throw new Error("This item is not a loop yet, and no starting state was given.");
-        const { repeat, whenBusy, ifOffline, dropAfterMinutes } = write.loop;
+        const { repeat, whenBusy, ifOffline, dropAfterMinutes, model } = write.loop;
+        // Left out, the hub keeps the pick: sent only when the owner changed it, null to go back to the default.
+        const modelChanged = prev ? !sameModel(prev.write.loop.model, model) : !!model;
         return {
           loop: {
             repeat,
@@ -170,6 +173,7 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
             ifOffline,
             enabled,
             ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
+            ...(modelChanged ? { model: model ?? null } : {}),
             lastRun: cur?.lastRun ?? null,
           },
         };
@@ -244,7 +248,7 @@ const CREATE_STEPS: CreateStep[] = ["prompt", "cap", "enable"];
 /** A new loop: the task is created paused under the domain's "Loops" initiative (`n.parent`), then Prompt, cap and the enabled loop block are written, so it never runs without its prompt.
  * Once the item exists a failing step does not throw: it returns the id and the failed step, and `n.resume` finishes from that step without creating again. */
 export async function createLoopItem(api: Api, n: NewLoop): Promise<CreateResult> {
-  const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes } = n.settings;
+  const { repeat, whenBusy, ifOffline, dropAfterMinutes, durationMinutes, model } = n.settings;
   let id: string;
   if (n.resume) id = n.resume.id;
   else {
@@ -257,7 +261,15 @@ export async function createLoopItem(api: Api, n: NewLoop): Promise<CreateResult
           title: n.title,
           assignee: n.wolf,
           partOf: n.parent,
-          loop: { repeat, whenBusy, ifOffline, enabled: false, ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}), lastRun: null },
+          loop: {
+            repeat,
+            whenBusy,
+            ifOffline,
+            enabled: false,
+            ...(dropAfterMinutes !== undefined ? { dropAfterMinutes } : {}),
+            ...(model ? { model } : {}),
+            lastRun: null,
+          },
         },
       })
     ).item.id;

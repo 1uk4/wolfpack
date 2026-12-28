@@ -1,6 +1,6 @@
 "use client";
-// The loop editor: schedule presets that write cron, when busy, if offline, drop after, time cap, a live sentence, Save / Cancel.
-// Controlled (value/onChange) and fetch-free: the detail panel, the Make-it-a-loop dialog and the New loop wizard all use it.
+// The loop editor: schedule presets that write cron, when busy, if offline, drop after, time cap, model, a live sentence, Save / Cancel.
+// Controlled (value/onChange); only the model row fetches. the detail panel, the Make-it-a-loop dialog and the New loop wizard all use it.
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Switch } from "../../../shared/ui/controls";
@@ -17,6 +17,7 @@ import {
   type LoopSettings,
   type Schedule,
 } from "../model";
+import { ModelRow } from "./model-row";
 
 const field = "min-h-11 @2xl:min-h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground";
 const PRESETS: { kind: Schedule["kind"]; label: string }[] = [
@@ -340,6 +341,9 @@ export function LoopEditor({
           />
           minutes per run
         </div>
+      </Labelled>
+      <Labelled label="Model">
+        <ModelRow wolf={wolf} value={value.model ?? null} onChange={(model) => onChange({ ...value, model })} disabled={busy} />
       </Labelled>
       {v.valid ? (
         <p data-testid="loop-summary" className="text-sm text-muted-foreground">

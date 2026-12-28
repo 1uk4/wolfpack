@@ -35,6 +35,7 @@ export function mapLoop(w: LoopListItem): LoopItem {
       ifOffline: w.loop.ifOffline,
       enabled: w.loop.enabled,
       ...(w.loop.dropAfterMinutes !== undefined ? { dropAfterMinutes: w.loop.dropAfterMinutes } : {}),
+      ...(w.loop.model ? { model: w.loop.model } : {}),
       ...(last ? { lastRun: { runId: `~last:${w.id}`, wolf: w.wolf ?? "", status: last.status, endedAt: last.at, summary: last.summary } } : {}),
     },
     ...(w.current ? { current: mapRun(w.current) } : {}),

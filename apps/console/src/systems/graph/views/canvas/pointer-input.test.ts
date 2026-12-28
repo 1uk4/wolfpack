@@ -8,7 +8,7 @@ import { buildSim, createSimState } from "./sim-driver.ts";
 
 type Hit = { item: { kind: string; key: string; nodeId?: string } };
 
-function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: { x: number; y: number } } = {}) {
+function rig(over: { overlay?: Hit | null; group?: { id: string } | null } = {}) {
   const nodes: PinNode[] = [
     { id: "a", label: "A", x: 10, y: 10 },
     { id: "b", label: "B", x: 100, y: 100 },
@@ -23,7 +23,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: 
     zoomedTo: [] as string[],
     captured: 0,
     dirty: 0,
-    den: [] as string[],
   };
   const camera = createCameraState({ markDirty: () => log.dirty++ });
   camera.w = 500;
@@ -48,10 +47,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null; den?: 
     },
     overlayHit: () => (over.overlay ?? null) as never,
     setOverlayHover: (hit) => log.overlayHover.push(hit ? (hit as Hit).item.key : null),
-    denHit: (pos) => !!over.den && Math.hypot(pos.x - over.den.x, pos.y - over.den.y) < 10,
-    denDragTo: (x, y) => log.den.push(`drag ${Math.round(x)},${Math.round(y)}`),
-    denDrop: () => log.den.push("drop"),
-    denUnpin: () => (log.den.push("unpin"), true),
     groupAt: () => over.group ?? null,
     zoomToGroup: (id) => log.zoomedTo.push(id),
     rect: () => ({ left: 0, top: 0 }),
@@ -336,36 +331,6 @@ describe("hover", () => {
     r.input.onPointerMove(r.ev(40, 10));
     r.input.onPointerLeave(r.ev(40, 10));
     assert.equal(r.hover.id, "a");
-  });
-});
-
-describe("den drag", () => {
-  test("dragging the den icon follows the pointer, drops on release, pans nothing, and double-click releases it", () => {
-    const r = rig({ den: { x: 250, y: 200 } });
-    const t0 = { ...r.camera.transform };
-    r.input.onPointerDown(r.ev(250, 200));
-    r.input.onPointerMove(r.ev(250 + CLICK_SLOP + 20, 200));
-    r.input.onPointerUp(r.ev(250 + CLICK_SLOP + 20, 200));
-    assert.equal(r.log.den.length, 2);
-    assert.match(r.log.den[0]!, /^drag /);
-    assert.equal(r.log.den[1], "drop");
-    assert.deepEqual(r.camera.transform, t0);
-    r.input.onDoubleClick(r.ev(250, 200));
-    assert.equal(r.log.den[2], "unpin");
-    assert.deepEqual(r.log.dbl, []);
-  });
-});
-
-describe("den cursor", () => {
-  test("hovering the den shows grab, hovering a wolf does not, and leaving the den resets it", () => {
-    const wolf = rig({ overlay: { item: { kind: "wolf", key: "w1" } }, den: { x: 250, y: 200 } });
-    wolf.input.onPointerMove(wolf.ev(250, 200));
-    assert.equal(wolf.log.cursor, "pointer");
-    const r = rig({ den: { x: 250, y: 200 } });
-    r.input.onPointerMove(r.ev(250, 200));
-    assert.equal(r.log.cursor, "grab");
-    r.input.onPointerMove(r.ev(400, 380));
-    assert.equal(r.log.cursor, "default");
   });
 });
 

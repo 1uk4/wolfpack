@@ -1,4 +1,4 @@
-/** A real-shaped old-hub consolidate then promote, through live-attach, makes a memory orb fly from the wolf's Home. */
+/** A real-shaped old-hub consolidate then promote, through live-attach, makes a memory orb fly from the wolf. */
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -14,7 +14,7 @@ const frame = (verb: string, extra: object) => ({
   event: { v: 1, id: `id-${verb}`, pack: "default", ts: Date.now(), ttlMs: 90000, actor: { kind: "wolf", wolf: "alpha" }, verb, domain: "wolfpack", ...extra },
 });
 
-test("a consolidate then a promote in the old hub's shape fly an orb out of the wolf's Home", () => {
+test("a consolidate then a promote in the old hub's shape fly an orb out of the wolf's orbit", () => {
   let overlay: LiveOverlay | null = null;
   let push: (e: unknown) => void = () => {};
   const hub = {
@@ -77,10 +77,10 @@ test("a consolidate then a promote in the old hub's shape fly an orb out of the 
       o.draw(ctx, host, 0.5, at);
       return arcs;
     };
-    // in the air: an orb of orb size is painted away from Home
+    // in the air: an orb of orb size is painted away from the layout centre
     assert.ok(
       paint(t).some(([x, y, r]) => Math.hypot(x! - 500, y! - 400) > 20 && r! < 10 && r! > 2),
-      "orb in flight away from Home",
+      "orb in flight away from the layout centre",
     );
     // the curator files it: the orb travels on to the domain node
     push(
@@ -105,7 +105,7 @@ test("a consolidate then a promote in the old hub's shape fly an orb out of the 
   }
 });
 
-test("a real consolidation (5 work-record promotes then a consolidate, no curate-done) flies orbs to the work node, leaves none waiting at Home, and keeps the topic dots", () => {
+test("a real consolidation (5 work-record promotes then a consolidate, no curate-done) flies orbs to the work node, leaves none waiting, and keeps the topic dots", () => {
   const frames = JSON.parse(readFileSync(new URL("../__fixtures__/consolidation-frames.json", import.meta.url), "utf8")) as unknown[];
   let overlay: LiveOverlay | null = null;
   let push: (e: unknown) => void = () => {};
@@ -177,7 +177,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
     assert.ok(orbAt(paint(5600), 900, 100, 5), "an orb reaches the work node");
     const kb = () => (o as unknown as { kb: { flights: unknown[]; topics: unknown[] } }).kb;
     for (let ms = 5700; ms <= 20000; ms += 100) paint(ms);
-    assert.equal(kb().flights.length, 0, "no work flight waits at Home for a curate-done");
+    assert.equal(kb().flights.length, 0, "no work flight waits for a curate-done");
     assert.equal(kb().topics.length, 2, "the consolidate leaves its two topic dots beside the wolf");
   } finally {
     Date.now = realNow;
@@ -185,7 +185,7 @@ test("a real consolidation (5 work-record promotes then a consolidate, no curate
   }
 });
 
-test("a den-topic promote waiting at Home flies on to the entry when the hub's decision for the topic (or a split part) appears", async () => {
+test("a den-topic promote waiting for the curator flies on to the entry when the hub's decision for the topic (or a split part) appears", async () => {
   let overlay: LiveOverlay | null = null;
   let push: (e: unknown) => void = () => {};
   const hub = {
@@ -255,7 +255,7 @@ test("a den-topic promote waiting at Home flies on to the entry when the hub's d
       return arcs;
     };
     push(frame("memory-promote", { target: { kind: "domain", id: "wolfpack" }, detail: { ref: "c-1", topicIds: ["t1"] } }));
-    for (let ms = 0; ms < 6000; ms += 100) paint(ms); // flies to Home and waits
+    for (let ms = 0; ms < 6000; ms += 100) paint(ms); // flies to the curator and waits
     await new Promise((r) => setTimeout(r, 0));
     assert.deepEqual(asked.slice(0, 1), ["wolfpack"]);
     const near = (arcs: number[][]) => arcs.some(([x, y, r]) => r! > 2 && r! < 10 && Math.hypot(x! - 900, y! - 100) < 5);

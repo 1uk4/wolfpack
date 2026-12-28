@@ -79,7 +79,6 @@ describe("live settings", () => {
       intensity: 1,
       motion: "on",
       memory: true,
-      home: true,
       subPull: 1,
       topics: false,
     });
@@ -90,7 +89,6 @@ describe("live settings", () => {
       intensity: 5,
       motion: "on",
       memory: true,
-      home: true,
       subPull: 1,
       topics: false,
     });

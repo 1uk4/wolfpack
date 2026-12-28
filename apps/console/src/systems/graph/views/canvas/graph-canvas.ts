@@ -21,7 +21,6 @@ import { boundsOf, edgeGeometry, fitTransform, rgbaFromHex, type Bounds, type Po
 import { drawFlightDot, drawPulseFx, replayFireAt, travelPos } from "./kb-life-draw.ts";
 import { memoryDotRadius } from "../../model/live/kb-dot-size.ts";
 import { computeGroupShapes, drawGroupShapes, groupAt, type GroupShape } from "../../model/group-regions.ts";
-import { homeClearRadius, settleAroundHome } from "../../model/home-repel.ts";
 import { effectiveZoom, type LabelObstacle } from "../../model/label-lod.ts";
 import { LabelPass, type GroupTitle } from "../../model/label-pass.ts";
 import { type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
@@ -52,7 +51,7 @@ import type { CanvasColors, CanvasData, CanvasGroup, RendererCallbacks } from ".
 import { glyphNodeIds, glyphPlacement } from "./workspace-glyph.ts";
 import { createPointerInput, type PinNode } from "./pointer-input.ts";
 import { blitRegions, buildRegionBitmap, regionAnchors, regionRebuildDue, type RegionAnchor, type RegionCanvas, type WorldRect } from "./region-bitmap.ts";
-import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, moveHome, reheat, type SimState } from "./sim-driver.ts";
+import { advanceSim, applyPhysicsTuning, buildSim, commitNow, createSimState, destroySim, reheat, type SimState } from "./sim-driver.ts";
 
 /** lucide git-branch and folder, in their 24 x 24 box: the workspace centre glyphs. */
 const WORKSPACE_GLYPH_D = {
@@ -240,10 +239,6 @@ class GraphCanvasRenderer {
       },
       overlayHit: (pos, pointerType) => this.overlayHit(pos, pointerType),
       setOverlayHover: (hit) => this.setOverlayHover(hit),
-      denHit: (pos, pointerType) => this.guardOverlay((o) => o.denHitTest(pos.x, pos.y, this.camera.transform, pointerType === "touch" ? 18 : 8), false),
-      denDragTo: (x, y) => this.guardOverlay((o) => o.dragDenTo(x, y), undefined),
-      denDrop: () => this.guardOverlay((o) => o.dropDen(), undefined),
-      denUnpin: () => this.guardOverlay((o) => o.unpinDen(), false),
       groupAt: (wx, wy) => groupAt(this.shapesNow(), wx, wy),
       zoomToGroup: (id) => void this.zoomToGroup(id),
       rect: () => this.canvas.getBoundingClientRect(),
@@ -356,10 +351,6 @@ class GraphCanvasRenderer {
     this.labels.setHierarchy(this.nodeById.keys(), data.edges, data.depths ?? new Map());
     this.refreshVisible();
     this.worldBBox = bboxOf(data.nodes);
-    if (this.clearHomeDisc(data)) {
-      moved = true;
-      this.worldBBox = bboxOf(data.nodes);
-    }
     if (moved) {
       const positions = {} as Record<string, Position>;
       for (const n of data.nodes) positions[n.id] = { x: n.x, y: n.y };
@@ -749,7 +740,6 @@ class GraphCanvasRenderer {
     this.overlay = o;
     if (o) this.replayOverlay = null; // Live draws the wolves itself
     this.overlayBroken = false;
-    if (o) o.onDenMove = () => this.syncHome();
     if (o && this.wolfFilter) o.setWolfFilter([...this.wolfFilter]); // a fresh overlay starts unfiltered
     this.callbacks = { ...this.callbacks, onOverlayHover: cbs?.onOverlayHover, onOverlaySelect: cbs?.onOverlaySelect };
     if (o && this.savedWolves) this.guardOverlay((ov) => ov.setSavedPositions(this.savedWolves!), undefined);
@@ -797,30 +787,6 @@ class GraphCanvasRenderer {
   /** Request a redraw (the overlay calls this when its state changes). */
   requestRedraw(): void {
     this.frame.requestRedraw();
-  }
-
-  /** The home disc the overlay draws: centre = the bbox centre (host.center()), radius = icon + gap at the fit zoom, in world units.
-   *  NOT the origin: the stored layout is only re-centred when far off, so the drawn home is usually elsewhere. */
-  private homeDisc(bb: Bounds): { x: number; y: number; radius: number } {
-    const { w, h } = this.camera;
-    const k = w >= 10 && h >= 10 ? fitTransform(bb, w, h, 40).k : this.camera.kFit;
-    const pin = this.overlay && !this.overlayBroken ? this.guardOverlay((o) => o.denPinned(), null) : null;
-    return { x: pin?.x ?? (bb.minX + bb.maxX) / 2, y: pin?.y ?? (bb.minY + bb.maxY) / 2, radius: homeClearRadius(k) };
-  }
-
-  /** The Den moved (dragged, released, restored): the sim's repeller follows its live position and the sim warms gently. */
-  private syncHome(): void {
-    if (!this.worldBBox || !this.simState.home) return;
-    moveHome(this.simState, this.homeDisc(this.worldBBox));
-    this.markDirty();
-  }
-
-  /** Gently settle KB and work nodes away from home (soft repeller) at load (the live sim only runs on drag, and the hub's cached
-   *  settle never saw this home). True when anything moved. */
-  private clearHomeDisc(data: CanvasData): boolean {
-    if (!this.worldBBox) return false;
-    const d = this.homeDisc(this.worldBBox);
-    return settleAroundHome(data.nodes as unknown as LayoutNode[], d, d.radius);
   }
 
   /** Bounding radius of all nodes about the graph's centre, for the wolves' free roam. Cached per base graph (nodeById identity). */
@@ -971,7 +937,6 @@ class GraphCanvasRenderer {
       groups: data.groups,
       clusters: data.clusters,
       depths: data.depths,
-      home: this.worldBBox ? this.homeDisc(this.worldBBox) : null,
       routeLayout: st && this.route?.layout ? this.route.layout : null,
     });
   }

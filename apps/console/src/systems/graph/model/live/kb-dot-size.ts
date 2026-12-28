@@ -1,5 +1,5 @@
 /**
- * MEMORY DOT SIZE (pure): the radius of the memory dots that fly from a wolf to Home and orbit there, derived from the wolf icon so the
+ * MEMORY DOT SIZE (pure): the radius of the memory dots that orbit a wolf and fly from it, derived from the wolf icon so the
  * ratio holds at every zoom and on the phone. Drawing lives in components/graph/live/kb-life-draw.ts.
  */
 

@@ -28,7 +28,7 @@ export interface LiveAttachInput {
   stored: PositionMap;
   /** The hub presence snapshot (`api.activity.presence`): read on attach and after a resync, so wolves already mid-thread show at once. A failed read is ignored: live frames still arrive. */
   presence?: () => Promise<PresenceSnapshot>;
-  /** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit Home. A failed read changes nothing. */
+  /** The curator's pending queue (GET /v1/kb/activity, incoming): read on attach and every 20 s, so entries already waiting orbit their wolf. A failed read changes nothing. */
   pending?: () => Promise<readonly KbPendingItem[]>;
   /** The curator's decisions for a domain (the shared kbActivity query): read for the domains of waiting flights on each memory-promote and on the pending poll, so a decision flies its flight on. A failed read changes nothing. */
   decisions?: (domain: string) => Promise<readonly Decision[]>;
@@ -77,7 +77,7 @@ export interface LiveAttachment {
   closeCard(): void;
   /** Run a card's button (answer attaches the chat, open-thread navigates). */
   runAction(card: OverlayCard): void;
-  /** The KB log's hover: ring the flying topic / curator it names (null clears). */
+  /** The KB log's hover: ring the flying topic / filing glow it names (null clears). */
   setKbFocus(f: KbFocusInput | null): void;
   /** Detach, stop its clock and drop the pack.activity subscription, so the hub stops asking for activity frames. */
   stop(): void;
@@ -89,7 +89,7 @@ const PENDING_POLL_MS = 20_000;
 const homeAndFeature = (p: PositionMap): Map<string, Pt> =>
   new Map(
     Object.entries(p)
-      .filter(([id]) => id.startsWith("home:") || id.startsWith("homeden") || id.startsWith("feature:"))
+      .filter(([id]) => id.startsWith("home:") || id.startsWith("feature:"))
       .map(([id, pt]) => [id, { x: pt.x, y: pt.y }] as const),
   );
 

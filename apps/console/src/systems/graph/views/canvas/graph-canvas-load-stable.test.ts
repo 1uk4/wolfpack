@@ -126,7 +126,7 @@ describe("loading a settled layout", () => {
     const r = await renderer({ k: 1, x: 400, y: 300 }, commits); // frames the origin
     r.setData(dataOf(ring(3, 0, 0, 300)));
     r.destroy();
-    // work-wolfpack-2wEvr00: the saved camera is replaced; a 3-node ring of radius 300 (clear of the home push) fills the 800x600 view (k about 1.695).
+    // work-wolfpack-2wEvr00: the saved camera is replaced; a 3-node ring of radius 300 fills the 800x600 view (k about 1.695).
     assert.ok(Math.abs(r.transform.k - 1.695) < 0.02, `fitted (k=${r.transform.k})`);
   });
 

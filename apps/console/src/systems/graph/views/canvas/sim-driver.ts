@@ -31,8 +31,6 @@ export interface SimInput {
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
   depths?: ReadonlyMap<string, number>;
-  /** The home disc to keep clear, if any. */
-  home?: { x: number; y: number; radius: number } | null;
   /** The selected route's layout; its weak line force is installed only with it. */
   routeLayout?: { root: string; target: string; steps: ReadonlyArray<ReadonlyArray<string>> } | null;
 }
@@ -53,8 +51,6 @@ export interface SimState {
   /** Value key of the tuning the sim was built with. */
   physicsKey: string;
   nodes: SimNode[];
-  /** The home disc the sim repels from (the same object the force reads: moveHome updates it in place). */
-  home: { x: number; y: number; radius: number } | null;
   commit: ReturnType<typeof createCommitScheduler>;
   onCommit: (positions: Record<string, Position>) => void;
 }
@@ -69,7 +65,6 @@ export function createSimState(opts: { onCommit: (positions: Record<string, Posi
     tuning: DEFAULT_PHYSICS_TUNING,
     physicsKey: JSON.stringify(DEFAULT_PHYSICS_TUNING),
     nodes: [],
-    home: null,
     commit: createCommitScheduler(COMMIT_DEBOUNCE_MS, () => commitNow(s), opts.timers),
     onCommit: opts.onCommit,
   };
@@ -82,9 +77,8 @@ export function buildSim(s: SimState, input: SimInput): void {
   const { linkDistance, linkStrength, velocityDecay, gravity, clusterPull, depthMode, depthSpacing, depthBaseRadius } = s.tuning;
   const { chargeStrength, depthStrength } = s.tuning;
   s.nodes = input.nodes;
-  s.home = input.home ? { ...input.home } : null;
   const springs = input.depSprings ?? [];
-  const { depths, linkLengths, clusters, groups, home } = input;
+  const { depths, linkLengths, clusters, groups } = input;
   const anchored = depthMode !== "off" && depths;
   const sim = createGraphSimulation(input.nodes, input.edges, {
     linkDistance,
@@ -94,7 +88,6 @@ export function buildSim(s: SimState, input: SimInput): void {
     alphaDecay: LIVE_ALPHA_DECAY,
     // Origin: a bbox-centred pull would keep a drifted layout where it is.
     gravity: { x: 0, y: 0, strength: gravity },
-    homeRepel: s.home ?? undefined,
     linkLengths,
     depSprings: springs.length ? { edges: springs, strength: DEP_SPRING_STRENGTH } : undefined,
     clusterPull: clusters?.length && clusterPull > 0 ? { clusters, strength: clusterPull } : undefined,
@@ -118,16 +111,6 @@ export function reheat(s: SimState, alpha: number): void {
   s.moved = true;
   s.commit.cancel();
   s.geoVersion++;
-}
-
-/** The Den moved: the repeller follows it, and the sim warms gently so nodes drift off the new spot (and settle back into the old one). */
-export const HOME_MOVE_REHEAT_ALPHA = 0.15;
-export function moveHome(s: SimState, home: { x: number; y: number; radius: number }): void {
-  if (!s.home) return;
-  s.home.x = home.x;
-  s.home.y = home.y;
-  s.home.radius = home.radius;
-  reheat(s, HOME_MOVE_REHEAT_ALPHA);
 }
 
 /** A node press became a drag: hold the sim warm until release. */

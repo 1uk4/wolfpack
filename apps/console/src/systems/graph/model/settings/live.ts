@@ -16,8 +16,6 @@ export interface LiveSettings {
   motion: MotionMode;
   /** Show the memory/KB life layer (observe, consolidate, promote, curator) on the map. Default on. */
   memory: boolean;
-  /** Show the home node and each wolf's link to it; off, the wolves float free among their threads. Default on. */
-  home: boolean;
   /** Show the static den-topic nodes of the knowledge graph. Default off. */
   topics: boolean;
   /** Wolf force model: the sub-agent pull weight, 0.1-5 (default 1). */
@@ -30,7 +28,6 @@ export const DEFAULT_LIVE_SETTINGS: LiveSettings = {
   intensity: 1,
   motion: "on",
   memory: true,
-  home: true,
   topics: false,
   subPull: 1,
 };
@@ -72,7 +69,6 @@ export function sanitizeLiveSettings(input: Partial<LiveSettings> | null | undef
     intensity: Math.round(num(input?.intensity, d.intensity, 1, 5)),
     motion: sanitizeMotionMode(input?.motion),
     memory: input?.memory !== false,
-    home: input?.home !== false,
     topics: input?.topics === true,
     subPull: num(input?.subPull, d.subPull, 0.1, 5),
   };

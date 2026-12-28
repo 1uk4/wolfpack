@@ -1,6 +1,6 @@
 /**
  * A wolf's FOCUS nodes (pure): the KB entries and work items its home thread read or wrote recently. They pull the wolf toward them
- * (live-den orbitTarget) until the trail time passes; at most FOCUS_MAX are kept, the oldest dropped first.
+ * until the trail time passes; at most FOCUS_MAX are kept, the oldest dropped first.
  */
 export interface FocusTouch {
   id: string;

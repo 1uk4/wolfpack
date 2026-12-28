@@ -1,12 +1,12 @@
 /**
  * KB LIFE (pure, no DOM): the memory pipeline as motion on the live map. Events (memory-observe / -consolidate / -promote from a wolf,
  * curate-start / -done from the hub's curator) become: each wolf's buffer fill, gathered topic dots, FLIGHTS of those topics to the curator
- * (queued and paced, never dropped), the curator's shimmer, and results (a new node for a create, a pulse on the entry for a merge,
- * a fade at the curator for reject / parked).
+ * (queued and paced, never dropped), the curator's filing glow, and results (a new node for a create, a pulse on the entry for a merge,
+ * a fade at the wolf for reject / parked).
  *
  * Time is the browser's clock (`now`, ms) passed into every call; flights are phases with timestamps, so the drawing is a function of
  * (state, now). Correlation: a curate-* event joins a promote by detail.topicIds[0] (the den topic id, also curate-done's detail.ref).
- * Reduced motion: flights take no time (the topic is at the curator at once, the result lands at once); only the fades and pulses stay.
+ * Reduced motion: flights take no time (the topic is with the curator at once, the result lands at once); only the fades and pulses stay.
  */
 import type { ActivityEvent } from "@wolfpack/protocol";
 import { decisionMatchesTopic, type Decision } from "../../../../shared/query/kb-decisions";
@@ -33,9 +33,6 @@ export const KB_WAIT_MAX_MS = 60_000;
 const KB_CURATOR_TTL_MS = 30_000;
 export const KB_FILL_EASE_MS = 600;
 export const KB_MAX_TOPICS_PER_WOLF = 8;
-/** Domains kept (where the curator mark sits); past this the oldest is forgotten. */
-export const KB_MAX_DOMAINS = 50;
-const withDomain = (list: string[], d: string | undefined): string[] => (d && !list.includes(d) ? [...list, d].slice(-KB_MAX_DOMAINS) : list);
 
 export interface KbWolf {
   count: number;
@@ -44,9 +41,9 @@ export interface KbWolf {
   prevFill: number;
   changedAt: number;
 }
-/** Topic dots on the Home ring (the draw cap); a flight keeps its topic's ring place only while the topic was among the first of these. */
+/** Topic dots on a wolf's ring (the draw cap); a flight keeps its topic's ring place only while the topic was among the first of these. */
 const KB_RING_MAX = 6;
-/** `slot` is the topic's fixed place on the ring round Home; the flight made from it inherits it. */
+/** `slot` is the topic's fixed place on the ring round its wolf; the flight made from it inherits it. */
 export interface KbTopic {
   id: string;
   wolf: string;
@@ -77,20 +74,20 @@ export interface KbFlight {
   /** Phase start (travel start, wait start, place/fade start) and the end of the current timed phase. */
   at: number;
   endAt: number;
-  /** Slot around the curator, so concurrent flights do not stack. */
+  /** Slot on the orbit, so concurrent flights do not stack. */
   slot: number;
   result?: KbResult;
   /** Set when the flight comes from a topic dot that reached the ring: when that dot was born, so the flight carries on from its ring place instead of the wolf. */
   born?: number;
-  /** A flight made from a curate-done alone (no promote seen): it starts at the curator. */
+  /** A flight made from a curate-done alone (no promote seen): it has no wolf. */
   synthetic?: true;
   /** "work": a work-record save, flies to `workItem`'s node and fades there. Absent: a den promote to the curator. */
   kind?: "work";
   /** The work item (full id) of a work-record save or a graduation. */
   workItem?: string;
-  /** A graduated feature's entry: starts at its work node, marked on the orbit. */
+  /** A graduated feature's entry: starts at its work node, marked with a ring. */
   graduated?: true;
-  /** Seeded from the hub's pending queue when the graph opened (it waits at Home until filed; no timeout). */
+  /** Seeded from the hub's pending queue when the graph opened (it waits on its wolf's orbit until filed; no timeout). */
   pending?: true;
 }
 export interface KbPulse {
@@ -112,8 +109,6 @@ export interface KbLife {
   pulses: KbPulse[];
   /** Topic ids the curator is working on now (curate-start without a done yet), and when each began. */
   curator: Record<string, number>;
-  /** Domains seen (where the curator mark sits). */
-  domains: string[];
   lastStartAt: number;
   slotSeq: number;
   reduced: boolean;
@@ -126,7 +121,6 @@ export const emptyKbLife = (now = 0, reduced = false): KbLife => ({
   flights: [],
   pulses: [],
   curator: {},
-  domains: [],
   lastStartAt: -Infinity,
   slotSeq: 0,
   reduced,
@@ -176,8 +170,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
       const topics = s.topics.filter((t) => t.id !== id);
       const own = s.topics.findIndex((t) => t.id === id);
       const ownT = own >= 0 && own < KB_RING_MAX ? s.topics[own] : undefined;
-      const domains = withDomain(s.domains, domain);
-      if (s.flights.some((f) => f.id === id)) return { ...s, now, topics, domains }; // a repeat of the same promote
+      if (s.flights.some((f) => f.id === id)) return { ...s, now, topics }; // a repeat of the same promote
       let flights = [
         ...s.flights,
         {
@@ -201,7 +194,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         const drop = queued[0]!;
         flights = flights.filter((f) => f !== drop); // the one thing that is dropped: an absurd backlog, oldest first
       }
-      return { ...s, now, topics, domains, flights, slotSeq: ownT ? s.slotSeq : s.slotSeq + 1 };
+      return { ...s, now, topics, flights, slotSeq: ownT ? s.slotSeq : s.slotSeq + 1 };
     }
     case "curate-start": {
       const id = topicOf(e);
@@ -224,10 +217,9 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         ...(d.tokens !== undefined ? { tokens: d.tokens } : {}),
       };
       const domain = result.domain;
-      const domains = withDomain(s.domains, domain);
       const hit = id ? s.flights.find((f) => f.id === id && !f.result) : undefined;
       if (hit) {
-        return { ...s, now, curator, domains, flights: s.flights.map((f) => (f === hit ? { ...f, result, ...(domain && !f.domain ? { domain } : {}) } : f)) };
+        return { ...s, now, curator, flights: s.flights.map((f) => (f === hit ? { ...f, result, ...(domain && !f.domain ? { domain } : {}) } : f)) };
       }
       const flight: KbFlight = {
         id: id ?? e.id,
@@ -241,7 +233,7 @@ export function reduceKbLife(s: KbLife, e: ActivityEvent, now: number): KbLife {
         result,
         synthetic: true,
       };
-      return { ...s, now, curator, domains, flights: [...s.flights, flight], slotSeq: s.slotSeq + 1 };
+      return { ...s, now, curator, flights: [...s.flights, flight], slotSeq: s.slotSeq + 1 };
     }
   }
   return s;
@@ -360,8 +352,10 @@ export function kbLifeRate(s: KbLife, now: number): "none" | "float" | "fast" {
 /** True while something is moving or fading (a frame loop is worth running). */
 export const kbLifeBusy = (s: KbLife, now: number): boolean => kbLifeRate(s, now) !== "none";
 
-/** The curator shimmers while it works a topic (curate-start) or a flight is waiting at it. */
-export const curatorBusy = (s: KbLife): boolean => Object.keys(s.curator).length > 0 || s.flights.some((f) => f.stage === "wait" && !f.result);
+/** The domains being filed into: of each entry the curator works on (curate-start) or that waits for its decision. Unknown domains are left out. */
+export const kbFilingDomains = (s: KbLife): string[] => [
+  ...new Set(s.flights.filter((f) => f.kind !== "work" && !f.result && f.domain && (f.stage === "wait" || f.id in s.curator)).map((f) => f.domain!)),
+];
 
 export type KbVisual = "grow" | "ring" | "ghost" | "none";
 /** The filing visual of a curator outcome: a create grows in, an update / merge pulses a ring, a retire turns into a fading dashed ghost; reject / parked file nothing. */
@@ -388,7 +382,7 @@ export function kbHoverText(x: { title?: string; outcome: string; domain?: strin
   return [x.title || "Entry", OUTCOME_WORD[x.outcome] ?? x.outcome, where].filter(Boolean).join(" · ");
 }
 
-/** Items still waiting for the curator: queued, flying to Home, or orbiting it (not yet answered). Also what the Activity panel's pending count reads. */
+/** Items still waiting for the curator: queued, on the way to the curator, or waiting for it (not yet answered). Also what the Activity panel's pending count reads. */
 export const kbPendingCount = (s: KbLife): number => s.flights.filter((f) => f.kind !== "work" && !f.result && f.stage !== "fade").length;
 
 /** One waiting contribution as the hub lists it (GET /v1/kb/activity incoming.wolves[].items). */
@@ -401,7 +395,7 @@ export interface KbPendingItem {
 const KB_PENDING_MAX = 60;
 
 /**
- * Make the orbit match the hub's real queue: unseen items join it already waiting at Home; items seeded earlier that the hub no longer lists
+ * Make the orbit match the hub's real queue: unseen items join it already waiting; items seeded earlier that the hub no longer lists
  * (filed while no event reached us) leave. Flights fed by live events are never touched. Returns `s` when nothing changed.
  */
 export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: number): KbLife {
@@ -409,7 +403,6 @@ export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: n
   const have = new Set(s.flights.map((f) => f.id));
   let flights = s.flights.filter((f) => !f.pending || f.result || listed.has(f.id));
   let slotSeq = s.slotSeq;
-  let domains = s.domains;
   for (const i of items) {
     if (have.has(i.denTopicId) || flights.length >= KB_PENDING_MAX) continue;
     flights = [
@@ -426,9 +419,8 @@ export function syncPendingKb(s: KbLife, items: readonly KbPendingItem[], now: n
         pending: true,
       },
     ];
-    domains = withDomain(domains, i.domain);
   }
-  return flights.length === s.flights.length && flights.every((f, i) => f === s.flights[i]) ? s : { ...s, now, flights, slotSeq, domains };
+  return flights.length === s.flights.length && flights.every((f, i) => f === s.flights[i]) ? s : { ...s, now, flights, slotSeq };
 }
 
 /** The wolf's gathered topics in slot order (for drawing them beside it). */

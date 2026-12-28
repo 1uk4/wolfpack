@@ -45,7 +45,7 @@ export function wireLoops(opts: HubOptions, d: WireLoopsDeps) {
     });
     if (out.body.ok) {
       const r = out.body.data as LoopRunReply | undefined;
-      if (r?.status === "started") return { kind: "started", threadId: r.threadId };
+      if (r?.status === "started") return { kind: "started", threadId: r.threadId, model: r.model, fallbackFrom: r.fallbackFrom };
       if (r?.status === "busy" || r?.status === "already_running") return { kind: r.status };
       return { kind: "unavailable", reason: r?.status === "unavailable" ? r.reason : "unexpected answer" };
     }

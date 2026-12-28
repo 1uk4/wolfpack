@@ -11,10 +11,27 @@ A loop is a work item with a `loop` block. On its schedule the hub starts a run:
 | `ifOffline` | `skip` or `retry` while the wolf's machine is offline |
 | `enabled` | on or off |
 | `dropAfterMinutes` | optional: a waiting or retrying run gives up after this long or at the next occurrence, whichever comes first (recorded as skipped); without it, only the next occurrence applies |
+| `model` | optional `{provider, id}`: the model this loop runs on; absent means the wolf's default (its `main` tier) |
 
 Editing `repeat` to fire sooner pulls `scheduledFor` forward, so a later manual `schedule.at` on a loop is overridden; use `enabled: false` to pause.
 
 Other item fields: `assignee` is the wolf, `durationMinutes` the time cap per run, `title` the loop's name. Only the owner writes the loop block.
+
+## Model
+
+- Pick a model in the loop editor, the new loop wizard or "Make it a loop". Without a pick the loop follows the wolf's default, also when that changes.
+- The pick applies to the loop's own thread, not to sub-agents it starts.
+- If the picked model is unavailable or fails before it replies or calls a tool, the run is sent once more on the default, under the same time cap. Run history then says so, for example "Opus 5 failed, used the default Sonnet 5".
+- Over the API, a `loop` PATCH without `model` keeps the pick and `"model": null` clears it. A picked model is not checked against the wolf's models when saved.
+- Run history names the model of each run made since loop models shipped. It is the model asked for: if a provider answers with another model by itself, history still shows the one asked for.
+
+### Updating to a release with loop models
+
+1. Update and reload every console first. An older console cannot load the Loops page once any loop has a pick, nor the run history of a loop once a run in it names a model.
+2. Update the hub, then the wolves.
+3. Pick models only when all of them are updated. An older wolf cannot read a loop that has a pick, so that loop does not run there.
+
+Rolling back the hub keeps every loop with its schedule and on/off state. Picks and run models are hidden while the older hub runs, loops run on the default, and both come back with the newer hub.
 
 ## Results
 

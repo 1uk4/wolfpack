@@ -58,11 +58,6 @@ export interface PointerDeps {
   /** The overlay thing under a screen point (touch gets a bigger pad inside), or null. */
   overlayHit: (pos: Point, pointerType: string) => OverlayHit | null;
   setOverlayHover: (hit: OverlayHit | null) => void;
-  /** The den icon: is it under the point, follow the pointer (world units), drop it pinned, release it (true when it was pinned). */
-  denHit?: (pos: Point, pointerType: string) => boolean;
-  denDragTo?: (x: number, y: number) => void;
-  denDrop?: () => void;
-  denUnpin?: () => boolean;
   /** The group bubble under a world point. */
   groupAt: (wx: number, wy: number) => { id: string } | null;
   zoomToGroup: (id: string) => void;
@@ -111,8 +106,6 @@ interface Press {
   moved: boolean;
   node: PinNode | null;
   overlay: OverlayHit | null;
-  /** The press is on the den icon (set once it passes the click slop, the den is dragged). */
-  den?: boolean;
 }
 
 export function createPointerInput(deps: PointerDeps) {
@@ -177,7 +170,6 @@ export function createPointerInput(deps: PointerDeps) {
       moved: false,
       node,
       overlay,
-      den: !oh && !node && !!deps.denHit?.(pos, e.pointerType),
     };
     if (node) {
       node.fx = node.x;
@@ -209,9 +201,6 @@ export function createPointerInput(deps: PointerDeps) {
         p.node.fx = w.x - (sh?.x ?? 0);
         p.node.fy = w.y - (sh?.y ?? 0);
         deps.markDirty(); // the sim only ticks inside a frame: a drag move must wake an idle loop
-      } else if (p.den) {
-        const w = screenToWorld(camera.transform, pos);
-        deps.denDragTo?.(w.x, w.y);
       } else {
         const from = wasMoved ? p.last : p.start;
         panBy(camera, pos.x - from.x, pos.y - from.y);
@@ -225,11 +214,6 @@ export function createPointerInput(deps: PointerDeps) {
     if (oh) {
       if (hover.id && setHover(hover, null)) deps.markDirty();
       deps.setCursor("pointer");
-      return;
-    }
-    if (deps.denHit?.(pos, e.pointerType)) {
-      if (hover.id && setHover(hover, null)) deps.markDirty();
-      deps.setCursor("grab"); // the Den is the one draggable overlay thing
       return;
     }
     const node = pickAt(pos);
@@ -258,10 +242,6 @@ export function createPointerInput(deps: PointerDeps) {
       if (!p.moved) deps.callbacks.onSelect(p.node.id, worldToScreen(camera.transform, p.node));
       return;
     }
-    if (p.den && p.moved) {
-      deps.denDrop?.();
-      return;
-    }
     if (p.moved) return;
     if (p.overlay) {
       deps.callbacks.onOverlaySelect?.(p.overlay, e.pointerType);
@@ -287,7 +267,6 @@ export function createPointerInput(deps: PointerDeps) {
     const p = press;
     if (!p || p.pointerId !== e.pointerId) return;
     press = null;
-    if (p.den && p.moved) deps.denDrop?.();
     if (p.node) {
       unpin(p.node);
       endDrag(sim, p.node.id, p.moved);
@@ -303,7 +282,6 @@ export function createPointerInput(deps: PointerDeps) {
   };
 
   const onDoubleClick = (e: PointerLike): void => {
-    if (deps.denHit?.(posOf(e), e.pointerType) && deps.denUnpin?.()) return;
     const node = pickAt(posOf(e));
     if (node) deps.callbacks.onNodeDoubleClick?.(node.id);
   };

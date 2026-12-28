@@ -1,6 +1,5 @@
 import { forceLink, forceManyBody, forceSimulation, type Simulation, type SimulationLinkDatum } from "d3-force";
 import { DEP_SPRING_STRENGTH } from "./dep-palette.ts";
-import { homeRepelForce } from "./home-repel.ts";
 import {
   ALPHA_DECAY,
   CHARGE_STRENGTH,
@@ -87,8 +86,6 @@ export interface SimOptions {
   alphaDecay?: number;
   velocityDecay?: number;
   gravity?: { x: number; y: number; strength: number };
-  /** Gentle push-out around home for KB and work nodes inside the radius (home-repel.ts). Leave undefined to disable. */
-  homeRepel?: { x: number; y: number; radius: number };
   /** Faint additional springs on dependency edges. Callers supply only edges within a Factory so KB placement stays as is. */
   depSprings?: { edges: ReadonlyArray<LayoutEdge>; strength?: number; distance?: number };
   /** Attraction to the centroid of a node's own cluster; zero strength or an empty list turns it off. */
@@ -145,7 +142,7 @@ function centroidForce(
 
 /**
  * Builds the layout's force simulation: hierarchy links, charge, gravity, optional cluster and group attraction, dependency springs,
- * depth anchoring and the home repeller. The d3 simulation comes back stopped, updates `nodes` in place and is deterministic.
+ * depth anchoring. The d3 simulation comes back stopped, updates `nodes` in place and is deterministic.
  */
 export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArray<LayoutEdge>, options: SimOptions = {}): LayoutSimulation {
   const baseLength = options.linkDistance ?? LINK_DISTANCE;
@@ -325,9 +322,5 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
   }
 
   // No separate tether: the Factory's links are full-strength springs (see the link force), never a hard cap.
-
-  // Added last so it acts on the velocities every other force produced in this tick.
-  const home = options.homeRepel;
-  if (home) sim.force("homeRepel", homeRepelForce(nodes, home));
   return sim;
 }

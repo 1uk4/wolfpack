@@ -20,7 +20,6 @@ const dist = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y);
 describe("layout barrel", () => {
   it("keeps every export name the console already imports", () => {
     const names = [
-      "HOME_CLEAR_RADIUS",
       "CHARGE_STRENGTH",
       "LINK_DISTANCE",
       "LINK_STRENGTH",
@@ -55,13 +54,6 @@ describe("incrementalLayout", () => {
     assert.deepEqual([...one], [...two]);
     for (const [, p] of one) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
     assert.equal(one.size, 4);
-  });
-
-  it("settle output leaves no node on the home icon, even when stored positions sit on home", () => {
-    const previous = new Map<string, Position>(ns.map((n, i) => [n.id, { x: i * 4, y: i * 2 }]));
-    const out = incrementalLayout(ns, es, previous);
-    const inside = [...out].filter(([, p]) => Math.hypot(p.x, p.y) <= 17).map(([id]) => id);
-    assert.deepEqual(inside, []);
   });
 
   it("re-settling a settled layout barely moves it", () => {

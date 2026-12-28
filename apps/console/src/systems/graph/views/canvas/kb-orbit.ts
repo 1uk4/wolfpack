@@ -1,9 +1,9 @@
 /**
- * The Home orbit (work-wolfpack-W24l0C6): helpers the KB life drawing uses for entries that wait at Home (the curator) and for entries
- * tied to a work item. Pure functions plus two small draws; the state lives in src/core kb-life.ts.
- *  - a work-record save flies from its wolf to the feature's node and fades there (never to Home);
- *  - a graduation starts at the feature's node and joins the Home orbit, marked with a ring;
- *  - the orbit shows at most `max` dots, the rest is a "+N" count.
+ * KB flight helpers (work-wolfpack-W24l0C6) for the KB life drawing: entries tied to a work item, and the cap on a wolf's orbit.
+ * Pure functions plus two small draws; the state lives in kb-life.ts.
+ *  - a work-record save flies from its wolf to the feature's node and fades there;
+ *  - a graduation starts at the feature's node, marked with a ring;
+ *  - a wolf's orbit shows at most `max` waiting dots, the rest is a "+N" count beside it.
  */
 import { targetNodeId } from "../../model/live/live-targets";
 import { type KbFlight } from "../../model/live/kb-life";
@@ -38,12 +38,12 @@ export function workFlightPos(f: Pick<KbFlight, "stage" | "at" | "endAt">, start
   return { x: start.x + (node.x - start.x) * e, y: start.y + (node.y - start.y) * e };
 }
 
-/** "+N" beside Home: entries waiting past the orbit's cap. */
-export function drawOrbitOverflow(ctx: CanvasRenderingContext2D, cur: Pt, extra: number, k: number, r: number, color: string, font: string): void {
+/** "+N" beside a wolf: its entries waiting past the orbit's cap. */
+export function drawOrbitOverflow(ctx: CanvasRenderingContext2D, wolf: Pt, extra: number, k: number, r: number, color: string, font: string): void {
   if (extra <= 0) return;
   ctx.fillStyle = color;
   ctx.font = `600 ${10 / k}px ${font}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(`+${extra}`, cur.x + r + 6 / k, cur.y - r);
+  ctx.fillText(`+${extra}`, wolf.x + r + 6 / k, wolf.y - r);
 }

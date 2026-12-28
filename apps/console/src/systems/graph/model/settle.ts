@@ -1,11 +1,9 @@
 import { createGraphSimulation, factoryRests, isOverlayNode, type DepthAnchor, type SimOptions } from "./force-sim.ts";
 import type { Position } from "./geometry.ts";
-import { settleAroundHome } from "./home-repel.ts";
 import {
   BOOTSTRAP_GRAVITY,
   CLUSTER_PULL_STRENGTH,
   GROUP_PULL_STRENGTH,
-  HOME_CLEAR_RADIUS,
   INCREMENTAL_GRAVITY,
   RIM_SPACING,
   type LayoutEdge,
@@ -80,7 +78,7 @@ function shortestArc(a: number, b: number): number {
 /**
  * Lay out `nodes` around the positions already stored for them. Stored nodes begin at their saved spot and are tugged back toward it
  * a little on every tick. Newcomers start beside their neighbours, otherwise on the rim, otherwise scattered about. The run lasts a
- * fixed tick count and ends by moving things off the home icon. Seeds derive from node ids, so the result is deterministic.
+ * fixed tick count. Seeds derive from node ids, so the result is deterministic.
  */
 export function incrementalLayout(
   allNodes: ReadonlyArray<{ id: string }>,
@@ -159,7 +157,6 @@ export function incrementalLayout(
   const levels = options.depthAnchor && { ...options.depthAnchor, center: options.depthAnchor.center ?? ORIGIN };
   const sim = createGraphSimulation(bodies, edges, {
     gravity: { ...ORIGIN, strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY) },
-    homeRepel: { ...ORIGIN, radius: HOME_CLEAR_RADIUS },
     depSprings: options.depSprings,
     linkLengths: options.linkLengths,
     clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },
@@ -193,8 +190,6 @@ export function incrementalLayout(
       if (!(byDepth && depthMode === "vertical")) n.y = blend(home.y, cy);
     }
   }
-  // The pull-back may have dragged nodes onto home again, so finish with one smooth outward push.
-  settleAroundHome(bodies, ORIGIN, HOME_CLEAR_RADIUS);
   const result = new Map<string, Position>();
   for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
   return result;

@@ -1,7 +1,7 @@
 /**
  * THE WOLF STATE MACHINE (pure): resting -> working -> lingering -> returning -> resting (work-wolfpack-LX5JYDd, concept frames/polish p-den).
- * An event sends the wolf along waypoints (den -> domain nodes -> target: along connections, not a straight line) at the pace; it settles
- * at the target (lingering, the den tether strengthening). It goes home `returnAfterEventSec` after its last event, or `returnAfterIdleSec`
+ * An event sends the wolf along waypoints (one leg to the target) at the pace; it settles
+ * at the target (lingering). It goes home `returnAfterEventSec` after its last event, or `returnAfterIdleSec`
  * after its thread went idle; never while it has a needs-you question. Times are wall ms, motion is dt seconds.
  */
 import { floatStep } from "./live-wolf-float";
@@ -19,7 +19,7 @@ export interface WolfMotion {
   path: Pt[];
   len: number;
   pr: number;
-  /** Waypoints back to the den (the trip's, reversed, without the target). */
+  /** Waypoints back (the trip's, reversed, without the target). */
   back: Pt[];
   lastEventAt: number;
   /** When the wolf's threads and subagents went idle (null while any is working). */
@@ -31,7 +31,6 @@ export interface WolfMotion {
   pinned: boolean;
 }
 export interface WolfCtx {
-  den: Pt;
   /** The wolf's resting slot now (moves with the orbit). */
   rest: Pt;
   needsYou: boolean;
@@ -91,46 +90,11 @@ export function wolfEvent(m: WolfMotion, now: number, via: readonly Pt[]): void 
   m.phase = "working";
 }
 
-/** Seconds into the den tether ramp: 0 unless lingering, 1 after `lingerRampSec`. */
-export function tetherStrength(m: WolfMotion, now: number, t: LiveTuning): number {
-  if (m.phase !== "lingering" || m.arrivedAt === undefined) return 0;
-  return Math.min(1, Math.max(0, (now - m.arrivedAt) / (t.lingerRampSec * 1000)));
-}
-
-/** Where a resting wolf of `n` sits (index `i` in name order): evenly round the den, slowly orbiting, breathing; offline a little further out. `m` = world per ref px, `tSec` = clock. */
-export function restSlot(i: number, n: number, tSec: number, online: boolean, den: Pt, m: number, t: LiveTuning, reduced = false): Pt {
+/** Where a resting wolf of `n` sits (index `i` in name order): evenly round the layout `centre`, slowly orbiting, breathing; offline a little further out. `m` = world per ref px, `tSec` = clock. */
+export function restSlot(i: number, n: number, tSec: number, online: boolean, centre: Pt, m: number, t: LiveTuning, reduced = false): Pt {
   const a = -Math.PI / 2 + (Math.PI * 2 * i) / Math.max(1, n) + (reduced ? 0 : tSec * t.restOrbitRadPerSec * (online ? 1 : 0.5));
   const r = (t.restRadiusPx + (online ? 0 : t.restOfflineExtraPx) + (reduced ? 0 : t.restBreathPx * Math.sin(tSec * t.restBreathRadPerSec))) * m;
-  return { x: den.x + Math.cos(a) * r, y: den.y + Math.sin(a) * r };
-}
-
-export interface OrbitWeights {
-  homeSpring: number;
-  threadPull: number;
-  focusPull: number;
-  subPull: number;
-}
-/**
- * THE FORCE MODEL (pure): the wolf's equilibrium round Home. Its rest slot (on the rest orbit) anchors a spring of weight `homeSpring`;
- * every active thread, focus node (KB entry / work item its home thread reads or writes) and own sub-agent pulls with its kind's weight.
- * The result is the weighted mean of rest and the pull points, so it always lies between them: the spring bounds how far a pull takes it.
- * Callers ease toward it (wolfStep) and snap to it under reduced motion.
- */
-export function orbitTarget(rest: Pt, threads: readonly Pt[], focus: readonly Pt[], subs: readonly Pt[], w: OrbitWeights, _reduced: boolean): Pt {
-  let fx = 0;
-  let fy = 0;
-  let sum = w.homeSpring;
-  const add = (ps: readonly Pt[], k: number) => {
-    for (const p of ps) {
-      fx += k * (p.x - rest.x);
-      fy += k * (p.y - rest.y);
-      sum += k;
-    }
-  };
-  add(threads, w.threadPull);
-  add(focus, w.focusPull);
-  add(subs, w.subPull);
-  return { x: rest.x + fx / sum, y: rest.y + fy / sum };
+  return { x: centre.x + Math.cos(a) * r, y: centre.y + Math.sin(a) * r };
 }
 
 /** Whether the return is due (never while a question waits). */

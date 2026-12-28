@@ -1,6 +1,6 @@
 import type { MotionMode } from "./motion-mode";
 /**
- * THE ONE TUNING TABLE for the den, the wolf states and the feature rings (work-wolfpack-LX5JYDd, work-wolfpack-1Djd6IR).
+ * THE ONE TUNING TABLE for the wolf states and the feature rings (work-wolfpack-LX5JYDd, work-wolfpack-1Djd6IR).
  * Defaults are the owner's concept (frames/polish: p-den and p-rings). Lengths marked "ref px" scale with the overlay's zoom factor `m`.
  */
 export interface LiveTuning {
@@ -9,33 +9,23 @@ export interface LiveTuning {
   /** A wolf goes home this long after its last event, or after the idle one once its thread is idle and the turn has ended (seconds). */
   returnAfterEventSec: number;
   returnAfterIdleSec: number;
-  /** The den tether strengthens over this long once the wolf has settled (seconds). */
-  lingerRampSec: number;
   /** Speed cap of a wolf's trip (ref px per second, on the eased path's peak). */
   maxWolfSpeedPx: number;
   /** Resting orbit: radius (ref px), extra radius for an offline wolf, angular speed (rad/s), breathing amplitude (ref px) and rate (rad/s). */
   restRadiusPx: number;
-  /** Wolf force model (live-den orbitTarget): weights of the Home spring and of the thread and focus pulls (the sub-agent pull is `subPull` below); the ring (ref px) memory items orbit Home on; most items shown. */
-  homeSpring: number;
-  threadPull: number;
-  focusPull: number;
   kbRingPx: number;
   kbMaxItems: number;
   restOfflineExtraPx: number;
   restOrbitRadPerSec: number;
   restBreathPx: number;
   restBreathRadPerSec: number;
-  /** Floating wolves: the weight of each link's pull (the Den, a feature wolf, a sub-agent, a recently touched graph node; a feature wolf's own work node), the spring rate (1/s, critically damped) and the least distance (ref px) kept from the den and between wolves. */
-  pullDen: number;
+  /** Floating wolves: the weight of each link's pull (a feature wolf, a sub-agent, a recently touched graph node; a feature wolf's own work node), the spring rate (1/s, critically damped) and the least distance (ref px) kept between wolves. */
   pullFeature: number;
   pullSub: number;
   pullTarget: number;
   pullWorkNode: number;
   floatOmega: number;
-  keepDenPx: number;
   keepApartPx: number;
-  /** The den disc (ref px). */
-  denRadiusPx: number;
   /** Chat pull: the share of the way to the target the whole group is drawn (pull x reach), held for holdMul x pace. */
   chatPull: number;
   chatReach: number;
@@ -94,27 +84,20 @@ export const LIVE_TUNING: LiveTuning = {
   paceSec: 30,
   returnAfterEventSec: 180,
   returnAfterIdleSec: 45,
-  lingerRampSec: 45,
   maxWolfSpeedPx: 900,
   restRadiusPx: 84,
-  homeSpring: 1,
-  threadPull: 0.5,
-  focusPull: 0.5,
   kbRingPx: 40,
   kbMaxItems: 6,
   restOfflineExtraPx: 12,
   restOrbitRadPerSec: 0.05,
   restBreathPx: 5,
   restBreathRadPerSec: 1.2,
-  pullDen: 1,
   pullFeature: 0.5,
   pullSub: 0.5,
   pullTarget: 0.5,
   pullWorkNode: 4,
   floatOmega: 1.4,
-  keepDenPx: 60,
   keepApartPx: 40,
-  denRadiusPx: 20,
   chatPull: 0.7,
   chatReach: 0.8,
   chatHoldMul: 1.1,
@@ -160,7 +143,6 @@ export interface OverlaySettings {
   subagentFadeSec: number;
   motion: MotionMode;
   memory: boolean;
-  home: boolean;
   subPull: number;
 }
 export const LIVE_DEFAULTS: OverlaySettings = {
@@ -170,7 +152,6 @@ export const LIVE_DEFAULTS: OverlaySettings = {
   subagentFadeSec: 15,
   motion: "on",
   memory: true,
-  home: true,
   subPull: 1,
 };
 
@@ -185,7 +166,6 @@ export function liveSettingsOf(settings: unknown): OverlaySettings {
     subagentFadeSec: num(l.subagentFadeSec, LIVE_DEFAULTS.subagentFadeSec, 0, 300),
     motion: l.motion === "off" ? "off" : "on",
     memory: l.memory !== false,
-    home: l.home !== false,
     subPull: num(l.subPull, LIVE_DEFAULTS.subPull, 0.1, 5),
   };
 }

@@ -34,7 +34,7 @@ const median = (v: number[]): number => {
 };
 
 /**
- * The box of the finite, sane points (null when none). One body that flew off (a sim blow-up) must not shrink the framing or drag Home's
+ * The box of the finite, sane points (null when none). One body that flew off (a sim blow-up) must not shrink the framing or drag the layout centre
  * centre: with 8+ points, anything farther from the median point than 20x the median distance (at least 2000) is left out.
  */
 export function boundsOf(pts: readonly Point[]): Bounds | null {

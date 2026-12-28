@@ -1,16 +1,15 @@
 /**
  * KB LIFE drawing (world coordinates, camera applied, like the rest of the overlay): buffer rings around the wolves, gathered topic dots,
- * flights to the curator mark, the curator's shimmer, and the results (a new node / a pulse on the entry / a fade at the curator).
+ * topics waiting on their wolf's orbit, the amber
+ * filing glow round a domain, filed entries flying to their node, and the results (a new node / a pulse on the entry).
  * Pure function of (KbLife, clock): all state lives in src/core/graph/live/kb-life.ts. Sizes are screen px (divided by the zoom k).
- * The curator is a small mark near the KB domains (the hub has no node on the map): the middle of the domain nodes seen, eased toward
- * the graph centre, so it never sits on a domain.
  */
 import {
-  curatorBusy,
   displayFill,
   KB_FILL_EASE_MS,
   KB_NERVE_GLOW_MS,
   KB_NERVE_MS,
+  kbFilingDomains,
   kbHoverText,
   kbNerveState,
   kbVisualOf,
@@ -38,13 +37,14 @@ export interface KbDrawHost {
   nodePos(id: string): Pt | null;
   hasNode(id: string): boolean;
   nodeColor(id: string): string | undefined;
-  center(): Pt;
+  /** A node's drawn radius (world); null or absent: unknown. */
+  nodeRadius?(id: string): number | null;
   /** The tree edges (either direction), for the nerve path. Absent: the nerve is a dot at the entry. */
   edgesOf?(): readonly { from: string; to: string }[];
   colors: { node: string; label: string; hoverText: string };
   fontFamily: string;
 }
-/** What the log hovers or selects: a flying topic and / or the curator mark. */
+/** What the log hovers or selects: a flying topic and / or the curator's filing glow. */
 export interface KbFocus {
   topicId?: string;
   curator?: boolean;
@@ -65,18 +65,14 @@ export interface KbWolfBody {
   alpha: number;
 }
 
-const KB_LIT_S = KB_NERVE_GLOW_MS / 1000;
 const AMBER = "#ffd166";
+/** A domain node's radius (ref px) when the host cannot say. */
+const KB_DOMAIN_R = 20;
 const smooth = (t: number) => {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
 };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-/** The curator IS Home: its position is the graph centre the wolves orbit. */
-function curatorPos(_kb: KbLife, host: KbDrawHost, home?: Pt): Pt {
-  return home ?? host.center();
-}
 
 /** Where a result lands: the entry's node, else its section, else its domain; null when the map has none of them. */
 function resultPos(host: KbDrawHost, r: KbResult | undefined, domain?: string): Pt | null {
@@ -85,7 +81,7 @@ function resultPos(host: KbDrawHost, r: KbResult | undefined, domain?: string): 
   return null;
 }
 
-/** The domain node a filed entry flies to first. */
+/** A domain's node, where a filed entry of a wolf that is not on the map starts. */
 function domainPos(host: KbDrawHost, domain: string | undefined): Pt | null {
   return domain && host.hasNode(`dom:${domain}`) ? host.nodePos(`dom:${domain}`) : null;
 }
@@ -132,11 +128,7 @@ export function drawKbLife(
   focus: KbFocus | null,
   m = KB_UNIT,
   targets?: KbHoverTarget[],
-  home?: Pt,
 ): void {
-  const cur = curatorPos(kb, host, home);
-  const view = viewOf(ctx) ?? undefined;
-  const busy = curatorBusy(kb);
   const hasLife = Object.keys(kb.wolves).length > 0 || kb.flights.length > 0 || kb.pulses.length > 0 || Object.keys(kb.curator).length > 0;
   if (!hasLife) return;
   ctx.save();
@@ -184,27 +176,31 @@ export function drawKbLife(
     });
   }
 
-  // Home is the curator: no mark of its own, just the amber shimmer round the Home disc while it works.
-  const hr = LIVE_TUNING.denRadiusPx * m;
-  if (busy) {
+  // The amber filing glow, round each domain node an entry is being filed into.
+  for (const domain of kbFilingDomains(kb)) {
+    const id = `dom:${domain}`;
+    const at = domainPos(host, domain);
+    if (!at) continue;
+    const r = host.nodeRadius?.(id) ?? KB_DOMAIN_R * m;
     const a = reduced ? 0 : wall / 420;
     ctx.lineWidth = 2 / k;
     ctx.strokeStyle = rgba(AMBER, 0.9);
     ctx.beginPath();
-    ctx.arc(cur.x, cur.y, hr + 3 / k, a, a + (reduced ? Math.PI * 2 : 1.7));
+    ctx.arc(at.x, at.y, r + 3 / k, a, a + (reduced ? Math.PI * 2 : 1.7));
     ctx.stroke();
     if (!reduced) {
       const g = 0.5 + 0.5 * Math.sin(wall / 260);
       ctx.fillStyle = rgba(AMBER, 0.08 + 0.1 * g);
       ctx.beginPath();
-      ctx.arc(cur.x, cur.y, hr + (6 + 4 * g) / k, 0, Math.PI * 2);
+      ctx.arc(at.x, at.y, r + (6 + 4 * g) / k, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (focus?.curator) ring(ctx, at, r + 8 / k, host.colors.hoverText, k);
   }
-  if (focus?.curator) ring(ctx, cur, hr + 8 / k, host.colors.hoverText, k);
 
-  // Flights.
+  // Flights: waiting ones stay on their wolf's orbit; filed ones fly to their node.
   const queuedIdx = new Map<string, number>();
+  const waiting = new Map<string, number>(); // per wolf: entries not yet filed
   for (const f of kb.flights) {
     const body = f.wolf ? wolfOf(f.wolf) : undefined;
     const color = body?.color ?? host.nodeColor(`dom:${f.domain ?? f.result?.domain ?? ""}`) ?? host.colors.node;
@@ -214,13 +210,22 @@ export function drawKbLife(
       queuedIdx.set(f.wolf, (queuedIdx.get(f.wolf) ?? 0) + 1);
     }
     const wp = f.workItem ? flightWorkPos(host, f) : null; // work-record save: ends at the feature's node; graduation: starts there
-    const start = f.graduated && wp ? wp : body ? beside(body, idx, k) : cur;
-    const p =
-      f.kind === "work" && wp
-        ? workFlightPos(f, start, wp, wall)
-        : flightPos(f, start, cur, domainPos(host, f.result?.domain ?? f.domain) ?? resultPos(host, f.result, f.domain), wall, k, reduced, m, view, body);
-    if ((f.stage !== "queued" || f.born !== undefined) && f.stage !== "fade" && shown++ >= LIVE_TUNING.kbMaxItems) continue;
-    const alpha = f.stage === "fade" ? 1 - smooth((wall - f.at) / Math.max(1, f.endAt - f.at)) : 1;
+    const domain = f.result?.domain ?? f.domain;
+    const from = {
+      ...(body ? { body, beside: beside(body, idx, k) } : {}),
+      node: f.graduated ? wp : null,
+      domain: domainPos(host, domain),
+      target: resultPos(host, f.result, f.domain),
+    };
+    const p = f.kind === "work" && wp ? workFlightPos(f, from.beside ?? wp, wp, wall) : flightPos(f, from, wall, k, reduced);
+    if (f.kind !== "work" && !f.result && f.stage !== "fade") {
+      const n = (waiting.get(f.wolf) ?? 0) + 1;
+      waiting.set(f.wolf, n);
+      if (n > LIVE_TUNING.kbMaxItems) continue; // the rest are the wolf's "+N"
+    }
+    if (!p) continue;
+    const fading = f.stage === "fade" || (f.stage === "place" && !from.target);
+    const alpha = fading ? 1 - smooth((wall - f.at) / Math.max(1, f.endAt - f.at)) : 1;
     const r = memoryDotRadius(body?.r ?? (LIVE_TUNING.homePx / 2) * m, k); // a share of the wolf icon's size, like the topic dots
     drawFlightDot(ctx, p, r, color, alpha, reduced);
     if (f.graduated) drawGraduatedMark(ctx, p, k, color);
@@ -239,15 +244,10 @@ export function drawKbLife(
         }),
       });
   }
-  drawOrbitOverflow(
-    ctx,
-    cur,
-    orbitOverflow(kb.flights.filter((f) => f.kind !== "work" && !f.result).length, LIVE_TUNING.kbMaxItems),
-    k,
-    hr,
-    host.colors.label,
-    host.fontFamily,
-  );
+  for (const [name, n] of waiting) {
+    const b = wolfOf(name);
+    if (b) drawOrbitOverflow(ctx, b, orbitOverflow(n, LIVE_TUNING.kbMaxItems), k, b.r + 14 / k, host.colors.label, host.fontFamily);
+  }
 
   // Results: the filed entry's nerve. A pulse runs down the tree edges (domain, section(s), entry), the path stays lit, then a ring at the entry.
   for (const pl of kb.pulses) {
@@ -415,26 +415,6 @@ function ring(ctx: CanvasRenderingContext2D, p: Pt, r: number, color: string, k:
   ctx.stroke();
 }
 
-/** The visible part of the map in world coordinates. */
-export interface WorldRect {
-  minX: number;
-  minY: number;
-  maxX: number;
-  maxY: number;
-}
-
-/** The world rectangle the canvas shows under its current transform (null when the transform cannot be inverted). */
-function viewOf(ctx: CanvasRenderingContext2D): WorldRect | null {
-  try {
-    const inv = ctx.getTransform().inverse();
-    const a = inv.transformPoint({ x: 0, y: 0 });
-    const b = inv.transformPoint({ x: ctx.canvas.width, y: ctx.canvas.height });
-    return { minX: Math.min(a.x, b.x), minY: Math.min(a.y, b.y), maxX: Math.max(a.x, b.x), maxY: Math.max(a.y, b.y) };
-  } catch {
-    return null;
-  }
-}
-
 /** A travelling dot's place at eased progress `t` (0..1) from `start` to `to`: a straight lerp bowed sideways (no bow under reduced motion). Live's flights and replay's dots both use it. */
 export function travelPos(start: Pt, to: Pt, t: number, k: number, reduced: boolean): Pt {
   const dx = to.x - start.x;
@@ -444,38 +424,35 @@ export function travelPos(start: Pt, to: Pt, t: number, k: number, reduced: bool
   return { x: lerp(start.x, to.x, t) - (dy / len) * bow, y: lerp(start.y, to.y, t) + (dx / len) * bow };
 }
 
-/** Where a flight is at `wall` (exported for the draw tests). With its wolf's `body` the flight starts on that wolf's orbit and flies to the curator from there; without one it uses the ring round the curator. */
-export function flightPos(
-  f: KbFlight,
-  start: Pt,
-  cur: Pt,
-  target: Pt | null,
-  wall: number,
-  k: number,
-  reduced: boolean,
-  m = KB_UNIT,
-  view?: WorldRect,
-  body?: OrbitBody,
-): Pt {
-  const slot = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : start; // no wolf body: the flight stays at its start
+/** What a flight can start from and fly to (world): its wolf (absent: not on the map), a graduation's feature node, its domain node, its result's node. */
+export interface FlightPlaces {
+  body?: OrbitBody;
+  /** The queued spot beside the wolf. */
+  beside?: Pt;
+  node?: Pt | null;
+  domain?: Pt | null;
+  target?: Pt | null;
+}
+
+/** Where a flight is at `wall` (exported for the draw tests): on its wolf's orbit until filed, then straight to the result's node; null = not drawn. */
+export function flightPos(f: KbFlight, at: FlightPlaces, wall: number, k: number, reduced: boolean): Pt | null {
+  const { body } = at;
   // A flight made from a topic dot carries on from the dot's place (no second trip from the wolf).
-  if (f.born !== undefined && (f.stage === "queued" || f.stage === "travel")) return body ? itemPos(body, f.slot, f.born, wall, k, reduced) : slot;
+  if (f.born !== undefined && body && (f.stage === "queued" || f.stage === "travel")) return itemPos(body, f.slot, f.born, wall, k, reduced);
+  const orbit = body ? wolfOrbitPos(body, f.slot, wall, reduced, k) : (at.node ?? null);
+  const start = at.node ?? at.beside ?? null;
+  const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
   switch (f.stage) {
     case "queued":
       return start;
-    case "travel": {
-      const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
-      return body ? travelPos(slot, cur, t, k, reduced) : travelPos(start, slot, t, k, reduced);
-    }
+    case "travel":
+      return orbit && start ? travelPos(start, orbit, t, k, reduced) : null;
     case "place": {
-      const to = target ?? { x: cur.x + 40 / k, y: cur.y - 30 / k };
-      const t = smooth((wall - f.at) / Math.max(1, f.endAt - f.at));
-      const base = body ? cur : slot;
-      // Home off screen: the entry enters from the screen edge nearest Home.
-      const from = view ? { x: Math.min(view.maxX, Math.max(view.minX, base.x)), y: Math.min(view.maxY, Math.max(view.minY, base.y)) } : base;
-      return { x: lerp(from.x, to.x, t), y: lerp(from.y, to.y, t) };
+      const from = orbit ?? at.domain ?? at.target ?? null;
+      if (!from || !at.target) return orbit; // nowhere to go: it fades at its wolf
+      return { x: lerp(from.x, at.target.x, t), y: lerp(from.y, at.target.y, t) };
     }
     default:
-      return slot;
+      return orbit;
   }
 }

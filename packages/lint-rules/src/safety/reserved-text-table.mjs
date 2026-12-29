@@ -10,6 +10,13 @@ const FOCUS = "packages/memory/src/den";
 const MEMORY = "packages/memory/src/x.ts";
 const ROUTE_USER = "packages/a/src/x.ts";
 
+const DATA_TEST = "apps/console/src/shared/data-layer-guard.test.ts";
+const CONSOLE_TESTS = ["apps/console/src/**/*.test.{ts,tsx}", "apps/console/src/**/{testing,__fixtures__}/**"];
+const SEAMS = "apps/console/src/systems/*/{service,hooks}.{ts,tsx}";
+const HOOKS = "apps/console/src/systems/a/hooks.ts";
+const SERVICE = "apps/console/src/systems/a/service.ts";
+const VIEW = "apps/console/src/systems/a/views/page.tsx";
+
 export default [
   {
     id: "focus-writers",
@@ -100,6 +107,71 @@ export default [
         at("apps/console/x.mjs", "fetch(`${base}/v1/contributions`);\n"),
         at(ROUTE_USER, `export const key = "POST /v1/contributions";\n`),
         at(ROUTE_USER, "fetch(`/v1/contributions?workspace=${w}`);\n"),
+      ],
+    },
+  },
+  {
+    id: "console-query-names",
+    enforces: "In the console, only shared/query and a system's service and hooks files name useQuery, useMutation or queryKey and their relatives.",
+    why: "Query calls and keys stay in the data layer (decision 0105): use a system's hooks.",
+    replaced: DATA_TEST,
+    files: ["apps/console/src/**/*.{ts,tsx}"],
+    except: [...CONSOLE_TESTS, "apps/console/src/shared/query/**", SEAMS],
+    pattern: /\b(useQuery|useMutation|useInfiniteQuery|useQueryClient|queryKey)\b/,
+    examples: {
+      good: [at(HOOKS, `useQuery({ queryKey: [] });\n`), at(VIEW, `useQueryState();\n`)],
+      bad: [at(VIEW, `useQuery(options);\n`), at(VIEW, `export const o = { queryKey: [] };\n`), at(VIEW, `q["useMutation"]();\n`)],
+    },
+  },
+  {
+    id: "console-old-loader-names",
+    enforces: "In the console's systems, shell and chat bar, only the data seams name useLoad or useAction.",
+    why: "The old loaders are gone: load and write through a system's hooks (decision 0105).",
+    replaced: DATA_TEST,
+    files: ["apps/console/src/systems/**/*.{ts,tsx}", "apps/console/src/shared/{shell,chat-bar}/**/*.{ts,tsx}"],
+    except: [...CONSOLE_TESTS, SEAMS, "apps/console/src/shared/shell/frame-data.ts"],
+    pattern: /\b(useLoad|useAction)\b/,
+    examples: {
+      good: [at(VIEW, `useLoaded();\n`), at("apps/console/src/shared/shell/frame-data.ts", `useLoad();\n`)],
+      bad: [at(VIEW, `useLoad(f);\n`), at("apps/console/src/shared/chat-bar/x.ts", `useAction(f);\n`)],
+    },
+  },
+  {
+    id: "console-service-no-runtime",
+    enforces: "A console system's service does not name useRuntime.",
+    why: "A service takes the api as a parameter; the hooks file reads the runtime.",
+    replaced: DATA_TEST,
+    files: ["apps/console/src/systems/*/service.ts"],
+    pattern: /\buseRuntime\b/,
+    examples: { good: [at(HOOKS, `useRuntime();\n`)], bad: [at(SERVICE, `useRuntime();\n`)] },
+  },
+  {
+    id: "console-seam-no-route",
+    enforces: "A console system's service and hooks files never name the route or location.",
+    why: "Two panes mount the same system: take ids as parameters; only views read the route.",
+    replaced: DATA_TEST,
+    files: [SEAMS],
+    pattern: /\blocation\b|\bhashRoute\b|\buseRoute\b|\buseHashQuery\b|\buseHashPath\b|route-seam/,
+    examples: {
+      good: [at(VIEW, `useRoute();\n`), at(HOOKS, `useThing(id);\n`)],
+      bad: [at(HOOKS, `useRoute();\n`), at(SERVICE, `export const h = window.location;\n`), at(HOOKS, `import "../../shared/shell/route-seam";\n`)],
+    },
+  },
+  {
+    id: "console-thread-no-api-route",
+    enforces: "The console's thread system writes no /api/ route.",
+    why: "The thread system talks to the hub through the SDK only (decision 0090).",
+    replaced: "apps/console/src/systems/thread/guard.test.ts",
+    files: ["apps/console/src/systems/thread/**"],
+    except: CONSOLE_TESTS,
+    // At the start of a string: a quote or backtick before it in the source, or nothing in a template's text.
+    pattern: /(?<![^"'`])\/api\//,
+    examples: {
+      good: [at("apps/console/src/systems/thread/x.ts", `import "../api/x";\n`)],
+      bad: [
+        at("apps/console/src/systems/thread/x.ts", `fetch("/api/x");\n`),
+        at("apps/console/src/systems/thread/x.ts", "fetch(`/api/${id}`);\n"),
+        at("apps/console/src/systems/thread/x.ts", "fetch(`${b}/api/x`);\n"),
       ],
     },
   },

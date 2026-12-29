@@ -94,14 +94,18 @@ Every hub read and write in the console goes through React Query, behind one ser
 
 **`shared/app/device-store.ts`** keeps only local device state: composer drafts and the SDK prefs cache. Hub data is persisted by the query persister. A refusal (403, 5xx) shows as an error even over a stored copy; the stored copy shows only when the hub did not answer. The thread transcript stays on its live stream and out of the cache.
 
-**Guard test** (`apps/console/src/shared/data-layer-guard.test.ts`, run by CI) fails when:
-- React Query, `useQuery`, `useMutation` or a raw `queryKey` appears outside `shared/query` and a system's `service.ts` and `hooks.ts`;
-- anything in a system outside those two files calls the SDK client or an old loader (`NOT_YET_MIGRATED` is empty);
-- the shell or chat bar calls the SDK client outside `frame-data.ts`;
-- a view imports its system's service;
-- a service imports React or the runtime;
-- a service or hooks file reads the route or keeps module-level state;
-- anything imports `use-load` or `use-action`.
+**Lint rules** (`pnpm lint`; all listed in [`packages/lint-rules/rules.md`](../../packages/lint-rules/rules.md)) fail when:
+- outside `shared/query` and a system's `service.ts` and `hooks.ts`, a file imports React Query (`wp/boundaries`) or names `useQuery`, `useMutation`, `useInfiniteQuery`, `useQueryClient` or `queryKey` (`wp/reserved-text`);
+- in a system outside `service.ts` and `hooks.ts`, a file reaches `client.api` or `useRuntime().client`, destructures `api` from the client, calls `api.<group>.<method>()` or destructures from `api` (`wp/no-client-call`), or names `useLoad` or `useAction` (`wp/reserved-text`);
+- in the shell or chat bar outside `frame-data.ts`, a file reaches `client.api` or `useRuntime().client` or destructures `api` from the client (`wp/no-client-call`), or names `useLoad` or `useAction` (`wp/reserved-text`);
+- a view imports its system's service, a service imports React or `shared/app/app`, or anything imports `use-load` or `use-action` (`wp/boundaries`);
+- a service names `useRuntime` (`wp/reserved-text`);
+- a service or hooks file names `location`, `hashRoute`, `useRoute`, `useHashQuery`, `useHashPath` or `route-seam` (`wp/reserved-text`);
+- a service or hooks file has a module-level `let` or `var`, a module-level `const` that starts from a new `Map`, `Set` or `WeakMap` (also cast, with `!`, or with `set` or `add` chained on it), or default-exports one (`wp/no-module-state`);
+- the thread system writes `?from=` or `&from=` in a string or template, a `from:` value in an object literal (whatever its type; the `{ from }` shorthand passes), or `.set("from", …)` or `.append("from", …)` (`wp/no-from-param`);
+- the thread system imports from `src/server` or `app/` (`wp/boundaries`), or has a string or template text starting with `/api/`, including the text after a `${…}` (`wp/reserved-text`).
+
+Test, `testing` and `__fixtures__` files are not checked. The rules read code, not comments, and follow no aliases: a client or `api` kept under another name is not seen.
 
 ### Hash router and old paths
 

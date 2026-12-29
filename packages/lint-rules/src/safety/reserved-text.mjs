@@ -1,7 +1,17 @@
 import { inScope, repoPathOf } from "../scope.mjs";
 import table from "./reserved-text-table.mjs";
 
-const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry) }));
+/** The pattern without a leading lookbehind: what comes before a string's text differs between the string and the source (`${b}/api/`). */
+const anywhere = ({ source, flags }) => new RegExp(source.replace(/^\(\?<[!=](?:\[[^\]]*\]|\\.|[^()[\\])*\)/, ""), flags);
+/** Throws for a pattern the text pre-check cannot run over a whole file: it would skip files the pattern should report. */
+const precheck = ({ id, pattern }) => {
+  const stripped = anywhere(pattern);
+  const outsideClasses = stripped.source.replace(/\\.|\[(?:\\.|[^\\\]])*\]/g, "");
+  if (/\(\?<[=!]|[\^$]/.test(outsideClasses))
+    throw new Error(`wp/reserved-text: entry "${id}": the pattern ${pattern} may only have a lookbehind at its start and no ^ or $`);
+  return stripped;
+};
+const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry), anywhere: precheck(entry) }));
 
 /**
  * Words only a few files may write. Matched in identifiers (import, call, member, re-export, declaration, key) and in string,
@@ -15,9 +25,9 @@ export default {
     const file = repoPathOf(context.filename);
     const inFile = compiled.filter((e) => e.covers(file));
     if (inFile.length === 0) return {};
-    // Cheap check first: a file whose text never has the word needs no visitor.
+    // Cheap check first: a file whose text never has the word needs no visitor. An identifier spelled with escapes gets past it.
     const { text } = context.sourceCode;
-    const entries = inFile.filter((e) => e.pattern.test(text));
+    const entries = inFile.filter((e) => e.anywhere.test(text));
     if (entries.length === 0) return {};
 
     const seen = new Set();
@@ -36,7 +46,7 @@ export default {
       Identifier: name,
       JSXIdentifier: name,
       PrivateIdentifier: name,
-      // The source spelling, as the pre-check reads it.
+      // The source spelling.
       Literal: (node) => check(node, node.raw),
       TemplateElement: (node) => check(node, node.value.raw),
       JSXText: (node) => check(node, node.raw),

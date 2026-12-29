@@ -378,6 +378,14 @@ export default function (pi: ExtensionAPI) {
     ctx.ui.setStatus("telegram", `${label} ${theme.fg("success", "connected")}`);
   }
 
+  function reportFailure(ctx: ExtensionContext, action: string, error: unknown): void {
+    const { name, code, cause } = Object(error) as { name?: string; code?: unknown; cause?: { code?: unknown } };
+    const safeCode = [code, cause?.code].find((value) => /^[A-Z0-9_]+$/.test(String(value)));
+    const message = `${action} failed: ${name ?? "Error"}${safeCode ? ` (${safeCode})` : ""}`;
+    console.error(`[telegram] ${message}`);
+    updateStatus(ctx, message);
+  }
+
   async function callTelegram<TResponse>(method: string, body: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<TResponse> {
     if (!config.botToken) throw new Error("Telegram bot token is not configured");
     const response = await fetch(`https://api.telegram.org/bot${config.botToken}/${method}`, {
@@ -388,7 +396,7 @@ export default function (pi: ExtensionAPI) {
     });
     const data = (await response.json()) as TelegramApiResponse<TResponse>;
     if (!data.ok || data.result === undefined) {
-      throw new Error(data.description || `Telegram API ${method} failed`);
+      throw Object.assign(new Error(data.description || `Telegram API ${method} failed`), { code: data.error_code });
     }
     return data.result;
   }
@@ -523,10 +531,10 @@ export default function (pi: ExtensionAPI) {
     state.lastSentText = truncated;
   }
 
-  function schedulePreviewFlush(chatId: number): void {
+  function schedulePreviewFlush(ctx: ExtensionContext, chatId: number): void {
     if (!previewState || previewState.flushTimer) return;
     previewState.flushTimer = setTimeout(() => {
-      void flushPreview(chatId);
+      flushPreview(chatId).catch((error) => reportFailure(ctx, "preview update", error));
     }, PREVIEW_THROTTLE_MS);
   }
 
@@ -803,13 +811,14 @@ export default function (pi: ExtensionAPI) {
         await sendTextReply(firstMessage.chat.id, firstMessage.message_id, 'Cannot compact while pi is busy. Send "stop" first.');
         return;
       }
+      const reply = (text: string) => sendTextReply(firstMessage.chat.id, firstMessage.message_id, text);
       ctx.compact({
         onComplete: () => {
-          void sendTextReply(firstMessage.chat.id, firstMessage.message_id, "Compaction completed.");
+          reply("Compaction completed.").catch((error) => reportFailure(ctx, "compaction completed reply", error));
         },
         onError: (error) => {
           const message = error instanceof Error ? error.message : String(error);
-          void sendTextReply(firstMessage.chat.id, firstMessage.message_id, `Compaction failed: ${message}`);
+          reply(`Compaction failed: ${message}`).catch((sendError) => reportFailure(ctx, "compaction failed reply", sendError));
         },
       });
       await sendTextReply(firstMessage.chat.id, firstMessage.message_id, "Compaction started.");
@@ -904,7 +913,7 @@ export default function (pi: ExtensionAPI) {
         const state = mediaGroups.get(key);
         mediaGroups.delete(key);
         if (!state) return;
-        void dispatchAuthorizedTelegramMessages(state.messages, ctx);
+        dispatchAuthorizedTelegramMessages(state.messages, ctx).catch((error) => reportFailure(ctx, "media group", error));
       }, TELEGRAM_MEDIA_GROUP_DEBOUNCE_MS);
       mediaGroups.set(key, existing);
       return;
@@ -1154,13 +1163,13 @@ export default function (pi: ExtensionAPI) {
     previewState = { mode: draftSupport === "unsupported" ? "message" : "draft", pendingText: "", lastSentText: "" };
   });
 
-  pi.on("message_update", async (event, _ctx) => {
+  pi.on("message_update", async (event, ctx) => {
     if (!activeTelegramTurn || !isAssistantMessage(event.message)) return;
     if (!previewState) {
       previewState = { mode: draftSupport === "unsupported" ? "message" : "draft", pendingText: "", lastSentText: "" };
     }
     previewState.pendingText = getMessageText(event.message);
-    schedulePreviewFlush(activeTelegramTurn.chatId);
+    schedulePreviewFlush(ctx, activeTelegramTurn.chatId);
   });
 
   pi.on("agent_end", async (event, ctx) => {

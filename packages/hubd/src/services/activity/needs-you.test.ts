@@ -28,6 +28,7 @@ function setup(
     now?: () => number;
     titles?: Record<string, string>;
     slow?: boolean;
+    decided?: Set<string>;
   } = {},
 ) {
   let t = 1_000_000;
@@ -45,6 +46,7 @@ function setup(
       };
     },
     pendingRequests: () => state.requests as never,
+    decidedMessages: () => o.decided ?? new Set(),
     now: o.now ?? (() => t),
   });
   return {
@@ -94,6 +96,21 @@ describe("needs-you aggregate", () => {
     expect(out.counts).toMatchObject({ total: 2, card: 1, approval: 1 });
     // A caller who cannot see the request keeps the card.
     expect((await ny.read({ all: false, wolf: () => true }, {})).items.map((i) => i.key)).toEqual(["card:alpha:home:c1", "card:alpha:home:c2"]);
+  });
+
+  it("drops the card of a message decided since the wolf last answered", async () => {
+    const decided = new Set<string>();
+    const row = {
+      callId: "c1",
+      threadId: "home",
+      raisedAt: "2026-12-01T10:00:00Z",
+      card: { tool: "message_wolf", fields: [], meta: { row: "message", messageId: "msg-1" } },
+    };
+    const { ny, reads } = setup({ decided, answers: { alpha: { cards: [row], threads: [thread("home", "Home")] } } });
+    expect((await ny.read(owner, {})).counts.card).toBe(1);
+    decided.add("msg-1");
+    expect((await ny.read(owner, {})).items).toEqual([]);
+    expect(reads.n).toBe(1);
   });
 
   it("walks a sub-agent's card up to its host thread and survives a parent cycle", async () => {

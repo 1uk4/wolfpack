@@ -66,6 +66,7 @@ const domainOf = (workId: string): string => workId.split("-")[1] ?? "";
 export function createNeedsYou(deps: {
   readWolves: () => Promise<WolfRead>;
   pendingRequests: () => ApprovalRequest[];
+  decidedMessages?: () => Set<string>;
   /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (
     ids: string[],
   ) => Map<string, string>;
@@ -229,8 +230,9 @@ export function createNeedsYou(deps: {
       const visible = alive ? pendingAll.filter((r) => r.workId === undefined || alive.has(r.workId)) : pendingAll;
       const titles = visible.length ? deps.titleOf?.([...new Set(visible.flatMap((r) => r.workId ?? []))]) : undefined;
       // A promoted message is both a card on the sender's thread and a request: keep the request, and only one this caller sees.
-      const asked = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
-      items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && asked.has(i.card.meta["messageId"])));
+      const hidden = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
+      if (items.some((i) => i.card?.meta?.["row"] === "message")) for (const id of deps.decidedMessages?.() ?? []) hidden.add(id);
+      items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && hidden.has(i.card.meta["messageId"])));
       for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];

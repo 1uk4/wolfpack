@@ -1,0 +1,15 @@
+{
+  "name": "@wolfpack/lint-rules",
+  "description": "The repo's code rules: the Oxlint plugin \"wp\", the index of other checks, and check:rules.",
+  "license": "AGPL-3.0-only",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": "./src/index.mjs",
+    "./package.json": "./package.json"
+  }
+}

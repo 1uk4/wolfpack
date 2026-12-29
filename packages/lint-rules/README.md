@@ -1,0 +1,80 @@
+# @wolfpack/lint-rules
+
+The one home for rules about how code is **written**. Rules about what code **does** are tests.
+[rules.md](rules.md) lists every rule, why it exists and where it runs; it is generated.
+
+- `src/index.mjs`: the Oxlint plugin `wp`, loaded by `.oxlintrc.json`. `pnpm lint` runs it.
+- `src/boundaries/`: the rule `wp/boundaries` and its table of import bans.
+- `src/external.mjs`: index of the checks that are not Oxlint rules (`scripts/check-*.mjs`, check-ui, knip).
+- `src/check-rules.mjs`: `pnpm check:rules`.
+
+Plain `.mjs`, no build and no dependencies: a fresh checkout can lint.
+
+## Ban an import: add a table entry
+
+Add to `src/boundaries/table.mjs`, then `pnpm check:rules --write`.
+
+| Key | Meaning |
+|---|---|
+| `id`, `enforces`, `why` | name and documentation; `why` is printed with the error |
+| `replaced` | the test or script this entry took over, if any |
+| `files` | globs (`**`, `*`, `{a,b}`, repo relative) of the files the ban applies to |
+| `except` | kinds of files it does not apply to, such as test code |
+| `deny` | matchers, one is enough: `{ specifier: /regex/ }` (as written), `{ path: "repo/dir" }` (where a relative, `@/` or package import leads), `{ builtin: "node" }` |
+| `allow` | `{ path, reason }`: single exceptions; a reason is required |
+| `examples` | `good` and `bad` lists of `{ file, code }`, linted by `check:rules` |
+
+All import forms are checked: `import`, `import type`, `export from`, `export *`, `import()`, `typeof import()`, `require()`, and `{import()}` types and `@import` in JSDoc.
+Do not use `no-restricted-imports`: overlapping overrides replace each other, so a ban can switch off silently.
+
+## Add a rule
+
+One file per rule in a topic folder (`src/<topic>/<rule>.mjs`), default-exporting an Oxlint rule (`meta` with `messages`, `create`) plus `runs` and `doc`.
+Register it in `src/index.mjs`, set `"wp/<rule>": "error"` in `.oxlintrc.json`, run `pnpm check:rules --write`.
+
+```js
+import { inScope, repoPathOf } from "../scope.mjs";
+
+const doc = {
+  enforces: "…",
+  why: "…",
+  files: ["packages/**"], // optional: default is every file
+  except: ["**/*.test.ts"], // optional
+  allow: [{ path: "packages/a/src/old.ts", reason: "…" }], // optional
+  examples: { good: [{ file: "packages/a/src/x.ts", code: "…" }], bad: [{ file: "packages/a/src/x.ts", code: "…" }] },
+};
+const covers = inScope(doc);
+
+export default {
+  meta: { type: "problem", schema: [], messages: { found: "What is wrong and what to do instead." } },
+  runs: "pnpm lint (CI: checks job)",
+  doc,
+  create(context) {
+    if (!covers(repoPathOf(context.filename))) return {};
+    return { DebuggerStatement: (node) => context.report({ node, messageId: "found" }) };
+  },
+};
+```
+
+- **Scope:** the rule limits itself with `inScope(doc)`, not with `.oxlintrc.json` overrides. `check:rules` checks the globs and allow reasons, and the canary uses the same scope. If `create` narrows the scope further, only the examples guard that.
+- **Level:** `"error"` for the whole repo, with no override, ignore pattern or flag that lowers it in scope.
+- **Messages:** say what is not allowed and what to do instead; they are all a reader sees.
+- **Examples:** they are the rule's tests; it needs no test file. Each is linted alone in an empty workspace at its `file` path. A good one must draw no report from this rule, a bad one at least one.
+- **Imports:** `targetOf(spec, file)` in `src/scope.mjs` gives the repo path of a relative, `@/` or workspace package import.
+
+## Coverage canary
+
+`check:rules` runs the root `lint` script once with `WP_COVERAGE_CANARY=1`: every wp rule then reports each file it visits.
+It fails for a tracked file in a rule's scope with no error for that rule, whatever caused it (ignore file, config, nested config, flag).
+Oxlint always skips minified files (`*.min.js`), so a tracked one in scope fails too: keep it out with `except`.
+
+## Add a check that is not a lint rule
+
+Give it an entry in `src/external.mjs`. Every `scripts/check-*.mjs` must have one.
+
+## No disable comments
+
+`check:rules` fails on a comment that disables a `wp/` rule, including one that names no rule at all.
+Use `allow` with a reason instead.
+
+Oxlint's JS plugins are alpha, so the root `package.json` pins `oxlint` exactly; `check:rules` shows whether an upgrade broke a rule.

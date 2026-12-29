@@ -219,7 +219,7 @@ importers:
         specifier: ^0.84.0
         version: 0.84.0
       oxlint:
-        specifier: ^1.99.0
+        specifier: 1.99.0
         version: 1.99.0
       playwright-core:
         specifier: 1.63.0
@@ -747,6 +747,8 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  packages/lint-rules: {}
 
   packages/memory:
     dependencies:

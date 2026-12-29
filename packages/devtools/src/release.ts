@@ -120,6 +120,8 @@ const NOT_SHIPPED = [
   /(^|\/)(tests|__tests__)\//,
   /^vitest\.[^/]+$/,
   /^turbo\.json$/,
+  /^\.ox(lint|fmt)rc\.json$/,
+  /^knip\.jsonc$/,
 ];
 
 /** Build and release recipes: computeAffected ignores them, but a change can alter every artifact. */

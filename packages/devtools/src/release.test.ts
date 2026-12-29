@@ -204,6 +204,9 @@ describe("release filter: only files a component ships make a tag", () => {
       tagsFor(["packages/hubd/src/store.test.ts", "packages/hubd/tests/a.ts", "vitest.config.ts", "turbo.json", "scripts/affected.mjs", "docs/x.md"]),
     ).toEqual([]);
   });
+  it("lint, format and unused-code settings make CI rerun everything but tag nothing", () => {
+    for (const f of [".oxlintrc.json", ".oxfmtrc.json", "knip.jsonc"]) expect(tagsFor([f]), f).toEqual([]);
+  });
   it("source of a workspace dep tags its dependents", () => {
     expect(tagsFor(["packages/protocol/src/a.ts"])).toEqual(["wolfd"]);
   });

@@ -21,7 +21,7 @@ const CHECK_SCRIPT = /^scripts\/check-[^/]+\.mjs$/;
 
 const DOC_KEYS = ["id", "enforces", "why", "replaced", "files", "except", "allow", "examples"];
 /** What the entries of a table rule have besides. */
-const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"] };
+const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"], "reserved-text": ["pattern"] };
 
 /** A rule with a table has one doc per entry; any other rule has one `doc`. */
 const docsOf = (name, rule) => rule.entries ?? [{ id: name, ...rule.doc }];

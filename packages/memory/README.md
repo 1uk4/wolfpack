@@ -23,4 +23,4 @@ Between `kb-curate` and the daemons in `PACKAGE_LAYERS` (`scripts/check-imports.
 
 ## Tests
 
-`wolfpack run test -- run packages/memory/src/<file>.test.ts`. `kb-boundary.test.ts` checks the KB boundary. Design: [docs/architecture/memory.md](../../docs/architecture/memory.md); the crawl spec is `packages/memory/docs/crawl-spec.md`.
+`wolfpack run test -- run packages/memory/src/<file>.test.ts`. Lint holds the KB and focus-store boundaries ([rules.md](../lint-rules/rules.md)). Design: [docs/architecture/memory.md](../../docs/architecture/memory.md); the crawl spec is `packages/memory/docs/crawl-spec.md`.

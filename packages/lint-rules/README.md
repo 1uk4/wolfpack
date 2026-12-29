@@ -6,6 +6,7 @@ The one home for rules about how code is **written**. Rules about what code **do
 - `src/index.mjs`: the Oxlint plugin `wp`, loaded by `.oxlintrc.json`. `pnpm lint` runs it.
 - `src/console/`: the console's UI and system rules.
 - `src/boundaries/`: the rule `wp/boundaries` and its table of import bans.
+- `src/safety/`: the rule `wp/reserved-text` and its table of words only a few files may write.
 - `src/external.mjs`: index of the checks that are not Oxlint rules (`scripts/check-*.mjs`, check-ui, knip).
 - `src/check-rules.mjs`: `pnpm check:rules`.
 
@@ -31,6 +32,12 @@ Add to `src/boundaries/table.mjs`, then `pnpm check:rules --write`.
 
 All import forms are checked: `import`, `import type`, `export from`, `export *`, `import()`, `typeof import()`, `require()`, and `{import()}` types and `@import` in JSDoc.
 Do not use `no-restricted-imports`: overlapping overrides replace each other, so a ban can switch off silently.
+
+## Reserve a name or route: add a table entry
+
+Add to `src/safety/reserved-text-table.mjs`, then `pnpm check:rules --write`. Keys as above, with `pattern` (a regex without `g`) instead of `deny` and `runtimeOnly`.
+The pattern is matched against identifiers and string, template, regex and JSX text, one of these at a time; comments are not read.
+To ban importing something, use the import table instead.
 
 ## Add a rule
 

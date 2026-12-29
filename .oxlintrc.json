@@ -12,6 +12,7 @@
   },
   "rules": {
     "wp/boundaries": "error",
+    "wp/reserved-text": "error",
     "wp/icon-button-name": "error",
     "wp/small-tap-target": "error",
     "wp/no-raw-viewport": "error",

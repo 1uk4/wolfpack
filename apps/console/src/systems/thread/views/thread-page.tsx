@@ -27,6 +27,7 @@ import { SubagentModalProvider } from "./subagent-modal";
 import { OpenerContext, useSubagentModal } from "../model/subagent-opener";
 import { useSubagentChildren } from "../model/use-subagent-children";
 import { StatusPanel } from "./status-panel";
+import { CompactionSize } from "./compaction-size";
 import { ThreadGitRow } from "./thread-git-row";
 import { useThreadContext } from "./use-thread-context";
 import { objectBlocks } from "../model/pins";
@@ -340,6 +341,7 @@ function ThreadPageBody({
         }}
         onOpenWork={openTask}
         turnRunning={turnRunning}
+        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} onSaved={refreshContext} /> } : {})}
         {...(api.compact
           ? {
               onCompact: async () => {

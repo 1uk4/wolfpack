@@ -2,8 +2,8 @@
 // Frame hooks any system may use. Parameters only: nothing here reads the route.
 import type { AnyThreadSummary, ModelRow } from "@wolfpack/protocol";
 import { useRuntime } from "../app/app";
-import { queries, type FeatureChildren } from "./frame-service";
-import { useServiceQuery, type QueryShape } from "./hooks";
+import { mutations, queries, type FeatureChildren } from "./frame-service";
+import { useServiceMutation, useServiceQuery, type QueryShape } from "./hooks";
 
 /** One wolf's threads (every wolf's when `wolf` is omitted), each with its `status`; refreshed on thread events. */
 export function useWolfThreads(wolf?: string): QueryShape<AnyThreadSummary[]> {
@@ -22,6 +22,10 @@ const NONE: FeatureChildren = { ids: [], truncated: false };
 export function useModelCatalog(wolf?: string): QueryShape<ModelRow[]> {
   const api = useRuntime().client.api;
   return useServiceQuery(wolf ? queries.wolfModels(api, wolf) : queries.models(api));
+}
+
+export function useSaveWolfSettings() {
+  return useServiceMutation(mutations.putWolfSettings(useRuntime().client.api));
 }
 
 /** One wolf's host settings view (GET /v1/wolves/:name/settings); an error while the wolf is out of reach. */

@@ -7,7 +7,7 @@ import { createSdkThreadApi } from "../../systems/thread/api";
 import type { Api } from "../sdk";
 import type { ServiceEvents } from "./event-bridge";
 import { withDevFixture } from "./dev-plugin-fixture";
-import type { QueryDef } from "./hooks";
+import type { MutationDef, QueryDef } from "./hooks";
 
 export interface FrameWolf {
   name: string;
@@ -52,6 +52,14 @@ export const keys = {
   wolfModels: (wolf: string): QueryKey => ["thread", "models", wolf],
   /** Under the Pack wolf page's prefix, so its saves refetch this. */
   wolfSettings: (wolf: string): QueryKey => ["pack", "wolf", wolf, "settings"],
+};
+
+export const mutations = {
+  putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
+    mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
+    invalidate: (v) => [["pack", "wolf", v.name], ["settings"]],
+    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [keys.wolfSettings(v.name), ["settings"]] : []),
+  }),
 };
 
 export const queries = {

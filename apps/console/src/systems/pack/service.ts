@@ -8,7 +8,7 @@ import { setTypeSupported, typeSupported } from "../../shared/events/capabilitie
 import { markPendingUpdate } from "./pending-update";
 import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
-import { keys as frameKeys, type WorkspaceRow, queries as frameQueries } from "../../shared/query/frame-service";
+import { keys as frameKeys, type WorkspaceRow, queries as frameQueries, mutations as frameMutations } from "../../shared/query/frame-service";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import { ranCommand, ranUpdate } from "../../shared/app/command-result";
@@ -438,11 +438,7 @@ export const wolfMutations = {
     invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines()],
     invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [[...wolfKey(v.name)]] : []),
   }),
-  putWolfSettings: (api: Api): MutationDef<{ name: string; etag: string; set: Record<string, unknown> }, unknown> => ({
-    mutationFn: (v) => api.wolves.updateSettings({ path: { name: v.name }, body: { set: v.set } }, { ifMatch: v.etag }),
-    invalidate: (v) => [[...wolfKey(v.name)], ["settings"]],
-    invalidateOnError: (v, e) => (e.code === "precondition_failed" || e.code === "conflict" ? [["settings"]] : []),
-  }),
+  putWolfSettings: frameMutations.putWolfSettings,
   retireWolf: (api: Api): MutationDef<{ name: string; etag: string; reassignTo?: string }, unknown> => ({
     mutationFn: (v) => api.wolves.retire({ path: { name: v.name }, ...(v.reassignTo ? { body: { reassignTo: v.reassignTo } } : {}) }, { ifMatch: v.etag }),
     invalidate: (v) => [[...wolfKey(v.name)], keys.wolves(), keys.machines(), keys.health()],

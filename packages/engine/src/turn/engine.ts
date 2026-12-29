@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { compactionSettings, contextTokens, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
+import { compactionSettings, contextTokens, startAtRange, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
 import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
@@ -167,6 +167,7 @@ export interface WolfEngine {
   readonly harness: Harness;
   /** Names of every tool the installed extensions register (what a conversation with no `tools` selection is offered). */
   toolNames(): string[];
+  setCompactionStartAt(startAt: number | undefined): void;
   /** Continue interrupted work. Call on every start. */
   resume(): void;
   close(): Promise<void>;
@@ -225,6 +226,8 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
 
   const storage = await openNodeSqliteStorage(storagePath);
   const defaultCwd = opts.cwd ?? process.cwd();
+  let compaction = opts.compaction;
+  let compactionNow = compactionSettings(models, compaction);
   const harness = await Harness.open(
     storage,
     {
@@ -232,10 +235,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       registry,
       env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? defaultCwd }),
       onReport: opts.onReport,
-      ...((): { settings?: { compaction: NonNullable<ReturnType<typeof compactionSettings>> } } => {
-        const c = compactionSettings(models, opts.compaction);
-        return c ? { settings: { compaction: c } } : {};
-      })(),
+      settings: () => (compactionNow ? { compaction: compactionNow } : {}),
     },
     ctx,
   );
@@ -343,7 +343,7 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         }
         return {
           tokens: contextTokens(view),
-          ...(window ? { window, ...thresholds(window, opts.compaction) } : {}),
+          ...(window ? { window, ...thresholds(window, compaction), ...startAtRange(window, compaction) } : {}),
           compactions: { count: hist.count, ...(hist.lastAt !== undefined ? { lastAt: hist.lastAt } : {}) },
           compacting,
         };
@@ -513,6 +513,11 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         .snapshot()
         .tools()
         .map((t) => t.tool.name),
+    setCompactionStartAt(startAt) {
+      const { startAt: _old, ...rest } = compaction ?? {};
+      compaction = { ...rest, ...(startAt !== undefined ? { startAt } : {}) };
+      compactionNow = compactionSettings(models, compaction);
+    },
     resume: () => harness.resume(),
     close: async () => {
       detachReader();

@@ -597,6 +597,7 @@ async function startConfigured(
       configFile: config.file,
       env,
       modelTable: table,
+      applyCompactionStartAt: (startAt) => engine.setCompactionStartAt(startAt),
       ...(opts.restart ? { restart: opts.restart } : {}),
       ...(env.WOLFPACK_STALL_TIMEOUT_MS !== undefined && Number.isFinite(stallEnv) && stallEnv >= 0 ? { stallTimeoutMs: stallEnv } : {}),
       workspace: cwd, // header git tree: the home thread's git workspace

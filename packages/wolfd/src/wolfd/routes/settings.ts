@@ -121,6 +121,8 @@ async function prompt(c: RouteCtx, id: string | undefined): Promise<void> {
   }
 }
 
+const START_AT = "compaction.startAt";
+
 /** The settings routes. Secrets only leave through reveal. */
 async function settings(c: RouteCtx, kind: "get" | "put" | "reveal" | "restart"): Promise<void> {
   const { svc } = c;
@@ -162,7 +164,9 @@ async function settings(c: RouteCtx, kind: "get" | "put" | "reveal" | "restart")
     const body = PutWolfSettingsBodySchema.safeParse(raw);
     if (!body.success) throw new HttpError("invalid_request", "body must be {set: {<dotted key>: value|null}}");
     const ifMatch = typeof c.req.headers["if-match"] === "string" ? c.req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
-    store.write(body.data.set, ifMatch);
+    const apply = svc.opts.applyCompactionStartAt;
+    store.write(body.data.set, ifMatch, apply ? [START_AT] : []);
+    if (apply && Object.hasOwn(body.data.set, START_AT)) apply((body.data.set[START_AT] as number | null) ?? undefined);
     return c.json(200, view());
   } catch (e) {
     if (e instanceof SettingsError) throw new HttpError(e.code, e.message);

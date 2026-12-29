@@ -66,13 +66,13 @@ export class SettingsError extends Error {
 const etagOf = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 export class WolfSettingsStore {
-  private readonly bootEtag: string;
+  private appliedEtag: string;
   constructor(
     private readonly file: string,
     private readonly env: NodeJS.ProcessEnv = process.env,
     private readonly wolfHome: string = dirname(file),
   ) {
-    this.bootEtag = etagOf(this.text());
+    this.appliedEtag = etagOf(this.text());
   }
   private text(): string {
     try {
@@ -103,7 +103,7 @@ export class WolfSettingsStore {
       tierModels,
       ...(tierProviders ? { tierProviders } : {}),
       env: this.envNames(),
-      restartNeeded: etagOf(text) !== this.bootEtag,
+      restartNeeded: etagOf(text) !== this.appliedEtag,
       restartable,
       restartAvailableInSeconds,
     };
@@ -141,7 +141,7 @@ export class WolfSettingsStore {
   }
 
   /** Apply `set` (dotted key -> value; null removes) after validating; atomic temp file + rename. */
-  write(set: Record<string, unknown>, ifMatch: string | undefined): void {
+  write(set: Record<string, unknown>, ifMatch: string | undefined, liveKeys: readonly string[] = []): void {
     if (ifMatch === undefined) throw new SettingsError("invalid_request", "If-Match is required: send the etag from the settings you loaded");
     const text = this.text();
     if (ifMatch !== etagOf(text)) throw new SettingsError("precondition_failed", "wolf.yaml changed since you loaded it");
@@ -178,5 +178,6 @@ export class WolfSettingsStore {
     }
     backupFile(this.file, join(this.wolfHome, "agent", ".backups", "config"), "wolf", "yaml");
     atomicWrite(this.file, next);
+    if (ifMatch === this.appliedEtag && Object.keys(set).every((k) => liveKeys.includes(k))) this.appliedEtag = etagOf(next);
   }
 }

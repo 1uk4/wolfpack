@@ -63,6 +63,8 @@ export interface EngineContextStats {
   /** Background summary starts past this (effective, absolute); a generation waits for a compaction past `waitAt`. */
   startAt?: number;
   waitAt?: number;
+  minStartAt?: number;
+  maxStartAt?: number;
   compactions: { count: number; lastAt?: number };
 }
 
@@ -72,6 +74,13 @@ export function thresholds(window: number, cfg: CompactionConfig | undefined): {
   const reserve = cfg?.reserveTokens ?? DEFAULT_RESERVE_TOKENS;
   const background = cfg?.startAt !== undefined ? backgroundTokensFor(window, reserve, cfg.startAt) : DEFAULT_BACKGROUND_TOKENS;
   return { startAt: Math.max(0, window - reserve - background), waitAt: Math.max(0, window - reserve) };
+}
+
+export function startAtRange(window: number, cfg: CompactionConfig | undefined): { minStartAt?: number; maxStartAt?: number } {
+  if (cfg?.enabled === false) return {};
+  const minStartAt = cfg?.keepRecentTokens ?? DEFAULT_COMPACTION_POLICY.keepRecentTokens;
+  const maxStartAt = window - (cfg?.reserveTokens ?? DEFAULT_RESERVE_TOKENS) - DEFAULT_BACKGROUND_TOKENS;
+  return maxStartAt >= minStartAt ? { minStartAt, maxStartAt } : {};
 }
 
 /**

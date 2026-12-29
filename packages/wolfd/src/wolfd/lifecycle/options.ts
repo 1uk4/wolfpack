@@ -82,6 +82,7 @@ export interface WolfServerOptions {
   workspaceOps?: { workspacesRoot?: string; storeDir?: string; pnpmPath?: string; validateOrigin?: (origin: string) => boolean };
   /** Restart this wolfd (exit so the supervisor starts it again). Unset = nothing supervises it: /settings/restart answers 409. */
   restart?: () => void;
+  applyCompactionStartAt?: (startAt: number | undefined) => void;
   /** A restart is refused until the process has been up this long (default 60000): systemd's start limit is 5 per 300s. */
   restartMinUptimeMs?: number;
   /** Process uptime in ms. Default process.uptime(); a test seam. */

@@ -48,6 +48,8 @@ export class ThreadCompaction {
       ...(s.window ? { window: s.window } : {}),
       ...(s.startAt !== undefined ? { startAt: s.startAt } : {}),
       ...(s.waitAt !== undefined ? { waitAt: s.waitAt } : {}),
+      ...(s.minStartAt !== undefined ? { minStartAt: s.minStartAt } : {}),
+      ...(s.maxStartAt !== undefined ? { maxStartAt: s.maxStartAt } : {}),
       compactions: { count: s.compactions.count, ...(s.compactions.lastAt !== undefined ? { lastAt: new Date(s.compactions.lastAt).toISOString() } : {}) },
       compacting: s.compacting,
       ...(this.compactError ? { compactError: this.compactError } : {}),

@@ -57,7 +57,6 @@ export interface SavedThread {
   color?: string;
   /** The model the thread runs on; absent = the wolf default. Stored only (turns pick it up separately). */
   model?: ThreadModelRef;
-  /** Loop threads: the model the run used and, after a fallback, the pick it could not use. */
   ran?: { model?: ThreadModelRef; fallbackFrom?: ThreadModelRef };
 }
 

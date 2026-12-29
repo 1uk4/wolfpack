@@ -137,7 +137,6 @@ export function NewLoopWizard({
     draftWithWolf({ domain: from.domain, wolf: from.wolf, description: from.description }).then(
       (d: LoopDraft) => {
         if (mine !== token.current) return;
-        // The draft never picks a model: the owner's pick stays.
         setF((x) => ({ ...x, title: d.title, prompt: d.prompt, settings: { ...d.settings, model: x.settings.model ?? null } }));
         setRound((r) => r + 1);
         setDrafting(false);
@@ -167,7 +166,6 @@ export function NewLoopWizard({
               </select>
             </Label>
             <Label text="Wolf">
-              {/* Models differ per machine, so a new wolf starts on its default. */}
               <select className={field} value={f.wolf} onChange={(e) => set({ wolf: e.target.value, settings: { ...f.settings, model: null } })}>
                 <option value="">Pick a wolf</option>
                 {wolves.map((w) => (

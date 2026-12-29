@@ -27,7 +27,6 @@ function Elapsed({ run }: { run: Run }): ReactNode {
 }
 type ModelName = (model: NonNullable<Run["model"]>) => string;
 
-/** The model a run used, or that the picked one failed; empty for a run without a model. */
 function modelText({ model, fallbackFrom }: Run, name: ModelName): string {
   if (!fallbackFrom) return model ? name(model) : "";
   return `${name(fallbackFrom)} failed, used the default${model ? ` ${name(model)}` : ""}`;
@@ -66,7 +65,7 @@ function RunLine({ run, tz, name }: { run: Run; tz: string; name: ModelName }): 
         <Elapsed run={run} />
       </span>
       <span className="col-span-2 min-w-0 truncate @2xl:col-span-1">{run.summary ?? ""}</span>
-      {/* Its own line under the summary column, so the columns line up with and without it. */}
+      {/* order-last keeps columns aligned with or without this line. */}
       {used ? <span className="col-span-2 min-w-0 break-words text-muted-foreground @2xl:order-last @2xl:col-span-2 @2xl:col-start-4">{used}</span> : null}
       {run.threadId ? <OpenThreadLink threadId={run.threadId} className="min-h-(--hit) @2xl:min-h-0" /> : <span />}
     </li>

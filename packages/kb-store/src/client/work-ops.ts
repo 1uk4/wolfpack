@@ -530,7 +530,6 @@ function assertLoopValid(raw: unknown, item: { assignee: string | null | undefin
   return { ...loop, repeat: loop.repeat.trim() };
 }
 
-/** A written block's `model` as stored: omitted keeps `current`, null clears it (the key is absent, never null). */
 function withModelPick(raw: unknown, current?: Loop["model"]): unknown {
   if (!raw || typeof raw !== "object") return raw;
   const { model, ...rest } = raw as Record<string, unknown>;

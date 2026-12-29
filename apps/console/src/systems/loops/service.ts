@@ -180,7 +180,6 @@ export async function saveLoopWrites(api: Api, v: SaveLoopInput): Promise<void> 
         const enabled = cur ? cur.enabled : v.enabled;
         if (enabled === undefined) throw new Error("This item is not a loop yet, and no starting state was given.");
         const { repeat, whenBusy, ifOffline, dropAfterMinutes, model } = write.loop;
-        // Left out, the hub keeps the pick: sent only when the owner changed it, null to go back to the default.
         const modelChanged = prev ? !sameModel(prev.write.loop.model, model) : !!model;
         return {
           loop: {

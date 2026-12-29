@@ -75,6 +75,15 @@ describe("check:rules", () => {
   it("reports a matcher it does not know, which would silently ban nothing", () => {
     expect(problems({ e: { deny: [{ pathh: "x" }] } })).toEqual([expect.stringContaining("unknown matcher")]);
   });
+  it("reports a layers, imported or runtimeOnly setting that would silently ban nothing or too little", () => {
+    const layers = (allowed: Record<string, string[]>) => ({ deny: [{ layers: { root: "packages/a/src", allowed } }] });
+    expect(problems({ e: layers({ secret: [] }) })).toEqual([]);
+    expect(problems({ e: layers({ secret: [], gone: [] }) })).toEqual([expect.stringContaining("packages/a/src/gone")]);
+    expect(problems({ e: layers({ secret: ["typo"] }) })).toEqual([expect.stringContaining("typo")]);
+    expect(problems({ e: { deny: [{ imported: { path: "packages/gone", name: "x" } }] } })).toEqual([expect.stringContaining("packages/gone")]);
+    expect(problems({ e: { deny: [{ imported: { path: "packages/a/src/secret" } }] } })).toEqual([expect.stringContaining("without a name")]);
+    expect(problems({ e: { runtimeOnly: "false" } })).toEqual([expect.stringContaining("runtimeOnly")]);
+  });
   it("reports a rule that .oxlintrc.json does not enforce", () => {
     expect(problems({ cfg: { ...config, rules: {} } })).toEqual([expect.stringContaining("wp/boundaries")]);
     expect(problems({ cfg: { ...config, jsPlugins: [] } })).toEqual([expect.stringContaining("jsPlugins")]);

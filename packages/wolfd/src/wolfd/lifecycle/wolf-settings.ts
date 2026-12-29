@@ -141,7 +141,7 @@ export class WolfSettingsStore {
   }
 
   /** Apply `set` (dotted key -> value; null removes) after validating; atomic temp file + rename. */
-  write(set: Record<string, unknown>, ifMatch: string | undefined, liveKeys: readonly string[] = []): void {
+  write(set: Record<string, unknown>, ifMatch: string | undefined, live: Readonly<Record<string, (value: unknown) => void>> = {}): void {
     if (ifMatch === undefined) throw new SettingsError("invalid_request", "If-Match is required: send the etag from the settings you loaded");
     const text = this.text();
     if (ifMatch !== etagOf(text)) throw new SettingsError("precondition_failed", "wolf.yaml changed since you loaded it");
@@ -178,6 +178,7 @@ export class WolfSettingsStore {
     }
     backupFile(this.file, join(this.wolfHome, "agent", ".backups", "config"), "wolf", "yaml");
     atomicWrite(this.file, next);
-    if (ifMatch === this.appliedEtag && Object.keys(set).every((k) => liveKeys.includes(k))) this.appliedEtag = etagOf(next);
+    for (const [key, value] of Object.entries(set)) live[key]?.(value ?? undefined);
+    if (ifMatch === this.appliedEtag && Object.keys(set).every((k) => Object.hasOwn(live, k))) this.appliedEtag = etagOf(next);
   }
 }

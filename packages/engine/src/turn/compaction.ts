@@ -80,7 +80,7 @@ export function startAtRange(window: number, cfg: CompactionConfig | undefined):
   if (cfg?.enabled === false) return {};
   const minStartAt = cfg?.keepRecentTokens ?? DEFAULT_COMPACTION_POLICY.keepRecentTokens;
   const maxStartAt = window - (cfg?.reserveTokens ?? DEFAULT_RESERVE_TOKENS) - DEFAULT_BACKGROUND_TOKENS;
-  return maxStartAt >= minStartAt ? { minStartAt, maxStartAt } : {};
+  return { minStartAt, maxStartAt: Math.max(0, maxStartAt) };
 }
 
 /**

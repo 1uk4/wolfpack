@@ -45,8 +45,10 @@ describe("live compaction.startAt", () => {
     await setStartAt(null);
     expect((await context()).startAt).toBe(unset);
 
-    appendFileSync(join(tw.root, "wolf.yaml"), "color: blue\n");
+    const before = await context();
+    appendFileSync(join(tw.root, "wolf.yaml"), "  reserveTokens: 1000\n");
     await setStartAt(2000);
     expect((await settings()).restartNeeded).toBe(true);
+    expect(await context()).toMatchObject({ startAt: 2000, waitAt: before.waitAt, maxStartAt: before.maxStartAt, minStartAt: 200 });
   });
 });

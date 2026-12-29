@@ -1,3 +1,4 @@
+import { inScope, repoPathOf } from "../scope.mjs";
 import { attrString, classTokens, elementName, findAttr } from "./class-tokens.mjs";
 
 const BUTTON_COMPONENTS = new Set(["Button", "IconButton"]);
@@ -24,12 +25,51 @@ function phoneApplies(variants) {
   return variants.every((v) => v.startsWith("max-") || v === "before" || v === "after");
 }
 
+/** @type {(code: string, file?: string) => { file: string, code: string }} */
+const at = (code, file = "apps/console/src/shared/case.tsx") => ({ file, code });
+
+const doc = {
+  enforces: "An interactive element in the console is at least 44px on a phone, or has a larger hit area.",
+  why: "Smaller targets are hard to hit with a finger.",
+  files: ["apps/console/**/*.tsx"],
+  examples: {
+    good: [
+      at(`const a = <button className="size-8 max-md:size-11">x</button>;`),
+      at(`const a = <button className="size-6 hit-area">x</button>;`),
+      at(`const a = <button className="relative size-9 before:absolute before:-inset-[5px]">x</button>;`),
+      at(`const a = <button className="h-7 w-7 min-h-11 min-w-11">x</button>;`),
+      at(`const a = <button className="h-7 w-full">x</button>;`),
+      at(`const a = <button className="h-4.5 w-8 max-md:h-11 max-md:w-12">x</button>;`),
+      at(`const a = <div className="size-6" />;`),
+      at(`const a = <button className={cn("flex size-7", open && "max-md:size-11")}>x</button>;`),
+      at(`const a = <Button size="icon" className="hit-area">x</Button>;`),
+      at(`const a = <button className="size-6 hit-area-row">x</button>;`),
+      at('const a = <button className={`size-6 ${"hit-area"}`}>x</button>;'),
+    ],
+    bad: [
+      at(`const a = <button className="size-7 rounded">x</button>;`),
+      at(`const a = <a href="/x" className="h-6 w-6">x</a>;`),
+      at(`const a = <div role="button" className="h-[30px] w-[30px]" />;`),
+      at(`const a = <Button size="icon-xs" variant="ghost">x</Button>;`),
+      at(`const a = <button className={cn("size-10", x && "p-1")}>x</button>;`),
+      at(`const a = <button className="size-8 md:size-11">x</button>;`), // desktop-only compensation leaves the phone short
+      at(`const a = <button className="h-6 px-2">x</button>;`), // short with no width compensation
+      at(`const a = <button className="w-7 min-h-11">x</button>;`), // min-h-11 alone with a small width
+      at(`const a = <button className="size-7 before:absolute before:-inset-x-2">x</button>;`), // a horizontal-only inset is one-sided
+      at(`const a = <Link href="/x" className="size-7">x</Link>;`),
+      at(`const a = <summary className="size-7">x</summary>;`),
+      at(`const a = <button className={cn({ "size-6": open })}>x</button>;`),
+      at("const a = <button className={`flex size-6`}>x</button>;"),
+    ],
+  },
+};
+const covers = inScope(doc);
+
 /**
  * An interactive element sized below 44px needs a compensating hit area on both axes: the shared hit-area / hit-area-row helpers
  * (an invisible 44px ::before), an all-sided before:-inset-*, or a phone-applicable size-11 / h-11+w-11 / min-h-11+min-w-11.
  * A one-sided fix (min-h-11 with a small width) or a desktop-only one (md:size-11) is not enough.
  */
-/** @type {import("eslint").Rule.RuleModule} */
 export default {
   meta: {
     type: "problem",
@@ -39,7 +79,10 @@ export default {
         "Tap target is smaller than 44px. Add `hit-area` / `hit-area-row` (invisible 44px hit area) or a max-md:size-11 / min-h-11 + min-w-11 compensation.",
     },
   },
+  runs: "pnpm lint (CI: checks job)",
+  doc,
   create(context) {
+    if (!covers(repoPathOf(context.filename))) return {};
     return {
       JSXOpeningElement(node) {
         const name = elementName(node);

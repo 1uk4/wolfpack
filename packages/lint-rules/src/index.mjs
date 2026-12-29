@@ -1,8 +1,20 @@
 // The Oxlint plugin "wp": this repo's own code rules. How to add one: ../README.md.
 import boundaries from "./boundaries/boundaries.mjs";
 import { withCanary } from "./canary.mjs";
+import iconButtonName from "./console/icon-button-name.mjs";
+import noCrossSystemImport from "./console/no-cross-system-import.mjs";
+import noRawViewport from "./console/no-raw-viewport.mjs";
+import smallTapTarget from "./console/small-tap-target.mjs";
 
 export default {
   meta: { name: "wp" },
-  rules: Object.fromEntries(Object.entries({ boundaries }).map(([name, rule]) => [name, withCanary(rule)])),
+  rules: Object.fromEntries(
+    Object.entries({
+      boundaries,
+      "icon-button-name": iconButtonName,
+      "small-tap-target": smallTapTarget,
+      "no-raw-viewport": noRawViewport,
+      "no-cross-system-import": noCrossSystemImport,
+    }).map(([name, rule]) => [name, withCanary(rule)]),
+  ),
 };

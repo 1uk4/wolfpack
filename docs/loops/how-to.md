@@ -39,7 +39,8 @@ Rolling back the hub keeps every loop with its schedule and on/off state. Picks 
 - Each finished run adds one line to the item's Record, linking the run thread.
 - A reply with a `NEEDS-YOU: <reason>` line puts the loop in Needs-you; a clean ok run clears it.
 - Run now: `POST /v1/work/:id/loop/run` (owner only).
-- Retention: the last 50 run threads per loop are kept. The limit is not configurable yet. `lastRun` and the Record lines stay.
+- You can reply in a finished run: open it from the chat menu, the Loops page or Needs you and type. The same thread continues; the run's result, its Record line and the schedule stay as they were, and the next run starts fresh. Only your message continues it.
+- Retention: the last 50 run threads per loop are kept. Runs you replied to are kept as well. The limit is not configurable yet. `lastRun` and the Record lines stay.
 
 ## Creating one over the API
 

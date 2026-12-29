@@ -55,9 +55,9 @@ function section(den: string, skills: readonly EffectiveSkill[], word: string): 
 }
 
 /** The block for the skills these typed messages invoke, each once; "" when none does. */
-export function invokedSkills(den: string, typed: readonly string[]): string {
+export function invokedSkills(den: string, typed: readonly string[], preface = ""): string {
   const words = typed.flatMap((t) => COMMAND.exec(t)?.[1] ?? []);
-  if (words.length === 0) return "";
+  if (words.length === 0) return skillBlock(preface);
   const skills = effectiveSkills(den);
-  return skillBlock([...new Set(words.map((w) => section(den, skills, w)))].join(""));
+  return skillBlock(preface + [...new Set(words.map((w) => section(den, skills, w)))].join(""));
 }

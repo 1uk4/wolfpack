@@ -116,6 +116,26 @@ describe("GET /v1/needs-you", () => {
     expect(res.items[0]).toMatchObject({ threadTitle: "Live" });
   });
 
+  it("keeps a card asked in the owner's chat with a finished loop run", async () => {
+    const id = "alpha/loop-work-wolfpack-loop0001-r1";
+    await machine("h-alpha", "alpha", (p) =>
+      p.endsWith("/cards")
+        ? { cards: [{ ...cardBody("alpha", "c1").cards[0], threadId: id }] }
+        : { threads: [{ id, wolf: "alpha", kind: "loop", title: "Nightly", closed: true }] },
+    );
+    const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
+    expect(res.items).toMatchObject([{ kind: "card", threadId: id, callId: "c1" }]);
+  });
+
+  it("names the wolf in every read, so a machine hosting several wolves can answer", async () => {
+    await machine("h-alpha", "alpha", (p) =>
+      p.endsWith("/cards") ? cardBody("alpha", "c1") : new URLSearchParams(p.split("?")[1]).get("wolf") === "alpha" ? { threads: [] } : undefined,
+    );
+    const res = NeedsYouSchema.parse(await (await get("/v1/needs-you")).json());
+    expect(res.stale ?? []).toEqual([]);
+    expect(res.items.map((i) => i.callId)).toEqual(["c1"]);
+  });
+
   it("shows a machine token only the cards of wolves on its own host", async () => {
     await machine("h-alpha", "alpha", (p) => (p.endsWith("/cards") ? cardBody("alpha", "c1") : { threads: [] }));
     await machine("h-beta", "beta", (p) => (p.endsWith("/cards") ? cardBody("beta", "c9") : { threads: [] }));

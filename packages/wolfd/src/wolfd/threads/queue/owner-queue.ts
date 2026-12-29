@@ -249,6 +249,33 @@ export class OwnerQueue {
     }, 0);
   }
 
+  async retire(): Promise<string[]> {
+    this.load();
+    const tracked = [...this.ownerQueued];
+    const resending = [...this.withdrawn, ...(this.inflight?.items ?? [])];
+    const ids = new Set([...this.queuedInputs, ...tracked.map(([id]) => id)]);
+    for (const [id] of tracked) this.ownerQueued.delete(id);
+    this.withdrawn = [];
+    if (this.inflight) this.inflight.items = [];
+    this.resentAs.clear();
+    this.gaveUp.clear();
+    const taken = new Set<number>();
+    for (const id of ids) {
+      if ((await this.takeBack(id)) === "taken") taken.add(id);
+      this.queuedInputs.delete(id);
+    }
+    const lost = [...tracked.flatMap(([id, i]) => (taken.has(id) ? [] : [i])), ...resending].flatMap((i) => i.typed ?? []);
+    return [...new Set(lost.filter(Boolean))];
+  }
+
+  async takeBack(id: number): Promise<"withdrawn" | "taken" | "unknown"> {
+    if (this.ownerWithdrawn.has(id)) return "withdrawn";
+    this.ownerWithdrawn.add(id);
+    const out = await this.deps.conv.withdraw(String(id));
+    if (out === "taken") this.ownerWithdrawn.delete(id);
+    return out;
+  }
+
   /** The sub-agent was stopped or ended: everything still waiting goes with these, in one notice. */
   private async dropUnread(items: QueuedOwner[]): Promise<void> {
     const all = [...items, ...this.withdrawn.splice(0)];

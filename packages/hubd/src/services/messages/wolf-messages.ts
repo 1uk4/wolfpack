@@ -77,6 +77,7 @@ export function createWolfMessageStore(d: WolfMessageStoreDeps) {
     get,
     /** The sender of a message, undefined for an unknown id. */
     senderOf: (id: string): string | undefined => load().find((m) => m.id === id)?.from,
+    decidedIds: (): Set<string> => new Set(load().flatMap((m) => (isOpen(m) ? [] : [m.id]))),
     /** Inside the write queue, or before the hub serves. Closes the gap a crash between the two writes left. */
     reconcile(): void {
       const open = load().filter(isOpen);

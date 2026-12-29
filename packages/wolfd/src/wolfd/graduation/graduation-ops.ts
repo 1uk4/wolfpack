@@ -298,7 +298,7 @@ export class GraduationHost {
 
   /** Refuse a send on a closed feature or loop thread (409 thread_closed); a still-open feature one is re-checked against the feature's stage at most every 10 s. */
   async assertOpen(t: ThreadRuntime): Promise<void> {
-    if (t.runOver) throw new HttpError("thread_closed", t.summary.closedReason ?? "this loop run is over");
+    if (t.runOver && !t.ownerRepliedAt) throw new HttpError("thread_closed", t.summary.closedReason ?? "this loop run is over");
     if (t.summary.kind !== "feature") return;
     if (!t.summary.closed && Date.now() - (this.closeChecks.get(t.summary.id) ?? 0) > 10_000) {
       this.closeChecks.set(t.summary.id, Date.now());

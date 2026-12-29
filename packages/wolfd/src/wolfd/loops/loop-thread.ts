@@ -148,6 +148,7 @@ export class LoopThreads {
       },
       conv,
     );
+    t.ownerRepliedAt = now.ownerRepliedAt;
     try {
       await t.attach();
     } catch (e) {
@@ -358,11 +359,14 @@ export class LoopThreads {
     const onError = (e: unknown) => this.d.opts.onError?.(e);
     const live = new Set([...this.active.values()].map((a) => a.threadId));
     const ids = pruneLoopThreads(loadThreads(den, onError), workId, this.d.keep ?? DEFAULT_LOOP_THREADS_KEEP, (id) => live.has(id));
+    const replied = (id: string) => !!loadThreads(den, onError).find((r) => r.id === id)?.ownerRepliedAt;
     for (const id of ids) {
       try {
+        if (replied(id)) continue;
         const t = this.d.threads.get(id);
         this.d.threads.delete(id);
         await t?.close().catch(() => {});
+        if (replied(id)) continue; // replied to while closing: the next request opens it again
         this.d.focusStore.unbind(id);
         removeThread(den, id, onError);
         if (t) this.d.emit({ type: "thread-updated", thread: { ...t.threadSummary(), closed: true } });
@@ -387,7 +391,8 @@ export class LoopThreads {
           onError(e);
         } finally {
           try {
-            saveThread(den, { ...r, closedReason: RESTARTED }, onError);
+            const now = loadThreads(den, onError).find((x) => x.id === r.id);
+            if (now) saveThread(den, { ...now, closedReason: RESTARTED }, onError);
           } catch (e) {
             onError(e);
           }

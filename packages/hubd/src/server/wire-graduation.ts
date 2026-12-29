@@ -69,8 +69,9 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
     return Array.isArray(o?.items) ? o.items : Array.isArray(o?.threads) ? o.threads : [];
   };
   const needsYou = createNeedsYou({
+    decidedMessages: () => d.wolfMessages.decidedIds(),
     readWolves: async () => {
-      const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, "/v1/threads"]);
+      const r = await d.relay().readWolves((w) => [`/v1/wolves/${encodeURIComponent(w)}/cards`, `/v1/threads?wolf=${encodeURIComponent(w)}`]);
       const answers = new Map<string, { cards: unknown[]; threads: unknown[] }>();
       for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: threadList(b[1]) });
       return { answers, unavailable: r.unavailable, wolves: r.wolves };

@@ -4,6 +4,7 @@ The one home for rules about how code is **written**. Rules about what code **do
 [rules.md](rules.md) lists every rule, why it exists and where it runs; it is generated.
 
 - `src/index.mjs`: the Oxlint plugin `wp`, loaded by `.oxlintrc.json`. `pnpm lint` runs it.
+- `src/console/`: the console's UI and system rules.
 - `src/boundaries/`: the rule `wp/boundaries` and its table of import bans.
 - `src/external.mjs`: index of the checks that are not Oxlint rules (`scripts/check-*.mjs`, check-ui, knip).
 - `src/check-rules.mjs`: `pnpm check:rules`.
@@ -59,7 +60,7 @@ export default {
 - **Scope:** the rule limits itself with `inScope(doc)`, not with `.oxlintrc.json` overrides. `check:rules` checks the globs and allow reasons, and the canary uses the same scope. If `create` narrows the scope further, only the examples guard that.
 - **Level:** `"error"` for the whole repo, with no override, ignore pattern or flag that lowers it in scope.
 - **Messages:** say what is not allowed and what to do instead; they are all a reader sees.
-- **Examples:** they are the rule's tests; it needs no test file. Each is linted alone in an empty workspace at its `file` path. A good one must draw no report from this rule, a bad one at least one.
+- **Examples:** they are the rule's tests; it needs no test file. Each is linted alone in an empty workspace at its `file` path. A good one must draw no report from this rule, a bad one exactly one.
 - **Imports:** `targetOf(spec, file)` in `src/scope.mjs` gives the repo path of a relative, `@/` or workspace package import.
 
 ## Coverage canary

@@ -1,3 +1,4 @@
+import { inScope, repoPathOf } from "../scope.mjs";
 import { attrString, elementName, findAttr, hasSpread } from "./class-tokens.mjs";
 
 const BUTTONS = new Set(["button", "Button", "IconButton"]);
@@ -11,14 +12,43 @@ function named(attr) {
   return s === null ? true : s.trim() !== "";
 }
 
-/** @type {import("eslint").Rule.RuleModule} */
+/** @type {(code: string, file?: string) => { file: string, code: string }} */
+const at = (code, file = "apps/console/src/shared/case.tsx") => ({ file, code });
+
+const doc = {
+  enforces: "An icon-only button in the console has an accessible name.",
+  why: 'Without one, a screen reader announces only "button".',
+  files: ["apps/console/**/*.tsx"],
+  examples: {
+    good: [
+      at(`import { X } from "lucide-react"; const a = <button aria-label="Close"><X /></button>;`),
+      at(`import { X } from "lucide-react"; const a = <button title="Close"><X /></button>;`),
+      at(`import { X } from "lucide-react"; const a = <button><X /> Close</button>;`),
+      at(`import { X } from "lucide-react"; const a = <button><X /><span className="sr-only">Close</span></button>;`),
+      at(`import { X } from "lucide-react"; const a = <button {...props}><X /></button>;`), // a spread may carry the name
+    ],
+    bad: [
+      at(`import { X } from "lucide-react"; const a = <button type="button"><X className="size-4" /></button>;`),
+      at(`import { X as Cross } from "lucide-react"; const a = <Button size="icon"><Cross /></Button>;`),
+      at(`const a = <button><svg viewBox="0 0 1 1" /></button>;`),
+      at(`import { X } from "lucide-react"; const a = <button aria-label=""><X /></button>;`),
+      at(`import { X } from "lucide-react"; const a = <button><span className="flex"><X /></span></button>;`),
+      at(`const a = <button><CloseIcon /></button>;`),
+    ],
+  },
+};
+const covers = inScope(doc);
+
 export default {
   meta: {
     type: "problem",
     schema: [],
     messages: { missing: "Icon-only button has no accessible name. Add a non-empty aria-label (or aria-labelledby / title)." },
   },
+  runs: "pnpm lint (CI: checks job)",
+  doc,
   create(context) {
+    if (!covers(repoPathOf(context.filename))) return {};
     const icons = new Set(["svg"]);
     const isIcon = (el) => {
       const name = elementName(el.openingElement);

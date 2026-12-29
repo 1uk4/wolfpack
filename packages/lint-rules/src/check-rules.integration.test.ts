@@ -67,4 +67,8 @@ describe("check:rules with Oxlint", () => {
       expect.stringMatching(/bad example.*is not reported/),
     ]);
   });
+  it("reports a bad example that is flagged more than once", () => {
+    const examples = { bad: [{ file: "packages/a/src/x.ts", code: 'import "@wolfpack/client/mock";\nimport "@wolfpack/client/mock";\n' }] };
+    expect(runExamples({ boundaries: { entries: [{ id: "client-mock", examples }] } })).toEqual([expect.stringMatching(/bad example.*is reported 2 times/)]);
+  });
 });

@@ -186,8 +186,9 @@ export function runExamples(rules) {
       const broken = found.find((d) => !d.code?.startsWith("wp("));
       const at = `wp/${name} ${id ?? ""}: ${kind} example ${file}: ${code.split("\n")[0]}`;
       if (broken) return [`${at}: ${broken.message.slice(0, 200)}`];
-      const reported = found.some((d) => d.code === `wp(${name})` && (!id || d.message.startsWith(`[${id}]`)));
-      return reported === (kind === "bad") ? [] : [`${at}: ${reported ? "is reported" : "is not reported"}`];
+      const count = found.filter((d) => d.code === `wp(${name})` && (!id || d.message.startsWith(`[${id}]`))).length;
+      if (count === (kind === "bad" ? 1 : 0)) return [];
+      return [`${at}: ${count === 0 ? "is not reported" : kind === "bad" ? `is reported ${count} times` : "is reported"}`];
     });
   } finally {
     rmSync(tmp, { recursive: true, force: true });

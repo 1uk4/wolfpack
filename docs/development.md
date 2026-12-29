@@ -22,7 +22,7 @@ Run from the repo root (turbo):
 | `pnpm exec vitest run` | Root vitest run for the packages. |
 | `wolfpack run test -- related <files>` | How agents run tests: queued per host, capped, cached. See [testing](testing.md#the-test-runner-wolfpack-test). |
 
-oxlint lints the whole repo (`pnpm lint`) and oxfmt formats it (`pnpm format`, check with `pnpm format:check`); CI blocks on both. The console-specific rules (import law, a11y) live in `apps/console/eslint-rules/` and run as oxlint JS plugins.
+oxlint lints the whole repo (`pnpm lint`) and oxfmt formats it (`pnpm format`, check with `pnpm format:check`); CI blocks on both. The repo's own rules (import bans, the console's system and a11y rules) live in `packages/lint-rules/` and run as the Oxlint JS plugin `wp`; `pnpm check:rules` runs their examples.
 
 ## Package manager: pnpm for dev and CI, npm for the release
 

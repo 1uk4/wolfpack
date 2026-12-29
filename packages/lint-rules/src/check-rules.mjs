@@ -1,22 +1,24 @@
 #!/usr/bin/env node
 // Keeps the code rules honest.
-//   node packages/lint-rules/src/check-rules.mjs [--write]    exits 1 on a problem; --write regenerates rules.md first
-import { execFileSync, spawnSync } from "node:child_process";
+//   node packages/lint-rules/src/check-rules.mjs [--write] [--update] [--create <limit>]    exits 1 on a problem
+// --write regenerates rules.md first; --update lowers the counted limits; --create writes a new limit's first counts.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MATCHERS } from "./boundaries/boundaries.mjs";
 import { CANARY } from "./canary.mjs";
 import external from "./external.mjs";
 import { glob } from "./glob.mjs";
 import plugin from "./index.mjs";
+import { lintCanary, repoFiles, SOURCE } from "./lint-run.mjs";
+import { ratchet } from "./ratchet/ratchet.mjs";
 import { inScope } from "./scope.mjs";
 
 const PLUGIN = "./packages/lint-rules/src/index.mjs";
 const RULES_MD = "packages/lint-rules/rules.md";
-const SOURCE = /\.[cm]?[jt]sx?$/;
 const CHECK_SCRIPT = /^scripts\/check-[^/]+\.mjs$/;
 
 const DOC_KEYS = ["id", "enforces", "why", "replaced", "files", "except", "allow", "examples"];
@@ -122,46 +124,18 @@ function indexProblems(externalEntries, files) {
 }
 
 /**
- * Runs the root lint script itself in canary mode and names, per rule, the files in its scope that did not get an error.
+ * Names, per rule, the files in its scope that did not get an error in the canary run of the root lint script.
  * Whatever keeps a rule off a file or lowers it (config, ignore file, nested config, flag) shows up here.
  */
-export function coverageProblems(root, rules, files) {
-  const { lint } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts ?? {};
-  if (!lint) return ["package.json: no lint script"];
-  const path = `${join(root, "node_modules/.bin")}${delimiter}${process.env.PATH}`;
-  const run = spawnSync(`${lint} -f json`, {
-    cwd: root,
-    shell: true,
-    encoding: "utf8",
-    maxBuffer: 1 << 28,
-    env: { ...process.env, PATH: path, [CANARY]: "1" },
-  });
-  let diagnostics;
-  try {
-    diagnostics = JSON.parse(run.stdout).diagnostics;
-  } catch {
-    return [`coverage: "${lint} -f json" gave no JSON result: ${(run.stderr || run.stdout).slice(0, 500)}`];
-  }
-  const reached = new Set(
-    diagnostics.filter((d) => d.message === CANARY && d.severity === "error").map((d) => `${d.code} ${d.filename.replaceAll("\\", "/").replace(/^\.\//, "")}`),
-  );
+export function coverageProblems(root, rules, files, run = lintCanary(root)) {
+  if (run.error) return [run.error];
+  const reached = new Set(run.diagnostics.filter((d) => d.message === CANARY && d.severity === "error").map((d) => `${d.code} ${d.filename}`));
   return Object.entries(rules).flatMap(([name, rule]) => {
     const scopes = docsOf(name, rule).map(inScope);
     const missed = files.filter((f) => SOURCE.test(f) && scopes.some((covers) => covers(f)) && !reached.has(`wp(${name}) ${f}`));
     if (missed.length === 0) return [];
     return [`wp/${name}: the lint script does not fail on this rule in ${missed.length} file(s) in its scope: ${missed.slice(0, 5).join(", ")}`];
   });
-}
-
-/** Files that exist on disk: tracked ones, and with `others` also new ones that git does not ignore. */
-function repoFiles(root, others = true) {
-  return execFileSync("git", ["ls-files", "-z", "--cached", ...(others ? ["--others", "--exclude-standard"] : [])], {
-    cwd: root,
-    encoding: "utf8",
-    maxBuffer: 1 << 26,
-  })
-    .split("\0")
-    .filter((f) => f && existsSync(join(root, f)));
 }
 
 /** Lints every example with Oxlint itself, each in its own throwaway workspace. */
@@ -216,7 +190,13 @@ export function checkRules(
     external: index = external,
     files = repoFiles(root),
     runExamples: run = runExamples,
-    coverage = () => coverageProblems(root, rules, repoFiles(root, false)),
+    notes = [],
+    coverage = () => {
+      const run = lintCanary(root);
+      const limits = ratchet(root, { run });
+      notes.push(...limits.notes);
+      return [...coverageProblems(root, rules, repoFiles(root, false), run), ...limits.errors];
+    },
   } = {},
 ) {
   const errs = [
@@ -234,8 +214,13 @@ export function checkRules(
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  if (process.argv.includes("--write")) writeFileSync(join(root, RULES_MD), renderRules(plugin.rules, external));
-  const errs = checkRules(root);
+  const args = process.argv.slice(2);
+  if (args.includes("--write")) writeFileSync(join(root, RULES_MD), renderRules(plugin.rules, external));
+  const mode = args.includes("--create") ? "create" : args.includes("--update") ? "update" : undefined;
+  const changed = mode ? ratchet(root, { mode, rule: args[args.indexOf("--create") + 1] }).errors : [];
+  const notes = [];
+  const errs = changed.length ? changed : checkRules(root, { notes });
+  for (const note of notes) console.log(`note: ${note}`);
   for (const e of errs) console.log(`error: ${e}`);
   console.log(`${errs.length} code rule problem(s)`);
   process.exit(errs.length ? 1 : 0);

@@ -1,12 +1,13 @@
 // The parts of check:rules that run Oxlint itself.
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error plain .mjs
-import { coverageProblems, runExamples } from "./check-rules.mjs";
+import { checkRules, coverageProblems, runExamples } from "./check-rules.mjs";
 // @ts-expect-error plain .mjs
 import plugin from "./index.mjs";
 
@@ -56,6 +57,35 @@ describe("check:rules with Oxlint", () => {
     expect(coverage({ cfg: override("warn") })).toEqual(uncovered);
     expect(coverage({ files: { "packages/a/.oxlintrc.json": "{}" } })).toEqual([expect.stringContaining("2 file(s)")]);
     expect(coverage({ args: "--ignore-pattern=y.ts" })).toEqual(uncovered);
+  });
+  it("reports a rise in a counted limit", () => {
+    const root = mkdtempSync(join(tmpdir(), "check-rules-"));
+    dirs.push(root);
+    const write = (files: Record<string, string>) => {
+      for (const [p, c] of Object.entries(files)) {
+        mkdirSync(dirname(join(root, p)), { recursive: true });
+        writeFileSync(join(root, p), c);
+      }
+    };
+    write({
+      "package.json": JSON.stringify({ scripts: { lint: `node "${oxlint}"` } }),
+      "pnpm-workspace.yaml": "",
+      ".oxlintrc.json": JSON.stringify({ jsPlugins: [fileURLToPath(new URL("./index.mjs", import.meta.url))], rules: { "wp/boundaries": "error" } }),
+      "packages/lint-rules/ratchet/comments.json": '{ "totals": {}, "raises": [] }',
+      "packages/lint-rules/ratchet/lint-disables.json": '{ "totals": {}, "raises": [] }',
+    });
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: root });
+    git("init", "-q");
+    git("add", "-A");
+    git("commit", "-qm", "c");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    write({ "long.js": "// why\nexport const x = 1;\n" });
+    vi.stubEnv("GITHUB_EVENT_PATH", "");
+    const errors = checkRules(root, { rules: { boundaries: plugin.rules.boundaries }, external: [], files: [], runExamples: () => [] });
+    vi.unstubAllEnvs();
+    expect(errors).toEqual(expect.arrayContaining([expect.stringMatching(/comments: \. rose by 1\b/)]));
   });
   it("reports a good example that is flagged and a bad example that is not", () => {
     const file = "packages/a/src/x.ts";

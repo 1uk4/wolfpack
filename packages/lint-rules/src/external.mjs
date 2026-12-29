@@ -32,6 +32,12 @@ export default [
     runs: "pnpm --filter @wolfpack/console check:ui; CI: checks job (warn only)",
   },
   {
+    id: "counted-limits",
+    enforces: "A change adds no comment lines or lint disable comments to a package's total without a raise with a reason (packages/lint-rules/ratchet/).",
+    why: "Today's amounts may only shrink.",
+    runs: "pnpm check:rules",
+  },
+  {
     id: "knip",
     enforces: "No unused files, exports or dependencies (knip.jsonc).",
     why: "Dead code is deleted, not kept.",

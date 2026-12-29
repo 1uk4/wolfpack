@@ -9,6 +9,7 @@ The one home for rules about how code is **written**. Rules about what code **do
 - `src/safety/`: the rule `wp/reserved-text` and its table of words only a few files may write.
 - `src/external.mjs`: index of the checks that are not Oxlint rules (`scripts/check-*.mjs`, check-ui, knip).
 - `src/check-rules.mjs`: `pnpm check:rules`.
+- `src/ratchet/` and `ratchet/<limit>.json`: the counted limits.
 
 Plain `.mjs`, no build and no dependencies: a fresh checkout can lint.
 
@@ -78,7 +79,27 @@ export default {
 
 `check:rules` runs the root `lint` script once with `WP_COVERAGE_CANARY=1`: every wp rule then reports each file it visits.
 It fails for a tracked file in a rule's scope with no error for that rule, whatever caused it (ignore file, config, nested config, flag).
-Oxlint always skips minified files (`*.min.js`), so a tracked one in scope fails too: keep it out with `except`.
+Oxlint always skips minified files (`*.min.js`), so a tracked one in scope fails too: keep it out with `except`. The counted limits have no exception for them.
+
+## Counted limits that only shrink
+
+`ratchet/<limit>.json` holds one total per package under `totals`. A package is a workspace package from `pnpm-workspace.yaml`; source outside them counts for its top-level folder (`.` at the root).
+
+| Limit | Counted |
+|---|---|
+| `comments` | every comment line with text, one-line and trailing comments included |
+| `lint-disables` | every `oxlint-disable` and `eslint-disable` comment, whatever it names. `wp/` rules may not be disabled at all. |
+
+- Not counted as comment lines: lines holding only delimiters, shebangs, tool directive lines (lint, type checker, formatter, coverage, bundler, test environment; `global` only as `/* global … */`), before the first code the licence tag and generated-marker lines and the paragraphs of standard licence texts, and `/** … */` comments in `packages/protocol/src` (not its tests, `testing` or `__fixtures__`).
+- **Rule:** `pnpm check:rules` fails a package when the files a change touches add more than they remove there. The base versions are counted by the same parser. Moving within a package is free; moving to another one needs a raise there.
+- **Raise:** by hand. Add `{ "package": "packages/x", "lines": 2, "reason": "work-<domain>-<id>: …" }` to `raises`. This entry is what allows the lines, in that change only, and no more than the sum of the package's entries grew: editing an old one grants only the difference.
+  Put the package's number up too; it may lag after a merge. A number raised without an entry for it fails.
+  The reason names its work item, and two raises must differ: git merges identical ones into one. If two branches both added a raise, keep both entries when resolving the conflict.
+- **Lower:** a stored number above the total is only a note. `pnpm check:rules --update` lowers it and never raises one. A total above the stored number that the change did not cause is a note too, so merged branches don't turn each other red.
+- **Base:** for a pull request's merge commit its first parent, else the merge base with what CI's event names. Locally it is the merge base with `origin/<homeBranch>` (from `workspace.yaml`), else with `origin/HEAD`. Failures name it. In CI an unreadable base is an error; events without one (manual, scheduled, first push of a branch) and local runs only say so. A local base can be stale or absent, so CI's run decides, not a local pass.
+- The change that first adds a count file is not compared. Counts come from the canary run; a source file that the lint script does not reach or cannot parse is an error.
+- **Renamed package:** its old total goes with it if git sees all its moved files go to one package and nothing is left of it. Otherwise it needs a raise. Locally, git sees a rename only once it is staged.
+- **New limit:** add it to `src/ratchet/count.mjs` and `LIMITS`, then `pnpm check:rules --create <limit>`, which refuses a file that exists here, at `HEAD` or at the base.
 
 ## Add a check that is not a lint rule
 

@@ -180,6 +180,13 @@ export function recordOwnerReply(
   if (Number.isInteger(conversationId)) memory().writeThreadAutonomy(den, conversationId, settings.autonomy);
 }
 
+export function touchOwnerReply(den: string, id: string, at: string, onError?: (e: unknown) => void): void {
+  writeThreads(
+    den,
+    loadThreads(den, onError).map((t) => (t.id === id ? { ...t, ownerRepliedAt: at } : t)),
+  );
+}
+
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */
 export function setThreadSettings(den: string, id: string, settings: ThreadSettings, onError?: (e: unknown) => void): boolean {
   const threads = loadThreads(den, onError);

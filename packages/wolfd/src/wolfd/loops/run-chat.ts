@@ -1,7 +1,7 @@
 import { DEFAULT_THREAD_SETTINGS, resolveThreadSettings, type ThreadSettings } from "@wolfpack/protocol";
 import type { ThreadHost } from "../threads/thread-host.js";
 import type { ThreadRuntime } from "../threads/thread.js";
-import { recordOwnerReply } from "../threads/threads.js";
+import { recordOwnerReply, touchOwnerReply } from "../threads/threads.js";
 
 const RUN_OVER_NOTE =
   "(System note: the scheduled run is over. The owner is here and replying to you. Ask him as you normally would, and do not end with a SUMMARY: or NEEDS-YOU: line.)\n\n";
@@ -54,6 +54,7 @@ export class RunChat {
     try {
       const r = await submit();
       this.undo = undefined;
+      this.touch();
       return r;
     } catch (e) {
       if (this.sending === 1) this.undo?.();
@@ -73,6 +74,17 @@ export class RunChat {
     await this.drop();
     this.open();
     return true;
+  }
+
+  private touch(): void {
+    const { t, host } = this;
+    if (!t.ownerRepliedAt) return;
+    t.ownerRepliedAt = new Date().toISOString();
+    try {
+      if (host.den) touchOwnerReply(host.den, t.summary.id, t.ownerRepliedAt, (e) => host.onError(e));
+    } catch (e) {
+      host.onError(e);
+    }
   }
 
   private open(): () => void {

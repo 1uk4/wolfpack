@@ -415,17 +415,29 @@ describe("an owner reply to a finished loop run", () => {
     expect(users.slice(-2)).toEqual(["OWNER-ONE", "OWNER-TWO"]);
   });
 
+  const age = (days: number) => () => {
+    const file = join(den(), "wolfd", "threads.json");
+    const raw = readFileSync(file, "utf8");
+    const at = new Date(Date.now() - days * 86_400_000).toISOString();
+    writeFileSync(file, raw.replace(/"ownerRepliedAt":\s*"[^"]+"/, `"ownerRepliedAt":"${at}"`));
+  };
+  it("counts the 7 days from the owner's latest reply, not the first", async () => {
+    await boot([says("SUMMARY: done"), says("first answer")]);
+    const id = await finished();
+    await reply(id, "one");
+    await idle(id, "first answer");
+    await restart([ask("Which tag?")], age(8));
+    await reply(id, "ask me");
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1));
+    await restart([]);
+    expect(await cards()).toHaveLength(1);
+  });
+
   it("is attached at boot only when replied to in the last 7 days", async () => {
     await boot([says("SUMMARY: done"), ask("Which tag?")]);
     const id = await finished();
     await reply(id, "ask me");
     await vi.waitFor(async () => expect(await cards()).toHaveLength(1));
-    const age = (days: number) => () => {
-      const file = join(den(), "wolfd", "threads.json");
-      const raw = readFileSync(file, "utf8");
-      const at = new Date(Date.now() - days * 86_400_000).toISOString();
-      writeFileSync(file, raw.replace(/"ownerRepliedAt":\s*"[^"]+"/, `"ownerRepliedAt":"${at}"`));
-    };
     await restart([], age(6));
     expect(await cards()).toHaveLength(1);
     await restart([], age(8));

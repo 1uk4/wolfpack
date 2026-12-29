@@ -6,6 +6,7 @@ The one home for rules about how code is **written**. Rules about what code **do
 - `src/index.mjs`: the Oxlint plugin `wp`, loaded by `.oxlintrc.json`. `pnpm lint` runs it.
 - `src/console/`: the console's UI and system rules.
 - `src/boundaries/`: the rule `wp/boundaries` and its table of import bans.
+- `src/test-code/`: the rules about tests themselves (`TEST_FILES` in `shared.mjs` says which files are tests).
 - `src/safety/`: the rule `wp/reserved-text` and its table of words only a few files may write.
 - `src/external.mjs`: index of the checks that are not Oxlint rules (`scripts/check-*.mjs`, check-ui, knip).
 - `src/check-rules.mjs`: `pnpm check:rules`.
@@ -25,7 +26,7 @@ Add to `src/boundaries/table.mjs`, then `pnpm check:rules --write`.
 | `except` | kinds of files it does not apply to, such as test code |
 | `deny` | matchers, one is enough: `{ specifier: /regex/ }` (as written), `{ path: "repo/dir" }` (where a relative, `@/` or package import leads), `{ builtin: "node" }`, `{ imported: { path, name } }`, `{ layers: { root, allowed } }` |
 | `runtimeOnly` | `true`: imports the compiler erases are fine (`import type`, `export type`, braces where every name is `type`, `typeof import()`, JSDoc) |
-| `allow` | `{ path, reason }`: single exceptions; a reason is required |
+| `allow` | `{ path, reason }`: single exceptions; a reason is required. `wp/no-own-mock` adds `module`, and then only that mock is excepted |
 | `examples` | `good` and `bad` lists of `{ file, code }`, linted by `check:rules` |
 
 - `imported` bans one export of `path`: named in braces (also as a type, or renamed), and every way of taking the whole module (`import * as`, `export *`, `import()`, `require()`), which would reach it.
@@ -91,6 +92,7 @@ What makes a comment worth keeping: [`comments.md`](../agents/standards/comments
 |---|---|
 | `comments` | every comment line with text, one-line and trailing comments included |
 | `lint-disables` | every `oxlint-disable` and `eslint-disable` comment, whatever it names. `wp/` rules may not be disabled at all. |
+| `bare-matchers` | every `.toThrow()` / `.toThrowError()` without an argument or with `undefined` (not after `.not`), `.toBeTruthy()` and `.toBeFalsy()`: they pass for any error or value. In a raise, `lines` is the number of matchers. |
 
 - Not counted as comment lines: lines holding only delimiters, shebangs, tool directive lines (lint, type checker, formatter, coverage, bundler, test environment; `global` only as `/* global … */`), before the first code the licence tag and generated-marker lines and the paragraphs of standard licence texts, and `/** … */` comments in `packages/protocol/src` (not its tests, `testing` or `__fixtures__`).
 - **Rule:** `pnpm check:rules` fails a package when the files a change touches add more than they remove there. The base versions are counted by the same parser. Moving within a package is free; moving to another one needs a raise there.

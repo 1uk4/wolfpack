@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const oxlint = join(dirname(createRequire(import.meta.url).resolve("oxlint/package.json")), "bin/oxlint");
-const RULES = ["comments", "lint-disables"];
+const RULES = ["comments", "lint-disables", "bare-matchers"];
 const COUNTS = "packages/lint-rules/ratchet";
 // Built from parts so that this file holds no disable comment itself.
 const off = "eslint-" + "disable";
@@ -109,6 +109,22 @@ describe("counted limits", () => {
     r.start();
     expect(r.read().totals).toEqual({ ".": 1, "packages/a": 11, "packages/protocol": 6, scripts: 1 });
     expect(r.read("lint-disables").totals).toEqual({ "packages/a": 1, scripts: 2 });
+  });
+  it("counts bare toThrow, toBeTruthy and toBeFalsy per package, not in strings or comments, and fails a change that adds one", () => {
+    const bare = "expect(f).toThrow();\nexpect(a).toBeTruthy();\nexpect(b).not.toBeFalsy();\n";
+    const fine = 'expect(f).not.toThrow();\nexpect(f).toThrow(/x/);\nconst s = "a.toBeTruthy()"; // b.toThrow()\n';
+    const r = repo({ [A]: bare + fine, [B]: fine });
+    r.start();
+    expect(r.read("bare-matchers").totals).toEqual({ "packages/a": 3 });
+    const spellings = [
+      "expect(f).toThrowError();",
+      "expect(f).toThrow(undefined);",
+      "expect(f)\n  .toThrow /* why */ ();",
+      'expect(f)["toBeTruthy"]();',
+      "expect(f).\n  /* why */ toBeFalsy();",
+    ];
+    r.write({ [B]: `${fine}${spellings.join("\n")}\n` });
+    expect(r.check().errors).toContainEqual(expect.stringMatching(/bare-matchers: packages\/b rose by 5\b.*toThrow\(\.\.\.\).*assert the value/));
   });
   it("fails a package whose total rises, whatever another package removed, and passes what the package makes up itself", () => {
     const r = repo({ [A]: commented(2), "packages/a/y.js": code, [B]: commented(3) });

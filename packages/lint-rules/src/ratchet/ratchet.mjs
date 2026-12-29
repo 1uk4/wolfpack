@@ -9,7 +9,7 @@ import { CANARY, COUNTS } from "../canary.mjs";
 import { glob } from "../glob.mjs";
 import { lintCanary, repoFiles, SOURCE } from "../lint-run.mjs";
 
-const LIMITS = { comments: "comment lines", "lint-disables": "lint disable comments" };
+const LIMITS = { comments: "comment lines", "lint-disables": "lint disable comments", "bare-matchers": "bare matchers" };
 const fileOf = (limit) => `packages/lint-rules/ratchet/${limit}.json`;
 const counted = (file) => SOURCE.test(file);
 const WORK_ITEM = /\bwork-[a-z][a-z0-9-]*-[A-Za-z0-9]{7}\b/;
@@ -196,7 +196,8 @@ function changeProblems(root, base, counts, owner, read) {
       if ((rise[name] ?? 0) > allowed)
         errors.push(
           `${limit}: ${name} rose by ${rise[name]} ${what}${allowed ? `, and the raise covers ${allowed}` : ""} (${files[name]?.join(", ") ?? "files that changed package"}). ` +
-            `Either remove ${what} elsewhere in ${name}, or raise its number in ${fileOf(limit)} by hand with a reason, which the reviewer checks.`,
+            `Either remove ${what} elsewhere in ${name}, or raise its number in ${fileOf(limit)} by hand with a reason, which the reviewer checks.` +
+            (limit === "bare-matchers" ? " Instead, name the expected error in toThrow(...), or assert the value itself." : ""),
         );
     }
   }

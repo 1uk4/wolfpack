@@ -5,33 +5,11 @@ import { tmpdir } from "node:os";
 import type { Engine } from "@wolfpack/engine";
 import { SWEEP, OutputTruncatedError } from "@wolfpack/engine";
 import { sweep } from "./sweep.js";
+import { defaultSweepWriter } from "./sweep-writer.js";
 import { readLedger } from "@wolfpack/kb-store/store";
 import { classifyError, InfraError, readBackoff, backoffDelayMs, backoffRemainingMs, noteInfraFailure } from "../state/backoff.js";
 import { createEmbedder } from "../state/embed.js";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
-
-// Failure injection for the ledger-ordering test (off unless set).
-const inject = vi.hoisted(() => ({ renderIndex: false, markProcessed: false }));
-vi.mock("../produce/domains.js", async (orig) => {
-  const m = await orig<typeof import("../produce/domains.js")>();
-  return {
-    ...m,
-    renderDomainIndex: (...a: Parameters<typeof m.renderDomainIndex>) => {
-      if (inject.renderIndex) throw new Error("index render boom");
-      return m.renderDomainIndex(...a);
-    },
-  };
-});
-vi.mock("../produce/commit.js", async (orig) => {
-  const m = await orig<typeof import("../produce/commit.js")>();
-  return {
-    ...m,
-    markProcessed: (...a: Parameters<typeof m.markProcessed>) => {
-      if (inject.markProcessed) throw new Error("markProcessed boom");
-      return m.markProcessed(...a);
-    },
-  };
-});
 
 const opinion = (title: string) => ({
   title,
@@ -116,8 +94,6 @@ describe("sweep resilience", () => {
     );
     mode = "ok";
     alerts.length = 0;
-    inject.renderIndex = false;
-    inject.markProcessed = false;
     vi.mocked(engine.call).mockClear();
     vi.useFakeTimers({ toFake: ["Date"] });
   });
@@ -290,9 +266,11 @@ describe("sweep resilience", () => {
 
   it("writes the ledger before markProcessed or index rendering", async () => {
     drop("a", "body");
-    inject.renderIndex = true;
     const notes: string[] = [];
-    const r = await run({ notify: (m) => notes.push(m) });
+    const boom = (message: string) => () => {
+      throw new Error(message);
+    };
+    const r = await run({ notify: (m) => notes.push(m), writer: { ...defaultSweepWriter, renderDomain: boom("index render boom") } });
     expect(r.created).toBe(1);
     expect(notes.some((n) => n.includes("index/digest rendering failed"))).toBe(true);
     const types = readLedger(roots).map((e) => e.t);
@@ -300,10 +278,8 @@ describe("sweep resilience", () => {
     expect(types.filter((t) => t === "entry_written")).toHaveLength(1);
 
     // And a crash right after the commit still leaves the ledger record.
-    inject.renderIndex = false;
-    inject.markProcessed = true;
     drop("b", "other body");
-    await run();
+    await run({ writer: { ...defaultSweepWriter, markProcessed: boom("markProcessed boom") } });
     expect(readLedger(roots).filter((e) => e.t === "entry_written")).toHaveLength(2);
   });
 

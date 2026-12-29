@@ -21,6 +21,7 @@ describe("sending a message", () => {
         modes.push(m);
         throw new Error("the agent is busy running");
       }, "steer"),
+      { message: "the agent is busy running" },
     );
     assert.deepEqual(modes, ["steer"]);
   });

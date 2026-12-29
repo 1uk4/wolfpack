@@ -6,11 +6,11 @@ import { glob } from "./glob.mjs";
 
 /**
  * A predicate on repo paths for a rule's or table entry's `files` (default: all), `except` and `allow`.
- * @param {{ files?: string[], except?: string[], allow?: { path: string, reason: string }[] }} scope
+ * @param {{ files?: string[], except?: string[], allow?: { path: string, module?: string, reason: string }[] }} scope
  */
 export function inScope({ files = ["**"], except = [], allow = [] }) {
   const applies = files.map(glob);
-  const skips = [...except, ...allow.map((a) => a.path)].map(glob);
+  const skips = [...except, ...allow.filter((a) => !a.module).map((a) => a.path)].map(glob);
   return (file) => applies.some((m) => m(file)) && !skips.some((m) => m(file));
 }
 
@@ -24,11 +24,18 @@ function rootOf(dir) {
   return roots.get(dir);
 }
 
-/** The repo path, with "/", of a file Oxlint is linting (`context.filename`). */
-export const repoPathOf = (filename) =>
-  relative(rootOf(dirname(filename)), resolve(filename))
-    .split(sep)
-    .join("/");
+let lastFile;
+let lastPath;
+/** The repo path, with "/", of a file Oxlint is linting (`context.filename`). Kept for the next rule: resolving is slow. */
+export function repoPathOf(filename) {
+  if (filename !== lastFile) {
+    lastPath = relative(rootOf(dirname(filename)), resolve(filename))
+      .split(sep)
+      .join("/");
+    lastFile = filename;
+  }
+  return lastPath;
+}
 
 /** tsconfig `paths` aliases: files below `under` that write `prefix` mean `to`. */
 const ALIASES = [{ under: "apps/console/", prefix: "@/", to: "apps/console/" }];

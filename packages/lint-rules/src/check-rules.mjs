@@ -44,7 +44,7 @@ export function renderRules(rules, externalEntries) {
         ...list("Except", e.except?.map(code)),
         ...list(
           "Allowed",
-          e.allow?.map((a) => `${code(a.path)} (${a.reason})`),
+          e.allow?.map((a) => `${code(a.path)}${a.module ? ` mocking ${code(a.module)}` : ""} (${a.reason})`),
         ),
         ...list("Replaced", e.replaced ? [e.replaced] : []),
         `- Runs: ${rule.runs}`,

@@ -343,6 +343,13 @@ describe("the switcher panel's wolves row", () => {
     }
   });
 
+  it("shows no tabs for a wolf with no loops", async () => {
+    const other = { id: "w-loop", wolf: "scout", title: "Daily summary", working: false, waiting: false, queued: false };
+    await mount({ loops: { items: [other], timezone: "UTC", failed: false, retry: () => {}, currentId: undefined, latest: async () => null } });
+    assert.equal(q('[role="tab"]').length, 0);
+    assert.ok(threadIds().includes("howler/home"));
+  });
+
   it("paints a wolf with no colour and no home thread the Settings colour", async () => {
     const { THREAD_COLORS } = await import("@wolfpack/protocol");
     const { wolfColorOf } = await import("../../wolf-color.ts");

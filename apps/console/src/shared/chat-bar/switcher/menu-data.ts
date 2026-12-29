@@ -7,6 +7,7 @@ import { useFrameNeedsYou, useFrameThreadExists } from "../../shell/frame-data";
 import { useAttachedThread } from "../attached-thread";
 import { useLoopRun } from "../run/loop-run";
 import { useNeedsYouItems } from "../needs-you-items";
+import { loopOfRunThread } from "../../thread/loop-run";
 
 export interface MenuLoop {
   id: string;
@@ -38,8 +39,15 @@ function useMenuLoops(open: boolean): MenuLoops {
     if (open) void refresh();
   }, [open, refresh]);
   const items = useMemo(() => {
-    const waiting = new Set(load.status === "ready" ? load.data.items.flatMap((i) => (i.kind === "loop" && i.workId ? [i.workId] : [])) : []);
-    return (data?.items ?? []).map((l): MenuLoop => {
+    const loops = data?.items ?? [];
+    const asks = load.status === "ready" ? load.data.items : [];
+    const waiting = new Set(
+      asks.flatMap((i) => {
+        const id = i.kind === "loop" ? i.workId : i.kind === "card" && i.threadId ? loopOfRunThread(i.threadId, loops) : undefined;
+        return id ? [id] : [];
+      }),
+    );
+    return loops.map((l): MenuLoop => {
       const running = l.current?.status === "running";
       return {
         id: l.id,

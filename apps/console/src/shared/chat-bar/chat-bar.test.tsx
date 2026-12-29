@@ -951,7 +951,11 @@ describe("the floating chat bar in the shell", () => {
       loop("w-daily", "Daily summary", today5()),
       loop("w-other", "Another wolf's", today5(), { wolf: "scout" }),
     ];
-    needRows = [{ key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() }];
+    loopRows.push(loop("w-daily-summary", "Weekly digest", today5()));
+    needRows = [
+      { key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() },
+      { key: "card:1", kind: "card", wolf: "howler", threadId: "howler/loop-w-daily-summary-r-1a2b-3c", headline: "Which?", raisedAt: today5() },
+    ];
     loopRuns = {
       "w-flaky": [
         { runId: "r2", status: "skipped" },
@@ -961,14 +965,15 @@ describe("the floating chat bar in the shell", () => {
     await mount(THREAD_HASH);
     await click(q("chat-bar-chip") as HTMLElement);
     assert.equal(tab("Threads")?.getAttribute("aria-selected"), "true");
-    assert.match(tab("Loops")?.textContent ?? "", /1 waiting/);
+    assert.match(tab("Loops")?.textContent ?? "", /2 waiting/);
     await click(tab("Loops")!);
     assert.deepEqual(
       [...document.querySelectorAll("[data-loop]")].map((e) => e.getAttribute("data-loop")),
-      ["w-flaky", "w-daily"],
+      ["w-flaky", "w-daily", "w-daily-summary"],
     );
     assert.match(loopRow("w-flaky").textContent ?? "", /1 waiting/);
     assert.match(loopRow("w-daily").textContent ?? "", /Today 5:00\s?am/);
+    assert.match(loopRow("w-daily-summary").textContent ?? "", /1 waiting/);
     assert.match(q("den-all-runs")?.textContent ?? "", /All runs/);
     await click(loopRow("w-flaky"));
     assert.match(chip(), /Fix one flaky test/);

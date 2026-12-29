@@ -1,5 +1,6 @@
 // What the counted limits count, read from the parser's comments and syntax tree. Runs inside Oxlint, in canary mode only.
 import { inScope, repoPathOf } from "../scope.mjs";
+import { unwrap } from "../unwrap.mjs";
 
 const DISABLE = /^[\s*]*(?:oxlint|eslint)-disable(?![a-z])/;
 /** Lines that speak to a tool. */
@@ -55,18 +56,20 @@ export function* commentLines(text, all, skip = () => false) {
   }
 }
 
-const BARE = /\btoBe(?:Truthy|Falsy)\b|\btoThrow(?:Error)?\b["'`]?\s*(?:\]?\s*(?:\?\.)?\s*\(\s*(?:[)(]|\/[*/]|undefined\b)|[<?!)]|\/[*/]|as\b)/;
+const BARE = /\btoBe(?:Truthy|Falsy)\b|\btoThrow(?:Error)?\b["'`]?\s*(?:(?:\]\s*)?(?:\?\.\s*)?\(\s*(?:[)(]|\/[*/]|undefined\b)|[<?!)]|\/[*/]|as\b)/;
 
 function bareMatchers({ text, ast, visitorKeys }) {
   if (!BARE.test(text)) return 0;
   let found = 0;
   const visit = (node) => {
-    if (node.type === "CallExpression" && node.callee.type === "MemberExpression") {
-      const { object, property } = node.callee;
+    const callee = node.type === "CallExpression" ? unwrap(node.callee) : undefined;
+    if (callee?.type === "MemberExpression") {
+      const { object, property } = callee;
+      const before = unwrap(object).property;
       const name = property.name ?? property.value;
       const [expected] = node.arguments;
       if (name === "toBeTruthy" || name === "toBeFalsy") found++;
-      else if (/^toThrow(Error)?$/.test(name) && (!expected || expected.name === "undefined") && object.property?.name !== "not") found++;
+      else if (/^toThrow(Error)?$/.test(name) && (!expected || expected.name === "undefined") && (before?.name ?? before?.value) !== "not") found++;
     }
     for (const key of visitorKeys[node.type]) for (const child of [node[key]].flat()) if (child) visit(child);
   };

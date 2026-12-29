@@ -44,7 +44,7 @@ const covers = inScope(doc);
 const NAMES = "expect|soft|assert|strict|ok|equal|strictEqual|deepEqual|deepStrictEqual|notEqual|notStrictEqual|notDeepEqual|notDeepStrictEqual";
 const TRIVIA = String.raw`(?:\s|\(|\/\*[\s\S]*?\*\/|\/\/.*\n)*`;
 const LITERAL_START = String.raw`(?:["'\x60\d[{+!~<\/-]|(?:true|false|null|undefined|NaN|void|typeof)\b)`;
-const MAY_COMPARE = new RegExp(String.raw`\b(?:${NAMES})\b(?:\s*(?:<|\/[*/]|as\b)|["'\x60\])]*\s*(?:\?\.|!)?\s*\(${TRIVIA}${LITERAL_START})`);
+const MAY_COMPARE = new RegExp(String.raw`\b(?:${NAMES})\b(?:\s*(?:<|\/[*/]|as\b)|["'\x60\])]*\s*(?:(?:\?\.|!)\s*)?\(${TRIVIA}${LITERAL_START})`);
 const RENAMED = new RegExp(
   String.raw`\b(?:${NAMES}|default)\s+as\s+\w|\bimport\s+(?!(?:assert|strict)\b)(?:\*\s*as\s+)?[\w$]+[^;"']*from\s*["'](?:node:)?assert`,
 );

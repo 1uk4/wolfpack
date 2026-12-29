@@ -7,7 +7,7 @@ const node = (code) => at(`import { describe, it, test } from "node:test"; ${cod
 
 const doc = {
   enforces:
-    "No skipped, focused or todo tests, in vitest and node:test. A skip with a condition is fine; ctx.skip() counts as unconditional when no if, loop, switch, try or return comes before it in the test body.",
+    "No skipped, focused or todo tests, in vitest and node:test. A skip with a condition is fine; ctx.skip() or ctx.todo() counts as unconditional when no if, loop, switch, try or return comes before it in the test body.",
   why: "A skipped test protects nothing, and a focused one silently drops the rest (testing.md 6).",
   files: TEST_FILES,
   examples: {
@@ -21,6 +21,9 @@ const doc = {
       at(`it("x", (ctx) => { ctx.skip(!found); });`),
       at(`it("x", ({ skip }) => { if (!found) return f(); skip(); });`),
       at(`it.each(rows)("x", (cursor) => { cursor.skip(); });`),
+      at(`it("x", ({ db }) => { a.b.skip(); });`),
+      at(`it("x", async ({ page }) => { this.reader.skip(); });`),
+      at(`it("x", ({ skip = 1 }) => { a.b.skip(); });`),
     ],
     bad: [
       at(`it.skip("x", f);`),
@@ -29,6 +32,8 @@ const doc = {
       at(`it("x", (ctx) => { ctx.skip(); });`),
       at(`it("x", async ({ skip }) => { const a = 1; skip("why"); });`),
       node(`test("x", (t) => t.skip());`),
+      node(`test("x", async (t) => { await t.skip(); });`),
+      node(`test("x", (t) => { t.todo(); });`),
       at(`describe.only("x", f);`),
       at(`test.todo("x");`),
       at(`it.concurrent.skip("x", f);`),
@@ -58,11 +63,14 @@ const fixed = (value) => (value.type === "TemplateLiteral" ? value.expressions.l
 function skipInBody(fn, context) {
   if (!context) return;
   const destructured = context.type === "ObjectPattern" ? context.properties.find((p) => p.key?.name === "skip")?.value.name : undefined;
-  const isSkip = ({ callee }) =>
-    destructured ? callee.name === destructured : callee.type === "MemberExpression" && callee.object.name === context.name && callee.property.name === "skip";
+  const isSkip = ({ callee }) => {
+    if (context.type !== "Identifier") return destructured !== undefined && callee.name === destructured;
+    return callee.type === "MemberExpression" && callee.object.name === context.name && /^(skip|todo)$/.test(callee.property.name);
+  };
   for (const statement of fn.body.type === "BlockStatement" ? fn.body.body : [{ type: "ExpressionStatement", expression: fn.body }]) {
     if (BRANCHES.test(statement.type)) return;
-    const call = unwrap(statement.expression);
+    const expression = unwrap(statement.expression);
+    const call = expression?.type === "AwaitExpression" ? unwrap(expression.argument) : expression;
     if (call?.type !== "CallExpression" || !isSkip(call)) continue;
     const [first] = call.arguments;
     if (!first || first.value === true || typeof first.value === "string") return call;
@@ -95,7 +103,7 @@ export default {
         for (const arg of call.arguments) {
           if (/FunctionExpression$/.test(arg.type) && !path.includes("each")) {
             const skip = skipInBody(arg, arg.params[path.includes("for") ? 1 : 0]);
-            if (skip) return report(skip, "skip()");
+            if (skip) return report(skip, `${skip.callee.property?.name ?? "skip"}()`);
           }
           if (arg.type !== "ObjectExpression") continue;
           for (const p of arg.properties) {

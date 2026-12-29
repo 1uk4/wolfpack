@@ -112,7 +112,7 @@ describe("counted limits", () => {
   });
   it("counts bare toThrow, toBeTruthy and toBeFalsy per package, not in strings or comments, and fails a change that adds one", () => {
     const bare = "expect(f).toThrow();\nexpect(a).toBeTruthy();\nexpect(b).not.toBeFalsy();\n";
-    const fine = 'expect(f).not.toThrow();\nexpect(f).toThrow(/x/);\nconst s = "a.toBeTruthy()"; // b.toThrow()\n';
+    const fine = 'expect(f).not.toThrow();\nexpect(f)["not"].toThrow();\nexpect(f).toThrow(/x/);\nconst s = "a.toBeTruthy()"; // b.toThrow()\n';
     const r = repo({ [A]: bare + fine, [B]: fine });
     r.start();
     expect(r.read("bare-matchers").totals).toEqual({ "packages/a": 3 });

@@ -4,7 +4,7 @@ import { chain, importsOf, TEST_FILES } from "./shared.mjs";
 const at = (code, file = "packages/a/src/x.test.ts") => ({ file, code });
 
 const doc = {
-  enforces: "Tests do not mock our own modules: no vi.mock, vi.doMock or mock.module of a relative path or an @wolfpack/ package.",
+  enforces: "Tests do not mock our own modules: no vi.mock, vi.doMock or mock.module of a relative path, a console @/ path or an @wolfpack/ package.",
   why: "A mocked module of ours is not tested against what it really does (testing.md 3.3).",
   files: TEST_FILES,
   allow: [
@@ -56,7 +56,7 @@ const doc = {
 };
 const covers = inScope(doc);
 
-const MAY_MOCK = /\b(?:mock|doMock|module)\b["'`]?\s*(?:\]?\s*(?:\?\.)?\s*\(|[<)!\]]|\/[*/]|as\b)/;
+const MAY_MOCK = /\b(?:mock|doMock|module)\b["'`]?\s*(?:(?:\]\s*)?(?:\?\.\s*)?\(|[<)!\]]|\/[*/]|as\b)/;
 
 const specOf = (node) => {
   if (node?.type === "ImportExpression") return specOf(node.source);

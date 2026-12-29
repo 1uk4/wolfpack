@@ -14,6 +14,7 @@ const doc = {
       at(`assert.throws(f, { message: "x" }, "why");`),
       at(`assert.doesNotThrow(f);`),
       at(`queue.rejects(a);`),
+      at(`assert.throws(...args);`),
     ],
     bad: [
       at(`assert.throws(f);`),
@@ -63,6 +64,7 @@ export default {
         vitest = importsOf(node, /^vitest$/);
       },
       CallExpression(node) {
+        if (node.arguments.some((a) => a.type === "SpreadElement")) return;
         if (namesNoError(node.arguments[1]) && isAssert(node.callee)) context.report({ node, messageId: "any" });
       },
     };

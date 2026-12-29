@@ -1,3 +1,7 @@
+import { types } from "node:util";
+
+const { isNativeError } = types;
+
 /**
  * A rejection after startup keeps the process up, so a detached promise chain in a dependency can't crash-loop a
  * serving wolf. During startup it exits 1 for a restart, and an uncaught exception always does (state may be corrupt).
@@ -10,18 +14,31 @@ export interface CrashGuard {
 let postStartRejections = 0;
 /** Unhandled rejections seen after startup completed (process-wide; the guard keeps the process up). */
 export const postStartRejectionCount = (): number => postStartRejections;
-/** Test helper. */
 export const resetPostStartRejectionCount = (): void => {
   postStartRejections = 0;
 };
 
-/** What to log for a thrown value: never its other fields, which can hold a request's headers or a key. */
+const MAX_CAUSES = 3;
+
+/** What to log for a thrown value: never a field's value, which can hold a request's headers or a key. */
 function describe(thrown: unknown): string {
-  if (thrown instanceof Error) return thrown.stack ?? thrown.message;
-  if (typeof thrown !== "object" || thrown === null) return String(thrown);
-  const { name, message } = thrown as { name?: unknown; message?: unknown };
-  const text = [name, message].filter((v) => typeof v === "string").join(": ");
-  return text || "an object without a message";
+  try {
+    if (isNativeError(thrown) || thrown instanceof Error) return describeError(thrown, MAX_CAUSES);
+    if (typeof thrown === "function") return "a function";
+    if (typeof thrown !== "object" || thrown === null) return String(thrown);
+    const type = Object.getPrototypeOf(thrown)?.constructor?.name;
+    return `${typeof type === "string" ? type : "object"} with fields: ${Object.keys(thrown).slice(0, 10).join(", ") || "none"}`;
+  } catch {
+    return "a value that can't be read";
+  }
+}
+
+function describeError(err: Error, causesLeft: number): string {
+  const { stack, message, code, cause, errors } = err as Error & { code?: unknown; errors?: unknown };
+  const text = [stack, message].find((v) => typeof v === "string") ?? "an error without text";
+  const systemCode = typeof code === "string" && /^(E[A-Z0-9]+|ERR_[A-Z0-9_]+)$/.test(code) ? ` [${code}]` : "";
+  const nested = [cause, ...(Array.isArray(errors) ? errors : [])].filter((e) => isNativeError(e)).slice(0, MAX_CAUSES);
+  return [text + systemCode, ...(causesLeft > 0 ? nested.map((e) => `caused by: ${describeError(e, causesLeft - 1)}`) : [])].join("\n");
 }
 
 export function installCrashGuard(proc: Pick<NodeJS.Process, "on">, opts: { exit?: (code: number) => void; log?: (...a: unknown[]) => void } = {}): CrashGuard {

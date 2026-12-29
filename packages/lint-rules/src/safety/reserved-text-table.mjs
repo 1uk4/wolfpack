@@ -17,7 +17,72 @@ const HOOKS = "apps/console/src/systems/a/hooks.ts";
 const SERVICE = "apps/console/src/systems/a/service.ts";
 const VIEW = "apps/console/src/systems/a/views/page.tsx";
 
+const LIBRARIAN = "packages/kb-curate/src/librarian";
+const CURATE = `${LIBRARIAN}/x.ts`;
+const STORE_BOUNDARY = { replaced: `${LIBRARIAN}/boundary.test.ts`, files: [`${LIBRARIAN}/**`], except: ["**/*.test.ts"] };
+const STORE_WHY = "Knowledge storage belongs to the store (decision 0008): write through @wolfpack/kb-store/store.";
+
 export default [
+  {
+    id: "kb-curate-atomic-write",
+    enforces: "In the librarian, only the listed lane and ops-state files name atomicWrite.",
+    why: STORE_WHY,
+    ...STORE_BOUNDARY,
+    pattern: /\batomicWrite\b/,
+    allow: [
+      { path: `${LIBRARIAN}/produce/commit.ts`, reason: "lane receipts under <opsRoot>" },
+      { path: `${LIBRARIAN}/state/curator-state.ts`, reason: "the curator's ops-state files" },
+      { path: `${LIBRARIAN}/produce/domains.ts`, reason: "DEBT, to be removed: writes INDEX.md and _digest.json; moves behind store" },
+    ],
+    examples: {
+      good: [at(`${LIBRARIAN}/state/curator-state.ts`, `atomicWrite(f, t);\n`), at(CURATE, `// atomicWrite\natomicWriteLater();\n`)],
+      bad: [at(CURATE, `atomicWrite(f, t);\n`), at(`${LIBRARIAN}/new/x.ts`, `engine["atomicWrite"](f, t);\n`)],
+    },
+  },
+  {
+    id: "kb-curate-engine-writes",
+    enforces: "The librarian names none of the engine's other write helpers.",
+    why: STORE_WHY,
+    ...STORE_BOUNDARY,
+    pattern: /\b(writeModelTable|appendUsageEvent|appendIngestLog|acquireWorkWriterLock)\b/,
+    examples: {
+      good: [at(CURATE, `appendLedger(r, []);\n`)],
+      bad: [
+        at(CURATE, `writeModelTable(f, t);\n`),
+        at(CURATE, `import { appendUsageEvent } from "@wolfpack/engine";\n`),
+        at(CURATE, `export { appendIngestLog } from "@wolfpack/engine";\n`),
+        at(CURATE, `engine.acquireWorkWriterLock(f);\n`),
+      ],
+    },
+  },
+  {
+    id: "kb-curate-no-require-evasion",
+    enforces: "The librarian names neither createRequire nor mainModule.",
+    why: "They reach fs without an import the store boundary can see (decision 0008).",
+    ...STORE_BOUNDARY,
+    pattern: /\b(createRequire|mainModule)\b/,
+    examples: {
+      good: [at(CURATE, `// createRequire, mainModule\ncreateRequired();\n`)],
+      bad: [at(CURATE, `import { createRequire } from "node:module";\n`), at(CURATE, `process.mainModule?.require;\n`)],
+    },
+  },
+  {
+    id: "kb-curate-no-process-binding",
+    enforces: "The librarian does not use process.binding.",
+    why: "It reaches fs without an import the store boundary can see (decision 0008).",
+    ...STORE_BOUNDARY,
+    members: true,
+    pattern: /\bprocess\.binding\b/,
+    examples: {
+      good: [at(CURATE, `thread.binding = "binding"; // process.binding\n`)],
+      bad: [
+        at(CURATE, `process.binding("fs");\n`),
+        at(CURATE, `globalThis.process?.binding("fs");\n`),
+        at(CURATE, `process["binding"]("fs");\n`),
+        at(CURATE, `export const x = "process.binding";\n`),
+      ],
+    },
+  },
   {
     id: "focus-writers",
     enforces: "Only the focus store and focus-file name the raw focus write functions.",

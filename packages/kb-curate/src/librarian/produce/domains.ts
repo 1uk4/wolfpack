@@ -1,4 +1,3 @@
-// boundary-debt: renders INDEX.md and _digest.json straight to disk; moves behind store once F5 is done with this file and domain-registry.ts.
 /**
  * Declared-domain gate + per-domain INDEX generation (the librarian side).
  *

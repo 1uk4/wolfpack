@@ -12,6 +12,7 @@ export const MATCHERS = {
   builtin: (_, { spec }) => spec.startsWith("node:") || isBuiltin(spec),
   /** One export of what `path` holds: named in braces under either name, or reachable because the whole module is taken. */
   imported: ({ path, name }, { target, names, whole }) => leadsTo(target, path) && (whole || names.includes(name)),
+  computed: (_, { computed }) => computed,
   /** Folder layers below `root`: a file in a listed folder may import, of the listed folders, only its own and those in its list. */
   layers: ({ root, allowed }, { file, target }) => {
     const folder = (p) => (p?.startsWith(`${root}/`) ? p.slice(root.length + 1).split("/")[0] : undefined);
@@ -38,6 +39,11 @@ function specifierOf(node) {
   return undefined;
 }
 
+const written = (node) =>
+  typeof node.value === "string" || (node.type === "TemplateLiteral" && node.expressions.length === 0) || (CASTS.has(node.type) && written(node.expression));
+
+const isRequire = ({ type, name, property }) => (type === "Identifier" ? name : property?.name) === "require";
+
 /** `{import("x").T}` and `@import { T } from "x"`. */
 const JSDOC_IMPORTS = [/\{[^{}]*?\bimport\(\s*(["'])([^"'\r\n]+)\1/g, /@import\b[^@]*?\bfrom(?:\s|\*)*(["'])([^"'\r\n]+)\1/g];
 
@@ -53,13 +59,15 @@ export default {
     if (entries.length === 0) return {};
 
     /** `how`: the names in braces, whether the whole module is taken, and whether the compiler erases the import. */
-    const check = (node, source, { names = [], whole = false, typeOnly = false } = {}) => {
-      const spec = specifierOf(source);
-      if (spec === undefined) return;
-      const found = { spec, file, target: targetOf(spec, file), names, whole: whole && !typeOnly };
+    const check = (node, source, { names = [], whole = false, typeOnly = false, computed = false } = {}) => {
+      const named = specifierOf(source);
+      if (named === undefined && !computed) return;
+      const spec = named ?? "";
+      const found = { spec, file, target: targetOf(spec, file), names, whole: whole && !typeOnly, computed };
       for (const entry of entries) {
         if (entry.runtimeOnly && typeOnly) continue;
-        if (denies(entry, found)) context.report({ node, messageId: "denied", data: { id: entry.id, why: entry.why, spec } });
+        if (denies(entry, found))
+          context.report({ node, messageId: "denied", data: { id: entry.id, why: entry.why, spec: computed ? context.sourceCode.getText(source) : spec } });
       }
     };
     /** `import … from` and `export … from`: erased if marked `type`, as a whole or in every one of its braces. */
@@ -76,7 +84,7 @@ export default {
       ImportDeclaration: declaration,
       ExportNamedDeclaration: declaration,
       ExportAllDeclaration: declaration,
-      ImportExpression: (node) => check(node, node.source, { whole: true }),
+      ImportExpression: (node) => check(node, node.source, { whole: true, computed: !written(node.source) }),
       // In JavaScript a JSDoc import("…") is a type import too.
       Program(program) {
         for (const comment of context.sourceCode.getAllComments())
@@ -86,7 +94,8 @@ export default {
       TSImportType: (node) => check(node, node.source ?? node.argument?.literal ?? node.argument, { typeOnly: true }),
       TSImportEqualsDeclaration: (node) => check(node, node.moduleReference.expression, { whole: true, typeOnly: node.importKind === "type" }),
       CallExpression(node) {
-        if (node.callee.type === "Identifier" && node.callee.name === "require") check(node, node.arguments[0], { whole: true });
+        const [source] = node.arguments;
+        if (source && isRequire(node.callee)) check(node, source, { whole: true, computed: !written(source) });
       },
     };
   },

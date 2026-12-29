@@ -23,7 +23,7 @@ const CHECK_SCRIPT = /^scripts\/check-[^/]+\.mjs$/;
 
 const DOC_KEYS = ["id", "enforces", "why", "replaced", "files", "except", "allow", "examples"];
 /** What the entries of a table rule have besides. */
-const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"], "reserved-text": ["pattern"] };
+const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"], "reserved-text": ["pattern", "members"] };
 
 /** A rule with a table has one doc per entry; any other rule has one `doc`. */
 const docsOf = (name, rule) => rule.entries ?? [{ id: name, ...rule.doc }];
@@ -82,6 +82,7 @@ function docProblems(name, rule, files) {
     for (const kind of ["good", "bad"]) if (!e.examples?.[kind]?.length) errs.push(`${at}: no ${kind} example`);
     for (const pattern of e.files ?? []) if (!exists(pattern)) errs.push(`${at}: files glob matches nothing: ${pattern}`);
     if (e.runtimeOnly !== undefined && typeof e.runtimeOnly !== "boolean") errs.push(`${at}: runtimeOnly is not true or false`);
+    if (e.members !== undefined && typeof e.members !== "boolean") errs.push(`${at}: members is not true or false`);
     for (const a of e.allow ?? []) {
       if (!a.reason) errs.push(`${at}: allow without a reason: ${a.path}`);
       if (!exists(a.path)) errs.push(`${at}: allow path matches nothing: ${a.path}`);

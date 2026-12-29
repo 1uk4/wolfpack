@@ -37,6 +37,7 @@ export interface SavedThread {
   openerThreadId?: string;
   /** Set once the feature graduated: the thread is read-only history. */
   closedReason?: string;
+  ownerRepliedAt?: string;
   /** Set once the owner archived the thread: hidden from the default list, transcript kept. */
   archived?: boolean;
   /** The feature branch's worktree, set on the first worktree spawn; the thread's cwd lives there from then on. */
@@ -155,6 +156,29 @@ export function saveThreadModel(den: string, id: string, home: boolean, model: T
     }),
   );
   return true;
+}
+
+export function recordOwnerReply(
+  den: string,
+  id: string,
+  conversationId: number,
+  at: string | undefined,
+  settings: ThreadSettings,
+  onError?: (e: unknown) => void,
+): void {
+  writeThreads(
+    den,
+    loadThreads(den, onError).map((t) => {
+      if (t.id !== id) return t;
+      const { ownerRepliedAt: _old, ...rest } = t;
+      return { ...rest, autonomy: settings.autonomy, autoShip: shipsWithoutCard(settings.autonomy), ...(at ? { ownerRepliedAt: at } : {}) };
+    }),
+  );
+  if (at) {
+    removeHeld(den, id);
+    removeQueued(den, id);
+  }
+  if (Number.isInteger(conversationId)) memory().writeThreadAutonomy(den, conversationId, settings.autonomy);
 }
 
 /** Record a saved feature thread's settings (no-op when the thread is not saved). Returns whether it was saved. */

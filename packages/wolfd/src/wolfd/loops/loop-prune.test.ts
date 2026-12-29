@@ -21,4 +21,9 @@ describe("pruneLoopThreads", () => {
     expect(out.sort()).toEqual(["a0", "a1", "a2"]);
     expect(pruneLoopThreads([row("a9", "work-x-a", 0), row("a8", "work-x-a", 1)], "work-x-a", 1, (id) => id === "a9")).toEqual([]);
   });
+
+  it("keeps a run the owner replied to, and does not count it", () => {
+    const rows = [{ ...row("old", "work-x-a", 0), ownerRepliedAt: "2027-01-02T00:00:00.000Z" }, row("a1", "work-x-a", 1), row("a2", "work-x-a", 2)];
+    expect(pruneLoopThreads(rows, "work-x-a", 1, () => false)).toEqual(["a1"]);
+  });
 });

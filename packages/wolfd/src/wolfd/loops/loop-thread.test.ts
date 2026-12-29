@@ -179,7 +179,7 @@ describe("loop run threads", () => {
 });
 
 describe("a finished run's thread after a restart", () => {
-  it("opens read-only with its conversation, is loaded only when asked for, and refuses a message without running anything", async () => {
+  it("opens read-only with its conversation, is loaded only when asked for, and runs nothing by itself", async () => {
     const { url, threadId, saw } = await finishedRunThenRestart();
     expect(opened).toEqual([]);
     const [a, b] = await Promise.all([detail(url, threadId), detail(url, threadId)]);
@@ -189,9 +189,6 @@ describe("a finished run's thread after a restart", () => {
     const stream = await fetch(`${url}/v1/threads/${encodeURIComponent(threadId)}/stream`);
     expect(stream.status).toBe(200);
     await stream.body?.cancel();
-    const res = await submit(url, threadId);
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("thread_closed");
     expect(said(await detail(url, threadId))).toEqual(said(saw));
     expect(results).toEqual([]);
   });

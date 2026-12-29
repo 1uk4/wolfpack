@@ -68,6 +68,7 @@ import type { HeldOrigin } from "./queue/held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
+import { openRunChat } from "../loops/run-chat.js";
 import { memory } from "../adapters/memory.js";
 import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
@@ -138,7 +139,12 @@ export class ThreadRuntime {
     readonly conv: EngineConversation,
     private readonly host: ThreadHost,
   ) {
-    this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
+    this.replay = new ThreadReplay({
+      threadId: summary.id,
+      running: () => this.running,
+      detail: () => this.detail(),
+      closed: () => !!this.summary.closed && !this.ownerRepliedAt,
+    });
     this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
     this.watchdog = new StallWatchdog({
       threadId: summary.id,
@@ -178,9 +184,10 @@ export class ThreadRuntime {
       isChild: () => this.isChild,
       running: () => this.running,
       submit: (text, refs, opts) => this.submit(text, "followUp", refs, opts),
-      resubmitCardAnswers: (ready) => this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }),
+      resubmitCardAnswers: (ready) =>
+        this.submitTurn({ input: this.cardOps.answerInput(ready), whenBusy: "followUp", cardAnswers: cardAnswersOf(ready) }, !!this.ownerRepliedAt),
       reopenCards: (ready) => {
-        if (this.runOver) return;
+        if (this.runOver && !this.ownerRepliedAt) return;
         this.cards.reraise(ready);
         this.cardOps.syncCards();
         this.notify();
@@ -195,7 +202,7 @@ export class ThreadRuntime {
       answer: this.answer,
       running: () => this.running,
       turnStarts: () => this.turnStarts,
-      submitTurn: (req) => this.submitTurn(req),
+      submitTurn: (req) => this.submitTurn(req, !!this.ownerRepliedAt),
       trackQueued: (r, item) => this.ownerQueue.track(r, item),
       waitFor: (pred, label) => this.waitFor(pred, label),
       emit: (d) => this.emit(d),
@@ -254,7 +261,9 @@ export class ThreadRuntime {
     this.host.applyTier?.(this.conv, tier)?.catch((e) => this.host.onError(e));
   }
 
-  /** A loop run that is over, its sub-agents included, is history: no message, no turn, and none of its cards waits. */
+  ownerRepliedAt?: string;
+
+  /** A loop run that is over, its sub-agents included, is history: only the owner's reply to the run's own thread starts a turn there. */
   get runOver(): boolean {
     return (this.summary.kind === "loop" && !!this.summary.closed) || !!this.host.child?.ofFinishedLoop();
   }
@@ -262,6 +271,7 @@ export class ThreadRuntime {
   /** The loop run just ended: keep what waits on disk unsent and settle its cards. */
   retireRun(): void {
     this.held.close();
+    if (this.summary.kind === "loop") void this.dropRunInput().catch((e) => this.host.onError(e));
     this.cardOps.supersedePending(true);
     for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
   }
@@ -269,7 +279,12 @@ export class ThreadRuntime {
   /** The transcript still shows a finished run's question; the card itself is gone. So is one skipped after its thread closed. */
   private dropCardsIfOver(): void {
     for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
-    if (this.runOver) this.cards.dismissUnclaimed(true);
+    if (this.runOver && !this.ownerRepliedAt) this.cards.dismissUnclaimed(true);
+  }
+
+  private async dropRunInput(): Promise<void> {
+    const lost = await this.ownerQueue.retire();
+    if (lost.length) this.emit({ type: "error", message: `Not sent, because the loop run ended: ${JSON.stringify(lost.join("\n\n"))}` });
   }
 
   /** Attach the single watcher and start pumping. */
@@ -284,7 +299,7 @@ export class ThreadRuntime {
     if (!this.runOver) {
       this.ownerQueue.load(); // before the pump: it settles them
       this.held.load();
-    }
+    } else if (this.ownerRepliedAt) this.ownerQueue.load();
     this.lastStatus = this.status();
     this.hadHistory = w.snapshot.entries.length > 0;
     this.mapper = createEventMapper(w.snapshot);
@@ -747,12 +762,12 @@ export class ThreadRuntime {
    * conv.submit inside the thread's turn context (thread id, and the subagent's name for a child) so Work API writes made by
    * tools of this turn carry x-wolfpack-thread-id / x-wolfpack-subagent. Reaches tools that run in this process's async chain.
    */
-  private submitTurn(req: Parameters<EngineConversation["submit"]>[0]): ReturnType<EngineConversation["submit"]> {
+  private submitTurn(req: Parameters<EngineConversation["submit"]>[0], fromOwner: boolean): ReturnType<EngineConversation["submit"]> {
     // The one choke point for every model turn of this thread (owner, wakeup, hand-off, resubmit, card answer, subagent, feature child):
     // chat off for the provider means an error event naming the use and a use_off refusal, never a turn.
     assertChatOn(this.host, this.settings.tier, (message) => this.emit({ type: "error", message }));
     const s = this.summary;
-    if (this.runOver) throw new HttpError("thread_closed", s.closedReason ?? "this loop run is over");
+    if (this.runOver && !(fromOwner && s.kind === "loop")) this.refuseAsFinished();
     const f = this.host.focus.get(s.id);
     return runInTurnContext(
       {
@@ -761,12 +776,21 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
+        const undo =
+          this.runOver && !this.ownerRepliedAt ? await this.dropRunInput().then(() => openRunChat(this, this.host, Number(this.conv.id))) : undefined;
         const stops = this.stops;
-        const r = await this.conv.submit(req);
+        const r = await this.conv.submit(req).catch((e: unknown) => {
+          undo?.();
+          throw e;
+        });
         if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
     );
+  }
+
+  private refuseAsFinished(): never {
+    throw new HttpError("thread_closed", this.summary.closedReason ?? "this loop run is over");
   }
 
   /**
@@ -777,6 +801,8 @@ export class ThreadRuntime {
    */
   async submit(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
+    const mayReply = fromOwner && this.summary.kind === "loop" && (!!this.ownerRepliedAt || !opts.resubmit);
+    if (this.runOver && !mayReply) this.refuseAsFinished();
     if (fromOwner && !opts.viaManager && this.isChild && this.host.childOwner) return this.host.childOwner.submit(this.summary.id, text, whenBusy, refs);
     // A child delivery carries a unique `[delivery id]` marker: a retry of one already held or being delivered is not sent twice.
     // Other messages are never deduped by text: two identical notices are two messages.
@@ -853,7 +879,7 @@ export class ThreadRuntime {
     }
     let r;
     try {
-      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }));
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }, fromOwner));
     } catch (e) {
       if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);

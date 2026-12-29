@@ -93,7 +93,11 @@ export class Lifecycle {
     if (!conversations) return this.d.restoreHandoffs();
     this.d.loops.recoverSaved(rows); // a restart ended every loop run in flight
     for (const saved of rows) {
-      if (saved.kind === "loop") continue; // a run is one turn: opened read-only when first asked for (LoopThreads.restore)
+      // A run the owner replied to may have a card waiting; the others open when first asked for (LoopThreads.restore).
+      if (saved.kind === "loop") {
+        if (saved.ownerRepliedAt) await this.d.loops.restore(saved.id);
+        continue;
+      }
       // One bad thread must not keep the wolf from starting: report it, leave it unregistered, carry on.
       try {
         const conv = await conversations.get(saved.conversationId);

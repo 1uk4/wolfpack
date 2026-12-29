@@ -40,7 +40,7 @@ export function messagesRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
-        await svc.assertOpen(t);
+        if (t.summary.kind !== "loop") await svc.assertOpen(t);
         const body = SubmitBodySchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {input, whenBusy: steer|followUp|reject}");
         const refs = body.data.attachments ?? [];

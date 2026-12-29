@@ -155,6 +155,7 @@ export class LoopThreads {
       },
       conv,
     );
+    t.ownerRepliedAt = now.ownerRepliedAt;
     try {
       await t.attach();
     } catch (e) {
@@ -395,7 +396,8 @@ export class LoopThreads {
           onError(e);
         } finally {
           try {
-            saveThread(den, { ...r, closedReason: RESTARTED }, onError);
+            const now = loadThreads(den, onError).find((x) => x.id === r.id);
+            if (now) saveThread(den, { ...now, closedReason: RESTARTED }, onError);
           } catch (e) {
             onError(e);
           }

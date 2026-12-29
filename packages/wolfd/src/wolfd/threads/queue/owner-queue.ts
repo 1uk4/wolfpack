@@ -249,6 +249,21 @@ export class OwnerQueue {
     }, 0);
   }
 
+  async retire(): Promise<string[]> {
+    const lost = [...this.ownerQueued.values(), ...this.withdrawn, ...(this.inflight?.items ?? [])].flatMap((i) => i.typed ?? []).filter(Boolean);
+    for (const id of [...this.ownerQueued.keys()]) this.ownerQueued.delete(id);
+    this.withdrawn = [];
+    if (this.inflight) this.inflight.items = [];
+    this.resentAs.clear();
+    this.gaveUp.clear();
+    for (const id of [...this.queuedInputs]) {
+      this.ownerWithdrawn.add(id);
+      await this.deps.conv.withdraw(String(id));
+      this.queuedInputs.delete(id);
+    }
+    return [...new Set(lost)];
+  }
+
   /** The sub-agent was stopped or ended: everything still waiting goes with these, in one notice. */
   private async dropUnread(items: QueuedOwner[]): Promise<void> {
     const all = [...items, ...this.withdrawn.splice(0)];

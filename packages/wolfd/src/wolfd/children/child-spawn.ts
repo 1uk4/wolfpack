@@ -61,6 +61,8 @@ export async function spawn(ctx: ChildCtx, callerConversationId: string, params:
   // Depth 1: only home and feature threads spawn. (A child is not even offered the tool.)
   if (parent.summary.kind === "subagent") return fail("Sub-agents cannot spawn sub-agents. Do the work yourself, or ask your parent via ask.");
 
+  if (parent.runOver) return fail("Cannot spawn: this loop run is finished, so a sub-agent could never report back. Do the work yourself in this thread.");
+
   try {
     await ctx.opts.beforeSpawn?.();
   } catch {

@@ -3,7 +3,15 @@ import table from "./reserved-text-table.mjs";
 
 /** The pattern without a leading lookbehind: what comes before a string's text differs between the string and the source (`${b}/api/`). */
 const anywhere = ({ source, flags }) => new RegExp(source.replace(/^\(\?<[!=](?:\[[^\]]*\]|\\.|[^()[\\])*\)/, ""), flags);
-const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry), anywhere: anywhere(entry.pattern) }));
+/** Throws for a pattern the text pre-check cannot run over a whole file: it would skip files the pattern should report. */
+const precheck = ({ id, pattern }) => {
+  const stripped = anywhere(pattern);
+  const outsideClasses = stripped.source.replace(/\\.|\[(?:\\.|[^\\\]])*\]/g, "");
+  if (/\(\?<[=!]|[\^$]/.test(outsideClasses))
+    throw new Error(`wp/reserved-text: entry "${id}": the pattern ${pattern} may only have a lookbehind at its start and no ^ or $`);
+  return stripped;
+};
+const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry), anywhere: precheck(entry) }));
 
 /**
  * Words only a few files may write. Matched in identifiers (import, call, member, re-export, declaration, key) and in string,

@@ -23,6 +23,7 @@ const doc = {
       at(`api.work.list();`, "apps/console/src/shared/shell/x.ts"),
       at(`const { client } = useRuntime(); export const c = client;`),
       at(`items.api.length;`),
+      at(`const { x } = ctx.api; export const y = x;`),
       at(`const { work } = api; export const w = work;`, "apps/console/src/shared/shell/x.ts"),
     ],
     bad: [
@@ -42,6 +43,10 @@ const doc = {
       at(`api!.work.list();`),
       at(`const { work } = api; export const w = work;`),
       at(`const { client: { api } } = useRuntime(); export const a = api;`),
+      at(`const { work } = client.api; export const w = work;`),
+      at(`const { api } = useRuntime().client; export const a = api;`),
+      at(`client.api.work.list();`),
+      at(`useRuntime().client.api.work.list();`),
     ],
   },
 };
@@ -57,6 +62,14 @@ const nameOf = (wrapped) => {
 /** The pattern an object pattern binds `key` to: `b` in `{ key: b }`. */
 const boundTo = (pattern, key) => pattern.properties.find((p) => (p.key?.name ?? p.key?.value) === key)?.value;
 
+/** `useRuntime().client`: reported where it is read, so what is taken from it is not reported again. */
+const isRuntimeClient = (wrapped) => {
+  const node = unwrap(wrapped);
+  if (node?.type !== "MemberExpression" || nameOf(node) !== "client") return false;
+  const object = unwrap(node.object);
+  return object.type === "CallExpression" && nameOf(object.callee) === "useRuntime";
+};
+
 export default {
   meta: {
     type: "problem",
@@ -71,17 +84,16 @@ export default {
     const report = (node) => context.report({ node, messageId: "client" });
     const rules = {
       MemberExpression(node) {
-        const name = nameOf(node);
-        const object = unwrap(node.object);
-        if (name === "api" && nameOf(object) === "client") report(node);
-        if (name === "client" && object.type === "CallExpression" && nameOf(object.callee) === "useRuntime") report(node);
+        if (isRuntimeClient(node)) report(node);
+        if (nameOf(node) === "api" && nameOf(node.object) === "client" && !isRuntimeClient(node.object)) report(node);
       },
       VariableDeclarator(node) {
         if (node.id.type !== "ObjectPattern") return;
         const nested = boundTo(node.id, "client");
-        const fromClient = nameOf(node.init) === "client" && boundTo(node.id, "api");
+        const fromClient = nameOf(node.init) === "client" && !isRuntimeClient(node.init) && boundTo(node.id, "api");
         const fromNested = nested?.type === "ObjectPattern" && boundTo(nested, "api");
-        const fromApi = file.startsWith(SYSTEMS) && nameOf(node.init) === "api";
+        const init = unwrap(node.init);
+        const fromApi = file.startsWith(SYSTEMS) && init?.type === "Identifier" && init.name === "api";
         if (fromClient || fromNested || fromApi) report(node);
       },
       TSQualifiedName(node) {
@@ -92,7 +104,10 @@ export default {
       rules.CallExpression = (node) => {
         const method = unwrap(node.callee);
         const group = unwrap(method.object);
-        if (group?.type === "MemberExpression" && nameOf(group.object) === "api") report(node);
+        if (group?.type !== "MemberExpression") return;
+        const api = unwrap(group.object);
+        // `client.api` is already reported as a member.
+        if (nameOf(api) === "api" && !(api.type === "MemberExpression" && nameOf(api.object) === "client")) report(node);
       };
     return rules;
   },

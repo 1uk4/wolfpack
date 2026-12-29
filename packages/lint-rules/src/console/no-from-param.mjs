@@ -6,7 +6,7 @@ const at = (code) => ({ file: FILE, code });
 
 const doc = {
   enforces:
-    'The console\'s thread system writes no from parameter or field: no from= in a string or template, no from: value in an object literal (whatever its type; the { from } shorthand is not reported), and no .set("from", …) or .append("from", …).',
+    'The console\'s thread system writes no from parameter or field: no ?from= or &from= in a string or template, no from: value in an object literal (whatever its type; the { from } shorthand is not reported), and no .set("from", …) or .append("from", …).',
   why: "Threads page by cursor only (decision 0090).",
   files: ["apps/console/src/systems/thread/**/*.{ts,tsx}"],
   except: ["apps/console/src/**/*.test.{ts,tsx}", "apps/console/src/**/{testing,__fixtures__}/**"],
@@ -36,7 +36,7 @@ export default {
   meta: {
     type: "problem",
     schema: [],
-    messages: { from: 'Threads page by cursor: no from= in a string, no from: value in an object, no .set or .append of "from".' },
+    messages: { from: 'Threads page by cursor: no ?from= or &from= in a string, no from: value in an object, no .set or .append of "from".' },
   },
   runs: "pnpm lint (CI: checks job)",
   doc,

@@ -6,7 +6,7 @@ const at = (code, file = HOOKS) => ({ file, code });
 
 const doc = {
   enforces:
-    "A console system's service and hooks files hold no module-level let or var, no module-level const that starts from a new Map, Set or WeakMap (also cast or with calls chained on it), and no default export of one.",
+    "A console system's service and hooks files hold no module-level let or var, no module-level const that starts from a new Map, Set or WeakMap (also cast, or with set or add chained on it), and no default export of one.",
   why: "Two panes mount the same system: keep state in the component, the query cache or a file of its own.",
   files: ["apps/console/src/systems/*/{service,hooks}.{ts,tsx}"],
   examples: {
@@ -15,6 +15,8 @@ const doc = {
       at(`export function f() { let n = 0; return [n, new Map()]; }`),
       at(`export default function f() { return new Map(); }`),
       at(`export const keys = Object.keys(new Map());`),
+      at(`export const a = new Set(x).has(y);`),
+      at(`export const a = new Map(x).get("k");`),
       at(`let n = 0; export { n };`, "apps/console/src/systems/a/watch-state.ts"),
     ],
     bad: [
@@ -35,11 +37,17 @@ const doc = {
 };
 const covers = inScope(doc);
 
-/** `new Map()`, also wrapped (`as T`, `!`) or with calls chained on it (`new Map().set(…)`). */
-const holdsState = (init) => {
+/**
+ * The collection `init` evaluates to: `new Map()`, also wrapped (`as T`, `!`) or through calls that return it (`.set` of a map,
+ * `.add` of a set).
+ */
+const collectionOf = (init) => {
   const node = unwrap(init);
-  if (node?.type === "CallExpression") return node.callee.type === "MemberExpression" && holdsState(node.callee.object);
-  return node?.type === "NewExpression" && ["Map", "Set", "WeakMap"].includes(node.callee.name);
+  if (node?.type === "NewExpression") return ["Map", "Set", "WeakMap"].find((name) => name === node.callee.name);
+  if (node?.type !== "CallExpression" || node.callee.type !== "MemberExpression") return undefined;
+  const kind = collectionOf(node.callee.object);
+  const method = node.callee.property.name ?? node.callee.property.value;
+  return method === (kind === "Set" ? "add" : "set") ? kind : undefined;
 };
 
 export default {
@@ -52,12 +60,12 @@ export default {
       Program(program) {
         for (const statement of program.body) {
           if (statement.type === "ExportDefaultDeclaration") {
-            if (holdsState(statement.declaration)) context.report({ node: statement, messageId: "state" });
+            if (collectionOf(statement.declaration)) context.report({ node: statement, messageId: "state" });
             continue;
           }
           const node = statement.type === "ExportNamedDeclaration" ? statement.declaration : statement;
           if (node?.type !== "VariableDeclaration" || node.declare) continue;
-          if (node.kind !== "const" || node.declarations.some((d) => holdsState(d.init))) context.report({ node, messageId: "state" });
+          if (node.kind !== "const" || node.declarations.some((d) => collectionOf(d.init))) context.report({ node, messageId: "state" });
         }
       },
     };

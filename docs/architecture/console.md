@@ -102,7 +102,7 @@ Every hub read and write in the console goes through React Query, behind one ser
 - a service names `useRuntime` (`wp/reserved-text`);
 - a service or hooks file names `location`, `hashRoute`, `useRoute`, `useHashQuery`, `useHashPath` or `route-seam` (`wp/reserved-text`);
 - a service or hooks file has a module-level `let` or `var`, a module-level `const` that starts from a new `Map`, `Set` or `WeakMap` (also cast, `!` or with calls chained on it), or default-exports one (`wp/no-module-state`);
-- the thread system writes `from=` in a string or template, a `from:` value in an object literal (whatever its type; the `{ from }` shorthand passes), or `.set("from", …)` or `.append("from", …)` (`wp/no-from-param`);
+- the thread system writes `?from=` or `&from=` in a string or template, a `from:` value in an object literal (whatever its type; the `{ from }` shorthand passes), or `.set("from", …)` or `.append("from", …)` (`wp/no-from-param`);
 - the thread system imports from `src/server` or `app/` (`wp/boundaries`), or has a string or template text starting with `/api/`, including the text after a `${…}` (`wp/reserved-text`).
 
 Test, `testing` and `__fixtures__` files are not checked. The rules read code, not comments, and follow no aliases: a client or `api` kept under another name is not seen.

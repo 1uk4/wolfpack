@@ -42,10 +42,6 @@ export function isLegacyInboxFile(raw: string): boolean {
   return isLegacyInboxFields(parseFrontmatter(raw).fields);
 }
 
-/**
- * `loop:` and `loopModel:` (the pick, apart so that an older release still reads the block) are each one single-quoted JSON line
- * (an apostrophe is \u0027). A value that does not parse is dropped: the ledger fold is the truth.
- */
 function parseLoopFields(block: unknown, pick: unknown): { loop?: Loop } {
   const loop = parseJsonField("loop block", block, LoopSchema);
   if (!loop) return {};

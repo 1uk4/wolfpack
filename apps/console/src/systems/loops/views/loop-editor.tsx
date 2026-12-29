@@ -1,6 +1,4 @@
 "use client";
-// The loop editor: schedule presets that write cron, when busy, if offline, drop after, time cap, model, a live sentence, Save / Cancel.
-// Controlled (value/onChange); only the model row fetches. the detail panel, the Make-it-a-loop dialog and the New loop wizard all use it.
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Switch } from "../../../shared/ui/controls";

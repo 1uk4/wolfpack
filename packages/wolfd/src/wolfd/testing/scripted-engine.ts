@@ -28,7 +28,6 @@ export interface ScriptedEngineOptions {
   delayMs?: number;
   /** Conversation id. Default "scripted". */
   id?: string;
-  /** Per run, by the model configured when it starts (undefined = never configured): another script, or `fail` to end it in a model error. */
   turn?: (model: string | undefined) => { script?: ScriptStep[]; fail?: string } | undefined;
 }
 
@@ -46,7 +45,6 @@ const ev = (e: unknown) => e as EngineEvent;
 export class ScriptedEngine implements EngineConversation {
   readonly id: string;
   readonly configured: ConfigureOptions[] = [];
-  /** The model configured at each submit that started a run. */
   readonly ranOn: Array<string | undefined> = [];
   private readonly turn: ScriptedEngineOptions["turn"];
   private readonly script: ScriptStep[];

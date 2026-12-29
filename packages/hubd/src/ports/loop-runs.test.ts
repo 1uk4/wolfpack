@@ -1,4 +1,3 @@
-/** The run history files: model labels kept out of `<id>.runs.json` (an older hub reads it strictly), and a tolerant load (work-wolfpack-YT76wB2). */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -18,7 +18,6 @@ export interface LoopSettings {
   ifOffline: "skip" | "retry";
   dropAfterMinutes?: number;
   durationMinutes: number;
-  /** The model picked for this loop; null or absent: the wolf's default. */
   model?: LoopModel | null;
 }
 
@@ -156,7 +155,6 @@ export function describeLoop(s: LoopSettings, wolf?: string): string {
   return `Runs ${schedulePhrase(s.repeat)}${wolf ? ` on ${wolf}` : ""}; if ${who} is busy ${busy}, if ${who} is offline ${off}${drop}. Each run stops after ${s.durationMinutes} min.`;
 }
 
-/** The chips of the detail panel, in order. `modelName` is the readable name of the loop's pick. */
 export function loopChips(l: LoopItem, modelName?: string): string[] {
   return [
     cronWords(l.loop.repeat),

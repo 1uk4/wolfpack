@@ -1,6 +1,4 @@
-/** Run history of loops: `<dataDir>/loops/<workId>.runs.json`, the last 60 runs of one loop, newest first. Written atomically; each loop's file is read once and then served from memory (this hub is its only writer).
- * A run's `model`/`fallbackFrom` live beside it in `<workId>.run-models.json`, by runId: an older hub validates runs.json strictly, reads a file it cannot as
- * empty and overwrites it, so that file keeps the old shape. Losing the label file loses the labels only. A later run field needs the same treatment. */
+/** New run fields stay out of runs.json: older hubs read it strictly (decision 0127). */
 import { readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -37,10 +35,9 @@ export function createLoopRunStore(dir: string): LoopRunStore {
     try {
       return JSON.parse(readFileSync(path, "utf8"));
     } catch {
-      return undefined; // missing or unreadable reads as empty
+      return undefined;
     }
   };
-  // Entry by entry, unknown fields dropped: one run this version cannot read must not blank the history that the next put rewrites.
   const load = (id: string): LoopRun[] => {
     const rows = readJson(file(id));
     if (!Array.isArray(rows)) return [];
@@ -71,7 +68,7 @@ export function createLoopRunStore(dir: string): LoopRunStore {
           const latest = cache.get(id)!;
           const bare = latest.map(({ model: _model, fallbackFrom: _fallbackFrom, ...rest }) => rest);
           const models = latest.flatMap(({ runId, model, fallbackFrom }) => (model || fallbackFrom ? [[runId, { model, fallbackFrom }]] : []));
-          // Labels first: a crash in between leaves an unused label, not a run without its model.
+          // Labels first: a crash between writes must not lose a run's model.
           await writeFileAtomic(modelsFile(id), JSON.stringify(Object.fromEntries(models)));
           await writeFileAtomic(file(id), JSON.stringify(bare));
         });

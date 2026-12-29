@@ -333,7 +333,6 @@ export function createLoopScheduler(o: LoopSchedulerOptions): LoopScheduler {
       const cur = o.store.current(id);
       const item = o.readItem(id);
       if (!cur || cur.runId !== runId || cur.status !== "running" || !item) return false; // running with or without a threadId
-      // A result that names its model replaces the started pair as a unit; one without (older wolf, restart report) leaves it.
       const ran = result.model ? { model: result.model, fallbackFrom: result.fallbackFrom } : {};
       await finish(item, cur, result.status, result.summary, ran, true, result.status === "ok" ? result.needsYou : undefined);
       return true;

@@ -40,7 +40,7 @@ hubd work-orphans | work-compact | kb-retire | rebuild # maintenance
 
 ## Storage
 
-Services never touch the disk. `services/no-direct-fs.test.ts` fails if any service imports `node:fs` or `writeFileAtomic`; all reads and writes go through `ports/`. `ports/layout.ts` holds the data-dir layout.
+Services never touch the disk. `pnpm lint` (rule `wp/boundaries`, entry `hubd-services-no-disk`) fails if any service imports `node:fs` or `writeFileAtomic`; all reads and writes go through `ports/`. `ports/layout.ts` holds the data-dir layout.
 
 ## Add a route
 

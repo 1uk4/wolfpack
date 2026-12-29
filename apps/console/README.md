@@ -7,7 +7,7 @@ The control plane for wolfpack agents: a Next.js app that is built as a static e
 - `src/shared`: transport, query layer, thread and chat state, UI primitives, keyboard registry.
 - `src/systems`: feature areas (chat, memory, knowledge, work, settings, graph and others). A system imports only itself and `src/shared`.
 - `static-shell/`: the Next app that mounts the systems and produces `static-shell/out`.
-- `eslint-rules/`, `scripts/`: local oxlint rules (JS plugins), test runner, UI guard, 390px smoke check.
+- `scripts/`: test runner, UI guard, 390px smoke check. The console's lint rules are in `packages/lint-rules/src/console/`.
 
 ## Develop
 

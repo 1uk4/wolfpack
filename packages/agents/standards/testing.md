@@ -5,9 +5,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.

@@ -41,6 +41,10 @@ describe("check-imports", () => {
     const peers = PACKAGE_LAYERS.find((g: string[]) => g.includes("hubd"));
     expect(peers).toEqual(expect.arrayContaining(["hubd", "wolfd", "workerd"]));
   });
+  it("reads declaration files and __fixtures__ folders too", () => {
+    const found = run({ "packages/low/src/a.d.ts": `export * from "@wolfpack/high";\n`, "packages/low/src/__fixtures__/b.ts": `import "@wolfpack/high";\n` });
+    expect(found.map((v) => v.file).sort()).toEqual(["packages/low/src/__fixtures__/b.ts", "packages/low/src/a.d.ts"]);
+  });
   it("ignores unlisted packages", () => {
     expect(run({ "packages/low/src/b.ts": `import "@wolfpack/other";\n` })).toEqual([]);
   });

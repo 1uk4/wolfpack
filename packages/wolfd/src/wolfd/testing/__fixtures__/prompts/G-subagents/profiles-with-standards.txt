@@ -251,9 +251,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.
@@ -427,6 +430,7 @@ Strategy:
 1. Get the change (`git diff`, `git show <sha>`), scoped to the paths in the brief
 2. Read the surrounding code where the diff alone is not enough
 3. Check correctness, edge cases, security, consistency with neighbouring code, missing tests
+4. Flag a widened exception to a code rule without a stated reason: a new or wider `allow` or `except` entry, or a raised count in a baseline file
 
 Be specific with `file:line`. Report only real findings; don't pad.
 
@@ -437,7 +441,8 @@ Test review: follow the testing standard appended below. Report test findings in
 4. duplicate coverage;
 5. tests for items on the standard's "No test needed" list; accept a stated "No test: <item> - <reason>" from that list, flag a missing or unjustified one;
 6. a bug fix without a regression test, or a report without red evidence;
-7. for every added test, check it against the standard's "one test per behaviour" rule (it must protect a behaviour no existing test covers) and its tautology and mock-echo rules (section 3). List a failing test as should-fix, or as blocking when it asserts nothing real.
+7. for every added test, check it against the standard's "one test per behaviour" rule (it must protect a behaviour no existing test covers) and its tautology and mock-echo rules (section 3). List a failing test as should-fix, or as blocking when it asserts nothing real;
+8. a new test, or a new case in an existing one, that scans source code to enforce how it is written.
 
 Commit review: check the commit shape against the git standard's "Before you report done" list and report it under "Commit findings".
 
@@ -469,9 +474,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.
@@ -1142,9 +1150,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.

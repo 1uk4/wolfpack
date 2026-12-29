@@ -11,6 +11,15 @@
     "correctness": "error"
   },
   "rules": {
+    "wp/boundaries": "error",
+    "wp/reserved-text": "error",
+    "wp/icon-button-name": "error",
+    "wp/small-tap-target": "error",
+    "wp/no-raw-viewport": "error",
+    "wp/no-cross-system-import": "error",
+    "wp/no-client-call": "error",
+    "wp/no-module-state": "error",
+    "wp/no-from-param": "error",
     "jsx-a11y/alt-text": "error",
     "jsx-a11y/anchor-ambiguous-text": "error",
     "jsx-a11y/anchor-has-content": "error",
@@ -67,33 +76,9 @@
     "react/immutability": "off"
   },
   "jsPlugins": [
-    {
-      "name": "console-a11y",
-      "specifier": "./apps/console/eslint-rules/index.mjs"
-    }
+    "./packages/lint-rules/src/index.mjs"
   ],
   "overrides": [
-    {
-      "files": [
-        "apps/console/src/systems/**/*.{ts,tsx}"
-      ],
-      "rules": {
-        "console-a11y/no-cross-system-import": "error"
-      },
-      "excludeFiles": [
-        "**/*.test.*"
-      ]
-    },
-    {
-      "files": [
-        "apps/console/**/*.tsx"
-      ],
-      "rules": {
-        "console-a11y/icon-button-name": "error",
-        "console-a11y/small-tap-target": "error",
-        "console-a11y/no-raw-viewport": "error"
-      }
-    },
     {
       "files": [
         "apps/console/static-shell/**"
@@ -109,6 +94,11 @@
     "**/out/**",
     "**/node_modules/**",
     "**/data/**",
-    "**/__fixtures__/**"
+    "!**/src/**/data/",
+    "!**/src/**/data/**",
+    "!**/src/**/out/",
+    "!**/src/**/out/**",
+    "!packages/*-extension/**/data/",
+    "!packages/*-extension/**/data/**"
   ]
 }

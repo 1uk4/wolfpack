@@ -300,9 +300,12 @@ Goal: few tests, each of which fails when behaviour breaks and stays green when 
 Leanness comes from these rules (seams, one test per behaviour, no duplicates, replace don't layer), not from a numeric budget.
 
 Agents always run tests through `wolfpack run test`; direct vitest or `pnpm test` is refused for agent shells.
-A test that reads repo files via fs (guard and hygiene scans) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
+A test that reads repo files via fs (including guard and hygiene scans not yet turned into lint rules) carries a line `// wolfpack-test: no-cache`, so a cached pass is never reused for it.
 
 ## 1. Decide whether to test at all
+- A rule about how code is written is never a new test, nor a new case in a test that
+  scans source files. In this repo, make it a type, a lint rule or a repo check
+  (`packages/agents/standards/code-layout.md`, "Where a rule goes").
 - Test a change only when there is an independent source of truth to check it
   against: a spec, a worked example, a known-good literal, a contract another
   component depends on.
@@ -692,8 +695,18 @@ Take the "before" shots before the worker's commit lands, or from a slot that do
 ===== standard.code-layout =====
 # Code layout standard
 
-Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
+Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:rules` (the rules in `packages/lint-rules` still work; they run in `pnpm lint`), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
 Goal: a reader finds code by topic, no file is a god file, and nothing is exported or kept without a user.
+
+## Where a rule goes
+Use the first that fits:
+1. a type;
+2. a lint rule: one file is enough to judge it;
+3. a repo check: it needs several files;
+4. a test: it is about behaviour;
+5. review: it takes judgement.
+
+How to add a lint rule or a repo check: `packages/lint-rules/README.md`.
 
 ## Repo layout (`pnpm check:layout`)
 - `apps/` holds runnable end-user apps (console, desktop); everything else is in `packages/`.
@@ -741,6 +754,48 @@ Goal: a reader finds code by topic, no file is a god file, and nothing is export
 - Use `git mv` so history follows the file.
 - A move or rename commit changes no behaviour: imports and paths only.
 - A re-export shim is allowed only while another lane still migrates its importers; remove it before the work ends. `pnpm check:shims` fails on any non-test file under `packages/*/src` that only re-exports, except folder `index.ts` barrels and package entry files named in `package.json` "exports".
+
+
+===== standard.comments =====
+# Code comments
+
+One definition of a good comment, for whoever writes code, whoever reviews it, and the comment limit in `pnpm check:rules`.
+
+## The test
+
+What mistake would someone make without this comment? If you can't name one, leave it out. Being long, or explaining "why", doesn't save it.
+
+## Categories
+
+| Category | Meaning | Action |
+|---|---|---|
+| Tautology | Says what the name, type or code shows, or repeats a public contract's field meaning on an internal copy | Delete |
+| Stale | Makes a false claim. A file summary with any false claim is stale as a whole | Delete |
+| Excuse | Justifies weak code | Fix the code if that is small and in scope, else file a task. Then delete |
+| Decision | A design choice with alternatives | One decision record; at most one pointer line per place |
+| Constraint | A non-obvious warning the code can't show | See below |
+| Allowed | A licence header, a tool directive, or a public contract's doc comment that adds something its type doesn't | Keep |
+
+## Constraints
+
+- **A test already protects it:** delete, but only once breaking the code on purpose has made a test fail. Reading the test is not proof. Run the module's whole test file: the test that protects it may not be the one you expect. Unproven: keep it.
+- **Nothing protects it:** first see whether a type, name, test or lint rule can carry it cheaply. If not, keep it as one short line.
+
+## Summaries
+
+- **Files:** one line at most, and only for something the file name and code don't show.
+- **Test files:** no notes at the top ("Seam", "Misses").
+
+## The limit
+
+`pnpm check:rules` counts comment lines per package, one-line comments included. A change may not raise a package's total.
+
+- A new warning is fine when the same change removes a comment line elsewhere in that package. Remove one that fails the test above, never a warning that is still needed.
+- Nothing to remove: raise the number by hand with a reason, which the reviewer checks. How: `packages/lint-rules/README.md`, "Counted limits".
+- A new package starts at 0.
+- Exempt: licence headers, tool directives and doc comments in the public protocol.
+
+The limit can't judge meaning. That is the job of the author and the reviewer.
 
 
 ===== standard.routine-brief =====

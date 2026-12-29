@@ -17,6 +17,7 @@ Strategy:
 1. Get the change (`git diff`, `git show <sha>`), scoped to the paths in the brief
 2. Read the surrounding code where the diff alone is not enough
 3. Check correctness, edge cases, security, consistency with neighbouring code, missing tests
+4. Flag a widened exception to a code rule without a stated reason: a new or wider `allow` or `except` entry, or a raised count in a baseline file
 
 Be specific with `file:line`. Report only real findings; don't pad.
 
@@ -27,7 +28,8 @@ Test review: follow the testing standard appended below. Report test findings in
 4. duplicate coverage;
 5. tests for items on the standard's "No test needed" list; accept a stated "No test: <item> - <reason>" from that list, flag a missing or unjustified one;
 6. a bug fix without a regression test, or a report without red evidence;
-7. for every added test, check it against the standard's "one test per behaviour" rule (it must protect a behaviour no existing test covers) and its tautology and mock-echo rules (section 3). List a failing test as should-fix, or as blocking when it asserts nothing real.
+7. for every added test, check it against the standard's "one test per behaviour" rule (it must protect a behaviour no existing test covers) and its tautology and mock-echo rules (section 3). List a failing test as should-fix, or as blocking when it asserts nothing real;
+8. a new test, or a new case in an existing one, that scans source code to enforce how it is written.
 
 Commit review: check the commit shape against the git standard's "Before you report done" list and report it under "Commit findings".
 

@@ -128,6 +128,7 @@ describe("the wolfpack workspace file", () => {
       "handoff",
       "ui-review-frame",
       "code-layout",
+      "comments",
       "routine-brief",
       "flaky-tests",
     ]);

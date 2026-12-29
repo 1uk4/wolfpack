@@ -83,6 +83,8 @@ Oxlint always skips minified files (`*.min.js`), so a tracked one in scope fails
 
 ## Counted limits that only shrink
 
+What makes a comment worth keeping: [`comments.md`](../agents/standards/comments.md).
+
 `ratchet/<limit>.json` holds one total per package under `totals`. A package is a workspace package from `pnpm-workspace.yaml`; source outside them counts for its top-level folder (`.` at the root).
 
 | Limit | Counted |

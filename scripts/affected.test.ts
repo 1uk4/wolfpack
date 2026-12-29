@@ -27,6 +27,14 @@ describe("affected", () => {
     const leaf = computeAffected(["packages/cli/src/x.ts"], ws, ["packages/engine"]) as { tsProjects: string[] };
     expect(leaf.tsProjects).not.toContain("packages/engine");
   });
+  it("a change to only a check script or its data runs the checks: the scripts suite counts as affected", () => {
+    for (const f of ["scripts/check-sizes.mjs", "scripts/walk-source.mjs", "scripts/size-baseline.json"])
+      expect((run([f]) as unknown as { scriptsTests: boolean }).scriptsTests, f).toBe(true);
+  });
+  it("the lint rule index is checked input, not docs: it marks the lint-rules package", () => {
+    expect(run(["packages/lint-rules/rules.md"]).packages).toContain("@wolfpack/lint-rules");
+    expect(run(["packages/lint-rules/README.md"]).packages).toEqual([]);
+  });
   it("leaf change: only that package (and dependents, none for devtools)", () => {
     const r = run(["packages/devtools/src/x.ts"]);
     expect(r.packages).toEqual(["@wolfpack/devtools"]);
@@ -108,6 +116,9 @@ describe("affected", () => {
       "turbo.json",
       ".github/workflows/**",
       "scripts/affected.*",
+      ".oxlintrc.json",
+      ".oxfmtrc.json",
+      "knip.jsonc",
     ];
     expect(ROOT_CONFIG.length).toBe(listed.length);
     for (const f of listed) expect(section, f).toContain(f);
@@ -120,6 +131,9 @@ describe("affected", () => {
       "turbo.json",
       ".github/workflows/ci.yml",
       "scripts/affected.mjs",
+      ".oxlintrc.json",
+      ".oxfmtrc.json",
+      "knip.jsonc",
     ])
       expect(run([f]).all, f).toBe(true);
   });

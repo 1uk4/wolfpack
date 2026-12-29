@@ -76,8 +76,9 @@ Affected-only selection (`scripts/affected.mjs`) marks every workspace when a ch
 - `vitest.config` / `vitest.setup` files, `turbo.json`
 - `.github/workflows/**`
 - `scripts/affected.*` (the selector itself)
+- `.oxlintrc.json`, `.oxfmtrc.json`, `knip.jsonc` (what the checks job enforces)
 - an unknown, zero or unreachable base commit
 
-Docs (`*.md`, `docs/**`, `LICENSE`) mark nothing, except markdown under `packages/agents/{agents,standards,prompts}/` (agent profiles, standards and prompts), which is prompt input and marks `@wolfpack/agents` and its dependents.
+Docs (`*.md`, `docs/**`, `LICENSE`) mark nothing, except markdown under `packages/agents/{agents,standards,prompts}/` (agent profiles, standards and prompts), which is prompt input and marks `@wolfpack/agents` and its dependents, and `packages/lint-rules/rules.md`, which `check:rules` compares with the rules. A script or data file directly in `scripts/` runs the checks and the scripts suite.
 
 A workspace that reaches another at runtime without importing it (it spawns a built `hubd.mjs`, runs `hubd pair`, mints hub tokens against it) must say so in its own `package.json`: `"ci": { "affectedBy": ["@wolfpack/hubd"] }`. `affected.mjs` treats those names like declared dependencies, so a change in them marks the consumer and its tests. `@wolfpack/cli` and `@wolfpack/desktop` do this today; the 4a88a410 owner-device gate on hubd slipped past an affected-only run because they did not.

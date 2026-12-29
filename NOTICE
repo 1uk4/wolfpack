@@ -29,6 +29,3 @@ The released wolfd bundle includes Photon (@silvia-odwyer/photon,
 https://github.com/silvia-odwyer/photon), its JavaScript glue and
 photon_rs_bg.wasm, unmodified, Apache-2.0. The licence text is in
 licenses/photon.Apache-2.0.txt. Upstream publishes no NOTICE file.
-
-packages/telegram-extension is based on badlogic/pi-telegram (MIT) and keeps
-its MIT license.

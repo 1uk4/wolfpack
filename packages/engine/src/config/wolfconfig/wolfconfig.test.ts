@@ -75,6 +75,14 @@ describe("loadWolfConfig", () => {
     expect(warn("name: w\n")).toHaveLength(0);
   });
 
+  it("loads a wolf.yaml that still has Telegram settings, naming the ignored block without its values", () => {
+    const yaml = "name: tg\nextensions: [memory, telegram]\ntelegram:\n  ownerId: 4242424242\n  tokenEnv: OLD_BOT_TOKEN\n";
+    const r = loadWolfConfig(wolf("tg", yaml), { home: "/h" });
+    expect(r.config.extensions).toEqual(["memory", "telegram"]);
+    expect(r.warnings).toEqual([expect.stringContaining('unknown field "telegram" ignored')]);
+    expect(r.warnings.join()).not.toMatch(/4242424242|OLD_BOT_TOKEN/);
+  });
+
   it("v2 minimal: applies defaults", () => {
     const file = wolf("a", "name: a\n");
     const { config, warnings } = loadWolfConfig(file, { home: "/h" });

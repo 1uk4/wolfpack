@@ -160,8 +160,4 @@ Done on this host.
 
 The wolf's own record (den/memory, den/knowledge) still mentions '${OLD}' in
 ${LEFT} file(s). That is history, not identity, so it was left as written.
-
-Still manual:
-  - .env on your Mac: TELEGRAM_BOT_TOKEN_${OLD^^} -> TELEGRAM_BOT_TOKEN_${NEW^^}
-  - @BotFather: rename the bot's display name (the token itself is unchanged)
 MSG

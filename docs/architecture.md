@@ -49,7 +49,7 @@ Packages import only downward. `scripts/check-imports.mjs` enforces the order, a
 11. `cli`.
 12. `devtools`.
 
-Extensions (`memory-extension`, `telegram-extension`, `browser-extension`) plug into wolfd and are bundled by the CLI. Apps depend on packages; packages never import from `apps/*`.
+Extensions (`memory-extension`, `browser-extension`) plug into wolfd and are bundled by the CLI. Apps depend on packages; packages never import from `apps/*`.
 
 ## Other top-level folders
 

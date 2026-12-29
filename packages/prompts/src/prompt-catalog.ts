@@ -486,17 +486,6 @@ function requestSectionEntries(): CatalogEntry[] {
         "Empty for subagents.",
       ].join("\n\n"),
     ),
-    sec(
-      "telegram-suffix",
-      "Telegram suffix (terminal pi only; wolfd does not load it)",
-      "packages/telegram-extension/index.ts SYSTEM_PROMPT_SUFFIX",
-      [
-        "Telegram bridge extension is active.",
-        '- Messages forwarded from Telegram are prefixed with "[telegram]".',
-        "- [telegram] messages may include local temp file paths for Telegram attachments. Read those files as needed.",
-        "- If a [telegram] user asked for a file or generated artifact, use the telegram_attach tool ...",
-      ].join("\n"),
-    ),
   ];
 }
 

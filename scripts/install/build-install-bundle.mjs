@@ -28,7 +28,7 @@ import { readPiDurableVersion } from "../../packages/engine/dist/turn/version.js
 /** The shipped defaults the bundled wolfd resolves beside its own dir (bundledPromptsDir, bundledAgentsDir, bundledStandardsDir). */
 const BUNDLE_ASSET_DIRS = ["prompts", "agents", "standards"];
 /** The repo extensions every bundle carries (registry keys, packages/cli/src/core/extensions.ts). */
-const BUNDLE_EXTENSIONS = ["memory", "browser", "telegram"];
+const BUNDLE_EXTENSIONS = ["memory", "browser"];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const arg = (n) => {

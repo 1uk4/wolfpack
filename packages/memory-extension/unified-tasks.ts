@@ -401,8 +401,8 @@ export default function createTasksExtension(config: TasksConfig, context: Exten
   // the structured card-answer for THAT card says yes (never the model's say-so, never parsed text).
 
   /**
-   * Confirm only when someone can answer: the host serves the card protocol (capabilities.askCards: wolfd, not a pi or
-   * Telegram-only host), the tool runs inside a durable conversation, and that is not a task-owned one (a subagent:
+   * Confirm only when someone can answer: the host serves the card protocol (capabilities.askCards: wolfd),
+   * the tool runs inside a durable conversation, and that is not a task-owned one (a subagent:
    * nobody reads its cards). Otherwise task_done ships at once.
    */
   const cardCapable = context.capabilities?.askCards === true;
@@ -2138,7 +2138,7 @@ Domains: ${domainList}\n\nWork item IDs: always write the full \`work-<domain>-<
           "Ask the owner to graduate finished work into the knowledge base. You cannot graduate on your own and there is no auto-graduate: the owner decides. " +
           "task_graduate(id) distills one item, previews what would be sent, and files an approval request on the hub (the reply names the request id; report it and move on). " +
           "task_graduate(ids: [...]) offers SEVERAL items in ONE multi-select card (features first, each with a short summary and a more-details link); the owner picks, and their console graduates the picked ones. Your turn ends there. When they answer, call task_graduate once more with the same ids and reconcile: true: it checks each one on the hub and reports which graduated and which did not. Unpicked items stay eligible; offer them again later. named is the list of loose tasks the owner explicitly named; a loose task not in named is not offered (the single id argument counts as named). Features and initiatives need no naming. " +
-          "Where no card can be shown (Telegram, headless), ids files one approval request per eligible item instead. " +
+          "Where no card can be shown (headless), ids files one approval request per eligible item instead. " +
           "If it returns an error, no request exists and the owner has not been asked: say so plainly. " +
           "Eligible: a feature whose tasks are all done, an initiative whose features have all graduated, and a loose task only when the owner names it.",
         parameters: Type.Object({

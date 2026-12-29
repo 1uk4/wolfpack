@@ -15,9 +15,8 @@ Launch: Mon 28 Dec 2026.
 - GitHub plug-in.
 - Claude-subscription bridge plug-in (not in the public repo).
 - OpenAI / model-agnostic proof (Anthropic only at launch).
-- Browser and Telegram extensions: in the repo, not announced or supported.
+- Browser extension: in the repo, not announced or supported.
 - `@wolfpack/core` restructure.
-- Telegram on grammY.
 - Roadmap phases 2 to 4 (KB service in containers, containerised wolves, Pi Durable daemon wolves).
 
 ## Freeze

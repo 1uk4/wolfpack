@@ -46,9 +46,6 @@ export function createWolfIdentityExtension(options: WolfIdentityOptions) {
         if (exts.includes("subagents")) {
           capabilities.push("Subagents (can spawn workers for parallel tasks)");
         }
-        if (config.telegram) {
-          capabilities.push("Telegram (messages, buttons, reactions, files)");
-        }
 
         if (capabilities.length > 0) {
           lines.push("", "**Capabilities:** " + capabilities.join(", "));
@@ -105,17 +102,6 @@ export function createWolfIdentityExtension(options: WolfIdentityOptions) {
           return parts.join("\n\n---\n\n");
         } catch {
           return undefined;
-        }
-      }),
-
-      // telegram.md section — user-defined telegram interaction rules
-      section("telegram_rules", async () => {
-        try {
-          const telegramPath = join(wolfDen, "telegram.md");
-          const content = await readFile(telegramPath, "utf-8");
-          return `## Telegram Rules\n\n${content}`;
-        } catch {
-          return undefined; // No telegram.md, skip section
         }
       }),
     ],

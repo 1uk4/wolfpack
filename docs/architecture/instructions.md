@@ -69,7 +69,7 @@ A wolf's own skills are `<den>/skills/<id>/SKILL.md`; the shared shape and valid
 
 ## Running a skill with /
 
-An owner message that starts with `/<skill>` (console, Telegram, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
+An owner message that starts with `/<skill>` (console, voice) gives the model that skill's current text with the message (work-wolfpack-CZz7BWC).
 
 - **Match.** `/word` at the very start of what was typed, against a skill's id, then its frontmatter name (exact, then ignoring case), then its id ignoring case, over `effectiveSkills`. No match: the message goes unchanged, except that a skill folder that is not listed gets one line saying why (unreadable or too big, or a pack skill hidden by another with the same name; hidden skills do not run). Agent, system, hand-off and loop messages never invoke a skill.
 - **Read at send time**, also for steered and queued messages, so an edit applies to the next message with no restart. Only a regular file is read. A skill that cannot be read or is over 64 KB becomes one line telling the model so.

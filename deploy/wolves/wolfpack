@@ -318,8 +318,8 @@ EOF
 
   cat <<EOF
 ${YEL}Switching '$w': $cur -> $target ends its current session.${R}
-The den ($den) is runtime-agnostic, so memory/identity survive. Still, DM the
-wolf first to checkpoint if it is mid-task.
+The den ($den) is runtime-agnostic, so memory/identity survive. Still, ask the
+wolf to checkpoint first if it is mid-task.
 EOF
   printf "Proceed? [type '%s' to continue] " "$w"
   read -r c

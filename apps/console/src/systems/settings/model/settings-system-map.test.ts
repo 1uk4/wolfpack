@@ -143,10 +143,10 @@ test("shows the bundled core maps with no route answer, and a failed route chang
   const { CORE_SYSTEM_MAPS } = await import("@wolfpack/protocol");
   const { mapsToShow } = await import("./system-map.ts");
   const ids = (x: { id: string }[]) => x.map((m) => m.id);
-  assert.deepEqual(ids(mapsToShow(undefined)), ["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl", "voice"]);
+  assert.deepEqual(ids(mapsToShow(undefined)), ["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl"]);
   assert.deepEqual(ids(mapsToShow([])), ids(mapsToShow(undefined)));
   const plugin = { ...map, id: "plug", title: "Plug" };
-  assert.deepEqual(ids(mapsToShow([{ ...CORE_SYSTEM_MAPS[0]!, title: "Dup" }, plugin])).slice(-2), ["voice", "plug"]);
+  assert.deepEqual(ids(mapsToShow([{ ...CORE_SYSTEM_MAPS[0]!, title: "Dup" }, plugin])).slice(-2), ["crawl", "plug"]);
   assert.equal(mapsToShow([{ ...CORE_SYSTEM_MAPS[0]!, title: "Dup" }])[0]!.title, CORE_SYSTEM_MAPS[0]!.title);
 });
 

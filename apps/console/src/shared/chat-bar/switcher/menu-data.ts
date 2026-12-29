@@ -5,7 +5,7 @@ import { useServiceQuery } from "../../query/hooks";
 import { loopList } from "../../query/loops-service";
 import { useFrameNeedsYou, useFrameThreadExists } from "../../shell/frame-data";
 import { useAttachedThread } from "../attached-thread";
-import { useLoopRun } from "../loop-run";
+import { useLoopRun } from "../run/loop-run";
 import { useNeedsYouItems } from "../needs-you-items";
 
 export interface MenuLoop {

@@ -1,9 +1,9 @@
 "use client";
 import type { AnyThreadSummary } from "@wolfpack/protocol";
-import { queries } from "../query/frame-service";
-import { useServiceQuery } from "../query/hooks";
-import { useRuntime } from "../app/app";
-import { isLoopRunId } from "../thread/loop-run";
+import { queries } from "../../query/frame-service";
+import { useServiceQuery } from "../../query/hooks";
+import { useRuntime } from "../../app/app";
+import { isLoopRunId } from "../../thread/loop-run";
 
 export interface LoopRunLookup {
   thread: AnyThreadSummary | undefined;

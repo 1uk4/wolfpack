@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AttachedRef } from "../thread/chat-bar";
-import { isLoopRunId } from "../thread/loop-run";
+import type { AttachedRef } from "../../thread/chat-bar";
+import { isLoopRunId } from "../../thread/loop-run";
 
 const listeners = new Set<(threadId: string) => void>();
 

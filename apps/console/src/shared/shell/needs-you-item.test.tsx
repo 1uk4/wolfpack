@@ -6,7 +6,7 @@ import { act } from "react";
 import type { NeedsYouItem } from "@wolfpack/protocol";
 
 const { Item } = await import("./needs-you-item.tsx");
-const { onRunOpen } = await import("../chat-bar/run-open.ts");
+const { onRunOpen } = await import("../chat-bar/run/run-open.ts");
 
 afterEach(unmountView);
 

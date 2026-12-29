@@ -25,8 +25,8 @@ import { useBarThread } from "../panes/bar-thread";
 import { useLayoutOptional } from "../panes/pane-context";
 import { useSystems } from "../shell/systems-context";
 import { focusedThread } from "./chat-bar-io";
-import { useLoopRun, type LoopRunLookup } from "./loop-run";
-import { useRunReturn } from "./run-open";
+import { useLoopRun, type LoopRunLookup } from "./run/loop-run";
+import { useRunReturn } from "./run/run-open";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 
 const CLOSED_PLAIN = "This thread is closed";

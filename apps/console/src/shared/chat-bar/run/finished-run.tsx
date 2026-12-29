@@ -1,7 +1,9 @@
 "use client";
 import { ArrowLeftIcon, RepeatIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { useLoopRunStart } from "./loop-run";
+import type { AnyThreadSummary } from "@wolfpack/protocol";
+import { useLoopRun, useLoopRunStart } from "./loop-run";
+import type { AttachedRef } from "../../thread/chat-bar";
 
 function runTime(iso: string): string {
   const d = new Date(iso);
@@ -10,7 +12,8 @@ function runTime(iso: string): string {
   return `${day} ${time}`;
 }
 
-export function FinishedRunMeta({ workId, threadId }: { workId: string | undefined; threadId: string }): ReactNode {
+export function FinishedRunMeta({ threadId }: { threadId: string }): ReactNode {
+  const workId = useLoopRun(threadId).thread?.boundWorkItem;
   const startedAt = useLoopRunStart(workId, threadId);
   return (
     <div data-testid="chat-bar-finished-run" className="flex min-w-0 items-center gap-2 px-1.5 font-ui text-xs text-muted-foreground">
@@ -29,13 +32,26 @@ export function RunReplyHint(): ReactNode {
   );
 }
 
-export function BackToThread({ title, disabled, onBack }: { title: string; disabled: boolean; onBack: () => void }): ReactNode {
+export function BackToThread({
+  to,
+  threads,
+  titleOf,
+  onBack,
+}: {
+  to: AttachedRef | null;
+  threads: Record<string, AnyThreadSummary[] | undefined>;
+  titleOf: (thread: AnyThreadSummary, wolf: string) => string;
+  onBack: ((to: AttachedRef) => unknown) | undefined;
+}): ReactNode {
+  if (!to) return null;
+  const thread = threads[to.wolf]?.find((t) => t.id === to.threadId);
+  const title = thread ? titleOf(thread, to.wolf) : (to.slug ?? to.threadId);
   return (
     <button
       type="button"
       data-testid="chat-bar-back"
-      disabled={disabled}
-      onClick={onBack}
+      disabled={!onBack}
+      onClick={() => void onBack?.(to)}
       title={`Back to ${title}`}
       className="pointer-events-auto mb-1.5 flex min-h-11 w-fit max-w-full shrink-0 items-center gap-1.5 self-start rounded-full border bg-card px-3.5 font-ui text-xs font-semibold text-foreground hover:bg-accent disabled:opacity-60"
     >

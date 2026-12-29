@@ -5,7 +5,7 @@ import type { NeedsYouItem } from "@wolfpack/protocol";
 import { Button } from "../ui/page";
 import { useFrameThreadExists } from "./frame-data";
 import { goTo } from "./route-seam";
-import { openRunInChat } from "../chat-bar/run-open";
+import { openRunInChat } from "../chat-bar/run/run-open";
 
 const LOOPS_PAGE = "#/loops";
 

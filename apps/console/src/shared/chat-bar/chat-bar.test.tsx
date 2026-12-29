@@ -58,7 +58,7 @@ const { useHashQuery } = await import("../shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../thread/chat-bar.ts");
 const { setVizActive } = await import("./viz-mode.ts");
 const { DICTATION_AUTOSEND_EVENT } = await import("./space-dictation.ts");
-const { openRunInChat } = await import("./run-open.ts");
+const { openRunInChat } = await import("./run/run-open.ts");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const THREAD_A = "howler/a";

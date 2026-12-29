@@ -1,8 +1,10 @@
 "use client";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { loopList } from "../../shared/query/loops-service";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import type { Run } from "./model";
+import { mapLoop, type Run } from "./model";
 import {
   draftLoop,
   isLoopsNotServed,
@@ -22,7 +24,9 @@ export { isLoopsNotServed };
 export type { DraftRequest, LoopDraft, CreateResult, LoopWrite, LoopsData, NewLoop, SaveLoopInput };
 
 export function useLoops(): QueryShape<LoopsData> {
-  return useServiceQuery(queries.list(useRuntime().client.api));
+  const q = useServiceQuery(loopList(useRuntime().client.api));
+  const data = useMemo(() => q.data && { timezone: q.data.timezone, items: q.data.items.map(mapLoop) }, [q.data]);
+  return { ...q, data };
 }
 /** The owner's time zone once the list has loaded; `error` when it failed, `notServed` when the hub has no loops route. */
 export function useLoopsTimezone(): { timezone?: string; error: QueryShape<LoopsData>["error"]; notServed: boolean } {

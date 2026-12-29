@@ -11,8 +11,8 @@
  * A thread row attaches the chat to it and collapses the tree; its eye and open-page icon buttons (hover or focus, always on the phone) open that
  * thread's visualizations or its page. The model is `buildDenSheet` in src/core/thread/den-strip.ts.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { EyeIcon, MessageCircleQuestionIcon } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EyeIcon, MessageCircleQuestionIcon, RepeatIcon } from "lucide-react";
 import { useAttachedThread } from "../attached-thread";
 import { useLayoutOptional } from "../../panes/pane-context";
 import { WorkingShimmer } from "../../ui/working-shimmer";
@@ -22,6 +22,11 @@ import { useFrameBadges } from "../frame-badges";
 import { cn } from "../../ui/cn";
 import { WolfAvatar } from "../bar-head";
 import { WolfList } from "./wolf-list";
+import { LoopList } from "./loop-list";
+import type { MenuLoops } from "./menu-data";
+import { Tabs } from "../../ui/tabs";
+import { goTo } from "../../shell/route-seam";
+import { isLoopRunId } from "../../thread/loop-run";
 import { buildDenSheet, buildDenStrip } from "../../thread/den-strip";
 import { threadSlug } from "../../thread/thread-adapter";
 import { inFrozenOrder, switcherOrder, wolvesByActivity } from "../../thread/chat-bar";
@@ -33,6 +38,7 @@ interface Props {
   wolf: string;
   /** The pending cards (the strip fetches them). */
   items: NeedsYouItem[];
+  loops?: MenuLoops | undefined;
   phone?: boolean;
   onClose: () => void;
   /** Attach the chat (after a running dictation has landed); absent while switching is not possible. */
@@ -43,7 +49,7 @@ interface Props {
   onLeave: (wolf: string, threadId: string, viz: boolean) => void;
 }
 
-export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose, onLeave, onAttach, wolvesOnly = false }: Props) {
+export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose, onLeave, onAttach, wolvesOnly = false, loops }: Props) {
   const api = useAttachedThread()!;
   const value = useLayoutOptional();
   /** A card whose thread cannot hold the chat opens in a pane beside the focused one. */
@@ -66,6 +72,16 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         api.attached,
       )
     : null;
+  const panelId = useId();
+  const [pickedTab, setTab] = useState<string | null>(null);
+  const wolfLoops = loops?.items.filter((l) => l.wolf === wolf) ?? [];
+  const tabbed = wolfLoops.length > 0;
+  const onRun = wolf === attachedWolf && isLoopRunId(api.attached?.threadId ?? "");
+  const tab = tabbed ? (pickedTab ?? (onRun ? "loops" : "threads")) : "threads";
+  const waiting = wolfLoops.filter((l) => l.waiting).length;
+  const openRows = () =>
+    Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]:not([disabled])') ?? []).filter((e) => !e.closest("[data-off]"));
+  const openTab = () => ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => void (e.key === "Escape" && !e.defaultPrevented && onClose());
@@ -84,8 +100,8 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
     };
   }, [onClose]);
   useEffect(() => {
-    const at = (sel: string) => ref.current?.querySelector<HTMLElement>(sel);
-    (at('[data-testid="den-thread"][aria-current="true"]') ?? at('[data-testid="wolf-chip"][aria-selected="true"]'))?.focus({ preventScroll: true });
+    const current = openRows().find((e) => e.getAttribute("aria-current") === "true");
+    (current ?? ref.current?.querySelector<HTMLElement>('[data-testid="wolf-chip"][aria-selected="true"]'))?.focus({ preventScroll: true });
   }, []);
   if (!sheet) return null;
 
@@ -137,6 +153,43 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
       </button>
     </div>
   );
+  const threadList = (
+    <>
+      {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
+      {sheet.threads.map((t, i) => (
+        <ThreadNode
+          key={t.threadId}
+          wolf={wolf}
+          hex={wolfHex(picked?.color)}
+          divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"}
+          t={t}
+          online={sheet.online}
+          onAttach={attach && (() => void attach(t.threadId))}
+          onLeave={(viz) => onLeave(wolf, t.threadId, viz)}
+        >
+          {t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
+        </ThreadNode>
+      ))}
+      {subagents.map((x) => (
+        <SubagentRow
+          key={x.id}
+          t={x}
+          route={`/threads?id=${encodeURIComponent(x.id)}`}
+          active={false}
+          dot={wolfHex(picked?.color)}
+          wolf={picked}
+          go={(route) => openRoute(route)}
+          afterOpen={onClose}
+          testid="den-subagent"
+        />
+      ))}
+      {sheet.other.length > 0 && (
+        <div data-testid="den-other" className="ml-0">
+          {sheet.other.map((r) => card(r, true))}
+        </div>
+      )}
+    </>
+  );
   return (
     <>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- container handles bubbled keys/clicks for its focusable children */}
@@ -151,12 +204,15 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
           const at = document.activeElement as HTMLElement | null;
-          const rows = Array.from(ref.current?.querySelectorAll<HTMLElement>('[data-testid="den-thread"]:not([disabled])') ?? []);
+          const down = e.key === "ArrowDown";
+          const rows = openRows();
           const i = rows.indexOf(at!);
+          const chip = () => ref.current?.querySelector<HTMLElement>('[data-testid="wolf-chip"][aria-selected="true"]');
           if (at?.getAttribute("data-testid") === "wolf-chip") {
-            if (e.key === "ArrowDown") rows[0]?.focus();
-          } else if (e.key === "ArrowUp" && i <= 0) ref.current?.querySelector<HTMLElement>('[data-testid="wolf-chip"][aria-selected="true"]')?.focus();
-          else rows[Math.min(i + (e.key === "ArrowDown" ? 1 : -1), rows.length - 1)]?.focus();
+            if (down) (openTab() ?? rows[0])?.focus();
+          } else if (at?.getAttribute("role") === "tab") (down ? rows[0] : chip())?.focus();
+          else if (!down && i <= 0) (openTab() ?? chip())?.focus();
+          else rows[Math.min(i + (down ? 1 : -1), rows.length - 1)]?.focus();
         }}
         className={cn(
           "max-h-vp-50 shrink-0 overflow-y-auto overflow-x-hidden rounded-2xl border bg-card p-1.5 shadow-lg outline-none",
@@ -180,38 +236,74 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
         />
         {!wolvesOnly && (
           <div data-testid="den-threads" className="mt-1 border-t pt-1">
-            {sheet.threads.length === 0 && sheet.other.length === 0 && <p className="py-1 text-xs text-muted-foreground">No threads yet.</p>}
-            {sheet.threads.map((t, i) => (
-              <ThreadNode
-                key={t.threadId}
-                wolf={wolf}
-                hex={wolfHex(picked?.color)}
-                divider={i > 0 && sheet.threads[i - 1]!.kind === "home" && t.kind !== "home"}
-                t={t}
-                online={sheet.online}
-                onAttach={attach && (() => void attach(t.threadId))}
-                onLeave={(viz) => onLeave(wolf, t.threadId, viz)}
-              >
-                {t.rows.length > 0 && <div className="ml-6">{t.rows.map((r) => card(r))}</div>}
-              </ThreadNode>
-            ))}
-            {subagents.map((x) => (
-              <SubagentRow
-                key={x.id}
-                t={x}
-                route={`/threads?id=${encodeURIComponent(x.id)}`}
-                active={false}
-                dot={wolfHex(picked?.color)}
-                wolf={picked}
-                go={(route) => openRoute(route)}
-                afterOpen={onClose}
-                testid="den-subagent"
-              />
-            ))}
-            {sheet.other.length > 0 && (
-              <div data-testid="den-other" className="ml-0">
-                {sheet.other.map((r) => card(r, true))}
-              </div>
+            {!tabbed && threadList}
+            {!tabbed && loops?.failed && (
+              <p data-testid="den-loops-error" className="flex items-center gap-2 px-2.5 text-xs text-muted-foreground">
+                Couldn't load loops.
+                <button type="button" onClick={loops.retry} className="min-h-(--control-h) rounded-md px-2 hover:bg-accent max-md:min-h-11">
+                  Retry
+                </button>
+              </p>
+            )}
+            {tabbed && (
+              <>
+                <Tabs
+                  label="Thread kind"
+                  variant="segmented"
+                  className="mb-1"
+                  value={tab}
+                  onChange={setTab}
+                  items={[
+                    { id: "threads", label: "Threads", controls: `${panelId}threads` },
+                    {
+                      id: "loops",
+                      controls: `${panelId}loops`,
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <RepeatIcon aria-hidden className="size-3.5" />
+                          Loops
+                          {waiting > 0 && (
+                            <>
+                              <span aria-hidden className="min-w-4.5 rounded-full bg-status-attention/20 px-1 text-xs font-semibold text-status-attention">
+                                {waiting}
+                              </span>
+                              <span className="sr-only">, {waiting} waiting</span>
+                            </>
+                          )}
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+                <div className="grid grid-cols-[minmax(0,1fr)]">
+                  {["threads", "loops"].map((id) => (
+                    <div
+                      key={id}
+                      id={`${panelId}${id}`}
+                      role="tabpanel"
+                      aria-label={id === "loops" ? "Loops" : "Threads"}
+                      data-off={tab === id ? undefined : ""}
+                      inert={tab !== id}
+                      className={cn("min-w-0 [grid-area:1/1]", tab !== id && "invisible")}
+                    >
+                      {id === "threads" ? (
+                        threadList
+                      ) : (
+                        <LoopList
+                          wolfLoops={wolfLoops}
+                          loops={loops!}
+                          hex={wolfHex(picked?.color)}
+                          onAttach={attach && ((threadId) => void attach(threadId))}
+                          onPage={() => {
+                            onClose();
+                            goTo("#/loops");
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         )}

@@ -80,6 +80,9 @@ let subRows: Record<string, unknown>[] = [];
 const rows = () => [{ ...row(THREAD_A, "Alpha"), ...rowA }, row(THREAD_B, "Bravo"), ...subRows];
 let holdSubmit = false;
 const calls: string[] = [];
+let loopRows: Record<string, unknown>[] | Error = [];
+let loopRuns: Record<string, Record<string, unknown>[]> = {};
+let needRows: Record<string, unknown>[] = [];
 const questionnaire = { callId: "c1", card: { title: "Which lamp?", tool: "ask", fields: [], steps: [{ title: "One", fields: [] }] } };
 
 let opened: string[] = [];
@@ -88,7 +91,10 @@ function fakeClient(cards: unknown[] = []) {
   const detailOf = (id: string) => ({ ...rows().find((r) => r.id === id)!, pendingCards: id === THREAD_A ? cards : [] });
   const threads = {
     list: async () => ({ items: rows() }),
-    get: async ({ path }: { path: { id: string } }) => detailOf(path.id),
+    get: async ({ path }: { path: { id: string } }) => {
+      if (path.id.endsWith("loop-gone")) throw Object.assign(new Error("no thread"), { status: 404 });
+      return detailOf(path.id);
+    },
     stream: async function* ({ path }: { path: { id: string } }, o: { signal?: AbortSignal }) {
       opened.push(path.id);
       yield { type: "snapshot", thread: detailOf(path.id) };
@@ -115,7 +121,14 @@ function fakeClient(cards: unknown[] = []) {
   const api = {
     threads,
     wolves: { list: async () => ({ items: [{ name: "howler", state: "online" }] }) },
-    needsYou: { list: async () => ({ items: [] }) },
+    needsYou: { list: async () => ({ items: needRows, counts: { total: needRows.length, approvals: 0 }, stale: [] }) },
+    work: {
+      listLoops: async () => {
+        if (loopRows instanceof Error) throw loopRows;
+        return { timezone: "UTC", items: loopRows, next: null };
+      },
+      listLoopRuns: async ({ path }: { path: { id: string } }) => ({ items: loopRuns[path.id] ?? [], next: null }),
+    },
     stt: { token: async () => ({ token: "t" }) },
     models: { list: async () => ({ models: [{ id: "opus-9", label: "Opus 9", default: true }], source: "builtin" }) },
   };
@@ -136,7 +149,8 @@ function ThreadView() {
 const WorkView = () => <div data-testid="work-view">work</div>;
 const systems = [
   { id: "thread", nav: [], routes: [{ id: "threads", path: "/threads", title: "Threads", view: ThreadView }] },
-  { id: "work", nav: [], routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+  { id: "work", nav: [], links: {}, routes: [{ id: "work", path: "/work", title: "Work", view: WorkView }] },
+  { id: "loops", nav: [], routes: [{ id: "loops", path: "/loops", title: "Loops", view: WorkView }] },
 ] as unknown as Systems;
 
 let ctl!: ReturnType<typeof useLayout>["ctl"];
@@ -184,6 +198,9 @@ beforeEach(() => {
   BAR_EXTRAS.cards = false;
   rowA = {};
   subRows = [];
+  loopRows = [];
+  loopRuns = {};
+  needRows = [];
   holdSubmit = false;
   calls.length = 0;
   resetSupersededAsks();
@@ -909,6 +926,91 @@ describe("the floating chat bar in the shell", () => {
     await settle();
     assert.match(chip(), /Bravo/);
     assert.equal(el("chat-bar-back"), null);
+  });
+
+  const loop = (id: string, title: string, at?: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    title,
+    domain: "wolfpack",
+    wolf: "howler",
+    loop: { repeat: "0 5 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: at ? { at, status: "ok", summary: "" } : null },
+    ...extra,
+  });
+  const tab = (name: string) => [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent?.startsWith(name));
+  const loopRow = (id: string) => document.querySelector<HTMLElement>(`[data-loop="${id}"]`)!;
+  const click = async (e: HTMLElement) => {
+    await act(async () => e.click());
+    await settle();
+  };
+  const today5 = () => `${new Date().toISOString().slice(0, 10)}T05:00:00Z`;
+
+  it("the menu's Loops tab lists one row per loop of the wolf with its state, counts the waiting ones, and opens the latest run", async () => {
+    subRows = [runRow(RUN)];
+    loopRows = [
+      loop("w-flaky", "Fix one flaky test", today5()),
+      loop("w-daily", "Daily summary", today5()),
+      loop("w-other", "Another wolf's", today5(), { wolf: "scout" }),
+    ];
+    needRows = [{ key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() }];
+    loopRuns = {
+      "w-flaky": [
+        { runId: "r2", status: "skipped" },
+        { runId: "r1", status: "ok", threadId: RUN },
+      ],
+    };
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.equal(tab("Threads")?.getAttribute("aria-selected"), "true");
+    assert.match(tab("Loops")?.textContent ?? "", /1 waiting/);
+    await click(tab("Loops")!);
+    assert.deepEqual(
+      [...document.querySelectorAll("[data-loop]")].map((e) => e.getAttribute("data-loop")),
+      ["w-flaky", "w-daily"],
+    );
+    assert.match(loopRow("w-flaky").textContent ?? "", /1 waiting/);
+    assert.match(loopRow("w-daily").textContent ?? "", /Today 5:00\s?am/);
+    assert.match(q("den-all-runs")?.textContent ?? "", /All runs/);
+    await click(loopRow("w-flaky"));
+    assert.match(chip(), /Fix one flaky test/);
+    assert.equal(q("den-sheet"), null);
+  });
+
+  it("the menu opens on the Loops tab when the chat is on a run, marking that loop, even an older run", async () => {
+    subRows = [runRow(RUN, { boundWorkItem: "w-flaky" })];
+    loopRows = [loop("w-flaky", "Fix one flaky test", today5())];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "loop-one", threadId: RUN }));
+    await mount("#/work");
+    await settle();
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.equal(tab("Loops")?.getAttribute("aria-selected"), "true");
+    assert.equal(loopRow("w-flaky").getAttribute("aria-current"), "true");
+  });
+
+  it("a loop that never ran, or whose run thread is gone, leads to the Loops page", async () => {
+    loopRows = [loop("w-new", "Never ran"), loop("w-gone", "Removed", today5())];
+    loopRuns = { "w-gone": [{ runId: "r1", status: "ok", threadId: "howler/loop-gone" }] };
+    for (const id of ["w-new", "w-gone"]) {
+      await mount(THREAD_HASH);
+      await click(q("chat-bar-chip") as HTMLElement);
+      await click(tab("Loops")!);
+      if (id === "w-new") assert.match(loopRow(id).textContent ?? "", /Not run yet/);
+      await click(loopRow(id));
+      assert.match(location.hash, /loops/);
+      assert.match(mem.get("wolfpack:chatbar:attached-thread") ?? "", /howler\/a"/);
+      await act(async () => unmountView());
+      mem.clear();
+      hist.state = null;
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("a failed loops read keeps the thread list, shows no tabs and says so", async () => {
+    loopRows = Object.assign(new Error("boom"), { status: 400 });
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    assert.equal(document.querySelector('[role="tab"]'), null);
+    assert.ok(q("den-thread"));
+    assert.match(q("den-loops-error")?.textContent ?? "", /load loops.*Retry/);
   });
 
   it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {

@@ -65,7 +65,9 @@ async function mount({
   items = [],
   lists = threads,
   wolvesOnly = false,
+  loops,
 }: {
+  loops?: Parameters<typeof ContextTree>[0]["loops"];
   roster?: Parameters<typeof AttachedThreadState>[0]["wolves"];
   canSwitch?: boolean;
   wolf?: string;
@@ -90,6 +92,7 @@ async function mount({
               onClose={() => void closed++}
               onLeave={() => {}}
               wolvesOnly={wolvesOnly}
+              loops={loops}
               {...(canSwitch
                 ? {
                     onAttach: async (r: { wolf: string; threadId: string }) => {
@@ -293,6 +296,48 @@ describe("the switcher panel's wolves row", () => {
       await press("ArrowUp");
       assert.equal(at(), "scout");
       assert.deepEqual(picked, []);
+    } finally {
+      proto.focus = was;
+    }
+  });
+
+  it("goes down from the wolves through the tabs to the rows of the open tab only, and back up", async () => {
+    const loops = {
+      items: [{ id: "w-loop", wolf: "howler", title: "Daily summary", working: false, waiting: false, queued: false }],
+      timezone: "UTC",
+      failed: false,
+      retry: () => {},
+      currentId: undefined,
+      latest: async () => null,
+    };
+    await mount({ loops });
+    let active: Element | null = null;
+    const proto = Object.getPrototypeOf(chips()[0]!) as { focus?: () => void };
+    const was = proto.focus;
+    proto.focus = function (this: Element) {
+      active = this;
+    };
+    Object.defineProperty(document, "activeElement", { configurable: true, get: () => active });
+    const press = async (key: string) =>
+      act(async () => {
+        active!.dispatchEvent(Object.assign(new document.defaultView!.Event("keydown", { bubbles: true, cancelable: true }), { key }));
+      });
+    const at = () => {
+      const e = active as HTMLElement;
+      return e.getAttribute("role") === "tab" ? e.textContent : (e.getAttribute("data-loop") ?? e.getAttribute("data-thread") ?? e.getAttribute("data-wolf"));
+    };
+    try {
+      active = chips()[0]!;
+      await press("ArrowDown");
+      assert.equal(at(), "Threads");
+      await press("ArrowRight");
+      assert.equal(at(), "Loops");
+      await press("ArrowDown");
+      assert.equal(at(), "w-loop");
+      await press("ArrowUp");
+      assert.equal(at(), "Loops");
+      await press("ArrowUp");
+      assert.equal(at(), "howler");
     } finally {
       proto.focus = was;
     }

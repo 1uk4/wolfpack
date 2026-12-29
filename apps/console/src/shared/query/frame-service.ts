@@ -38,9 +38,9 @@ const MAX_THREAD_PAGES = 20;
 
 export const keys = {
   threads: (): QueryKey => ["frame", "threads"],
-  /** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
   loopThread: (id: string): QueryKey => ["frame", "threads", "run", id],
   loopRunStart: (workId: string, threadId: string): QueryKey => ["frame", "loop-run-start", workId, threadId],
+  /** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
   wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
   presence: (): QueryKey => ["frame", "presence"],
   featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],

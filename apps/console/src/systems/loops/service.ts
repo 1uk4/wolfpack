@@ -1,14 +1,15 @@
 // Loops' service: the loop list (GET /v1/loops), one loop's runs, today's runs of several loops, and the writes through the Work API.
 import { fenceMap } from "@wolfpack/kb-core/section-edit";
 import { promptSection } from "@wolfpack/kb-core/work";
-import type { CreateWorkRequest } from "@wolfpack/protocol";
+import type { CreateWorkRequest, LoopsResponse } from "@wolfpack/protocol";
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
-import { mapLoop, mapRun, sameModel, type CreateStep, type LoopItem, type LoopSettings, type Run } from "./model";
+import { loopKeys } from "../../shared/query/loops-service";
+import { mapRun, sameModel, type CreateStep, type LoopItem, type LoopSettings, type Run } from "./model";
 
 export const keys = {
-  list: (): QueryKey => ["loops", "list"],
+  list: loopKeys.list,
   runs: (id: string): QueryKey => ["loops", "runs", id],
   today: (ids: string): QueryKey => ["loops", "today", ids],
   initiative: (domain: string): QueryKey => ["loops", "initiative", domain],
@@ -319,7 +320,7 @@ export const mutations = {
   create: (api: Api, qc: QueryClient): MutationDef<NewLoop, CreateResult> => ({
     mutationFn: async (v) => {
       if (v.resume) return createLoopItem(api, v);
-      const known = qc.getQueryData<LoopsData>(keys.list())?.items.find((l) => l.domain === v.domain);
+      const known = qc.getQueryData<LoopsResponse>(keys.list())?.items.find((l) => l.domain === v.domain);
       return createLoopItem(api, { ...v, parent: await loopsInitiative(api, qc, v.domain, v.wolf, known?.id) });
     },
     invalidate: refreshWithWork,
@@ -331,13 +332,6 @@ export const mutations = {
 };
 
 export const queries = {
-  list: (api: Api): QueryDef<LoopsData> => ({
-    queryKey: keys.list(),
-    queryFn: async () => {
-      const r = await api.work.listLoops({});
-      return { timezone: r.timezone, items: r.items.map(mapLoop) };
-    },
-  }),
   runs: (api: Api, id: string, limit = 5): QueryDef<Run[]> => ({
     queryKey: keys.runs(id),
     queryFn: async () => (await api.work.listLoopRuns({ path: { id }, query: { limit } })).items.map(mapRun),

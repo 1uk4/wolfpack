@@ -2,12 +2,7 @@ import type { ThreadEventDraft } from "@wolfpack/engine/turn";
 import { reportLongTools } from "../long-tools.js";
 import type { ThreadHost } from "./thread-host.js";
 
-/**
- * Default silence (ms) before a running turn counts as stalled. Deliberately above the bridge's own 90 s idle timeout:
- * the bridge kills a silent round (including a long non-streamed fallback) at 90 s and pi-durable retries it, so this
- * watchdog only needs to fire when the bridge itself is wedged. The retry's events (model-error record, new
- * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
- */
+/** Default silence (ms) before a turn counts as stalled: above the bridge's own 90 s idle kill and retry, so only a wedged bridge trips it. */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";

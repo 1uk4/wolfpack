@@ -1,4 +1,3 @@
-/** Boot recovery writes to the row as it is after the report, not as it was read at boot. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

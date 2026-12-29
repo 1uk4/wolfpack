@@ -1,4 +1,3 @@
-/** The races around an owner reply to a loop run, with an engine that answers when the test says. */
 import { describe, expect, it, vi } from "vitest";
 import { ThreadRuntime } from "../threads/thread.js";
 

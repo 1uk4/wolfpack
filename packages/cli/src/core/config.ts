@@ -81,8 +81,6 @@ export interface OwnerConfig {
   name?: string;
   /** IANA timezone, e.g. "Europe/Berlin". */
   tz?: string;
-  /** Telegram user id of the owner (default recipient for alerts / pairing). */
-  telegramId?: number | string;
 }
 
 export interface RemoteLayout {

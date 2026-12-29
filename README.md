@@ -59,7 +59,7 @@ Knowledge and memory:
 Tools and extensions:
 - `packages/cli`: the `wolfpack` command.
 - `packages/devtools`: repo tooling (tests, PRs, releases).
-- `packages/telegram-extension`, `packages/browser-extension`: optional wolf extensions.
+- `packages/browser-extension`: optional wolf extension.
 
 Other: `deploy/` (host config for self-hosting), `docs/`, `scripts/` (repo checks).
 

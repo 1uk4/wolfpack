@@ -796,7 +796,7 @@ export class ThreadRuntime {
 
   /**
    * Where a message comes from, decided by the caller (never by tool names or text): "owner" is the operator typing or
-   * speaking (console, Telegram, voice: all enter through the messages route); "agent" is another thread or subagent
+   * speaking (console, voice: all enter through the messages route); "agent" is another thread or subagent
    * (reports, thread_message, results); "system" is wolfd itself (notices, hand-off prompts). Only "owner" supersedes an
    * open card. Anything else waits behind it (see `held`).
    */

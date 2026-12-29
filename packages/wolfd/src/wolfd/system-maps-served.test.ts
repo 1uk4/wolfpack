@@ -19,8 +19,8 @@ const known = new Set<string>([
 const nodes = CORE_SYSTEM_MAPS.flatMap((m) => [...m.modelCalls, ...m.codeSteps, ...m.actors].map((n) => ({ map: m.id, n })));
 
 describe("core system maps", () => {
-  it("has the seven maps and each passes parseSystemMap", () => {
-    expect(CORE_SYSTEM_MAPS.map((m) => m.id)).toEqual(["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl", "voice"]);
+  it("has the core maps and each passes parseSystemMap", () => {
+    expect(CORE_SYSTEM_MAPS.map((m) => m.id)).toEqual(["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl"]);
     for (const m of CORE_SYSTEM_MAPS) expect(() => parseSystemMap(m), m.id).not.toThrow();
   });
   it("gives every map its triggers as real nodes with an edge out, and memory has the four chains", () => {
@@ -37,7 +37,6 @@ describe("core system maps", () => {
       "sub-agents": 1,
       "work-items": 3,
       crawl: 1,
-      voice: 1,
     });
   });
   it("resolves every cited prompt id in its source catalog (wolf catalog, or the hub's prompt ids)", () => {

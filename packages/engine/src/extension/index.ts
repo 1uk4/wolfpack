@@ -159,51 +159,6 @@ export interface Hooks {
   beforeCompact?: (compaction: { reason: "manual" | "threshold" | "overflow"; signal?: AbortSignal }, context: HookContext) => void | Promise<void>;
 }
 
-// ─── Shared State Types ────────────────────────────────────────────────────
-
-/** Button configuration for Telegram inline keyboards */
-export interface TelegramButton {
-  text: string;
-  callbackData: string;
-}
-
-/** Reply keyboard configuration */
-export interface ReplyKeyboard {
-  keyboard: string[][];
-  oneTime?: boolean;
-  resize?: boolean;
-  placeholder?: string;
-}
-
-/** Attachment with path and filename */
-export interface TelegramAttachment {
-  path: string;
-  fileName: string;
-}
-
-/** Shared state for telegram extension/client coordination */
-export interface TelegramSharedState {
-  /** Queued inline buttons by conversation ID */
-  queuedButtons: Map<string, TelegramButton[][]>;
-  /** Queued reply keyboards by conversation ID */
-  queuedReplyKeyboards: Map<string, ReplyKeyboard>;
-  /** Queued reactions by conversation ID */
-  queuedReactions: Map<string, string>;
-  /** Queued file attachments by conversation ID */
-  queuedAttachments: Map<string, TelegramAttachment[]>;
-  /** Valid reaction emojis */
-  validReactions: Set<string>;
-  /** Direct Bot API access for pin/edit/unpin. Injected by harness after bot creation. */
-  botApi?: {
-    sendMessage(chatId: number, text: string, parseMode?: string): Promise<number>;
-    pinChatMessage(chatId: number, messageId: number): Promise<void>;
-    unpinChatMessage(chatId: number, messageId: number): Promise<void>;
-    editMessageText(chatId: number, messageId: number, text: string, parseMode?: string): Promise<void>;
-    getChatId(): number | undefined;
-    getLastMessageId(): number | undefined;
-  };
-}
-
 // ─── Extension Definition ──────────────────────────────────────────────────
 
 export type Runtime = "pi-durable";
@@ -249,8 +204,6 @@ export interface ExtensionContext {
    * over so engine steps use the same models as the wolf; absent, extensions load the table from env as before.
    */
   modelTable?: ModelTable;
-  /** Shared telegram state (if telegram is enabled) */
-  telegram?: TelegramSharedState;
   /** Sweep manager (if librarian mode is enabled) */
   sweep?: SweepManager;
   /** The wolf's workspace directory (where its tools run). Absent in hosts that have none. */
@@ -270,10 +223,7 @@ export interface HostCapabilities {
   askCards?: boolean;
 }
 
-/**
- * Context handed to an extension's `lifecycle.start`. Runtime-agnostic: the
- * harness fills it after Telegram is up, so `telegram.botApi` is populated.
- */
+/** Context for an extension's `lifecycle.start`. */
 export interface LifecycleContext {
   /** Wolf den path */
   wolfDen: string;
@@ -281,18 +231,11 @@ export interface LifecycleContext {
   wolfName: string;
   /** The extension's own wolf.yaml block (`<name>:`), `{}` when absent */
   config: Record<string, unknown>;
-  /** Shared telegram state (if telegram is enabled) */
-  telegram?: TelegramSharedState;
-  /**
-   * Send a message to the owner's Telegram chat. Resolves false when there is
-   * no Telegram or no chat yet (the owner hasn't written), true once sent.
-   */
-  send(text: string): Promise<boolean>;
 }
 
 /** Long-running behavior of an extension: timers, watchers, pings. */
 export interface ExtensionLifecycle {
-  /** Called once the harness is up (after Telegram starts). */
+  /** No current host calls this: use `onEngineReady`. */
   start?(ctx: LifecycleContext): void | Promise<void>;
   /** Called on shutdown, in reverse start order. Errors are logged, not thrown. */
   stop?(): void | Promise<void>;

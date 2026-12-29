@@ -16,7 +16,7 @@
  *   cwd and the root still load (outermost first). Hub source without a doc loads no root AGENTS.md and warns.
  * - Composed at process start and again when the hub doc or the skills index changes (wolfd checks at turn start and
  *   reconfigures for the next turn); other file edits still take effect on the next wolfd start.
- * - No .pi/ project config, NOTES.md, or telegram rules: those stay with the legacy harness.
+ * - No .pi/ project config or NOTES.md.
  */
 import type { PromptBlock } from "@wolfpack/prompts";
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";

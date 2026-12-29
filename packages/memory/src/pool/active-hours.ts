@@ -1,6 +1,6 @@
 /**
  * Active hours: the clock the promote pass ages topics by. An hour counts when the owner sent at least one message in
- * any channel (console, phone, Telegram) during it. Being away does not count, so a topic does not "go quiet" over a night.
+ * any channel (console, phone) during it. Being away does not count, so a topic does not "go quiet" over a night.
  *
  * `<den>/memory/active-hours.json` = `{version: 1, hours: ["2026-11-13T09", …]}`: UTC hour keys, sorted, pruned to 60 days,
  * written atomically (tmp file + rename).

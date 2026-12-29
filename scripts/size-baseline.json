@@ -12,10 +12,6 @@
       "lines": 1561,
       "reason": "memory extension entry; split by tool family"
     },
-    "packages/telegram-extension/index.ts": {
-      "lines": 1223,
-      "reason": "bridge in one file; split by bridge stage"
-    },
     "apps/console/src/systems/graph/views/canvas/graph-canvas.ts": {
       "lines": 1522,
       "reason": "canvas renderer; split draw vs interaction"

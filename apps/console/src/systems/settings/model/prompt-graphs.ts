@@ -513,9 +513,7 @@ export function buildGraphs(allRows: FlowRow[], hubRows: FlowRow[] | null): Prom
   // harness inject (task notices, ask answers, sub-agent deliveries, child instructions, nudges, guard refusals). All read-only.
   const reqNodes: GraphNodeDef[] = [];
   const reqEdges: GraphEdgeDef[] = [];
-  const sections = ["wolf_memory", "wolf_memory_retired", "kb_access", "task_tools", "active_task", "telegram-suffix"]
-    .map((s) => `request.${s}`)
-    .filter((id) => byId.has(id));
+  const sections = ["wolf_memory", "wolf_memory_retired", "kb_access", "task_tools", "active_task"].map((s) => `request.${s}`).filter((id) => byId.has(id));
   reqNodes.push(...sections.map((id) => leaf(id)));
   reqEdges.push(...chain(sections));
   const DELIVERY_GROUPS: Array<{ id: string; title: string; note: string; ids: string[] }> = [

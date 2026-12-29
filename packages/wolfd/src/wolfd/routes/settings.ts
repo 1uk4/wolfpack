@@ -162,7 +162,8 @@ async function settings(c: RouteCtx, kind: "get" | "put" | "reveal" | "restart")
     const body = PutWolfSettingsBodySchema.safeParse(raw);
     if (!body.success) throw new HttpError("invalid_request", "body must be {set: {<dotted key>: value|null}}");
     const ifMatch = typeof c.req.headers["if-match"] === "string" ? c.req.headers["if-match"].replace(/^"|"$/g, "") : undefined;
-    store.write(body.data.set, ifMatch);
+    const apply = svc.opts.applyCompactionStartAt;
+    store.write(body.data.set, ifMatch, apply ? { "compaction.startAt": (v) => apply(v as number | undefined) } : {});
     return c.json(200, view());
   } catch (e) {
     if (e instanceof SettingsError) throw new HttpError(e.code, e.message);

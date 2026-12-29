@@ -27,7 +27,7 @@ memory:
   hubToken: yaml-secret-value
 `;
 
-async function boot(extra: { restart?: () => void; uptimeMs?: () => number } = {}) {
+async function boot(extra: { restart?: () => void; uptimeMs?: () => number; applyCompactionStartAt?: () => void } = {}) {
   const wolfHome = mkdtempSync(join(tmpdir(), "wolfd-settings-"));
   dirs.push(wolfHome);
   const configFile = join(wolfHome, "wolf.yaml");
@@ -107,6 +107,17 @@ describe("wolfd /settings", () => {
     expect(after.config.compaction).toBeUndefined();
     expect(readFileSync(configFile, "utf8")).toContain("maxRunning: 5");
     expect(readdirSync(wolfHome).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("keeps saying a restart is needed when applying a size live fails", async () => {
+    const { url } = await boot({
+      applyCompactionStartAt: () => {
+        throw new Error("apply failed");
+      },
+    });
+    const before = await (await send(url, "GET")).json();
+    expect((await send(url, "PUT", { set: { "compaction.startAt": 30000 } }, { "If-Match": before.etag })).ok).toBe(false);
+    expect((await (await send(url, "GET")).json()).restartNeeded).toBe(true);
   });
 
   it("answers 400 for a bad value or a non-editable key, 412 precondition_failed for a stale etag, and leaves the file untouched", async () => {

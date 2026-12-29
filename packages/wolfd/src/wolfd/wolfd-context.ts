@@ -50,6 +50,7 @@ interface WolfdRouteOptions {
   promptBlocks?: readonly PromptBlock[];
   toolInfos?: readonly ToolInfo[];
   restart?: () => void;
+  applyCompactionStartAt?: (startAt: number | undefined) => void;
   restartMinUptimeMs?: number;
   uptimeMs?: () => number;
   tierModels?: Partial<Record<ThreadTier, string>>;

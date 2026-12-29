@@ -63,7 +63,7 @@ const writeOf = (s: LoopSettings): LoopWrite => ({
     whenBusy: s.whenBusy,
     ifOffline: s.ifOffline,
     ...(s.dropAfterMinutes !== undefined ? { dropAfterMinutes: s.dropAfterMinutes } : {}),
-    ...(s.model ? { model: s.model } : {}),
+    model: s.model ?? null,
   },
   durationMinutes: s.durationMinutes,
 });

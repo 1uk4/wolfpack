@@ -76,8 +76,7 @@ export interface LoopsData {
 }
 
 export interface LoopWrite {
-  /** `model` null or absent: the wolf's default. */
-  loop: Pick<LoopSettings, "repeat" | "whenBusy" | "ifOffline" | "dropAfterMinutes" | "model">;
+  loop: Pick<LoopSettings, "repeat" | "whenBusy" | "ifOffline" | "dropAfterMinutes"> & { model: NonNullable<LoopSettings["model"]> | null };
   durationMinutes: number;
 }
 export interface SaveLoopInput {

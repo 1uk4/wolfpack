@@ -15,7 +15,7 @@ const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry), anywh
 
 /**
  * Words only a few files may write. Matched in identifiers (import, call, member, re-export, declaration, key) and in string,
- * template, regex and JSX text, so string-keyed access and a route inside a longer string count. Comments are not read.
+ * template, regex and JSX text, so string-keyed access and a route inside a longer string count (`members`: also `a.b` as one text). Comments are not read.
  */
 export default {
   meta: { type: "problem", schema: [], messages: { reserved: "[{{id}}] {{why}} Not allowed here: '{{word}}'." } },
@@ -27,12 +27,12 @@ export default {
     if (inFile.length === 0) return {};
     // Cheap check first: a file whose text never has the word needs no visitor. An identifier spelled with escapes gets past it.
     const { text } = context.sourceCode;
-    const entries = inFile.filter((e) => e.anywhere.test(text));
+    const entries = inFile.filter((e) => e.members || e.anywhere.test(text));
     if (entries.length === 0) return {};
 
     const seen = new Set();
-    const check = (node, value) => {
-      for (const entry of entries) {
+    const check = (node, value, among = entries) => {
+      for (const entry of among) {
         const word = entry.pattern.exec(value)?.[0];
         // `import { x }` is two identifiers at one place: report it once.
         const at = `${entry.id} ${node.range[0]}`;
@@ -42,7 +42,13 @@ export default {
       }
     };
     const name = (node) => check(node, node.name);
+    const members = entries.filter((e) => e.members);
+    const member = (node) => {
+      const object = node.object.name ?? node.object.property?.name;
+      check(node, `${object}.${node.computed ? node.property.value : node.property.name}`, members);
+    };
     return {
+      ...(members.length > 0 && { MemberExpression: member }),
       Identifier: name,
       JSXIdentifier: name,
       PrivateIdentifier: name,

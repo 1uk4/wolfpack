@@ -19,7 +19,7 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    the llm-split cache, ancestor judged/created files, the work-links queue and rebuild plan files are curator state: nobody but
    the curator and its status pages reads them, and losing them loses nothing. One module, `librarian/curator-state.ts`, writes
    them. Intake `_bad`/`_processed`/receipts and park moves are lane state under the ops root and stay in curate
-   (`intake.ts`, `park.ts`, `commit.ts`), each marked `// boundary-allow: paths: <what it may touch>`.
+   (`intake.ts`, `park.ts`, `commit.ts`), each listed with the paths it may touch (rule 7).
 3. **Physical move with shims.** Moved modules leave one-line `export *` shims at their old `librarian/` paths so
    `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
    shim: every internal import goes to `../store/index.js`. External importers use the `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) barrel, which re-exports from `../store/index.js`. Shims with no importer are deleted; three remain (`lock`, `rebuild-commit`, `versions`) because `cli.ts` still imports them, and they go when it is retargeted. `./store` is a new
@@ -34,19 +34,19 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    functions (`store/entries.ts`, `store/rebuild-commit.ts`). They tolerate a file vanishing between listing and reading.
    `librarian/rebuild-recover.ts` stays in curate because it re-renders the registry, digest and INDEX through `domains.ts`; its
    journal operations are store calls and its failure counters are ops-state.
-7. **Enforced by `src/store/boundary.test.ts`:**
-   - curate and read import only `store/index.js`: no shim path, no deeper store path, by `from`, bare `import`, `export ... from`,
-     dynamic `import()` or `require()`; a non-literal `import()`/`require()` needs a marker;
-   - any file that imports `fs`, `fs/promises` or `child_process` (with or without `node:`, any form, aliased or `import * as`) or
-     calls `atomicWrite` must carry a `// boundary-allow:` or `// boundary-debt:` line comment in the file header (the leading `//`
-     lines), and a marked file must still touch the disk;
-   - ban `createRequire`, `process.binding` and `mainModule`; every engine write helper (`atomicWrite`, `writeModelTable`, the usage and ingest appenders, the writer lock) counts as a disk write; a named re-export shim (`export { x } from "../store/…"`) is a shim like `export *`;
-   - the debt list and the allow list are asserted literally, so adding either needs a test edit.
+7. **Enforced by lint** (`pnpm lint`; entries `kb-curate-*` in `packages/lint-rules`, listed in its `rules.md`), over every
+   non-test file of `packages/kb-curate/src/librarian`:
+   - no import of a deeper store path or a relative `store/` path, in any import form, and no computed `import()`/`require()`
+     (one exception, `embed-onnx`); `pnpm check:shims` fails new re-export shims;
+   - no `createRequire`, `mainModule` or `process.binding`;
+   - `fs` and `fs/promises` only in the listed files (type-only imports are fine); `child_process` nowhere;
+   - `atomicWrite` only in `commit`, `curator-state` and `domains`; the engine's other write helpers and its `appendLedger` nowhere;
+   - each exception is a table entry with a reason, so adding one is a visible edit of the table.
 
 ## Known debt
 
 One file: `librarian/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
-list is for ops, lane, mirror and model state only, and each marker names the paths the file may touch: `curator-state` (the one writer and reader of ops-state: backoff, drain, progress, embed cache, work-link queue, plans, lane heads and listings), `intake`, `park` and `commit` (inbox lanes and receipts), `embed-onnx` (local model load), `sync/kb-sync` (mirror dir) and two fixture builders. It grows only with a visible edit of the pinned list in `boundary.test.ts`. The `_ancestor-judged.json` and
+list is for ops, lane, mirror and model state only, and each table entry names the paths the file may touch: `curator-state` (the one writer and reader of ops-state: backoff, drain, progress, embed cache, work-link queue, plans, lane heads and listings), `intake`, `park` and `commit` (inbox lanes and receipts), `embed-onnx` (local model load), and a fixture builder. It grows only with a visible edit of the lint tables. Lint does not notice an exception that is no longer needed: remove it with the last disk access. The `_ancestor-judged.json` and
 `_ancestor-created.json` files still sit next to `_sections.json` (read and written through curator-state).
 
 ## Update 2026-12-18

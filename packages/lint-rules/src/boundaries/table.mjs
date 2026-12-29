@@ -33,7 +33,133 @@ const SERVICE = "apps/console/src/systems/a/service.ts";
 const KB_PACKAGES = ["packages/kb-core", "packages/kb-read", "packages/kb-store", "packages/kb-curate"];
 const MEMORY_EXCEPT = ["**/*.{test,spec}.{ts,tsx,mts,mjs,js}", "**/*.d.ts", "packages/memory/src/testing/**"];
 
+const LIBRARIAN = "packages/kb-curate/src/librarian";
+const CURATE = `${LIBRARIAN}/x.ts`;
+const STORE_BOUNDARY = {
+  replaced: `${LIBRARIAN}/boundary.test.ts`,
+  files: [`${LIBRARIAN}/**`],
+  except: ["**/*.test.ts"],
+};
+const code = (text) => ({ file: CURATE, code: text });
+
 export default [
+  {
+    id: "kb-curate-store-surface",
+    enforces: "The librarian imports the store only as @wolfpack/kb-store/store: no deeper path and no relative store/ path.",
+    why: "Curate reaches knowledge storage only through the store's surface (decision 0008): import from @wolfpack/kb-store/store.",
+    ...STORE_BOUNDARY,
+    deny: [{ specifier: /^@wolfpack\/kb-store\/store\// }, { specifier: /^\.(.*\/)?store\// }],
+    examples: {
+      good: [
+        imports(CURATE, "@wolfpack/kb-store/store"),
+        imports(CURATE, "@wolfpack/kb-store/shared"),
+        imports(CURATE, "./store.js"),
+        imports("packages/kb-curate/src/librarian/x.test.ts", "@wolfpack/kb-store/store/lock"),
+        code(`// import "@wolfpack/kb-store/store/lock"\nexport const x = "@wolfpack/kb-store/store/lock";\n`),
+      ],
+      bad: [
+        imports(CURATE, "@wolfpack/kb-store/store/lock.js"),
+        imports("packages/kb-curate/src/librarian/a/b/x.ts", "../../../../../kb-store/src/store/lock.js"),
+        imports(CURATE, "./store/index.js"),
+        code(`import type { X } from "@wolfpack/kb-store/store/lock";\nexport type Y = X;\n`),
+      ],
+    },
+  },
+  {
+    id: "kb-curate-literal-import",
+    enforces: "The librarian computes no import() or require() at run time.",
+    why: "A computed specifier cannot be checked against the store boundary (decision 0008): write the module name out.",
+    ...STORE_BOUNDARY,
+    deny: [{ computed: true }],
+    allow: [{ path: `${LIBRARIAN}/state/embed-onnx.ts`, reason: "loads the optional ONNX runtime by name" }],
+    examples: {
+      good: [
+        code(`export const x = import("zod");\n`),
+        code(`export const x = require(\`zod\`);\n`),
+        code(`export const x = "import(name)"; // require(name)\n`),
+      ],
+      bad: [
+        code(`export const x = (n: string) => import(n);\n`),
+        code(`export const x = (n: string) => require(n);\n`),
+        code(`export const x = (n: string) => import("./a/" + n);\n`),
+        code(`export const x = (n: string) => import(\`./a/\${n}\`);\n`),
+        code(`export const x = (m: NodeJS.Module, n: string) => m.require(n);\n`),
+      ],
+    },
+  },
+  {
+    id: "kb-curate-fs",
+    enforces: "In the librarian, only the listed lane and ops-state files import fs or fs/promises.",
+    why: "Knowledge storage belongs to the store (decision 0008): use @wolfpack/kb-store/store; lane and ops-state files are listed here with the paths they touch.",
+    ...STORE_BOUNDARY,
+    runtimeOnly: true,
+    deny: [{ specifier: /^(node:)?fs(\/promises)?$/ }],
+    allow: [
+      {
+        path: `${LIBRARIAN}/intake.ts`,
+        reason: "<opsRoot>/inbox/<wolf>/ (incl. _bad, _processed) and the overflow file in the sender inbox: lane state, never <kbBase>/domains",
+      },
+      {
+        path: `${LIBRARIAN}/produce/commit.ts`,
+        reason: "<opsRoot>/inbox, _processed and _bad receipts (lane state); the entry write itself lives in store/commit",
+      },
+      {
+        path: `${LIBRARIAN}/state/curator-state.ts`,
+        reason:
+          "<opsRoot> and <denLocal> ops-state files (sweep state, backoff, drain, progress, embed cache, work-link queue, plans, proposals, failure counters, lane heads and listings); never <kbBase>/domains entries or sections",
+      },
+      { path: `${LIBRARIAN}/state/embed-onnx.ts`, reason: "the local ONNX model directory (read-only); never <kbBase>" },
+      { path: `${LIBRARIAN}/state/flat-fixture.ts`, reason: "a temp KB it builds in tests; never a real KB" },
+      { path: `${LIBRARIAN}/state/park.ts`, reason: "<opsRoot>/inbox/<wolf>/ to <opsRoot>/parked/<wolf>/ (lane moves, receipts); never <kbBase>/domains" },
+      {
+        path: `${LIBRARIAN}/produce/domains.ts`,
+        reason: "DEBT, to be removed: renders INDEX.md and _digest.json straight to disk; moves behind store",
+      },
+    ],
+    examples: {
+      good: [
+        imports(`${LIBRARIAN}/intake.ts`, "node:fs"),
+        imports(CURATE, "node:path"),
+        code(`import type { Stats } from "node:fs";\nexport type Y = Stats;\n`),
+        code(`// import "node:fs"\nexport const x = "node:fs";\n`),
+      ],
+      bad: [
+        imports(CURATE, "fs"),
+        imports("packages/kb-curate/src/librarian/new/x.ts", "node:fs/promises"),
+        code(`import "node:fs";\n`),
+        code(`export const x = import(\`fs\`);\n`),
+        code(`export const x = require("node:fs");\n`),
+        code(`export const x = (m: NodeJS.Module) => m.require("fs");\n`),
+      ],
+    },
+  },
+  {
+    id: "kb-curate-no-child-process",
+    enforces: "The librarian does not import child_process.",
+    why: "Git and the knowledge base on disk belong to the store (decision 0008).",
+    ...STORE_BOUNDARY,
+    runtimeOnly: true,
+    deny: [{ specifier: /^(node:)?child_process$/ }],
+    examples: {
+      good: [code(`import type { ChildProcess } from "node:child_process";\nexport type Y = ChildProcess;\n`)],
+      bad: [imports(CURATE, "node:child_process"), code(`export const x = require("child_process");\n`)],
+    },
+  },
+  {
+    id: "kb-curate-no-engine-ledger",
+    enforces: "The librarian does not import appendLedger from @wolfpack/engine, or take the engine as a whole.",
+    why: "The ledger is storage (decision 0008): use appendLedger of @wolfpack/kb-store/store.",
+    ...STORE_BOUNDARY,
+    runtimeOnly: true,
+    deny: [{ imported: { path: "packages/engine", name: "appendLedger" } }],
+    examples: {
+      good: [code(`import { appendLedger } from "@wolfpack/kb-store/store";\nexport const x = appendLedger;\n`)],
+      bad: [
+        code(`import { appendLedger as add } from "@wolfpack/engine";\nexport const x = add;\n`),
+        code(`import * as engine from "@wolfpack/engine";\nexport const x = engine;\n`),
+      ],
+    },
+  },
   {
     id: "client-mock",
     enforces: "Production code does not import the client's mock.",

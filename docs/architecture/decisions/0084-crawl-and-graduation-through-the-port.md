@@ -23,7 +23,7 @@ Two delivery transports still send to `/v1/contributions`, and neither is a call
 1. **The machine outbox** (workerd), which delivers the inbox lane's items over the link or HTTP.
 2. **`hub-kb.ts`** (wolfd), which feeds the same lane to the hub for a wolf that has no workerd. It keeps its own retry queue.
 
-Nothing that authors a contribution (memory, the crawl, graduation, promote) calls either. Folding `hub-kb.ts` into the machine outbox is deferred to F12 and F15, which own the machine outbox and the VPS wolf. `packages/memory/src/kb-boundary.test.ts` fails when any other non-test source names the exact route (the route table, SDK and hubd are listed as definitions) or when memory imports delivery code from the KB package. Its allow-list holds only the two transports.
+Nothing that authors a contribution (memory, the crawl, graduation, promote) calls either. Folding `hub-kb.ts` into the machine outbox is deferred to F12 and F15, which own the machine outbox and the VPS wolf. Lint (`contributions-route` and `memory-no-kb-delivery` in `packages/lint-rules`) fails when any other non-test source names the exact route (the route table, SDK and hubd are listed as definitions) or when memory imports delivery code from the KB package. Its allow-list holds only the two transports.
 
 ## Release is queued, and which path delivers
 

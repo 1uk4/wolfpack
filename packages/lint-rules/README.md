@@ -25,6 +25,7 @@ Add to `src/boundaries/table.mjs`, then `pnpm check:rules --write`.
 | `files` | globs (`**`, `*`, `{a,b}`, repo relative) of the files the ban applies to |
 | `except` | kinds of files it does not apply to, such as test code |
 | `deny` | matchers, one is enough: `{ specifier: /regex/ }` (as written), `{ path: "repo/dir" }` (where a relative, `@/` or package import leads), `{ builtin: "node" }`, `{ imported: { path, name } }`, `{ layers: { root, allowed } }` |
+| `computed: true` (in `deny`) | an `import()` or `require()` whose module name is not written out |
 | `runtimeOnly` | `true`: imports the compiler erases are fine (`import type`, `export type`, braces where every name is `type`, `typeof import()`, JSDoc) |
 | `allow` | `{ path, reason }`: single exceptions; a reason is required. `wp/no-own-mock` adds `module`, and then only that mock is excepted |
 | `examples` | `good` and `bad` lists of `{ file, code }`, linted by `check:rules` |
@@ -32,12 +33,12 @@ Add to `src/boundaries/table.mjs`, then `pnpm check:rules --write`.
 - `imported` bans one export of `path`: named in braces (also as a type, or renamed), and every way of taking the whole module (`import * as`, `export *`, `import()`, `require()`), which would reach it.
 - `layers` is for folders below `root`: `allowed` maps each layer folder to the layers it may import; its own is always fine. Paths are resolved. Files in other folders, and directly in `root`, are not checked, and may be imported.
 
-All import forms are checked: `import`, `import type`, `export from`, `export *`, `import()`, `typeof import()`, `require()`, and `{import()}` types and `@import` in JSDoc.
+All import forms are checked: `import`, `import type`, `export from`, `export *`, `import()`, `typeof import()`, `require()` (also `x.require()`), and `{import()}` types and `@import` in JSDoc.
 Do not use `no-restricted-imports`: overlapping overrides replace each other, so a ban can switch off silently.
 
 ## Reserve a name or route: add a table entry
 
-Add to `src/safety/reserved-text-table.mjs`, then `pnpm check:rules --write`. Keys as above, with `pattern` (a regex without `g`) instead of `deny` and `runtimeOnly`.
+Add to `src/safety/reserved-text-table.mjs`, then `pnpm check:rules --write`. Keys as above, with `pattern` (a regex without `g`) instead of `deny` and `runtimeOnly`; `members: true` also matches `object.property` as one text.
 The pattern is matched against identifiers and string, template, regex and JSX text, one of these at a time; comments are not read.
 To ban importing something, use the import table instead.
 

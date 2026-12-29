@@ -1,4 +1,3 @@
-// boundary-allow: paths: <opsRoot>/inbox, _processed and _bad receipts (lane state); the entry write itself lives in store/commit.
 /**
  * commit — all file I/O for a sweep. Pure code. Entries are written FLAT;
  * classification lives in frontmatter so crystallization never moves files.

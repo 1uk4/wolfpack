@@ -1,7 +1,7 @@
 /**
  * The one writer of thread focus. Everything that focuses, unfocuses or completes a thread's focus goes through a
  * FocusStore built over a den; the raw write functions in focus-file.ts are not exported from the package
- * (`focus-store.boundary.test.ts` fails when any other source names them). A store built without a den answers
+ * (the lint rule wp/reserved-text rejects any other source that names them). A store built without a den answers
  * null and does nothing, so callers need no den guard. The on-disk format is focus-file.ts's.
  */
 import { readFocus, readFocusOfConversation, unfocusCompleted, unfocusOnGraduation, writeFocus, writeFocusOfConversation, type Focus } from "./focus-file.js";

@@ -1,4 +1,3 @@
-// boundary-allow: paths: <opsRoot>/inbox/<wolf>/ (incl. _bad, _processed) and the overflow file in the sender inbox; curate lane state, never <kbBase>/domains.
 /**
  * intake — drain all wolf inboxes, parse + validate contributions. Pure code.
  */

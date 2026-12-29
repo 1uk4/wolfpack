@@ -56,20 +56,19 @@ const exitOf = async (p: Promise<unknown>) => {
 };
 
 describe("update apply", () => {
-  it("sends update.run to the machine and exits 0; --version is refused until pinned versions exist", async () => {
-    const { d } = deps();
+  it("sends update.run and says it was started, with the command id; a failed command exits 1 with no output; --version is refused", async () => {
+    const { d, out } = deps();
     expect(await exitOf(updateApply(d, io, "alpha"))).toBe(0);
     expect(calls.at(-1)).toEqual({ path: { id: "alpha" }, body: { kind: "update.run" } });
-    const before = calls.length;
-    expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(2);
-    expect(calls.length).toBe(before);
-  });
-  it("says the update was started (with the command id), not that it is applying, and fails when the machine did not run it", async () => {
-    const { d, out } = deps();
-    await updateApply(d, io, "alpha");
     expect(out.join("")).toContain("started");
     expect(out.join("")).toContain("c1");
     expect(out.join("")).not.toContain("applying");
+    const failed = deps({ command: async () => ({ id: "c3", ok: false, code: "timeout", message: "no answer" }) });
+    expect(await exitOf(updateApply(failed.d, io, "alpha"))).toBe(1);
+    expect(failed.out.join("")).toBe("");
+    const before = calls.length;
+    expect(await exitOf(updateApply(d, io, "alpha", "1.2.3"))).toBe(2);
+    expect(calls.length).toBe(before);
   });
   it("exits 8 when the hub says the machine is offline (not sent), instead of reporting success", async () => {
     const { d } = deps({ command: async () => ({ id: "c2", ok: false, code: "not_sent_offline", message: "alpha is offline" }) });

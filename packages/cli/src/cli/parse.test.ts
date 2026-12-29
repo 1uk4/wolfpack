@@ -43,19 +43,9 @@ describe("cli parser", () => {
     );
     expect(msg).not.toContain("undefined");
   });
-  it("rejects an unknown flag instead of dropping it", () => {
-    expect(usageError(["alpha", "go", "x", "--dry-runn"])).toContain("--dry-runn");
-    // against the real table: a mistyped dry-run on a real verb
-    expect(usageError(["pack", "apply", "--dryrun"], COMMANDS)).toContain("--dryrun");
-  });
 
   it("rejects a string flag with no value", () => {
     expect(usageError(["alpha", "go", "x", "--since"])).toContain("--since");
-  });
-
-  it("rejects an unknown verb and an unknown group", () => {
-    expect(usageError(["alpha", "stop"])).toContain("stop");
-    expect(usageError(["nope"])).toContain("nope");
   });
 
   it("rejects a missing positional", () => {
@@ -105,14 +95,6 @@ describe("cli parser", () => {
     expect(all).not.toContain("--runtime");
     expect(all).not.toContain("--rotate-key");
     expect(usageError(["add", "domain", "x"], COMMANDS)).toContain("add");
-  });
-
-  it("renames land with no alias: old spellings are usage errors", () => {
-    expect(usageError(["add", "wolf", "alpha"], COMMANDS)).toContain("add");
-    expect(usageError(["domain", "ls"], COMMANDS)).toContain("domain");
-    expect(usageError(["host", "list"], COMMANDS)).toContain("host");
-    expect(usageError(["sync"], COMMANDS)).toContain("sync");
-    expect(usageError(["workspace", "subscribe", "alpha", "acme"], COMMANDS)).toContain("subscribe");
   });
 
   it("wolf add --profile worker is a usage error, not an alias for --kind", async () => {

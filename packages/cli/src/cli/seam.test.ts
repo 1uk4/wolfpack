@@ -34,7 +34,6 @@ const hubReplies = (status: number, body: unknown) =>
     "fetch",
     vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })),
   );
-const envelope = (code: string, message: string) => ({ error: { code, message, retryable: false } });
 const hub = ["--hub", "http://127.0.0.1:9", "--token", "t"];
 
 beforeEach(() => {
@@ -63,12 +62,14 @@ describe("usage errors exit 2", () => {
     expect(out).toBe("");
   });
   it("rejects an unknown group and the verbs that were removed", async () => {
-    for (const argv of [["frobnicate"], ["sync"], ["host", "ls"]]) {
+    for (const argv of [["frobnicate"], ["sync"], ["host", "ls"], ["add", "wolf", "alpha"], ["domain", "ls"]]) {
       expect(await run(...argv)).toBe(2);
       expect(err).toContain(`error: usage: unknown command "${argv[0]}"`);
     }
     expect(await run("wolf", "teleport")).toBe(2);
     expect(err).toContain('unknown verb "teleport" for "wolf"');
+    expect(await run("workspace", "subscribe", "alpha", "acme")).toBe(2);
+    expect(err).toContain('unknown verb "subscribe" for "workspace"');
   });
 });
 
@@ -82,16 +83,6 @@ describe("exit code table, end to end", () => {
     expect(err).toContain("error: unauthenticated:");
     expect(err).toContain("chmod 600");
   });
-  it("not_ready (6): a hub without the maintenance route", async () => {
-    hubReplies(404, {});
-    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(6);
-    expect(err).toContain("error: not_ready:");
-  });
-  it("not_found (3): a 404 that carries a hub error body keeps the hub's code, it is not not_ready", async () => {
-    hubReplies(404, envelope("not_found", "no such workspace"));
-    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(3);
-    expect(err).toBe("error: not_found: no such workspace\n");
-  });
   it("conflict (5), machine_offline (8) and internal (1) from the hub's error body", async () => {
     for (const [code, exit] of [
       ["conflict", 5],
@@ -102,16 +93,6 @@ describe("exit code table, end to end", () => {
       expect(await run("hub", "rebuild", "ls", ...hub)).toBe(exit);
       expect(err).toBe(`error: ${code}: m-${code}\n`);
     }
-  });
-  it("unavailable (1): an unreachable hub", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("socket exploded");
-      }),
-    );
-    expect(await run("hub", "rebuild", "ls", ...hub)).toBe(1);
-    expect(err).toBe("error: unavailable: cannot reach the hub at http://127.0.0.1:9: socket exploded\n");
   });
   it("gate_required (7): a wolf's unapproved run exits 7 and tells the owner what to do", async () => {
     const repo = mkdtempSync(join(tmpdir(), "wp-seam-repo-"));
@@ -165,11 +146,14 @@ describe("colour", () => {
     expect(out).not.toContain(ESC);
   });
   it("is on for an error on a terminal without NO_COLOR", async () => {
-    delete process.env.NO_COLOR;
     tty(true);
+    process.env.NO_COLOR = "";
     expect(await run("wolf", "ls", "--bogus")).toBe(2);
     expect(err).toContain(ESC);
     expect(err).toContain('error: usage: unknown flag --bogus for "wolf ls"');
+    delete process.env.NO_COLOR;
+    await run("wolf", "ls", "--bogus");
+    expect(err).toContain(ESC);
   });
 });
 

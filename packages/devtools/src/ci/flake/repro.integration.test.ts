@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DELAY, flakeRepo, LIB, TEST } from "./__fixtures__/flake-world.js";
+import { startLoad } from "./load.js";
 import { runRepro } from "./repro.js";
 
 let fx: ReturnType<typeof flakeRepo>;
@@ -314,6 +315,25 @@ it("neighbour", () => appendFileSync(process.env.SEEN, "0 neighbour\\n"));
     w.port.runs = { plain: 2, load: 0, delay: 0 };
     expect(await runRepro([w.id], w.port)).toBe(0);
     expect(w.results()[0]!.modes.plain).toMatchObject({ runs: 2, failures: 2 });
+  });
+});
+
+describe("ci flake load", () => {
+  it("has reaped every burner once stop resolves: running, already exited, never spawned, stopped twice", async () => {
+    const unreaped = (): string => spawnSync("pgrep", ["-P", String(process.pid)], { encoding: "utf8" }).stdout.trim();
+    const running = startLoad({ burners: 2, nice: 10 }, 20_000);
+    await running();
+    expect(unreaped()).toBe("");
+    await running();
+    const exited = startLoad({ burners: 1, nice: 10 }, 0);
+    while (burners()) await new Promise((r) => setTimeout(r, 20));
+    await exited();
+    expect(unreaped()).toBe("");
+    const node = process.execPath;
+    process.execPath = join(root, "no-node");
+    const unspawned = startLoad({ burners: 1, nice: 10 }, 20_000);
+    process.execPath = node;
+    await unspawned();
   });
 });
 

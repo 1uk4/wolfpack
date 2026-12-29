@@ -147,7 +147,7 @@ async function repeat(m: Measure, onSpawn: (pgid: number) => Promise<void>): Pro
     }
     return true;
   } finally {
-    stop?.();
+    await stop?.();
   }
 }
 

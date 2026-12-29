@@ -209,7 +209,6 @@ export function StatusPanel({
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs text-muted-foreground">{context.compacting ? "Compacting…" : view.label}</p>
-                    {compactionSize}
                     {onCompact && (
                       <button
                         type="button"
@@ -221,6 +220,7 @@ export function StatusPanel({
                         Compact
                       </button>
                     )}
+                    {compactionSize}
                   </div>
                   {failure && (
                     <p role="alert" className="text-xs text-destructive">

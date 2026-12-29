@@ -30,6 +30,7 @@ import { StatusPanel } from "./status-panel";
 import { CompactionSize } from "./compaction-size";
 import { ThreadGitRow } from "./thread-git-row";
 import { useThreadContext } from "./use-thread-context";
+import { useRefreshOnWolfSettings } from "../../../shared/query/frame-hooks";
 import { objectBlocks } from "../model/pins";
 import { recordFrame } from "../../../shared/chat-bar/frame-badges";
 import { parseFrameDescriptor } from "../../../shared/viewer/view-descriptor";
@@ -324,6 +325,7 @@ function ThreadPageBody({
     id,
     `${turnRunning ? "run" : "idle"}:${snapshot.connection}:${snapshot.contextRev}`,
   );
+  useRefreshOnWolfSettings(wolfName, refreshContext);
   const statusPanel =
     loaded && !viz ? (
       <StatusPanel
@@ -341,7 +343,7 @@ function ThreadPageBody({
         }}
         onOpenWork={openTask}
         turnRunning={turnRunning}
-        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} onSaved={refreshContext} /> } : {})}
+        {...(threadContext && wolfName ? { compactionSize: <CompactionSize wolf={wolfName} context={threadContext} /> } : {})}
         {...(api.compact
           ? {
               onCompact: async () => {

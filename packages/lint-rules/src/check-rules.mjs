@@ -19,6 +19,10 @@ const RULES_MD = "packages/lint-rules/rules.md";
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const CHECK_SCRIPT = /^scripts\/check-[^/]+\.mjs$/;
 
+const DOC_KEYS = ["id", "enforces", "why", "replaced", "files", "except", "allow", "examples"];
+/** What the entries of a table rule have besides. */
+const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"] };
+
 /** A rule with a table has one doc per entry; any other rule has one `doc`. */
 const docsOf = (name, rule) => rule.entries ?? [{ id: name, ...rule.doc }];
 
@@ -71,16 +75,26 @@ function docProblems(name, rule, files) {
   if (!rule.runs) errs.push(`wp/${name}: missing runs`);
   for (const e of docsOf(name, rule)) {
     const at = `wp/${name} ${e.id}`;
+    for (const key of Object.keys(e)) if (!DOC_KEYS.includes(key) && !TABLE_KEYS[name]?.includes(key)) errs.push(`${at}: unknown key: ${key}`);
     for (const key of ["enforces", "why"]) if (!e[key]) errs.push(`${at}: missing ${key}`);
     for (const kind of ["good", "bad"]) if (!e.examples?.[kind]?.length) errs.push(`${at}: no ${kind} example`);
     for (const pattern of e.files ?? []) if (!exists(pattern)) errs.push(`${at}: files glob matches nothing: ${pattern}`);
+    if (e.runtimeOnly !== undefined && typeof e.runtimeOnly !== "boolean") errs.push(`${at}: runtimeOnly is not true or false`);
     for (const a of e.allow ?? []) {
       if (!a.reason) errs.push(`${at}: allow without a reason: ${a.path}`);
       if (!exists(a.path)) errs.push(`${at}: allow path matches nothing: ${a.path}`);
     }
     for (const [kind, value] of (e.deny ?? []).flatMap((m) => Object.entries(m))) {
       if (!MATCHERS[kind]) errs.push(`${at}: unknown matcher: ${kind}`);
-      if (kind === "path" && !exists(value) && !exists(`${value}/**`)) errs.push(`${at}: deny path matches nothing: ${value}`);
+      const path = kind === "path" ? value : kind === "imported" ? value.path : undefined;
+      if (kind === "imported" && !value.path) errs.push(`${at}: imported without a path`);
+      if (path !== undefined && !exists(path) && !exists(`${path}/**`)) errs.push(`${at}: deny path matches nothing: ${path}`);
+      if (kind === "imported" && !value.name) errs.push(`${at}: imported without a name: ${value.path}`);
+      if (kind === "layers")
+        for (const [layer, imports] of Object.entries(value.allowed)) {
+          if (!exists(`${value.root}/${layer}/**`)) errs.push(`${at}: layer folder matches nothing: ${value.root}/${layer}`);
+          for (const to of imports) if (!Object.hasOwn(value.allowed, to)) errs.push(`${at}: ${layer} may import an unknown layer: ${to}`);
+        }
     }
   }
   return errs;

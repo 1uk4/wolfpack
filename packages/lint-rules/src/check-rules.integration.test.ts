@@ -38,7 +38,8 @@ function coverage({ cfg = {}, args = "", files = {} }: Record<string, any> = {})
     mkdirSync(dirname(join(root, p)), { recursive: true });
     writeFileSync(join(root, p), c);
   }
-  return coverageProblems(root, plugin.rules, SOURCE);
+  // Only the rule the config above sets: any other rule whose scope covers these files would be reported as missing.
+  return coverageProblems(root, { boundaries: plugin.rules.boundaries }, SOURCE);
 }
 
 const uncovered = [expect.stringMatching(/wp\/boundaries.*packages\/a\/src\/y\.ts/)];

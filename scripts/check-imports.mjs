@@ -48,7 +48,7 @@ export function scanImports(root, layers = PACKAGE_LAYERS) {
   };
   const violations = [];
   const testOnly = [];
-  for (const file of sourceFiles(root, { includeTests: true })) {
+  for (const file of sourceFiles(root, { includeTests: true, everything: true })) {
     const pkg = file.split("/")[1];
     if (!rank.has(pkg)) continue;
     const text = readFileSync(`${root}/${file}`, "utf8");

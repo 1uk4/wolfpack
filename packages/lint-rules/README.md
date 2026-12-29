@@ -11,7 +11,7 @@ The one home for rules about how code is **written**. Rules about what code **do
 - `src/check-rules.mjs`: `pnpm check:rules`.
 - `src/ratchet/` and `ratchet/<limit>.json`: the counted limits.
 
-Plain `.mjs`, no build and no dependencies: a fresh checkout can lint.
+Plain `.mjs`, no build, and linting needs no dependencies: a fresh checkout can lint.
 
 ## Ban an import: add a table entry
 
@@ -102,6 +102,11 @@ What makes a comment worth keeping: [`comments.md`](../agents/standards/comments
 - The change that first adds a count file is not compared. Counts come from the canary run; a source file that the lint script does not reach or cannot parse is an error.
 - **Renamed package:** its old total goes with it if git sees all its moved files go to one package and nothing is left of it. Otherwise it needs a raise. Locally, git sees a rename only once it is staged.
 - **New limit:** add it to `src/ratchet/count.mjs` and `LIMITS`, then `pnpm check:rules --create <limit>`, which refuses a file that exists here, at `HEAD` or at the base.
+
+## Prove a change touched only comments
+
+`pnpm check:comments-only [base] [-- files…]` compares the syntax of every changed or untracked file with `base` (default `HEAD`), by the TypeScript parser; layout does not count.
+Anything else, including a changed tool directive or licence header, is printed and exits 1; an unparsable file or unknown base exits 2.
 
 ## Add a check that is not a lint rule
 

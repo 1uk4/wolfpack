@@ -6,10 +6,10 @@ const DISABLE = /^[\s*]*(?:oxlint|eslint)-disable(?![a-z])/;
 const DIRECTIVE = new RegExp(
   String.raw`^[\s*]*(?:(?:oxlint|eslint)-(?:disable|enable|env)|@ts-(?:ignore|expect-error|nocheck|check)|/\s*<(?:reference|amd)|` +
     String.raw`prettier-ignore|oxfmt-ignore|(?:v8|c8|istanbul) ignore|@(?:vitest|jest)-environment|webpack[A-Z]\w*:|@vite-ignore|turbopack[A-Z]\w*|` +
-    String.raw`[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@] source(?:Mapping)?URL=|wolfpack-test:)`,
+    String.raw`[#@]__(?:PURE|NO_SIDE_EFFECTS)__|[#@] source(?:Mapping)?URL=|wolfpack-test:|boundary-allow:)`,
 );
-/** Lint tools read globals from a block comment only; in a "//" comment "global" is a word. */
-const GLOBALS = /^\s*globals?\s/;
+/** Lint tools read globals and rule settings from a block comment only; in a "//" comment these are words. */
+const BLOCK_CONFIG = /^\s*(?:globals?\s|eslint\s+["']?[@\w/-]+["']?\s*:)/;
 /** A line holding only delimiters. */
 const BLANK = /^[\s*/]*$/;
 /** A licence tag or generated-file marker: free in a file's opening comment. */
@@ -24,34 +24,46 @@ const isPublicApi = inScope({
   except: ["**/*.test.{ts,tsx}", "packages/protocol/src/**/{testing,__fixtures__}/**"],
 });
 
-/** Per limit: the file's count. */
-export function countComments({ sourceCode, filename }) {
-  const { text } = sourceCode;
-  const publicApi = isPublicApi(repoPathOf(filename));
+export function* commentLines(text, all, skip = () => false) {
   // Only the text is read, not the syntax tree: building that for every file doubles the run.
   let opening = 0; // end of the comments before the first code, or -1 after it
   let licence = false; // inside a paragraph of licence text
   let end = 0; // last line of the comment before
-  let comments = 0;
-  let disables = 0;
-  for (const c of sourceCode.getAllComments()) {
+  for (const c of all) {
     const top = opening >= 0 && text.slice(opening, c.range[0]).trim() === "";
     opening = top ? c.range[1] : -1;
     if (!top || c.loc.start.line > end + 1) licence = false;
     end = c.loc.end.line;
     if (c.type === "Shebang") continue;
-    if (DISABLE.test(c.value)) disables++;
-    if (publicApi && c.type === "Block" && c.value.startsWith("*")) continue;
-    const lines = c.value.split("\n");
-    if (c.type === "Block" && GLOBALS.test(lines[0])) lines[0] = "";
-    for (const line of lines) {
+    if (skip(c)) {
+      yield { comment: c, lines: [] };
+      continue;
+    }
+    const lines = c.value.split("\n").map((line, i) => {
+      if (i === 0 && c.type === "Block" && BLOCK_CONFIG.test(line)) {
+        licence = false;
+        return { line, kind: "tool" };
+      }
       if (BLANK.test(line)) {
         licence = false;
-        continue;
+        return { line, kind: "blank" };
       }
       licence ||= top && LICENCE.test(line);
-      if (!(licence || (top && TAG.test(line)) || DIRECTIVE.test(line))) comments++;
-    }
+      return { line, kind: licence || (top && TAG.test(line)) || DIRECTIVE.test(line) ? "tool" : "text" };
+    });
+    yield { comment: c, lines };
+  }
+}
+
+/** Per limit: the file's count. */
+export function countComments({ sourceCode, filename }) {
+  const publicApi = isPublicApi(repoPathOf(filename));
+  let comments = 0;
+  let disables = 0;
+  const isApiDoc = (c) => publicApi && c.type === "Block" && c.value.startsWith("*");
+  for (const { comment: c, lines } of commentLines(sourceCode.text, sourceCode.getAllComments(), isApiDoc)) {
+    if (DISABLE.test(c.value)) disables++;
+    comments += lines.filter((l) => l.kind === "text").length;
   }
   return { comments, "lint-disables": disables };
 }

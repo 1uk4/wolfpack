@@ -8,6 +8,9 @@
   "engines": {
     "node": ">=22.18"
   },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  },
   "exports": {
     ".": "./src/index.mjs",
     "./package.json": "./package.json"

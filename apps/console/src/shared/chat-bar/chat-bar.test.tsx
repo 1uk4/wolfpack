@@ -58,6 +58,7 @@ const { useHashQuery } = await import("../shell/route-seam.ts");
 const { BAR_EXTRAS } = await import("../thread/chat-bar.ts");
 const { setVizActive } = await import("./viz-mode.ts");
 const { DICTATION_AUTOSEND_EVENT } = await import("./space-dictation.ts");
+const { openRunInChat } = await import("./run-open.ts");
 type Systems = Parameters<typeof Shell>[0]["systems"];
 
 const THREAD_A = "howler/a";
@@ -859,6 +860,55 @@ describe("the floating chat bar in the shell", () => {
       globalThis.matchMedia = was as never;
       setWide(true);
     }
+  });
+
+  const RUN = "howler/loop-one";
+  const runRow = (id: string, extra: Record<string, unknown> = {}) => ({
+    ...row(id, "Fix one flaky test · r-0123456789a"),
+    kind: "loop",
+    closed: true,
+    closedReason: "loop run finished",
+    ...extra,
+  });
+  const el = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+  it("a finished loop run stored from before a reload keeps the normal composer, says it finished, and sends", async () => {
+    subRows = [runRow(RUN)];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "loop-one", threadId: RUN }));
+    await mount("#/work");
+    await settle();
+    assert.match(chip(), /Fix one flaky test\. Switch/);
+    assert.equal(el("chat-bar-closed"), null);
+    assert.match(el("chat-bar-finished-run")?.textContent ?? "", /Finished/);
+    assert.match(el("chat-bar-run-hint")?.textContent ?? "", /next scheduled run starts fresh/);
+    const field = document.querySelector<HTMLTextAreaElement>('[data-testid="chat-bar"] textarea')!;
+    await typeInto(field, "open a normal PR");
+    await act(async () => el("chat-bar-send")!.click());
+    await settle();
+    assert.ok(calls.includes("submit open a normal PR"), calls.join());
+  });
+
+  it("opening a run moves the chat to it, with one tap back to the thread it was on", async () => {
+    subRows = [runRow(RUN), runRow("howler/loop-two")];
+    mem.set("wolfpack:chatbar:attached-thread", JSON.stringify({ wolf: "howler", slug: "a", threadId: THREAD_A }));
+    await mount("#/work");
+    const open = async (id: string) => {
+      await act(async () => openRunInChat(id));
+      await settle();
+    };
+    await open(RUN);
+    assert.match(chip(), /Fix one flaky test/);
+    await open("howler/loop-two");
+    assert.match(el("chat-bar-back")?.textContent ?? "", /Back to Alpha/);
+    await act(async () => el("chat-bar-back")!.click());
+    await settle();
+    assert.match(chip(), /Alpha/);
+    assert.equal(el("chat-bar-back"), null);
+    await open(RUN);
+    await act(async () => ctl.navigate(0, `/threads?id=${encodeURIComponent(THREAD_B)}`));
+    await settle();
+    assert.match(chip(), /Bravo/);
+    assert.equal(el("chat-bar-back"), null);
   });
 
   it("a closed thread keeps the bar read-only with the reason; Stop aborts the running turn and Reopen reopens it", async () => {

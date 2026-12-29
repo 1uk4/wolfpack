@@ -8,7 +8,7 @@ import { useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-ho
 import { WorkIdChip } from "../ui/work-id-chip";
 import { Button } from "../ui/page";
 import { ageText } from "./needs-you-model";
-import { loopHref, OpenLoopThread } from "./needs-you-loop-open";
+import { loopHref, OpenLoopThread, useOpenLoopRun } from "./needs-you-loop-open";
 
 /** How often the ages on the list are refreshed. */
 export const AGE_TICK_MS = 30_000;
@@ -30,6 +30,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
     }
   };
   const [threadFailed, setThreadFailed] = useState(false);
+  const openRun = useOpenLoopRun(item, setThreadFailed);
   const Icon = item.kind === "card" ? MessageCircleQuestion : item.kind === "loop" ? Repeat : ShieldCheck;
   const where = item.kind === "card" ? [item.wolf, item.hostTitle ?? item.threadTitle].filter(Boolean).join(" · ") : "";
   // An approval or conflict row names the work item: "Archive: <title>" and its id chip; with no title, "Archive approval" and the chip.
@@ -62,7 +63,15 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
       <div className="flex items-start gap-2">
         <Icon className="mt-1 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         {link ? (
-          <a href={link} className="flex min-h-11 min-w-0 flex-1 flex-col justify-center">
+          <a
+            href={link}
+            onClick={(e) => {
+              if (item.kind !== "loop" || !item.threadId || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+              e.preventDefault();
+              openRun.go();
+            }}
+            className="flex min-h-11 min-w-0 flex-1 flex-col justify-center"
+          >
             {body}
           </a>
         ) : (
@@ -70,7 +79,7 @@ export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: st
         )}
         {item.kind === "loop" && item.workId ? (
           <div className="flex shrink-0 items-center gap-2">
-            <OpenLoopThread item={item} onFailed={setThreadFailed} />
+            <OpenLoopThread item={item} open={openRun} />
             <Button
               label={`Clear ${headline}`}
               disabled={!canAct || clear.busy}

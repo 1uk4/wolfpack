@@ -6,6 +6,7 @@ import { act } from "react";
 import type { NeedsYouItem } from "@wolfpack/protocol";
 
 const { Item } = await import("./needs-you-item.tsx");
+const { onRunOpen } = await import("../chat-bar/run-open.ts");
 
 afterEach(unmountView);
 
@@ -70,5 +71,22 @@ describe("Needs you loop entry", () => {
       release({});
       await tick();
     });
+  });
+
+  it("moves the chat to the run only when its thread opens", async () => {
+    const moved: string[] = [];
+    const off = onRunOpen((id) => moved.push(id));
+    const failed = await mount(withThread, () => Promise.reject({ status: 503 }));
+    await openThread(failed.host);
+    const gone = await mount(withThread, () => Promise.reject({ status: 404 }));
+    await openThread(gone.host);
+    assert.deepEqual(moved, []);
+    const m = await mount(withThread, async () => ({}));
+    await act(async () => {
+      m.host.querySelector("a")!.click();
+      await tick();
+    });
+    off();
+    assert.deepEqual(moved, ["t9"]);
   });
 });

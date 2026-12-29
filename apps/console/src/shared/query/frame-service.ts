@@ -39,6 +39,8 @@ const MAX_THREAD_PAGES = 20;
 export const keys = {
   threads: (): QueryKey => ["frame", "threads"],
   /** One wolf's threads (every wolf's when `wolf` is empty). Under the `threads` prefix, so the thread-event rule below refreshes it too. */
+  loopThread: (id: string): QueryKey => ["frame", "threads", "run", id],
+  loopRunStart: (workId: string, threadId: string): QueryKey => ["frame", "loop-run-start", workId, threadId],
   wolfThreads: (wolf?: string): QueryKey => ["frame", "threads", "wolf", wolf ?? "*"],
   presence: (): QueryKey => ["frame", "presence"],
   featureChildIds: (feature: string): QueryKey => ["frame", "feature-children", feature],
@@ -110,6 +112,22 @@ export const queries = {
     queryKey: keys.threads(),
     queryFn: async () => notLoopRuns(await createSdkThreadApi(api).listThreads()),
     meta: { persist: true },
+  }),
+  loopThread: (api: Api, id: string): QueryDef<AnyThreadSummary | null> => ({
+    queryKey: keys.loopThread(id),
+    queryFn: async ({ signal }) => {
+      try {
+        return (await api.threads.get({ path: { id }, query: { limit: 1 } }, { signal })) as unknown as AnyThreadSummary;
+      } catch (e) {
+        if ((e as { status?: number } | null)?.status === 404) return null;
+        throw e;
+      }
+    },
+  }),
+  loopRunStart: (api: Api, workId: string, threadId: string): QueryDef<string | null> => ({
+    queryKey: keys.loopRunStart(workId, threadId),
+    queryFn: async ({ signal }) =>
+      (await api.work.listLoopRuns({ path: { id: workId }, query: { limit: 50 } }, { signal })).items.find((r) => r.threadId === threadId)?.startedAt ?? null,
   }),
   /** One wolf's threads (all wolves when omitted), following the cursor up to MAX_THREAD_PAGES pages; each row carries its `status` (idle, busy, needs-you). */
   wolfThreads: (api: Api, wolf?: string): QueryDef<AnyThreadSummary[]> => ({

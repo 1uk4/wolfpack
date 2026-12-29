@@ -84,6 +84,9 @@ import { usePaneAreaRect } from "./pane-area";
 import { SubagentBadges } from "./subagent-badges";
 import { zClass } from "../ui/z-layers";
 import { useKeyboardInset } from "./use-keyboard-inset";
+import { isFinishedRun, loopName } from "../thread/loop-run";
+import { BackToThread, FinishedRunMeta, RunReplyHint } from "./finished-run";
+import { useLoopRun } from "./loop-run";
 
 const loadComposer = () => import("./chat-bar-composer");
 const BarComposer = lazy(loadComposer);
@@ -760,7 +763,10 @@ function Bar({
   };
   const [sheet, setSheet] = useState(false); // phone only: the dock can expand into a full-screen sheet (chevron)
   const inset = useKeyboardInset(phone);
-  const title = vizOn ? target.wolf : attachedThread ? (attachedThread.kind === "home" ? target.wolf : attachedThread.title) : target.slug;
+  const titleOf = (t: { kind?: string; title: string }, wolf: string) => (t.kind === "home" ? wolf : t.kind === "loop" ? loopName(t.title) : t.title);
+  const title = vizOn ? target.wolf : attachedThread ? titleOf(attachedThread, target.wolf) : target.slug;
+  const finishedRun = isFinishedRun(attachedThread);
+  const runWorkId = useLoopRun(finishedRun ? target.threadId : null).thread?.boundWorkItem;
   const swipeFrom = useRef<{ x: number; y: number } | null>(null);
   const opener = useRef<"strip" | "chevron">("chevron");
   const wasSheet = useRef(false);
@@ -894,8 +900,9 @@ function Bar({
     </BarHead>
   );
 
-  const swapThread = swap ? api.threads[swap.wolf]?.find((t) => t.id === swap.threadId) : undefined;
-  const swapTitle = swap ? (swapThread ? (swapThread.kind === "home" ? swap.wolf : swapThread.title) : swap.slug) : "";
+  const swapRun = useLoopRun(swap?.threadId).thread;
+  const swapThread = swap ? (api.threads[swap.wolf]?.find((t) => t.id === swap.threadId) ?? swapRun) : undefined;
+  const swapTitle = swap ? (swapThread ? titleOf(swapThread, swap.wolf) : swap.slug) : "";
   // The pane's thread is waiting on the owner: the thread list says needs-you, OR the page itself reports a pending paged ask (page-pending; the list can lag after a reconnect). The pill turns amber and says Answer; choosing it docks into the pane.
   const pageAsk = useSyncExternalStore(
     subscribePagePending,
@@ -925,6 +932,16 @@ function Bar({
   const treeProps = { items: treeItems, onClose: closeSwitcher, onLeave: leave, onAttach: switchTo, wolvesOnly: vizOn };
   const tree = (isPhone: boolean) => (BAR_EXTRAS.switcher && switcher ? <ContextTree key={switcher} {...treeProps} wolf={switcher} phone={isPhone} /> : null);
   const phoneTree = tree(true);
+  const runMeta = finishedRun ? <FinishedRunMeta workId={runWorkId} threadId={target.threadId} /> : null;
+  const backRef = api.back;
+  const backThread = backRef ? api.threads[backRef.wolf]?.find((t) => t.id === backRef.threadId) : undefined;
+  const backButton = backRef ? (
+    <BackToThread
+      title={backThread ? titleOf(backThread, backRef.wolf) : (backRef.slug ?? backRef.threadId)}
+      disabled={!switchTo}
+      onBack={() => void switchTo?.(backRef)}
+    />
+  ) : null;
   const deskTree = tree(false);
   const doSwap = () => swap && void switchTo?.(swap);
 
@@ -963,6 +980,7 @@ function Bar({
           {...(noteMode ? { noteMode } : {})}
           {...(askDock ? { answerDock: askDock } : {})}
         />
+        {finishedRun && <RunReplyHint />}
       </Suspense>
     );
 
@@ -1047,6 +1065,7 @@ function Bar({
               {editNotice}
             </div>
           )}
+          {!sheet && backButton}
           {!phoneTree && <QueuedStack {...queueProps} onRemove={removeQueued} onEdit={editQueued} className={cn("mt-2 mb-0", docked && "mx-2")} />}
           {!sheet && phoneTree}
           <div data-testid="chat-bar-card" className={barCardClass(sheet, docked, dropping)}>
@@ -1162,6 +1181,7 @@ function Bar({
                 </>,
                 true,
               )}
+              {runMeta}
             </div>
             {sheet && phoneTree}
             {composer({ phone: true })}
@@ -1230,6 +1250,7 @@ function Bar({
           {editNotice}
         </div>
       )}
+      {backButton}
       {deskTree ?? <QueuedStack {...queueProps} onRemove={removeQueued} onEdit={editQueued} />}
       {/* Card surface slot: the thread's pending question cards and the last-reply peek mount here, above the input. */}
       {/* ONE frame while an ask is open (old chat bar): the wolf-colour border, rounding and progress edge belong to this wrapper; the ask and the bar below draw none of their own. */}
@@ -1261,7 +1282,10 @@ function Bar({
         >
           {dropping && <DropOverlay />}
           {chipRow}
-          <div className="px-2 pt-2">{head(compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls, false)}</div>
+          <div className="px-2 pt-2">
+            {head(compact ? <BarOverflow>{deskControls}</BarOverflow> : deskControls, false)}
+            {runMeta}
+          </div>
           {composer({})}
         </div>
       </div>

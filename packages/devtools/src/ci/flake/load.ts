@@ -44,12 +44,21 @@ const parent = Number(process.argv[2]);
 })();
 `;
 
-/** Starts the burners; the returned function kills them. */
-export function startLoad(plan: LoadPlan, lifetimeMs: number): () => void {
+/** Starts the burners; the returned function kills them and resolves once all have exited. */
+export function startLoad(plan: LoadPlan, lifetimeMs: number): () => Promise<void> {
   const args = ["-e", BURN, String(Math.ceil(lifetimeMs)), String(process.pid)];
+  const exits: Promise<unknown>[] = [];
   const children = Array.from({ length: plan.burners }, () => {
     const child = spawn(...pinned(plan.pinnedCpus, process.execPath, args), { stdio: "ignore" });
-    child.on("error", () => {});
+    exits.push(
+      new Promise((resolve) => {
+        child.once("exit", resolve);
+        child.on("error", () => {
+          const neverSpawned = child.pid === undefined;
+          if (neverSpawned) resolve(undefined);
+        });
+      }),
+    );
     try {
       if (child.pid) setPriority(child.pid, plan.nice);
     } catch {
@@ -57,5 +66,8 @@ export function startLoad(plan: LoadPlan, lifetimeMs: number): () => void {
     }
     return child;
   });
-  return () => children.forEach((child) => child.kill("SIGKILL"));
+  return async () => {
+    children.forEach((child) => child.kill("SIGKILL"));
+    await Promise.all(exits);
+  };
 }

@@ -5,12 +5,14 @@ import iconButtonName from "./console/icon-button-name.mjs";
 import noCrossSystemImport from "./console/no-cross-system-import.mjs";
 import noRawViewport from "./console/no-raw-viewport.mjs";
 import smallTapTarget from "./console/small-tap-target.mjs";
+import reservedText from "./safety/reserved-text.mjs";
 
 export default {
   meta: { name: "wp" },
   rules: Object.fromEntries(
     Object.entries({
       boundaries,
+      "reserved-text": reservedText,
       "icon-button-name": iconButtonName,
       "small-tap-target": smallTapTarget,
       "no-raw-viewport": noRawViewport,

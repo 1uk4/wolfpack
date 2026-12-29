@@ -8,6 +8,21 @@ const TEST_CODE = ["**/*.{test,spec}.{ts,tsx,mts}", "**/*.integration.test.*", "
 
 const imports = (file, spec) => ({ file, code: `import { x } from "${spec}";\nexport const y = x;\n` });
 
+/** What only KB delivery code may use, and the packages that export it. */
+const DELIVERY = [
+  "emitDelta",
+  "tryEmitDelta",
+  "renderContribution",
+  "contributionFileName",
+  "readReceipts",
+  "checkContributions",
+  "postContribution",
+  "feedInboxToHub",
+  "startHubKb",
+];
+const KB_PACKAGES = ["packages/kb-core", "packages/kb-read", "packages/kb-store", "packages/kb-curate"];
+const MEMORY_EXCEPT = ["**/*.{test,spec}.{ts,tsx,mts,mjs,js}", "**/*.d.ts", "packages/memory/src/testing/**"];
+
 export default [
   {
     id: "client-mock",
@@ -191,6 +206,54 @@ export default [
         imports("packages/protocol/src/v1/x.ts", "fs/promises"),
         { file: "packages/protocol/src/x.ts", code: `export const x = require("path");\n` },
       ],
+    },
+  },
+  {
+    id: "memory-no-kb-delivery",
+    enforces: "memory imports no KB delivery symbol, and takes no kb-* package as a whole (import *, export *, import(), require).",
+    why: "memory files contributions through KbPort and never reaches delivery code (decisions 0080 and 0084).",
+    replaced: "packages/memory/src/kb-boundary.test.ts",
+    files: ["packages/memory/src/**"],
+    except: MEMORY_EXCEPT,
+    deny: [
+      // The package the kb-* split replaced: nothing resolves it, so it is matched as written.
+      { specifier: /^@wolfpack\/kb(\/|$)/ },
+      { path: "packages/kb-store/src/client/emit-delta.ts" },
+      ...KB_PACKAGES.flatMap((path) => DELIVERY.map((name) => ({ imported: { path, name } }))),
+    ],
+    examples: {
+      good: [
+        { file: "packages/memory/src/x.ts", code: `import { contentHash } from "@wolfpack/kb-core";\nexport const x = contentHash;\n` },
+        { file: "packages/memory/src/x.test.ts", code: `export * from "@wolfpack/kb-store/client";\n` },
+        { file: "packages/memory/src/testing/x.ts", code: `export const x = import("@wolfpack/kb-store/client");\n` },
+      ],
+      bad: [
+        { file: "packages/memory/src/x.ts", code: `import { emitDelta } from "@wolfpack/kb-store/client";\nexport const x = emitDelta;\n` },
+        { file: "packages/memory/src/x.ts", code: `import type { readReceipts } from "@wolfpack/kb-read/client";\n` },
+        { file: "packages/memory/src/x.ts", code: `export { postContribution as send } from "@wolfpack/kb-curate/hub-kb";\n` },
+        { file: "packages/memory/src/x.ts", code: `import { startHubKb } from "@wolfpack/kb-curate/hub-kb";\nexport const x = startHubKb;\n` },
+        { file: "packages/memory/src/x.ts", code: `export const x = import("@wolfpack/kb-read/client");\n` },
+        { file: "packages/memory/src/x.ts", code: `import * as kb from "@wolfpack/kb-store/client";\nexport const x = kb;\n` },
+        { file: "packages/memory/src/x.ts", code: `import "../../kb-store/src/client/emit-delta.js";\n` },
+        { file: "packages/memory/src/x.ts", code: `export const x = import("@wolfpack/kb/client");\n` },
+      ],
+    },
+  },
+  {
+    id: "memory-kb-read",
+    enforces: "In memory, only its two standalone CLI entry files import @wolfpack/kb-read.",
+    why: "@wolfpack/kb-read builds the port; everything else comes from @wolfpack/kb-core.",
+    replaced: "packages/memory/src/kb-boundary.test.ts",
+    files: ["packages/memory/src/**"],
+    except: MEMORY_EXCEPT,
+    deny: [{ specifier: /@wolfpack\/kb-read/ }, { path: "packages/kb-read" }],
+    allow: [
+      { path: "packages/memory/src/cli.ts", reason: "standalone CLI, a host of its own" },
+      { path: "packages/memory/src/consolidation/kb-port.ts", reason: "the wolf runtime port" },
+    ],
+    examples: {
+      good: [imports("packages/memory/src/x.ts", "@wolfpack/kb-core"), imports("packages/memory/src/cli.ts", "@wolfpack/kb-read/client")],
+      bad: [imports("packages/memory/src/x.ts", "@wolfpack/kb-read/client"), imports("packages/memory/src/x.ts", "../../kb-read/src/client/index.js")],
     },
   },
 ];

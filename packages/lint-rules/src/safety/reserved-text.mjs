@@ -1,0 +1,45 @@
+import { inScope, repoPathOf } from "../scope.mjs";
+import table from "./reserved-text-table.mjs";
+
+const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry) }));
+
+/**
+ * Words only a few files may write. Matched in identifiers (import, call, member, re-export, declaration, key) and in string,
+ * template, regex and JSX text, so string-keyed access and a route inside a longer string count. Comments are not read.
+ */
+export default {
+  meta: { type: "problem", schema: [], messages: { reserved: "[{{id}}] {{why}} Not allowed here: '{{word}}'." } },
+  runs: "pnpm lint (CI: checks job)",
+  entries: table,
+  create(context) {
+    const file = repoPathOf(context.filename);
+    const inFile = compiled.filter((e) => e.covers(file));
+    if (inFile.length === 0) return {};
+    // Cheap check first: a file whose text never has the word needs no visitor.
+    const { text } = context.sourceCode;
+    const entries = inFile.filter((e) => e.pattern.test(text));
+    if (entries.length === 0) return {};
+
+    const seen = new Set();
+    const check = (node, value) => {
+      for (const entry of entries) {
+        const word = entry.pattern.exec(value)?.[0];
+        // `import { x }` is two identifiers at one place: report it once.
+        const at = `${entry.id} ${node.range[0]}`;
+        if (word === undefined || seen.has(at)) continue;
+        seen.add(at);
+        context.report({ node, messageId: "reserved", data: { id: entry.id, why: entry.why, word } });
+      }
+    };
+    const name = (node) => check(node, node.name);
+    return {
+      Identifier: name,
+      JSXIdentifier: name,
+      PrivateIdentifier: name,
+      // The source spelling, as the pre-check reads it.
+      Literal: (node) => check(node, node.raw),
+      TemplateElement: (node) => check(node, node.value.raw),
+      JSXText: (node) => check(node, node.raw),
+    };
+  },
+};

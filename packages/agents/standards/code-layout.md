@@ -1,7 +1,17 @@
 # Code layout standard
 
-Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
+Applies to the whole repo, whoever edits it. CI checks it, and each check blocks the merge: `pnpm check:layout`, `pnpm check:names`, `pnpm check:packages`, `pnpm check:tests`, `pnpm check:sizes`, `pnpm check:imports`, `pnpm check:shims` (re-export shims), `pnpm check:rules` (the rules in `packages/lint-rules` still work; they run in `pnpm lint`), `pnpm check:knip` (unused files, exports, dependencies; config in `knip.jsonc`) and `pnpm typecheck:extensions`. Run them locally with those commands; each exits 1 on a violation.
 Goal: a reader finds code by topic, no file is a god file, and nothing is exported or kept without a user.
+
+## Where a rule goes
+Use the first that fits:
+1. a type;
+2. a lint rule: one file is enough to judge it;
+3. a repo check: it needs several files;
+4. a test: it is about behaviour;
+5. review: it takes judgement.
+
+How to add a lint rule or a repo check: `packages/lint-rules/README.md`.
 
 ## Repo layout (`pnpm check:layout`)
 - `apps/` holds runnable end-user apps (console, desktop); everything else is in `packages/`.

@@ -82,7 +82,8 @@ Oxlint always skips minified files (`*.min.js`), so a tracked one in scope fails
 
 ## Add a check that is not a lint rule
 
-Give it an entry in `src/external.mjs`. Every `scripts/check-*.mjs` must have one.
+Write `scripts/check-<name>.mjs`, add `check:<name>` to the root `package.json` and a step to the `checks` job in `.github/workflows/ci.yml`.
+Give it an entry in `src/external.mjs` (every `scripts/check-*.mjs` must have one), then run `pnpm check:rules --write`.
 
 ## No disable comments
 

@@ -12,7 +12,7 @@
     "packages/engine": 2044,
     "packages/hubd": 3950,
     "packages/kb-core": 753,
-    "packages/kb-curate": 2922,
+    "packages/kb-curate": 2921,
     "packages/kb-read": 200,
     "packages/kb-store": 881,
     "packages/lint-rules": 160,
@@ -24,7 +24,7 @@
     "packages/usage": 331,
     "packages/wolfd": 3462,
     "packages/work": 238,
-    "packages/workerd": 1485,
+    "packages/workerd": 1483,
     "packages/workspaces": 368,
     "scripts": 380
   },

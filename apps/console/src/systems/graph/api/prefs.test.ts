@@ -160,7 +160,7 @@ describe("graph prefs", () => {
       },
     };
     const cell = createPositionsCell(route.api, legacy);
-    await assert.rejects(cell.load());
+    await assert.rejects(cell.load(), { name: "TypeError", message: "offline" });
     assert.deepEqual(await cell.load(), { "ent:a": { x: 1, y: 2 } });
     assert.deepEqual(route.data, { "ent:a": { x: 1, y: 2 } });
   });

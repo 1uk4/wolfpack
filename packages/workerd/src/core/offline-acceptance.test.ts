@@ -1,7 +1,7 @@
 /**
  * Offline acceptance for F12 (work-wolfpack-o2W5Ebq): with the hub stopped, a wolf keeps reading (KB mirror through a signed device token
  * checked against the cached key, local work copy through task_query) and queues its writes; when the hub returns they replay once each.
- * Everything runs in temp dirs against the real in-process hub. Known hub gaps are marked skipped with the follow-up that closes them.
+ * Everything runs in temp dirs against the real in-process hub.
  */
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -224,8 +224,4 @@ describe("offline acceptance: the hub is stopped, the wolf keeps working, the hu
     expect(rt.pack()).toBe(held); // the same pack object: nothing was re-read or re-written
     expect(calls).toHaveLength(1); // no change callback, so no restart
   });
-
-  // The work and Record writes above replay on /v1/work (F7-3): the lost ack above is the Idempotency-Key dedupe, and outbox.conflict.test.ts covers the card.
-  // The real hub cannot dedupe a replayed activity batch until F11 adds it; the stand-in hub test in activity-feed.test.ts covers the outbox side.
-  it.todo("real hub: an activity event replayed after a lost ack is stored once (waits on F11 activity dedupe)");
 });

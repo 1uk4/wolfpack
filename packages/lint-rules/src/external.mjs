@@ -33,7 +33,8 @@ export default [
   },
   {
     id: "counted-limits",
-    enforces: "A change adds no comment lines or lint disable comments to a package's total without a raise with a reason (packages/lint-rules/ratchet/).",
+    enforces:
+      "A change adds no comment lines, lint disable comments or bare test matchers to a package's total without a raise with a reason (packages/lint-rules/ratchet/).",
     why: "Today's amounts may only shrink.",
     runs: "pnpm check:rules",
   },

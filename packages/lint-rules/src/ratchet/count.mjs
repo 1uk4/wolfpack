@@ -1,5 +1,6 @@
-// What the counted limits count, read from the parser's comments. Runs inside Oxlint, in canary mode only.
+// What the counted limits count, read from the parser's comments and syntax tree. Runs inside Oxlint, in canary mode only.
 import { inScope, repoPathOf } from "../scope.mjs";
+import { unwrap } from "../unwrap.mjs";
 
 const DISABLE = /^[\s*]*(?:oxlint|eslint)-disable(?![a-z])/;
 /** Lines that speak to a tool. */
@@ -25,7 +26,7 @@ const isPublicApi = inScope({
 });
 
 export function* commentLines(text, all, skip = () => false) {
-  // Only the text is read, not the syntax tree: building that for every file doubles the run.
+  // Comments need only the text: building the syntax tree for every file doubles the run.
   let opening = 0; // end of the comments before the first code, or -1 after it
   let licence = false; // inside a paragraph of licence text
   let end = 0; // last line of the comment before
@@ -55,6 +56,27 @@ export function* commentLines(text, all, skip = () => false) {
   }
 }
 
+const BARE = /\btoBe(?:Truthy|Falsy)\b|\btoThrow(?:Error)?\b["'`]?\s*(?:(?:\]\s*)?(?:\?\.\s*)?\(\s*(?:[)(]|\/[*/]|undefined\b)|[<?!)]|\/[*/]|as\b)/;
+
+function bareMatchers({ text, ast, visitorKeys }) {
+  if (!BARE.test(text)) return 0;
+  let found = 0;
+  const visit = (node) => {
+    const callee = node.type === "CallExpression" ? unwrap(node.callee) : undefined;
+    if (callee?.type === "MemberExpression") {
+      const { object, property } = callee;
+      const before = unwrap(object).property;
+      const name = property.name ?? property.value;
+      const [expected] = node.arguments;
+      if (name === "toBeTruthy" || name === "toBeFalsy") found++;
+      else if (/^toThrow(Error)?$/.test(name) && (!expected || expected.name === "undefined") && (before?.name ?? before?.value) !== "not") found++;
+    }
+    for (const key of visitorKeys[node.type]) for (const child of [node[key]].flat()) if (child) visit(child);
+  };
+  visit(ast);
+  return found;
+}
+
 /** Per limit: the file's count. */
 export function countComments({ sourceCode, filename }) {
   const publicApi = isPublicApi(repoPathOf(filename));
@@ -65,5 +87,5 @@ export function countComments({ sourceCode, filename }) {
     if (DISABLE.test(c.value)) disables++;
     comments += lines.filter((l) => l.kind === "text").length;
   }
-  return { comments, "lint-disables": disables };
+  return { comments, "lint-disables": disables, "bare-matchers": bareMatchers(sourceCode) };
 }

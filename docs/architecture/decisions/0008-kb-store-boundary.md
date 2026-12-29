@@ -17,12 +17,12 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
    import (`store/entries.ts` holds `readEntryFile`, `writeEntryFile`, `listEntryIds`, `listEntries`, `listDomainDirs`).
 2. **Ops-state is not storage.** Progress, drain, backoff, observability dumps, last-sweep, park attempts, the embed vector cache,
    the llm-split cache, ancestor judged/created files, the work-links queue and rebuild plan files are curator state: nobody but
-   the curator and its status pages reads them, and losing them loses nothing. One module, `librarian/curator-state.ts`, writes
+   the curator and its status pages reads them, and losing them loses nothing. One module, `librarian/state/curator-state.ts`, writes
    them. Intake `_bad`/`_processed`/receipts and park moves are lane state under the ops root and stay in curate
    (`intake.ts`, `park.ts`, `commit.ts`), each listed with the paths it may touch (rule 7).
 3. **Physical move with shims.** Moved modules leave one-line `export *` shims at their old `librarian/` paths so
    `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) importers (hubd, workerd, harness, memory) keep working. Inside curate and read nothing imports a
-   shim: every internal import goes to `../store/index.js`. External importers use the `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) barrel, which re-exports from `../store/index.js`. Shims with no importer are deleted; three remain (`lock`, `rebuild-commit`, `versions`) because `cli.ts` still imports them, and they go when it is retargeted. `./store` is a new
+   shim: every internal import goes to `../store/index.js`. External importers use the `@wolfpack/kb/librarian` (now `@wolfpack/kb-curate/librarian`) barrel, which re-exports from `../store/index.js`. All shims have since been deleted. `./store` is a new
    package export.
 4. **`librarian/domains.ts` stays put** because F5 is editing it with `shared/domain-registry.ts`. It is not re-exported from
    store (store imports nothing from curate); curate imports it directly. Its INDEX/digest writes are the one debt entry.
@@ -45,7 +45,7 @@ curate (`src/librarian`) wrote entry files, sections, versions and the ledger fr
 
 ## Known debt
 
-One file: `librarian/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
+One file: `librarian/produce/domains.ts` (renders `INDEX.md` and `_digest.json` itself; moves behind store once F5 is done). The allow
 list is for ops, lane, mirror and model state only, and each table entry names the paths the file may touch: `curator-state` (the one writer and reader of ops-state: backoff, drain, progress, embed cache, work-link queue, plans, lane heads and listings), `intake`, `park` and `commit` (inbox lanes and receipts), `embed-onnx` (local model load), and a fixture builder. It grows only with a visible edit of the lint tables. Lint does not notice an exception that is no longer needed: remove it with the last disk access. The `_ancestor-judged.json` and
 `_ancestor-created.json` files still sit next to `_sections.json` (read and written through curator-state).
 

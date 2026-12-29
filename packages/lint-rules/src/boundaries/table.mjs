@@ -113,7 +113,8 @@ export default [
       { path: `${LIBRARIAN}/state/park.ts`, reason: "<opsRoot>/inbox/<wolf>/ to <opsRoot>/parked/<wolf>/ (lane moves, receipts); never <kbBase>/domains" },
       {
         path: `${LIBRARIAN}/produce/domains.ts`,
-        reason: "DEBT, to be removed: renders INDEX.md and _digest.json straight to disk; moves behind store",
+        reason:
+          "DEBT, to be removed: renders INDEX.md and _digest.json straight to disk; moves behind store once F5 is done with this file and domain-registry.ts",
       },
     ],
     examples: {
@@ -377,7 +378,7 @@ export default [
   },
   {
     id: "memory-kb-read",
-    enforces: "In memory, only its two standalone CLI entry files import @wolfpack/kb-read.",
+    enforces: "In memory, only the standalone CLI and the runtime port import @wolfpack/kb-read.",
     why: "@wolfpack/kb-read builds the port; everything else comes from @wolfpack/kb-core.",
     replaced: "packages/memory/src/kb-boundary.test.ts",
     files: ["packages/memory/src/**"],

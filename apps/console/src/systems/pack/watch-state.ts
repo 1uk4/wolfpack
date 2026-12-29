@@ -1,4 +1,4 @@
-// Per-api state of the live-load watch probe (a service file may not hold module-level state; see shared/data-layer-guard.test.ts).
+// Per-api state of the live-load watch probe (a service file may not hold module-level state; see the lint rule wp/no-module-state).
 // Keyed by the api client, so two hubs never share the old-hub flag.
 export interface WatchState {
   oldHub: boolean;

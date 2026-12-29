@@ -20,6 +20,16 @@ const DELIVERY = [
   "feedInboxToHub",
   "startHubKb",
 ];
+const DATA_TEST = "apps/console/src/shared/data-layer-guard.test.ts";
+const THREAD_TEST = "apps/console/src/systems/thread/guard.test.ts";
+/** The console's production source, and what in it is test code. */
+const CONSOLE = "apps/console/src/**/*.{ts,tsx}";
+const CONSOLE_TESTS = ["apps/console/src/**/*.test.{ts,tsx}", "apps/console/src/**/{testing,__fixtures__}/**"];
+/** Where React Query lives: shared/query and every system's data seam. */
+const DATA_LAYER = ["apps/console/src/shared/query/**", "apps/console/src/systems/*/{service,hooks}.{ts,tsx}"];
+const VIEW = "apps/console/src/systems/a/views/page.tsx";
+const SERVICE = "apps/console/src/systems/a/service.ts";
+
 const KB_PACKAGES = ["packages/kb-core", "packages/kb-read", "packages/kb-store", "packages/kb-curate"];
 const MEMORY_EXCEPT = ["**/*.{test,spec}.{ts,tsx,mts,mjs,js}", "**/*.d.ts", "packages/memory/src/testing/**"];
 
@@ -254,6 +264,84 @@ export default [
     examples: {
       good: [imports("packages/memory/src/x.ts", "@wolfpack/kb-core"), imports("packages/memory/src/cli.ts", "@wolfpack/kb-read/client")],
       bad: [imports("packages/memory/src/x.ts", "@wolfpack/kb-read/client"), imports("packages/memory/src/x.ts", "../../kb-read/src/client/index.js")],
+    },
+  },
+  {
+    id: "console-react-query",
+    enforces: "In the console, only shared/query and a system's service and hooks files import React Query.",
+    why: "React Query lives in the data layer (decision 0105): take data through a system's hooks.",
+    replaced: DATA_TEST,
+    files: [CONSOLE],
+    except: [...CONSOLE_TESTS, ...DATA_LAYER],
+    deny: [{ specifier: /@tanstack\/(react-query|query-persist-client-core)/ }],
+    examples: {
+      good: [imports("apps/console/src/systems/a/hooks.ts", "@tanstack/react-query"), imports("apps/console/src/shared/query/x.ts", "@tanstack/react-query")],
+      bad: [
+        imports(VIEW, "@tanstack/react-query"),
+        { file: VIEW, code: `export const q = import("@tanstack/query-persist-client-core");\n` },
+        { file: VIEW, code: `import type { X } from "@tanstack/react-query";\nexport type Y = X;\n` },
+      ],
+    },
+  },
+  {
+    id: "console-old-loaders",
+    enforces: "Nothing in the console imports the old loaders, use-load and use-action.",
+    why: "They are gone: load and write through a system's hooks (decision 0105).",
+    replaced: DATA_TEST,
+    files: [CONSOLE],
+    except: CONSOLE_TESTS,
+    deny: [{ specifier: /app\/use-(load|action)(\.[jt]sx?)?$/ }],
+    examples: {
+      good: [imports(VIEW, "../../../shared/app/app")],
+      bad: [imports(VIEW, "../../../shared/app/use-load"), imports("apps/console/src/shared/query/x.ts", "@/src/shared/app/use-action")],
+    },
+  },
+  {
+    id: "console-views-no-service",
+    enforces: "A console view imports no system's service.",
+    why: "Views go through hooks: import the system's hooks file.",
+    replaced: DATA_TEST,
+    files: ["apps/console/src/systems/*/views/**"],
+    except: CONSOLE_TESTS,
+    deny: [{ specifier: /^(\.\.\/)+([\w-]+\/)?service(\.[jt]sx?)?$|systems\/[\w-]+\/service(\.[jt]sx?)?$/ }],
+    examples: {
+      good: [imports(VIEW, "../hooks")],
+      bad: [
+        imports(VIEW, "../service"),
+        imports(VIEW, "../../b/service.js"),
+        imports("apps/console/src/systems/a/views/x/y.tsx", "../../service"),
+        imports(VIEW, "@/src/systems/a/service"),
+        { file: VIEW, code: `export const s = import("../service");\n` },
+      ],
+    },
+  },
+  {
+    id: "console-service-no-react",
+    enforces: "A console system's service imports neither react nor the runtime.",
+    why: "A service takes the api as a parameter; React belongs in the hooks file.",
+    replaced: DATA_TEST,
+    files: ["apps/console/src/systems/*/service.ts"],
+    deny: [{ specifier: /^react(-dom)?$/ }, { specifier: /shared\/app\/app$/ }, { path: "apps/console/src/shared/app/app.tsx" }],
+    examples: {
+      good: [imports("apps/console/src/systems/a/hooks.ts", "react"), imports(SERVICE, "@tanstack/react-query")],
+      bad: [imports(SERVICE, "react"), imports(SERVICE, "react-dom"), imports(SERVICE, "../../shared/app/app"), imports(SERVICE, "@/src/shared/app/app.js")],
+    },
+  },
+  {
+    id: "console-thread-no-server",
+    enforces: "The console's thread system imports nothing from src/server or app/.",
+    why: "The thread system talks to the hub through the SDK only (decision 0090).",
+    replaced: THREAD_TEST,
+    files: ["apps/console/src/systems/thread/**"],
+    except: CONSOLE_TESTS,
+    deny: [{ specifier: /^(@\/(src\/server|app)|(\.\.\/)+(src\/)?server\/|(\.\.\/)+app\/)/ }],
+    examples: {
+      good: [imports("apps/console/src/systems/thread/model/x.ts", "../../../shared/app/app")],
+      bad: [
+        imports("apps/console/src/systems/thread/model/x.ts", "@/src/server/x"),
+        imports("apps/console/src/systems/thread/model/x.ts", "../../../server/x"),
+        imports("apps/console/src/systems/thread/x.ts", "../../../app/x"),
+      ],
     },
   },
 ];

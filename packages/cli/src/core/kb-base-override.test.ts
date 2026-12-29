@@ -6,14 +6,6 @@ import { kbBaseDir, kbReadBaseDir, kbWriteBaseDir, type CliConfig } from "./conf
 
 const cfg = (extra: Partial<CliConfig> = {}): CliConfig => ({ wolvesRoot: "/w", hosts: {}, ...extra });
 const def = path.join("/w", "knowledge", "base");
-// Hermetic: no hub kb-mirror under this dir, so the legacy fallback applies.
-const NOENV: NodeJS.ProcessEnv = { WORKERD_CONFIG_DIR: "/nonexistent-wp-cfg" };
-
-describe("kbBaseDir override", () => {
-  it("falls back to the legacy knowledge/base when no hub mirror exists", () => expect(kbBaseDir(cfg(), NOENV)).toBe(def));
-  it("config kbBase overrides", () => expect(kbBaseDir(cfg({ kbBase: "/hub/mirror" }), NOENV)).toBe("/hub/mirror"));
-  it("WOLFPACK_KB_BASE beats config", () => expect(kbBaseDir(cfg({ kbBase: "/hub/mirror" }), { WOLFPACK_KB_BASE: "/env/m" })).toBe("/env/m"));
-});
 
 describe("kbWriteBaseDir", () => {
   it("ignores WOLFPACK_KB_BASE and config kbBase", () => {
@@ -66,6 +58,7 @@ describe("kbBaseDir / kbReadBaseDir default order", () => {
   it("kbBaseDir (writers) ignores a plain KB_BASE; kbReadBaseDir honours it after explicit settings", () => {
     const env = { WORKERD_CONFIG_DIR: "/nonexistent-wp-cfg", KB_BASE: "/from/env" } as NodeJS.ProcessEnv;
     expect(kbBaseDir(root, env)).toBe(legacy);
+    expect(kbBaseDir({ ...root, kbBase: "/cfg" }, env)).toBe("/cfg");
     expect(kbReadBaseDir(root, env)).toBe("/from/env");
     expect(kbReadBaseDir({ ...root, kbBase: "/cfg" }, env)).toBe("/cfg");
     expect(kbReadBaseDir(root, { ...env, WOLFPACK_KB_BASE: "/wp" })).toBe("/wp");

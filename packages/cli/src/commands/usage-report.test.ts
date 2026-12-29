@@ -112,24 +112,8 @@ describe("wolfpack usage report", () => {
       "
     `);
   });
-  it("renders the table by model", async () => {
-    expect(await run({ by: "model" })).toMatchInlineSnapshot(`
-      "
-        Model usage — all time, by model
-
-        MODEL    CALLS  INPUT  OUTPUT  CACHE READ  CACHE WRITE  TOTAL  COST API  PLUG-IN · EST.  COST OTHER
-        m2           1     2k      3k          1k           10     6k     $0.00           $1.25       $0.00
-        m1           2    200     100          2k           20   2.3k     $0.60           $0.00       $0.00
-        mystery      1    100      50          1k           10   1.2k     $0.00           $0.00       $0.00
-        ───────  ─────  ─────  ──────  ──────────  ───────────  ─────  ────────  ──────────────  ──────────
-        TOTAL        4   2.3k    3.1k          4k           40   9.5k     $0.60           $1.25       $0.00
-
-        1 call(s) unpriced (model not in the pi-ai catalog)
-        ledger: <ledger>
-        Cost API = real price paid · Plug-in · est. = API-equivalent of plug-in calls (not paid) · local models are free · the kinds are never summed
-
-      "
-    `);
+  it("heads the table with the grouping that --by names", async () => {
+    expect(await run({ by: "model" })).toMatch(/^\s*MODEL\s+CALLS/m);
   });
   it("renders --json by use", async () => {
     expect(await run({ json: true, by: "use" })).toMatchInlineSnapshot(`

@@ -13,6 +13,7 @@ These are plain requests to GitHub. They carry no user content and no keys.
 ## Sent only when you configure it
 
 - **Model providers.** Prompts, the conversation, tool results and files a wolf reads are sent to the provider you add a key for (for example Anthropic). Without a key, nothing is sent.
+- **Telegram.** The knowledge base curator sends its alerts through Telegram if you set `TELEGRAM_BOT_TOKEN` and a chat id for it. Otherwise nothing is sent.
 
 ## Stored on your machine
 

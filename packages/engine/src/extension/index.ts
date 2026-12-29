@@ -223,10 +223,7 @@ export interface HostCapabilities {
   askCards?: boolean;
 }
 
-/**
- * Context handed to an extension's `lifecycle.start`. Runtime-agnostic: the
- * harness fills it once it is up.
- */
+/** Context for an extension's `lifecycle.start`. */
 export interface LifecycleContext {
   /** Wolf den path */
   wolfDen: string;
@@ -238,7 +235,7 @@ export interface LifecycleContext {
 
 /** Long-running behavior of an extension: timers, watchers, pings. */
 export interface ExtensionLifecycle {
-  /** Called once the harness is up. */
+  /** No current host calls this: use `onEngineReady`. */
   start?(ctx: LifecycleContext): void | Promise<void>;
   /** Called on shutdown, in reverse start order. Errors are logged, not thrown. */
   stop?(): void | Promise<void>;

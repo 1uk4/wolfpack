@@ -3,8 +3,6 @@
  * kb CLI runs) asynchronously in the background. "Running" covers the whole
  * tick (the post-sweep reorg is off by default).
  *
- * The tick runs on the main event loop but is fully async/await,
- * so it doesn't block I/O-bound work such as replies.
  * Status can be queried at any time while sweep is running.
  */
 import { runId as newRunId } from "@wolfpack/kb-store/shared";

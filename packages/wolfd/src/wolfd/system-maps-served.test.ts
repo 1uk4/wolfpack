@@ -19,7 +19,7 @@ const known = new Set<string>([
 const nodes = CORE_SYSTEM_MAPS.flatMap((m) => [...m.modelCalls, ...m.codeSteps, ...m.actors].map((n) => ({ map: m.id, n })));
 
 describe("core system maps", () => {
-  it("has the seven maps and each passes parseSystemMap", () => {
+  it("has the core maps and each passes parseSystemMap", () => {
     expect(CORE_SYSTEM_MAPS.map((m) => m.id)).toEqual(["memory", "kb-curator", "turn-assembly", "sub-agents", "work-items", "crawl"]);
     for (const m of CORE_SYSTEM_MAPS) expect(() => parseSystemMap(m), m.id).not.toThrow();
   });

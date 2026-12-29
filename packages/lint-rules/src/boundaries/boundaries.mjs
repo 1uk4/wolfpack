@@ -25,17 +25,23 @@ const leadsTo = (target, path) => target !== undefined && (bare(target) === bare
 
 const compiled = table.map((entry) => ({ ...entry, covers: inScope(entry) }));
 
+/** `"x" as T`, `<T>"x"`, `"x" satisfies T` and `"x"!`: the string inside still counts. */
+const CASTS = new Set(["TSAsExpression", "TSTypeAssertion", "TSSatisfiesExpression", "TSNonNullExpression"]);
+
 /** The specifier an import names, or the fixed start of a concatenated one. */
 function specifierOf(node) {
   if (!node) return undefined;
   if (typeof node.value === "string") return node.value;
   if (node.type === "TemplateLiteral") return node.quasis[0]?.value.cooked;
   if (node.type === "BinaryExpression") return specifierOf(node.left);
+  if (CASTS.has(node.type)) return specifierOf(node.expression);
   return undefined;
 }
 
 /** `{import("x").T}` and `@import { T } from "x"`. */
-const JSDOC_IMPORTS = [/\{[^{}]*?\bimport\(\s*["']([^"']+)["']/g, /@import\b[^@]*?\bfrom\s*["']([^"']+)["']/g];
+const JSDOC_IMPORTS = [/\{[^{}]*?\bimport\(\s*(["'])([^"'\r\n]+)\1/g, /@import\b[^@]*?\bfrom(?:\s|\*)*(["'])([^"'\r\n]+)\1/g];
+
+const denies = (entry, found) => entry.deny.some((m) => Object.entries(m).some(([kind, value]) => MATCHERS[kind]?.(value, found)));
 
 export default {
   meta: { type: "problem", schema: [], messages: { denied: "[{{id}}] {{why}} Not allowed here: '{{spec}}'." } },
@@ -53,8 +59,7 @@ export default {
       const found = { spec, file, target: targetOf(spec, file), names, whole: whole && !typeOnly };
       for (const entry of entries) {
         if (entry.runtimeOnly && typeOnly) continue;
-        const denied = entry.deny.some((m) => Object.entries(m).some(([kind, value]) => MATCHERS[kind]?.(value, found)));
-        if (denied) context.report({ node, messageId: "denied", data: { id: entry.id, why: entry.why, spec } });
+        if (denies(entry, found)) context.report({ node, messageId: "denied", data: { id: entry.id, why: entry.why, spec } });
       }
     };
     /** `import … from` and `export … from`: erased if marked `type`, as a whole or in every one of its braces. */
@@ -76,7 +81,7 @@ export default {
       Program(program) {
         for (const comment of context.sourceCode.getAllComments())
           if (comment.type === "Block" && comment.value.startsWith("*"))
-            for (const form of JSDOC_IMPORTS) for (const m of comment.value.matchAll(form)) check(comment, { value: m[1] }, { typeOnly: true });
+            for (const form of JSDOC_IMPORTS) for (const m of comment.value.matchAll(form)) check(comment, { value: m[2] }, { typeOnly: true });
       },
       TSImportType: (node) => check(node, node.source ?? node.argument?.literal ?? node.argument, { typeOnly: true }),
       TSImportEqualsDeclaration: (node) => check(node, node.moduleReference.expression, { whole: true, typeOnly: node.importKind === "type" }),

@@ -84,6 +84,13 @@ describe("check:rules", () => {
     expect(problems({ e: { deny: [{ imported: { path: "packages/a/src/secret" } }] } })).toEqual([expect.stringContaining("without a name")]);
     expect(problems({ e: { runtimeOnly: "false" } })).toEqual([expect.stringContaining("runtimeOnly")]);
   });
+  it("reports a key it does not know on an entry, which would be silently ignored", () => {
+    expect(problems({ e: { runtimeonly: true } })).toEqual([expect.stringContaining("unknown key: runtimeonly")]);
+    expect(problems({ e: { excpt: [] } })).toEqual([expect.stringContaining("unknown key: excpt")]);
+  });
+  it("reports an imported matcher without a path", () => {
+    expect(problems({ e: { deny: [{ imported: { name: "x" } }] } })).toEqual([expect.stringContaining("imported without a path")]);
+  });
   it("reports a rule that .oxlintrc.json does not enforce", () => {
     expect(problems({ cfg: { ...config, rules: {} } })).toEqual([expect.stringContaining("wp/boundaries")]);
     expect(problems({ cfg: { ...config, jsPlugins: [] } })).toEqual([expect.stringContaining("jsPlugins")]);

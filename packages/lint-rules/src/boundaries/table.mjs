@@ -40,6 +40,14 @@ export default [
         { file: "packages/a/src/x.mjs", code: `/** @type {import("@wolfpack/client/mock").X} */\nexport const x = 1;\n` },
         { file: "packages/a/src/x.mjs", code: `/** @import { X } from "@wolfpack/client/mock" */\nexport const x = 1;\n` },
         { file: "packages/a/src/x.ts", code: `import x = require("@wolfpack/client/mock");\nexport const y = x;\n` },
+        { file: "packages/a/src/x.ts", code: `export const x = import("@wolfpack/client/mock" as string);\n` },
+        { file: "packages/a/src/x.ts", code: `export const x = import(<string>"@wolfpack/client/mock");\n` },
+        { file: "packages/a/src/x.ts", code: `export const x = import("@wolfpack/client/mock" satisfies string);\n` },
+        { file: "packages/a/src/x.ts", code: `export const x = import("@wolfpack/client/mock"!);\n` },
+        { file: "packages/a/src/x.mjs", code: `/**\n * @import { X } from\n *   "@wolfpack/client/mock"\n */\nexport const x = 1;\n` },
+        // Written with escapes: the rule reads the decoded specifier.
+        { file: "packages/a/src/x.ts", code: `export const x = import("@wolfpack/client\\u002f\\x6dock");\n` },
+        imports("packages/client/src/x/y.ts", "../mock"),
       ],
     },
   },
@@ -135,7 +143,7 @@ export default [
   {
     id: "hubd-services-no-disk",
     enforces: "hubd services import neither fs nor writeFileAtomic.",
-    why: "Services never touch the disk: read and write through a port (hubd/src/ports).",
+    why: "Services never touch the disk: read and write through a port (hubd/src/ports). From @wolfpack/memory, import the names you need in braces; writeFileAtomic and taking the whole module (import *, export *, import(), require) are not allowed.",
     replaced: "packages/hubd/src/services/no-direct-fs.test.ts",
     files: ["packages/hubd/src/services/**/*.ts"],
     except: ["**/*.test.ts"],

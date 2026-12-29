@@ -19,6 +19,10 @@ const RULES_MD = "packages/lint-rules/rules.md";
 const SOURCE = /\.[cm]?[jt]sx?$/;
 const CHECK_SCRIPT = /^scripts\/check-[^/]+\.mjs$/;
 
+const DOC_KEYS = ["id", "enforces", "why", "replaced", "files", "except", "allow", "examples"];
+/** What the entries of a table rule have besides. */
+const TABLE_KEYS = { boundaries: ["deny", "runtimeOnly"] };
+
 /** A rule with a table has one doc per entry; any other rule has one `doc`. */
 const docsOf = (name, rule) => rule.entries ?? [{ id: name, ...rule.doc }];
 
@@ -71,6 +75,7 @@ function docProblems(name, rule, files) {
   if (!rule.runs) errs.push(`wp/${name}: missing runs`);
   for (const e of docsOf(name, rule)) {
     const at = `wp/${name} ${e.id}`;
+    for (const key of Object.keys(e)) if (!DOC_KEYS.includes(key) && !TABLE_KEYS[name]?.includes(key)) errs.push(`${at}: unknown key: ${key}`);
     for (const key of ["enforces", "why"]) if (!e[key]) errs.push(`${at}: missing ${key}`);
     for (const kind of ["good", "bad"]) if (!e.examples?.[kind]?.length) errs.push(`${at}: no ${kind} example`);
     for (const pattern of e.files ?? []) if (!exists(pattern)) errs.push(`${at}: files glob matches nothing: ${pattern}`);
@@ -82,6 +87,7 @@ function docProblems(name, rule, files) {
     for (const [kind, value] of (e.deny ?? []).flatMap((m) => Object.entries(m))) {
       if (!MATCHERS[kind]) errs.push(`${at}: unknown matcher: ${kind}`);
       const path = kind === "path" ? value : kind === "imported" ? value.path : undefined;
+      if (kind === "imported" && !value.path) errs.push(`${at}: imported without a path`);
       if (path !== undefined && !exists(path) && !exists(`${path}/**`)) errs.push(`${at}: deny path matches nothing: ${path}`);
       if (kind === "imported" && !value.name) errs.push(`${at}: imported without a name: ${value.path}`);
       if (kind === "layers")

@@ -61,7 +61,8 @@ function sourceOf({ dir, exports }, subpath) {
     const [head, tail] = key.split("*");
     if (value || tail === undefined || !subpath.startsWith(head) || !subpath.endsWith(tail)) continue;
     const star = subpath.slice(head.length, subpath.length - tail.length);
-    value = JSON.parse(JSON.stringify(pattern).replaceAll("*", star));
+    // Escaped: a specifier may hold a quote.
+    value = JSON.parse(JSON.stringify(pattern).replaceAll("*", () => JSON.stringify(star).slice(1, -1)));
   }
   while (value && typeof value === "object") value = value.default ?? value.import ?? Object.values(value)[0];
   return posix.join(dir, value ? value.replace(/^(\.\/)?dist\//, "src/") : subpath);

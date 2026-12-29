@@ -47,7 +47,7 @@ import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
-import { reportLongTools } from "../long-tools.js";
+import { StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -75,16 +75,6 @@ const { runInTurnContext } = memory();
 
 import { assertChatOn, type ThreadHost, type WolfEventDraft } from "./thread-host.js";
 export type { ThreadHost, WolfEventDraft };
-/**
- * Default silence (ms) before a running turn counts as stalled. Deliberately above the bridge's own 90 s idle timeout:
- * the bridge kills a silent round (including a long non-streamed fallback) at 90 s and pi-durable retries it, so this
- * watchdog only needs to fire when the bridge itself is wedged. The retry's events (model-error record, new
- * generation / run start) are engine events and count as activity, so an error + retry at ~90 s does not trip it.
- */
-const DEFAULT_STALL_TIMEOUT_MS = 120_000;
-/** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
-export const STALL_ERROR_PREFIX = "Turn stalled";
-
 const OPERATOR: Actor = { id: "operator", kind: "operator" };
 const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
@@ -118,7 +108,7 @@ export class ThreadRuntime {
   private longToolReported = new Map<string, number>();
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
-  private stallTimer?: ReturnType<typeof setTimeout>;
+  private readonly watchdog: StallWatchdog;
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted (see AnswerState); shared with the card side. */
@@ -150,6 +140,23 @@ export class ThreadRuntime {
   ) {
     this.replay = new ThreadReplay({ threadId: summary.id, running: () => this.running, detail: () => this.detail(), closed: () => !!this.summary.closed });
     this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
+    this.watchdog = new StallWatchdog({
+      threadId: summary.id,
+      host,
+      running: () => this.running,
+      lastActivity: () => this.lastActivity,
+      toolsInFlight: () => this.toolsInFlight,
+      toolStarts: () => this.toolStarts,
+      longToolReported: () => this.longToolReported,
+      queuedNote: () => {
+        if (!this.ownerQueue.pending()) return "";
+        return this.isChild
+          ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends."
+          : " Queued messages and card answers will follow.";
+      },
+      emit: (d) => this.emit(d),
+      abort: () => this.abort(),
+    });
     this.cards = new CardTracker(summary.id, (card) => sourceOf(card, this.summary));
     this.held = new HeldQueue({
       den: host.den,
@@ -288,7 +295,7 @@ export class ThreadRuntime {
 
   async close(): Promise<void> {
     this.held.close(); // held messages stay on disk (replayed when the thread loads again)
-    this.disarmWatchdog();
+    this.watchdog.disarm();
     this.replay.close(); // release held thread streams (their sockets, keepalives and subscribers)
     await this.watch?.stop().catch(() => {});
     await this.pump?.catch(() => {});
@@ -486,49 +493,6 @@ export class ThreadRuntime {
     return this.ownerQueue.withdraw(messageId);
   }
 
-  // --- stall watchdog ---
-  private stallMs(): number {
-    return this.host.stallTimeoutMs ?? DEFAULT_STALL_TIMEOUT_MS;
-  }
-
-  private armWatchdog(delay = this.stallMs()): void {
-    clearTimeout(this.stallTimer);
-    if (this.stallMs() <= 0 || this.host.closing()) return;
-    this.stallTimer = setTimeout(() => this.checkStall(), Math.max(delay, 1));
-    this.stallTimer.unref?.();
-  }
-
-  private disarmWatchdog(): void {
-    clearTimeout(this.stallTimer);
-    this.stallTimer = undefined;
-  }
-
-  private checkStall(): void {
-    const turn = this.running;
-    if (!turn || this.host.closing()) return;
-    const limit = this.stallMs();
-    // A tool task running (a long bash command) is not silence from the model: check again later.
-    if (this.toolsInFlight.size > 0) {
-      const running = [...this.toolStarts].filter(([callId]) => this.toolsInFlight.has(callId));
-      reportLongTools(this.summary.id, running, this.longToolReported, (e) => this.host.emitWolf(e));
-      return this.armWatchdog(limit);
-    }
-    const idle = Date.now() - this.lastActivity;
-    if (idle < limit) return this.armWatchdog(limit - idle);
-    const follow = this.ownerQueue.pending();
-    this.emit({
-      type: "error",
-      turnId: turn.turnId,
-      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${follow ? (this.isChild ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends." : " Queued messages and card answers will follow.") : ""}`,
-    });
-    void this.abort()
-      .catch((e) => this.host.onError(e))
-      .finally(() => {
-        if (this.running?.turnId === turn.turnId) this.armWatchdog(limit);
-      });
-  }
-  // --- end stall watchdog ---
-
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
   private rebase(snap: EngineSnapshot, initial: boolean): void {
     this.resetMessages(snap.entries);
@@ -637,7 +601,7 @@ export class ThreadRuntime {
       this.toolStarts.clear();
       this.longToolReported.clear();
       this.toolArgs.clear();
-      this.armWatchdog();
+      this.watchdog.arm();
     }
     const actor: Actor = draft.type === "turn-start" ? OPERATOR : draft.type === "error" ? SYSTEM : { id: this.host.name, kind: "wolf" };
     const full = stampEvent(draft, { threadId: this.summary.id, id: this.replay.nextId(), actor });
@@ -645,7 +609,7 @@ export class ThreadRuntime {
     if (draft.type === "turn-end") {
       this.running = null;
       this.lastActiveAt = new Date().toISOString();
-      this.disarmWatchdog();
+      this.watchdog.disarm();
       this.toolsInFlight.clear();
       this.toolStarts.clear();
       this.longToolReported.clear();

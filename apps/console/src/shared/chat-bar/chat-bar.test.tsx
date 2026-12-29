@@ -980,6 +980,21 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(q("den-sheet"), null);
   });
 
+  it("a waiting loop opens the run that waits, not the latest one", async () => {
+    subRows = [runRow(RUN), runRow("howler/loop-w-flaky-r-1a2b-3c")];
+    loopRows = [loop("w-flaky", "Fix one flaky test", today5())];
+    needRows = [
+      { key: "card:1", kind: "card", wolf: "howler", threadId: "howler/loop-w-flaky-r-1a2b-3c", headline: "Which?", raisedAt: today5() },
+      { key: "loop:w-flaky", kind: "loop", workId: "w-flaky", headline: "May I?", raisedAt: today5() },
+    ];
+    loopRuns = { "w-flaky": [{ runId: "r2", status: "ok", threadId: RUN }] };
+    await mount(THREAD_HASH);
+    await click(q("chat-bar-chip") as HTMLElement);
+    await click(tab("Loops")!);
+    await click(loopRow("w-flaky"));
+    assert.match(mem.get("wolfpack:chatbar:attached-thread") ?? "", /howler\/loop-w-flaky-r-1a2b-3c/);
+  });
+
   it("the menu opens on the Loops tab when the chat is on a run, marking that loop, even an older run", async () => {
     subRows = [runRow(RUN, { boundWorkItem: "w-flaky" })];
     loopRows = [loop("w-flaky", "Fix one flaky test", today5())];

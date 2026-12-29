@@ -14,6 +14,7 @@ export interface MenuLoop {
   waiting: boolean;
   queued: boolean;
   threadId?: string;
+  askThreadId?: string;
   lastAt?: string;
 }
 
@@ -38,12 +39,13 @@ function useMenuLoops(open: boolean): MenuLoops {
   const items = useMemo(() => {
     const loops = data?.items ?? [];
     const asks = load.status === "ready" ? load.data.items : [];
-    const waiting = new Set(
-      asks.flatMap((i) => {
-        const id = i.kind === "loop" ? i.workId : i.kind === "card" && i.threadId ? loopOfRunThread(i.threadId, loops) : undefined;
-        return id ? [id] : [];
-      }),
-    );
+    const waiting = new Map<string, string | undefined>();
+    for (const i of asks) {
+      const id = i.kind === "loop" ? i.workId : i.kind === "card" && i.threadId ? loopOfRunThread(i.threadId, loops) : undefined;
+      if (!id) continue;
+      const ask = i.hostThreadId ?? i.threadId;
+      waiting.set(id, i.kind === "card" ? ask : (waiting.get(id) ?? ask));
+    }
     return loops.map((l): MenuLoop => {
       const running = l.current?.status === "running";
       return {
@@ -53,6 +55,7 @@ function useMenuLoops(open: boolean): MenuLoops {
         working: running,
         waiting: waiting.has(l.id),
         queued: l.current?.status === "waiting",
+        askThreadId: waiting.get(l.id),
         ...(running && l.current?.threadId ? { threadId: l.current.threadId } : {}),
         ...(l.loop.lastRun ? { lastAt: l.loop.lastRun.at } : {}),
       };
@@ -60,6 +63,7 @@ function useMenuLoops(open: boolean): MenuLoops {
   }, [data, load]);
   const latest = useCallback(
     async (loop: MenuLoop) => {
+      if (loop.askThreadId && (await threadExists(loop.askThreadId))) return loop.askThreadId;
       if (loop.threadId) return loop.threadId;
       const id = await latestRun(loop.id);
       return id && (await threadExists(id)) ? id : null;

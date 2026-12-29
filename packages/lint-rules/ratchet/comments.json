@@ -6,7 +6,7 @@
     "deploy": 18,
     "packages/agents": 98,
     "packages/browser-extension": 231,
-    "packages/cli": 638,
+    "packages/cli": 616,
     "packages/client": 551,
     "packages/devtools": 1521,
     "packages/engine": 2044,

@@ -11,6 +11,7 @@
     "correctness": "error"
   },
   "rules": {
+    "wp/boundaries": "error",
     "jsx-a11y/alt-text": "error",
     "jsx-a11y/anchor-ambiguous-text": "error",
     "jsx-a11y/anchor-has-content": "error",
@@ -70,7 +71,8 @@
     {
       "name": "console-a11y",
       "specifier": "./apps/console/eslint-rules/index.mjs"
-    }
+    },
+    "./packages/lint-rules/src/index.mjs"
   ],
   "overrides": [
     {
@@ -109,6 +111,11 @@
     "**/out/**",
     "**/node_modules/**",
     "**/data/**",
-    "**/__fixtures__/**"
+    "!**/src/**/data/",
+    "!**/src/**/data/**",
+    "!**/src/**/out/",
+    "!**/src/**/out/**",
+    "!packages/*-extension/**/data/",
+    "!packages/*-extension/**/data/**"
   ]
 }

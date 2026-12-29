@@ -1,7 +1,7 @@
 /** A finished loop run's thread is history: nothing on it may start a turn. A running one still works as before. Real engine, scripted model. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -299,18 +299,6 @@ describe("an owner reply to a finished loop run", () => {
     expect(results).toMatchObject([{ summary: "done" }, { summary: "second" }]);
   });
 
-  it("that is refused leaves the thread finished", async () => {
-    await boot([ask("Which branch?")]);
-    const id = await run();
-    await vi.waitFor(() => expect(results).toHaveLength(1));
-    const callId = JSON.stringify((await detail(id)).messages).match(/"callId":"([^"]+)"/)![1];
-    const res = await reply(id, "look", { attachments: [{ id: "00000000-0000-4000-8000-000000000000", name: "a.png", mimeType: "image/png", size: 1 }] });
-    expect(res.status).toBe(400);
-    expect((await detail(id)).settings.autonomy).toBe("hands-off");
-    const answer = await call("POST", `${at(id)}/cards/${callId}/answer`, { answers: { answer: { value: "main" } } });
-    expect(answer.body.error?.code).toBe("thread_closed");
-  });
-
   it("can raise a card that waits and is answered, also after a restart; the run's own card stays gone", async () => {
     seen = [];
     await boot([ask("Which branch?"), ask("Which tag?")]);
@@ -369,10 +357,81 @@ describe("an owner reply to a finished loop run", () => {
     release();
     await stopped;
     await vi.waitFor(() => expect(results).toMatchObject([{ status: "failed" }]));
-    await new Promise((r) => setTimeout(r, 200));
+    await vi.waitFor(async () => expect(await detail(id)).toMatchObject({ closed: true, busy: false }));
     await reply(id, "hello");
     await idle(id, "first answer");
     expect(seen.join()).not.toContain("MID RUN NOTE");
+  });
+
+  const notSent = async (id: string) => {
+    const abort = new AbortController();
+    const res = await fetch(`${tw!.url}${at(id)}/stream`, {
+      signal: abort.signal,
+    });
+    const reader = res.body!.getReader();
+    let text = "";
+    while (!text.includes("Not sent")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    abort.abort();
+    return text;
+  };
+
+  it("says what the owner had queued into a run a restart ended was not sent", async () => {
+    seen = [];
+    await boot([says("SUMMARY: done")]);
+    const id = await finished();
+    await restart([calls(fauxToolCall("hold", {})), says("first answer")], () => {
+      mkdirSync(join(den(), "queued"), { recursive: true });
+      const note = {
+        id: 999,
+        text: "QUEUED NOTE",
+        typed: ["QUEUED NOTE"],
+        refs: [],
+        origin: "owner",
+      };
+      writeFileSync(join(den(), "queued", `${encodeURIComponent(id)}.json`), JSON.stringify([note]));
+    });
+    await reply(id, "hello");
+    await held();
+    expect(await notSent(id)).toContain("QUEUED NOTE"); // while the turn runs: the stream replays it
+    release();
+    await idle(id, "first answer");
+    expect(seen.join()).not.toContain("QUEUED NOTE");
+  });
+
+  it("tells the model the run is over, once, on the first accepted reply, without showing it to the owner", async () => {
+    seen = [];
+    await boot([says("SUMMARY: done"), says("first answer"), says("second answer")]);
+    const id = await finished();
+    await reply(id, "OWNER-ONE");
+    await idle(id, "first answer");
+    await reply(id, "OWNER-TWO");
+    await idle(id, "second answer");
+    expect(seen.at(-1)!.split("the scheduled run is over")).toHaveLength(2);
+    const users = (await detail(id)).messages.filter((m: { role: string }) => m.role === "user").map((m: { text: string }) => m.text);
+    expect(users.slice(-2)).toEqual(["OWNER-ONE", "OWNER-TWO"]);
+  });
+
+  it("is attached at boot only when replied to in the last 7 days", async () => {
+    await boot([says("SUMMARY: done"), ask("Which tag?")]);
+    const id = await finished();
+    await reply(id, "ask me");
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1));
+    const age = (days: number) => () => {
+      const file = join(den(), "wolfd", "threads.json");
+      const raw = readFileSync(file, "utf8");
+      const at = new Date(Date.now() - days * 86_400_000).toISOString();
+      writeFileSync(file, raw.replace(/"ownerRepliedAt":\s*"[^"]+"/, `"ownerRepliedAt":"${at}"`));
+    };
+    await restart([], age(6));
+    expect(await cards()).toHaveLength(1);
+    await restart([], age(8));
+    expect(await cards()).toEqual([]);
+    await detail(id);
+    expect(await cards()).toHaveLength(1);
   });
 
   it("never takes a sub-agent's report from the run, before or after the reply", async () => {

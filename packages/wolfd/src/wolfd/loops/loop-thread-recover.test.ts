@@ -30,3 +30,34 @@ describe("recoverSaved", () => {
     }
   });
 });
+
+describe("prune", () => {
+  it("keeps a run the owner replied to while older ones were being removed", async () => {
+    const den = mkdtempSync(join(tmpdir(), "loop-prune-"));
+    try {
+      const closed = (id: string) => ({
+        ...row(id),
+        closedReason: "loop run finished",
+      });
+      for (const id of ["first", "second"]) saveThread(den, closed(id));
+      const replied = async () =>
+        saveThread(den, {
+          ...closed("second"),
+          ownerRepliedAt: "2027-01-01T00:00:00.000Z",
+        });
+      const threads = new Map([["second", { close: replied, threadSummary: () => ({}) }]]);
+      const loops = new LoopThreads({
+        name: "w",
+        opts: { den },
+        keep: 0,
+        threads,
+        focusStore: { unbind: () => {} },
+        emit: () => {},
+      } as never);
+      await loops.prune("work-wolfpack-loop0001");
+      expect(loadThreads(den).map((r) => r.id)).toContain("second");
+    } finally {
+      rmSync(den, { recursive: true, force: true });
+    }
+  });
+});

@@ -68,7 +68,7 @@ import type { HeldOrigin } from "./queue/held-store.js";
 import { ThreadCompaction } from "./thread-compaction.js";
 import { ThreadReplay } from "./thread-replay.js";
 import { HttpError } from "../http-error.js";
-import { openRunChat } from "../loops/run-chat.js";
+import { RunChat } from "../loops/run-chat.js";
 import { memory } from "../adapters/memory.js";
 import { cardQuestionText } from "../children/child-text.js";
 import type { ThreadChild } from "./thread-child.js";
@@ -145,6 +145,12 @@ export class ThreadRuntime {
       detail: () => this.detail(),
       closed: () => !!this.summary.closed && !this.ownerRepliedAt,
     });
+    this.runChat = new RunChat(
+      this,
+      host,
+      () => this.ownerQueue.retire(),
+      (message) => this.emit({ type: "error", message }),
+    );
     this.compaction = new ThreadCompaction(conv, summary.id, (compacting) => this.emit({ type: "context-changed", compacting }));
     this.watchdog = new StallWatchdog({
       threadId: summary.id,
@@ -262,6 +268,7 @@ export class ThreadRuntime {
   }
 
   ownerRepliedAt?: string;
+  private readonly runChat: RunChat;
 
   /** A loop run that is over, its sub-agents included, is history: only the owner's reply to the run's own thread starts a turn there. */
   get runOver(): boolean {
@@ -271,7 +278,11 @@ export class ThreadRuntime {
   /** The loop run just ended: keep what waits on disk unsent and settle its cards. */
   retireRun(): void {
     this.held.close();
-    if (this.summary.kind === "loop") void this.dropRunInput().catch((e) => this.host.onError(e));
+    if (this.summary.kind === "loop")
+      void this.runChat
+        .drop()
+        .then(() => this.runChat.sayNotSent())
+        .catch((e) => this.host.onError(e));
     this.cardOps.supersedePending(true);
     for (const d of this.host.descendantsOf?.(this.summary.id) ?? []) if (d !== this && d.runOver) d.retireRun();
   }
@@ -280,11 +291,6 @@ export class ThreadRuntime {
   private dropCardsIfOver(): void {
     for (const id of this.cardOps.superseded().keys()) this.cards.discard(id);
     if (this.runOver && !this.ownerRepliedAt) this.cards.dismissUnclaimed(true);
-  }
-
-  private async dropRunInput(): Promise<void> {
-    const lost = await this.ownerQueue.retire();
-    if (lost.length) this.emit({ type: "error", message: `Not sent, because the loop run ended: ${JSON.stringify(lost.join("\n\n"))}` });
   }
 
   /** Attach the single watcher and start pumping. */
@@ -343,7 +349,7 @@ export class ThreadRuntime {
 
   /** A steer or follow-up the engine accepted but has not started yet: another run follows the one that is ending. */
   get hasQueuedInput(): boolean {
-    return this.ownerQueue.queuedCount > 0;
+    return this.ownerQueue.queuedCount > 0 || (this.summary.kind === "loop" && (this.runChat.arriving > 0 || this.ownerQueue.pending()));
   }
 
   /** Messages the engine accepted at the submit entry and no turn has taken yet (a count only). */
@@ -776,13 +782,8 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
-        const undo =
-          this.runOver && !this.ownerRepliedAt ? await this.dropRunInput().then(() => openRunChat(this, this.host, Number(this.conv.id))) : undefined;
-        const stops = this.stops;
-        const r = await this.conv.submit(req).catch((e: unknown) => {
-          undo?.();
-          throw e;
-        });
+        let stops = this.stops;
+        const r = await this.runChat.send(() => ((stops = this.stops), this.conv.submit(req)));
         if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
@@ -824,7 +825,7 @@ export class ThreadRuntime {
       });
       return { messageId: id, disposition: "held" };
     }
-    return this.deliver(text, whenBusy, refs, opts);
+    return fromOwner ? this.runChat.arrive(() => this.deliver(text, whenBusy, refs, opts)) : this.deliver(text, whenBusy, refs, opts);
   }
 
   private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
@@ -842,7 +843,7 @@ export class ThreadRuntime {
     // Only what the owner typed invokes a skill. Its block goes right before the text, so the notes and notices below stay
     // in front; everything else is escaped, so only that block is ever hidden (skill-block.ts).
     const typed = opts.typed ?? (fromOwner ? [text] : []);
-    text = (this.host.den ? invokedSkills(this.host.den, typed) : "") + escapeSkillHeaders(text);
+    text = (this.host.den ? invokedSkills(this.host.den, typed, this.runChat.preface()) : "") + escapeSkillHeaders(text);
     // At a turn boundary (nothing running) an operator/card message carries one coalesced notice of what changed on the
     // bound item. Machine submits (subagent deliveries) leave it for the next one. A slow Work API drops only the task part (the deadline is applied inside taskNotice).
     let notice: PendingNotice | undefined;
@@ -886,12 +887,15 @@ export class ThreadRuntime {
       throw new HttpError("engine_error", e instanceof Error ? e.message : "submit failed");
     }
     notice?.commit();
+    if (fromOwner && this.summary.kind === "loop" && !(await this.runChat.keepLate(r, typed, (id) => this.ownerQueue.takeBack(id))))
+      return { messageId: r.messageId, disposition: r.disposition };
     if (!opts.internal) this.ownerQueue.track(r, { text: textOnly, typed, refs, origin: opts.origin });
     // An owner message typed mid-turn supersedes the pending cards now (the engine places it later, after the tool round).
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) recordSubmissionQuietly(this.host.den, this.summary.id, r.messageId, refs);
     if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
+    this.runChat.sayNotSent(); // once the turn is under way: the stream drops what was said before it
     return { messageId: r.messageId, disposition: r.disposition };
   }
 

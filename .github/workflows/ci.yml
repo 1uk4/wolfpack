@@ -53,6 +53,9 @@ jobs:
       - name: re-export shims (only folder index barrels and package entry files may be pure re-exports)
         if: env.ANY == 'true'
         run: pnpm check:shims
+      - name: code rules (rule examples, rule index, no disable comments for wp rules)
+        if: env.ANY == 'true'
+        run: pnpm check:rules
       - name: knip (unused files, exports and dependencies)
         if: env.ANY == 'true'
         run: pnpm check:knip

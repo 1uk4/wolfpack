@@ -22,7 +22,6 @@ interface AfterResponseCall {
 
 export interface TestWolfOptions {
   script: FauxResponseStep[];
-  /** Model ids the scripted provider lists beside the tiers' own. */
   extraModels?: string[];
   hooks?: {
     afterResponse?: (call: AfterResponseCall) => void | Promise<void>;

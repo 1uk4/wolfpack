@@ -165,7 +165,7 @@ describe("New loop wizard model", () => {
     await click(button(doc, /Back/));
     await act_(() => set([...doc.querySelectorAll("select")][1]!, "bravo"));
     await click(button(doc, /Next/));
-    await act_(() => {}); // the new wolf's settings are still being read
+    await act_(() => {}); // Let the new wolf's settings load.
     assert.equal(trigger().textContent, "Default · Acme large");
     await submit();
     await click(button(doc, /Create/));

@@ -27,7 +27,7 @@ function fakeApi(
   };
   return { api: { work } as unknown as Api, calls };
 }
-const write = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip" }, durationMinutes: 20 } as const;
+const write = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", model: null }, durationMinutes: 20 } as const;
 
 describe("loop writes", () => {
   it("writes Prompt, cap, then the loop block, one field each with a fresh etag, keeping enabled and lastRun", async () => {
@@ -36,7 +36,7 @@ describe("loop writes", () => {
     assert.deepEqual(calls, [
       { op: "update", body: { section: { name: "Prompt", text: "New prompt" } }, ifMatch: "e1" },
       { op: "update", body: { schedule: { minutes: 20 } }, ifMatch: "e2" },
-      { op: "update", body: { loop: { ...write.loop, enabled: false, lastRun: null } }, ifMatch: "e3" },
+      { op: "update", body: { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: false, lastRun: null } }, ifMatch: "e3" },
     ]);
   });
 
@@ -172,7 +172,7 @@ describe("loop writes", () => {
 describe("a loop's model pick", () => {
   const pick = { provider: "acme", id: "large-1" };
   const stored = { loop: { repeat: "0 8 * * *", whenBusy: "wait", ifOffline: "skip", enabled: true, lastRun: null, model: pick } };
-  const withModel = (model: typeof pick | null) => ({ ...write, loop: { ...write.loop, ...(model ? { model } : {}) } });
+  const withModel = (model: typeof pick | null) => ({ ...write, loop: { ...write.loop, model } });
   const loopOf = (c: Call | undefined) => (c!.body as { loop: Record<string, unknown> }).loop;
 
   it("is written when set or cleared (null), and left out when unchanged", async () => {

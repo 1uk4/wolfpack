@@ -8,10 +8,12 @@
 import { parseArgs } from "node:util";
 import { loadWolfConfig } from "@wolfpack/engine";
 import { checkImage } from "@wolfpack/engine/tools";
+import { installCrashGuard } from "../crash-guard.js";
 import { usage } from "../wolfd/adapters/usage.js";
 import { isSupervised, startWolf } from "../wolfd/run.js";
 
 const USAGE = "usage: wolfd --config <wolf.yaml> [--socket <path> | --port N]";
+const guard = installCrashGuard(process);
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -71,6 +73,7 @@ async function main(): Promise<void> {
     ...(priceOverride ? { usagePriceOverride: priceOverride } : {}),
     ...(restart ? { restart } : {}),
   });
+  guard.markStarted();
   console.log(`wolfd: ${wolf.config.identity.name} serving ${wolf.url}`);
   let stopping = false;
   const stop = () => {

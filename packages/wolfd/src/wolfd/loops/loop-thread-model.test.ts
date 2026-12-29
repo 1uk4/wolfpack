@@ -1,4 +1,3 @@
-/** A loop's picked model (work-wolfpack-ik0WhkH): the run thread runs on it, or once on the wolf's default, and the hub is told which. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";

@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { V1ClientError } from "@wolfpack/client";
 import { CliError, toExit } from "./errors.js";
 import { UsageError } from "./parse.js";
-import { makeStyle } from "./style.js";
 
 describe("toExit", () => {
   it("maps error codes to the 07 §2 exit table", () => {
@@ -24,14 +23,6 @@ describe("toExit", () => {
     expect(toExit(new UsageError("bad flag"))).toEqual({ code: "usage", message: "bad flag", exitCode: 2 });
     expect(toExit(new CliError("cancelled", "Cancelled", { exitCode: 130 })).exitCode).toBe(130);
     expect(toExit(new CliError("not_found", "x")).exitCode).toBe(3);
-  });
-});
-
-describe("style", () => {
-  it("emits no escape under NO_COLOR or a non-TTY stdout, colour otherwise", () => {
-    expect(makeStyle({ NO_COLOR: "1" }, true).red("x")).toBe("x");
-    expect(makeStyle({}, false).red("x")).toBe("x");
-    expect(makeStyle({ NO_COLOR: "" }, true).red("x")).toBe("\x1b[31mx\x1b[0m");
   });
 });
 

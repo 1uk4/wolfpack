@@ -1,7 +1,3 @@
-/**
- * Which model a loop run uses (work-wolfpack-ik0WhkH): the loop's pick, stored on the run thread like any thread's pick, else the
- * wolf's default. `ran` is what the hub is told; it is also kept on the thread row, for the report after a wolfd restart.
- */
 import type { ThreadRuntime } from "../threads/thread.js";
 import { loadThreads, saveThread, saveThreadModel, type SavedThread, type ThreadModelRef } from "../threads/threads.js";
 
@@ -12,7 +8,6 @@ export interface RunModelDeps {
   threadId: string;
   thread: ThreadRuntime;
   pick: ThreadModelRef | undefined;
-  /** Absent, or a wolf that cannot switch models: a pick cannot be used. */
   effective: EffectiveModel | undefined;
   canSwitch: boolean;
   onError(e: unknown): void;
@@ -22,7 +17,6 @@ const same = (a: ThreadModelRef, b: ThreadModelRef): boolean => a.provider === b
 
 export class RunModel {
   ran: NonNullable<SavedThread["ran"]> = {};
-  /** The run is on a pick that is not the default: a failed turn may be sent again. */
   onPick = false;
 
   constructor(private readonly d: RunModelDeps) {}
@@ -31,7 +25,6 @@ export class RunModel {
     return this.d.effective?.(this.d.thread, null).effective;
   }
 
-  /** Before the first prompt: saving the pick is not enough, the attached conversation needs a refresh to use it. */
   async apply(): Promise<void> {
     const { pick, thread } = this.d;
     if (!pick) {
@@ -45,7 +38,7 @@ export class RunModel {
       await thread.refreshModel();
     } catch (e) {
       this.d.onError(e);
-      this.store(null); // the refused configure left the default in place
+      this.store(null);
       return this.useDefault(pick);
     }
     if (view?.fallback) return this.useDefault(pick);
@@ -55,7 +48,6 @@ export class RunModel {
     this.record({ model });
   }
 
-  /** Put the thread back on the default. Throws when the engine refuses: the run then stays reported as on the pick. */
   async fallBack(): Promise<void> {
     const { pick, thread } = this.d;
     this.onPick = false;
@@ -80,6 +72,5 @@ export class RunModel {
   }
 }
 
-/** Whether the run has done anything the owner could see or that had an effect: reply text or a tool call. */
 export const hasActed = (t: ThreadRuntime): boolean =>
   t.detail().messages.some((m) => m.role === "assistant" && (m.text.trim() !== "" || (m.tools?.length ?? 0) > 0));

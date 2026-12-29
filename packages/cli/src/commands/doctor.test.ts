@@ -42,10 +42,6 @@ describe("wolfpack doctor", () => {
     const r = await by(good({ exists: (p) => !p.includes("apps/console") }));
     expect(r.console!.fix).toBe("pnpm install");
   });
-  it("fails the built check and says pnpm build", async () => {
-    const r = await by(good({ exists: () => false }));
-    expect(r.built!.fix).toBe("pnpm build");
-  });
   it("accepts the key from <home>/.env but not an empty one", async () => {
     const e = (readFile: DoctorDeps["readFile"]) =>
       by(

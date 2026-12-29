@@ -1,4 +1,3 @@
-/** A loop's picked model on the real engine (work-wolfpack-ik0WhkH): how an unknown model id surfaces, and what a run's sub-agents use. */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,7 +20,6 @@ afterEach(async () => {
   results = [];
 });
 
-/** One run of a loop whose pick is scripted/`pick`. */
 async function run(pick: string, script: FauxResponseStep[]) {
   workApi = createServer((req, res) => {
     let raw = "";

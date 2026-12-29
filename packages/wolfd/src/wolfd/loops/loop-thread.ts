@@ -1,8 +1,3 @@
-/**
- * Loop threads (work-wolfpack-uQZeXFE): one plain thread per run of a loop work item. No worktree, bound to the loop item, never the
- * home thread. The first prompt is the item's `## Prompt`; the first turn's end (or the time cap) is the run's end, reported to the hub.
- * A turn on the loop's picked model that errors before doing anything is sent once more on the default (loop-model.ts).
- */
 import { DEFAULT_THREAD_SETTINGS, ThreadModelRefSchema, type AnyThreadSummary, type LoopRunResultBody, type WolfLoopRunResponse } from "@wolfpack/protocol";
 import { kb } from "../adapters/kb.js";
 import { hub as hubPort } from "../adapters/hub.js";
@@ -29,7 +24,6 @@ interface LoopItem {
   domain: string;
   prompt: string;
   durationMinutes: number;
-  /** The loop's picked model; absent = the wolf's default. */
   model?: ThreadModelRef;
   lastRun?: { at: string; status: string; summary: string };
 }
@@ -44,7 +38,6 @@ export interface LoopThreadDeps {
   emit(draft: WolfEventDraft): void;
   /** Mark a thread closed read-only history (keeps the record). */
   close(t: ThreadRuntime, reason: string): void;
-  /** The model a thread with this stored pick runs on. */
   effectiveModel?: EffectiveModel;
   /** Closed run threads kept per loop (default 50). */
   keep?: number;
@@ -177,7 +170,6 @@ export class LoopThreads {
       try {
         return await send(workId, runId, body);
       } catch (e) {
-        // A hub older than the model fields refuses them: send the rest at once, without spending the retry.
         if (hubPort().isInvalidRequest(e) && (body.model || body.fallbackFrom)) {
           const { model: _m, fallbackFrom: _f, ...rest } = body;
           body = rest;
@@ -267,7 +259,7 @@ export class LoopThreads {
         clearTimeout(recheck);
         unobserve();
         release();
-        const { ran } = model; // as of now: a model switch still under way has run nothing
+        const { ran } = model; // Read now: a model still being switched to has run nothing, so don't report it.
         void (async () => {
           try {
             if (status === "failed" && thread.isRunning) await thread.abort().catch(() => {});
@@ -295,18 +287,18 @@ export class LoopThreads {
       const prompt = loopPrompt({ ...item, durationMinutes: capMinutes });
       const send = () => thread.submit(prompt, "steer", [], { origin: "system" });
       const errored = "the turn ended in an error";
-      /** Set while the failed pick is replaced: turn ends in that window belong to the failed attempt. */
+      /** Turn ends while switching belong to the failed attempt. */
       let switching = false;
       const retryOnDefault = async () => {
         switching = true;
         try {
-          if (thread.isRunning) await thread.abort(); // a queued message started its own run on the pick
+          if (thread.isRunning) await thread.abort(); // A queued message may have started a run on the pick.
           if (done) return;
           await model.fallBack();
           if (done) return;
           switching = false;
           await send();
-          if (done && thread.isRunning) await thread.abort(); // the cap passed while the prompt was on its way
+          if (done && thread.isRunning) await thread.abort(); // The cap may have passed during send(): don't leave that run going.
         } catch (e) {
           onError(e);
           slot.finish("failed", errored);

@@ -530,7 +530,6 @@ function assertLoopValid(raw: unknown, item: { assignee: string | null | undefin
   return { ...loop, repeat: loop.repeat.trim() };
 }
 
-/** A written block's `model` as stored: omitted keeps `current`, null clears it (the key is absent, never null). */
 function withModelPick(raw: unknown, current?: Loop["model"]): unknown {
   if (!raw || typeof raw !== "object") return raw;
   const { model, ...rest } = raw as Record<string, unknown>;
@@ -538,10 +537,6 @@ function withModelPick(raw: unknown, current?: Loop["model"]): unknown {
   return pick === undefined || pick === null ? rest : { ...rest, model: pick };
 }
 
-/**
- * The events of one loop write, for one ledger append: the block, then the pick when it differs from `previous`. Removing the
- * loop needs no pick event: the fold drops the pick with the block.
- */
 function loopEvents(id: WorkId, at: string, loop: Loop | null, previous?: Loop["model"]): [WorkEvent, ...WorkEvent[]] {
   const block: WorkEvent = { type: "work.loop", id, at, loop: loop && storedLoop(loop) };
   const changed = loop && (loop.model?.provider !== previous?.provider || loop.model?.id !== previous?.id);

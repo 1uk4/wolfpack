@@ -125,6 +125,7 @@ describe("pack writes", () => {
     const e = await exitOf(wolfSet(d, io, "alpha", ["notes=x"]));
     expect(e.code).toBe("conflict");
     expect(e.message).toContain("changed");
+    expect(e.message).toContain('"e2"');
     expect(calls).toHaveLength(1);
   });
   it("wolf retire shows what was reassigned and released", async () => {
@@ -137,10 +138,6 @@ describe("pack writes", () => {
 });
 
 describe("conflicts and other pack writes", () => {
-  it("the conflict message carries the current etag the hub returned", async () => {
-    const { d } = deps({ stale: true });
-    expect((await exitOf(wolfSet(d, io, "alpha", ["notes=x"]))).message).toContain('"e2"');
-  });
   it("wolf add on an offline machine fails fast with machine_offline (exit 8) and writes nothing to the pack", async () => {
     const { d, calls } = deps({ link: "offline" });
     expect(await exitOf(wolfAdd(d, io, "howler", "ranger"))).toMatchObject({ code: "machine_offline", exitCode: 8 });

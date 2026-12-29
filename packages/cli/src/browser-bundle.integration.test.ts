@@ -16,16 +16,6 @@ afterEach(() => {
 });
 
 describe("browser extension bundling", () => {
-  it("builds the real bundle (proves playwright-core/package.json resolves)", async () => {
-    const out = tmp();
-    expect(await buildDurableExtension("browser", out)).toBe(true);
-    const dir = path.join(out, "wolfpack-browser");
-    expect(fs.existsSync(path.join(dir, "index.js"))).toBe(true);
-    expect(fs.existsSync(path.join(dir, "browsers.json"))).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).name).toBe("playwright-core");
-    expect(fs.readdirSync(out).filter((n) => n.startsWith("."))).toEqual([]); // no staging dir left behind
-  }, 120000);
-
   it("skips (false + visible reason) when playwright-core is unavailable, leaving an existing install alone", async () => {
     const out = tmp();
     const dir = path.join(out, "wolfpack-browser");
@@ -52,5 +42,7 @@ describe("browser extension bundling", () => {
     expect(fs.readdirSync(out).filter((n) => n.startsWith("."))).toEqual([]);
     expect(fs.existsSync(path.join(out, "wolfpack-browser", "stale.txt"))).toBe(false);
     expect(fs.existsSync(path.join(out, "wolfpack-browser", "index.js"))).toBe(true);
+    expect(fs.existsSync(path.join(out, "wolfpack-browser", "browsers.json"))).toBe(true);
+    expect(JSON.parse(fs.readFileSync(path.join(out, "wolfpack-browser", "package.json"), "utf8")).name).toBe("playwright-core");
   }, 120000);
 });

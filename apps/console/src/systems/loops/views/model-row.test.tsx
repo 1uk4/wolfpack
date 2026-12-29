@@ -1,4 +1,3 @@
-/** Seam: the loop detail panel's editor (Model row) over a fake SDK client. Catches: the loop write for a pick and for going back to the default, the default staying clickable when the wolf is out of reach, a failed model list. Misses: layout. */
 import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";

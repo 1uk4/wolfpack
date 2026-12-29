@@ -1,8 +1,7 @@
 "use client";
 import { ArrowLeftIcon, RepeatIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { AnyThreadSummary } from "@wolfpack/protocol";
-import { useLoopRun, useLoopRunStart } from "./loop-run";
+import { useLoopRun, useLoopRunStart } from "../../../systems/loops/hooks";
 import type { AttachedRef } from "../../thread/chat-bar";
 
 function runTime(iso: string): string {
@@ -32,15 +31,15 @@ export function RunReplyHint(): ReactNode {
   );
 }
 
-export function BackToThread({
+export function BackToThread<T extends { id: string; title: string; kind?: string }>({
   to,
   threads,
   titleOf,
   onBack,
 }: {
   to: AttachedRef | null;
-  threads: Record<string, AnyThreadSummary[] | undefined>;
-  titleOf: (thread: AnyThreadSummary, wolf: string) => string;
+  threads: Readonly<Record<string, readonly T[] | undefined>>;
+  titleOf: (thread: T, wolf: string) => string;
   onBack: ((to: AttachedRef) => unknown) | undefined;
 }): ReactNode {
   if (!to) return null;

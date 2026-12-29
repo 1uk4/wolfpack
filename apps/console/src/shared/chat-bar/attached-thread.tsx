@@ -25,7 +25,7 @@ import { useBarThread } from "../panes/bar-thread";
 import { useLayoutOptional } from "../panes/pane-context";
 import { useSystems } from "../shell/systems-context";
 import { focusedThread } from "./chat-bar-io";
-import { useLoopRun, type LoopRunLookup } from "./run/loop-run";
+import { useLoopRun, type LoopRunLookup } from "../../systems/loops/hooks";
 import { useRunReturn } from "./run/run-open";
 import { useFramePresence, useFrameThreads, type FrameWolf } from "../shell/frame-data";
 

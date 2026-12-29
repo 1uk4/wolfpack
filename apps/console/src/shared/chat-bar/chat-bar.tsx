@@ -86,7 +86,7 @@ import { zClass } from "../ui/z-layers";
 import { useKeyboardInset } from "./use-keyboard-inset";
 import { isFinishedRun, loopName } from "../thread/loop-run";
 import { BackToThread, FinishedRunMeta, RunReplyHint } from "./run/finished-run";
-import { useLoopRun } from "./run/loop-run";
+import { useLoopRun } from "../../systems/loops/hooks";
 
 const loadComposer = () => import("./chat-bar-composer");
 const BarComposer = lazy(loadComposer);

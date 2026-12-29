@@ -1,11 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo } from "react";
-import { useRuntime } from "../../app/app";
-import { useServiceQuery } from "../../query/hooks";
-import { loopList } from "../../query/loops-service";
 import { useFrameNeedsYou, useFrameThreadExists } from "../../shell/frame-data";
 import { useAttachedThread } from "../attached-thread";
-import { useLoopRun } from "../run/loop-run";
+import { useLatestRunThread, useLoopListResponse, useLoopRun } from "../../../systems/loops/hooks";
 import { useNeedsYouItems } from "../needs-you-items";
 import { loopOfRunThread } from "../../thread/loop-run";
 
@@ -30,8 +27,8 @@ export interface MenuLoops {
 }
 
 function useMenuLoops(open: boolean): MenuLoops {
-  const api = useRuntime().client.api;
-  const { data, error, refresh } = useServiceQuery(loopList(api));
+  const latestRun = useLatestRunThread();
+  const { data, error, refresh } = useLoopListResponse();
   const { load } = useFrameNeedsYou();
   const threadExists = useFrameThreadExists();
   const attachedRun = useLoopRun(useAttachedThread()?.attached?.threadId).thread;
@@ -64,11 +61,10 @@ function useMenuLoops(open: boolean): MenuLoops {
   const latest = useCallback(
     async (loop: MenuLoop) => {
       if (loop.threadId) return loop.threadId;
-      const runs = await api.work.listLoopRuns({ path: { id: loop.id }, query: { limit: 5 } });
-      const id = runs.items.find((r) => r.threadId)?.threadId;
+      const id = await latestRun(loop.id);
       return id && (await threadExists(id)) ? id : null;
     },
-    [api, threadExists],
+    [latestRun, threadExists],
   );
   return {
     items,

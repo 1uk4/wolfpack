@@ -1,6 +1,9 @@
 "use client";
+import type { AnyThreadSummary, LoopsResponse } from "@wolfpack/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
+import { queries as frameQueries } from "../../shared/query/frame-service";
+import { isLoopRunId } from "../../shared/thread/loop-run";
 import { loopList } from "../../shared/query/loops-service";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
@@ -64,4 +67,26 @@ export function useDraftLoop(): (req: DraftRequest) => Promise<LoopDraft> {
 export function useThreadRemoved(): (threadId: string) => Promise<boolean> {
   const api = useRuntime().client.api;
   return (id) => isThreadRemoved(api, id);
+}
+
+export interface LoopRunLookup {
+  thread: AnyThreadSummary | undefined;
+  gone: boolean;
+}
+export function useLoopRun(threadId: string | null | undefined): LoopRunLookup {
+  const api = useRuntime().client.api;
+  const q = useServiceQuery(threadId && isLoopRunId(threadId) ? frameQueries.loopThread(api, threadId) : null);
+  return { thread: q.data ?? undefined, gone: q.data === null };
+}
+export function useLoopRunStart(workId: string | undefined, threadId: string): string | undefined {
+  const api = useRuntime().client.api;
+  const q = useServiceQuery(workId ? frameQueries.loopRunStart(api, workId, threadId) : null);
+  return q.data ?? undefined;
+}
+export function useLoopListResponse(): QueryShape<LoopsResponse> {
+  return useServiceQuery(loopList(useRuntime().client.api));
+}
+export function useLatestRunThread(): (loopId: string) => Promise<string | undefined> {
+  const api = useRuntime().client.api;
+  return useCallback(async (id) => (await api.work.listLoopRuns({ path: { id }, query: { limit: 5 } })).items.find((r) => r.threadId)?.threadId, [api]);
 }

@@ -15,7 +15,7 @@ export function FinishedRunMeta({ threadId }: { threadId: string }): ReactNode {
   const workId = useLoopRun(threadId).thread?.boundWorkItem;
   const startedAt = useLoopRunStart(workId, threadId);
   return (
-    <div data-testid="chat-bar-finished-run" className="flex min-w-0 items-center gap-2 px-1.5 font-ui text-xs text-muted-foreground">
+    <div data-testid="chat-bar-finished-run" className="flex min-w-0 items-center gap-2 px-1.5 pt-1 font-ui text-xs max-md:pt-2 text-muted-foreground">
       <RepeatIcon aria-hidden className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">{startedAt ? `Loop run · ${runTime(startedAt)}` : "Loop run"}</span>
       <span className="shrink-0 rounded border px-1.5">Finished</span>

@@ -105,7 +105,7 @@ export const LoopSchema = z
   .strict();
 export type Loop = z.infer<typeof LoopSchema>;
 
-/** The stored block has no `model`; a new loop key must be stored apart too (decision 0127). */
+/** The stored block has no `model`: older releases drop a block with unknown keys, so store any new key apart too (decision 0127). */
 const StoredLoopSchema = LoopSchema.omit({ model: true });
 export const storedLoop = ({ model: _model, ...loop }: Loop): Omit<Loop, "model"> => loop;
 

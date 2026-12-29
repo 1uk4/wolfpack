@@ -258,7 +258,7 @@ export class LoopThreads {
         clearTimeout(recheck);
         unobserve();
         release();
-        const { ran } = model; // Snapshot: a model switch still in flight has run nothing.
+        const { ran } = model; // Read now: a model still being switched to has run nothing, so don't report it.
         void (async () => {
           try {
             if (status === "failed" && thread.isRunning) await thread.abort().catch(() => {});
@@ -297,7 +297,7 @@ export class LoopThreads {
           if (done) return;
           switching = false;
           await send();
-          if (done && thread.isRunning) await thread.abort(); // The cap may have passed during send().
+          if (done && thread.isRunning) await thread.abort(); // The cap may have passed during send(): don't leave that run going.
         } catch (e) {
           onError(e);
           slot.finish("failed", errored);

@@ -90,18 +90,6 @@ const cached = (c: { getQueryCache(): { getAll(): { state: unknown; queryKey: un
   ]);
 
 describe("GoogleConnect", () => {
-  it("saves the client straight to the hub, creates the connection and keeps the secret out of the caches", async () => {
-    const f = await setup();
-    await toSecret(f.host);
-    assert.deepEqual(f.calls.saved, [{ body: { clientId: ID, clientSecret: SECRET } }]);
-    assert.ok(f.calls.gets >= 2, "the status is read again after saving");
-    assert.equal(f.calls.create.length, 1);
-    const { id, service, auth, url } = f.calls.create[0]!.body;
-    assert.deepEqual({ service, auth, url }, { service: "google", auth: "oauth", url: "https://www.googleapis.com/?gmail=read&calendar=read" });
-    assert.deepEqual(f.done, [id]);
-    assert.doesNotMatch(cached(f.queryClient), new RegExp(SECRET));
-  });
-
   it("keeps the secret out of the caches when saving fails", async () => {
     const f = await setup();
     f.fail.save = true;

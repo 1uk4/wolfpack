@@ -180,6 +180,7 @@ describe("adding Google from Connections", () => {
     await f.fill('input[type="text"]', ID);
     await f.fill('input[type="password"]', SECRET);
     await f.submit();
+    assert.deepEqual(f.calls.saved, [{ body: { clientId: ID, clientSecret: SECRET } }]);
     assert.equal(f.calls.create.length, 1);
     const { id, service, auth, url } = f.calls.create[0]!.body;
     assert.deepEqual({ service, auth, url }, { service: "google", auth: "oauth", url: "https://www.googleapis.com/?gmail=read&calendar=read" });

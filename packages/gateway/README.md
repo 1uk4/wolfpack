@@ -8,6 +8,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
+- `describeSchema(definition, { path, maxBytes })`: a tool's description and input schema as text within a byte limit, whole or in parts named by path. `createDeliveryRecord()` notes which parts a connection was given, per definition hash, and `checkDelivered(parts, definition, args)` refuses a call that relies on one it was not.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
 
 ## What it guarantees

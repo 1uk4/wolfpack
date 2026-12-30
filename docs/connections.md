@@ -68,7 +68,7 @@ The wolf does not make the call. It files a request, carries on, and is told the
 - on the **Approvals** page;
 - in **Needs you**.
 
-The card shows the wolf, the service and its address, the connection, the tool, a short summary and the exact arguments. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, neither the summary nor the arguments, and cannot decide.
+The card shows the wolf, the service and its address, the connection, the tool, a summary and the exact arguments. For [Google](google-setup.md), inviting people and deleting events are always Ask first or Off, and changing an event with guests asks even when the tool is allowed. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, neither the summary nor the arguments, and cannot decide.
 
 Choose **Allow once** or **Don't allow**. An OK is good for that exact call, once. The wolf sends it when it is online. A request that is not decided and sent within 24 hours expires. After you decline, the same call is refused for an hour. A wolf can have 10 calls waiting.
 

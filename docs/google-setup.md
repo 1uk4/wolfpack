@@ -23,19 +23,29 @@ You choose once for Gmail and once for Calendar. Either can be **Off**, but not 
 | Gmail: **Read only** | Search and read your mail and list drafts. | Write anything. |
 | Gmail: **Read and draft** | The same, and create and change drafts for you to check. | Send, reply, forward or delete with its Google tools. |
 | Calendar: **Read** | List and open events. | Change anything. |
-| Calendar: **Add and move events** | The same, and add, move and change events. | Invite people or delete events (see below). |
+| Calendar: **Add and move events** | The same, and add, move and change events. | Invite people or delete events without your OK (see below). |
 
 **A wolf cannot change a draft that has formatting or attachments.** That includes drafts you write in Gmail's normal editor. It can create a new draft instead.
 
 The wolf's Google tools can never send mail. There is no send, reply or forward tool, and you cannot turn one on. This is about the tools. See [the risk](#the-risk) for what the wolf's shell could do with the sign-in.
 
-Some calendar actions need your OK first:
+Some calendar actions always need your OK first:
 
 - Inviting people.
 - Deleting an event.
 - Changing or moving an event that has guests. This also applies to repeating events, events someone else organised, and anything the wolf cannot check.
 
-**Asking first is not available yet, so these calls are refused.** Inviting people stays off and cannot be turned on until then. **Delete events** starts off; you can turn it on, but the call is still refused.
+### What is on at the start
+
+The tools that fit the access you chose start as **Allow**, with two exceptions. **Invite people to events** starts as **Ask first** (with **Add and move events**). **Delete events** starts as **Off**. Both can only be **Off** or **Ask first**. You can set any other tool to **Ask first** too.
+
+### How asking works
+
+The wolf does not make the call. It files a request, and you find it in the thread that asked, on the **Approvals** page and in **Needs you**. The card shows Wolfpack's summary: for an invitation, every guest and the event's times; for a change, the old and new times. Text that came from Google is marked. Choose **Allow once** or **Don't allow**. See [Ask first](connections.md#ask-first).
+
+Without your OK, the wolf's tools never invite anyone, never delete an event, never change an event that has guests or one of the other kinds above, and never make Google email anyone. The only call that makes Google email people is an invitation you allowed. A change you allow to an event with guests sends them no email.
+
+If the event changes while the request waits, nothing is sent. If the answer from Google is lost, the card says it may or may not have gone out; check your calendar. It is not sent again. This is about the tools, not the wolf's shell: see [the risk](#the-risk).
 
 ## Make your Google project
 
@@ -169,4 +179,4 @@ The console has no button that only removes the saved secret. It is in `google-c
 | The wolf gets a 403 saying an API is not enabled | [Turn on the APIs](#turn-on-the-apis) in the same project. Wait a few minutes. |
 | The connection shows **Needs sign-in** | Sign in again. Google ends a sign-in if you revoke it, change your password (with Gmail), or do not use it for six months. See [Google's list](https://developers.google.com/identity/protocols/oauth2#expiration). |
 | The sign-in stops after 7 days | The project is External and in Testing. Make a new project in Personal mode. |
-| "This needs the owner's OK, and asking first isn't available yet. Nothing was sent." | Do that action yourself in Google Calendar. |
+| The wolf says it is waiting for your OK | Open **Approvals** and decide. It expires after 24 hours. |

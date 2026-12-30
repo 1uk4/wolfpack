@@ -3,7 +3,7 @@ import { parseGoogleUrl, type ConnectionTool, type ToolRule } from "@wolfpack/pr
 import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
-import { GOOGLE_NEVER_TOOLS, GOOGLE_TOOL_GROUPS, googleLock, googleSummary } from "../../model/google";
+import { GOOGLE_NEVER_TOOLS, GOOGLE_TOOL_GROUPS, googleAsksAlways, googleLock, googleSummary } from "../../model/google";
 import { PermissionsLink } from "./google-permissions";
 import { HINT } from "./parts";
 import { ToolItem } from "./tools";
@@ -37,7 +37,7 @@ export function GoogleTools({
         <SettingsGroup key={group.service} title={group.title}>
           {Object.entries<string>(group.tools).map(([name, label]) => {
             const tool = tools.find((t) => t.name === name);
-            return tool ? <ToolItem key={name} tool={tool} label={label} locked={googleLock(name, choice)} disabled={disabled} save={save} /> : null;
+            return tool ? <ToolItem key={name} tool={tool} label={label} locked={googleLock(name, choice)} noAllow={googleAsksAlways(name)} disabled={disabled} save={save} /> : null;
           })}
           {group.service === "gmail"
             ? GOOGLE_NEVER_TOOLS.map((label) => (

@@ -105,6 +105,14 @@ describe("a waiting tool call", () => {
     assert.match(text(host), /Look closely/);
   });
 
+  it("shows every line of a long summary as its own line, with every guest, both times and nothing cut", async () => {
+    const guests = Array.from({ length: 50 }, (_, i) => `guest${i}@example.com`).join(", ");
+    const summary = `Change an event.\nGuests already on it: 50, from Google: ${guests}\nIts start (text from Google): "2027-01-05T10:00:00Z\u202E"\nNew start: "2027-01-06T10:00:00Z"`;
+    const { host } = await panel(hub(ask({ summary })));
+    const shown = host.querySelector("#tool-ask-ask-1-summary, [id$=-summary]")!.textContent!;
+    assert.equal(shown, summary.replace("\u202E", "\\u{202E}"));
+  });
+
   it("shows numbers as written, apart from strings", async () => {
     const { host } = await panel(hub(ask({ argsJson: '{"a":12345678901234567890,"b":"12345678901234567890","c":1.0e400,"d":[]}' })));
     assert.equal(args(host), '{\n  "a": 12345678901234567890,\n  "b": "12345678901234567890",\n  "c": 1.0e400,\n  "d": []\n}');

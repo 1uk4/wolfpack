@@ -70,8 +70,8 @@ function standIn(name: string, { over, offline, loading }: State) {
     ...over,
   };
   let tools: ConnectionTool[] = GOOGLE_TOOL_GROUPS.flatMap((g) => Object.keys(g.tools)).map((tool) => {
-    const off = tool === "delete_event" || tool === "invite_people";
-    return { name: tool, hash: "sha256:0000000000000000", schemaBytes: 10, mode: off ? "off" : "allow", status: off ? "off" : "allowed" };
+    const mode = tool === "delete_event" ? "off" : tool === "invite_people" ? "ask" : "allow";
+    return { name: tool, hash: "sha256:0000000000000000", schemaBytes: 10, mode, status: mode === "allow" ? "allowed" : mode };
   });
   const reply = async () => ({ connection });
   const api = {
@@ -79,7 +79,7 @@ function standIn(name: string, { over, offline, loading }: State) {
     setRules: async ({ body }: Parameters<ConnectionsApi["setRules"]>[0]) => {
       tools = tools.map((t) => {
         const rule = body.rules.find((r) => r.tool === t.name);
-        return rule ? { ...t, mode: rule.mode, status: rule.mode === "allow" ? "allowed" : "off" } : t;
+        return rule ? { ...t, mode: rule.mode, status: rule.mode === "allow" ? "allowed" : rule.mode } : t;
       });
       return { ok: true };
     },

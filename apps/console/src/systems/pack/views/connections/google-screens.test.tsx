@@ -147,6 +147,9 @@ const NAMES = [
 const allow = (host: Element, label: string) =>
   [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.textContent === "Allow") as HTMLButtonElement | undefined;
 
+const askFirst = (host: Element, label: string) =>
+  [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.textContent === "Ask first") as HTMLButtonElement | undefined;
+
 describe("Google service screen", () => {
   it("summarises the chosen access and groups the tools under Gmail and Calendar", async () => {
     const f = await setup({}, NAMES);
@@ -164,16 +167,19 @@ describe("Google service screen", () => {
       assert.match(text(f.host), new RegExp(`${row}.{0,40}Never possible with this connection`));
     assert.equal(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]'), null);
     assert.equal(allow(f.host, "Invite people to events")?.disabled, true);
-    assert.match(text(f.host), /asking you first isn't available yet/);
+    assert.equal(askFirst(f.host, "Invite people to events")?.disabled, true);
     assert.equal(allow(f.host, "Add events")?.disabled, true);
     assert.equal(allow(f.host, "Delete events")?.disabled, true);
     assert.equal(allow(f.host, "Write email drafts")?.disabled, false);
   });
 
-  it("lets deleting be allowed, off to start with, when events may be changed", async () => {
+  it("lets inviting and deleting be set to ask first or off, never to allow, when events may be changed", async () => {
     const f = await setup({ url: "https://www.googleapis.com/?gmail=off&calendar=move" }, NAMES);
-    assert.equal(allow(f.host, "Delete events")?.disabled, false);
-    assert.equal(allow(f.host, "Delete events")?.getAttribute("aria-pressed"), "false");
+    for (const row of ["Invite people to events", "Delete events"]) {
+      assert.equal(allow(f.host, row)?.disabled, true, row);
+      assert.equal(askFirst(f.host, row)?.disabled, false, row);
+    }
+    assert.match(text(f.host), /always asks you first/i);
     assert.equal(allow(f.host, "Search email")?.disabled, true);
   });
 

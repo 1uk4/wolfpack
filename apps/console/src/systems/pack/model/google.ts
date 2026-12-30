@@ -67,14 +67,15 @@ export const GOOGLE_TOOL_GROUPS = [
   },
 ] as const;
 
-const INVITE_LOCK = "Can't be allowed: asking you first isn't available yet.";
 const OUTSIDE_LOCK = "Not part of the access you chose.";
 
 export function googleLock(tool: string, choice: WireChoice): string | undefined {
-  if (tool === "invite_people") return INVITE_LOCK;
-  if (tool === "delete_event") return choice.calendar === "move" ? undefined : OUTSIDE_LOCK;
+  if (tool === "invite_people" || tool === "delete_event") return choice.calendar === "move" ? undefined : OUTSIDE_LOCK;
   return googleStartingRules(choice)[tool] === "off" ? OUTSIDE_LOCK : undefined;
 }
+
+export const googleAsksAlways = (tool: string): string | undefined =>
+  tool === "invite_people" || tool === "delete_event" ? "Always asks you first: it can be off or Ask first, never Allow." : undefined;
 
 export function googleSummary({ gmail, calendar }: WireChoice): string {
   const said = (options: readonly { value: string; label: string }[], value: string) => options.find((o) => o.value === value)!.label.toLowerCase();

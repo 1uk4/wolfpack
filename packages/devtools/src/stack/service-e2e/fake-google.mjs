@@ -7,7 +7,7 @@ const { E2E_SERVICE_LOG: LOG, E2E_SERVICE_CONTROL: CONTROL, E2E_TLS_DIR: TLS, E2
 const client = JSON.parse(CLIENT);
 const REDIRECT = "http://127.0.0.1:47814/";
 const EXTRA = "https://www.googleapis.com/auth/drive";
-const defaults = { signIn: "exact", renewal: "exact", life: 3600 };
+const defaults = { signIn: "exact", renewal: "exact", life: 3600, etag: '"1"' };
 const state = { ...defaults };
 const secrets = { codes: [], verifiers: [], access: [], refresh: [] };
 const codes = new Map();
@@ -93,7 +93,9 @@ async function serve(req, res) {
   const url = new URL(req.url, `https://${host}`);
   const route = `${host} ${req.method} ${url.pathname}`;
   const done = (status, body, more) => {
-    const entry = { method: req.method, host, path: url.pathname, query: url.search, status, ...more };
+    const written = url.pathname.startsWith("/calendar/") && raw ? JSON.parse(raw).attendees : undefined;
+    const guests = written && { guests: written.map((a) => a.email) };
+    const entry = { method: req.method, host, path: url.pathname, query: url.search, status, ...guests, ...more };
     appendFileSync(LOG, `${JSON.stringify(entry)}\n`);
     json(res, status, body);
   };
@@ -108,7 +110,8 @@ async function serve(req, res) {
     return done(200, {});
   }
   if (!((access.get(String(req.headers.authorization).replace(/^Bearer /, "")) ?? 0) > Date.now())) return done(401, { error: {} });
-  return API[route] ? done(200, API[route]) : done(404, { error: { message: "no such route" } });
+  const answer = API[route] === EVENT ? { ...EVENT, etag: state.etag } : API[route];
+  return answer ? done(200, answer) : done(404, { error: { message: "no such route" } });
 }
 
 https.createServer({ key: readFileSync(`${TLS}/key.pem`), cert: readFileSync(`${TLS}/cert.pem`) }, serve).listen(443, "0.0.0.0");

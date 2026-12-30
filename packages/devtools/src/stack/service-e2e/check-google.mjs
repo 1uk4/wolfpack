@@ -23,6 +23,7 @@ const ON = [
   "update_event",
 ];
 const API_HOSTS = new Set(["gmail.googleapis.com", "www.googleapis.com"]);
+const TWO_POLLS = 11_000;
 const HOSTS = ["accounts.google.com", "oauth2.googleapis.com", ...API_HOSTS];
 
 function prepare(dir) {
@@ -218,25 +219,78 @@ export async function checkGoogle({ keep = false } = {}) {
       return `connected, ${on.length} tools on, delete_event off; search 1 request, create_draft 1; delete_event 0`;
     });
 
-    await step("invite", "an invitation can't be allowed, is refused and sends nothing", async () => {
+    const GUESTS = ["bob@example.com", "carol@example.com"];
+    const writes = () => requests().filter((r) => r.path.startsWith("/calendar/") && r.method !== "GET");
+    const approve = (id) => s.api("POST", `/v1/work/requests/${id}/approve`, {});
+    const refusedApproval = (id) =>
+      approve(id).then(
+        () => "accepted",
+        (e) => e.message,
+      );
+    const askOf = async (id) => (await s.api("GET", `/v1/work/requests/${id}`)).request.ask;
+    const invite = async (c, guests = GUESTS) => {
+      const before = writes().length;
+      const said = await c.call("invite_people", { guests, eventId: "ev1" });
+      const id = /^Not run\. Waiting for the owner \(([^,]+),/.exec(said)?.[1];
+      need(id, `not asked: ${said.slice(0, 300)}`);
+      await sleep(TWO_POLLS);
+      need(writes().length === before, "something was written before the owner decided");
+      return { id, before };
+    };
+    const told = async (id) => {
+      const text = await eventually(async () => {
+        const thread = await s.thread("w1/home");
+        const message = thread.messages.find((m) => m.role === "user" && m.text.startsWith("Service call ") && m.text.includes(`[tool-ask:${id}]`));
+        return !thread.busy && message?.text;
+      }, `the thread is told about ${id}`);
+      await sleep(TWO_POLLS);
+      return text;
+    };
+    const nothingSent = async ({ id, before }, why, state) => {
+      const text = await told(id);
+      need(writes().length === before, `written: ${JSON.stringify(writes().slice(before))}`);
+      need(why.test(text), `told: ${text.slice(0, 300)}`);
+      const ended = (await askOf(id)).state;
+      need(ended === state, `the hub says ${ended}`);
+      return `0 calendar writes; ${state}: "${text.split("\n")[0]}"`;
+    };
+    let approvedWrite;
+
+    await step("invite-a", "an invitation asks first, shows every guest and is written once after approval", async () => {
       const tool = (await w1.detail()).tools.find((t) => t.name === "invite_people");
-      need(tool.status !== "allowed", "invite_people is switched on");
+      need(tool.status === "ask", `invite_people is ${tool.status}`);
       const refusal = await s.api("PUT", `${w1.base}/${w1.id}/rules`, { rules: [{ tool: tool.name, mode: "allow", hash: tool.hash }] }).then(
         () => "accepted",
         (e) => e.message,
       );
-      need(/: 409 .*cannot be allowed/.test(refusal), `allowing invite_people: ${refusal}`);
-      const from = requests().length;
-      const guests = ["bob@example.com", "carol@example.com"];
-      for (const args of [
-        { guests, title: "Sync", start: "2027-01-06", end: "2027-01-07" },
-        { guests, eventId: "ev1" },
-      ]) {
-        const said = await w1.call("invite_people", args);
-        need(/not switched on/.test(said), said.slice(0, 300));
-      }
-      need(requests().length === from, `refused invitations sent ${JSON.stringify(since(from))}`);
-      return "can't be allowed (409); a new and an existing event both refused; 0 requests";
+      need(/: 409 .*never be allowed/.test(refusal), `allowing invite_people: ${refusal}`);
+      const asked = await invite(w1);
+      const { action } = await askOf(asked.id);
+      need(action.emailGuests, "the ask does not say that guests are mailed");
+      for (const guest of GUESTS) need(action.summary.includes(guest), `${guest} is missing from: ${action.summary}`);
+      await approve(asked.id);
+      need((await told(asked.id)).includes("ran after the owner allowed it"), "not told that it ran");
+      const second = await refusedApproval(asked.id);
+      await sleep(TWO_POLLS);
+      const sent = writes().slice(asked.before);
+      need(sent.length === 1, `${sent.length} writes: ${JSON.stringify(sent)}`);
+      [approvedWrite] = sent;
+      const { method, query, guests } = approvedWrite;
+      need(method === "PATCH" && query === "?sendUpdates=all" && isDeepStrictEqual(guests, GUESTS), JSON.stringify(approvedWrite));
+      return `asked, 0 writes before; ${GUESTS.length} guests shown; 1 ${method}${query} after approval; second approval ${second === "accepted" ? "accepted" : "refused"}, no second write; allow refused (409)`;
+    });
+
+    await step("invite-b", "a declined invitation sends nothing", async () => {
+      const asked = await invite(w1);
+      await s.api("POST", `/v1/work/requests/${asked.id}/reject`, { reason: "not today" });
+      return nothingSent(asked, /the owner declined it/, "declined");
+    });
+
+    await step("invite-c", "an event changed while the invitation waits: nothing is sent", async () => {
+      const asked = await invite(w1, ["dave@example.com"]);
+      await s.service({ etag: '"2"' });
+      await approve(asked.id);
+      return nothingSent(asked, /was refused: .*changed/, "not_sent");
     });
 
     await step("d", "a longer list over a working sign-in changes nothing", async () => {
@@ -304,10 +358,18 @@ export async function checkGoogle({ keep = false } = {}) {
 
     connected = await held();
 
-    await step("g", "disconnect revokes only for the last wolf, or when asked", async () => {
-      let revoked = revokes();
+    await step("invite-d", "a disconnect while the invitation waits: nothing is sent", async () => {
+      const asked = await invite(w1, ["erin@example.com"]);
+      const revoked = revokes();
       await w1.disconnect();
       need(revokes() === revoked, `default disconnect made ${revokes() - revoked} revokes`);
+      const late = await refusedApproval(asked.id);
+      need(late !== "accepted", "a withdrawn invitation was approved");
+      return nothingSent(asked, /the request was withdrawn/, "void");
+    });
+
+    await step("g", "disconnect revokes only for the last wolf, or when asked", async () => {
+      let revoked;
       await w2.works();
       const again = connection("w1", "cn-google-2");
       await again.add();
@@ -321,15 +383,15 @@ export async function checkGoogle({ keep = false } = {}) {
       return "with w2 connected: default 0 revokes and w2 still works, revokeAll 2; last wolf 2";
     });
 
-    await step("h", "no mail is sent and every calendar write is silent", async () => {
+    await step("h", "no mail is sent; only the approved invitation mails guests", async () => {
       const all = requests();
       const sends = all.filter((r) => /\/(messages|drafts)\/send\b/i.test(r.path) || (r.host === "gmail.googleapis.com" && /send/i.test(r.path)));
       need(!sends.length, `send requests: ${JSON.stringify(sends)}`);
-      const writes = all.filter((r) => r.path.startsWith("/calendar/") && r.method !== "GET");
-      need(writes.length >= 2, "no calendar write to judge");
-      const loud = writes.filter((r) => new URLSearchParams(r.query).getAll("sendUpdates").join() !== "none");
-      need(!loud.length, `calendar writes that may mail guests: ${JSON.stringify(loud)}`);
-      return `${all.length} requests, 0 to a send route; ${writes.length} calendar writes (${writes.map((r) => r.method)}), all sendUpdates=none`;
+      const sent = writes();
+      need(sent.length >= 3, "no calendar write to judge");
+      const loud = sent.filter((r) => new URLSearchParams(r.query).getAll("sendUpdates").join() !== "none");
+      need(isDeepStrictEqual(loud, [approvedWrite]), `calendar writes that may mail guests: ${JSON.stringify(loud)}`);
+      return `${all.length} requests, 0 to a send route; ${sent.length} calendar writes (${sent.map((r) => r.method)}), all sendUpdates=none but the approved invitation`;
     });
 
     await step("i", "the client secret and tokens stay in client.json and the wolf's token file", async () => {
@@ -356,5 +418,5 @@ export async function checkGoogle({ keep = false } = {}) {
     if (keep) console.log(`folder kept: ${s.dir}`);
   }
   console.log(`\n${results.map((r) => `${r.name} ${r.ok ? "pass" : "FAIL"}`).join(", ")}`);
-  return results.length === 10 && results.every((r) => r.ok) ? 0 : 1;
+  return results.length === 13 && results.every((r) => r.ok) ? 0 : 1;
 }

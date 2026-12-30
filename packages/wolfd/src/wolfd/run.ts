@@ -77,6 +77,7 @@ import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServe
 import { hub } from "./adapters/hub.js";
 import { connectionsHub, seal } from "./adapters/connections.js";
 import { createConnections } from "./connections/connections.js";
+import type { Network } from "@wolfpack/gateway";
 import { systemServices } from "./connections/system.js";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
@@ -138,6 +139,7 @@ export interface StartWolfOptions {
   usagePriceOverride?: PriceTable;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
+  serviceNetwork?: Network;
 }
 
 export interface ExtensionRuntime {
@@ -373,7 +375,7 @@ async function startConfigured(
   // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
   const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
   const connections = serviceHub
-    ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log, ...systemServices() })
+    ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log, ...systemServices(opts.serviceNetwork) })
     : undefined;
   let opened: { engine: WolfEngine; home?: string } | undefined;
   if (serviceHub && connections)

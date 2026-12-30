@@ -1,8 +1,15 @@
-import { connectService, guardedRequester } from "@wolfpack/gateway";
+import { connectService, gatewayOn, guardedRequester, type Network } from "@wolfpack/gateway";
 import type { ConnectionsOptions } from "./connections.js";
 import { GOOGLE_ORIGINS } from "./google.js";
-import { systemOAuth } from "./sign-ins.js";
+import { systemOAuth, type OAuthPort } from "./sign-ins.js";
 
-export function systemServices(): Pick<ConnectionsOptions, "connect" | "oauth" | "requester"> {
-  return { connect: connectService, oauth: systemOAuth, requester: guardedRequester({ allowedOrigins: [...GOOGLE_ORIGINS] }) };
+const oauthOf = ({ startSignIn, finishSignIn, revokeToken, tokenKeeper }: OAuthPort): OAuthPort => ({ startSignIn, finishSignIn, revokeToken, tokenKeeper });
+
+export function systemServices(network?: Network): Pick<ConnectionsOptions, "connect" | "oauth" | "requester"> {
+  const gateway = network ? gatewayOn(network) : undefined;
+  return {
+    connect: gateway?.connectService ?? connectService,
+    oauth: gateway ? oauthOf(gateway) : systemOAuth,
+    requester: (gateway?.guardedRequester ?? guardedRequester)({ allowedOrigins: [...GOOGLE_ORIGINS] }),
+  };
 }

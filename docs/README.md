@@ -22,6 +22,10 @@ An index of everything in `docs/`. New here? Read the Start here group in order.
 - [licensing.md](licensing.md): a plain summary of the licences for contributors.
 - [roadmap.md](roadmap.md): the older strategic phasing (containers, KB service, pi-durable). Partly historical.
 
+## Services
+
+- [google-setup.md](google-setup.md): connect a wolf to Gmail and Google Calendar with your own Google project.
+
 ## Operating (advanced, optional)
 
 You do not need any of this for a local first run.

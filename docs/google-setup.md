@@ -1,0 +1,129 @@
+# Connect Gmail and Google Calendar
+
+You connect a wolf to your Google account with a Google project that you make yourself. You need a Google account and a web browser.
+
+## Before you start
+
+**This setup has only been tested against a fake Google. It has not been tried with real Google yet.** Some steps may not work as written.
+
+The console screens and the sign-in are still being built. The screen names and buttons below come from the approved design and may differ.
+
+Read [the risk](#the-risk) before you connect real mail.
+
+## What the wolf can and can't do
+
+You choose once for Gmail and once for Calendar.
+
+| Choice | The wolf can | The wolf can't |
+|---|---|---|
+| Gmail: **Read only** | Search and read your mail and list drafts. | Write anything. |
+| Gmail: **Read and draft** | The same, and create and change drafts for you to check. | Send, reply, forward or delete. |
+| Calendar: **Read** | List and open events. | Change anything. |
+| Calendar: **Add and move events** | The same, and add, move and change events. It can ask to invite people or delete an event. | Invite or delete without your OK. |
+
+The wolf's Google tools can never send mail. There is no send, reply or forward tool, and you cannot turn one on. This is about the tools. See [the risk](#the-risk) for what the wolf's shell could do with the sign-in.
+
+Some calendar actions ask you first:
+
+- Inviting people. If you say yes, Google emails the guests an invitation.
+- Deleting an event. Deleting also starts switched off.
+- Changing or moving an event that has guests. This also applies to repeating events, events someone else organised, and anything the wolf cannot check.
+
+**Asking first is a separate feature that is not built yet. Until it is, these calls are refused.**
+
+## Make your Google project
+
+You do this once. Your other wolves can reuse it.
+
+Pick **Personal mode**. It works only for the Google account that owns the project, so sign in to Google with the account whose mail and calendar you want to connect. Google says Personal mode needs no app review and shows no "unverified app" warning. You cannot change a project to or from Personal mode later. See [Google's page on user types](https://support.google.com/cloud/answer/15549945).
+
+Do not use an **External** app in **Testing**. Google ends its sign-in after 7 days.
+
+With a work or school account, your administrator may block some of these steps.
+
+1. In the console, open your wolf's **Connections**, choose **Add service**, then **Google**.
+2. Choose what the wolf may do, then **Continue**.
+3. Choose **Open Google**. It opens [Google's Personal mode setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true). The link may turn on more Google services than the wolf uses.
+4. On Google's page:
+   1. Choose **Create a new project**. Fill in the names it asks for. Any name will do.
+   2. Set the application type to **Desktop app**.
+   3. Tick **Use this client for an AI-powered agent**.
+   4. Read the data policy, tick **I agree**, and choose **Continue**.
+5. Google shows a **Client ID** and a **Client Secret**. Keep this page open. Google may not show the secret again.
+
+Google's pages change. If yours looks different, follow [Google's quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers) and pick a Desktop app.
+
+## Turn on the two APIs
+
+Open each link, check that your new project is selected at the top, and choose **Enable**. If it already says the API is enabled, you are done.
+
+- [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
+- [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
+
+See [Google's help on enabling APIs](https://developers.google.com/workspace/guides/enable-apis).
+
+## Give the console the ID and secret
+
+1. Back in the console, choose **I have them**.
+2. Paste the **Client ID** and the **Client Secret**, then **Continue**.
+
+When you connect another wolf, the console skips the project steps. To use another project, choose **Use a different project**.
+
+## Sign in
+
+1. Choose **Sign in with Google**. A new tab opens.
+2. Pick the account that owns the project, and allow everything it asks for.
+3. You land on a page that does not load. **This is expected.** Its address starts with `http://localhost` or `http://127.0.0.1`.
+4. Copy the whole address from the top of the browser.
+5. Paste it into **Address of that page**, then choose **Finish**.
+
+Why it does not load: after you sign in, Google sends your browser to an address on your own computer. Nothing is listening there. The address carries a one-time code, and pasting it gets that code to your wolf, even when the wolf runs on another machine. Do not share the address with anyone else.
+
+If Google gave more or fewer permissions than you chose, nothing is saved. Sign in again. If it says there are too many, first remove your project's access at [Google's permissions page](https://myaccount.google.com/permissions).
+
+## Where your credentials are kept
+
+| What | Where | Who can read it |
+|---|---|---|
+| Client ID and Client Secret | On the hub, in a file only the hub's user can read. A copy goes to each wolf that signs in. | The hub program, that machine's administrators, anyone with its backups, each of those wolves and its shell. The console never shows the secret again. |
+| The sign-in (Google's tokens) | On the wolf's own machine. Not on the hub. | The wolf, its shell, other wolves on that machine that run as the same user, and that machine's administrators and backups. |
+
+Google says a Desktop app [cannot keep its client secret confidential](https://developers.google.com/identity/protocols/oauth2/native-app). Still, do not share it.
+
+## The risk
+
+Anyone can send you an email or a calendar invitation. The text in it can try to give your wolf orders, and the wolf may follow them.
+
+A wolf has a shell and network access. **Nothing here stops it from leaking what it reads.**
+
+The shell can also reach the sign-in itself. Used directly, it skips the wolf's tools, their settings and the asking. With **Add and move events**, that could include inviting people, which emails them, and deleting events. The read-only choices give a sign-in that cannot write.
+
+The connection is labelled **Not protected**. A protected mode, where the shell cannot reach the sign-in, does not exist yet. We recommend waiting for it before you connect real mail. If you connect now, use an account that holds nothing sensitive, or pick the read-only choices.
+
+## Disconnect and revoke
+
+**Disconnect** in the console removes this wolf's saved sign-in. If no other wolf has Google connected, it also revokes the access at Google. Otherwise there is a box, **Also revoke (signs out your other wolves)**. It is not ticked.
+
+You can also revoke at Google, on [the permissions page](https://myaccount.google.com/permissions) ([help](https://support.google.com/accounts/answer/13533235)).
+
+**Revoking at Google signs out every wolf that uses the same account and project.**
+
+If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not be enough. If the secret has leaked, also replace it in your Google project and in the console.
+
+## Limits
+
+- Your main calendar only.
+- Attachments are not opened or added. The wolf sees their names.
+- Drafts are plain text. A wolf cannot change a draft that has attachments, formatting or a Reply-To. This includes drafts written in Gmail's normal editor.
+- If you edit a draft while the wolf is changing it, your edit can be lost.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| Google says `client_user_mismatch` | Sign in with the account that owns the project. |
+| The console says the address is from an older sign-in | Choose **Sign in again** and paste the new address. |
+| The wolf gets a 403 saying an API is not enabled | [Turn on the two APIs](#turn-on-the-two-apis) in the same project. Wait a few minutes. |
+| The connection shows **Needs sign-in** | Sign in again. Google ends a sign-in if you revoke it, change your password (with Gmail), or do not use it for six months. See [Google's list](https://developers.google.com/identity/protocols/oauth2#expiration). |
+| The sign-in stops after 7 days | The project is External and in Testing. Make a new project in Personal mode. |
+| "This needs your OK, and asking is not built yet." | Do that action yourself in Google Calendar. |

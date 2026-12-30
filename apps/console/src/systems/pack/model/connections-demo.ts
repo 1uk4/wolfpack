@@ -9,6 +9,7 @@ const connection = (id: string, name: string, over: Partial<Connection> = {}): C
   service: "other",
   name,
   url: `https://${name}/mcp`,
+  auth: "key",
   keyHeader: "Authorization",
   state: "connected",
   keyPending: false,
@@ -106,7 +107,13 @@ export function demoConnections(scenario: string): ConnectionsApi {
       };
     },
     create: async ({ body }) => {
-      const c = connection(body.id, body.name, { service: body.service, url: body.url, keyHeader: body.keyHeader, state: "waiting", keyPending: true });
+      const c = connection(body.id, body.name, {
+        service: body.service,
+        url: body.url,
+        keyHeader: "keyHeader" in body ? body.keyHeader : undefined,
+        state: "waiting",
+        keyPending: true,
+      });
       rows = [...rows, c];
       return { connection: c };
     },

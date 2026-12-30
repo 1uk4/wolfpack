@@ -418,3 +418,193 @@ describe("service connections", () => {
     expect((await call(bearer(mintScopedWorkerToken(dir, "h2")), "GET", `${W1}/connection-rules`)).body.blocks).toEqual([{ service: "posthog" }]);
   });
 });
+
+describe("service sign-in", () => {
+  const AT = `${W1}/connections/cn-s`;
+  const later = () => new Date(Date.now() + 600_000).toISOString();
+  const offer = (extra: Record<string, unknown> = {}) => ({
+    authorizeUrl: "https://login.example.com/authorize?state=s",
+    issuer: "https://login.example.com",
+    tokenOrigin: "https://login.example.com",
+    expiresAt: later(),
+    ...extra,
+  });
+  const createSignIn = (changeId = "ch-1") =>
+    ok(owner, "POST", `${W1}/connections`, {
+      auth: "oauth",
+      id: "cn-s",
+      changeId,
+      service: "other",
+      name: "Acme",
+      url: "https://tools.example.com/mcp",
+    });
+  const start = (changeId: string) => call(owner, "POST", `${AT}/sign-in`, { changeId });
+  const finish = (attemptId: string, changeId: string) =>
+    call(owner, "POST", `${AT}/sign-in/finish`, { attemptId, changeId, fingerprint, sealed: `v1.PASTED-${changeId}` });
+  const changes = async () => (await ok(w1, "GET", `${W1}/connection-changes`)).changes;
+  const status = (body: unknown) => ok(w1, "PUT", `${AT}/status`, body);
+  const signedIn = async () => {
+    await createSignIn();
+    await ack("ch-1", { ok: true, signIn: offer() });
+    expect((await finish("ch-1", "ch-2")).status).toBe(200);
+    await ack("ch-2");
+    await publish([["read", HASH]], "cn-s");
+    expect((await allow("read", HASH, "cn-s")).status).toBe(200);
+  };
+
+  it("goes from create to connected, holding the sealed pasted address only until the wolf answers", async () => {
+    expect((await createSignIn()).connection).toMatchObject({ auth: "oauth", state: "waiting", signInPending: "start", keyPending: false });
+    expect(await changes()).toEqual([
+      { kind: "sign_in_start", connectionId: "cn-s", changeId: "ch-1", service: "other", url: "https://tools.example.com/mcp" },
+    ]);
+    const offered = offer();
+    await ack("ch-1", { ok: true, signIn: offered });
+    expect(await one("cn-s")).toMatchObject({ state: "needs_sign_in", signIn: { ...offered, attemptId: "ch-1" } });
+    expect((await finish("ch-1", "ch-2")).body.connection).toMatchObject({ state: "waiting", signInPending: "finish" });
+    expect(holding("PASTED")).toEqual(["connections-sealed/w1.ch-2"]);
+    expect(await changes()).toMatchObject([{ kind: "sign_in_finish", changeId: "ch-2", attemptId: "ch-1", sealed: "v1.PASTED-ch-2" }]);
+    await ack("ch-2");
+    expect(holding("PASTED")).toEqual([]);
+    const done = await one("cn-s");
+    expect(done).toMatchObject({ state: "connected" });
+    expect([done.signIn, done.signInPending, done.keyHeader]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("refuses every sign-in write to anyone but the owner, another wolf's reads and acks, and the other kind of connection", async () => {
+    await createSignIn();
+    await connected("cn-a", "ch-a");
+    const store = createTokenStore(dir);
+    const guest = store.redeem(store.mintPairingCode({ kind: "console" }).code, "guest", "console");
+    for (const who of [w1, w2, bearer(store.issue("machine:h1", "m").token), bearer(guest.token)])
+      for (const path of [`${AT}/sign-in`, `${AT}/sign-in/finish`, `${AT}/sign-out`]) expect((await call(who, "POST", path, {})).status, path).toBe(403);
+    expect((await call(w2, "GET", `${W1}/connection-changes`)).status).toBe(403);
+    expect((await call(w2, "POST", `${W1}/connection-changes/ch-1/ack`, { ok: true, signIn: offer() })).status).toBe(403);
+    expect((await call(owner, "PUT", `${AT}/key`, { changeId: "ch-k", fingerprint, sealed: "v1.x" })).status).toBe(409);
+    for (const path of ["sign-in", "sign-out"])
+      expect((await call(owner, "POST", `${W1}/connections/cn-a/${path}`, path === "sign-in" ? { changeId: "ch-n" } : undefined)).status).toBe(409);
+  });
+
+  it("finishes only the current, unexpired attempt, ignores a voided one, and takes each change id once", async () => {
+    await createSignIn();
+    expect((await finish("ch-1", "ch-2")).status).toBe(409);
+    await ack("ch-1", { ok: true, signIn: offer() });
+    expect((await finish("ch-1", "ch-2")).status).toBe(200);
+    expect((await start("ch-2")).status).toBe(409);
+    expect((await start("ch-3")).status).toBe(200);
+    expect(holding("PASTED")).toEqual([]);
+    await ack("ch-2");
+    await ack("ch-1", { ok: true, signIn: offer() });
+    expect(await one("cn-s")).toMatchObject({ state: "waiting", signInPending: "start" });
+    expect((await finish("ch-1", "ch-4")).status).toBe(409);
+    await ack("ch-3", { ok: true, signIn: offer({ expiresAt: "2020-01-01T00:00:00.000Z" }) });
+    expect((await one("cn-s")).signIn).toBeUndefined();
+    expect((await finish("ch-3", "ch-4")).status).toBe(409);
+  });
+
+  it("refuses a sign-in address that is not a plain https one, unless it is on the approved private origin", async () => {
+    await createSignIn();
+    for (const authorizeUrl of [
+      "javascript:alert(1)",
+      "https://user:pw@login.example.com/a",
+      "http://login.example.com/a",
+      `https://login.example.com/${"a".repeat(5000)}`,
+    ])
+      expect((await call(w1, "POST", `${W1}/connection-changes/ch-1/ack`, { ok: true, signIn: offer({ authorizeUrl }) })).status, authorizeUrl).toBe(400);
+    expect((await one("cn-s")).signIn).toBeUndefined();
+    const url = "http://tools.internal.example/mcp";
+    await ok(owner, "POST", `${W1}/connections`, {
+      auth: "oauth",
+      id: "cn-p",
+      changeId: "ch-p",
+      service: "other",
+      name: "P",
+      url,
+      privateOrigin: "http://tools.internal.example",
+    });
+    await ack("ch-p", { ok: true, signIn: offer({ authorizeUrl: "http://tools.internal.example/authorize" }) });
+    expect((await one("cn-p")).signIn.privateOrigin).toBe("http://tools.internal.example");
+  });
+
+  it("keeps the rules and a working connection through a reconnect, even a failed one", async () => {
+    await signedIn();
+    expect((await start("ch-3")).body.connection.state).toBe("connected");
+    await ack("ch-3", { ok: false, reason: "unreachable" });
+    expect(await one("cn-s")).toMatchObject({ state: "connected", failure: { reason: "unreachable" } });
+    await status({ state: "needs_sign_in", reason: "sign_in_refused" });
+    expect(await one("cn-s")).toMatchObject({ state: "needs_sign_in", failure: { reason: "sign_in_refused" } });
+    await start("ch-4");
+    await ack("ch-4", { ok: true, signIn: offer() });
+    await finish("ch-4", "ch-5");
+    await ack("ch-5", { ok: false, reason: "wrong_address" });
+    expect(await one("cn-s")).toMatchObject({ state: "needs_sign_in", signIn: { attemptId: "ch-4" } });
+    await finish("ch-4", "ch-6");
+    await ack("ch-6");
+    expect((await one("cn-s")).state).toBe("connected");
+    expect(await statuses("cn-s")).toEqual({ read: "allowed" });
+  });
+
+  it("turns off at once on sign-out, deletes rules and tools, and no late answer or report revives it", async () => {
+    await signedIn();
+    await start("ch-3");
+    await ack("ch-3", { ok: true, signIn: offer() });
+    await finish("ch-3", "ch-4");
+    expect((await ok(owner, "POST", `${AT}/sign-out`)).connection.state).toBe("off");
+    expect(holding("PASTED")).toEqual([]);
+    expect((await ok(owner, "GET", AT)).tools).toEqual([]);
+    expect((await ok(w1, "GET", `${W1}/connection-rules`)).connections).toEqual([]);
+    await ack("ch-4");
+    await status({ state: "connected" });
+    await publish([["read", HASH]], "cn-s");
+    await ok(w1, "PUT", `${W1}/connection-key`, { publicKey: "B".repeat(43) });
+    expect((await ok(owner, "GET", AT)).connection.state).toBe("off");
+    const [out] = await changes();
+    expect(out).toMatchObject({ kind: "sign_out", connectionId: "cn-s" });
+    await ack(out.changeId, { ok: false, reason: "revoke_failed" });
+    expect(await one("cn-s")).toMatchObject({ state: "off", failure: { reason: "revoke_failed" } });
+    expect(await changes()).toEqual([]);
+  });
+
+  it("still sends a sign-out the wolf has not done when the owner signs in again first", async () => {
+    await signedIn();
+    await ok(owner, "POST", `${AT}/sign-out`);
+    await start("ch-3");
+    expect((await changes()).map((c: any) => c.kind)).toEqual(["sign_out", "sign_in_start"]);
+  });
+
+  it("removes the sealed pasted address and the row on disconnect", async () => {
+    await createSignIn();
+    await ack("ch-1", { ok: true, signIn: offer() });
+    await finish("ch-1", "ch-2");
+    await ok(owner, "DELETE", AT);
+    expect(holding("PASTED")).toEqual([]);
+    const [gone] = await changes();
+    await ack(gone.changeId);
+    expect((await ok(owner, "GET", `${W1}/connections`)).connections).toEqual([]);
+  });
+
+  it("keeps an attempt across a restart, and needs a new one when the wolf's key changes", async () => {
+    await signedIn();
+    await start("ch-3");
+    await ack("ch-3", { ok: true, signIn: offer() });
+    await restart();
+    expect((await finish("ch-3", "ch-4")).status).toBe(200);
+    await restart();
+    expect(await changes()).toMatchObject([{ kind: "sign_in_finish", sealed: "v1.PASTED-ch-4" }]);
+    await ok(w1, "PUT", `${W1}/connection-key`, { publicKey: "B".repeat(43) });
+    expect(holding("PASTED")).toEqual([]);
+    const after = await one("cn-s");
+    expect(after).toMatchObject({ state: "needs_sign_in", failure: { reason: "bad_seal" } });
+    expect(after.signIn).toBeUndefined();
+    expect(await statuses("cn-s")).toEqual({ read: "off" });
+  });
+
+  it("reads a connection stored before sign-ins as a key connection", async () => {
+    await connected();
+    const path = join(dir, "connections", "w1", "state.json");
+    const state = JSON.parse(readFileSync(path, "utf8"));
+    delete state.connections[0].auth;
+    writeFileSync(path, JSON.stringify(state));
+    await restart();
+    expect(await one()).toMatchObject({ auth: "key", state: "connected" });
+  });
+});

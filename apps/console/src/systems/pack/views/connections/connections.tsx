@@ -195,7 +195,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
           ) : null}
           {keyScreen(
             `New key for ${c.name}`,
-            { id: c.id, service: c.service, name: c.name, url: c.url, keyHeader: c.keyHeader, ...(privateOrigin ? { privateOrigin } : {}) },
+            { id: c.id, service: c.service, name: c.name, url: c.url, keyHeader: c.keyHeader ?? "Authorization", ...(privateOrigin ? { privateOrigin } : {}) },
             back,
           )}
         </>

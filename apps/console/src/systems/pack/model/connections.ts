@@ -15,6 +15,12 @@ export const FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
   address_refused: "This address is never allowed. It points at the wolf's own computer or at a metadata address.",
   not_a_service: "The address did not answer like a tool service.",
   store_failed: "The wolf could not save the key file.",
+  stale_sign_in: "That address is from an older sign-in.",
+  sign_in_refused: "The service refused the sign-in.",
+  wrong_address: "That is not the address the sign-in ends on.",
+  wrong_permissions: "The service did not grant the permissions that are needed.",
+  no_registration: "This service does not let wolfpack register itself.",
+  revoke_failed: "The service did not confirm the sign-out. The wolf deleted its copy.",
 };
 
 export function connectionChip(c: Connection): { tone: "ok" | "warn" | "bad"; text: string } {

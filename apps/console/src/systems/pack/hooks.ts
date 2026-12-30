@@ -373,6 +373,9 @@ export function useConnectionWrites(wolf: string, demo: string | null) {
     create: useServiceMutation(connectionMutations.create(api, scope, wolf)),
     replaceKey: useServiceMutation(connectionMutations.replaceKey(api, scope, wolf)),
     disconnect: useServiceMutation(connectionMutations.disconnect(api, scope, wolf)),
+    startSignIn: useServiceMutation(connectionMutations.startSignIn(api, scope, wolf)),
+    finishSignIn: useServiceMutation(connectionMutations.finishSignIn(api, scope, wolf)),
+    signOut: useServiceMutation(connectionMutations.signOut(api, scope, wolf)),
     setRules: useServiceMutation(connectionMutations.setRules(api, scope, wolf)),
   };
 }

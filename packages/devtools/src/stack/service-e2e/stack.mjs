@@ -59,7 +59,16 @@ export const socketsOf = (dir) => ({
   serviceControl: `${dir}/service.sock`,
 });
 
-export async function startStack({ keys, consolePort, realModel = false, model = "claude-haiku-5-5", secondModel = model, messageCap = 12, modelUpstream }) {
+export async function startStack({
+  keys,
+  consolePort,
+  realModel = false,
+  model = "claude-haiku-5-5",
+  secondModel = model,
+  messageCap = 12,
+  modelUpstream,
+  service,
+}) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
   const unknown = models.find((m) => !KNOWN_MODELS.includes(m));
@@ -128,6 +137,7 @@ export async function startStack({ keys, consolePort, realModel = false, model =
     const cfg = {
       dir,
       root: ROOT,
+      service,
       hidden: [`${dir}/hub`, `${dir}/console-home`],
       readOnly: [`${dir}/logs`, `${dir}/service-requests.jsonl`],
       ...sockets,

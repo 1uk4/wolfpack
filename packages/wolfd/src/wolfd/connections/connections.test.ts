@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectionSealContext, seal as sealKey } from "@wolfpack/client/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeHub } from "./__fixtures__/hub.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createConnections, type Connections } from "./connections.js";
@@ -31,73 +31,6 @@ vi.mock("node:fs", async (original) => {
 const OLD = "old-service-key-0001";
 const NEW = "new-service-key-0002";
 const BAD = "bad-service-key-0003";
-
-async function fakeHub() {
-  const hub = {
-    down: false,
-    stall: false,
-    stalled: 0,
-    refuseCatalogue: false,
-    cataloguePosts: 0,
-    heldCatalogue: undefined as Promise<void> | undefined,
-    loseAcks: false,
-    publicKeys: [] as string[],
-    changes: [] as Record<string, unknown>[],
-    rules: [] as { id: string; service: "other"; allow: never[] }[],
-    acks: [] as { changeId: string; body: unknown }[],
-    catalogues: [] as { tools: { name: string }[] }[],
-    statuses: [] as unknown[],
-    url: "",
-    close: async () => {},
-  };
-  const server = http.createServer(async (req, res) => {
-    let raw = "";
-    for await (const chunk of req) raw += chunk;
-    if (hub.down) return void req.socket.destroy();
-    const body = raw ? JSON.parse(raw) : {};
-    const path = req.url!.replace("/v1/wolves/w1/", "");
-    const reply = (value: unknown, status = 200) => {
-      res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(value));
-    };
-    if (hub.stall && path === "connection-changes") {
-      hub.stalled++;
-      res.writeHead(200, { "content-type": "application/json" });
-      return void res.write("{");
-    }
-    if (path.endsWith("/catalogue")) {
-      hub.cataloguePosts++;
-      const held = hub.heldCatalogue;
-      hub.heldCatalogue = undefined;
-      await held;
-      if (hub.refuseCatalogue) return reply({ error: { code: "internal", message: "no" } }, 500);
-    }
-    if (path === "connection-key") {
-      hub.publicKeys.push(body.publicKey);
-      return reply({ fingerprint: "0123456789abcdef" });
-    }
-    if (path === "connection-changes") return reply({ changes: hub.changes });
-    if (path === "connection-rules") return reply({ connections: hub.rules, blocks: [] });
-    const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
-    if (ack) {
-      if (hub.loseAcks) return void req.socket.destroy();
-      hub.acks.push({ changeId: ack[1]!, body });
-      hub.changes = hub.changes.filter((c) => c.changeId !== ack[1]);
-      return reply({ ok: true });
-    }
-    if (path.endsWith("/catalogue")) hub.catalogues.push(body);
-    if (path.endsWith("/status")) hub.statuses.push(body);
-    reply({ ok: true });
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  hub.url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  hub.close = () =>
-    new Promise((done) => {
-      server.closeAllConnections();
-      server.close(() => done());
-    });
-  return hub;
-}
 
 let den = "";
 let hub: Awaited<ReturnType<typeof fakeHub>>;

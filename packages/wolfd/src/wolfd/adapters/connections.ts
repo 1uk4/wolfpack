@@ -1,9 +1,9 @@
 import { createV1Client } from "@wolfpack/client";
-import { connectionSealContext, generateMachineKeyPair, unseal } from "@wolfpack/client/runtime";
+import { connectionSealContext, generateMachineKeyPair, signInSealContext, unseal } from "@wolfpack/client/runtime";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import type { HubTarget } from "../ports/hub.js";
 
-export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, unseal };
+export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, signInSealContext, unseal };
 
 /** The client gives up on a slow answer only until its headers arrive, and reads a body of any size. */
 function bounded(timeoutMs: number, maxBytes: number): typeof fetch {

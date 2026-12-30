@@ -33,6 +33,17 @@ export function connectionSealContext(c: {
   return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify([c.connectionId, c.url, c.keyHeader, c.privateOrigin ?? null]) };
 }
 
+export function signInSealContext(c: {
+  wolf: string;
+  changeId: string;
+  attemptId: string;
+  connectionId: string;
+  url: string;
+  privateOrigin?: string;
+}): SealContext {
+  return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify(["sign_in", c.connectionId, c.attemptId, c.url, c.privateOrigin ?? null]) };
+}
+
 export function b64uEncode(b: Uint8Array): string {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);

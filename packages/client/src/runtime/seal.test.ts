@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateMachineKeyPair, keyFingerprint, seal, supportsX25519, unseal, connectionSealContext } from "./seal.js";
+import { generateMachineKeyPair, keyFingerprint, seal, supportsX25519, unseal, connectionSealContext, signInSealContext } from "./seal.js";
 
 const ctx = { hostId: "mac-1", cmdId: "c-abc", slot: "anthropic" };
 
@@ -32,6 +32,23 @@ describe("seal", () => {
     for (const swapped of [{ url: "https://b.example/mcp" }, { keyHeader: "X-Key" }, { privateOrigin: "https://a.example" }]) {
       await expect(unseal(m.privateKeyPkcs8, sealed, connectionSealContext({ ...bound, ...swapped }))).rejects.toMatchObject({ name: "OperationError" });
     }
+  });
+
+  it("opens a pasted sign-in address only for its own attempt, and never as a key", async () => {
+    const m = await generateMachineKeyPair();
+    const bound = { wolf: "w", changeId: "ch-2", attemptId: "ch-1", connectionId: "cn-1", url: "https://a.example/mcp" };
+    const sealed = await seal(m.publicKey, { ...signInSealContext(bound), key: "pasted", issuedAt: 1 });
+    expect((await unseal(m.privateKeyPkcs8, sealed, signInSealContext(bound))).key).toBe("pasted");
+    const others = [
+      { attemptId: "ch-0" },
+      { changeId: "ch-9" },
+      { wolf: "v" },
+      { connectionId: "cn-2" },
+      { url: "https://b.example/mcp" },
+      { privateOrigin: "https://a.example" },
+    ].map((swapped) => signInSealContext({ ...bound, ...swapped }));
+    others.push(connectionSealContext({ ...bound, keyHeader: "ch-1" }));
+    for (const context of others) await expect(unseal(m.privateKeyPkcs8, sealed, context)).rejects.toMatchObject({ name: "OperationError" });
   });
 
   it("refuses a seal made for a different machine key, and garbage", async () => {

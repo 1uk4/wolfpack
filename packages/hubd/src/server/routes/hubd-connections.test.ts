@@ -3,6 +3,8 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { definitionHash } from "@wolfpack/gateway/definition-hash";
+import { toolAskDigestInput } from "@wolfpack/protocol";
 import { createTokenStore } from "../../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { bearer, mintScopedWorkerToken, standardCast } from "../../testing/tokens.js";
@@ -490,6 +492,33 @@ describe("service sign-in", () => {
     await publish([["read", HASH]], "cn-s");
     expect((await allow("read", HASH, "cn-s")).status).toBe(200);
   };
+
+  it.each(["sign-out", "a new sign-in"])("voids a waiting ask-first call at %s", async (what) => {
+    await signedIn();
+    await ok(owner, "PUT", `${AT}/rules`, { rules: [{ tool: "read", mode: "ask", hash: HASH }] });
+    const action = {
+      wolf: "w1",
+      connectionId: "cn-s",
+      service: "other" as const,
+      origin: "https://tools.example.com",
+      tool: "read",
+      definitionHash: HASH,
+      credentialGeneration: "ch-2",
+      argsJson: "{}",
+      summary: "Read",
+      emailGuests: false,
+    };
+    const { ask } = await ok(w1, "POST", `${W1}/tool-asks`, { action, digest: definitionHash(toolAskDigestInput(action)) });
+    await ok(owner, "POST", `/v1/work/requests/${ask.id}/approve`);
+    if (what === "sign-out") await ok(owner, "POST", `${AT}/sign-out`);
+    else {
+      await ok(owner, "POST", `${AT}/sign-in`, { changeId: "ch-3" });
+      await ack("ch-3", { ok: true, signIn: offer() });
+      expect((await finish("ch-3", "ch-4")).status).toBe(200);
+    }
+    const after = (await ok(w1, "GET", `${W1}/tool-asks`)).asks.find((a: any) => a.id === ask.id);
+    expect(after).toMatchObject({ state: "void", reason: what === "sign-out" ? "Signed out." : "Signed in again." });
+  });
 
   it("goes from create to connected, holding the sealed pasted address only until the wolf answers", async () => {
     expect((await createSignIn()).connection).toMatchObject({ auth: "oauth", state: "waiting", signInPending: "start", keyPending: false });

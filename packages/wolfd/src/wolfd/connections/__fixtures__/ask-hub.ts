@@ -7,6 +7,8 @@ export async function fakeAskHub() {
     rules: { connections: [], blocks: [] } as ConnectionRulesResponse,
     rulesDown: false,
     changes: [] as Record<string, unknown>[],
+    acks: [] as { signIn?: { authorizeUrl: string } }[],
+    publicKey: "",
     asks: new Map<string, ToolAsk>(),
     reports: [] as unknown[],
     askError: undefined as { status: number; message: string } | undefined,
@@ -35,8 +37,14 @@ export async function fakeAskHub() {
     }
     if (path === "connection-changes") return reply({ changes: hub.changes });
     const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
-    if (ack) hub.changes = hub.changes.filter((c) => c.changeId !== ack[1]);
-    if (path === "connection-key") return reply({ fingerprint: "0123456789abcdef" });
+    if (ack) {
+      hub.changes = hub.changes.filter((c) => c.changeId !== ack[1]);
+      hub.acks.push(body);
+    }
+    if (path === "connection-key") {
+      hub.publicKey = body.publicKey;
+      return reply({ fingerprint: "0123456789abcdef" });
+    }
     const route = /^tool-asks(?:\/([^/]+)\/(claim|result))?$/.exec(path);
     if (!route) return reply({ ok: true });
     hub.askRequests++;

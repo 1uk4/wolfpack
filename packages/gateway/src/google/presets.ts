@@ -58,6 +58,7 @@ export function googleProvider(client: { id: string; secret: string }, choice: G
     revocationEndpoint: "https://oauth2.googleapis.com/revoke",
     client: { id: client.id, secret: client.secret },
     tokenAuthMethod: "client_secret_post" as const,
+    issRequired: true,
     scopes: googleScopes(choice),
   };
 }

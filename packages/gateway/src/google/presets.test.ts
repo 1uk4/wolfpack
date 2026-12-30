@@ -74,6 +74,7 @@ describe("Google presets", () => {
       revocationEndpoint: "https://oauth2.googleapis.com/revoke",
       client: { id: "1-a.apps.googleusercontent.com", secret: "example-secret" },
       tokenAuthMethod: "client_secret_post",
+      issRequired: true,
       scopes: [scope("gmail.readonly")],
     });
   });

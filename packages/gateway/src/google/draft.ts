@@ -1,0 +1,104 @@
+import { checkDepth } from "../depth.js";
+import { GatewayError } from "../errors.js";
+import type { Session } from "./api.js";
+import { header, words } from "./message.js";
+import { addresses, bareAddress } from "./mime.js";
+import { oneLine } from "./untrusted.js";
+
+interface Part {
+  mimeType?: unknown;
+  filename?: unknown;
+  parts?: unknown;
+}
+
+interface Replacement {
+  to?: string[] | undefined;
+  cc?: string[] | undefined;
+  bcc?: string[] | undefined;
+  subject: string;
+  threadId?: string | undefined;
+  inReplyTo?: string | undefined;
+  references?: string[] | undefined;
+}
+
+export interface Stored {
+  threadId: string | undefined;
+  changes(next: Replacement): string[];
+}
+
+const nothingChanged = (why: string, kind: GatewayError["kind"] = "refused") => new GatewayError(kind, `${why}, so nothing was changed`);
+
+function otherParts(raw: unknown, depth: number): string[] {
+  checkDepth(depth);
+  const part = (raw ?? {}) as Part;
+  const type = typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
+  if (typeof part.filename === "string" && part.filename) return [`the attachment ${oneLine(words(part.filename))}`];
+  if ((type === "multipart/mixed" || type === "multipart/alternative") && Array.isArray(part.parts)) {
+    return part.parts.flatMap((child) => otherParts(child, depth + 1));
+  }
+  return type === "text/plain" ? [] : [`a ${oneLine(type) || "unknown"} part`];
+}
+
+const FIELDS = [
+  ["To", "to"],
+  ["Cc", "cc"],
+  ["Bcc", "bcc"],
+] as const;
+
+const same = (address: string) => address.toLowerCase();
+const listedIn = (list: string[], address: string) => list.some((one) => same(one) === same(address));
+const named = (list: string[]) => list.map((a) => (bareAddress(a) ? a : "an address that could not be read")).join(", ");
+
+export async function readDraft(google: Session, draftId: string): Promise<Stored> {
+  let draft;
+  try {
+    draft = await google.send("getDraft", { id: draftId, query: { format: "full" } });
+  } catch (error) {
+    if (!(error instanceof GatewayError)) throw error;
+    throw new GatewayError(error.kind, `the draft could not be read, so nothing was changed: ${error.message}`);
+  }
+  const message = (draft["message"] ?? {}) as { threadId?: unknown; payload?: { headers?: unknown } };
+  const payload = message.payload;
+  if (draft["id"] !== draftId || !payload || !Array.isArray(payload.headers)) throw nothingChanged("the draft could not be read in full");
+  const lost = otherParts(payload, 0);
+  if (lost.length) throw nothingChanged(`replacing the draft would lose ${lost.join(", ")}; create a new draft instead`);
+  if (header(payload, "Reply-To")) throw nothingChanged("replacing the draft would lose its Reply-To; create a new draft instead");
+
+  const threadId = typeof message.threadId === "string" ? message.threadId : undefined;
+  const had = { to: header(payload, "To"), cc: header(payload, "Cc"), bcc: header(payload, "Bcc") };
+  const inReplyTo = header(payload, "In-Reply-To");
+  const references = header(payload, "References").split(/\s+/).filter(Boolean);
+  const subject = words(header(payload, "Subject"));
+
+  return {
+    threadId,
+    changes(next) {
+      const missing: string[] = FIELDS.filter(([name, key]) => had[key] && !next[key]?.length).map(([name]) => name);
+      if (inReplyTo && !next.inReplyTo) missing.push("In-Reply-To", "the thread");
+      else if (next.inReplyTo) {
+        const kept = next.references?.length ? next.references : [next.inReplyTo];
+        if (!references.every((r) => kept.includes(r))) missing.push("References");
+      }
+      if (missing.length) throw nothingChanged(`the draft has ${missing.join(", ")}, which this call leaves out`);
+      const added = (next.bcc ?? []).flatMap(addresses).filter((a) => !listedIn(addresses(had.bcc), a));
+      if (added.length) throw nothingChanged(`Bcc can only keep addresses already on the draft, not add ${named(added)}`);
+      const recipients = FIELDS.map(([name, key]) => {
+        const before = addresses(had[key]);
+        const after = (next[key] ?? []).flatMap(addresses);
+        const notes = [
+          ["added", after.filter((a) => !listedIn(before, a))],
+          ["removed", before.filter((a) => !listedIn(after, a))],
+        ] as const;
+        const said = notes.flatMap(([what, list]) => (list.length ? [`${what} ${named(list)}`] : []));
+        return `${name}: ${named(after) || "none"}${said.length ? ` (${said.join("; ")})` : ""}`;
+      });
+      const moved = next.threadId !== undefined && next.threadId !== threadId;
+      return [
+        ...recipients,
+        `Subject: ${subject === next.subject ? "unchanged" : "changed"}`,
+        "Body: replaced",
+        ...(moved ? [`Thread: moved to ${next.threadId}`] : []),
+      ];
+    },
+  };
+}

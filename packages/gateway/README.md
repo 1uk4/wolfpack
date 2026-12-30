@@ -9,6 +9,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
+- `createGoogleBackend(options)` and `LOCKED_TOOLS`: Gmail tools over Google's REST API (see Google).
 - `ApprovalRequest`, `ApprovalPort` and `RunApproved` (`src/approval.ts`, types only): what a call that needs the owner's OK is filed with, and how it runs after a yes. An ask can come from a service's own check (a calendar event with guests) even when the tool's rule is allow. `summary`, `precondition` and `emailGuests` are part of what the owner approves: a `RunApproved` uses exactly those values and never works out `emailGuests` again. It applies the blocks and the current rule again, re-reads the event, and refuses when its ETag has changed. `summary` is plain text built from the arguments, escaped, with any service text marked as such.
 
 ## What it guarantees
@@ -21,6 +22,23 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 - The exact key is removed from results, tool definitions and error messages. A key the service returns encoded or in pieces is not recognised.
 - No server-initiated stream is opened, so list-change notices are not received.
 - Proxy environment variables are ignored.
+
+## Google
+
+`createGoogleBackend` has the `listTools` and `callTool` of a service connection, with a fixed tool set in place of Google's own MCP server. It applies `decide` before anything else.
+
+The host passes:
+
+- `http` (`GoogleHttp`): makes one request, `{ method, url, headers?, body?, maxResponseBytes, timeoutMs, signal? }` to `{ status, headers, body }`, bodies as UTF-8 text. 4xx and 5xx come back with their body, a 3xx fails, and nothing is retried. A failure is thrown as a `GatewayError` whose `sent` says whether the request may have reached Google; any other error counts as sent. It must allow GET, POST, PUT, PATCH and DELETE.
+- `accessToken`: the current token. It is removed from every result and error.
+
+Every request is one of a fixed list of method, host and path (`src/google/api.ts`). There is no address for sending, deleting mail, trash, labels or settings, and an id cannot add a path segment or a query. `LOCKED_TOOLS` (send, reply, forward) are for a console to show as locked: they are not listed, and calling one is refused whatever its rule says.
+
+Mail tools: `search_messages`, `read_message`, `read_thread`, `list_drafts`, `create_draft`, `update_draft`. Drafts are plain text; an update replaces the whole draft, so it reads the draft first and writes nothing if the read fails. It refuses a draft with attachments, any part that is not plain text, or a Reply-To; a call that leaves out an existing To, Cc, Bcc or reply header (References included); and a Bcc address the draft did not have. A thread without reply headers is kept. The result lists the recipients and what changed. Gmail has no ETag for drafts, so an edit made between the read and the write is lost. Header values with line breaks or control characters are refused. Addresses are ASCII; names and subjects may be anything else. Attachments are named, never fetched. HTML-only mail is shown with tags removed, entities decoded and link targets added, up to 500,000 characters of HTML. A message gone between list and read is skipped and counted.
+
+Text from mail is quoted line by line, so it cannot end the quote or pass as ours. Results are capped.
+
+A write is sent once. A lost answer or a server error says `unknown`; a 4xx answer is a `done` result with `isError`.
 
 ## Imports
 

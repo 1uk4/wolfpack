@@ -1,6 +1,28 @@
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import { pipeline, Transform } from "node:stream";
+
+const MESSAGES = "/v1/messages";
+const TARGETS = [MESSAGES, `${MESSAGES}?beta=true`];
+const SENT_ON = /^(accept|content-type|user-agent|x-app|anthropic-[\w-]+|x-stainless-[\w-]+)$/;
+const HANDED_BACK = /^(content-type|request-id|retry-after|x-should-retry|anthropic-[\w-]+)$/;
+
+const only = (headers, names, secret) => Object.fromEntries(Object.entries(headers).filter(([k, v]) => names.test(k) && !String(v).includes(secret)));
+
+function withhold(secret) {
+  let held = Buffer.alloc(0);
+  return new Transform({
+    transform(chunk, _, done) {
+      const all = Buffer.concat([held, chunk]);
+      if (all.includes(secret)) return done(new Error("the answer holds the login"));
+      const free = Math.max(all.length - secret.length + 1, 0);
+      held = all.subarray(free);
+      done(null, all.subarray(0, free));
+    },
+    flush: (done) => done(null, held),
+  });
+}
 
 const LOGINS = [
   { variable: "ANTHROPIC_AUTH_TOKEN", placeholder: "stack-placeholder", header: (v) => ["authorization", `Bearer ${v}`] },
@@ -22,14 +44,13 @@ export function modelProxy(socket, { login, models, cap, countFile, log, upstrea
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: why } }));
     };
-    const url = new URL(req.url, upstream);
-    if (req.method !== "POST" || url.pathname !== "/v1/messages") return refuse(403, "only model messages are forwarded");
+    if (req.method !== "POST" || !TARGETS.includes(req.url)) return refuse(403, "only model messages are forwarded");
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const body = Buffer.concat(chunks);
-    let model;
+    let message, model;
     try {
-      model = JSON.parse(body).model;
+      message = JSON.parse(Buffer.concat(chunks));
+      model = message.model;
     } catch {
       return refuse(400, "the message is not JSON");
     }
@@ -38,14 +59,23 @@ export function modelProxy(socket, { login, models, cap, countFile, log, upstrea
     if (!(used < cap)) return refuse(400, `the cap of ${cap} model messages for this stack is reached`);
     fs.writeFileSync(countFile, String(used + 1));
     log(`model proxy: message ${used + 1}/${cap} to ${model}`);
-    const { host, authorization, "x-api-key": apiKey, connection, "transfer-encoding": chunked, ...headers } = req.headers;
     const [name, value] = login.header;
+    const secret = value.replace(/^Bearer /, "");
+    const url = new URL(upstream);
+    url.pathname = MESSAGES;
+    url.search = req.url.slice(MESSAGES.length);
+    const body = Buffer.from(JSON.stringify(message));
     const send = (url.protocol === "https:" ? https : http).request(
       url,
-      { method: "POST", headers: { ...headers, [name]: value, "content-length": body.length } },
+      { method: "POST", headers: { ...only(req.headers, SENT_ON, secret), [name]: value, "content-length": body.length } },
       (answer) => {
-        res.writeHead(answer.statusCode, answer.headers);
-        answer.pipe(res);
+        const unreadable = answer.headers["content-encoding"];
+        if (unreadable || (answer.statusCode >= 300 && answer.statusCode < 400)) {
+          answer.resume();
+          return refuse(502, "the model's answer was a redirect or compressed");
+        }
+        res.writeHead(answer.statusCode, only(answer.headers, HANDED_BACK, secret));
+        pipeline(answer, withhold(secret), res, (e) => e && log(`model proxy: answer cut (${e.message})`));
       },
     );
     send.on("error", () => res.destroy());

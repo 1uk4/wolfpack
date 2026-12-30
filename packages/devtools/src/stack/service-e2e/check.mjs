@@ -136,7 +136,8 @@ export async function check({ keep = false } = {}) {
         need(answers.join() === "400,403,200,200,400", `answers ${answers.join()}`);
         need(seen.join() === "fake-model-login,fake-model-login", `${seen.length} messages reached the model`);
         need(fs.readFileSync(countFile, "utf8") === "2", "the count is not 2");
-        return "cap 2: two forwarded with the login added outside, third refused; unchosen model and other paths refused";
+        await steered(s.dir, login, to, seen);
+        return "cap 2: two forwarded with the login added outside, third refused; unchosen model, other paths and other hosts refused; no redirect, stray header or echoed login passed on";
       } finally {
         proxy.close();
         upstream.close();
@@ -332,6 +333,61 @@ export async function check({ keep = false } = {}) {
   results.sort((a, b) => a.name.localeCompare(b.name));
   console.log(`\n${results.map((r) => `${r.name} ${r.ok ? "pass" : "FAIL"}`).join(", ")}`);
   return results.every((r) => r.ok) ? 0 : 1;
+}
+
+async function steered(dir, login, to, seen) {
+  const strays = [];
+  const elsewhere = http.createServer((req, res) => (strays.push(req.headers["x-api-key"]), req.resume(), res.end("{}")));
+  const sent = [];
+  const upstream = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    sent.push(req.headers);
+    const { answer } = JSON.parse(raw);
+    const other = `http://127.0.0.1:${elsewhere.address().port}/v1/messages`;
+    if (answer === "redirect") res.writeHead(307, { location: other });
+    else res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=1", "request-id": login.header[1] });
+    res.end(answer === "echo" ? `you sent ${req.headers["x-api-key"]}` : "{}");
+  });
+  for (const server of [elsewhere, upstream]) await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const socket = `${dir}/steer.sock`;
+  const real = `http://127.0.0.1:${upstream.address().port}`;
+  const proxy = await modelProxy(socket, { login, models: ["m"], cap: 9, countFile: `${dir}/steer-count`, upstream: real, log: () => {} });
+  const send = (url, { headers = {}, answer } = {}) =>
+    new Promise((done) => {
+      const req = http.request({ socketPath: socket, method: "POST", path: url, headers, timeout: 10_000 }, async (res) => {
+        let body = "";
+        try {
+          for await (const chunk of res) body += chunk;
+        } catch {
+          body += " (cut)";
+        }
+        done({ status: res.statusCode, headers: res.headers, body });
+      });
+      req.on("error", () => done({ status: 0, headers: {}, body: "" })).on("timeout", () => req.destroy());
+      req.end(JSON.stringify({ model: "m", answer }));
+    });
+  try {
+    const host = `127.0.0.1:${elsewhere.address().port}`;
+    const forms = [`http://${host}/v1/messages`, `//${host}/v1/messages`, "/v1/%6dessages", "/v1/files/../messages", "/v1/messages?x=1"];
+    const refusals = [];
+    for (const url of forms) refusals.push((await send(url)).status);
+    need(!strays.length, `${strays.length} requests reached another host`);
+    need(refusals.join() === "403,403,403,403,403", `other targets answered ${refusals.join()}`);
+    const plain = await send("/v1/messages?beta=true", { headers: { host, cookie: "a=1", "x-forwarded-host": host, "anthropic-version": "v" } });
+    const got = sent.at(-1);
+    need(plain.status === 200 && got.host === new URL(real).host && got["anthropic-version"] === "v", `not forwarded as expected (${plain.status})`);
+    need(!got.cookie && !got["x-forwarded-host"], "a stray header reached the model");
+    need(!plain.headers["set-cookie"] && !plain.headers["request-id"], "a stray or login-holding header came back");
+    const redirect = await send("/v1/messages", { answer: "redirect" });
+    need(redirect.status === 502 && !redirect.headers.location, `a redirect was passed on (${redirect.status})`);
+    const echo = await send("/v1/messages", { answer: "echo" });
+    need(!echo.body.includes(login.header[1]), "the answer gave the login back");
+    need(!seen.includes(undefined) && !strays.length, "a request went astray");
+  } finally {
+    proxy.close();
+    for (const server of [elsewhere, upstream]) server.close();
+  }
 }
 
 function scan(dir, text) {

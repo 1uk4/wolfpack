@@ -14,6 +14,7 @@ How it works inside: [architecture/connections.md](architecture/connections.md).
 Open the wolf's page in the console, choose **Connections**, then **Add service**.
 
 - **PostHog:** choose PostHog, paste the key, choose **Connect**.
+- **Gmail and Google Calendar:** you sign in with a Google project of your own. Follow [google-setup.md](google-setup.md).
 - **Anything else:** choose **Other service**, enter its web address, choose **With a key**, paste the key, choose **Connect**. The service must speak MCP (a common way for services to offer tools to AI) over the web. The key is sent as `Authorization: Bearer <key>`. If the service wants another header, set its name under **Advanced**.
 
 The wolf checks the key by asking the service for its list of tools. **Everything starts off.**

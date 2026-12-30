@@ -7,7 +7,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 `.` (`src/index.ts`) only:
 
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
-- `guardedRequester({ allowedOrigins, approvedPrivateOrigin })`: one GET, POST, PUT, PATCH or DELETE at a time, for sign-in and REST traffic. It adds no key; the caller gives the headers, size cap and time limit. Every status except a redirect is returned, 5xx included; a failure says in `sent` whether the request may have arrived.
+- `guardedRequester({ allowedOrigins, approvedPrivateOrigin })`: one GET, POST, PUT, PATCH or DELETE at a time, for sign-in and REST traffic. It adds no key; the caller gives the headers, size cap and time limit. Every status except a redirect is returned, 5xx included, unless the answer is compressed; a failure says in `sent` whether the request may have arrived.
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
 

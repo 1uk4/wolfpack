@@ -88,19 +88,21 @@ describe("guarded request", () => {
 
   it("refuses headers it owns and values with line breaks", async () => {
     const { ask, seen } = await serve((_, res) => res.end());
-    for (const name of ["Host", "Accept-Encoding", "Connection", "Content-Length", "Transfer-Encoding"])
+    for (const name of ["Host", "Accept-Encoding", "Connection", "Content-Length", "Transfer-Encoding", "Upgrade", "TE", "Trailer", "Expect"])
       expect(await failure(ask({ headers: { [name]: "x" } }))).toEqual({ kind: "invalid_config", sent: false });
-    expect(await failure(ask({ headers: { Authorization: "secret\r\nX-Other: 1" } }))).toEqual({ kind: "invalid_config", sent: false });
+    for (const headers of [{ Authorization: "secret\r\nX-Other: 1" }, { "X-secret\r\nX-Other": "1" }])
+      expect(await failure(ask({ headers }))).toEqual({ kind: "invalid_config", sent: false });
     expect(seen).toHaveLength(0);
   });
 
   it("stops reading a body past the cap, declared length or not", async () => {
-    const { ask } = await serve((_, res) => {
+    const { ask } = await serve((req, res) => {
       res.write("secret".repeat(10));
-      res.end("secret".repeat(10));
+      res.write("secret".repeat(10));
+      if (req.method === "GET") res.end();
     });
     expect((await ask({ maxResponseBytes: 120 })).body).toHaveLength(120);
-    expect(await failure(ask({ maxResponseBytes: 119 }))).toEqual({ kind: "too_large", sent: true });
+    expect(await failure(ask({ method: "POST", maxResponseBytes: 119 }))).toEqual({ kind: "too_large", sent: true });
   });
 
   it("does not follow a redirect", async () => {
@@ -130,5 +132,25 @@ describe("guarded request", () => {
     const { ask } = await serve((_, res) => void res.write("secret"));
     expect(await failure(ask({ timeoutMs: 200 }))).toEqual({ kind: "timeout", sent: true });
     expect(await failure(ask({ signal: AbortSignal.abort() }))).toEqual({ kind: "aborted", sent: false });
+  });
+
+  it("says the request may have arrived when it is aborted while the answer is read", async () => {
+    const abort = new AbortController();
+    const { ask } = await serve((_, res) => {
+      res.write("secret");
+      setTimeout(() => abort.abort(), 50);
+    });
+    expect(await failure(ask({ signal: abort.signal }))).toEqual({ kind: "aborted", sent: true });
+  });
+
+  it("fails at once when the service switches protocols", async () => {
+    const { ask } = await serve((req) => void req.socket.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n"));
+    expect(await failure(ask({ method: "POST", body: "secret" }))).toEqual({ kind: "unreachable", sent: true });
+  });
+
+  it.each(["https://x.test/", "https://X.test", "https://x.test:443", "ftp://x.test", "null", "x"])("refuses %s as a configured origin", (origin) => {
+    const invalid = expect.objectContaining({ kind: "invalid_config" });
+    expect(() => guardedRequesterOn(fakeNetwork(), { allowedOrigins: [origin] })).toThrow(invalid);
+    expect(() => guardedRequesterOn(fakeNetwork(), { allowedOrigins: [], approvedPrivateOrigin: origin })).toThrow(invalid);
   });
 });

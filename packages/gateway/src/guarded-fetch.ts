@@ -102,10 +102,12 @@ function send(
       }),
     );
     request.on("response", (response) => resolve({ response, connected }));
-    request.on("error", () => {
-      clearTimeout(connectTimer);
-      resolve({ connected });
-    });
+    // A 101 answer brings neither a response nor an error, only a close.
+    for (const ended of ["error", "close"])
+      request.on(ended, () => {
+        clearTimeout(connectTimer);
+        resolve({ connected });
+      });
     request.end(typeof init.body === "string" ? init.body : undefined);
   });
 }
@@ -233,7 +235,7 @@ export interface GuardedResponse {
 export type Requester = (request: GuardedRequest) => Promise<GuardedResponse>;
 
 const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
-const OWN_HEADERS = new Set(["host", "accept-encoding", "connection", "content-length", "transfer-encoding"]);
+const OWN_HEADERS = new Set(["host", "accept-encoding", "connection", "content-length", "transfer-encoding", "upgrade", "te", "trailer", "expect"]);
 const SENDABLE_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
 
 function checkedRequest(request: GuardedRequest, allowed: ReadonlySet<string>) {
@@ -255,7 +257,6 @@ function checkedRequest(request: GuardedRequest, allowed: ReadonlySet<string>) {
     if (!SENDABLE_VALUE.test(value)) throw invalid("a header value has characters a header cannot hold");
     headers[name] = value;
   }
-  // Node does not frame a GET or DELETE body by itself.
   if (body !== undefined) headers["content-length"] = String(Buffer.byteLength(body));
   return { url, headers };
 }
@@ -263,6 +264,9 @@ function checkedRequest(request: GuardedRequest, allowed: ReadonlySet<string>) {
 export function guardedRequesterOn(network: Network, { allowedOrigins, approvedPrivateOrigin }: RequesterOptions): Requester {
   const allowed = new Set(allowedOrigins);
   if (approvedPrivateOrigin !== undefined) allowed.add(approvedPrivateOrigin);
+  for (const origin of allowed)
+    if (!/^https?:/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin)
+      throw new GatewayError("invalid_config", "an allowed origin is not written as an exact origin");
   return async (request) => {
     const { url, headers } = checkedRequest(request, allowed);
     const { method, body, maxResponseBytes, timeoutMs, signal } = request;

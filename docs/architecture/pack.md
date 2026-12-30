@@ -22,8 +22,8 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 Full page: [connections.md](connections.md).
 
 - `pack.yaml` `serviceBlocks` lists what no wolf may use, over any allow: `{service: "posthog" | <origin>, tool?}`; with no `tool`, the whole service. The hub reads it from the file on every call, and the rules read fails if the file cannot be read.
-- Hub routes, under `/v1/wolves/:name`. Owner: `GET`, `POST connections`, `GET`, `DELETE connections/:id`, `PUT connections/:id/key`, `PUT connections/:id/rules`. That wolf's own token: `PUT connection-key`, `GET connection-changes`, `POST connection-changes/:changeId/ack`, `PUT connections/:id/status`, `PUT connections/:id/catalogue`, `GET connection-rules`.
-- State: `<dataDir>/connections/<wolf>/` (settings, rules, tool lists) and `<dataDir>/connections-sealed/` (sealed keys until the wolf acknowledges; keep it out of backups). Retiring or removing a wolf deletes both.
+- Hub routes, under `/v1/wolves/:name`. Owner: `GET`, `POST connections`, `GET`, `DELETE connections/:id`, `PUT connections/:id/key`, `PUT connections/:id/rules`. That wolf's own token or its machine's: `POST`, `GET tool-asks`, `POST tool-asks/:id/claim`, `POST tool-asks/:id/result`, `PUT connection-key`, `GET connection-changes`, `POST connection-changes/:changeId/ack`, `PUT connections/:id/status`, `PUT connections/:id/catalogue`, `GET connection-rules`.
+- State: `<dataDir>/connections/<wolf>/` (settings, rules, tool lists), `<dataDir>/connections/asks.json` (calls filed for [Ask first](connections.md#ask-first)) and `<dataDir>/connections-sealed/` (sealed keys until the wolf acknowledges; keep it out of backups). Retiring or removing a wolf deletes both.
 
 ## As built: identity and token scopes (F5-6)
 

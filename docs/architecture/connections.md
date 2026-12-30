@@ -1,14 +1,15 @@
 # Services with a key
 
-How a wolf uses an online MCP service with a key the owner gives it (work-wolfpack-28qdgue). Owner guide: [connections.md](../connections.md). Why it works this way: [decision 0128](decisions/0128-outside-services-with-a-key.md).
+How a wolf uses an online MCP service with a key the owner gives it (work-wolfpack-28qdgue). Owner guide: [connections.md](../connections.md). Why it works this way: [decision 0128](decisions/0128-outside-services-with-a-key.md) and, for Ask first, [decision 0130](decisions/0130-ask-first-for-service-calls.md).
 
 | Part | Code |
 |---|---|
 | Wire shapes | `packages/protocol/src/schema/connections/connections.ts` |
 | Network client and call rules; imports no other `@wolfpack/*` package | [`packages/gateway`](../../packages/gateway/README.md) |
 | Hub state and routes | `packages/hubd/src/services/connections/`, `packages/hubd/src/server/routes/connections.ts` |
-| Key store, sync and the wolf's two tools | `packages/wolfd/src/wolfd/connections/` |
+| Key store, sync, the wolf's two tools and Ask first | `packages/wolfd/src/wolfd/connections/` |
 | Screens and PostHog rows | `apps/console/src/systems/pack/` (`views/connections/`, `model/posthog-rows.ts`) |
+| The card for a waiting call | `apps/console/src/shared/tool-ask/` |
 
 ## Path of a key
 
@@ -24,20 +25,40 @@ workerd does not handle service keys.
 The model has two tools. `service_tools` lists services and switched-on tools and returns a tool's schema; `service_call` calls one. On each call wolfd:
 
 1. checks the conversation is the home thread or a feature thread, or a subagent of one;
-2. reads the rules and pack blocks from the hub (never cached; no answer means refusal);
+2. reads the rules and pack blocks from the hub (never cached; no answer means refusal). An Ask first tool is filed instead of sent ([below](#ask-first)), after steps 3 and 4;
 3. compares the allowed definition hash with the service's tool list (cached up to five minutes);
 4. checks the model was given the parts of the schema the call relies on;
 5. connects through the gateway, which checks the address, follows no redirect and caps the answer;
 6. once connected, reads the rules again and repeats the checks that depend on them, then sends the call at most once.
 
-The answer is cut to size, stripped of the exact key and marked as outside text. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after the rules were read in step 6 can still be called that once. wolfd logs wolf, service ID, tool and outcome.
+The answer is cut to size, stripped of the exact key and marked as outside text. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after the rules were read in step 6 can still be called that once. A tool that became Ask first by then is not sent. wolfd logs wolf, service ID, tool and outcome.
+
+## Ask first
+
+1. **File.** wolfd writes an intent to its ledger, then sends the action and its digest to the hub. The hub checks both against its own rules and answers with a `pending` ask. The same call filed while one is open gets that ask. The model is told to carry on.
+2. **Decide.** An owner device approves or rejects it on the approvals routes. A batch can only reject tool calls.
+3. **Claim.** wolfd polls about every five seconds. For an approved ask it claims with a new attempt ID; the hub moves it to `sending` for that attempt only.
+4. **Send.** wolfd checks the claimed action against the digest it filed, lists the service's tools afresh, writes `sending` to the ledger, connects, reads the rules again and sends once. A changed definition, tool turned off, pack block, disconnect or replaced key means `not_sent`.
+5. **Outcome.** `done`, `not_sent` or `unknown` is reported to the hub and told to the thread. A send that does not answer in two minutes is aborted; if it cannot be stopped it is `unknown`. The hub also marks a claimed ask `unknown` after ten minutes with no result; a late result replaces that.
+
+**Digest.** A SHA-256 over the whole action: wolf, connection ID, service, origin, tool, definition hash, credential generation (the key's change ID), arguments as canonical JSON, summary, precondition (or null) and whether guests are emailed. The thread and expiry are not part of it. Arguments over 16 KiB, or that contain the key, are not filed.
+
+**Once.** An ask takes one claim. An attempt ID is reused only by the process that made it, to repeat a claim whose answer was lost. After a restart, an ask found claimed by the old process, or left `sending` in the ledger, ends `unknown` and is not sent. A claim that was never sent can therefore use up the approval.
+
+**Ledger.** `<den>/connections/tool-asks.json` holds IDs, digests, phases, attempt IDs, and a result until the thread has it; not the arguments. It keeps 500 settled entries so an ID offered again does not run again. It sits in `/connections`, so den sync skips it and sandbox snapshots leave it out: a copy on another machine, or an old one put back, must not decide what has run. If it cannot be read or written, no approved call is filed or run.
+
+**Hub state.** `<dataDir>/connections/asks.json`, one file for all wolves, holds the asks with their arguments. A claim after a disconnect is requested gets 409. A claim while the service is not connected, or a new key is waiting, also gets 409, and the ask stays approved until it expires.
+
+**Compatibility.** wolfd asks for the rules with `include=ask`: without it the ask rules are left out, because an older strict reader would refuse the whole answer (to an older wolf those tools are off). `GET /v1/work/requests` and needs-you list tool calls only with `include=tool_call`, because an older client cannot parse a request with no work item. If `asks.json` is unreadable, that requests list fails with 502; needs-you leaves tool calls out and logs it. After a hub rollback to a version without these routes, open entries stay on the wolf until a hub that has them returns.
+
+**Stopping.** wolfd stops polling, stops running calls, then waits for what they still have to report. Hub requests are not cut short (20 seconds each), so with a hung hub this can take 30 seconds or more, while the workerd supervisor kills after 5 seconds by default. A killed call is still not sent twice.
 
 ## Who is trusted with what
 
 | Party | Trusted with | Note |
 |---|---|---|
 | Owner's browser | The readable key, while it is entered | |
-| Hub | Settings, rules, sealed keys | It relays the wolf's public key, so a hostile hub could swap it; the remembered fingerprint flags a change. It also serves the rules, so a hostile hub could widen them |
+| Hub | Settings, rules, sealed keys | It relays the wolf's public key, so a hostile hub could swap it; the remembered fingerprint flags a change. It also serves the rules and approvals, so a hostile hub could widen the rules or approve a filed call |
 | wolfd | The readable key | |
 | The wolf's shell, root, other wolves under the same OS user | Can read the key file | The key is not isolated from them |
 | The service | The key and the call arguments | Its tool hints are its own claims |
@@ -45,9 +66,9 @@ The answer is cut to size, stripped of the exact key and marked as outside text.
 
 ## Files
 
-On the wolf's computer, in `<den>/connections/` (folder 0700, files 0600): `keypair.json`, `used.json` (change IDs), `marks.json` (the newest accepted key per connection, and disconnected IDs, which are never accepted again) and one `cn-….json` per service, which holds the key in the clear. wolfd adds `/connections` to the den's `.stignore`, so den sync skips it. Other backup tools need their own exclusion.
+On the wolf's computer, in `<den>/connections/` (folder 0700, files 0600): `keypair.json`, `used.json` (change IDs), `marks.json` (the newest accepted key per connection, and disconnected IDs, which are never accepted again) and one `cn-….json` per service, which holds the key in the clear, and `tool-asks.json` ([Ask first](#ask-first)). wolfd adds `/connections` to the den's `.stignore`, so den sync skips it. Other backup tools need their own exclusion.
 
-On the hub, in its data folder: `connections/<wolf>/` (`state.json`, `tools-<id>.json`) and `connections-sealed/<wolf>.<changeId>`. Retiring or removing a wolf deletes both. The wolf keeps its key file when the hub stops listing a connection, because a restored hub looks the same as a removal.
+On the hub, in its data folder: `connections/<wolf>/` (`state.json`, `tools-<id>.json`), `connections/asks.json` and `connections-sealed/<wolf>.<changeId>`. Retiring or removing a wolf deletes both. The wolf keeps its key file when the hub stops listing a connection, because a restored hub looks the same as a removal.
 
 If `marks.json` is missing on a wolf that has had keys, or can't be read, the wolf loads no service and takes no key, because an old key could otherwise be accepted again. Restore the file. If you can't, wait five minutes after the last key or disconnect, then write `{}` to it with mode 600; the wolf picks it up by itself. Check the list of services afterwards, and disconnect again anything that came back.
 
@@ -62,7 +83,9 @@ All under `/v1/wolves/:name`.
 | Caller | Routes |
 |---|---|
 | Owner device | `GET`, `POST connections`; `GET`, `DELETE connections/:id`; `PUT connections/:id/key`; `PUT connections/:id/rules` |
-| That wolf's own token | `PUT connection-key`; `GET connection-changes`; `POST connection-changes/:changeId/ack`; `PUT connections/:id/status`; `PUT connections/:id/catalogue`; `GET connection-rules` |
+| That wolf's own token, or its machine's | `POST`, `GET tool-asks`; `POST tool-asks/:id/claim`; `POST tool-asks/:id/result`; `PUT connection-key`; `GET connection-changes`; `POST connection-changes/:changeId/ack`; `PUT connections/:id/status`; `PUT connections/:id/catalogue`; `GET connection-rules` |
+
+Owner devices decide an ask with the approvals routes under `/v1/work/requests`. A worker token, wolf or machine, cannot decide one.
 
 Pack blocks come from `serviceBlocks` in `pack.yaml`, read on each request. A hand edit needs a hub restart ([decision 0015](decisions/0015-pack-etag-and-cwd.md)).
 

@@ -75,8 +75,8 @@ export async function discover(io: Ask, serviceUrl: string): Promise<Discovered>
   const challenged = parameter(challenge, "scope");
   const words = (scope: string) => scope.split(" ").filter(Boolean);
   const requested = words(challenged ?? strings(metadata.scopes_supported).join(" "));
-  // Asks for a refresh token; a server may leave it out of what it grants.
-  if (strings(server.scopes_supported).includes(OFFLINE) && !requested.includes(OFFLINE)) requested.push(OFFLINE);
+  // Asks for a refresh token; a server may leave it out of what it grants. Alone, it would replace the server's default scopes.
+  if (requested.length > 0 && strings(server.scopes_supported).includes(OFFLINE) && !requested.includes(OFFLINE)) requested.push(OFFLINE);
   return {
     issuer,
     authorizationEndpoint: browserAddress(server.authorization_endpoint, io.approvedPrivateOrigin),

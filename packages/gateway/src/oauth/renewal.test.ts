@@ -90,9 +90,9 @@ describe("a kept sign-in", () => {
   });
 
   it.each([
-    ["a fresh token", 3600_000, "access-1"],
-    ["one about to expire", 30_000, "access-2"],
-  ])("gives %s as it should", async (_, left, expected) => {
+    ["not renewed while fresh", 3600_000, "access-1"],
+    ["renewed when about to expire", 30_000, "access-2"],
+  ])("is %s", async (_, left, expected) => {
     const s = await setup({ expiresAtMs: Date.now() + left });
     await s.store.locked("cn-a", async (entry) => entry.write({ ...(await entry.read())!, savedAtMs: Date.now() - 3600_000 }));
     expect(await get(s)).toBe(expected);
@@ -145,6 +145,26 @@ describe("a kept sign-in", () => {
     s.answers.push("drop", "drop");
     expect(await get(s)).toBe("access-1");
     expect(await kind(get(s, "access-1"))).toBe("unreachable");
+  });
+
+  it("gives the still valid token when the store fails, but not one the service rejected", async () => {
+    const s = await setup({ expiresAtMs: Date.now() + 30_000 });
+    await s.store.locked("cn-a", async (entry) => entry.write({ ...(await entry.read())!, savedAtMs: Date.now() - 3600_000 }));
+    s.store.locked = async () => Promise.reject(new Error("locked by another process"));
+    expect(await get(s)).toBe("access-1");
+    await expect(get(s, "access-1")).rejects.toThrow("locked by another process");
+  });
+
+  it("gives a caller whose token was rejected a newer one, also when it joins a renewal that failed", async () => {
+    const s = await setup({ expiresAtMs: Date.now() + 30_000 });
+    await s.store.locked("cn-a", async (entry) => entry.write({ ...(await entry.read())!, savedAtMs: Date.now() - 3600_000 }));
+    s.answers.push([503, {}]);
+    const release = s.hold();
+    const early = get(s);
+    await arrived(s);
+    const rejected = get(s, "access-1");
+    release();
+    expect(await Promise.all([early, rejected])).toEqual(["access-1", "access-3"]);
   });
 
   it("needs a new sign-in when it has expired and cannot be renewed", async () => {

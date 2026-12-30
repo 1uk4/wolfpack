@@ -286,6 +286,11 @@ describe("permissions", () => {
     expect(JSON.parse(f.asked("/register")[0]?.body ?? "").scope).toBe("read offline_access");
     expect(tokens.scopes).toEqual(["read"]);
   });
+
+  it("leave offline_access out when nothing else is asked, so the server's default applies", async () => {
+    const { asked } = await tokensFrom({ challenge: false, resource: { scopes_supported: [] }, server: { scopes_supported: ["offline_access"] } });
+    expect(asked.get("scope")).toBeNull();
+  });
 });
 
 describe("registration", () => {
@@ -311,9 +316,13 @@ describe("a token answer", () => {
   });
 
   it.each([null, -1, "soon", 7.5e12])("with an unusable optional field (%j) keeps the good access token", async (value) => {
-    const granted = { expires_in: value, refresh_token: value === -1 ? 7 : null, scope: typeof value === "string" ? [value] : value };
+    const granted = { expires_in: value, refresh_token: value === -1 ? 7 : null, scope: value === null ? null : ["read", "write"] };
     const { tokens } = await tokensFrom({ granted });
     expect(tokens).toEqual({ accessToken: "access-secret", scopes: ["read", "write"] });
+  });
+
+  it.each([[["read"]], [7], [{}]])("with a scope that does not show every required one (%j) is refused", async (scope) => {
+    await expect(tokensFrom({ granted: { scope } })).rejects.toMatchObject({ kind: "wrong_permissions" });
   });
 });
 

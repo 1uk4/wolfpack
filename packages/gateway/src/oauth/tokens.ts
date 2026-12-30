@@ -37,6 +37,12 @@ export async function requestTokens(
 const ACCESS_TOKEN = /^[\x21-\x7e]+$/;
 const LONGEST_LIFE_S = 1e9;
 
+/** Unusable counts as nothing granted, so that it never passes for the permissions asked for. */
+function scopesIn(scope: unknown): string[] {
+  if (typeof scope === "string") return scope.split(" ").filter(Boolean);
+  return Array.isArray(scope) ? scope.filter((s) => typeof s === "string") : [];
+}
+
 function tokensIn(answer: Record<string, unknown>): TokenSet {
   const { token_type: type, access_token: access, refresh_token: refresh, expires_in: expires, scope } = answer;
   const invalid = () => unusable("the sign-in server's token answer cannot be used", true);
@@ -48,7 +54,7 @@ function tokensIn(answer: Record<string, unknown>): TokenSet {
     accessToken: access,
     ...(typeof refresh === "string" && refresh ? { refreshToken: refresh } : {}),
     ...(typeof life === "number" && life > 0 && life <= LONGEST_LIFE_S ? { expiresAtMs: Date.now() + life * 1000 } : {}),
-    ...(typeof scope === "string" ? { scopes: scope.split(" ").filter(Boolean) } : {}),
+    ...(scope === undefined || scope === null ? {} : { scopes: scopesIn(scope) }),
   };
 }
 

@@ -361,7 +361,7 @@ function useDemo(): string | null {
 function useConnectionsApi(): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
   const demo = useDemo();
-  if (demo) return { api: demoConnections(demo), scope: demo };
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
   return { api: real.connections, scope: "" };
 }
 

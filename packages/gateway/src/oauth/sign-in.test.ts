@@ -322,7 +322,7 @@ describe("granted permissions", () => {
   });
 
   it("that fall short are named in the error", async () => {
-    const { f, done } = await answered({ scope: "read access-secret" });
+    const { f, done } = await answered({ scope: "read access-secret YWNjZXNzLXNlY3JldA== access%2Dsecret" });
     const found = await failure(done);
     expect(found).toMatchObject({ kind: "wrong_permissions", permissions: { requested: ["read", "write"], granted: ["read"] } });
     expect(JSON.stringify(found)).not.toContain("secret");

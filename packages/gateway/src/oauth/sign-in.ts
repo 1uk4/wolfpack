@@ -3,7 +3,7 @@ import { GatewayError } from "../errors.js";
 import type { Network } from "../network.js";
 import { discover } from "./discovery.js";
 import { ask, browserAddress, knownCode, objectIn, safeAddress, unusable, type Ask } from "./http.js";
-import { requestTokens } from "./tokens.js";
+import { requestTokens, revokeTokenOn } from "./tokens.js";
 import { REDIRECT_URI, type Limits, type OAuthClient, type OAuthSession, type SignInAttempt, type TokenAuthMethod, type TokenSet } from "./types.js";
 
 export interface PremadeClient {
@@ -175,12 +175,34 @@ function codeIn(attempt: SignInAttempt, pasted: string): string {
   return code;
 }
 
+export interface FinishOptions extends Limits {
+  /** Gets the permissions as the service sent them. Anything but true refuses the sign-in. */
+  check?: ((granted: string[] | undefined) => boolean) | undefined;
+  /** Ends the access of a refused sign-in. Leave it off when an older sign-in exists: some services would end that one too. */
+  revokeRefused?: boolean | undefined;
+}
+
+export interface SignedIn {
+  tokens: TokenSet;
+  session: OAuthSession;
+  /** Undefined when the service sent no list; `tokens.scopes` is then what was asked for. */
+  grantedScopes: string[] | undefined;
+}
+
+function passes(check: FinishOptions["check"], granted: string[] | undefined): boolean {
+  try {
+    return check === undefined || check(granted && [...granted]) === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function finishSignInOn(
   network: Network,
   attempt: SignInAttempt,
   pasted: string,
-  limits: Limits,
-): Promise<{ tokens: TokenSet; session: OAuthSession }> {
+  { check, revokeRefused, ...limits }: FinishOptions,
+): Promise<SignedIn> {
   const code = codeIn(attempt, pasted);
   const tokens = await requestTokens(
     network,
@@ -189,8 +211,16 @@ export async function finishSignInOn(
     ["stale_sign_in", "the sign-in code is used or has expired"],
     limits,
   );
-  const scopes = tokens.scopes ?? attempt.scopes;
-  if (attempt.required.some((scope) => !scopes.includes(scope)))
-    throw new GatewayError("wrong_permissions", "the sign-in did not give every permission asked for", true);
-  return { tokens: { ...tokens, scopes }, session: attempt.session };
+  const { session, required } = attempt;
+  const { accessToken, refreshToken, scopes: grantedScopes } = tokens;
+  const scopes = grantedScopes ?? attempt.scopes;
+  if (required.every((scope) => scopes.includes(scope)) && passes(check, grantedScopes)) return { tokens: { ...tokens, scopes }, session, grantedScopes };
+  if (revokeRefused)
+    await Promise.allSettled([
+      ...(refreshToken === undefined ? [] : [revokeTokenOn(network, session, refreshToken, "refresh_token", limits)]),
+      revokeTokenOn(network, session, accessToken, "access_token", limits),
+    ]);
+  const secrets = [accessToken, ...(refreshToken === undefined ? [] : [refreshToken])];
+  const granted = grantedScopes?.filter((scope) => !secrets.some((secret) => scope.includes(secret)));
+  throw new GatewayError("wrong_permissions", "the sign-in did not give every permission asked for", true, { requested: [...required], granted });
 }

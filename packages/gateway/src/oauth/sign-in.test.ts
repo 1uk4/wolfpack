@@ -20,7 +20,9 @@ async function serve(options: FakeAuthOptions = {}) {
 }
 const forService = (f: { url: string; origin: string }) => ({ service: { url: f.url, approvedPrivateOrigin: f.origin }, ...limits });
 const start = (options: SignInOptions) => startSignInOn(network, options);
-const finish = (attempt: Parameters<typeof finishSignInOn>[1], pasted: string) => finishSignInOn(network, attempt, pasted, limits);
+type FinishOptions = Parameters<typeof finishSignInOn>[3];
+const finish = (attempt: Parameters<typeof finishSignInOn>[1], pasted: string, more: Partial<FinishOptions> = {}) =>
+  finishSignInOn(network, attempt, pasted, { ...limits, ...more });
 
 describe("browser sign-in", () => {
   it("discovers, registers, connects with PKCE, renews and revokes", async () => {
@@ -107,12 +109,12 @@ const SECRETS = /secret|server-words/;
 async function failure(promise: Promise<unknown>, ...more: string[]) {
   const error = await promise.then(
     () => expect.unreachable("it succeeded"),
-    (e: Error & { kind: string; sent: boolean }) => e,
+    (e: Error & { kind: string; sent: boolean; permissions?: unknown }) => e,
   );
   const shown = `${error.message} ${error.stack} ${JSON.stringify(error)} ${String(error.cause)}`;
   expect(shown).not.toMatch(SECRETS);
   for (const value of more) expect(shown).not.toContain(value);
-  return { kind: error.kind, message: error.message, sent: error.sent };
+  return { kind: error.kind, message: error.message, sent: error.sent, permissions: error.permissions };
 }
 
 async function refusedStart(options: FakeAuthOptions) {
@@ -296,6 +298,52 @@ describe("permissions", () => {
   it("leave offline_access out when nothing else is asked, so the server's default applies", async () => {
     const { asked } = await tokensFrom({ challenge: false, resource: { scopes_supported: [] }, server: { scopes_supported: ["offline_access"] } });
     expect(asked.get("scope")).toBeNull();
+  });
+});
+
+describe("granted permissions", () => {
+  const answered = async (granted: Record<string, unknown>, more: Partial<FinishOptions> = {}) => {
+    const f = await serve({ granted });
+    const { authorizeUrl, attempt } = await start(forService(f));
+    const done = finish(attempt, f.authorize(authorizeUrl), more);
+    return { f, done };
+  };
+  const revoked = (f: Awaited<ReturnType<typeof serve>>) => f.asked("/revoke").map((r) => new URLSearchParams(r.body).get("token"));
+
+  it.each([
+    ["none", {}, undefined, ["read", "write"]],
+    ["a longer list", { scope: "read write admin" }, ["read", "write", "admin"], ["read", "write", "admin"]],
+  ])("are returned as the service sent them: %s", async (_, granted, sent, scopes) => {
+    const seen: unknown[] = [];
+    const { f, done } = await answered(granted, { check: (list) => seen.push(list) > 0 });
+    const { grantedScopes, tokens } = await done;
+    expect([grantedScopes, tokens.scopes, seen]).toEqual([sent, scopes, [sent]]);
+    expect(revoked(f)).toEqual([]);
+  });
+
+  it("that fall short are named in the error", async () => {
+    const { f, done } = await answered({ scope: "read access-secret" });
+    const found = await failure(done);
+    expect(found).toMatchObject({ kind: "wrong_permissions", permissions: { requested: ["read", "write"], granted: ["read"] } });
+    expect(JSON.stringify(found)).not.toContain("secret");
+    expect(revoked(f)).toEqual([]);
+  });
+
+  it.each([
+    ["says no", () => false],
+    [
+      "throws",
+      () => {
+        throw new Error("caller's words");
+      },
+    ],
+  ])("refuse the sign-in when the caller's check %s, and end the access only if asked", async (_, check) => {
+    for (const revokeRefused of [false, true]) {
+      const { f, done } = await answered({}, { check, revokeRefused });
+      expect(await failure(done)).toMatchObject({ kind: "wrong_permissions", permissions: { requested: ["read", "write"], granted: undefined } });
+      expect(revoked(f).sort()).toEqual(revokeRefused ? ["access-secret", "refresh-secret"] : []);
+      await f.close();
+    }
   });
 });
 

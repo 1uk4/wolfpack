@@ -30,6 +30,8 @@ export class GatewayError extends Error {
     message: string,
     /** Whether a tool call, or a guarded request, may have left for the service. */
     readonly sent = false,
+    /** With `wrong_permissions` after a sign-in: names only. `granted` is undefined when the service sent no list. */
+    readonly permissions?: { requested: string[]; granted: string[] | undefined },
   ) {
     super(message);
   }

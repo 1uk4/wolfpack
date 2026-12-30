@@ -163,7 +163,6 @@ describe("Google service screen", () => {
     await click(button(f.host, /^Disconnect$/));
     const box = f.host.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
     const before = text(f.host);
-    // linkedom does not toggle a checkbox on click; React reads the click to see the new value.
     if (tick_ && box) {
       box.checked = true;
       await click(box);
@@ -200,5 +199,15 @@ describe("Google service screen", () => {
     assert.equal(r.box, null);
     assert.doesNotMatch(r.before, /Google/);
     assert.match(r.before, /Ending the access at the service is the sure way\./);
+  });
+});
+
+describe("the Google states in the design catalogue", () => {
+  it("never reach the hub", async () => {
+    const { GoogleServiceDemo } = await import("./google-service-demo.tsx");
+    const m = await mountView(<GoogleServiceDemo />, { hash: "#/design", api: {} });
+    assert.match(text(m.host), /Gmail: read and draft\. Calendar: add and move events\./);
+    await click(button(m.host, /^Disconnect$/));
+    assert.match(text(m.host), /The access is revoked at Google\./);
   });
 });

@@ -20,7 +20,6 @@ export interface GoogleSetupProps {
   save: (body: PutGoogleClientBody) => Promise<{ ok: true } | { ok: false; error: { code?: string } }>;
   onReady: (choice: GoogleChoice) => void;
   backHref: string;
-  /** Only the project is asked for again: the access is already chosen, and `cancel` leaves. */
   fixed?: { choice: GoogleChoice; cancel: () => void };
 }
 

@@ -28,12 +28,10 @@ export const GOOGLE_APIS = [
 
 export const GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions";
 
-/** What the wolf says when the hub sent it no Google project: the only sign of that case the console gets. */
 export const GOOGLE_NO_PROJECT = "No Google project is saved on the hub";
 
 const shortScope = (s: string) => s.replace("https://www.googleapis.com/auth/", "");
 
-/** `null` when Google sent no list of what it granted. */
 export function permissionDifference({ requested, granted }: Permissions): { missing: string[]; extra: string[] } | null {
   if (!granted) return null;
   return {
@@ -74,7 +72,6 @@ export const GOOGLE_TOOL_GROUPS = [
 const INVITE_LOCK = "Can't be allowed: asking you first isn't available yet.";
 const OUTSIDE_LOCK = "Not part of the access you chose.";
 
-/** Why a tool can't be allowed, or `undefined`. Deleting stays open to the owner although it starts off. */
 export function googleLock(tool: string, choice: WireChoice): string | undefined {
   if (tool === "invite_people") return INVITE_LOCK;
   if (tool === "delete_event") return choice.calendar === "move" ? undefined : OUTSIDE_LOCK;

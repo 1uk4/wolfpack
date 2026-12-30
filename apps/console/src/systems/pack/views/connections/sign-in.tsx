@@ -2,11 +2,10 @@
 import { seal, signInSealContext } from "@wolfpack/client/browser";
 import type { Connection, ConnectionSignIn } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
-import { useConnectionWrites, type KeyTrust } from "../../hooks";
+import { useConnectionWrites, type KeyTrust, useConnectionsOnline } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
 import { GOOGLE_NO_PROJECT } from "../../model/google";
 import { PermissionsDiff } from "./google-permissions";
@@ -60,7 +59,7 @@ function Offer({
   onRefused: () => void;
   onFinished: () => void;
 }): ReactNode {
-  const writes = useWritesEnabled();
+  const writes = useConnectionsOnline();
   const { finishSignIn } = useConnectionWrites(wolf, useDemo());
   const input = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(false);
@@ -193,7 +192,7 @@ export function SignIn({
   onFinished: () => void;
   onDifferentProject: () => void;
 }): ReactNode {
-  const writes = useWritesEnabled();
+  const writes = useConnectionsOnline();
   const { startSignIn } = useConnectionWrites(wolf, useDemo());
   const [refused, setRefused] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

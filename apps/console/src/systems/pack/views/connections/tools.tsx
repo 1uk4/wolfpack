@@ -184,7 +184,6 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
   );
 }
 
-/** `label` replaces the tool's own name and description; `locked` says why it can't be allowed. */
 export function ToolItem({
   tool,
   label,

@@ -22,9 +22,8 @@ export type ConnectionDetail = Pick<ConnectionDetailResponse, "connection" | "ca
 const listKey = (scope: string, wolf: string): QueryKey => ["pack", "connections", scope, wolf];
 const detailKey = (scope: string, wolf: string, id: string): QueryKey => ["pack", "connection", scope, wolf, id];
 
-/** The hub's saved Google project. Only the status is ever queried: saving goes straight to the API, so the secret is never cached. */
-export const googleClientQuery = (api: Api["googleClient"]): QueryDef<GoogleClientStatus> => ({
-  queryKey: ["pack", "google-client"],
+export const googleClientQuery = (api: Api["googleClient"], scope: string): QueryDef<GoogleClientStatus> => ({
+  queryKey: ["pack", "google-client", scope],
   queryFn: ({ signal }) => api.get(undefined, { signal }),
 });
 

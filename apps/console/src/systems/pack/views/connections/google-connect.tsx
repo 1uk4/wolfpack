@@ -1,10 +1,10 @@
 "use client";
 import { googleConnectionUrl, type GoogleChoice } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
-import { useRuntime, useWritesEnabled } from "../../../../shared/app/app";
+import { useRuntime } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { Button } from "../../../../shared/ui/page";
-import { useConnectionWrites, useGoogleClient } from "../../hooks";
+import { useConnectionWrites, useGoogleClient, useConnectionsOnline } from "../../hooks";
 import { useDemo } from "./demo";
 import { GoogleSetup } from "./google";
 import { Alert, LinkButton } from "./parts";
@@ -22,10 +22,6 @@ export function CreateFailed({ title, error, retry, back }: { title: string; err
   );
 }
 
-/**
- * Google's setup with real data. With `existing`, the owner gives the project again and that connection signs in;
- * otherwise a connection is created for what the owner chose.
- */
 export function GoogleConnect({
   wolf,
   backHref,
@@ -39,7 +35,7 @@ export function GoogleConnect({
 }): ReactNode {
   const { auth } = useRuntime();
   const hasHub = auth.get().local !== true;
-  const writes = useWritesEnabled();
+  const writes = useConnectionsOnline();
   const client = useGoogleClient(hasHub);
   const { create, startSignIn } = useConnectionWrites(wolf, useDemo());
   const [connecting, setConnecting] = useState(false);

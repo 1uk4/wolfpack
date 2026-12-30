@@ -1,13 +1,12 @@
 "use client";
 import { parseGoogleUrl, type Connection, type ToolRule } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
-import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { loadOf } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
 import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, Chip } from "../../../../shared/ui/page";
-import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
+import { useConnection, useConnectionWrites, usePoll, type KeyTrust, useConnectionsOnline } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
@@ -45,7 +44,7 @@ export function ServiceScreen({
   listHref: string;
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
-  const writes = useWritesEnabled();
+  const writes = useConnectionsOnline();
   const demo = useDemo();
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);

@@ -1,17 +1,17 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
 import type { WolfConnectionKey, PutGoogleClientBody } from "@wolfpack/protocol";
 import { connectionMutations, connectionQueries, googleClientQuery, type ConnectionsApi } from "../../shared/query/connections-service";
 import { recall, remember } from "./model/connections";
 import { demoConnections } from "./model/connections-demo";
 import type { KeyMachine } from "./model/keys";
-import { useRuntime } from "../../shared/app/app";
+import { useRuntime, useWritesEnabled } from "../../shared/app/app";
 import { useTopic } from "../../shared/events/use-topic";
 import { WATCH_RENEW_MS } from "@wolfpack/protocol";
 import { asClientError, loadOf, useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
-import type { UpdatesView } from "../../shared/sdk";
+import type { Api, UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
@@ -353,8 +353,17 @@ export function useSetInstructionsSource() {
 
 const POLL_MS = 3000;
 
+export const ConnectionsStandIn = createContext<{ api: ConnectionsApi; googleClient: Api["googleClient"]; scope: string; offline: boolean } | null>(null);
+
+export function useConnectionsOnline(): boolean {
+  const online = useWritesEnabled();
+  return useContext(ConnectionsStandIn)?.offline ? false : online;
+}
+
 function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
+  const standIn = useContext(ConnectionsStandIn);
+  if (standIn) return standIn;
   if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
   return { api: real.connections, scope: "" };
 }
@@ -381,10 +390,11 @@ export function useConnectionWrites(wolf: string, demo: string | null) {
 }
 
 export function useGoogleClient(hasHub: boolean) {
-  const api = useRuntime().client.api.googleClient;
-  const q = useServiceQuery(hasHub ? googleClientQuery(api) : null);
+  const real = useRuntime().client.api.googleClient;
+  const standIn = useContext(ConnectionsStandIn);
+  const api = standIn?.googleClient ?? real;
+  const q = useServiceQuery(hasHub ? googleClientQuery(api, standIn?.scope ?? "") : null);
   const { refresh } = q;
-  // Not a mutation: React Query would keep the body, and with it the secret.
   const save = async (body: PutGoogleClientBody): Promise<{ ok: true } | { ok: false; error: { code?: string } }> => {
     try {
       await api.save({ body });

@@ -1,13 +1,14 @@
 import { execFileSync, spawn } from "node:child_process";
 import { readlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { sandboxArgs } from "./sandbox.mjs";
 
 const cfg = JSON.parse(process.env.E2E_CFG);
 const here = (file) => fileURLToPath(new URL(file, import.meta.url));
 const ip = (...args) => execFileSync("ip", args);
 const netOf = (pid) => readlinkSync(`/proc/${pid}/ns/net`);
-const child = (args) => {
-  const c = spawn("unshare", args, { stdio: "inherit" });
+const child = (command, args) => {
+  const c = spawn(command, args, { stdio: "inherit" });
   c.on("exit", (code) => process.exit(code ?? 1));
   return c;
 };
@@ -15,7 +16,7 @@ const child = (args) => {
 process.stdin.on("end", () => process.exit(1)).resume();
 
 ip("link", "set", "lo", "up");
-const service = child(["--net", process.execPath, here("./fake-mcp.mjs")]);
+const service = child("unshare", ["--net", process.execPath, here("./fake-mcp.mjs")]);
 while (netOf(service.pid) === netOf("self")) await new Promise((r) => setTimeout(r, 20));
 ip("link", "add", "wolf0", "type", "veth", "peer", "name", "svc0");
 ip("link", "set", "svc0", "netns", String(service.pid));
@@ -23,4 +24,4 @@ ip("addr", "add", "10.77.0.1/30", "dev", "wolf0");
 ip("link", "set", "wolf0", "up");
 for (const args of [["link", "set", "lo", "up"], ["addr", "add", "10.77.0.2/30", "dev", "svc0"], ["link", "set", "svc0", "up"]])
   execFileSync("nsenter", ["-t", String(service.pid), "-n", "ip", ...args]);
-child(["--user", `--map-user=${cfg.uid}`, `--map-group=${cfg.gid}`, process.execPath, here("./machine.mjs")]);
+child("bwrap", [...sandboxArgs(cfg), process.execPath, here("./machine.mjs")]);

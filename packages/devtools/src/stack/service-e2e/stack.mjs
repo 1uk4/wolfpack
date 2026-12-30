@@ -80,7 +80,7 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
     return c;
   };
   try {
-    for (const sub of ["logs", "home", "hub", ...WOLVES.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
+    for (const sub of ["logs", "home", "hub", "console-home", ...WOLVES.map((w) => `wolves/${w}/work`)]) fs.mkdirSync(`${dir}/${sub}`, { recursive: true });
     const sockets = socketsOf(dir);
     const hubPort = await freePort();
     const hubUrl = `http://127.0.0.1:${hubPort}`;
@@ -120,6 +120,9 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
 
     const cfg = {
       dir,
+      root: ROOT,
+      hidden: [`${dir}/hub`, `${dir}/console-home`],
+      readOnly: [`${dir}/logs`, `${dir}/service-requests.jsonl`],
       ...sockets,
       uid: process.getuid(),
       gid: process.getgid(),
@@ -148,6 +151,7 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
       };
     }
     const unshare = ["--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--kill-child", "--mount-proc"];
+    fs.writeFileSync(`${dir}/service-requests.jsonl`, "");
     run("machine", "unshare", [...unshare, process.execPath, `${HERE}/netns.mjs`], {
       env: {
         PATH: process.env.PATH,
@@ -158,7 +162,6 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
         E2E_KEY_HASHES: keys.map((k) => createHash("sha256").update(k).digest("hex")).join(","),
       },
     });
-    fs.writeFileSync(`${dir}/service-requests.jsonl`, "", { flag: "a" });
 
     const wolfd = (method, url, body) => unixRequest(sockets.workerdSocket, method, url, body);
     const thread = (id) => wolfd("GET", `/v1/threads/${encodeURIComponent(id)}`);
@@ -192,7 +195,7 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
         ],
         {
           cwd: ROOT,
-          env: { PATH: process.env.PATH, HOME: cfg.home, WOLFPACK_HUB_URL: hubUrl, HUBD_PUBLIC_URL: hubUrl, WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_ },
+          env: { PATH: process.env.PATH, HOME: `${dir}/console-home`, WOLFPACK_HUB_URL: hubUrl, HUBD_PUBLIC_URL: hubUrl, WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_ },
         },
       );
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);

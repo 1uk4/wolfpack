@@ -1,5 +1,7 @@
+import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { connectionSealContext, seal } from "../../../../client/dist/runtime/index.js";
 import { eventually, SERVICE_ORIGIN, sleep, startStack } from "./stack.mjs";
@@ -20,11 +22,12 @@ export async function check({ keep = false } = {}) {
   const listed = async () => (await s.api("GET", W1)).connections.find((c) => c.id === id);
   const keyFile = `${s.dir}/wolves/w1/den/connections/${id}.json`;
 
-  async function turn(wolf, steps) {
+  const turn = (wolf, steps) => say(wolf, `!calls ${JSON.stringify(steps)}`);
+  async function say(wolf, input) {
     const home = `${wolf}/home`;
     const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
     const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input: `!calls ${JSON.stringify(steps)}`, whenBusy: "reject" });
+    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input, whenBusy: "reject" });
     return eventually(async () => {
       const all = await replies();
       return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
@@ -75,6 +78,40 @@ export async function check({ keep = false } = {}) {
   }
 
   try {
+    await step("q", "the wolf sees only the system, the checkout and the stack folder", async () => {
+      const root = path.resolve(import.meta.dirname, "../../../../..");
+      const home = os.homedir();
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), "svc-e2e-other-"));
+      const marker = `outside-${randomUUID()}`;
+      const outsider = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)", marker], { stdio: "ignore" });
+      try {
+        const absent = [`${home}/.ssh`, `${home}/.config`, `${home}/.wolfpack`, `${home}/.claude`, other, "/run", "/var", "/root"];
+        const list = [...absent, home, path.dirname(root), os.tmpdir(), `${s.dir}/hub`, root];
+        const write = [`${root}/.probe`, `${s.dir}/service-requests.jsonl`, "/usr/.probe", `${s.dir}/wolves/w1/work/probe`];
+        const seen = JSON.parse(await say("w1", `!probe ${JSON.stringify({ list, write, marker })}`));
+        const listed = Object.fromEntries(list.map((p, i) => [p, seen.list[i]]));
+        for (const p of absent) need(listed[p] === "ENOENT", `${p}: ${JSON.stringify(listed[p])}`);
+        const leading = (dir, to) => (to.startsWith(`${dir}/`) ? [to.slice(dir.length + 1).split("/")[0]] : []);
+        const only = (dir, ...targets) => {
+          const allowed = targets.flatMap((t) => leading(dir, t));
+          const found = Array.isArray(listed[dir]) ? listed[dir] : [];
+          need(found.every((name) => allowed.includes(name)), `${dir} shows ${found.join(", ")}`);
+        };
+        only(home, root, s.dir);
+        only(path.dirname(root), root);
+        only(os.tmpdir(), root, s.dir);
+        need(listed[`${s.dir}/hub`].length === 0, "the hub data is visible");
+        need(listed[root].includes("package.json"), "the checkout is not readable");
+        const [checkout, serviceLog, usr, work] = seen.write;
+        need(checkout === "EROFS" && serviceLog === "EROFS" && usr === "EROFS" && work === "written", `writes: ${seen.write.join(", ")}`);
+        need(fs.readFileSync(`/proc/${outsider.pid}/cmdline`, "utf8").includes(marker), "the outside process is not running");
+        need(seen.processes === 0, "the outside process is visible");
+        return `home, another temp folder, /run, /var and the hub data not visible; outside process not in /proc; checkout read-only (EROFS), stack folder writable`;
+      } finally {
+        outsider.kill("SIGKILL");
+        fs.rmSync(other, { recursive: true, force: true });
+      }
+    });
     await step("a", "key sealed, delivered, checked", async () => {
       await eventually(async () => (await s.api("GET", W1)).wolfKey, "the wolf registers its public key");
       const body = await sealed(KEY);

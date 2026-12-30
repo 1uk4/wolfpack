@@ -117,7 +117,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
   return { conv, push, submitted, state };
 }
 
-async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string) {
+async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string, kind?: "home") {
   const eng = fakeEngine(snapshotExtra);
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
@@ -142,7 +142,7 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
     onError: (e: unknown) => errors.push(e),
     ...(stallTimeoutMs !== undefined ? { stallTimeoutMs } : {}),
   } as never;
-  const rt = new ThreadRuntime({ id: "w/home" } as never, eng.conv as never, host);
+  const rt = new ThreadRuntime({ id: "w/home", kind } as never, eng.conv as never, host);
   rt.observe((e) => events.push(e));
   await rt.attach();
   return { eng, rt, events, errors, wolfEvents };
@@ -278,6 +278,46 @@ describe("stall watchdog", () => {
     await tick(10);
     expect(eng.submitted.at(-1)?.input).toBe("while hung");
     expect(events.some((e) => e.type === "turn-end")).toBe(true);
+  });
+
+  it("resumes a silent home turn once, then stops with a message", async () => {
+    const { eng, rt, events } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await tick(150);
+    expect(eng.submitted.at(-1)).toEqual({
+      input: expect.stringContaining("cut off after a silent stretch"),
+      whenBusy: "reject",
+    });
+    await tick(1000);
+    expect(eng.submitted).toHaveLength(2);
+    expect(rt.isRunning).toBe(false);
+    expect((stalled(events).at(-1) as { message: string }).message).toContain("Send a message to carry on");
+  });
+
+  it("queues the owner's waiting messages, together and in order, behind the resume", async () => {
+    const { eng, rt } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("first", "steer", [], { origin: "owner" });
+    await rt.submit("second", "steer", [], { origin: "owner" });
+    await tick(150);
+    expect(eng.submitted.slice(3)).toEqual([
+      {
+        input: expect.stringContaining("cut off after a silent stretch"),
+        whenBusy: "reject",
+      },
+      { input: "first\n\nsecond", whenBusy: "followUp" },
+    ]);
+  });
+
+  it("an owner Stop on the resumed turn leaves it stopped", async () => {
+    const { eng, rt } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    await tick(150);
+    expect(eng.submitted).toHaveLength(2);
+    await rt.abort({ fromOwner: true });
+    await tick(1000);
+    expect(eng.submitted).toHaveLength(2);
+    expect(rt.isRunning).toBe(false);
   });
 
   it("does not promise queued messages when there are none", async () => {
@@ -427,6 +467,34 @@ describe("stalled parent turn and a finished subagent", () => {
       },
       { timeout: 8000 },
     );
+  });
+});
+
+describe("a compaction is not a stall", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+  it("a blocking automatic compaction that outlasts the stall limit ends in a normal turn", async () => {
+    let summaries = 0;
+    const step: FauxResponseStep = async (ctx) => {
+      if (!JSON.stringify(ctx.messages).includes("context summarization assistant")) return fauxAssistantMessage("ok");
+      summaries++;
+      await new Promise((r) => setTimeout(r, 1500));
+      return fauxAssistantMessage("the summary");
+    };
+    tw = await startTestWolf({
+      script: Array.from({ length: 20 }, () => step),
+      yaml: "compaction:\n  keepRecentTokens: 200\n  reserveTokens: 126000\n",
+      env: { WOLFPACK_STALL_TIMEOUT_MS: "600" },
+    });
+    const events: Awaited<ReturnType<TestWolf["submit"]>> = [];
+    for (let i = 0; i < 3 && summaries === 0; i++) events.push(...(await tw.submit("lamp ".repeat(1200))));
+    expect(summaries).toBeGreaterThan(0);
+    expect(events.filter((e) => e.type === "error")).toEqual([]);
+    expect(events.at(-1)).toMatchObject({
+      type: "turn-end",
+      reason: "complete",
+    });
   });
 });
 

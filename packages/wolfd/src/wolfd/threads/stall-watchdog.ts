@@ -1,9 +1,11 @@
 import type { ThreadEventDraft } from "@wolfpack/engine/turn";
+import { IDLE_RESUME_TEXT } from "../children/child-text.js";
 import { reportLongTools } from "../long-tools.js";
 import type { ThreadHost } from "./thread-host.js";
 
 /** Default silence (ms) before a turn counts as stalled: above the bridge's own 90 s idle kill and retry, so only a wedged bridge trips it. */
 const DEFAULT_STALL_TIMEOUT_MS = 120_000;
+const COMPACTION_TIMEOUT_MS = 600_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
@@ -16,12 +18,18 @@ export interface StallView {
   toolStarts(): ReadonlyMap<string, { name: string; at: number }>;
   longToolReported(): Map<string, number>;
   queuedNote(): string;
+  compacting(): boolean;
+  stops(): number;
+  resume?(text: string): Promise<{ disposition: string }>;
+  holdQueued(): (resumed: boolean) => void;
   emit(draft: ThreadEventDraft): void;
   abort(): Promise<void>;
 }
 
 export class StallWatchdog {
   private timer?: ReturnType<typeof setTimeout>;
+
+  private resumedTurn?: string;
 
   constructor(private readonly v: StallView) {}
 
@@ -53,16 +61,38 @@ export class StallWatchdog {
       return this.arm(limit);
     }
     const idle = Date.now() - this.v.lastActivity();
-    if (idle < limit) return this.arm(limit - idle);
+    const allowed = this.v.compacting() ? Math.max(limit, COMPACTION_TIMEOUT_MS) : limit;
+    if (idle < allowed) return this.arm(Math.min(limit, allowed - idle));
+    const again = this.resumedTurn === turn.turnId;
+    const resume = !again && this.v.resume;
+    const queued = this.v.queuedNote();
+    let next = resume ? " Resuming it once." : "";
+    if (again) next = ` It stalled again after being resumed, so it is not resumed again.${queued ? "" : " Send a message to carry on."}`;
     this.v.emit({
       type: "error",
       turnId: turn.turnId,
-      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${this.v.queuedNote()}`,
+      message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${next}${queued}`,
     });
+    const release = resume ? this.v.holdQueued() : undefined;
+    const stops = this.v.stops();
+    let resumed = false;
     void this.v
       .abort()
-      .catch((e) => this.v.host.onError(e))
+      .then(async () => {
+        if (!resume || this.v.stops() !== stops || this.v.running() || this.v.host.closing()) return;
+        resumed = (await resume(IDLE_RESUME_TEXT)).disposition === "started";
+        if (resumed) this.resumedTurn = this.v.running()?.turnId;
+      })
+      .catch((e) => {
+        this.v.host.onError(e);
+        if (resume)
+          this.v.emit({
+            type: "error",
+            message: "Could not resume the stalled turn: send a message to carry on.",
+          });
+      })
       .finally(() => {
+        release?.(resumed);
         if (this.v.running()?.turnId === turn.turnId) this.arm(limit);
       });
   }

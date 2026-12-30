@@ -160,12 +160,12 @@ export class ThreadRuntime {
       toolsInFlight: () => this.toolsInFlight,
       toolStarts: () => this.toolStarts,
       longToolReported: () => this.longToolReported,
-      queuedNote: () => {
-        if (!this.ownerQueue.pending()) return "";
-        return this.isChild
-          ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends."
-          : " Queued messages and card answers will follow.";
-      },
+      queuedNote: () => this.ownerQueue.note(),
+      compacting: () => this.compaction.active,
+      stops: () => this.stops,
+      resume:
+        summary.kind === "home" || summary.kind === "feature" ? (text) => this.submit(text, "reject", [], { origin: "system", internal: true }) : undefined,
+      holdQueued: () => this.ownerQueue.hold(),
       emit: (d) => this.emit(d),
       abort: () => this.abort(),
     });
@@ -299,7 +299,7 @@ export class ThreadRuntime {
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
-    this.compaction.setAuto(w.snapshot.compactions.length > 0);
+    this.compaction.setAuto(w.snapshot.compactions);
     this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
     if (!this.runOver) {
@@ -428,6 +428,7 @@ export class ThreadRuntime {
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
       this.lastActivity = Date.now();
     for (const ev of batch) {
+      this.compaction.event(ev);
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
         this.toolStarts.set(String((ev as { toolCallId?: unknown }).toolCallId), { name: String((ev as { toolName?: unknown }).toolName), at: Date.now() });
@@ -465,7 +466,7 @@ export class ThreadRuntime {
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
         this.ownerQueue.seed(ev.inbox);
-        this.compaction.setAuto(ev.compactions.length > 0);
+        this.compaction.setAuto(ev.compactions);
       } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&

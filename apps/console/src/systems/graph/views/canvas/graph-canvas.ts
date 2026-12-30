@@ -10,8 +10,8 @@
  * Layer order: group bubbles, region bitmap, edges, nodes, dependency layer, hover glow, pulses (all cached offscreen as the base),
  * then the live overlay, then the labels.
  */
-import { buildDepDrawList, type DepArrow, type DepRouteSelection } from "../../model/dep-draw-list.ts";
-import { DEP_COLORS, DEP_STYLE, ROUTE_DONE_COLOR } from "../../model/dep-palette.ts";
+import { buildDepDrawList, type DepArrow } from "../../model/dep-draw-list.ts";
+import { DEP_COLORS, DEP_STYLE } from "../../model/dep-palette.ts";
 import { edgeStrokeWidth } from "../../model/graph-style.ts";
 import { LIVE_TUNING } from "../../model/live/live-tuning.ts";
 import { WorkspaceLayer } from "../../model/live/workspace-layer.ts";
@@ -26,7 +26,6 @@ import { LabelPass, type GroupTitle } from "../../model/label-pass.ts";
 import { type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
 import { isMotionReduced, type MotionMode } from "../../model/live/motion-mode.ts";
 import { recentreCamera, recentreOffset } from "../../model/recentre.ts";
-import { routeDepSprings, routeFilteredEdges, routeLinkSet } from "../../model/route-layout.ts";
 import { DEFAULT_RENDER_SETTINGS, type GraphRenderSettings } from "../../model/settings/schema.ts";
 import { DEFAULT_REGION_TUNING, sanitizeRegionTuning, type RegionTuning } from "../../model/settings/tuning.ts";
 import { labelsOn } from "../../model/simple-settings.ts";
@@ -74,10 +73,8 @@ const GLOW_SCALE = 2.4; // hover and pulse halo: outer radius as a multiple of t
 const GLOW_ALPHA = 0.35; // halo opacity at the disc edge
 const PULSE_MS = 2000; // default activity-pulse length
 const PULSE_REDUCED_MS = 800; // static-halo length under reduced motion
-const ROUTE_REHEAT_ALPHA = 0.3; // gentle reheat on route select/deselect (a drag's own level)
 /** Nodes, edges and labels that do not match the search draw at this opacity. */
 const SEARCH_DIM = 0.2;
-const REST_DIM = 0.3; // the rest of the map while a route is selected
 /** Opacity of dimmed nodes (den topics, archived work). */
 const DIM_ALPHA = 0.4;
 /** Faint (related / wikilink) edges draw at this fraction of the edge alpha. */
@@ -128,15 +125,9 @@ class GraphCanvasRenderer {
   private readonly input: ReturnType<typeof createPointerInput>;
   private readonly resizeObserver: ResizeObserver;
 
-  /** Effective visibility: every node minus the route-hidden (collapsed) ones; null = all. */
-  private visible = null as ReadonlySet<string> | null;
   /** Search matches stay bright, everything else draws at SEARCH_DIM; null = no search. */
   private highlight: ReadonlySet<string> | null = null;
   private searchHighlight: ReadonlySet<string> | null = null;
-  private route: DepRouteSelection | null = null;
-  /** Route selection: while set, the rest of the map is dimmed and the SAME sim runs on a different link set (`simEdges`: route
-   *  members' hierarchy links dropped, route edges added) plus the weak route line force. `edges` are the hierarchy edges drawn. */
-  private straighten: { key: string; members: ReadonlySet<string>; edges: LayoutEdge[]; simEdges: LayoutEdge[]; depSprings: LayoutEdge[] } | null = null;
   private selectedId: string | null = null;
   private hasBlocked = false;
   /** Content signature (no positions or sim state) of the data last applied. */
@@ -232,7 +223,6 @@ class GraphCanvasRenderer {
       hover: this.hover,
       markDirty: () => this.markDirty(),
       nodes: () => (this.data?.nodes ?? []) as PinNode[],
-      visible: () => this.visible,
       radiusOf: (n) => this.radiusOf(n),
       get callbacks() {
         return self.callbacks;
@@ -349,7 +339,6 @@ class GraphCanvasRenderer {
     this.nodeById = new Map(data.nodes.map((n) => [n.id, n as PinNode]));
     this.hasBlocked = data.nodes.some((n) => n.blocked);
     this.labels.setHierarchy(this.nodeById.keys(), data.edges, data.depths ?? new Map());
-    this.refreshVisible();
     this.worldBBox = bboxOf(data.nodes);
     if (moved) {
       const positions = {} as Record<string, Position>;
@@ -359,9 +348,7 @@ class GraphCanvasRenderer {
     this.validateRestoredCamera();
     // Fresh nodes, fresh sim: parked at rest (the layout only moves on a drag or a reheat). The server spoke (merge or refetch);
     // any pending commit was flushed above.
-    this.straighten = null;
     this.buildSim();
-    if (this.route) this.applyStraighten(this.route);
     this.bumpGeometry();
     this.regionBuiltVersion = -1;
     if (!this.camera.hasFit) this.fit();
@@ -459,7 +446,7 @@ class GraphCanvasRenderer {
       const { travel, st } = at.get(f)!;
       const pts = f.ids.flatMap((id) => {
         const n = this.nodeOf(id);
-        return n && (!this.visible || this.visible.has(id)) ? [n] : [];
+        return n ? [n] : [];
       });
       if (pts.length === 0) continue;
       if (f.dot && travel !== null) drawFlightDot(ctx, travelPos(f.dot.from, pts[0]!, travel, k, false), memoryDotRadius(f.dot.r, k), f.dot.color, 1, false);
@@ -514,62 +501,10 @@ class GraphCanvasRenderer {
     this.markDirty();
   }
 
-  /** The selected dependency route (bright arrows, dimmed shipped nodes, parallel highlight), or null for none. */
-  setRoute(route: DepRouteSelection | null): void {
-    this.route = route;
-    this.refreshVisible();
-    this.applyStraighten(route);
-    this.markDirty();
-  }
-
   /** Warm the parked sim up so a capped first layout finishes frame by frame; the rest state goes out through onCommit. */
   settleLayout(): void {
     reheat(this.simState, 1);
     this.markDirty();
-  }
-
-  /** Select (or clear) a route: swap the link set the sim runs on, add or drop the route line force, and reheat gently so the map
-   *  relaxes into the new shape the way it does after a drag. Keyed by the route's shape: stepping the cursor changes nothing here.
-   *  No positions are touched. */
-  private applyStraighten(route: DepRouteSelection | null): void {
-    const data = this.data;
-    if (!data) return;
-    const layout = route?.layout;
-    let key: string | null = null;
-    if (route && layout && this.nodeById.has(layout.root) && this.nodeById.has(layout.target)) {
-      key = `${layout.root}>${layout.target}:${layout.steps.map((st) => st.join(",")).join(";")}|${[...route.edges].join(",")}|${[...route.done].join(",")}|${[...(route.hidden ?? [])].join(",")}`;
-    }
-    if (key === (this.straighten?.key ?? null)) return;
-    if (key && route) {
-      const members = new Set([...route.nodes].filter((id) => this.nodeById.has(id)));
-      this.straighten = {
-        key,
-        members,
-        edges: routeFilteredEdges(data.edges, members),
-        simEdges: routeLinkSet(data.edges, members, route.edges, (id) => this.nodeById.has(id)),
-        depSprings: routeDepSprings(data.depSprings ?? [], route.nodes, route.edges),
-      };
-    } else {
-      this.straighten = null;
-    }
-    // Same sim, different links (+ the line force); positions and any drag pin carry over.
-    this.buildSim();
-    reheat(this.simState, ROUTE_REHEAT_ALPHA);
-  }
-
-  /** Opacity factor of a node/edge outside the straightened route. */
-  private restDim(id: string): number {
-    return this.straighten && !this.straighten.members.has(id) ? REST_DIM : 1;
-  }
-
-  /** Everything minus the route's hidden (collapsed-feature) tasks. */
-  private refreshVisible(): void {
-    const hidden = this.route?.hidden;
-    if (!hidden || hidden.size === 0) {
-      this.visible = null;
-      return;
-    }
-    this.visible = new Set((this.data ? this.data.nodes.map((n) => n.id) : []).filter((id) => !hidden.has(id)));
   }
 
   /** Search: matches keep full brightness, every other node, edge and label draws at SEARCH_DIM (nothing is hidden). Null clears it. */
@@ -652,14 +587,14 @@ class GraphCanvasRenderer {
   }
 
   /** Move the camera to frame the given nodes (padding included, zoom capped at maxK so a lone node isn't blown up). Returns false
-   *  when none of the ids is a known, visible node. */
+   *  when none of the ids is a known node. */
   focusOn(ids: readonly string[], maxK = 4, animate = false): boolean {
     const { w, h } = this.camera;
     if (w < 10 || h < 10) return false;
     const pts: Point[] = [];
     for (const id of ids) {
       const n = this.nodeOf(id);
-      if (!n || (this.visible && !this.visible.has(id))) continue;
+      if (!n) continue;
       pts.push(n);
     }
     const box = bboxOf(pts);
@@ -675,17 +610,6 @@ class GraphCanvasRenderer {
     } else {
       setTransform(this.camera, dest);
     }
-    return true;
-  }
-
-  /** Pan (keeping the zoom) so the node is on screen; no-op when it already is. True when the camera moved. */
-  panIntoView(id: string, margin = 60): boolean {
-    const { w, h } = this.camera;
-    const p = this.nodeScreenPos(id);
-    if (!p || w < 10 || h < 10) return false;
-    if (p.x >= margin && p.x <= w - margin && p.y >= margin && p.y <= h - margin) return false;
-    const { x, y, k } = this.camera.transform;
-    setTransform(this.camera, { k, x: x + w / 2 - p.x, y: y + h / 2 - p.y });
     return true;
   }
 
@@ -884,14 +808,14 @@ class GraphCanvasRenderer {
   private shapesNow(): GroupShape[] {
     const groups = this.data?.groups;
     if (!groups || groups.length === 0) return (this.groupShapes = []);
-    const key = `${this.geoVersion}|${this.visible ? this.visible.size : -1}`;
+    const key = `${this.geoVersion}`;
     if (this.groupShapesFor !== groups) {
       this.groupShapesFor = groups;
       this.groupShapesKey = "";
     }
     if (key !== this.groupShapesKey) {
       this.groupShapesKey = key;
-      this.groupShapes = computeGroupShapes(groups, (id) => this.nodeById.get(id), this.visible);
+      this.groupShapes = computeGroupShapes(groups, (id) => this.nodeById.get(id));
     }
     return this.groupShapes;
   }
@@ -928,16 +852,14 @@ class GraphCanvasRenderer {
   private buildSim() {
     const data = this.data;
     if (!data) return;
-    const st = this.straighten;
     buildSim(this.simState, {
       nodes: data.nodes as unknown as LayoutNode[],
-      edges: st?.simEdges ?? data.edges,
+      edges: data.edges,
       linkLengths: data.linkLengths,
-      depSprings: st?.depSprings ?? data.depSprings,
+      depSprings: data.depSprings,
       groups: data.groups,
       clusters: data.clusters,
       depths: data.depths,
-      routeLayout: st && this.route?.layout ? this.route.layout : null,
     });
   }
 
@@ -999,14 +921,13 @@ class GraphCanvasRenderer {
     }
     const nodeAt = (id: string) => this.nodeById.get(id);
     // Anchors are wanted whether or not the regions are drawn.
-    this.regionMeta = regionAnchors(data.clusters ?? [], nodeAt, this.visible);
+    this.regionMeta = regionAnchors(data.clusters ?? [], nodeAt);
     this.regionBitmap = buildRegionBitmap(
       {
         clusters: data.clusters ?? [],
         subClusters: data.subClusters ?? [],
-        edges: this.straighten?.edges ?? data.edges,
+        edges: data.edges,
         nodeAt,
-        visible: this.visible,
         tuning: this.regionTuning,
       },
       (w, h) => this.makeRegionCanvas(w, h),
@@ -1017,20 +938,17 @@ class GraphCanvasRenderer {
   private buildGeometry() {
     const data = this.data;
     if (!data) return;
-    const { visible } = this;
-    const isVisible = (id: string) => visible === null || visible.has(id);
     const colors = data.colors ?? DEFAULT_COLORS;
     // Node discs and rings: one Path2D per look, one fill/stroke each per frame. A ring is an arc stroked INSIDE its radius
     // (outer edge = the radius), so picking, edges and labels all see the same disc.
     const groups = new Map<string, NodeGroup>();
     const glyphIds = glyphNodeIds(data.glyphs);
     for (const n of Array.from(data.nodes)) {
-      if (!isVisible(n.id) || this.replacedNodes.has(n.id) || glyphIds.has(n.id)) continue;
+      if (this.replacedNodes.has(n.id) || glyphIds.has(n.id)) continue;
       const r = this.radiusOf(n);
       const ring = n.shape === "ring" ? Math.min(Math.max(n.ring ?? 0.25, 0.05), 1) * r : 0;
-      const routeDone = !!this.route?.nodes.has(n.id) && this.route.done.has(n.id);
-      const color = routeDone ? ROUTE_DONE_COLOR : (n.color ?? colors.node);
-      const alpha = (routeDone ? DEP_STYLE.routeDoneNodeAlpha : (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id)) * this.searchDim(n.id);
+      const color = n.color ?? colors.node;
+      const alpha = (n.dim ? DIM_ALPHA : 1) * this.searchDim(n.id);
       const key = `${color}|${alpha}|${ring.toFixed(3)}`;
       let g = groups.get(key);
       if (!g) groups.set(key, (g = { color, alpha, lineWidth: ring, path: new Path2D() }));
@@ -1046,8 +964,7 @@ class GraphCanvasRenderer {
     const faintShafts = new Path2D();
     const searchDimShafts = new Path2D();
     const hl = this.highlight;
-    for (const e of this.straighten?.edges ?? data.edges) {
-      if (!(isVisible(e.from) && isVisible(e.to))) continue;
+    for (const e of data.edges) {
       const a = this.nodeOf(e.from);
       const b = this.nodeOf(e.to);
       if (!a || !b) continue;
@@ -1066,59 +983,23 @@ class GraphCanvasRenderer {
     // Node labels are the label pass's (label-pass.ts), measured lazily there.
   }
 
-  /** Blocked rings, the route's node halos and "+N" badges, then (zoomed into a Factory, or on a route) the dependency arrows. */
+  /** Blocked rings, then (zoomed into a Factory) the dependency arrows. */
   private drawDependencyLayer(ctx: CanvasRenderingContext2D, ratio: number, k: number, w: number, h: number): void {
     const data = this.data;
     if (!data) return;
-    const { visible } = this;
-    const route = this.route;
-    const arrowsOn = this.settings.depArrows || !!route;
-    const depEdges = arrowsOn ? (data.depEdges ?? []) : [];
-    // Nothing to draw: no route, no blocked nodes, no dependency edges.
-    if (!route && !this.hasBlocked && depEdges.length === 0) return;
+    const depEdges = this.settings.depArrows ? (data.depEdges ?? []) : [];
+    if (!this.hasBlocked && depEdges.length === 0) return;
     ctx.save();
-    // Blocked rings (always on) and the route's node halos.
-    for (const n of route || this.hasBlocked ? data.nodes : []) {
-      if (visible && !visible.has(n.id)) continue;
+    // Blocked rings (always on).
+    for (const n of this.hasBlocked ? data.nodes : []) {
+      if (!n.blocked) continue;
       const r = this.radiusOf(n);
-      if (n.blocked) {
-        ctx.globalAlpha = n.dim ? DIM_ALPHA : 1;
-        ctx.strokeStyle = DEP_COLORS.blockedRing;
-        ctx.lineWidth = r * DEP_STYLE.blockedRingWeight;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, r * DEP_STYLE.blockedRingScale, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (route && route.nodes.has(n.id)) {
-        ctx.globalAlpha = route.done.has(n.id) ? DEP_STYLE.routeDoneNodeAlpha : 1;
-        ctx.strokeStyle = route.done.has(n.id) ? ROUTE_DONE_COLOR : route.parallel.has(n.id) ? DEP_COLORS.parallel : DEP_COLORS.route;
-        ctx.lineWidth = r * DEP_STYLE.haloWeight;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, r * DEP_STYLE.haloScale, 0, Math.PI * 2);
-        ctx.stroke();
-        if (route.cursor === n.id) {
-          // The card's cursor: a second, wider and heavier ring.
-          ctx.globalAlpha = 1;
-          ctx.lineWidth = r * DEP_STYLE.haloWeight * 2.2;
-          ctx.beginPath();
-          ctx.arc(n.x, n.y, r * DEP_STYLE.haloScale * 1.35, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-      }
-    }
-    // "+N" badge on each collapsed feature (click the node to expand it).
-    if (route?.collapsed?.size) {
-      ctx.font = `600 ${Math.max(this.settings.labelSize * 1.1, 1)}px ${data.fontFamily ?? "sans-serif"}`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = DEP_COLORS.route;
-      ctx.globalAlpha = 1;
-      for (const [id, count] of route.collapsed) {
-        const n = this.nodeOf(id);
-        if (!n || (visible && !visible.has(id))) continue;
-        const r = this.radiusOf(n);
-        ctx.fillText(`+${count}`, n.x + r * DEP_STYLE.haloScale * 1.1, n.y - r * DEP_STYLE.haloScale);
-      }
+      ctx.globalAlpha = n.dim ? DIM_ALPHA : 1;
+      ctx.strokeStyle = DEP_COLORS.blockedRing;
+      ctx.lineWidth = r * DEP_STYLE.blockedRingWeight;
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, r * DEP_STYLE.blockedRingScale, 0, Math.PI * 2);
+      ctx.stroke();
     }
     // Arrows.
     const { x: tx, y: ty } = this.camera.transform;
@@ -1128,8 +1009,6 @@ class GraphCanvasRenderer {
       positions: this.nodeById, // id → node, already indexed
       viewport: { minX: -tx / k, minY: -ty / k, maxX: (w - tx) / k, maxY: (h - ty) / k },
       ratio,
-      visible,
-      route,
     });
     const head = DEP_STYLE.headLength / k;
     ctx.lineCap = "round";
@@ -1140,11 +1019,10 @@ class GraphCanvasRenderer {
       if (!from || !to) return;
       const g = edgeGeometry(from, to, this.radiusOf(from), this.radiusOf(to));
       if (!g) return;
-      const color = !a.bright ? DEP_COLORS.faintDep : a.done ? ROUTE_DONE_COLOR : a.parallel ? DEP_COLORS.parallel : DEP_COLORS.route;
-      ctx.globalAlpha = a.bright ? 1 : DEP_STYLE.faintAlpha;
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      ctx.lineWidth = (a.done ? DEP_STYLE.doneWidth : a.bright ? DEP_STYLE.routeWidth : DEP_STYLE.faintWidth) / k;
+      ctx.globalAlpha = DEP_STYLE.faintAlpha;
+      ctx.strokeStyle = DEP_COLORS.faintDep;
+      ctx.fillStyle = DEP_COLORS.faintDep;
+      ctx.lineWidth = DEP_STYLE.faintWidth / k;
       ctx.beginPath();
       ctx.moveTo(g.from.x, g.from.y);
       ctx.lineTo(g.to.x, g.to.y);
@@ -1173,21 +1051,16 @@ class GraphCanvasRenderer {
     }
 
     // 3. Edges: plain segments from cached paths, constant width on screen (a true 0-width stroke is undefined: floor at a
-    // hairline). Faint edges draw lighter; a search or a route dims the rest.
+    // hairline). Faint edges draw lighter; a search dims the rest.
     ctx.strokeStyle = colors.edge;
     ctx.lineWidth = edgeStrokeWidth(this.settings.edgeWidth, k);
     ctx.lineCap = "round";
-    const edgeDim = this.straighten ? REST_DIM : 1;
     ctx.save();
-    ctx.globalAlpha = edgeDim;
-    {
-      const sp = this.shaftsPath;
-      ctx.stroke(sp);
-    }
-    ctx.globalAlpha = FAINT_EDGE_ALPHA * edgeDim;
+    ctx.stroke(this.shaftsPath);
+    ctx.globalAlpha = FAINT_EDGE_ALPHA;
     ctx.stroke(this.faintShaftsPath);
     if (this.highlight) {
-      ctx.globalAlpha = SEARCH_DIM * edgeDim;
+      ctx.globalAlpha = SEARCH_DIM;
       ctx.stroke(this.searchDimShaftsPath);
     }
     ctx.restore();
@@ -1207,7 +1080,7 @@ class GraphCanvasRenderer {
     ctx.globalAlpha = 1;
     this.drawWorkspaceGlyphs(ctx, data, k);
 
-    // 5. Dependency layer: blocked rings, route halos, then (zoomed into a Factory only) the arrows. All colours from dep-palette.
+    // 5. Dependency layer: blocked rings, then (zoomed into a Factory only) the arrows. All colours from dep-palette.
     this.drawDependencyLayer(ctx, ratio, k, this.camera.w, this.camera.h);
 
     // 6. (Node labels live in the semantic-zoom pass at the end of draw: label-pass.ts.)
@@ -1215,7 +1088,7 @@ class GraphCanvasRenderer {
     // 7. Hover glow (topmost over content): a halo in the node's colour, on the fade factor. World units like everything else.
     // Shows even when labels are zoomed out (hover is its own affordance, not a label).
     const hn = this.hover.node;
-    if (hn && this.hover.fade > 0 && (!this.visible || this.visible.has(hn.id))) {
+    if (hn && this.hover.fade > 0) {
       const nodeR = this.radiusOf(hn);
       const glowOuter = nodeR * GLOW_SCALE;
       const color = hn.color ?? colors.node;
@@ -1236,7 +1109,7 @@ class GraphCanvasRenderer {
         continue;
       }
       const n = this.nodeOf(id);
-      if (!n || (this.visible && !this.visible.has(id))) continue;
+      if (!n) continue;
       const strength = p.reduce ? 1 : 1 - age;
       const nodeR = this.radiusOf(n);
       const outer = nodeR * (p.reduce ? GLOW_SCALE : GLOW_SCALE + 0.6 * age);
@@ -1255,10 +1128,10 @@ class GraphCanvasRenderer {
   private drawWorkspaceGlyphs(ctx: CanvasRenderingContext2D, data: CanvasData, k: number): void {
     for (const g of data.glyphs ?? []) {
       const n = this.nodeById.get(g.node);
-      if (!n || (this.visible && !this.visible.has(n.id))) continue;
+      if (!n) continue;
       const p = glyphPlacement(n, this.radiusOf(n), k);
       ctx.save();
-      ctx.globalAlpha = (n.dim ? DIM_ALPHA : 1) * this.restDim(n.id) * this.searchDim(n.id);
+      ctx.globalAlpha = (n.dim ? DIM_ALPHA : 1) * this.searchDim(n.id);
       ctx.translate(p.tx, p.ty);
       ctx.scale(p.scale, p.scale);
       ctx.lineWidth = 2;
@@ -1427,7 +1300,6 @@ class GraphCanvasRenderer {
       fontFamily: data.fontFamily ?? "sans-serif",
       nodes: this.nodeById,
       radiusOf: (n) => this.radiusOf(n),
-      visible: this.visible,
       highlight: this.highlight,
       groups: this.groupTitles(),
       geoVersion: this.geoVersion,

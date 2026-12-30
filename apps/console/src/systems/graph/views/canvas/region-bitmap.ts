@@ -60,13 +60,12 @@ interface PaintInput {
   subClusters: readonly CanvasCluster[];
   edges: readonly CanvasEdge[];
   nodeAt: NodeAt;
-  visible: ReadonlySet<string> | null;
   dilation: number;
 }
 
-/** One cluster at full opacity: round-capped strokes of width 2·dilation along its visible edges, then a disc for each member no stroke touched. */
+/** One cluster at full opacity: round-capped strokes of width 2·dilation along its edges, then a disc for each member no stroke touched. */
 function paintCluster(ctx: CanvasRenderingContext2D, c: CanvasCluster, input: PaintInput): void {
-  const members = new Set(c.members.filter((id) => !input.visible || input.visible.has(id)));
+  const members = new Set(c.members);
   ctx.strokeStyle = c.color;
   ctx.fillStyle = c.color;
   ctx.lineWidth = 2 * input.dilation;
@@ -141,7 +140,7 @@ export interface BuildInput extends Omit<PaintInput, "dilation"> {
   tuning: RegionTuning;
 }
 
-/** Paint, blur and scale the region bitmap. Null when regions are off or no cluster has a visible member. */
+/** Paint, blur and scale the region bitmap. Null when regions are off or no cluster has a member. */
 export function buildRegionBitmap(
   input: BuildInput,
   makeCanvas: (w: number, h: number) => RegionCanvas | null,
@@ -151,7 +150,7 @@ export function buildRegionBitmap(
   const points: Point[] = [];
   for (const c of [...input.clusters, ...input.subClusters]) {
     for (const id of c.members) {
-      const p = input.visible && !input.visible.has(id) ? undefined : input.nodeAt(id);
+      const p = input.nodeAt(id);
       if (p) points.push(p);
     }
   }
@@ -186,20 +185,15 @@ export interface RegionAnchor {
   color: string;
 }
 
-/** Where each cluster's label sits: the mean of its visible members. Computed whether or not the regions are drawn. */
-export function regionAnchors(
-  clusters: readonly CanvasCluster[],
-  nodeAt: NodeAt,
-  visible: ReadonlySet<string> | null,
-  measure?: (s: string) => number,
-): RegionAnchor[] {
+/** Where each cluster's label sits: the mean of its members. Computed whether or not the regions are drawn. */
+export function regionAnchors(clusters: readonly CanvasCluster[], nodeAt: NodeAt, measure?: (s: string) => number): RegionAnchor[] {
   const out: RegionAnchor[] = [];
   for (const c of clusters) {
     let sx = 0;
     let sy = 0;
     let n = 0;
     for (const id of c.members) {
-      const p = visible && !visible.has(id) ? undefined : nodeAt(id);
+      const p = nodeAt(id);
       if (!p) continue;
       sx += p.x;
       sy += p.y;

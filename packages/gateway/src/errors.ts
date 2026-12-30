@@ -1,6 +1,7 @@
 export type FailureKind =
   | "invalid_config"
   | "refused_address"
+  | "private_network"
   | "unreachable"
   | "wrong_key"
   | "forbidden"

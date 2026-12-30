@@ -12,7 +12,7 @@ export function failureOf(error: unknown): Failure {
   return { reason: reasonOf(error), message: error.message.slice(0, 400) };
 }
 
-function reasonOf({ kind, message }: GatewayError): ConnectionFailureReason {
+function reasonOf({ kind }: GatewayError): ConnectionFailureReason {
   switch (kind) {
     case "invalid_config":
     case "wrong_key":
@@ -22,9 +22,10 @@ function reasonOf({ kind, message }: GatewayError): ConnectionFailureReason {
     case "timeout":
     case "aborted":
       return "unreachable";
+    case "private_network":
+      return "private_network";
     case "refused_address":
-      // The gateway has one kind for every refused address; only the message tells the approvable case apart.
-      return message.includes("private network that was not approved") ? "private_network" : "address_refused";
+      return "address_refused";
     default:
       return "not_a_service";
   }

@@ -275,6 +275,10 @@ for o in ("app.json", "appearance.json", "core-plugins.json",
     created.append(".obsidian/" + o)
 
 copy(ws / "files" / "stignore", den / ".stignore")
+# Service keys (den/connections) are never synced; Syncthing uses the first matching pattern.
+stignore = (den / ".stignore").read_text()
+if stignore.split("\n", 1)[0] != "/connections":
+    (den / ".stignore").write_text("/connections\n" + stignore)
 created.append(".stignore")
 
 # CLAUDE.md says skills live at ../shared/. In the per-wolf layout that is one

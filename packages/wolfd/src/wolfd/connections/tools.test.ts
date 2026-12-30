@@ -105,15 +105,18 @@ beforeEach(async () => {
   const hubUrl = `http://127.0.0.1:${await listen(hubServer)}`;
   const origin = `http://svc.test:${await listen(serviceServer)}`;
   const store = createDenStore(den);
-  store.open();
-  store.save({
-    id: "cn-a",
-    changeId: "ch-1",
-    url: `${origin}/mcp`,
-    keyHeader: "Authorization",
-    privateOrigin: origin,
-    key: "a-service-key-0001",
-  });
+  store.open(() => {});
+  store.save(
+    {
+      id: "cn-a",
+      changeId: "ch-1",
+      url: `${origin}/mcp`,
+      keyHeader: "Authorization",
+      privateOrigin: origin,
+      key: "a-service-key-0001",
+    },
+    () => {},
+  );
   const serviceHub = connectionsHub({ url: hubUrl, token: "t" }, "w1");
   const network = {
     resolve: async () => [{ address: "10.0.0.5", family: 4 }],

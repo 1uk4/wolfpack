@@ -29,7 +29,7 @@
     "scripts": 380
   },
   "raises": [
-    { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show" },
+    { "package": "packages/wolfd", "lines": 25, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules" },
     {
       "package": "packages/engine",
       "lines": 2,
@@ -37,8 +37,8 @@
     },
     {
       "package": "packages/gateway",
-      "lines": 29,
-      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show."
+      "lines": 32,
+      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard."
     }
   ]
 }

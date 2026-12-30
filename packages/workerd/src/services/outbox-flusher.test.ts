@@ -48,6 +48,26 @@ describe("outbox flusher", () => {
     expect(calls).toBe(before);
   });
 
+  it("stop() resolves when the pass in flight rejects", async () => {
+    let sending!: () => void;
+    const inFlight = new Promise<void>((r) => (sending = r));
+    let release!: () => void;
+    const send = async () => {
+      sending();
+      await new Promise<void>((r) => (release = r));
+      throw new Error("offline");
+    };
+    const log = () => {
+      throw new Error("log broke");
+    };
+    const f = createOutboxFlusher({ outbox: box(), send, log });
+    f.start();
+    await inFlight;
+    const stopped = f.stop();
+    release();
+    await expect(stopped).resolves.toBeUndefined();
+  });
+
   it("keeps flushing after a pass rejects", async () => {
     vi.useFakeTimers();
     let logged = 0;

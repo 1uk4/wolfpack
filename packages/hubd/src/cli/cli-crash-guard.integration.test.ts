@@ -1,12 +1,13 @@
 // wolfpack-test: no-cache
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sandboxPaths } from "@wolfpack/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { kbLockFile } from "../services/kb/kb-commits.js";
 
 const BIN = fileURLToPath(new URL("../../dist/cli/cli.js", import.meta.url));
 let root: string;
@@ -55,6 +56,31 @@ async function seen(pattern: RegExp): Promise<RegExpExecArray> {
   throw new Error(`hubd did not print ${pattern} (exit ${child!.exitCode}):\n${out}`);
 }
 
+const failFirstPollStop = `const set = globalThis.setInterval, clear = globalThis.clearInterval, polls = new Set();
+globalThis.setInterval = (fn, ms, ...rest) => {
+  const timer = set(fn, ms, ...rest);
+  if (ms === 1000) polls.add(timer);
+  return timer;
+};
+let failed = false;
+globalThis.clearInterval = (timer) => {
+  if (!failed && polls.has(timer)) {
+    failed = true;
+    throw new Error("stuck timer");
+  }
+  clear(timer);
+};`;
+
+const holdFirstServerClose = `import net from "node:net";
+const close = net.Server.prototype.close;
+net.Server.prototype.close = function (done) {
+  net.Server.prototype.close = close;
+  process.once("SIGUSR2", () => close.call(this, done));
+  console.log("server close held");
+  return this;
+};
+process.on("SIGTERM", () => console.log("got SIGTERM"));`;
+
 describe("hubd crash guard (real process)", () => {
   it("stays up after a stray rejection, still answers, and counts it", async () => {
     await boot(`process.on("SIGUSR2", () => void Promise.reject(new Error("stray")));`);
@@ -89,5 +115,27 @@ net.Server.prototype.listen = function (...args) {
     const code = await exited;
     chmodSync(runDir, 0o700);
     expect(code).toBe(1);
+  });
+
+  it("exits 1 with both writers closed when a part throws during SIGTERM", async () => {
+    await boot(failFirstPollStop);
+    await seen(/listening on/);
+    child!.kill("SIGTERM");
+    expect(await exited).toBe(1);
+    expect(out).toMatch(/closing health failed: stuck timer/);
+    const data = join(root, "data");
+    expect(existsSync(sandboxPaths(data).workServerLock)).toBe(false);
+    expect(existsSync(kbLockFile(data))).toBe(false);
+  });
+
+  it("keeps the first shutdown's exit code 1 when a second SIGTERM arrives", async () => {
+    await boot(`${holdFirstServerClose}\n${failFirstPollStop}`);
+    await seen(/listening on/);
+    child!.kill("SIGTERM");
+    await seen(/server close held/);
+    child!.kill("SIGTERM");
+    await seen(/got SIGTERM[\s\S]*got SIGTERM/);
+    child!.kill("SIGUSR2");
+    expect(await exited).toBe(1);
   });
 });

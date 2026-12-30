@@ -1,9 +1,10 @@
-import { chmodSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { sandboxPaths } from "@wolfpack/engine";
 import { createHubServer } from "../server.js";
+import { kbLockFile } from "../services/kb/kb-commits.js";
 
 const tmp: string[] = [];
 afterEach(() => {
@@ -48,4 +49,22 @@ it("settles close() with an error, having run the later closes, when a writer fa
   } finally {
     chmodSync(runDir, 0o700);
   }
+});
+
+it.each(["health", "bus"])("closes both writers before close() rejects when the %s step throws", async (part) => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hubd-close-"));
+  tmp.push(dataDir);
+  const hub = await createHubServer({
+    dataDir,
+    __onCloseStep: (n) => {
+      if (n === part) throw new Error("boom");
+    },
+  });
+  const failure = await hub.close().then(
+    () => "resolved",
+    (e: Error) => e.message,
+  );
+  expect(existsSync(sandboxPaths(dataDir).workServerLock)).toBe(false);
+  expect(existsSync(kbLockFile(dataDir))).toBe(false);
+  expect(failure).toBe(`hub close failed: ${part}`);
 });

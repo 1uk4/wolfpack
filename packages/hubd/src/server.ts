@@ -739,22 +739,27 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return v;
         };
         const failed: string[] = [];
-        const tried = async (name: string, closePart: () => unknown) => {
-          try {
-            await closePart();
-          } catch (e) {
-            failed.push(name);
-            console.error(`hubd: closing ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
-          }
+        const closing: Promise<void>[] = [];
+        const tried = (name: string, closePart: () => unknown): Promise<void> => {
+          const part = (async () => {
+            try {
+              await closePart();
+            } catch (e) {
+              failed.push(name);
+              console.error(`hubd: closing ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
+            }
+          })();
+          closing.push(part);
+          return part;
         };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
-        const loopStopped = loopStop();
-        at("health", health?.stop());
+        const loopStopped = tried("loops", () => loopStop());
+        void tried("health", () => at("health", health?.stop()));
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
-        at("revisions", revisions.stop()); // before the KB writer closes
+        void tried("revisions", () => at("revisions", revisions.stop())); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = at("curator", Promise.all([tried("loops", () => loopStopped), tried("curator", () => curator?.close())]))
+        const drained = Promise.all([loopStopped, tried("curator", () => curator?.close())])
           .then(() =>
             Promise.all([
               tried("writer", () => at("writer", writer.close())),
@@ -765,17 +770,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
             ]),
           )
           .then(() => undefined); // drain: announceGraduated fires a record nobody awaits
-        at("watcher", stopWatcher());
-        at("tokens", tokensFlush());
-        at("bus", bus.closeAll());
-        at("linkContrib", linkContrib?.stop());
-        at("commandHub", commandHub.close());
-        at("link", link.closeAll());
+        void tried("curator", () => at("curator", drained));
+        void tried("watcher", () => at("watcher", stopWatcher()));
+        void tried("tokens", () => at("tokens", tokensFlush()));
+        void tried("bus", () => at("bus", bus.closeAll()));
+        void tried("linkContrib", () => at("linkContrib", linkContrib?.stop()));
+        void tried("commandHub", () => at("commandHub", commandHub.close()));
+        void tried("link", () => at("link", link.closeAll()));
         // 2. stop listening and drop idle connections; in-flight requests finish and get their responses;
-        at("server", 0);
+        void tried("server", () => at("server", 0));
         server.close(() => {
           if (opts.socketPath !== undefined) removeSocket(opts.socketPath, socketId);
-          void drained.then(() => (failed.length ? reject(new Error(`hub close failed: ${failed.join(", ")}`)) : resolve()));
+          void Promise.all([drained, ...closing]).then(() => (failed.length ? reject(new Error(`hub close failed: ${failed.join(", ")}`)) : resolve()));
         });
         server.closeIdleConnections?.();
         // bus.closeAll() ended the SSE streams, but a response that has just been ended only counts as idle once its final bytes

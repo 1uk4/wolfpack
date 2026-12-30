@@ -69,8 +69,9 @@ export async function checkSignInConsole({ keep = false } = {}) {
         .map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} ${e.scrollWidth}>${e.clientWidth}`),
     );
     need(!wide.length, `scrolls sideways at ${width}: ${wide.join("; ")}`);
+    need(await page.locator("main button:visible, main input:visible").count(), "no control to measure");
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll("main button, main input")]
+      [...document.querySelectorAll("main button, main input, main a[href], main summary")]
         .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent, box: e.getBoundingClientRect() }))
         .filter(({ box }) => box.width > 0 && (box.width < 43.5 || box.height < 43.5))
         .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),

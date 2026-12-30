@@ -20,7 +20,8 @@ const SECRET = "example-client-secret";
 const CLIENT = JSON.stringify({ id: "example-client", secret: SECRET });
 const scope = (name: string) => `https://www.googleapis.com/auth/${name}`;
 const WANTED = [scope("gmail.readonly"), scope("gmail.drafts"), scope("calendar.events.owned")];
-const network = { resolve: async () => [{ address: "10.0.0.5", family: 4 }], dial: () => "127.0.0.1", localAddresses: () => [] };
+let onResolve: (() => void) | undefined;
+const network = { resolve: async () => (onResolve?.(), [{ address: "10.0.0.5", family: 4 }]), dial: () => "127.0.0.1", localAddresses: () => [] };
 
 let den = "";
 let hub: Awaited<ReturnType<typeof fakeHub>>;
@@ -39,6 +40,7 @@ const filesOutsideTokens = () =>
     .join("\n");
 
 beforeEach(async () => {
+  onResolve = undefined;
   den = mkdtempSync(join(tmpdir(), "wolfd-google-"));
   hub = await fakeHub();
   google = await fakeGoogleAuth();
@@ -376,6 +378,29 @@ describe("a Google sign-in being renewed", () => {
     const { c, api } = await renewing(WANTED.slice(0, 2), 30_000);
     await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
     await expectStopped(c, api);
+  });
+
+  it("lets no renewed token be used when the mark cannot be saved, until a new sign-in", async () => {
+    const { c, api } = await renewing(WANTED.slice(0, 2), 30_000);
+    const ignore = join(den, ".stignore");
+    const kept = readFileSync(ignore);
+    onResolve = () => rmSync(ignore, { force: true });
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    onResolve = undefined;
+    expect(entry().needsSignIn).toBeUndefined();
+    google.granted = undefined;
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    expect(google.issued).toBe(2);
+
+    writeFileSync(ignore, kept);
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    await expectStopped(c, api);
+    await expect(list(await wolfd(api.requester))).rejects.toMatchObject({ kind: "needs_sign_in" });
+    expect(google.issued).toBe(2);
+
+    google.granted = WANTED.join(" ");
+    expect(await signIn(c)).toEqual({ ok: true });
+    expect((await list(c)).length).toBeGreaterThan(0);
   });
 
   it("works again after a new correct sign-in", async () => {

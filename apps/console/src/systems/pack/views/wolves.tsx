@@ -2,7 +2,6 @@
 import type { PromptView } from "@wolfpack/protocol";
 import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { MEMORY_MODEL_PROVIDERS } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
@@ -23,13 +22,31 @@ import { usePutPrompt, useResetPrompt, useRetireWolfTo, useUpdateWolf, useWolf, 
 import { estimateTokens } from "../../../shared/ui/prompt-text";
 import { PromptReader, PromptSheet, tk } from "../../../shared/ui/prompt-reader";
 import { filterByScope, PROMPT_SCOPES, promptScope, type PromptScope } from "../model/wolf-prompt-scopes";
-import { SettingsGroup } from "../../../shared/ui/settings-rows";
+import { SettingsGoRow, SettingsGroup } from "../../../shared/ui/settings-rows";
+import { useHashPath, useHashQuery } from "../../../shared/shell/route-seam";
+import { connectionsHref } from "../model/connections";
+import { Connections } from "./connections/connections";
 import { Notice } from "./notice";
+import { SettingsActions } from "./settings-actions";
 
 const FIELD = "min-h-11 rounded-md border border-border bg-transparent px-2 text-sm";
 
 /** One wolf: restart bar, colour, pack entry, prompts, retire. `#/pack?section=wolves&wolf=<name>`. */
 export function WolfPage({ name, embedded = false }: { name: string; embedded?: boolean }): ReactNode {
+  return useHashQuery().has("connections") ? <Connections wolf={name} embedded={embedded} /> : <WolfSettings name={name} embedded={embedded} />;
+}
+
+function ConnectionsRow(): ReactNode {
+  const path = useHashPath();
+  const query = useHashQuery();
+  return (
+    <SettingsGroup>
+      <SettingsGoRow href={connectionsHref(path, query, { connections: "list" })}>Connections</SettingsGoRow>
+    </SettingsGroup>
+  );
+}
+
+function WolfSettings({ name, embedded }: { name: string; embedded: boolean }): ReactNode {
   const q = useWolf(name);
   return (
     <div className={embedded ? "flex flex-col gap-4 py-3" : "flex flex-col gap-4 px-4 py-3"}>
@@ -43,6 +60,7 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
         {(d) => (
           <>
             <RestartBar name={name} embedded={embedded} />
+            <ConnectionsRow />
             <EntryPanel name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
             <HostSettings name={name} etag={d.etag} wolf={d.wolf} embedded={embedded} />
             <PromptsPanel name={name} embedded={embedded} />
@@ -52,16 +70,6 @@ export function WolfPage({ name, embedded = false }: { name: string; embedded?: 
       </QueryView>
     </div>
   );
-}
-
-/** In Settings the page's actions live in the header bar (data-slot="settings-actions"): render into it once it is mounted, else inline. */
-function Actions({ embedded, children }: { embedded: boolean; children: ReactNode }): ReactNode {
-  const [slot, setSlot] = useState<Element | null>(null);
-  useEffect(() => {
-    if (embedded) setSlot(document.querySelector('[data-slot="settings-actions"]'));
-  }, [embedded]);
-  if (!embedded) return <div className="flex flex-wrap items-center gap-2">{children}</div>;
-  return slot ? createPortal(children, slot) : null;
 }
 
 /** A titled inset card in Settings; the plain section elsewhere. */
@@ -87,12 +95,12 @@ function RestartBar({ name, embedded }: { name: string; embedded: boolean }): Re
   const restart = useNoticed(useRestartWolf());
   return (
     <>
-      <Actions embedded={embedded}>
+      <SettingsActions embedded={embedded}>
         <Button disabled={!writes || restart.busy} onClick={() => restart.run({ name }, `Restart sent to ${name}.`)}>
           <RefreshCw aria-hidden="true" className="size-4" /> Restart
         </Button>
         {embedded ? null : <Notice notice={restart.notice} />}
-      </Actions>
+      </SettingsActions>
       {embedded ? <Notice notice={restart.notice} /> : null}
     </>
   );
@@ -387,9 +395,9 @@ function RetirePanel({ name, etag, retired, embedded }: { name: string; etag: st
       </div>
       <Notice notice={retire.notice} />
       {embedded ? (
-        <Actions embedded>
+        <SettingsActions embedded>
           <ConfirmButton label="Retire" disabled={!writes || retire.busy} onConfirm={doRetire} />
-        </Actions>
+        </SettingsActions>
       ) : null}
     </Card>
   );

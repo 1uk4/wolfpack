@@ -119,7 +119,17 @@ export function SettingsPage(): ReactNode {
           ),
         };
       }
-      case "wolves":
+      case "wolves": {
+        const connections = wolf ? query.get("connections") : null;
+        if (wolf && connections !== null) {
+          const demo = query.get("demo");
+          const to = (more: Record<string, string>) => hrefOf({ page: "wolves", wolf, ...(demo ? { demo } : {}), ...more });
+          return {
+            title: `${wolf} · Connections`,
+            back: connections === "list" ? to({}) : to({ connections: "list" }),
+            body: embed("pack-wolves"),
+          };
+        }
         if (wolf)
           return {
             title: wolf,
@@ -145,6 +155,7 @@ export function SettingsPage(): ReactNode {
             </>
           ),
         };
+      }
       case "skills":
         return { title: "Skills", back: null, body: <SkillsSection /> };
       case "how":

@@ -353,12 +353,9 @@ export function useSetInstructionsSource() {
 
 const POLL_MS = 3000;
 
-const demoScope = (demo: string | null): string => (demo && process.env.NODE_ENV !== "production" ? demo : "");
-
 function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
-  const scope = demoScope(demo);
-  if (scope) return { api: demoConnections(scope), scope };
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
   return { api: real.connections, scope: "" };
 }
 
@@ -398,8 +395,7 @@ export type KeyTrust =
   | { state: "changed"; fingerprint: string; accept: () => void };
 
 export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, demo: string | null): KeyTrust {
-  const scope = demoScope(demo);
-  const name = `wolfpack:connection-key:${scope ? `demo:${scope}:` : ""}${wolf}`;
+  const name = `wolfpack:connection-key:${demo ? `demo:${demo}:` : ""}${wolf}`;
   const [seen, setSeen] = useState<{ publicKey: string; fingerprint: string } | null>(null);
   const [, setAccepted] = useState(0);
   const publicKey = key?.publicKey;

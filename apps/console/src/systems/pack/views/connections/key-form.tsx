@@ -4,10 +4,11 @@ import { KeyHeaderSchema, type ConnectionKind } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
-import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
+import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, ConfirmButton } from "../../../../shared/ui/page";
-import { useConnectionWrites, type KeyTrust } from "../../hooks";
-import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY } from "./parts";
+import { useConnection, useConnectionWrites, type KeyTrust } from "../../hooks";
+import { useDemo } from "./demo";
+import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY, PrivateWarning } from "./parts";
 
 export interface KeyTarget {
   id?: string;
@@ -58,6 +59,11 @@ export function TrustNotice({ wolf, trust, signIn }: { wolf: string; trust: KeyT
   );
 }
 
+function ReplacedHint({ wolf, id }: { wolf: string; id: string }): ReactNode {
+  const tools = useConnection(wolf, id, useDemo()).data?.tools;
+  return tools?.some((t) => t.mode === "allow") ? <p className={HINT}>Tools you already allowed stay allowed with the new key.</p> : null;
+}
+
 export function KeyForm({
   wolf,
   trust,
@@ -72,7 +78,7 @@ export function KeyForm({
   done: (id: string) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const { create, replaceKey } = useConnectionWrites(wolf, useHashQuery().get("demo"));
+  const { create, replaceKey } = useConnectionWrites(wolf, useDemo());
   const input = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +130,7 @@ export function KeyForm({
     );
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
+      {target.privateOrigin ? <PrivateWarning url={target.url} /> : null}
       <p className="text-sm [overflow-wrap:anywhere]">
         The key will be sent to <bdi>{target.url}</bdi>
       </p>
@@ -188,7 +195,11 @@ export function KeyForm({
         </p>
       )}
       <p className={HINT}>Use a read-only or limited key. The key is hidden and will not be shown again. To change it, paste a new one.</p>
-      <p className={HINT}>Everything starts off. You choose what {wolf} may do after it connects.</p>
+      {target.id ? (
+        <ReplacedHint wolf={wolf} id={target.id} />
+      ) : (
+        <p className={HINT}>Everything starts off. You choose what {wolf} may do after it connects.</p>
+      )}
       <NotProtected />
       {error ? (
         <p role="alert" className="text-sm text-destructive">

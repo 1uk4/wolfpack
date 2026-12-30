@@ -7,6 +7,7 @@ export async function fakeHub() {
     stalled: 0,
     refuseCatalogue: false,
     cataloguePosts: 0,
+    heldCatalogue: undefined as Promise<void> | undefined,
     loseAcks: false,
     refuseOffers: false,
     publicKeys: [] as string[],
@@ -35,6 +36,9 @@ export async function fakeHub() {
     }
     if (path.endsWith("/catalogue")) {
       hub.cataloguePosts++;
+      const held = hub.heldCatalogue;
+      hub.heldCatalogue = undefined;
+      await held;
       if (hub.refuseCatalogue) return reply({ error: { code: "internal", message: "no" } }, 500);
     }
     if (path === "connection-key") {

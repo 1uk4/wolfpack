@@ -10,8 +10,9 @@ import { goTo, useHashPath, useHashQuery } from "../../../../shared/shell/route-
 import { Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { useConnections, useConnectionWrites, useKeyTrust, usePoll } from "../../hooks";
-import { connectionChip, connectionsHref, isPending, POSTHOG_URL } from "../../model/connections";
+import { connectionChip, connectionsHref, demoScenario, isPending, POSTHOG_URL } from "../../model/connections";
 import { SettingsActions } from "../settings-actions";
+import { useDemo } from "./demo";
 import { KeyForm, TrustNotice, type KeyTarget } from "./key-form";
 import { HINT, INPUT, LinkButton, PRIMARY } from "./parts";
 import { ServiceScreen } from "./service";
@@ -60,7 +61,7 @@ const hostName = (url: string) => new URL(url).host.slice(0, 64);
 
 function OtherAddress({ wolf, back, withKey, done }: { wolf: string; back: string; withKey: (url: string) => void; done: (id: string) => string }): ReactNode {
   const writes = useWritesEnabled();
-  const { create } = useConnectionWrites(wolf, useHashQuery().get("demo"));
+  const { create } = useConnectionWrites(wolf, useDemo());
   const [url, setUrl] = useState("");
   const [bad, setBad] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,7 +142,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   const path = useHashPath();
   const query = useHashQuery();
   const [address, setAddress] = useState<string | null>(null);
-  const trust = useKeyTrust(wolf, data.wolfKey, query.get("demo"));
+  const trust = useKeyTrust(wolf, data.wolfKey, useDemo());
   const href = (to: Record<string, string>) => connectionsHref(path, query, to);
   const screen = query.get("connections") ?? "list";
   const list = href({ connections: "list" });
@@ -207,7 +208,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
           {keyScreen("Connect PostHog", { service: "posthog", name: "PostHog", url: POSTHOG_URL, keyHeader: "Authorization" }, add)}
         </>
       );
-    const url = address ?? (query.get("demo") ? "https://tools.example.com/mcp" : null);
+    const url = address ?? (demoScenario(query) ? "https://tools.example.com/mcp" : null);
     if (url === null) return otherScreen;
     const host = hostName(url);
     return (
@@ -230,16 +231,15 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
       );
     const replace = query.get("replace");
     if (replace && c.auth === "key") {
-      const privateOrigin = replace === "private" ? new URL(c.url).origin : c.privateOrigin;
+      const origin = new URL(c.url).origin;
+      const allowed = c.privateOrigin === origin || (replace === "private" && c.failure?.reason === "private_network");
+      const privateOrigin = allowed ? origin : undefined;
       const back = href({ connections: c.id });
       return (
         <>
           <SettingsActions embedded={embedded}>
             <LinkButton href={back}>Cancel</LinkButton>
           </SettingsActions>
-          {privateOrigin && new URL(c.url).protocol === "http:" ? (
-            <p className="text-sm">This address uses plain http, so the key travels unencrypted.</p>
-          ) : null}
           {keyScreen(
             `New key for ${c.name}`,
             { id: c.id, service: c.service, name: c.name, url: c.url, keyHeader: c.keyHeader ?? "Authorization", ...(privateOrigin ? { privateOrigin } : {}) },
@@ -275,7 +275,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   );
 }
 export function Connections({ wolf, embedded }: { wolf: string; embedded: boolean }): ReactNode {
-  const q = useConnections(wolf, useHashQuery().get("demo"));
+  const q = useConnections(wolf, useDemo());
   usePoll(q.data?.connections.some(isPending) ?? false, q.refresh);
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${embedded ? "py-1" : "px-4 py-3"}`}>

@@ -54,12 +54,16 @@ export function toolGroup(t: ConnectionTool): (typeof TOOL_GROUPS)[number] {
   return t.hints?.readOnly === true ? TOOL_GROUPS[0] : TOOL_GROUPS[2];
 }
 
+export const demoScenario = (query: URLSearchParams): string | null => (process.env.NODE_ENV === "production" ? null : query.get("demo"));
+
 export function connectionsHref(path: string, query: URLSearchParams, to: Record<string, string>): string {
   const kept: Record<string, string> = {};
-  for (const name of ["page", "section", "wolf", "demo"]) {
+  for (const name of ["page", "section", "wolf"]) {
     const v = query.get(name);
     if (v !== null) kept[name] = v;
   }
+  const demo = demoScenario(query);
+  if (demo !== null) kept.demo = demo;
   return hashRoute(path, { ...kept, ...to });
 }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, symlinkSync, mkdtempSync, rmSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -230,5 +230,42 @@ describe("change tracker edge cases", () => {
     } finally {
       rmSync(outside, { recursive: true, force: true });
     }
+  });
+
+  it("never copies or lists what is under an unread folder, however it is reached", async () => {
+    const repo = makeTempRepo();
+    const alias = join(root, "alias");
+    symlinkSync(repo.dir, alias);
+    mkdirSync(join(repo.dir, "den", "connections"), { recursive: true });
+    const key = join(repo.dir, "den", "connections", "a.json");
+    writeFileSync(key, "fake-key-old\n");
+    writeFileSync(join(repo.dir, "kept.txt"), "one\n");
+    repo.git(["add", "-A"]);
+    repo.git(["commit", "-qm", "base"]);
+    symlinkSync(join("den", "connections"), join(repo.dir, "dirlink"));
+    const inner = join(alias, "den");
+    const events: string[] = [];
+    const t = createChangeTracker({ denDir: inner, unread: [join(inner, "connections")], emit: (e) => events.push(...e.paths) });
+    const set = t.openSet({ threadId: "t1", root: repo.dir, baseRef: "HEAD" });
+    const added = join(repo.dir, "den", "connections", "b.json");
+    const tokens = join(repo.dir, "den", "connections", "tokens");
+    mkdirSync(tokens);
+    const signIn = [join(tokens, "a.json"), join(tokens, "a.lock")];
+    for (const p of signIn) writeFileSync(p, "fake-token\n");
+    for (const p of [key, added, ...signIn, join(repo.dir, "dirlink", "a.json"), join(repo.dir, "kept.txt")]) await t.noteTouch(set.id, p);
+    writeFileSync(key, "fake-key-new\n");
+    writeFileSync(added, "fake-key-added\n");
+    writeFileSync(join(repo.dir, "kept.txt"), "two\n");
+    symlinkSync(join("den", "connections", "a.json"), join(repo.dir, "filelink"));
+    await t.noteBash(set.id);
+    const copies = readdirSync(join(inner, "changes"), { recursive: true }).map(String);
+    expect(copies.filter((p) => p.endsWith(".json") || p.endsWith(".lock"))).toEqual([]);
+    expect(t.getSet(set.id)!.files.map((f) => f.path)).not.toContainEqual(expect.stringContaining("connections"));
+    expect(t.getSet(set.id)!.files.map((f) => f.path)).toContain("kept.txt");
+    expect(events.filter((p) => p.includes("connections"))).toEqual([]);
+    const listed = (await t.baseDiff(set.id)).files.map((f) => f.path);
+    expect(listed.filter((p) => p.includes("connections") || p === "filelink")).toEqual([]);
+    expect(await t.getDiff(set.id, "den/connections/a.json")).toBe("");
+    repo.cleanup();
   });
 });

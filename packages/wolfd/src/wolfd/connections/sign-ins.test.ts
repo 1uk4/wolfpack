@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seal as sealText, signInSealContext } from "@wolfpack/client/runtime";
@@ -412,5 +412,172 @@ describe("browser sign-in on the wolf", () => {
       ["ch-t", false],
     ]);
     expect(await change(c, "disconnect")).toEqual({ ok: true });
+  });
+
+  const marksFile = () => join(den, "connections", "marks.json");
+  const marks = () => JSON.parse(readFileSync(marksFile(), "utf8")) as Record<string, { signedOut?: { changeId: string; revoked?: boolean } }>;
+  const blockMarks = () => mkdirSync(`${marksFile()}.tmp`);
+  const freeMarks = () => rmSync(`${marksFile()}.tmp`, { recursive: true });
+  const fill = (count: number) => {
+    const held = existsSync(marksFile()) ? marks() : {};
+    const filler = Object.fromEntries(Array.from({ length: count }, (_, i) => [`cn-old-${i}`, { disconnectedAt: 1 }]));
+    writeFileSync(marksFile(), JSON.stringify({ ...held, ...filler }), { mode: 0o600 });
+  };
+
+  it("removes and revokes the tokens when a disconnect cannot be noted, and reports it", async () => {
+    const c = await signedIn();
+    blockMarks();
+    expect(await change(c, "disconnect", "ch-d")).toMatchObject({ ok: false, reason: "store_failed" });
+    expect([existsSync(record()), existsSync(tokenFile())]).toEqual([false, false]);
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+    freeMarks();
+    expect(await change(c, "disconnect", "ch-d")).toEqual({ ok: true });
+  });
+
+  it("keeps a first sign-in across a restart", async () => {
+    const c = await signedIn();
+    await c.stop();
+    const again = wolfd();
+    await again.sync();
+    expect(await call(again)).toMatchObject({ status: "done" });
+  });
+
+  it("writes no record and keeps no tokens when the marks cannot be written first", async () => {
+    const c = wolfd();
+    await c.sync();
+    const { attemptId, offer } = await start(c);
+    blockMarks();
+    expect(await finish(c, attemptId, signInAt(auth, offer.authorizeUrl, service.origin))).toMatchObject({ reason: "store_failed" });
+    expect([existsSync(record()), existsSync(tokenFile())]).toEqual([false, false]);
+  });
+
+  it("signs in again after a crash between the marks and the record", async () => {
+    const c = await signedIn();
+    await c.stop();
+    rmSync(record());
+    const again = wolfd();
+    await again.sync();
+    expect((await signIn(again)).ack).toEqual({ ok: true });
+    await again.stop();
+    const third = wolfd();
+    await third.sync();
+    expect(await call(third)).toMatchObject({ status: "done" });
+  });
+
+  it("loads no signed-in connection and starts no sign-in when marks.json is gone", async () => {
+    const c = await signedIn();
+    await c.stop();
+    rmSync(marksFile());
+    const again = wolfd();
+    await again.sync();
+    await expect(again.tools("cn-a")).rejects.toThrow("not connected");
+    await start(again);
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    logs = [];
+  });
+
+  it("takes no new sign-in when the marks are full, before any code is exchanged", async () => {
+    const c = wolfd();
+    await c.sync();
+    const { attemptId, offer } = await start(c);
+    fill(1000);
+    expect(await finish(c, attemptId, signInAt(auth, offer.authorizeUrl, service.origin))).toMatchObject({ reason: "store_failed" });
+    await start(c);
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    expect(auth.grants).toEqual([]);
+  });
+
+  it("signs a known connection in again, out and off when the marks are full", async () => {
+    const c = await signedIn();
+    fill(999);
+    expect((await signIn(c)).ack).toEqual({ ok: true });
+    expect(await change(c, "sign_out")).toEqual({ ok: true });
+    expect(marks()["cn-a"]?.signedOut?.revoked).toBe(true);
+    expect((await signIn(c)).ack).toEqual({ ok: true });
+    expect(await change(c, "disconnect")).toEqual({ ok: true });
+    expect(existsSync(tokenFile())).toBe(false);
+  });
+
+  it("does not record a sign-out of an unknown connection when the marks are full", async () => {
+    const c = wolfd();
+    await c.sync();
+    fill(1000);
+    expect(await change(c, "sign_out")).toEqual({ ok: true });
+    expect(Object.keys(marks())).toHaveLength(1000);
+  });
+
+  it("keeps a sign-out under way in full marks while another connection is disconnected", async () => {
+    let broken = true;
+    const c = await signedIn({
+      tokenKeeper: (store) => {
+        const real = tokenKeeperOn(service.network, store);
+        return { ...real, forget: async (id) => (broken ? Promise.reject(new Error("busy")) : real.forget(id)) };
+      },
+    });
+    fill(999);
+    await change(c, "sign_out", "ch-out");
+    hub.changes = [{ kind: "disconnect", connectionId: "cn-never", changeId: "ch-never" }];
+    await c.sync();
+    expect(marks()["cn-a"]?.signedOut).toEqual({ changeId: "ch-out" });
+    broken = false;
+    expect(await change(c, "sign_out", "ch-out")).toEqual({ ok: true });
+  });
+
+  it.each([[{}], [null], [{ changeId: "ch-x", revoked: "yes" }]])("loads nothing when a sign-out mark reads %j", async (signedOut) => {
+    const c = await signedIn();
+    await c.stop();
+    writeFileSync(marksFile(), JSON.stringify({ "cn-a": { signedOut } }), { mode: 0o600 });
+    const again = wolfd();
+    await again.sync();
+    await expect(again.tools("cn-a")).rejects.toThrow("not connected");
+    expect(logs.join("\n")).toContain("marks.json has an unexpected shape");
+    logs = [];
+  });
+
+  it.each([[{ changeId: "ch-x" }], [{ changeId: "ch-x", revoked: false }]])("loads a connection whose sign-out mark reads %j", async (signedOut) => {
+    const c = await signedIn();
+    await c.stop();
+    writeFileSync(marksFile(), JSON.stringify({ "cn-a": { signedOut } }), { mode: 0o600 });
+    const again = wolfd();
+    await again.sync();
+    expect(await call(again)).toMatchObject({ status: "done" });
+  });
+
+  it("reads the rules after renewing an expired token, and sends nothing they no longer allow", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.life = 0.001;
+    await signIn(c);
+    let grantsAtCheck: string[] = [];
+    const recheck = async () => {
+      grantsAtCheck = [...auth.grants];
+      return undefined;
+    };
+    const outcome = await c.call("cn-a", "read", {}, { rule: { allow: true, definitionHash: "x" }, blocked: [] }, { recheck });
+    expect(outcome).toMatchObject({ status: "not_sent" });
+    expect(grantsAtCheck).toEqual(["authorization_code", "refresh_token"]);
+    expect(service.state.calls).toBe(0);
+  });
+
+  it("does not list again when the connection is signed out during the renewal", async () => {
+    let signOut = async () => {};
+    const c = await signedIn({
+      tokenKeeper: (store) => {
+        const real = tokenKeeperOn(service.network, store);
+        return {
+          ...real,
+          accessToken: async (id, options) => {
+            const token = await real.accessToken(id, options);
+            if (options?.rejected) await signOut();
+            return token;
+          },
+        };
+      },
+    });
+    signOut = async () => void (await change(c, "sign_out"));
+    const listed = service.state.listed;
+    auth.valid.delete("access-secret-1");
+    await expect(c.tools("cn-a", { fresh: true })).rejects.toThrow("the request was cancelled");
+    expect(service.state.listed).toBe(listed);
   });
 });

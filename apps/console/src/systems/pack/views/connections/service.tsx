@@ -5,16 +5,28 @@ import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { loadOf } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
-import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
+import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, HINT, LinkButton, NotProtected, PrivateAsk } from "./parts";
+import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
+import { useDemo } from "./demo";
 import { SignIn } from "./sign-in";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
+
+function PrivateAsk({ c, href }: { c: Connection; href: string }): ReactNode {
+  return (
+    <PrivateWarning url={c.url}>
+      <p>To allow it, enter the key again. We did not keep it.</p>
+      <LinkButton href={href} primary>
+        Yes, allow it
+      </LinkButton>
+    </PrivateWarning>
+  );
+}
 
 export function ServiceScreen({
   wolf,
@@ -32,7 +44,7 @@ export function ServiceScreen({
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const demo = useHashQuery().get("demo");
+  const demo = useDemo();
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
@@ -41,7 +53,8 @@ export function ServiceScreen({
   const [finished, setFinished] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const conn = q.data?.connection;
-  usePoll(conn !== undefined && isPending(conn), q.refresh);
+  const listDue = conn?.state === "connected" && q.data?.capturedAt === null;
+  usePoll(conn !== undefined && (isPending(conn) || listDue), q.refresh);
 
   const save = async (rules: ToolRule[]) => {
     if (rules.length === 0) return;
@@ -75,7 +88,7 @@ export function ServiceScreen({
         const replaceable = !oauth && !leaving && !c.keyPending && c.state !== "waiting";
         const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
         const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
-        if ((fresh || finished) && !chosen && settled)
+        if ((finished || (fresh && tools.every((t) => t.mode === "off"))) && !chosen && settled && capturedAt !== null)
           return (
             <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <Chip tone="ok">Connected</Chip>
@@ -148,6 +161,11 @@ export function ServiceScreen({
                 Signed out here. Waiting for {wolf} to delete its copy.
               </p>
             ) : null}
+            {leaving && c.failure ? (
+              <Alert title={oauth ? `${wolf} could not finish removing the sign-in.` : `${wolf} could not delete its key file.`}>
+                <p>{oauth ? "End the access at the service." : "Revoke the key at the service."}</p>
+              </Alert>
+            ) : null}
             {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} /> : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
@@ -156,12 +174,7 @@ export function ServiceScreen({
             ) : null}
             {!oauth && !leaving && c.failure ? (
               c.failure.reason === "private_network" ? (
-                <PrivateAsk url={c.url} sends="key">
-                  <p>To allow it, enter the key again. We did not keep it.</p>
-                  <LinkButton href={replaceHref(true)} primary>
-                    Yes, allow it
-                  </LinkButton>
-                </PrivateAsk>
+                <PrivateAsk c={c} href={replaceHref(true)} />
               ) : (
                 <Alert title={c.state === "connected" ? "The new key did not work. The old key is still in use." : "The key failed."}>
                   <p>{FAILURE_TEXT[c.failure.reason]}</p>

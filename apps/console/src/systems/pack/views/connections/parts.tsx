@@ -29,6 +29,19 @@ export function NotProtected({ signIn }: { signIn?: boolean }): ReactNode {
   );
 }
 
+export function PrivateWarning({ url, sends = "key", children }: { url: string; sends?: "key" | "sign-in"; children?: ReactNode }): ReactNode {
+  const { origin, protocol } = new URL(url);
+  return (
+    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
+      <p className="[overflow-wrap:anywhere]">
+        <bdi>{origin}</bdi>
+      </p>
+      {protocol === "http:" ? <p>This address uses plain http, so the {sends} travels unencrypted.</p> : null}
+      {children}
+    </Alert>
+  );
+}
+
 export const focusOnShow = (el: HTMLElement | null): void => {
   const at = el?.ownerDocument.activeElement;
   if (!at || at === el?.ownerDocument.body) el?.focus();
@@ -52,18 +65,6 @@ export function PrimaryButton({
       {busy ? <Loader2 data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}
       {busy ? busyText : children}
     </button>
-  );
-}
-
-export function PrivateAsk({ url, sends, children }: { url: string; sends: "key" | "sign-in"; children: ReactNode }): ReactNode {
-  return (
-    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
-      <p className="[overflow-wrap:anywhere]">
-        <bdi>{new URL(url).origin}</bdi>
-      </p>
-      {new URL(url).protocol === "http:" ? <p>This address uses plain http, so the {sends} travels unencrypted.</p> : null}
-      {children}
-    </Alert>
   );
 }
 

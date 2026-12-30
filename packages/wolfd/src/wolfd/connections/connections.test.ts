@@ -457,6 +457,92 @@ describe("service keys on the wolf", () => {
     expect(hub.cataloguePosts).toBeGreaterThan(1);
   });
 
+  it("loads no connection while marks.json cannot be read, and loads them once it can", async () => {
+    const c = await connected();
+    await c.stop();
+    const marks = readFileSync(file("marks.json"), "utf8");
+    writeFileSync(file("marks.json"), "{broken");
+    const again = wolfd();
+    await again.sync();
+    expect(again.connection("cn-a")).toBeUndefined();
+    expect(logs.join("\n")).toContain("marks.json is not readable JSON");
+    writeFileSync(file("marks.json"), marks);
+    await again.sync();
+    expect(again.connection("cn-a")).toEqual({ origin: service.origin });
+  });
+
+  it.each([
+    ["a key it accepted", false],
+    ["a connection it only retired", true],
+  ])("refuses keys when marks.json is gone after %s", async (_, neverAccepted) => {
+    const c = wolfd();
+    await c.sync();
+    if (!neverAccepted) {
+      await keyChange("ch-1", OLD);
+      await c.sync();
+    }
+    const held = await keyChange("ch-2", NEW, { held: true });
+    hub.changes.push(disconnect("ch-off"));
+    await c.sync();
+    await c.stop();
+    rmSync(file("marks.json"));
+    hub.changes.push(held);
+    const again = wolfd();
+    await again.sync();
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    expect(existsSync(file("cn-a.json"))).toBe(false);
+    expect(logs.join("\n")).toContain("marks.json is missing");
+    writeFileSync(file("marks.json"), "{}", { mode: 0o600 });
+    await keyChange("ch-3", NEW, { id: "cn-b" });
+    await again.sync();
+    expect(lastAck()).toEqual({ ok: true });
+  });
+
+  it("loads no saved connection when marks.json is gone", async () => {
+    const c = await connected();
+    await c.stop();
+    rmSync(file("marks.json"));
+    rmSync(file("used.json"));
+    const again = wolfd();
+    await again.sync();
+    expect(again.connection("cn-a")).toBeUndefined();
+  });
+
+  it("stops recording made-up disconnects when full, takes no key then, and still records a real one", async () => {
+    const c = await connected();
+    const marks = () => JSON.parse(readFileSync(file("marks.json"), "utf8")) as Record<string, { disconnectedAt?: number }>;
+    const filler = Object.fromEntries(Array.from({ length: 999 }, (_, i) => [`cn-old-${i}`, { disconnectedAt: 1 }]));
+    writeFileSync(file("marks.json"), JSON.stringify({ ...marks(), ...filler }));
+    const held = await keyChange("ch-2", NEW, { id: "cn-never", held: true });
+    hub.changes.push({ kind: "disconnect", connectionId: "cn-never", changeId: "ch-off-never" });
+    await c.sync();
+    expect(Object.keys(marks())).toHaveLength(1000);
+    hub.changes.push(held);
+    await c.sync();
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    expect(existsSync(file("cn-never.json"))).toBe(false);
+    hub.changes.push(disconnect("ch-off"));
+    await c.sync();
+    expect(marks()["cn-a"]).toEqual({ disconnectedAt: clock });
+    expect(marks()["cn-old-0"]).toEqual({ disconnectedAt: 1 });
+  });
+
+  it("still retries a newer tool list after an older publish finishes late", async () => {
+    const c = await connected();
+    let release = () => {};
+    hub.heldCatalogue = new Promise<void>((done) => (release = done));
+    const older = c.tools("cn-a", { fresh: true });
+    await expect.poll(() => hub.cataloguePosts).toBe(2);
+    hub.refuseCatalogue = true;
+    await c.tools("cn-a", { fresh: true });
+    hub.refuseCatalogue = false;
+    release();
+    await older;
+    clock += MINUTE;
+    await c.sync();
+    expect(hub.cataloguePosts).toBe(4);
+  });
+
   it("logs a second hub outage too", async () => {
     const c = createConnections({ den, wolf: "w1", hub: connectionsHub({ url: hub.url, token: "t" }, "w1"), seal, log: (l) => logs.push(l), pollMs: 10 });
     running.push(c);

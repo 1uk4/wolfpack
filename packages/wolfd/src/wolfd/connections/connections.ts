@@ -2,7 +2,7 @@ import { connectService, GatewayError, type CallOutcome, type ListedTool, type S
 import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody, SignInChange } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
-import { createDenStore, StoreError, type ConnectionRecord, type KeyPair, type UsedChange } from "./den-store.js";
+import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
 import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
 
@@ -22,7 +22,7 @@ export interface ServiceAccess {
     tool: string,
     args: Record<string, unknown>,
     check: { rule: ToolRule | undefined; blocked: readonly string[] },
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; recheck?: () => Promise<{ rule: ToolRule | undefined; blocked: readonly string[] } | undefined> },
   ): Promise<CallOutcome>;
 }
 
@@ -100,13 +100,20 @@ export function createConnections(o: ConnectionsOptions): Connections {
     if (records) return records;
     store.open(logOnce);
     const loaded = new Map(store.records(logOnce).map((r) => [r.id, r]));
+    let marks: Marks;
+    try {
+      marks = store.marks();
+    } catch (e) {
+      logOnce(`${problem(e)}; no connection is loaded until this is fixed`);
+      return new Map();
+    }
+    records = loaded;
     try {
       // A disconnect whose file could not be removed stays disconnected.
-      for (const [id, mark] of Object.entries(store.marks())) if (mark.disconnectedAt !== undefined && loaded.delete(id)) store.remove(id);
+      for (const [id, mark] of Object.entries(marks)) if (mark.disconnectedAt !== undefined && loaded.delete(id)) store.remove(id);
     } catch (e) {
       logOnce(problem(e));
     }
-    records = loaded;
     return records;
   }
 
@@ -179,7 +186,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     if (!held) return void unpublished.delete(id);
     try {
       await hub.publishCatalogue(id, catalogueBody(held.listing, new Date(held.at).toISOString()));
-      unpublished.delete(id);
+      if (listings.get(id) === held) unpublished.delete(id);
     } catch (e) {
       const delay = Math.min((unpublished.get(id)?.delay ?? pollMs / 2) * 2, LIST_MS);
       unpublished.set(id, { delay, at: now() + delay });
@@ -222,6 +229,10 @@ export function createConnections(o: ConnectionsOptions): Connections {
     const all = open();
     const marks = store.marks();
     if (marks[change.connectionId]?.disconnectedAt !== undefined) return failed(replayed("this service was disconnected; add it again"));
+    if (Object.keys(marks).length >= MARKS_MAX) {
+      logOnce(`marks.json holds ${MARKS_MAX} connections; no key is taken until old entries are removed from it`);
+      return failed({ reason: "store_failed", message: "the wolf has too many disconnected services to take a key; see its log" });
+    }
     const old = all.get(change.connectionId);
     if (old?.auth === "oauth") return failed({ reason: "address_refused", message: "this connection signs in; it takes no key" });
     if (old && (old.url !== change.url || old.keyHeader !== change.keyHeader))
@@ -291,7 +302,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     await reporting.get(next.id);
   }
 
-  function retire(id: string): void {
+  function retire(id: string): boolean {
     const all = open();
     const held = all.get(id);
     if (held) retirement(held).abort();
@@ -299,12 +310,24 @@ export function createConnections(o: ConnectionsOptions): Connections {
     listings.delete(id);
     unpublished.delete(id);
     reported.delete(id);
+    return held !== undefined;
   }
 
-  function disconnect(id: string): void {
-    retire(id);
+  function disconnect({ connectionId: id, changeId }: ConnectionChange): void {
+    const known = retire(id);
     try {
-      store.writeMarks({ ...store.marks(), [id]: { disconnectedAt: now() } });
+      const marks = store.marks();
+      const first = marks[id]?.disconnectedAt === undefined;
+      if (!known && !marks[id] && Object.keys(marks).length >= MARKS_MAX) return;
+      store.writeMarks({ ...marks, [id]: { disconnectedAt: now() } });
+      if (first) {
+        try {
+          const recent = store.used().filter((u) => u.at >= now() - 2 * FRESH_MS);
+          store.writeUsed([...recent, { id: changeId, at: now(), result: { ok: true } }]);
+        } catch (e) {
+          logOnce(problem(e));
+        }
+      }
     } finally {
       store.remove(id);
     }
@@ -331,7 +354,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     try {
       const all = open();
       if (change.kind === "disconnect") {
-        await signIns.disconnect(change.connectionId, () => disconnect(change.connectionId));
+        await signIns.disconnect(change.connectionId, () => disconnect(change));
         return { ok: true };
       }
       if (change.kind === "sign_out") return await signIns.signOut(change);
@@ -462,7 +485,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       if (!current(record)) throw gone();
       return tools;
     },
-    async call(id, tool, args, check, { signal } = {}) {
+    async call(id, tool, args, check, { signal, recheck } = {}) {
       const record = records?.get(id);
       if (!record) return { status: "not_sent", error: notConnected() };
       const stop = withStop(signal);
@@ -473,8 +496,10 @@ export function createConnections(o: ConnectionsOptions): Connections {
         let token = "";
         const outcome = await withService(record, whileCurrent(record, stop), async (s, key) => {
           token = key;
+          const latest = recheck ? await recheck() : check;
           if (!current(record)) return { status: "not_sent" as const, error: gone() };
-          return s.callTool(tool, args, { ...check, currentHash }, { signal: stop });
+          if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
+          return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
         });
         if (outcome.status === "done") signIns.worked(record.id);
         else {

@@ -13,7 +13,7 @@ import {
 } from "@wolfpack/gateway";
 import { SignInOfferSchema, type AckConnectionChangeBody, type SignInChange, type SignInOffer } from "@wolfpack/protocol";
 import type { SealPort } from "../ports/connections.js";
-import type { ConnectionRecord, createDenStore } from "./den-store.js";
+import { MARKS_MAX, type ConnectionRecord, type createDenStore } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
 import { createSignInStore } from "./token-store.js";
 
@@ -101,7 +101,10 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
 
   function unfit(change: Change<"sign_in_start" | "sign_in_finish">): AckConnectionChangeBody | undefined {
     const record = host.records().get(change.connectionId);
-    if (host.store.marks()[change.connectionId]?.disconnectedAt !== undefined) return refused("replay", "this service was disconnected; add it again");
+    const marks = host.store.marks();
+    if (marks[change.connectionId]?.disconnectedAt !== undefined) return refused("replay", "this service was disconnected; add it again");
+    if (!record && !marks[change.connectionId] && Object.keys(marks).length >= MARKS_MAX)
+      return refused("store_failed", "the wolf has too many disconnected services to sign in to another; see its log");
     if (record && (record.auth !== "oauth" || record.url !== change.url)) return usesKey();
     return undefined;
   }
@@ -171,6 +174,9 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     // Tokens first: a record without them would pass for a sign-in that worked.
     await keeper().keep(id, signedIn.session, signedIn.tokens);
     try {
+      // Before the record: a record without `marks.json` is loaded by no later start.
+      const marks = host.store.marks();
+      host.store.writeMarks({ ...marks, [id]: { ...marks[id] } });
       host.store.save(next, host.log);
     } catch (e) {
       if (!old) await keeper().forget(id);
@@ -186,12 +192,14 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       revoked ? { ok: true } : refused("revoke_failed", "signed out on the wolf, but the service did not confirm that it ended the sign-in");
     const mark = (revoked?: boolean) => {
       const marks = host.store.marks();
+      if (!known && Object.keys(marks).length >= MARKS_MAX) return;
       try {
         host.store.writeMarks({ ...marks, [id]: { ...marks[id], signedOut: { changeId, revoked } } });
       } catch (e) {
         host.log(`could not note the sign-out of ${id}: ${e instanceof Error ? e.message : "unknown"}`);
       }
     };
+    const known = record !== undefined || hasTokens(id) || host.store.marks()[id] !== undefined;
     const before = host.store.marks()[id]?.signedOut;
     const resumed = before?.changeId === changeId;
     if (resumed && before.revoked !== undefined) return answer(before.revoked);
@@ -221,9 +229,11 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     async disconnect(id: string, remove: () => void): Promise<void> {
       const signedIn = host.records().get(id)?.auth === "oauth" || hasTokens(id);
       attempts.delete(id);
-      remove();
-      if (!signedIn) return;
-      if (!(await revoke(await keeper().forget(id)))) host.log(`the service did not revoke the sign-in of ${id}`);
+      try {
+        remove();
+      } finally {
+        if (signedIn && !(await revoke(await keeper().forget(id)))) host.log(`the service did not revoke the sign-in of ${id}`);
+      }
     },
 
     /** Runs `send` with the token; after a 401 once more with a renewed one. `send` must not throw once a tool call has left. */

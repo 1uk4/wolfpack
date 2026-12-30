@@ -10,6 +10,7 @@ import {
   gitSync,
   insideGitCheckout,
   isBinaryBuffer,
+  isWithin,
   planCleanup,
   sweepChangeSnapshots,
 } from "@wolfpack/workspaces";
@@ -28,6 +29,7 @@ const port: WorkspacePort = {
   createWatcher,
   sweepChangeSnapshots,
   isBinaryBuffer,
+  isWithin,
   gitBaseDiff,
   planCleanup,
   applyCleanup,

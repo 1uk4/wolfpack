@@ -9,7 +9,8 @@ import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, focusOnShow, HINT, INPUT, PRIMARY, PrimaryButton, PrivateAsk } from "./parts";
+import { useDemo } from "./demo";
+import { Alert, focusOnShow, HINT, INPUT, PRIMARY, PrimaryButton, PrivateWarning } from "./parts";
 
 const RETURN_HOST = "127.0.0.1:47814";
 const REFUSED = "Nothing was sent to the wolf. The wolf's key changed, or the service is being disconnected. Check the page, then paste the address again.";
@@ -57,7 +58,7 @@ function Offer({
   onFinished: () => void;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const { finishSignIn } = useConnectionWrites(wolf, useHashQuery().get("demo"));
+  const { finishSignIn } = useConnectionWrites(wolf, useDemo());
   const input = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -181,7 +182,7 @@ export function SignIn({
   onFinished: () => void;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const { startSignIn } = useConnectionWrites(wolf, useHashQuery().get("demo"));
+  const { startSignIn } = useConnectionWrites(wolf, useDemo());
   const [refused, setRefused] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { signIn, failure, signInPending } = c;
@@ -241,11 +242,11 @@ export function SignIn({
     const origin = new URL(c.url).origin;
     return (
       <>
-        <PrivateAsk url={c.url} sends="sign-in">
+        <PrivateWarning url={c.url} sends="sign-in">
           {connected ? <p>{STILL_IN_USE}</p> : null}
           <p>To allow it, start the sign-in again.</p>
           {button("Yes, allow it", true, origin)}
-        </PrivateAsk>
+        </PrivateWarning>
         {startError}
       </>
     );

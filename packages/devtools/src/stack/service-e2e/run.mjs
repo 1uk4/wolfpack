@@ -18,7 +18,13 @@ const read = () => {
 };
 const running = (rec) => {
   try {
-    return rec && fs.readFileSync(`/proc/${rec.pid}/cmdline`, "utf8").split("\0").some((a) => a.endsWith("service-e2e/run.mjs"));
+    return (
+      rec &&
+      fs
+        .readFileSync(`/proc/${rec.pid}/cmdline`, "utf8")
+        .split("\0")
+        .some((a) => a.endsWith("service-e2e/run.mjs"))
+    );
   } catch {
     return false;
   }
@@ -29,14 +35,21 @@ const show = (rec) =>
       `console:  ${rec.console}   sign in: ${rec.pairUrl}`,
       `add:      wolf w1 > Connections > Other service   address ${rec.serviceUrl}   key ${HAND_KEY}`,
       `folder:   ${rec.dir}   (service log: service-requests.jsonl; logs/)`,
-      `model:    ${rec.realModel ? "real" : "scripted: a chat line `!calls [[\"service_tools\",{}]]` runs tools"}`,
+      `model:    ${rec.realModel ? "real" : 'scripted: a chat line `!calls [["service_tools",{}]]` runs tools'}`,
       `stop:     node ${path.relative(process.cwd(), fileURLToPath(import.meta.url))} stop`,
     ].join("\n"),
   );
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { keep: { type: "boolean" }, "console-port": { type: "string" }, "real-model": { type: "boolean" }, "models-file": { type: "string" } },
+  options: {
+    keep: { type: "boolean" },
+    "console-port": { type: "string" },
+    "real-model": { type: "boolean" },
+    model: { type: "string" },
+    "second-model": { type: "string" },
+    "message-cap": { type: "string" },
+  },
 });
 const [action = "check"] = positionals;
 const rec = read();
@@ -49,7 +62,15 @@ if (action === "check") {
   const { startStack, SERVICE_ORIGIN } = await import("./stack.mjs");
   const port = Number(values["console-port"] ?? 3290);
   const realModel = values["real-model"] ?? false;
-  const s = await startStack({ keys: [HAND_KEY, `${HAND_KEY}-2`], consolePort: port, realModel, modelsFile: values["models-file"] });
+  const cap = values["message-cap"];
+  const s = await startStack({
+    keys: [HAND_KEY, `${HAND_KEY}-2`],
+    consolePort: port,
+    realModel,
+    model: values.model,
+    secondModel: values["second-model"],
+    messageCap: cap === undefined ? undefined : Number(cap),
+  });
   const now = { pid: process.pid, dir: s.dir, console: s.console, pairUrl: s.pairUrl, serviceUrl: `${SERVICE_ORIGIN}/mcp`, realModel };
   fs.writeFileSync(STATE, JSON.stringify(now), { mode: 0o600 });
   show(now);

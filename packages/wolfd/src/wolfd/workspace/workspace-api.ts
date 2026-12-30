@@ -1,6 +1,6 @@
 import { constants, realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { workspace } from "../adapters/workspace.js";
@@ -131,7 +131,6 @@ export function threadChangeSet(deps: WorkspaceApiDeps, threadId: string, setId:
   return { set };
 }
 
-/** The set, only when its thread belongs to this wolf. */
 function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
   const set = setId ? (deps.changes ?? unavailable()).getSet(setId) : undefined;
   if (!set || !deps.ownsThread(set.threadId)) throw new HttpError("not_found", "no such change set");
@@ -139,11 +138,7 @@ function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
 }
 
 export async function holdsServiceKeys(deps: WorkspaceApiDeps, path: string): Promise<boolean> {
-  if (!deps.den) return false;
-  const keys = await realOrUndefined(join(deps.den, "connections"));
-  if (!keys) return false;
-  const real = (await realOrUndefined(path)) ?? path;
-  return real === keys || real.startsWith(keys + sep);
+  return deps.den ? workspace().isWithin(join(deps.den, "connections"), path) : false;
 }
 
 function checkRel(rel: string | null): string {
@@ -167,7 +162,11 @@ export function workspaceBaseDiff(deps: WorkspaceApiDeps, setId: string | null):
   const c = deps.state.baseDiffs.get(set.id);
   if (c && now - c.at < BASE_DIFF_TTL_MS) return c.value;
   for (const [k, v] of deps.state.baseDiffs) if (now - v.at >= BASE_DIFF_TTL_MS) deps.state.baseDiffs.delete(k);
-  const value = deps.changes!.baseDiff(set.id);
+  const value = deps.changes!.baseDiff(set.id).then(async (diff) => {
+    const files: BaseDiff["files"] = [];
+    for (const file of diff.files) if (!(await holdsServiceKeys(deps, join(set.root, file.path)))) files.push(file);
+    return { ...diff, files };
+  });
   deps.state.baseDiffs.set(set.id, { at: now, value });
   value.catch(() => {
     if (deps.state.baseDiffs.get(set.id)?.value === value) deps.state.baseDiffs.delete(set.id);

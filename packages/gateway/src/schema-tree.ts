@@ -1,8 +1,8 @@
 export type Node = Record<string, unknown>;
 
 const MAX_DEPTH = 64;
-const MAX_NODES = 200_000;
-const MAX_PATH_BYTES = 500;
+const MAX_NODES = 150_000;
+export const MAX_PATH_BYTES = 500;
 const UNPRINTABLE = /[\u007f-\u009f\u2028\u2029\p{Cf}]/gu;
 
 export const isNode = (value: unknown): value is Node => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -16,9 +16,9 @@ export function boundedCopy(value: unknown): unknown {
     if (Array.isArray(v)) return v.slice(0, Math.max(left, 0)).map((item) => copy(item, depth + 1));
     if (isNode(v))
       return Object.fromEntries(
-        Object.entries(v)
+        Object.keys(v)
           .slice(0, Math.max(left, 0))
-          .map(([k, item]) => [k, copy(item, depth + 1)]),
+          .map((k) => [k, copy(v[k], depth + 1)]),
       );
     return typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? v : null;
   };
@@ -63,7 +63,7 @@ function decodeRun(run: string): string {
 
 export function refPath(ref: unknown): string | undefined {
   if (ref === "#") return "";
-  if (typeof ref !== "string" || !ref.startsWith("#/")) return undefined;
+  if (typeof ref !== "string" || ref.length > MAX_PATH_BYTES || !fetchable(ref) || !ref.startsWith("#/")) return undefined;
   return ref
     .slice(2)
     .split("/")
@@ -75,7 +75,13 @@ export function refPath(ref: unknown): string | undefined {
 
 export const printable = (text: string): string => text.replace(UNPRINTABLE, "").replace(/(?!\n)\p{Cc}/gu, " ");
 
-export const pretty = (value: unknown): string =>
-  JSON.stringify(value, null, 2).replace(UNPRINTABLE, (c) =>
-    Array.from({ length: c.length }, (_, i) => `\\u${c.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
-  );
+const unit = (code: number): string => `\\u${code.toString(16).padStart(4, "0")}`;
+
+export function pretty(value: unknown): string {
+  const escapes = new Map<string, string>();
+  return JSON.stringify(value, null, 2).replace(UNPRINTABLE, (c) => {
+    let escaped = escapes.get(c);
+    if (escaped === undefined) escapes.set(c, (escaped = c.length === 1 ? unit(c.charCodeAt(0)) : unit(c.charCodeAt(0)) + unit(c.charCodeAt(1))));
+    return escaped;
+  });
+}

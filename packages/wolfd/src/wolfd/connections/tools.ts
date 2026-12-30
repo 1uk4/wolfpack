@@ -1,10 +1,10 @@
 import { defineExtension, defineTool, Type, type Extension, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
-import { decide, GatewayError, type CallOutcome, type ListedTool } from "@wolfpack/gateway";
+import { decide, GatewayError, type CallOutcome, type ListedTool, type ToolRule } from "@wolfpack/gateway";
 import { ConnectionRulesResponseSchema, type ConnectionRulesResponse } from "@wolfpack/protocol";
 import type { ConnectionsHub } from "../ports/connections.js";
 import { isOwnerConversation } from "./caller.js";
 import type { ServiceAccess } from "./connections.js";
-import { outside } from "./output.js";
+import { oneLine, outside } from "./output.js";
 import { createConversationDelivery, type Scope } from "./delivery.js";
 
 export const SERVICE_TOOL_NAMES = ["service_tools", "service_call"];
@@ -23,6 +23,7 @@ export interface ServiceToolsDeps {
 }
 
 type Service = ConnectionRulesResponse["connections"][number];
+type Verdict = { why: string; tool?: undefined } | { why?: undefined; tool: ListedTool; rule: ToolRule; blocked: string[] };
 
 const REFUSED_CONVERSATION = "Services are only for the owner's own threads in this version. Loop runs, and anything that started from one, cannot use them.";
 const NO_RULES = "Refused: the current service rules could not be read from the hub, so no service can be used.";
@@ -64,6 +65,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       homeConversationId: d.homeConversationId(),
       conversationId: c.conversationId,
       conversation: c.conversation,
+      onError: (e) => d.log(`connections: the thread registry cannot be read: ${e instanceof Error ? e.message : String(e)}`),
     }).catch(() => false);
 
   function blocksOf(all: ConnectionRulesResponse, service: Service): string[] | "all" {
@@ -77,9 +79,14 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
   const unknownService = (all: ConnectionRulesResponse) =>
     `No service with that id is connected. ${all.connections.length ? `Connected: ${all.connections.map((s) => s.id).join(", ")}.` : "None is connected."}`;
 
-  const scopeOf = async ({ conversationId }: ToolContext): Promise<Scope | undefined> => {
-    const compactions = await d.compactions(conversationId).catch(() => undefined);
-    return compactions === undefined ? undefined : { conversationId, compactions };
+  const scopeOf = async ({ conversationId }: ToolContext): Promise<Scope | string> => {
+    try {
+      const compactions = await d.compactions(conversationId);
+      return compactions === undefined ? "this conversation is being compacted" : { conversationId, compactions };
+    } catch (e) {
+      d.log(`connections: the state of conversation ${conversationId} cannot be read: ${e instanceof Error ? e.message : String(e)}`);
+      return "this conversation's state could not be read";
+    }
   };
 
   async function listed(id: string, signal: AbortSignal | undefined): Promise<ListedTool[] | string> {
@@ -88,13 +95,13 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       return await d.services.tools(id, { ...(signal ? { signal } : {}) });
     } catch (e) {
       if (gone(e) && !signal?.aborted) return GONE;
-      return `its tool list could not be read (${e instanceof GatewayError ? e.message : "error"})`;
+      return `its tool list could not be read (${e instanceof GatewayError ? oneLine(e.message) : "error"})`;
     }
   }
 
   const summary = (tool: ListedTool) => {
-    const text = typeof tool.definition.description === "string" ? tool.definition.description.replace(/\s+/g, " ").trim() : "";
-    return text.length > SUMMARY_CHARS ? `${text.slice(0, SUMMARY_CHARS)}…` : text;
+    const text = typeof tool.definition.description === "string" ? oneLine(tool.definition.description) : "";
+    return text.length > SUMMARY_CHARS ? `${text.slice(0, SUMMARY_CHARS).replace(/[\uD800-\uDBFF]$/, "")}…` : text;
   };
 
   function services(all: ConnectionRulesResponse): ToolResult {
@@ -118,9 +125,10 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     const not: string[] = [];
     for (const rule of s.allow) {
       const tool = byName.get(rule.tool);
-      const why = blocked.includes(rule.tool) ? BLOCKED : !tool ? UNAVAILABLE : tool.hash !== rule.hash ? CHANGED : undefined;
-      if (why) not.push(`- ${rule.tool}: not callable, ${why}`);
-      else on.push(`- ${rule.tool}: ${summary(tool!)}`);
+      const odd = oneLine(rule.tool) !== rule.tool ? "its name has unusual characters" : undefined;
+      const why = blocked.includes(rule.tool) ? BLOCKED : !tool ? UNAVAILABLE : tool.hash !== rule.hash ? CHANGED : odd;
+      if (why) not.push(`- ${oneLine(rule.tool)}: not callable, ${why}`);
+      else on.push(`- ${oneLine(rule.tool)}: ${summary(tool!)}`);
     }
     const off = tools.filter((t) => !s.allow.some((a) => a.tool === t.name)).length;
     let lines = [...on, ...not];
@@ -142,26 +150,40 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     return say(`${notes.join("\n")}\n${slice.length ? body.text : "Nothing to show."}`);
   }
 
-  async function callable(all: ConnectionRulesResponse, s: Service, name: string, signal: AbortSignal | undefined) {
+  function permit(
+    all: ConnectionRulesResponse,
+    s: Service,
+    name: string,
+  ): { why: string; rule?: undefined } | { why?: undefined; rule: ToolRule; blocked: string[] } {
     const blocked = blocksOf(all, s);
     if (isBlocked(blocked, name)) return { why: `Not sent: ${JSON.stringify(name)} is ${BLOCKED}.` };
     const allow = s.allow.find((a) => a.tool === name);
     if (!allow) return { why: OFF(name) };
-    const tools = await listed(s.id, signal);
-    if (typeof tools === "string") return { why: `Not sent: ${tools}.` };
-    const tool = tools.find((t) => t.name === name);
-    const rule = { allow: true, definitionHash: allow.hash };
-    const decision = decide({
-      tool: name,
-      rule,
-      blocked: blocked as string[],
-      currentHash: tool?.hash,
-    });
+    return { rule: { allow: true, definitionHash: allow.hash }, blocked: blocked as string[] };
+  }
+
+  function judge(all: ConnectionRulesResponse, s: Service, name: string, tool: ListedTool | undefined): Verdict {
+    const permitted = permit(all, s, name);
+    if (!permitted.rule) return permitted;
+    const decision = decide({ tool: name, ...permitted, currentHash: tool?.hash });
     if (!decision.allowed)
       return {
         why: `Not sent: ${JSON.stringify(name)} ${decision.reason === "changed" ? CHANGED : `cannot be called: ${UNAVAILABLE}`}.`,
       };
-    return { tool: tool!, rule, blocked: blocked as string[] };
+    return { tool: tool!, ...permitted };
+  }
+
+  async function callable(all: ConnectionRulesResponse, s: Service, name: string, signal: AbortSignal | undefined): Promise<Verdict> {
+    const permitted = permit(all, s, name);
+    if (!permitted.rule) return permitted;
+    const tools = await listed(s.id, signal);
+    if (typeof tools === "string") return { why: `Not sent: ${tools}.` };
+    return judge(
+      all,
+      s,
+      name,
+      tools.find((t) => t.name === name),
+    );
   }
 
   async function describe(args: { service?: string; tool?: string; part?: string }, c: ToolContext): Promise<ToolResult> {
@@ -178,7 +200,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     const found = await callable(all, s, name, c.signal);
     if (!found.tool) return fail(found.why);
     const scope = await scopeOf(c);
-    if (!scope) return fail("The schema cannot be shown while this conversation is being compacted. Ask again.");
+    if (typeof scope === "string") return fail(`The schema cannot be shown: ${scope}. Ask again.`);
     const view = schemas.describe(scope, s.id, found.tool, part);
     const body = outside(view.text);
     if (!view.ok) return fail(body.text);
@@ -197,8 +219,8 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       const text = `${notes.join(" ")}\n${body.text}`;
       return o.isError ? fail(text) : say(text);
     }
-    if (o.status === "unknown") return fail(`UNKNOWN: it may have happened; don't repeat it blindly. Check the result first. (${o.error.message})`);
-    const why = o.refusal === "off" ? "switched off by the owner" : !o.refusal && gone(o.error) && !stopped ? GONE : o.error.message;
+    if (o.status === "unknown") return fail(`UNKNOWN: it may have happened; don't repeat it blindly. Check the result first. (${oneLine(o.error.message)})`);
+    const why = o.refusal === "off" ? "switched off by the owner" : !o.refusal && gone(o.error) && !stopped ? GONE : oneLine(o.error.message);
     return fail(`Not sent: ${why}.`);
   }
 
@@ -212,14 +234,38 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     if (!found.tool) return [fail(found.why), "refused"];
     const input = args.args ?? {};
     const scope = await scopeOf(c);
-    if (!scope) return [fail("Not sent: this conversation is being compacted, so what it has read cannot be told. Try again."), "schema_not_read"];
+    if (typeof scope === "string") return [fail(`Not sent: ${scope}, so what it has read cannot be told. Try again.`), "schema_not_read"];
     const read = schemas.check(scope, s.id, found.tool, input);
     if (!read.ok) {
       const how = read.paths.length ? ' Read them with service_tools (this service and tool, the path as "part"), then call again in a later step.' : "";
       return [fail(`Not sent.\n${outside(read.message).text}\n${how.trim()}`), "schema_not_read"];
     }
-    if (c.signal?.aborted) return [fail("Not sent: the turn was stopped."), "stopped"];
-    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked }, { ...(c.signal ? { signal: c.signal } : {}) });
+    const stopped: [ToolResult, string] = [fail("Not sent: the turn was stopped."), "stopped"];
+    try {
+      await c.keepIfAborted?.(
+        "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
+      );
+    } catch (e) {
+      if (c.signal?.aborted) return stopped;
+      d.log(`connections: a call could not be noted as being sent: ${e instanceof Error ? e.message : String(e)}`);
+      return [fail("Not sent: the call could not be noted as being sent. Try again."), "not_noted"];
+    }
+    let refused: [ToolResult, string] | undefined;
+    const recheck = async () => {
+      const latest = await rules();
+      const now = latest?.connections.find((x) => x.id === s.id);
+      const still = latest && now ? judge(latest, now, args.tool, found.tool) : undefined;
+      if (c.signal?.aborted) refused = stopped;
+      else if (!latest) refused = [fail(NO_RULES), "no_rules"];
+      else if (!still) refused = [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
+      else if (!still.tool) refused = [fail(still.why), "refused"];
+      else return { rule: still.rule, blocked: still.blocked };
+      return undefined;
+    };
+    if (c.signal?.aborted) return stopped;
+    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}) };
+    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked }, options);
+    if (refused) return refused;
     return [outcomeText(o, c.signal?.aborted === true), o.status];
   }
 

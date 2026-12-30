@@ -8,6 +8,7 @@ import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
+import { PermissionsDiff } from "./google-permissions";
 import { TrustNotice } from "./key-form";
 import { useDemo } from "./demo";
 import { Alert, focusOnShow, HINT, INPUT, PRIMARY, PrimaryButton, PrivateWarning } from "./parts";
@@ -15,6 +16,7 @@ import { Alert, focusOnShow, HINT, INPUT, PRIMARY, PrimaryButton, PrivateWarning
 const RETURN_HOST = "127.0.0.1:47814";
 const REFUSED = "Nothing was sent to the wolf. The wolf's key changed, or the service is being disconnected. Check the page, then paste the address again.";
 const STILL_IN_USE = "The old sign-in is still in use.";
+const EARLIER_STILL_WORKS = "Your earlier sign-in still works and nothing changed. Removing the access at Google also ends it.";
 
 const approvals = new Map<string, string>();
 
@@ -66,6 +68,7 @@ function Offer({
   const busy = sealing || finishSignIn.busy;
   const privateOrigin = signIn.privateOrigin ?? c.privateOrigin;
   const failed = c.failure !== undefined;
+  const google = c.service === "google";
 
   const fail = (message: string) => {
     setError(message);
@@ -121,13 +124,19 @@ function Offer({
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-start gap-3">
         <a href={signIn.authorizeUrl} target="_blank" rel="noopener noreferrer" className={PRIMARY}>
-          Sign in ↗
+          {google ? "Sign in with Google ↗" : "Sign in ↗"}
         </a>
         <div className={`min-w-0 flex-1 basis-56 ${HINT}`}>
           <Site label="Sign-in page" value={new URL(signIn.authorizeUrl).host} />
-          <Site label="Run by" value={run} />
-          <Site label="Access comes from" value={source} />
-          <p>Check that you know this site. The service chose it.</p>
+          {google ? (
+            <p>Pick the account that owns your Google project, and allow everything it asks for.</p>
+          ) : (
+            <>
+              <Site label="Run by" value={run} />
+              <Site label="Access comes from" value={source} />
+              <p>Check that you know this site. The service chose it.</p>
+            </>
+          )}
         </div>
       </div>
       <p className="text-sm">After signing in, your browser shows a page that says it cannot connect. That is expected. Copy the whole address at the top.</p>
@@ -213,6 +222,13 @@ export function SignIn({
         {startSignIn.busy ? "Starting…" : label}
       </Button>
     );
+  const permissions = c.service === "google" && failure?.reason === "wrong_permissions" ? failure.permissions : undefined;
+  const explained = failure ? (
+    <>
+      {connected ? <p>{permissions ? EARLIER_STILL_WORKS : STILL_IN_USE}</p> : null}
+      {permissions ? <PermissionsDiff permissions={permissions} /> : <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>}
+    </>
+  ) : null;
   const startError = error ? (
     <p role="alert" tabIndex={-1} ref={focusOnShow} className="text-sm text-destructive">
       {error}
@@ -256,8 +272,7 @@ export function SignIn({
       <>
         {failure ? (
           <Alert id="sign-in-failure" title={failure.reason === "wrong_address" ? "Paste the address again" : "The sign-in failed."} focus>
-            {connected ? <p>{STILL_IN_USE}</p> : null}
-            <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>
+            {explained}
           </Alert>
         ) : null}
         <Offer
@@ -280,8 +295,8 @@ export function SignIn({
         </Alert>
       ) : null}
       {failure && !revokeFailed ? (
-        <Alert title={connected ? "The new sign-in did not work. The old one is still in use." : "The sign-in failed."} focus>
-          <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>
+        <Alert title={connected ? `The new sign-in did not work.${permissions ? "" : " The old one is still in use."}` : "The sign-in failed."} focus>
+          {permissions ? explained : <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>}
           {button("Sign in again")}
         </Alert>
       ) : connected ? (

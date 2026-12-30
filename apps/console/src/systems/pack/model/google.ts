@@ -1,3 +1,5 @@
+import type { Permissions } from "@wolfpack/protocol";
+
 export const GMAIL_OPTIONS = [
   { value: "off", label: "Off", detail: "No email at all." },
   { value: "read", label: "Read only", detail: "Find and read your email and list drafts." },
@@ -23,3 +25,19 @@ export const GOOGLE_APIS = [
   { service: "gmail", name: "Gmail API", url: "https://console.cloud.google.com/apis/library/gmail.googleapis.com" },
   { service: "calendar", name: "Google Calendar API", url: "https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" },
 ] as const;
+
+export const GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions";
+
+/** What the wolf says when the hub sent it no Google project: the only sign of that case the console gets. */
+export const GOOGLE_NO_PROJECT = "No Google project is saved on the hub";
+
+const shortScope = (s: string) => s.replace("https://www.googleapis.com/auth/", "");
+
+/** `null` when Google sent no list of what it granted. */
+export function permissionDifference({ requested, granted }: Permissions): { missing: string[]; extra: string[] } | null {
+  if (!granted) return null;
+  return {
+    missing: requested.filter((s) => !granted.includes(s)).map(shortScope),
+    extra: granted.filter((s) => !requested.includes(s)).map(shortScope),
+  };
+}

@@ -57,7 +57,7 @@ export function createOutboxFlusher(o: OutboxFlusherOptions): OutboxFlusher {
   const schedule = (): void => {
     if (stopped) return;
     timer = setTimeout(() => {
-      void pass().then(schedule);
+      void pass().then(schedule, schedule);
     }, o.intervalMs ?? 5000);
     timer.unref();
   };
@@ -65,7 +65,7 @@ export function createOutboxFlusher(o: OutboxFlusherOptions): OutboxFlusher {
     start() {
       if (!stopped) return;
       stopped = false;
-      void pass().then(schedule);
+      void pass().then(schedule, schedule);
     },
     async stop() {
       stopped = true;

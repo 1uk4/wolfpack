@@ -1,10 +1,11 @@
 // wolfpack-test: no-cache
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sandboxPaths } from "@wolfpack/engine";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const BIN = fileURLToPath(new URL("../../dist/cli/cli.js", import.meta.url));
@@ -77,5 +78,16 @@ net.Server.prototype.listen = function (...args) {
     expect(await exited).toBe(1);
     expect(out).toMatch(/\[hubd\] Unhandled rejection during startup[\s\S]*early/);
     expect(out).not.toContain("listening");
+  });
+
+  it("exits 1 on SIGTERM when a close fails", async () => {
+    await boot("");
+    await seen(/listening on/);
+    const runDir = sandboxPaths(join(root, "data")).runDir;
+    chmodSync(runDir, 0o500);
+    child!.kill("SIGTERM");
+    const code = await exited;
+    chmodSync(runDir, 0o700);
+    expect(code).toBe(1);
   });
 });

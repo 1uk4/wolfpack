@@ -1,7 +1,8 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
+import { sandboxPaths } from "@wolfpack/engine";
 import { createHubServer } from "../server.js";
 
 const tmp: string[] = [];
@@ -32,4 +33,19 @@ it("closes the hub parts in the pinned order: curator drain starts first, sync s
     "messageDelivery",
     "kbUsage",
   ]);
+});
+
+it("settles close() with an error, having run the later closes, when a writer fails to close", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "hubd-close-"));
+  tmp.push(dataDir);
+  const steps: string[] = [];
+  const hub = await createHubServer({ dataDir, __onCloseStep: (n) => steps.push(n) });
+  const { runDir } = sandboxPaths(dataDir);
+  chmodSync(runDir, 0o500);
+  try {
+    await expect(hub.close()).rejects.toThrow(/writer/);
+    expect(steps).toContain("kbUsage");
+  } finally {
+    chmodSync(runDir, 0o700);
+  }
 });

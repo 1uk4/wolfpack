@@ -445,7 +445,10 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
   const stop = () => {
     notifier.stop();
-    void hub.close().then(() => process.exit(0));
+    void hub.close().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);

@@ -47,4 +47,23 @@ describe("outbox flusher", () => {
     await vi.advanceTimersByTimeAsync(600_000);
     expect(calls).toBe(before);
   });
+
+  it("keeps flushing after a pass rejects", async () => {
+    vi.useFakeTimers();
+    let logged = 0;
+    const log = () => {
+      logged++;
+      throw new Error("log broke");
+    };
+    const send = async () => {
+      throw new Error("offline");
+    };
+    const f = createOutboxFlusher({ outbox: box(), send, log, intervalMs: 1000 });
+    f.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = logged;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(logged).toBeGreaterThan(first);
+    await f.stop();
+  });
 });

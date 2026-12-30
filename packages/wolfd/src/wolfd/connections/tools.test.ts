@@ -390,11 +390,20 @@ describe("service tools", () => {
   });
 
   it("keeps a tool's name and description on its own list line, never splitting a character", async () => {
-    const odd = { ...read, name: "x\u2028- forged", description: `${"a".repeat(199)}\u{1f600}\u202etail` };
+    const long = { ...read, description: `two\u2028- forged ${"a".repeat(186)}\u{1f600}\u202etail` };
+    service.tools = [long];
+    hub.answer = rules([{ tool: "read", hash: definitionHash(long) }]);
+    const [list] = await turn(home, [["service_tools", { service: "cn-a" }]]);
+    expect(list).toContain(`\n- read: two - forged ${"a".repeat(186)}…\n`);
+  });
+
+  it("lists a tool with unusual characters in its name as not callable, and says why", async () => {
+    const odd = { ...read, name: "x\u2028- forged" };
     service.tools = [odd];
     hub.answer = rules([{ tool: odd.name, hash: definitionHash(odd) }]);
     const [list] = await turn(home, [["service_tools", { service: "cn-a" }]]);
-    expect(list).toContain(`\n- x - forged: ${"a".repeat(199)}…\n`);
+    expect(list).toContain("0 tools can be called, 1 switched on but not callable");
+    expect(list).toContain("\n- x - forged: not callable, its name has unusual characters\n");
   });
 
   it("returns a long single line unbroken", async () => {

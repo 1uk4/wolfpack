@@ -125,7 +125,9 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     const not: string[] = [];
     for (const rule of s.allow) {
       const tool = byName.get(rule.tool);
-      const why = blocked.includes(rule.tool) ? BLOCKED : !tool ? UNAVAILABLE : tool.hash !== rule.hash ? CHANGED : undefined;
+      // The model only ever sees the cleaned name, which would not match the rule.
+      const odd = oneLine(rule.tool) !== rule.tool ? "its name has unusual characters" : undefined;
+      const why = blocked.includes(rule.tool) ? BLOCKED : !tool ? UNAVAILABLE : tool.hash !== rule.hash ? CHANGED : odd;
       if (why) not.push(`- ${oneLine(rule.tool)}: not callable, ${why}`);
       else on.push(`- ${oneLine(rule.tool)}: ${summary(tool!)}`);
     }

@@ -1,8 +1,9 @@
 "use client";
 import { PutGoogleClientBodySchema, type GoogleClientStatus, type PutGoogleClientBody } from "@wolfpack/protocol";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { Load } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
+import { BusyButton } from "../../../../shared/ui/busy-button";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { CALENDAR_OPTIONS, canContinue, GMAIL_OPTIONS, GOOGLE_APIS, GOOGLE_SETUP_URL, type GoogleChoice } from "../../model/google";
@@ -21,11 +22,17 @@ export interface GoogleSetupProps {
   backHref: string;
 }
 
-function Step({ n, title, children }: { n: number; title: string; children: ReactNode }): ReactNode {
+function Step({ n, title, focus, children }: { n: number; title: string; focus: boolean; children: ReactNode }): ReactNode {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) heading.current?.focus();
+  }, [focus]);
   return (
     <>
       <p className={HINT}>Step {n} of 4</p>
-      <h3 className="text-base font-semibold">{title}</h3>
+      <h3 ref={heading} tabIndex={-1} className="text-base font-semibold">
+        {title}
+      </h3>
       {children}
     </>
   );
@@ -87,10 +94,11 @@ function External({ href, children, className }: { href: string; children: React
 
 const PICKS = ["Create a new project", "App type: Desktop app", "Tick Use this client for an AI-powered agent", "Tick I agree", "Continue"];
 
-function Project({ choice, back, next }: { choice: GoogleChoice; back: () => void; next: () => void }): ReactNode {
+function Project({ choice, focus, back, next }: { choice: GoogleChoice; focus: boolean; back: () => void; next: () => void }): ReactNode {
   return (
-    <Step n={2} title="Make your Google project">
+    <Step n={2} title="Make your Google project" focus={focus}>
       <p className="text-sm">You do this once. Your other wolves reuse it.</p>
+      <p className="text-sm">Use the Google account whose mail and calendar you want to connect.</p>
       <div>
         <External href={GOOGLE_SETUP_URL} className={PRIMARY}>
           Open Google ↗
@@ -130,44 +138,78 @@ function saveError(code: string | undefined): string {
   return "The Client ID and Secret were not saved. Check the connection, enter the secret again and retry.";
 }
 
-function paste(input: HTMLInputElement | null, done: () => void, fail: () => void): void {
-  void navigator.clipboard.readText().then((v) => {
-    if (!input) return;
-    input.value = v.trim();
-    done();
-  }, fail);
-}
-
-function ClientForm({ writes, save, saved, back }: { writes: boolean; save: GoogleSetupProps["save"]; saved: () => void; back: () => void }): ReactNode {
+function ClientForm({
+  focus,
+  writes,
+  save,
+  saving,
+  saved,
+  back,
+}: {
+  focus: boolean;
+  writes: boolean;
+  save: GoogleSetupProps["save"];
+  saving: () => void;
+  saved: () => void;
+  back: () => void;
+}): ReactNode {
   const id = useId();
   const clientId = useRef<HTMLInputElement>(null);
   const secret = useRef<HTMLInputElement>(null);
   const sending = useRef(false);
+  const epoch = useRef(0);
   const [filled, setFilled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const check = () => setFilled(!!clientId.current?.value.trim() && !!secret.current?.value.trim());
+  useEffect(
+    () => () => {
+      epoch.current++;
+    },
+    [],
+  );
 
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const paste = (input: HTMLInputElement | null) => {
+    const started = epoch.current;
+    void navigator.clipboard.readText().then(
+      (v) => {
+        if (!input || epoch.current !== started) return;
+        input.value = v.trim();
+        check();
+      },
+      () => {
+        if (epoch.current === started) setError("The browser did not allow reading the clipboard. Paste into the field instead.");
+      },
+    );
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
     if (!clientId.current || !secret.current || !filled || !writes || sending.current) return;
     const body = PutGoogleClientBodySchema.safeParse({ clientId: clientId.current.value.trim(), clientSecret: secret.current.value.trim() });
+    epoch.current++;
     secret.current.value = "";
     setFilled(false);
-    if (!body.success)
-      return setError(
-        body.error.issues[0]?.path[0] === "clientId"
-          ? "That is not a Client ID. It ends in .apps.googleusercontent.com."
-          : "That is not a Client Secret. Copy it again from Google.",
-      );
+    if (!body.success) {
+      const badId = body.error.issues[0]?.path[0] === "clientId";
+      if (badId) clientId.current.value = "";
+      return setError(badId ? "That is not a Client ID. It ends in .apps.googleusercontent.com." : "That is not a Client Secret. Copy it again from Google.");
+    }
     setError(null);
     setBusy(true);
     sending.current = true;
-    const r = await save(body.data).catch(() => ({ ok: false as const, error: { code: undefined } }));
+    saving();
+    let r: Awaited<ReturnType<GoogleSetupProps["save"]>>;
+    try {
+      r = await save(body.data);
+    } catch {
+      r = { ok: false, error: {} };
+    }
     sending.current = false;
     setBusy(false);
-    if (r.ok) return saved();
-    setError(saveError(r.error.code));
+    if (!r.ok) return setError(saveError(r.error.code));
+    if (secret.current) secret.current.value = "";
+    saved();
   };
 
   const field = (name: string, ref: typeof clientId, type: "text" | "password") => (
@@ -185,13 +227,11 @@ function ClientForm({ writes, save, saved, back }: { writes: boolean; save: Goog
           spellCheck={false}
           placeholder={`Paste the ${name}`}
           className={INPUT}
+          disabled={busy}
           onInput={check}
         />
         {typeof navigator !== "undefined" && navigator.clipboard && "readText" in navigator.clipboard ? (
-          <Button
-            label={`Paste ${name}`}
-            onClick={() => paste(ref.current, check, () => setError("The browser did not allow reading the clipboard. Paste into the field instead."))}
-          >
+          <Button label={`Paste ${name}`} disabled={busy} onClick={() => paste(ref.current)}>
             Paste
           </Button>
         ) : null}
@@ -200,7 +240,7 @@ function ClientForm({ writes, save, saved, back }: { writes: boolean; save: Goog
   );
 
   return (
-    <Step n={3} title="Copy two things from Google">
+    <Step n={3} title="Copy two things from Google" focus={focus}>
       <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
         {field("Client ID", clientId, "text")}
         {field("Client Secret", secret, "password")}
@@ -219,19 +259,24 @@ function ClientForm({ writes, save, saved, back }: { writes: boolean; save: Goog
           <button type="button" onClick={back} disabled={busy} className={SECONDARY}>
             Back
           </button>
-          <button type="button" onClick={() => void submit()} disabled={!filled || busy || !writes} aria-busy={busy || undefined} className={PRIMARY}>
+          <BusyButton type="submit" busy={busy} disabled={!filled || !writes} className="min-h-11 md:min-h-11">
             {busy ? "Saving…" : "Continue"}
-          </button>
+          </BusyButton>
         </div>
       </form>
     </Step>
   );
 }
 
-function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupProps & { status: GoogleClientStatus }): ReactNode {
+function Steps({ wolf, status, writes, save, saving, onReady, backHref }: GoogleSetupProps & { status: GoogleClientStatus; saving: () => void }): ReactNode {
   const [choice, setChoice] = useState<GoogleChoice>({ gmail: "read", calendar: "read" });
   const valid = canContinue(choice);
   const [step, setStep] = useState<"choose" | "project" | "client">("choose");
+  const moved = useRef(false);
+  const go = (to: typeof step) => {
+    moved.current = true;
+    setStep(to);
+  };
   const [replacing, setReplacing] = useState(false);
   const skip = status.set && !replacing;
   const warning = replacing ? (
@@ -244,7 +289,7 @@ function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupPro
     return (
       <>
         {warning}
-        <Project choice={choice} back={() => setStep("choose")} next={() => setStep("client")} />
+        <Project choice={choice} focus={moved.current} back={() => go("choose")} next={() => go("client")} />
       </>
     );
   if (step === "client")
@@ -252,14 +297,16 @@ function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupPro
       <>
         {warning}
         <SignInNotProtected wolf={wolf} />
-        <ClientForm writes={writes} save={save} saved={() => onReady(choice)} back={() => setStep("project")} />
+        <ClientForm focus={moved.current} writes={writes} save={save} saving={saving} saved={() => onReady(choice)} back={() => go("project")} />
       </>
     );
   return (
-    <Step n={1} title={`What may ${wolf} do?`}>
+    <Step n={1} title={`What may ${wolf} do?`} focus={moved.current}>
       <Options
         legend="Gmail"
-        note={`Sending is always off: ${wolf} can never send email. It also can't change a draft that has formatting or attachments. It creates a new draft instead.`}
+        note={`Sending is always off: this connection can never send email.${
+          choice.gmail === "draft" ? " It also can't change a draft that has formatting or attachments. It creates a new draft instead." : ""
+        }`}
         options={GMAIL_OPTIONS}
         value={choice.gmail}
         onChange={(gmail) => setChoice({ ...choice, gmail })}
@@ -289,7 +336,7 @@ function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupPro
       ) : null}
       <div className="flex flex-wrap justify-between gap-2">
         <LinkButton href={backHref}>Back</LinkButton>
-        <button type="button" onClick={() => (skip ? onReady(choice) : setStep("project"))} disabled={!valid || !writes} className={PRIMARY}>
+        <button type="button" onClick={() => (skip ? onReady(choice) : go("project"))} disabled={!valid || !writes} className={PRIMARY}>
           Continue
         </button>
       </div>
@@ -298,11 +345,13 @@ function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupPro
 }
 
 export function GoogleSetup(props: GoogleSetupProps): ReactNode {
+  const [kept, setKept] = useState<GoogleSetupProps["client"] | null>(null);
+  const client = kept && props.client.status !== "ready" ? kept : props.client;
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {props.hasHub ? (
-        <QueryView load={props.client} loadingText="Loading Google setup…" onRetry={props.onRetry}>
-          {(status) => <Steps {...props} status={status} />}
+        <QueryView load={client} loadingText="Loading Google setup…" onRetry={props.onRetry}>
+          {(status) => <Steps {...props} status={status} saving={() => setKept(client)} />}
         </QueryView>
       ) : (
         <>

@@ -2,7 +2,7 @@ import { button, mountView, text, tick, unmountView } from "../../../../testing/
 
 import { generateMachineKeyPair, unseal } from "@wolfpack/client/browser";
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 
 const { WolfPage } = await import("../wolves.tsx");
@@ -30,9 +30,9 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
 // One wolf key for every test: the form remembers the first fingerprint it sees.
 const wolfKeys = generateMachineKeyPair();
 
-async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number) {
+async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number, live: Live = {}) {
   const pair = await wolfKeys;
-  const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
+  const calls = { gets: 0, create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
@@ -50,14 +50,18 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
         connections: [connection],
         wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
       }),
-      get: async (a: { query: { cursor?: string } }) => ({
-        connection,
-        tools: a.query.cursor ? secondPage : tools,
-        total: tools.length + secondPage.length,
-        next: secondPage.length && !a.query.cursor ? "2" : null,
-        capturedAt: "2026-01-01T00:00:00.000Z",
-        omitted,
-      }),
+      get: async (a: { query: { cursor?: string } }) => {
+        calls.gets++;
+        const unlisted = live.listed === false;
+        return {
+          connection: { ...connection, ...live.connection },
+          tools: unlisted ? [] : a.query.cursor ? secondPage : tools,
+          total: unlisted ? 0 : tools.length + secondPage.length,
+          next: secondPage.length && !a.query.cursor ? "2" : null,
+          capturedAt: unlisted ? null : "2026-01-01T00:00:00.000Z",
+          omitted,
+        };
+      },
       create: async (a: { body: Record<string, string> }) => {
         calls.create.push(a);
         return { connection };
@@ -71,6 +75,17 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
   const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
   return { ...m, calls, pair };
 }
+
+interface Live {
+  listed?: boolean;
+  connection?: Record<string, unknown>;
+}
+
+const poll = () =>
+  act(async () => {
+    mock.timers.tick(3000);
+    await tick();
+  });
 
 const click = async (el: Element | null | undefined) => {
   assert.ok(el, "element to click");
@@ -173,6 +188,40 @@ describe("Connections screens", () => {
     const { host } = await setup("connections=cn-1&new=1", [tool("read", { mode: "allow", status: "allowed" })]);
     assert.doesNotMatch(text(host), /Everything is off/);
     assert.match(text(host), /Does read/);
+  });
+
+  it("keeps asking for a connected service's first tool list, and stops once it has arrived", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const live: Live = { listed: false };
+      const f = await setup("connections=cn-1&new=1", [tool("read_notes")], "other", [], undefined, live);
+      assert.match(text(f.host), /No tool list yet/);
+      assert.doesNotMatch(text(f.host), /Everything is off/);
+      live.listed = true;
+      await poll();
+      assert.match(text(f.host), /Everything is off/);
+      const asked = f.calls.gets;
+      await poll();
+      assert.equal(f.calls.gets, asked);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("stops asking for the tool list when the owner leaves the page", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const f = await setup("connections=cn-1", [], "other", [], undefined, { listed: false });
+      const first = f.calls.gets;
+      await poll();
+      assert.ok(f.calls.gets > first, "polls while the page is open");
+      await unmountView();
+      const left = f.calls.gets;
+      mock.timers.tick(9000);
+      assert.equal(f.calls.gets, left);
+    } finally {
+      mock.timers.reset();
+    }
   });
 
   it("says how many tools were left out of the list", async () => {

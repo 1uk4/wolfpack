@@ -213,6 +213,19 @@ describe("Google service screen", () => {
     assert.equal(r.sent[0]!.query, undefined);
   });
 
+  it("claims no revoke when there is no sign-in to revoke", async () => {
+    for (const over of [{ state: "needs_sign_in" }, { state: "off" }, { state: "needs_sign_in", googleShared: true }]) {
+      const r = await disconnect(over);
+      assert.doesNotMatch(r.before, /is revoked at Google/, JSON.stringify(over));
+      assert.match(r.before, /This wolf is not signed in to Google, so there is nothing to revoke\./);
+      assert.equal(r.box, null);
+      unmountView();
+    }
+    const f = await setup({ state: "needs_sign_in" }, NAMES);
+    await click(button(f.host, /^Disconnect$/));
+    assert.match(text(f.host), /The access is revoked at Google\./, "a sign-in that ran out is still revoked");
+  });
+
   it("disconnects another service as before", async () => {
     const r = await disconnect({ service: "other", url: "https://tools.example.com/mcp", name: "tools.example.com" });
     assert.equal(r.box, null);

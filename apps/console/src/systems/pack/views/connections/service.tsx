@@ -162,7 +162,7 @@ export function ServiceScreen({
             {asking ? (
               <Alert title={`${wolf} will lose access to ${c.name}.`}>
                 {google ? (
-                  <GoogleDisconnect shared={c.googleShared === true} revokeAll={revokeAll} onRevokeAll={setRevokeAll} />
+                  <GoogleDisconnect signedIn={signedIn} shared={c.googleShared === true} revokeAll={revokeAll} onRevokeAll={setRevokeAll} />
                 ) : (
                   <p>
                     {oauth
@@ -189,7 +189,7 @@ export function ServiceScreen({
             {leavingSignIn ? (
               <Alert title={`${wolf} will be signed out of ${c.name}.`}>
                 <p>Its tools and rules are removed. Signing in again starts with everything off.</p>
-                {google ? <GoogleSignOut shared={c.googleShared === true} /> : null}
+                {google && signedIn ? <GoogleSignOut shared={c.googleShared === true} /> : null}
                 <span className="flex flex-wrap gap-2">
                   <Button danger busy={signOut.busy} disabled={!writes} onClick={() => void leave(c.name)}>
                     Confirm: sign out of {c.name}

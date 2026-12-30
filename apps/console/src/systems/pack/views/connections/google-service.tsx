@@ -63,7 +63,25 @@ const Stays = (): ReactNode => (
   </>
 );
 
-export function GoogleDisconnect({ shared, revokeAll, onRevokeAll }: { shared: boolean; revokeAll: boolean; onRevokeAll: (on: boolean) => void }): ReactNode {
+export function GoogleDisconnect({
+  signedIn,
+  shared,
+  revokeAll,
+  onRevokeAll,
+}: {
+  signedIn: boolean;
+  shared: boolean;
+  revokeAll: boolean;
+  onRevokeAll: (on: boolean) => void;
+}): ReactNode {
+  if (!signedIn)
+    return (
+      <>
+        <p>This wolf is not signed in to Google, so there is nothing to revoke.</p>
+        <p>If you allowed access before, you can remove it on Google's permissions page.</p>
+        <PermissionsLink />
+      </>
+    );
   return (
     <>
       <p>The wolf deletes its copy of the sign-in now, or when it returns.</p>

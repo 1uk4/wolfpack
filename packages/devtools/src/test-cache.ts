@@ -146,8 +146,6 @@ export interface KeyInput {
   env?: NodeJS.ProcessEnv;
   /** The home config dir (default ~/.wolfpack); injectable for tests. */
   configDir?: string;
-  /** One resolver for the whole run: scans are revalidated by mtime, so sharing it is safe and saves the repeat scan. */
-  resolver?: Resolver;
 }
 
 export interface KeyInfo {
@@ -222,7 +220,8 @@ function nearbyConfig(root: string, files: string[]): string[] {
 export function cacheKeyInfo(i: KeyInput): KeyInfo {
   const { root } = i;
   const env = i.env ?? process.env;
-  const sel = selection(root, i.args, i.resolver ?? openResolver(root));
+  // a new snapshot per key: the key after a run must see everything that changed during it
+  const sel = selection(root, i.args, openResolver(root));
   const common = [
     JSON.stringify(normaliseArgs(i.args)),
     i.nodeVersion ?? process.version,

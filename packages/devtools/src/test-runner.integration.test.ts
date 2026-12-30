@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openQueue } from "./test-queue.js";
 import { isAgentRun, parseTestArgs, runTests, testSettings } from "./test-runner.js";
@@ -38,6 +38,7 @@ fs.appendFileSync(process.env.STUB_LOG, JSON.stringify({ args: a, nice: os.getPr
 const o = a.find((x) => x.startsWith("--outputFile.json="));
 if (o) fs.writeFileSync(o.slice(18), JSON.stringify({ testResults: [{ name: process.env.STUB_FILE ?? "/r/packages/cli/src/x.test.ts" }] }));
 console.log("stub says hi");
+if (process.env.STUB_DO) await import(process.env.STUB_DO);
 if (process.env.STUB_EDIT) fs.appendFileSync(process.env.STUB_EDIT, "// edited during the run\\n");
 if (process.env.STUB_IGNORE_TERM) process.on("SIGTERM", () => {});
 if (process.env.STUB_HANG) { fs.writeFileSync(process.env.STUB_HANG + '.tmp', String(process.pid)); fs.renameSync(process.env.STUB_HANG + '.tmp', process.env.STUB_HANG); setInterval(() => {}, 1000); }
@@ -304,6 +305,61 @@ describe("wolfpack test runner: interruption, timeouts, drift", () => {
 });
 
 // The console's tests run with tsx --test, through the same queue, cache and process group as vitest.
+describe("wolfpack test runner: a change during the run", () => {
+  const w = (rel: string, text: string) => {
+    mkdirSync(dirname(join(repo, rel)), { recursive: true });
+    writeFileSync(join(repo, rel), text);
+  };
+  beforeEach(() => {
+    w("src/t.test.ts", 'import "./leaf.js";\nimport "./dir.js";\nimport "@a/x";\nimport "@x/lib";\nconst d = "data";\n');
+    w("src/leaf.ts", "export const leaf = 1;\n");
+    w("src/dir.js/index.ts", "export {};\n");
+    w("src/a/x.ts", "export {};\n");
+    w("src/b/x.ts", "export {};\n");
+    w("data/one.txt", "1");
+    w("tsconfig.json", '{ "extends": "./paths.json" }\n');
+    w("paths.json", '{ "compilerOptions": { "paths": { "@a/*": ["src/a/*"] } } }\n');
+    w("pnpm-workspace.yaml", 'packages:\n  - "apps/*"\n');
+    w("pnpm-lock.yaml", "a: 1\n");
+    w("packages/p/dist/index.js", "1");
+  });
+
+  /** A pass whose run saw `during` must not be reused, not even once the tree is back to what it was. */
+  const rerunsAfter = async (during: string, undo: () => void) => {
+    const script = join(tmp, "during.mjs");
+    writeFileSync(script, `import fs from "node:fs";\nprocess.chdir(${JSON.stringify(repo)});\n${during}\n`);
+    const run = (extra: Record<string, string> = {}) => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(extra), stdio: "ignore" });
+    expect(await run({ STUB_DO: script })).toBe(0);
+    undo();
+    expect(await run()).toBe(0);
+    expect(calls()).toHaveLength(2);
+  };
+  /** Same size, and the old modification time put back. */
+  const sneak = (file: string, from: string, to: string) =>
+    `const s = fs.statSync("${file}"); fs.writeFileSync("${file}", fs.readFileSync("${file}", "utf8").replace("${from}", "${to}")); fs.utimesSync("${file}", s.atime, s.mtime);`;
+  const put = (rel: string, text: string) => () => writeFileSync(join(repo, rel), text);
+  const drop = (rel: string) => () => rmSync(join(repo, rel), { recursive: true });
+
+  it("is reused when nothing changed", async () => {
+    const run = () => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore" });
+    await run();
+    await run();
+    expect(calls()).toHaveLength(1);
+  });
+  it("sees a source edit that keeps size and mtime", () => rerunsAfter(sneak("src/leaf.ts", "1", "2"), put("src/leaf.ts", "export const leaf = 1;\n")));
+  it("sees the same in a config another tsconfig extends", () =>
+    rerunsAfter(sneak("paths.json", "src/a/", "src/b/"), put("paths.json", '{ "compilerOptions": { "paths": { "@a/*": ["src/a/*"] } } }\n')));
+  it("sees a new file that an import now resolves to", () => rerunsAfter('fs.writeFileSync("src/dir.ts", "");', drop("src/dir.ts")));
+  it("sees a new workspace package that an import now resolves to", () =>
+    rerunsAfter(
+      'fs.mkdirSync("apps/lib/dist", { recursive: true }); fs.writeFileSync("apps/lib/package.json", \'{"name":"@x/lib","main":"./dist/i.js"}\'); fs.writeFileSync("apps/lib/dist/i.js", "1");',
+      drop("apps"),
+    ));
+  it("sees a new file in a folder the test reads", () => rerunsAfter('fs.writeFileSync("data/two.txt", "2");', drop("data/two.txt")));
+  it("sees a changed build output", () => rerunsAfter(sneak("packages/p/dist/index.js", "1", "2"), put("packages/p/dist/index.js", "1")));
+  it("sees a changed lockfile", () => rerunsAfter(sneak("pnpm-lock.yaml", "1", "2"), put("pnpm-lock.yaml", "a: 1\n")));
+});
+
 describe("wolfpack test runner: console tests", () => {
   const consoleBase = () => ({ ...base(), tsxBin: stub, tsxVersion: "4.0.0", stdio: "ignore" as const });
   const realTsx = join(__dirname, "..", "..", "..", "apps", "console", "node_modules", "tsx", "dist", "cli.mjs");

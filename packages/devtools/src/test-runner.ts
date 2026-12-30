@@ -20,7 +20,7 @@ export function configDefinesProjects(root: string): boolean {
   return false;
 }
 import { openCache, cacheKeyInfo } from "./test-cache.js";
-import { consoleTestFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
+import { consoleTestFiles, relatedTests } from "./test-closure.js";
 import { type MemoryWatch, overLine, recordPeaks, watchMemory } from "./test-memory.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
@@ -167,7 +167,7 @@ const MAX_AGENT_CONSOLE_FILES = 5;
 const DRAIN_MS = 500;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
-function planFor(args: string[], root: string, agent: boolean, resolver: Resolver): Plan {
+function planFor(args: string[], root: string, agent: boolean): Plan {
   const paths: string[] = [];
   let namePattern: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -179,7 +179,7 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   if (args[0] === "related") {
     // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
-    const tests = relatedTests(root, paths, consoleTestFiles(root), resolver).tests;
+    const tests = relatedTests(root, paths, consoleTestFiles(root)).tests;
     return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
   }
   for (const p of paths) {
@@ -251,8 +251,7 @@ export async function runTests(o: RunOptions): Promise<number> {
   const signals = o.signals ?? process;
   const now = o.now ?? Date.now;
   const grace = o.killGraceMs ?? KILL_GRACE_MS;
-  const resolver = openResolver(o.root);
-  const plan = planFor(o.args, o.root, isAgentRun(env), resolver);
+  const plan = planFor(o.args, o.root, isAgentRun(env));
   if (plan.kind === "refused") {
     log(`wolfpack test: ${plan.why}`);
     return EXIT_REFUSED;
@@ -323,7 +322,7 @@ export async function runTests(o: RunOptions): Promise<number> {
   let selected: string[] | undefined;
   const keyNow = (first = false) => {
     try {
-      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, resolver });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env });
       if (first) selected = info.tests;
       if (info.uncacheable) {
         if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");

@@ -4,7 +4,7 @@ import { ConnectionRulesResponseSchema, type ConnectionRulesResponse } from "@wo
 import type { ConnectionsHub } from "../ports/connections.js";
 import { NEEDS_OK, rulesOf, type AskFirst } from "./ask-first.js";
 import { isOwnerConversation } from "./caller.js";
-import type { ServiceAccess } from "./connections.js";
+import { blocksFor, type ServiceAccess } from "./connections.js";
 import { oneLine, outside } from "./output.js";
 import { createConversationDelivery, type Scope } from "./delivery.js";
 
@@ -72,7 +72,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
 
   function blocksOf(all: ConnectionRulesResponse, service: Service): string[] | "all" {
     const held = d.services.connection(service.id);
-    const mine = all.blocks.filter((b) => b.service === service.service || b.service === held?.origin);
+    const mine = blocksFor(all.blocks, service.service, held?.origin);
     return mine.some((b) => b.tool === undefined) ? "all" : mine.map((b) => b.tool!);
   }
 

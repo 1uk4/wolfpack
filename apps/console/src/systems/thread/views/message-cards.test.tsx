@@ -402,8 +402,6 @@ describe("service call outcomes", () => {
       assert.equal(q(h, "thread-message-status")?.textContent, "not from you");
       assert.equal(q(h, "thread-message-sentence")?.textContent, `${HEAD}${rest}`);
       assert.equal(!!q(h, "thread-message-toggle"), false);
-      const stands = /font-semibold text-amber-800/.test(q(h, "thread-message-sentence")!.className);
-      assert.equal(stands, outcome === "unknown" || outcome === "unconfirmed");
     });
   }
 

@@ -382,6 +382,7 @@ export class ThreadRuntime {
     const is = (text: string) => text.startsWith(start) && text.trimEnd().endsWith(end);
     return this.hasUserMessage(start, end) || this.held.holds(is) || this.ownerQueue.holds(is);
   }
+
   /** Whether a user message contains `needle` (a steer's delivery id: the parent already took it). */
   hasUserText(needle: string): boolean {
     return this.messages.some((m) => m.role === "user" && m.text.includes(needle));

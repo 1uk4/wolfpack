@@ -4,7 +4,7 @@ import { parseHandedOff, type HandoffResult } from "./handoff.ts";
 /**
  * A thread-to-thread message (a feature thread's report to home, or home's message to a feature thread) arrives as a
  * user-role message that ends with a blank line and one marker line `[thread-message from=<sender> to=<recipient>]`
- * (optionally ` fallback=opener-gone` before the bracket). sender/recipient are `home` or a full work id. A report also starts with `Report from <workId>: `. PURE.
+ * (optionally ` fallback=opener-gone` before the bracket). A report also starts with `Report from <workId>: `. PURE.
  */
 export interface ThreadMessageOrigin {
   from: string;

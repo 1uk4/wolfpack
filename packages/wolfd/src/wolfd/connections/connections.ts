@@ -8,7 +8,7 @@ import {
   type ToolListing,
   type ToolRule,
 } from "@wolfpack/gateway";
-import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody, SignInChange } from "@wolfpack/protocol";
+import type { AckConnectionChangeBody, ConnectionChange, ConnectionRulesResponse, ConnectionStatusBody, SignInChange } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
 import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
@@ -22,6 +22,9 @@ const REGISTER_MS = 60_000;
 const LIST_MS = 5 * 60_000;
 const REFRESH_AT_ONCE = 3;
 const FRESH_MS = 5 * 60_000;
+
+export const blocksFor = (blocks: ConnectionRulesResponse["blocks"], service: string | undefined, origin: string | undefined) =>
+  blocks.filter((b) => b.service === service || b.service === origin);
 
 export interface ServiceAccess {
   omitted(id: string): number;
@@ -596,7 +599,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
             const held = rules.connections.find((c) => c.id === connectionId);
             const rule = [...(held?.ask ?? []), ...(held?.allow ?? [])].find((r) => r.tool === tool);
             const origin = new URL(record.url).origin;
-            const blocked = rules.blocks.some((b) => (b.service === held?.service || b.service === origin) && (b.tool === undefined || b.tool === tool));
+            const blocked = blocksFor(rules.blocks, held?.service, origin).some((b) => b.tool === undefined || b.tool === tool);
             if (!current(record) || stop.aborted) return stopped();
             if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
             return s.callTool(

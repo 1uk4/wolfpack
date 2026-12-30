@@ -65,7 +65,11 @@ export function createAskHost(o: AskHostOptions) {
         if (!at || at === shown) continue;
         shown?.closeClassifierCard(`${CALL_PREFIX}${id}`, "skipped");
         // A card needs a field. The console draws this row from the hub, and the card routes refuse an answer to it.
-        const question = confirmCard({ tool: "service_call", title: "Needs your OK", question: "A service call is waiting for your OK." });
+        const question = confirmCard({
+          tool: "service_call",
+          title: "Needs your OK",
+          question: 'A service call is waiting for your OK. No "Allow once" button? Reload or update the console.',
+        });
         const card: Card = { ...question, meta: { row: "tool-ask", askId: id } };
         at.raiseClassifierCard(`${CALL_PREFIX}${id}`, card);
         raised.set(id, at);

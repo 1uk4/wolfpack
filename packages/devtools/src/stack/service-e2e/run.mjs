@@ -77,16 +77,24 @@ if (action === "check") {
     secondModel: values["second-model"],
     messageCap: cap === undefined ? undefined : Number(cap),
   });
-  const asked = values.ask ? await (await import("./asks.mjs")).waitingAsk(s, HAND_KEY) : undefined;
-  const now = { asked, pid: process.pid, dir: s.dir, console: s.console, pairUrl: s.pairUrl, serviceUrl: `${SERVICE_ORIGIN}/mcp`, realModel };
-  fs.writeFileSync(STATE, JSON.stringify(now), { mode: 0o600 });
-  show(now);
+  let stopping;
+  const end = () => (stopping ??= s.stop());
   const stop = async () => {
-    await s.stop();
+    await end();
     fs.rmSync(STATE, { force: true });
     process.exit(0);
   };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, stop);
+  let asked;
+  try {
+    asked = values.ask ? await (await import("./asks.mjs")).waitingAsk(s, HAND_KEY) : undefined;
+  } catch (e) {
+    await end();
+    throw e;
+  }
+  const now = { asked, pid: process.pid, dir: s.dir, console: s.console, pairUrl: s.pairUrl, serviceUrl: `${SERVICE_ORIGIN}/mcp`, realModel };
+  fs.writeFileSync(STATE, JSON.stringify(now), { mode: 0o600 });
+  show(now);
   let up = true;
   const hub = async (want) => {
     if (want === up) return;

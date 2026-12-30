@@ -20,7 +20,7 @@ Rejected: retrying an unclear outcome, because the call may write something twic
 ## Consequences
 
 - A wolf that stops between claim and send can use up an approval. The owner has to be asked again.
-- Ask first is a guardrail, not isolation: a wolf that can read the key can call the service without asking.
+- Ask first is a guardrail, not isolation: a wolf that can read the key or the sign-in can call the service without asking.
 - A hostile hub can approve a filed call, as it can widen rules.
 - The hub stores the arguments of asked calls.
 

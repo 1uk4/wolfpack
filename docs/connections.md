@@ -71,11 +71,11 @@ The card shows the wolf, the service and its address, the tool, a short summary 
 
 Choose **Allow once** or **Don't allow**. An OK is good for that exact call, once. The wolf sends it when it is online. A request that is not decided and sent within 24 hours expires. After you decline, the same call is refused for an hour. A wolf can have 10 calls waiting.
 
-A waiting request is cancelled if you replace the key or sign in again (even if the new one fails), sign out, disconnect the service, or switch the tool off or between **Allow** and **Ask first**; if the tool changes or is blocked for the pack; or if the wolf is retired or gets a new fingerprint. You cannot allow a call while the service is not connected.
+A waiting request is cancelled if you replace the key or choose **Finish** on a new sign-in (even if the new key or sign-in then fails), sign out, disconnect the service, or switch the tool off or between **Allow** and **Ask first**; if the tool changes or is blocked for the pack; or if the wolf is retired or gets a new fingerprint. You cannot allow a call while the service is not connected.
 
 If a card says **It may or may not have gone out**, check the service before doing anything else. Wolfpack never retries it.
 
-**Ask first is a guardrail, not protection.** A wolf that runs commands can read the key and call the service itself, without asking.
+**Ask first is a guardrail, not protection.** A wolf that runs commands can read the key or the sign-in and call the service itself, without asking.
 
 ## Block a tool for every wolf
 

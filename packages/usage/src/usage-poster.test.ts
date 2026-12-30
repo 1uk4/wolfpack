@@ -37,6 +37,7 @@ function rig(
     failFirst?: number;
     dir?: string;
     wolves?: UsagePosterOptions["wolves"];
+    onTick?: UsagePosterOptions["onTick"];
   } = {},
 ) {
   const dir = opts.dir ?? mkdtempSync(join(tmpdir(), "usage-poster-"));
@@ -72,6 +73,7 @@ function rig(
     now: () => at,
     timeoutMs: 100,
     ...(opts.wolves ? { wolves: opts.wolves } : {}),
+    ...(opts.onTick ? { onTick: opts.onTick } : {}),
   });
   return {
     dir,
@@ -312,5 +314,18 @@ describe("usage poster asking each wolf", () => {
     });
     await r.poster.tick();
     expect(posted(r)).toEqual({ "2026-12-01": "ranger:1" });
+  });
+});
+
+describe("onTick", () => {
+  it("runs at every tick, and neither a hanging nor a failing one holds back the usage post", async () => {
+    const works = [() => new Promise<void>(() => {}), () => Promise.reject(new Error("boom"))];
+    for (const work of works) {
+      let ran = 0;
+      const r = rig({ onTick: () => (ran++, work()) });
+      appendLedger(r.ledgerDir, [ev({})]);
+      expect(await r.poster.tick()).toEqual(["2026-12-01"]);
+      expect(ran).toBe(1);
+    }
   });
 });

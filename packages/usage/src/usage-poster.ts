@@ -58,6 +58,8 @@ export interface UsagePosterOptions {
   /** The pack's usage.prices, for restated rows. */
   priceOverride?: PriceTable;
   wolves?: WolfUsageSource;
+  wolfTimeoutMs?: number;
+  onTick?: () => Promise<unknown>;
   /** The machine ledger (defaultLedgerDir()). */
   ledgerDir: string;
   /** The hub host id: the machine token may post only this machine. */
@@ -167,7 +169,7 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
             wolves: o.wolves,
             machine: o.machine,
             cacheDir,
-            timeoutMs,
+            timeoutMs: o.wolfTimeoutMs ?? o.timeoutMs ?? 30_000,
             log: o.log,
           })
         : ledger;
@@ -191,10 +193,12 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     return posted;
   }
 
-  const tick = (): Promise<string[]> =>
-    (running ??= pass().finally(() => {
+  const tick = (): Promise<string[]> => {
+    o.onTick?.().catch(() => undefined);
+    return (running ??= pass().finally(() => {
       running = undefined;
     }));
+  };
 
   return {
     tick,

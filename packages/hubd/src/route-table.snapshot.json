@@ -783,6 +783,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "GET /v1/wolves/:name/limits": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "GET /v1/wolves/:name/work": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",

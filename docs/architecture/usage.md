@@ -72,7 +72,7 @@ A wolf that runs as its own system user writes a ledger the poster cannot read, 
 Merge (`packages/usage/src/wolf-cache.ts`):
 
 - One source per wolf and day, never a sum: the wolf's answer or the poster's ledger rows, whichever has more calls (the ledger only grows); a tie goes to the wolf. A day one of them lacks comes from the other.
-- Each wolf's answers are kept in `<workerd data dir>/usage-wolves/<wolf>.json`, by the same rule per day. An offline, slow (10 s), failing or older wolfd (no route), or an invalid answer, leaves the kept days in use. A wolf that never answered is counted from the ledger rows only.
+- Each wolf's answers are kept in `<workerd data dir>/usage-wolves/<wolf>.json`, by the same rule per day. An offline, slow (30 s), failing or older wolfd (no route), or an invalid answer, leaves the kept days in use. A wolf that never answered is counted from the ledger rows only.
 - A removed wolf's file stays, so its days survive a re-post. Do not delete the workerd data dir's `usage-wolves` while the hub should keep them.
 - Rows for another wolf, and an answer for another machine, are dropped. Files written under another machine id are ignored.
 - Limit: if one day's calls of a wolf are split over two ledgers (it moved to its own user that day), only the larger part counts.
@@ -80,6 +80,19 @@ Merge (`packages/usage/src/wolf-cache.ts`):
 A wolf no workerd supervises (its own unit beside a link-only workerd, or a wolfd started by hand) is not asked: it is counted only when it writes the poster's ledger.
 
 Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absent means on), where `<id>` is this machine's hub host id. The poster reads the pack (`GET /v1/pack`) on every tick, so a change applies within the hour without a restart. `false` sends nothing. If the pack cannot be read the switch stays on and one line is logged.
+
+## Plan limits
+
+A provider plug-in's optional `limits()` hook (docs/plugins-design.md) is read by the wolf that loaded it. wolfd serves `GET /v1/wolves/:name/limits` as `{readings}`:
+
+- Concurrent requests share one read, a result is reused for 5 minutes, and a hook still running is never called again. A request waits for a fresh read (at most 20 s), so the hourly poster does not send an hour-old answer.
+- A failed read is reported under the provider, label and account of that plug-in's last good one, remembered until wolfd restarts.
+
+workerd asks every wolf it supervises on the usage poster's tick, in parallel with it (25 s per wolf), and posts the combined readings as `{machine, readings}`, replacing the machine's earlier ones:
+
+- A wolf that is offline, older or answers something invalid contributes nothing. If no wolf answered, nothing is posted and the hub's readings age.
+- A machine with no hook posts nothing, except one empty list after it had posted readings (`<workerd data dir>/limits-posted`).
+- The `hubSummaries` switch covers limits too. A hub without the route is logged once. Readings and accounts are never logged.
 
 ## Routes
 

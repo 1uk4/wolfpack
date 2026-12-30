@@ -207,7 +207,7 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, WolfUsageQuerySchema, WolfUsageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -1054,6 +1054,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("POST", "/v1/threads/:id/archive", { response: ArchiveThreadResponseSchema }),
   loose("GET", "/v1/wolves/:name/session-sizes", { response: SessionSizesSchema }),
   loose("GET", "/v1/wolves/:name/usage", { query: WolfUsageQuerySchema, response: WolfUsageSchema }),
+  loose("GET", "/v1/wolves/:name/limits", { response: WolfLimitsSchema }),
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),

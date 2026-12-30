@@ -41,10 +41,11 @@ import { ensureDirectToken } from "../router/direct-token.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";
 import type { KbDirectOptions } from "@wolfpack/kb-read";
 import { loadOrCreateMachineKey } from "../adapters/machine-key.js";
-import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
+import { createUsagePoster, hubSummariesEnabled, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir, priceOverrideFromEnv } from "@wolfpack/usage";
-import { wolfUsageSource } from "../adapters/ask-wolf.js";
+import { wolfLimitsSource, wolfUsageSource } from "../adapters/ask-wolf.js";
+import { createLimitsPoster } from "../services/limits-poster.js";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
 import { createPackRuntime, type PackRuntime } from "../services/pack-runtime.js";
 import { instancesOf } from "../services/instances.js";
@@ -312,15 +313,25 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
       const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
+      const stateDir = opts.configDir ?? workerdConfigDir();
+      const readPack = async () => (await usageClient.pack.get()).pack;
+      const limitsPoster = createLimitsPoster({
+        machine: hubCfg.hostId,
+        wolves: wolfLimitsSource(supervisor),
+        enabled: async () => hubSummariesEnabled(await readPack().catch(() => null), hubCfg.hostId),
+        stateFile: join(stateDir, "limits-posted"),
+        log,
+      });
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
         ...(priceOverride ? { priceOverride } : {}),
         machine: hubCfg.hostId,
         client: usageClient,
         wolves: wolfUsageSource(supervisor, hubCfg.hostId),
-        stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
+        stateFile: join(stateDir, "usage-posted.json"),
+        onTick: () => limitsPoster.tick(),
         log,
-        readPack: async () => (await usageClient.pack.get()).pack,
+        readPack,
         intervalMs: usageOpts.intervalMs,
       });
     }

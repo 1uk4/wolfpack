@@ -1,5 +1,6 @@
-import { WolfUsageSchema } from "@wolfpack/protocol";
+import { WolfLimitsSchema, WolfUsageSchema } from "@wolfpack/protocol";
 import type { WolfUsageSource } from "@wolfpack/usage";
+import type { WolfLimitsSource } from "../ports/wolf-limits.js";
 import { getJson } from "./socket.js";
 
 export interface AskableWolves {
@@ -15,9 +16,16 @@ export async function askWolf(wolves: AskableWolves, name: string, path: string,
   return getJson(url, `/v1/wolves/${encodeURIComponent(name)}/${path}`, timeoutMs, MAX_ANSWER_BYTES);
 }
 
-export function wolfUsageSource(wolves: AskableWolves, machine: string, timeoutMs = 10_000): WolfUsageSource {
+export function wolfUsageSource(wolves: AskableWolves, machine: string, timeoutMs = 30_000): WolfUsageSource {
   return {
     names: () => wolves.configs().map((c) => c.identity.name),
     usage: async (name) => WolfUsageSchema.parse(await askWolf(wolves, name, `usage?machine=${encodeURIComponent(machine)}`, timeoutMs)),
+  };
+}
+
+export function wolfLimitsSource(wolves: AskableWolves, timeoutMs = 25_000): WolfLimitsSource {
+  return {
+    names: () => wolves.configs().map((c) => c.identity.name),
+    limits: async (name) => WolfLimitsSchema.parse(await askWolf(wolves, name, "limits", timeoutMs)).readings,
   };
 }

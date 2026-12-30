@@ -7,18 +7,23 @@ export interface LimitsHook {
   id: string;
   label: string;
   read: () => Promise<unknown>;
+  running?: Promise<unknown>;
 }
 
 export const limitsHooks = ((globalThis as any)[Symbol.for("wolfpack.engine.limitsHooks")] ??= new Map<string, LimitsHook>()) as Map<string, LimitsHook>;
 
-async function readOne({ id, label, read }: LimitsHook): Promise<LimitReading[]> {
+async function readOne(hook: LimitsHook): Promise<LimitReading[]> {
+  const { id, label, read } = hook;
   const unavailable = (why: string): LimitReading[] => {
     console.warn(`plug-in ${id}: limits unavailable (${why})`);
     return [{ provider: id, providerLabel: label, plan: null, status: "unavailable", readAt: new Date().toISOString(), limits: [] }];
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const result = await Promise.race([Promise.resolve().then(read), new Promise<typeof TIMEOUT>((done) => (timer = setTimeout(done, TIMEOUT_MS, TIMEOUT)))]);
+    hook.running ??= Promise.resolve()
+      .then(read)
+      .finally(() => (hook.running = undefined));
+    const result = await Promise.race([hook.running, new Promise<typeof TIMEOUT>((done) => (timer = setTimeout(done, TIMEOUT_MS, TIMEOUT)))]);
     if (result === TIMEOUT) return unavailable(`no answer in ${TIMEOUT_MS / 1000} s`);
     const parsed = LimitReadingSchema.array().max(32).safeParse(result);
     // Only the path is logged: values and error messages may hold account details.
@@ -30,6 +35,6 @@ async function readOne({ id, label, read }: LimitsHook): Promise<LimitReading[]>
   }
 }
 
-export async function readPluginLimits(): Promise<LimitReading[]> {
-  return (await Promise.all([...limitsHooks.values()].map(readOne))).flat();
+export async function readPluginLimits(): Promise<{ plugin: string; readings: LimitReading[] }[]> {
+  return Promise.all([...limitsHooks.values()].map(async (hook) => ({ plugin: hook.id, readings: await readOne(hook) })));
 }

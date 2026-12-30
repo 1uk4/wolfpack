@@ -22,7 +22,7 @@ const fixtures: Record<string, string> = {
   good: `limits: async (ctx) => [{ ...${JSON.stringify(reading)}, plan: ctx.env.FIXTURE_PLAN + (ctx.env.OTHER ?? "") }],`,
   none: "",
   throws: `limits: () => { throw new Error("secret-detail for someone@example.com"); },`,
-  hangs: `limits: () => new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 60_000)),`,
+  hangs: `limits: () => (globalThis.hangCalls = (globalThis.hangCalls ?? 0) + 1, new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 60_000))),`,
   percent: `limits: async () => [${JSON.stringify({ ...reading, limits: [{ ...reading.limits[0], usedPercent: 140 }] })}],`,
   email: `limits: async () => [${JSON.stringify({ ...reading, account: "someone@example.com" })}],`,
 };
@@ -46,7 +46,9 @@ async function read() {
   vi.useFakeTimers({ now: new Date(NOW) });
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   let done = false;
-  const pending = readPluginLimits().finally(() => (done = true));
+  const pending = readPluginLimits()
+    .then((all) => all.flatMap((p) => p.readings))
+    .finally(() => (done = true));
   await vi.advanceTimersByTimeAsync(19_999);
   const early = done;
   await vi.advanceTimersByTimeAsync(1);
@@ -58,6 +60,20 @@ async function read() {
 describe("readPluginLimits", () => {
   it("returns a hook's readings beside failing plug-ins, handing it only its declared env", async () => {
     expect((await read()).of("acme")).toEqual([reading]);
+  });
+
+  it("names the plug-in each result came from", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const pending = readPluginLimits();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await pending).map((p) => p.plugin)).toEqual(["good", "throws", "hangs", "percent", "email"]);
+  });
+
+  it("does not call a hook again while its previous call is still running", async () => {
+    await read();
+    await read();
+    expect((globalThis as { hangCalls?: number }).hangCalls).toBe(1);
   });
 
   it("adds nothing for a plug-in without the hook", async () => {

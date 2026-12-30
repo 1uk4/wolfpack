@@ -7,6 +7,7 @@
  * `day` is the UTC calendar day of the call (the ledger's month files are UTC too).
  */
 import { z } from "zod";
+import { LimitReadingSchema } from "./limits.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 
 const Name = z.string().min(1).max(200);
@@ -90,3 +91,6 @@ export const WolfUsageQuerySchema = z.object({ machine: Name }).strict();
 export const WolfUsageSchema = z
   .object({ machine: Name, days: z.array(z.object({ day: Day, rows: z.array(UsageSummaryInputRowSchema).max(MAX_USAGE_POST_ROWS) }).strict()) })
   .strict();
+
+/** GET /v1/wolves/:name/limits: what the wolf's plug-ins report, for the machine's poster. */
+export const WolfLimitsSchema = z.object({ readings: z.array(LimitReadingSchema).max(256) }).strict();

@@ -243,6 +243,10 @@ export class StubServer {
         this.wolf(params.name);
         return this.json(res, 200, { machine: "stub", days: [] });
       }
+      case "getWolfLimits": {
+        this.wolf(params.name);
+        return this.json(res, 200, { readings: [] });
+      }
       case "listChildren": {
         const parent = this.thread(params.id);
         return this.json(res, 200, {

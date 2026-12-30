@@ -126,7 +126,7 @@ function writeAtomic(
 }
 
 /** The den is synced to backup machines; this folder must not be. The first matching pattern wins, so ours goes first. */
-function ignoreInSync(den: string): void {
+export function ignoreInSync(den: string): void {
   const path = join(den, ".stignore");
   let text = "";
   let mode: number | undefined;

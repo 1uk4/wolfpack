@@ -4,15 +4,17 @@ export interface ServiceRow {
   id: string;
   label: string;
   reads: string;
+  warning?: string;
   tools: readonly string[];
 }
 
 export type ServiceRowState = "off" | "allowed" | "partly" | "changed" | "blocked" | "unavailable";
 
-export interface ServiceRowView extends Pick<ServiceRow, "id" | "label" | "reads"> {
+export interface ServiceRowView extends Pick<ServiceRow, "id" | "label" | "reads" | "warning"> {
   state: ServiceRowState;
   members: { name: string; status: ToolStatus }[];
   allow: ToolRule[];
+  needsReview: ToolRule[];
   off: ToolRule[];
 }
 
@@ -28,16 +30,18 @@ function rowState(members: ServiceRowView["members"]): ServiceRowState {
 
 export function expandServiceRows(rows: readonly ServiceRow[], tools: readonly ConnectionTool[]): ServiceRowView[] {
   const byName = new Map(tools.map((t) => [t.name, t]));
-  return rows.map(({ id, label, reads, tools: names }) => {
+  return rows.map(({ tools: names, ...row }) => {
     const members = names.map((name) => ({ name, status: byName.get(name)?.status ?? "unavailable" }));
     const allow: ToolRule[] = [];
+    const needsReview: ToolRule[] = [];
     const off: ToolRule[] = [];
     for (const name of names) {
       const tool = byName.get(name);
       if (!tool) continue;
       off.push({ tool: name, mode: "off" });
-      if (tool.status !== "blocked" && tool.status !== "unavailable" && tool.hash) allow.push({ tool: name, mode: "allow", hash: tool.hash });
+      if (tool.status !== "blocked" && tool.status !== "unavailable" && tool.hash)
+        (tool.status === "changed" ? needsReview : allow).push({ tool: name, mode: "allow", hash: tool.hash });
     }
-    return { id, label, reads, state: rowState(members), members, allow, off };
+    return { ...row, state: rowState(members), members, allow, needsReview, off };
   });
 }

@@ -9,6 +9,10 @@ if (!file) {
 }
 const json = JSON.parse(readFileSync(file, "utf8"));
 const tools = Array.isArray(json) ? json : (json.tools ?? json.result?.tools);
+if (!Array.isArray(tools)) {
+  console.error("that file holds no tools/list answer");
+  process.exit(2);
+}
 const names = new Set(tools.map((t) => t.name));
 const listed = new Set(POSTHOG_ROWS.flatMap((r) => r.tools));
 const missing = [...listed].filter((n) => !names.has(n));

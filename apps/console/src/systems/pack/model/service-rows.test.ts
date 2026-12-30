@@ -30,8 +30,17 @@ test("a member added to the data later leaves the row partly allowed", () => {
   ]);
 });
 
-test("a changed definition marks the row changed", () => {
-  assert.equal(only([tool("a-list", "allowed"), tool("b-list", "changed")]).state, "changed");
+test("a changed definition marks the row changed and is not allowed again with the rest", () => {
+  const out = only([tool("a-list", "off"), tool("b-list", "changed")]);
+  assert.equal(out.state, "changed");
+  assert.deepEqual(
+    out.allow.map((r) => r.tool),
+    ["a-list"],
+  );
+  assert.deepEqual(
+    out.needsReview.map((r) => r.tool),
+    ["b-list"],
+  );
 });
 
 test("a vanished name is unavailable, is not allowed, and can still be switched off", () => {

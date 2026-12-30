@@ -237,12 +237,14 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
 
     /** `remove` takes the connection's own record; it runs first, so nothing more is sent. */
     async disconnect(id: string, remove: () => void): Promise<void> {
-      const signedIn = host.records().get(id)?.auth === "oauth" || hasTokens(id);
+      const held = hasTokens(id);
+      const signedIn = held || host.records().get(id)?.auth === "oauth";
       attempts.delete(id);
       try {
         remove();
       } finally {
-        if (signedIn && !(await revoke(await keeper().forget(id)))) host.log(`the service did not revoke the sign-in of ${id}`);
+        const gone = signedIn ? await keeper().forget(id) : undefined;
+        if (gone ? !(await revoke(gone)) : held) host.log(`the service did not revoke the sign-in of ${id}`);
       }
     },
 

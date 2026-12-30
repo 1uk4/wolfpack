@@ -434,6 +434,15 @@ describe("browser sign-in on the wolf", () => {
     expect(await change(c, "disconnect", "ch-d")).toEqual({ ok: true });
   });
 
+  it("logs that a disconnect could not end the access when the token file cannot be read", async () => {
+    const c = await signedIn();
+    writeFileSync(tokenFile(), "{", { mode: 0o600 });
+    expect(await change(c, "disconnect")).toEqual({ ok: true });
+    expect(existsSync(tokenFile())).toBe(false);
+    expect(auth.revoked).toEqual([]);
+    expect(logs.join("\n")).toContain("the service did not revoke the sign-in of cn-a");
+  });
+
   it("keeps a first sign-in across a restart", async () => {
     const c = await signedIn();
     await c.stop();

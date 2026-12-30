@@ -538,6 +538,43 @@ describe("service keys on the wolf", () => {
     expect(again.connection("cn-a")).toEqual({ origin: service.origin });
   });
 
+  it.each([
+    ["a key it accepted", false],
+    ["a connection it only retired", true],
+  ])("refuses keys when marks.json is gone after %s", async (_, neverAccepted) => {
+    const c = wolfd();
+    await c.sync();
+    if (!neverAccepted) {
+      await keyChange("ch-1", OLD);
+      await c.sync();
+    }
+    const held = await keyChange("ch-2", NEW, { held: true });
+    hub.changes.push(disconnect("ch-off"));
+    await c.sync();
+    await c.stop();
+    rmSync(file("marks.json"));
+    hub.changes.push(held);
+    const again = wolfd();
+    await again.sync();
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    expect(existsSync(file("cn-a.json"))).toBe(false);
+    expect(logs.join("\n")).toContain("marks.json is missing");
+    writeFileSync(file("marks.json"), "{}", { mode: 0o600 });
+    await keyChange("ch-3", NEW, { id: "cn-b" });
+    await again.sync();
+    expect(lastAck()).toEqual({ ok: true });
+  });
+
+  it("loads no saved connection when marks.json is gone", async () => {
+    const c = await connected();
+    await c.stop();
+    rmSync(file("marks.json"));
+    rmSync(file("used.json"));
+    const again = wolfd();
+    await again.sync();
+    expect(again.connection("cn-a")).toBeUndefined();
+  });
+
   it("still retries a newer tool list after an older publish finishes late", async () => {
     const c = await connected();
     let release = () => {};

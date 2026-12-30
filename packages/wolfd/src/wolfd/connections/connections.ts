@@ -274,7 +274,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     return finish({ ok: true });
   }
 
-  function disconnect(id: string): void {
+  function disconnect({ connectionId: id, changeId }: ConnectionChange): void {
     const all = open();
     const held = all.get(id);
     if (held) retirement(held).abort();
@@ -283,7 +283,18 @@ export function createConnections(o: ConnectionsOptions): Connections {
     unpublished.delete(id);
     reported.delete(id);
     try {
-      store.writeMarks({ ...store.marks(), [id]: { disconnectedAt: now() } });
+      const marks = store.marks();
+      const first = marks[id]?.disconnectedAt === undefined;
+      store.writeMarks({ ...marks, [id]: { disconnectedAt: now() } });
+      // For as long as an older key change is still fresh, this shows that marks.json has something to lose.
+      if (first) {
+        try {
+          const recent = store.used().filter((u) => u.at >= now() - 2 * FRESH_MS);
+          store.writeUsed([...recent, { id: changeId, at: now(), result: { ok: true } }]);
+        } catch (e) {
+          logOnce(problem(e));
+        }
+      }
     } finally {
       store.remove(id);
     }
@@ -293,7 +304,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     try {
       const all = open();
       if (change.kind === "disconnect") {
-        disconnect(change.connectionId);
+        disconnect(change);
         return { ok: true };
       }
       // Saved already: only the acknowledgement was lost.

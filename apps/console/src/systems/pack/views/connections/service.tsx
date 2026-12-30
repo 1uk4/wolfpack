@@ -79,6 +79,12 @@ export function ServiceScreen({
     setNotice({ ok: false, text: `${name} was not signed out. ${refusalText(r.error)}` });
   };
 
+  const confirmSignIn = () => {
+    setNotice(null);
+    setChosen(false);
+    setFinished(true);
+  };
+
   return (
     <QueryView load={loadOf(q)} loadingText="Loading service…" onRetry={q.refresh}>
       {({ connection: c, tools, capturedAt, omitted }) => {
@@ -166,7 +172,7 @@ export function ServiceScreen({
                 <p>{oauth ? "End the access at the service." : "Revoke the key at the service."}</p>
               </Alert>
             ) : null}
-            {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} /> : null}
+            {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={confirmSignIn} /> : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
                 Waiting for {wolf} to check the key… This takes a few seconds while the wolf is online.

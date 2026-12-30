@@ -443,6 +443,23 @@ describe("Sign-in connections", () => {
     assert.equal(opened.key, PASTED);
   });
 
+  it("confirms every sign-in finished on the same visit, and drops the message from before it", async () => {
+    const tools = [tool("read_notes", { mode: "allow", status: "allowed" }), tool("write_notes")];
+    const f = await setup("connections=cn-1", tools, "other", [], undefined, { base: signingIn({ state: "connected", signIn: offer() }) });
+    f.fail.onFinish = () => void (f.connection.signIn = undefined);
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /Your earlier choices were kept\./);
+    await click(button(f.host, /^Choose what alpha may do$/));
+    await click(segment(f.host, "write_notes", "Allow"));
+    assert.match(text(f.host), /Allowed\./);
+    f.connection.signIn = offer({ attemptId: "ch-second" });
+    await click(button(f.host, /^Sign in again$/));
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /Your earlier choices were kept\./);
+    await click(button(f.host, /^Choose what alpha may do$/));
+    assert.doesNotMatch(text(f.host), /Allowed\./);
+  });
+
   it("sends nothing for an address the sign-in does not end on", async () => {
     const f = await open({ signIn: offer() });
     await paste(f.host, "https://login.example.com/authorize?code=abc");

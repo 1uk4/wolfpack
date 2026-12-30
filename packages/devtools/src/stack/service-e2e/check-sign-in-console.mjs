@@ -182,17 +182,11 @@ export async function checkSignInConsole({ keep = false } = {}) {
 
   const storedToken = () => JSON.parse(fs.readFileSync(tokenFile(), "utf8")).tokens.accessToken;
 
-  async function pasteAgain(address) {
+  async function pasteAgain(address, line = "Your earlier choices were kept.") {
     const before = fs.existsSync(tokenFile()) ? storedToken() : undefined;
     await paste(address);
-    await see(button("Sign in again").or(page.getByRole("heading", { name: `${HOST} is connected` })));
-    await see(page.getByLabel("Address of that page"), { state: "hidden" });
-    await eventually(() => storedToken() !== before, "a new token is stored");
-    const again = button("Choose what w1 may do");
-    if (await again.isVisible()) await again.click();
-    else notes.add("no confirmation screen after signing in again on the same visit");
-    await see(tool("read_total"));
-    await look();
+    await connected(line);
+    need(storedToken() !== before, "no new token was stored");
   }
 
   async function keptChoice() {
@@ -267,7 +261,7 @@ export async function checkSignInConsole({ keep = false } = {}) {
   async function signInAndDisconnect() {
     if (await button("Sign in").isVisible()) {
       await signInAgain("Sign in after sign-out", "Sign in");
-      await pasteAgain(await follow());
+      await pasteAgain(await follow(), "Everything is off.");
     }
     await button("Disconnect").click();
     await button(`Confirm: disconnect ${HOST}`).click();

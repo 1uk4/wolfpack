@@ -144,6 +144,31 @@ Set `WOLFPACK_DEBUG_STREAM=1` in the environment of the wolf process (wolfd) to 
 looks truncated, grep the wolf's log for these lines. With the dev stack: `WOLFPACK_DEBUG_STREAM=1 on the workerd you start`.
 Off by default.
 
+## Services with a key, end to end
+
+A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP service with a made-up key. Linux only; needs `bwrap`, `unshare`, `nsenter`, `setpriv` and unprivileged user namespaces, and a built workspace (`pnpm build:packages`). The wolves and the service run in their own network namespaces, so the gateway's refusal of loopback addresses stays as it is. It uses its own temp folder and free ports.
+
+```sh
+e2e=packages/devtools/src/stack/service-e2e/run.mjs
+node $e2e check [--keep]                 # scripted cases, no model; --keep leaves the folder and logs
+node $e2e start [--console-port 3290]    # the same stack with the console, to use by hand
+node $e2e status | stop | change-tool | restore-tool
+```
+
+`start` prints the sign-in link, the service address and the fake key. The model is scripted: a chat line ``!calls [["service_tools",{}]]`` runs those tools.
+
+**What the wolves can see.** workerd, wolfd and everything they start run under `bwrap` (needed as well) with their own process list: the system folders and this checkout read-only, and the stack's temp folder read-write, without the hub's data. No home folder, other temp folders, `/run` or `/var`. Check `q` proves it.
+
+**Real model.** `--real-model` starts the normal wolfd. It costs real usage.
+
+```sh
+node $e2e start --real-model [--model claude-haiku-5-5] [--second-model claude-sonnet-5-5] [--message-cap 12]
+```
+
+- Set one of `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` in the shell. No login file is read or shown to the wolves: they get a placeholder, and a proxy outside their view adds the real value. A login that only exists as a provider plug-in or a stored sign-in is not supported.
+- `w1` uses `--model`, `w2` uses `--second-model` (default: the same).
+- The proxy forwards only `POST /v1/messages` for those models, and at most `--message-cap` times per stack run, counted in `model-messages` in the stack folder.
+
 ## Updating the runtime checkout
 
 `pnpm runtime:update [--dry-run]` brings the live stack up to `origin/stable` after the owner has merged a release PR:

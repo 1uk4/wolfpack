@@ -6,6 +6,7 @@ import { gitBaseDiff, type BaseDiff } from "./git-adapter.js";
 import { createIgnore } from "./ignore.js";
 import { createWatcher, type WatcherClock } from "./watcher.js";
 import { createSnapshots, isBinaryBuffer, MAX_TEXT_BYTES, underRoot } from "./snapshots.js";
+import { isWithin } from "./within.js";
 import type { ChangeEvent, ChangeSet, FileChange, FileSource } from "./types.js";
 
 export interface OpenSetInput {
@@ -13,7 +14,6 @@ export interface OpenSetInput {
   root: string;
   parentSetId?: string;
   baseRef?: string;
-  /** Extra ignore globs for this set. */
   ignore?: string[];
   workIds?: string[];
   /** Watch the tree for changes made outside the journal (default false). */
@@ -29,6 +29,7 @@ export interface ChangeTrackerOptions {
   /** Delay before a watcher starts, so it never competes with worktree creation or the install (default 0: next tick). */
   watchDelayMs?: number;
   log?: (msg: string) => void;
+  unread?: string[];
 }
 
 interface SetState {
@@ -171,6 +172,12 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
   return {
     openSet(input: OpenSetInput): ChangeSet {
       const id = randomUUID();
+      const ignore = createIgnore({
+        root: input.root,
+        extraGlobs: input.ignore,
+        // A sub-agent worktree nested in this tree is its own set.
+        childRoots: () => [...sets.values()].filter((o) => o.meta.id !== id && o.meta.root.startsWith(input.root + sep)).map((o) => o.meta.root),
+      });
       const s: SetState = {
         meta: {
           id,
@@ -189,12 +196,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         version: 0,
         queue: Promise.resolve(),
         closed: false,
-        ignored: createIgnore({
-          root: input.root,
-          extraGlobs: input.ignore,
-          // A sub-agent worktree nested in this tree is its own set.
-          childRoots: () => [...sets.values()].filter((o) => o.meta.id !== id && o.meta.root.startsWith(input.root + sep)).map((o) => o.meta.root),
-        }),
+        ignored: (abs) => ignore(abs) || (opts.unread ?? []).some((folder) => isWithin(folder, abs)),
       };
       sets.set(id, s);
       if (input.watch) {
@@ -278,7 +280,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async getDiff(setId: string, path: string): Promise<string> {
       const s = need(setId);
       const rel = relOf(s, path);
-      if (!rel) return "";
+      if (!rel || s.ignored(join(s.meta.root, rel))) return "";
       await refresh(setId, [rel]);
       const f = s.files.get(rel);
       if (!f || f.binary) return "";
@@ -290,7 +292,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
     async baseDiff(setId: string): Promise<BaseDiff> {
       const s = need(setId);
       if (!s.meta.baseRef) return { files: [], workIds: [] };
-      const d = await gitBaseDiff(s.meta.root, s.meta.baseRef);
+      const d = await gitBaseDiff(s.meta.root, s.meta.baseRef, (p) => s.ignored(join(s.meta.root, p)));
       if (d.baseRef && d.baseRef !== s.meta.baseRef) {
         // Compare commits, not names: a fresher ref at the same merge-base keeps the pre-images valid.
         await enqueue(s, async () => {
@@ -306,7 +308,7 @@ export function createChangeTracker(opts: ChangeTrackerOptions) {
         s.meta.updatedAt = now();
       }
       return {
-        files: d.files.filter((f) => !s.files.has(f.path) && !s.ignored(join(s.meta.root, f.path))),
+        files: d.files.filter((f) => !s.files.has(f.path)),
         workIds: d.workIds,
         ...(d.baseRef ? { baseRef: d.baseRef } : {}),
       };

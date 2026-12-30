@@ -17,6 +17,14 @@ Related as-built pages: [contract.md](contract.md) (routes, errors, events), [re
 - A wolf's `workspace` path lives in `pack/wolf-cwd.json` until `local.yaml` readers land.
 - Registry list and get reload the pack when it changed on disk (F5-4), so a pack route write is visible to them at once. Decision 0004 covers the ETag, If-Match and the retire hand-over.
 
+## Services with a key
+
+Full page: [connections.md](connections.md).
+
+- `pack.yaml` `serviceBlocks` lists what no wolf may use, over any allow: `{service: "posthog" | <origin>, tool?}`; with no `tool`, the whole service. The hub reads it from the file on every call, and the rules read fails if the file cannot be read.
+- Hub routes, under `/v1/wolves/:name`. Owner: `GET`, `POST connections`, `GET`, `DELETE connections/:id`, `PUT connections/:id/key`, `PUT connections/:id/rules`. That wolf's own token: `PUT connection-key`, `GET connection-changes`, `POST connection-changes/:changeId/ack`, `PUT connections/:id/status`, `PUT connections/:id/catalogue`, `GET connection-rules`.
+- State: `<dataDir>/connections/<wolf>/` (settings, rules, tool lists) and `<dataDir>/connections-sealed/` (sealed keys until the wolf acknowledges; keep it out of backups). Retiring or removing a wolf deletes both.
+
 ## As built: identity and token scopes (F5-6)
 
 - Tokens carry a scope: `owner`, `device`, `wolf:<name>@<machine>`, `machine:<id>`. Issue with `POST /v1/tokens` (owner) or a scope-bound pairing code; the reply has the opaque token and a signed one. `GET /v1/tokens` shows each device's scope; `DELETE /v1/tokens/:id` revokes it.

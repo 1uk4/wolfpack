@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateMachineKeyPair, keyFingerprint, seal, supportsX25519, unseal } from "./seal.js";
+import { generateMachineKeyPair, keyFingerprint, seal, supportsX25519, unseal, connectionSealContext } from "./seal.js";
 
 const ctx = { hostId: "mac-1", cmdId: "c-abc", slot: "anthropic" };
 
@@ -21,6 +21,16 @@ describe("seal", () => {
       { ...ctx, slot: "deepgram" },
     ]) {
       await expect(unseal(m.privateKeyPkcs8, sealed, bad)).rejects.toThrow();
+    }
+  });
+
+  it("does not open a service key for another address, header or private-network approval", async () => {
+    const m = await generateMachineKeyPair();
+    const bound = { wolf: "w", changeId: "ch-1", connectionId: "cn-1", url: "https://a.example/mcp", keyHeader: "Authorization" };
+    const sealed = await seal(m.publicKey, { ...connectionSealContext(bound), key: "k", issuedAt: 1 });
+    expect((await unseal(m.privateKeyPkcs8, sealed, connectionSealContext(bound))).key).toBe("k");
+    for (const swapped of [{ url: "https://b.example/mcp" }, { keyHeader: "X-Key" }, { privateOrigin: "https://a.example" }]) {
+      await expect(unseal(m.privateKeyPkcs8, sealed, connectionSealContext({ ...bound, ...swapped }))).rejects.toMatchObject({ name: "OperationError" });
     }
   });
 

@@ -224,6 +224,13 @@ describe("Connections screens", () => {
     }
   });
 
+  it("says that the wolf could not delete the key while a disconnect is pending", async () => {
+    const failure = { reason: "store_failed", at: "2026-01-01T00:00:00.000Z" };
+    const f = await setup("connections=cn-1", [], "other", [], undefined, { connection: { state: "disconnecting", failure } });
+    assert.match(text(f.host), /alpha could not delete its key file/);
+    assert.doesNotMatch(text(f.host), /could not save/);
+  });
+
   it("says how many tools were left out of the list", async () => {
     const f = await setup("connections=cn-1", [tool("read_notes")], "other", [], 12);
     assert.match(text(f.host), /12 tools were left out of this list/);

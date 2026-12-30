@@ -119,6 +119,11 @@ export function ServiceScreen({
                 Off now. The key file is deleted when {wolf} confirms. Revoking the key at the service is the sure way.
               </p>
             ) : null}
+            {leaving && c.failure ? (
+              <Alert title={`${wolf} could not delete its key file.`}>
+                <p>Revoke the key at the service.</p>
+              </Alert>
+            ) : null}
             {!leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
                 Waiting for {wolf} to check the key… This takes a few seconds while the wolf is online.

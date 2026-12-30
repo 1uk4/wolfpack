@@ -35,6 +35,7 @@ function liveFixture(): { root: string; source: SnapshotSource } {
   put(join(root, "den/tasks/active.json"), "{}");
   put(join(root, "den/tasks/active.json.migrated"), "{}");
   put(join(root, "den/tasks/t-keep.md"), "task\n");
+  put(join(root, "den/connections/cn-a.json"), "{}");
   put(join(root, "den/.memory/pool/observations.jsonl"), "{}\n");
   put(join(root, "den/.memory/watermarks/1.json"), "{}");
   put(join(root, "den/.memory/sessions/alpha/topic.md"), "session topic\n");
@@ -77,7 +78,7 @@ describe("takeSnapshot (local sources)", () => {
     const { source } = liveFixture();
     const dev = join(tmp("dev"), "snap");
     const m = takeSnapshot({ source, devRoot: dev });
-    for (const gone of ["factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks"]) {
+    for (const gone of ["connections", "factory/conversations", "tasks/active.json", "tasks/active.json.migrated", ".memory/pool", ".memory/watermarks"]) {
       expect(existsSync(join(dev, "den", gone)), gone).toBe(false);
     }
     for (const kept of [
@@ -99,6 +100,7 @@ describe("takeSnapshot (local sources)", () => {
     const { source } = liveFixture();
     const dev = join(tmp("dev"), "snap");
     const m = takeSnapshot({ source, devRoot: dev, includeSessions: true });
+    expect(existsSync(join(dev, "den/connections"))).toBe(false);
     expect(existsSync(join(dev, "den/factory/conversations/1/binding.json"))).toBe(true);
     expect(existsSync(join(dev, "den/.memory/pool/observations.jsonl"))).toBe(true);
     expect(m.excluded).toEqual(DEN_BUNDLE_EXCLUDES);
@@ -261,6 +263,7 @@ describe("remote rsync (argv + filters)", () => {
       "--exclude=/.memory/pool",
       "--exclude=/.memory/watermarks",
       "--exclude=/extensions",
+      "--exclude=/connections",
     ]);
     const { source } = liveFixture();
     put(join(source.denDir, "nested/factory/conversations/x.md"), "deeper, not the root path\n");

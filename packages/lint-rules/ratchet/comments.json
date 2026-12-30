@@ -29,6 +29,7 @@
     "scripts": 380
   },
   "raises": [
+    { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show" },
     {
       "package": "packages/engine",
       "lines": 2,

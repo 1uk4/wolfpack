@@ -75,6 +75,8 @@ import { PackSkills } from "./workspace/pack-skills.js";
 import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
+import { connectionsHub, seal } from "./adapters/connections.js";
+import { createConnections } from "./connections/connections.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
@@ -367,6 +369,11 @@ async function startConfigured(
   // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
+  // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
+  const connections =
+    hubTarget && !config.sandbox
+      ? createConnections({ den: config.den, wolf: config.identity.name, hub: connectionsHub(hubTarget, config.identity.name), seal, log })
+      : undefined;
   const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
   log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
   const wi = hubTarget
@@ -697,6 +704,7 @@ async function startConfigured(
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
+    connections?.start();
     return {
       url,
       config,
@@ -709,6 +717,7 @@ async function startConfigured(
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
         ingester.stop();
+        await connections?.stop();
         await server.close();
         await engine.close();
         wolfModels.dispose();

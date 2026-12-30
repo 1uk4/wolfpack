@@ -923,6 +923,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/gateway':
+        specifier: '*'
+        version: link:../gateway
       '@wolfpack/hubd':
         specifier: '*'
         version: link:../hubd

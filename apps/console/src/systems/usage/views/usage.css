@@ -9,10 +9,6 @@
   min-height: 100%;
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
-  background:
-    radial-gradient(900px 520px at 50% -80px, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%),
-    linear-gradient(var(--us-faint) 1px, transparent 1px) 0 0 / 32px 32px,
-    linear-gradient(90deg, var(--us-faint) 1px, transparent 1px) 0 0 / 32px 32px;
 }
 .us-grid-page {
   max-width: 1040px;

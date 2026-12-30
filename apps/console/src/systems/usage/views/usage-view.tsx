@@ -2,7 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
-import { usePlanLimits, useRefreshUsage, useUsageDays, useUsageStats, useUsageWolves } from "../hooks";
+import { usePlanLimits, useRefreshUsage, useUsageClock, useUsageDays, useUsageStats, useUsageWolves } from "../hooks";
 import { allWeeks, count, monthDays, monthName, rangeOf, sinceOf, usd, weekDays, type Period } from "../model/usage-model";
 import { Models, Projects, Threads, Wolves, WolfTokens } from "./breakdowns";
 import { AllChart, MonthChart, WeekChart } from "./charts";
@@ -38,17 +38,21 @@ function Total({ range }: { range: ReturnType<typeof rangeOf> }) {
 export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
   const [period, setPeriod] = useState<Period>("week");
   const [details, setDetails] = useState(false);
-  const [now] = useState(() => new Date());
-  const since = sinceOf(period, now);
   const limits = usePlanLimits();
   const days = useUsageDays();
+  const { now, touch } = useUsageClock(limits.updatedAt, days.updatedAt);
+  const since = sinceOf(period, now);
   const wolves = useUsageStats("wolf", period, since);
   const steps = useUsageStats("step", period, since);
   const projects = useUsageStats("project", period, since);
   const models = useUsageStats("model", period, since);
   const colors = useUsageWolves().data?.items ?? [];
   const refresh = useRefreshUsage();
-  usePaneHeader({ items: [{ id: "refresh", label: "Refresh", icon: RefreshCw, onSelect: refresh }] });
+  const onRefresh = () => {
+    touch();
+    refresh();
+  };
+  usePaneHeader({ items: [{ id: "refresh", label: "Refresh", icon: RefreshCw, onSelect: onRefresh }] });
   const titled = useHasPaneHeader() || embedded;
   return (
     <div className={`us-root${embedded ? " us-embedded" : ""}`}>

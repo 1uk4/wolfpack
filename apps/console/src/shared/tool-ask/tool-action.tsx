@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { ToolAsk, HiddenToolAskAction, ToolAskAction, ToolCallApprovalRequest } from "@wolfpack/protocol";
 import { argsParts, hasNonAscii } from "./args-text";
-import { visible } from "./visible-text";
+import { visible, visibleEscaped } from "./visible-text";
 
 export type AskAction = ToolAskAction | HiddenToolAskAction;
 type AskConnection = ToolCallApprovalRequest["connection"];
@@ -52,7 +52,7 @@ export function ToolAction({ action, connection, args = true, id }: ToolActionPr
             <bdi>
               {hidden.summary
                 .split("\n")
-                .map((line) => visible(line, action.service === "google"))
+                .map(action.service === "google" ? visibleEscaped : visible)
                 .join("\n")}
             </bdi>
           </p>

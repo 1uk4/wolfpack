@@ -47,7 +47,12 @@ export type CallOutcome =
 export interface ServiceConnection {
   listTools(options?: { signal?: AbortSignal }): Promise<ToolListing>;
   /** Sends the call only if `decide` allows it for this tool. Never throws once the call may have been sent. */
-  callTool(name: string, args: Record<string, unknown>, check: Omit<DecisionInput, "tool"> & { ask?: boolean }, options?: { signal?: AbortSignal }): Promise<CallOutcome>;
+  callTool(
+    name: string,
+    args: Record<string, unknown>,
+    check: Omit<DecisionInput, "tool"> & { ask?: boolean },
+    options?: { signal?: AbortSignal },
+  ): Promise<CallOutcome>;
   close(): Promise<void>;
 }
 

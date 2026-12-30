@@ -287,7 +287,12 @@ export function ToolItem({
       />
       {changed && ask.length ? (
         <div className="flex w-full flex-wrap gap-2">
-          <ReviewButtons askFirst={tool.mode === "ask"} only={noAllow ? "ask" : undefined} disabled={disabled} review={(mode) => setReviewing({ hash: tool.hash!, mode })} />
+          <ReviewButtons
+            askFirst={tool.mode === "ask"}
+            only={noAllow ? "ask" : undefined}
+            disabled={disabled}
+            review={(mode) => setReviewing({ hash: tool.hash!, mode })}
+          />
         </div>
       ) : null}
       {changed && reviewing !== null && reviewing.hash === tool.hash ? (

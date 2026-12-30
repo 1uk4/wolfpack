@@ -191,7 +191,14 @@ export function createConnections(o: ConnectionsOptions): Connections {
   ): Promise<T> {
     if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, { key: token, approvals }));
     const service = parseGoogleUrl(record.url)
-      ? googleService({ connectionId: record.id, accessToken: async () => key, requester, retired: retirement(record).signal, rules: () => hub.rules(), approvals })
+      ? googleService({
+          connectionId: record.id,
+          accessToken: async () => key,
+          requester,
+          retired: retirement(record).signal,
+          rules: () => hub.rules(),
+          approvals,
+        })
       : await connect(serviceOptions(record, signal, key));
     try {
       return await work(service, key);
@@ -572,13 +579,18 @@ export function createConnections(o: ConnectionsOptions): Connections {
         const currentHash = listing.tools.find((t) => t.name === tool)?.hash;
         // The call keeps `stop` alone: once sent it may finish, and the gateway sends nothing for a retired key.
         let token = "";
-        const outcome = await withService(record, whileCurrent(record, stop), async (s, key) => {
-          token = key;
-          const latest = recheck ? await recheck() : check;
-          if (!current(record)) return { status: "not_sent" as const, error: gone() };
-          if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
-          return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
-        }, { approvals });
+        const outcome = await withService(
+          record,
+          whileCurrent(record, stop),
+          async (s, key) => {
+            token = key;
+            const latest = recheck ? await recheck() : check;
+            if (!current(record)) return { status: "not_sent" as const, error: gone() };
+            if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
+            return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
+          },
+          { approvals },
+        );
         if (outcome.status === "not_sent" && !outcome.refusal && !current(record)) return { status: "not_sent", error: gone() };
         await called(record, outcome, token, stop);
         return outcome;
@@ -614,50 +626,48 @@ export function createConnections(o: ConnectionsOptions): Connections {
       return tools.find((t) => t.name === tool)?.hash;
     },
     ready: () => records !== undefined && !stopping.signal.aborted,
-    runFor:
-      (approved) =>
-      async (request, signal) => {
-        const { connectionId, tool, args, precondition } = request;
-        const record = records?.get(connectionId);
-        if (!record) return notSent(notConnected());
-        const google = parseGoogleUrl(record.url);
-        if (precondition && !google) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
-        const stop = whileCurrent(record, withStop(signal));
-        const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
-        try {
-          const { tools } = await unlessAborted(stop, list(record, stop));
-          const currentHash = tools.find((t) => t.name === tool)?.hash;
-          let token = "";
-          const outcome = await withService(record, stop, async (s, key) => {
-            token = key;
-            if (google) {
-              if (!current(record) || stop.aborted) return stopped();
-              if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
-              return (s as GoogleService).runApproved(request, stop);
-            }
-            // Read last, so a tool switched off or blocked meanwhile is not called.
-            const rules = await unlessAborted(stop, hub.rules()).catch(() => undefined);
-            if (!rules) return stop.aborted ? stopped() : notSent(new GatewayError("refused", "the current service rules could not be read"));
-            const held = rules.connections.find((c) => c.id === connectionId);
-            const rule = [...(held?.ask ?? []), ...(held?.allow ?? [])].find((r) => r.tool === tool);
-            const origin = new URL(record.url).origin;
-            const blocked = blocksFor(rules.blocks, held?.service, origin).some((b) => b.tool === undefined || b.tool === tool);
+    runFor: (approved) => async (request, signal) => {
+      const { connectionId, tool, args, precondition } = request;
+      const record = records?.get(connectionId);
+      if (!record) return notSent(notConnected());
+      const google = parseGoogleUrl(record.url);
+      if (precondition && !google) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
+      const stop = whileCurrent(record, withStop(signal));
+      const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
+      try {
+        const { tools } = await unlessAborted(stop, list(record, stop));
+        const currentHash = tools.find((t) => t.name === tool)?.hash;
+        let token = "";
+        const outcome = await withService(record, stop, async (s, key) => {
+          token = key;
+          if (google) {
             if (!current(record) || stop.aborted) return stopped();
             if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
-            return s.callTool(
-              tool,
-              args as Record<string, unknown>,
-              { rule: rule && { allow: true, definitionHash: rule.hash }, blocked: blocked ? [tool] : [], currentHash },
-              { signal: stop },
-            );
-          });
-          await called(record, outcome, token, stop);
-          return outcome;
-        } catch (e) {
-          if (stop.aborted || !current(record)) return stopped();
-          void report(record, e);
-          return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the tool list could not be read"));
-        }
-      },
+            return (s as GoogleService).runApproved(request, stop);
+          }
+          // Read last, so a tool switched off or blocked meanwhile is not called.
+          const rules = await unlessAborted(stop, hub.rules()).catch(() => undefined);
+          if (!rules) return stop.aborted ? stopped() : notSent(new GatewayError("refused", "the current service rules could not be read"));
+          const held = rules.connections.find((c) => c.id === connectionId);
+          const rule = [...(held?.ask ?? []), ...(held?.allow ?? [])].find((r) => r.tool === tool);
+          const origin = new URL(record.url).origin;
+          const blocked = blocksFor(rules.blocks, held?.service, origin).some((b) => b.tool === undefined || b.tool === tool);
+          if (!current(record) || stop.aborted) return stopped();
+          if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
+          return s.callTool(
+            tool,
+            args as Record<string, unknown>,
+            { rule: rule && { allow: true, definitionHash: rule.hash }, blocked: blocked ? [tool] : [], currentHash },
+            { signal: stop },
+          );
+        });
+        await called(record, outcome, token, stop);
+        return outcome;
+      } catch (e) {
+        if (stop.aborted || !current(record)) return stopped();
+        void report(record, e);
+        return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the tool list could not be read"));
+      }
+    },
   };
 }

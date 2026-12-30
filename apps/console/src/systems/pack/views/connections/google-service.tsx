@@ -37,7 +37,17 @@ export function GoogleTools({
         <SettingsGroup key={group.service} title={group.title}>
           {Object.entries<string>(group.tools).map(([name, label]) => {
             const tool = tools.find((t) => t.name === name);
-            return tool ? <ToolItem key={name} tool={tool} label={label} locked={googleLock(name, choice)} noAllow={googleAsksAlways(name)} disabled={disabled} save={save} /> : null;
+            return tool ? (
+              <ToolItem
+                key={name}
+                tool={tool}
+                label={label}
+                locked={googleLock(name, choice)}
+                noAllow={googleAsksAlways(name)}
+                disabled={disabled}
+                save={save}
+              />
+            ) : null;
           })}
           {group.service === "gmail"
             ? GOOGLE_NEVER_TOOLS.map((label) => (

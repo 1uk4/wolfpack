@@ -196,18 +196,12 @@ export const calendarTools: Tool[] = [
       },
     },
   ),
-  tool(
-    "delete_event",
-    "Delete an event. The owner is always asked first.",
-    z.strictObject({ eventId: id }),
-    deletion,
-    {
-      hold: deletion,
-      async approved({ eventId }, google, { precondition }) {
-        const event = await unchanged(google, eventId, precondition);
-        await write(() => google.send("deleteEvent", { id: eventId, query: { sendUpdates: "none" }, ifMatch: event.etag }));
-        return `Event ${eventId} deleted.`;
-      },
+  tool("delete_event", "Delete an event. The owner is always asked first.", z.strictObject({ eventId: id }), deletion, {
+    hold: deletion,
+    async approved({ eventId }, google, { precondition }) {
+      const event = await unchanged(google, eventId, precondition);
+      await write(() => google.send("deleteEvent", { id: eventId, query: { sendUpdates: "none" }, ifMatch: event.etag }));
+      return `Event ${eventId} deleted.`;
     },
-  ),
+  }),
 ];

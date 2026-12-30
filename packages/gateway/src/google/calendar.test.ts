@@ -301,7 +301,7 @@ describe("Calendar tools", () => {
     fake.failNext("POST", { status: 503, message: "backend error" });
     let outcome: { status: string; said: string } = await call(backend, name, args);
     if (name === "invite_people") {
-      const approved = await backend.runApproved(filed[0]!);
+      const approved = await backend.runApproved(filed[0]!, new AbortController().signal);
       outcome = { status: approved.status, said: approved.status === "done" ? approved.text : approved.error.message };
     }
     expect(outcome.status).toBe("unknown");

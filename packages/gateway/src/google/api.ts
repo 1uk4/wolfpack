@@ -126,8 +126,9 @@ export function session(http: Requester, accessToken: () => Promise<string>, lim
       try {
         response = await send({ method, url, headers, ...limits, ...extra });
       } catch (error) {
-        if (error instanceof GatewayError) throw new GatewayError(error.kind, redact(error.message), error.sent);
-        throw new GatewayError("server_error", "the request to Google failed", true);
+        const sent = (changes: boolean) => changes && !(method === "GET" && signal?.aborted);
+        if (error instanceof GatewayError) throw new GatewayError(error.kind, redact(error.message), sent(error.sent));
+        throw new GatewayError("server_error", "the request to Google failed", sent(true));
       }
       const parsed = json(response.body);
       if (response.status < 200 || response.status >= 300) {

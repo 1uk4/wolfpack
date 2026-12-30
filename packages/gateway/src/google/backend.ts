@@ -77,7 +77,8 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
     return decision.allowed ? undefined : refused("the rules do not allow this call", decision.reason);
   }
 
-  async function runApproved(request: ApprovalRequest): Promise<Outcome> {
+  async function runApproved(request: ApprovalRequest, signal: AbortSignal): Promise<Outcome> {
+    if (signal.aborted) return { status: "not_sent", error: new GatewayError("aborted", "the call was stopped") };
     const { tool: name, precondition, emailGuests } = request;
     if (request.connectionId !== connectionId) return refused("the approval is for another connection");
     let current;
@@ -92,7 +93,7 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
     const ready = prepare(name, request.args);
     if ("refusal" in ready) return ready.refusal;
     if (typeof emailGuests !== "boolean" || (emailGuests && !ready.tool.invites)) return refused("the approval does not fit this call");
-    const google = session(http, accessToken, { maxResponseBytes, timeoutMs });
+    const google = session(http, accessToken, { maxResponseBytes, timeoutMs }, signal);
     return outcome(google, () => ready.tool.approved(ready.args, google, { precondition, emailGuests }));
   }
 

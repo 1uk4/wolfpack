@@ -10,6 +10,7 @@ interface Recorded {
   url: URL;
   headers: Record<string, string>;
   body: Json | undefined;
+  signal: AbortSignal | undefined;
 }
 
 export interface FakeGoogle {
@@ -54,7 +55,7 @@ export function fakeGoogle(): FakeGoogle {
     async http(request) {
       const url = new URL(request.url);
       const body = request.body === undefined ? undefined : (JSON.parse(request.body) as Json);
-      fake.requests.push({ method: request.method, url, headers: request.headers ?? {}, body });
+      fake.requests.push({ method: request.method, url, headers: request.headers ?? {}, body, signal: request.signal });
       const at = failures.findIndex((f) => f.method === request.method);
       if (at >= 0) {
         const [failure] = failures.splice(at, 1);

@@ -7,11 +7,16 @@ import { createGoogleBackend } from "./backend.js";
 async function setup() {
   const fake = fakeGoogle();
   const filed: ApprovalRequest[] = [];
+  const hooks = { token: () => {}, answered: (_method: string) => {} };
   const current: { rules: ServiceRules } = { rules: { tools: {}, blocked: [] } };
   const backend = createGoogleBackend({
     connectionId: "c1",
-    http: fake.http,
-    accessToken: async () => TOKEN,
+    http: async (request) => {
+      const response = await fake.http(request);
+      hooks.answered(request.method);
+      return response;
+    },
+    accessToken: async () => (hooks.token(), TOKEN),
     approvals: { file: async (request) => ({ id: `ask-${filed.push(request)}` }) },
     rules: { read: async () => current.rules },
   });
@@ -22,9 +27,10 @@ async function setup() {
     await backend.callTool(name, args, { rule, blocked: [], currentHash: rule.definitionHash });
     return filed.at(-1)!;
   }
-  return { fake, backend, current, ask };
+  return { fake, backend, current, ask, hooks };
 }
 
+const live = new AbortController().signal;
 const times = { start: "2027-01-05T10:00:00Z", end: "2027-01-05T11:00:00Z" };
 const host = { email: "host@example.com", responseStatus: "accepted" };
 const writes = (fake: ReturnType<typeof fakeGoogle>) => fake.writes().map((w) => `${w.method} ${w.url.search}`);
@@ -34,21 +40,21 @@ describe("running an approved request", () => {
     const { fake, backend, ask } = await setup();
     fake.putEvent({ id: "e1", attendees: [host] });
     const toExisting = await ask("invite_people", { eventId: "e1", guests: ["HOST@example.com", "new@example.com"] });
-    expect(await backend.runApproved(toExisting)).toMatchObject({ status: "done", isError: false });
+    expect(await backend.runApproved(toExisting, live)).toMatchObject({ status: "done", isError: false });
     expect(fake.writes()[0]!.body).toEqual({ attendees: [host, { email: "new@example.com" }] });
 
     const fresh = await ask("invite_people", { guests: ["new@example.com"], title: "t", ...times });
-    await backend.runApproved(fresh);
-    await backend.runApproved({ ...fresh, emailGuests: false });
+    await backend.runApproved(fresh, live);
+    await backend.runApproved({ ...fresh, emailGuests: false }, live);
     expect(writes(fake)).toEqual(["PATCH ?sendUpdates=all", "POST ?sendUpdates=all", "POST ?sendUpdates=none"]);
   });
 
   it("changes and deletes the approved version of an event, emailing nobody", async () => {
     const { fake, backend, ask } = await setup();
     const stored = fake.putEvent({ id: "e1", attendees: [host] });
-    expect(await backend.runApproved(await ask("update_event", { eventId: "e1", title: "new" }))).toMatchObject({ status: "done", isError: false });
+    expect(await backend.runApproved(await ask("update_event", { eventId: "e1", title: "new" }), live)).toMatchObject({ status: "done", isError: false });
     fake.putEvent({ id: "e2" });
-    expect(await backend.runApproved(await ask("delete_event", { eventId: "e2" }))).toMatchObject({ status: "done", isError: false });
+    expect(await backend.runApproved(await ask("delete_event", { eventId: "e2" }), live)).toMatchObject({ status: "done", isError: false });
     expect(writes(fake)).toEqual(["PATCH ?sendUpdates=none", "DELETE ?sendUpdates=none"]);
     expect(fake.writes()[0]!.headers["If-Match"]).toBe(stored["etag"]);
     expect(fake.events.has("e2")).toBe(false);
@@ -64,10 +70,10 @@ describe("running an approved request", () => {
     fake.putEvent({ id: "e2", attendees: [host] });
     const { precondition, ...rest } = await ask(name, args);
     for (const wrong of [undefined, { ...precondition!, eventId: "e2" }, { ...precondition!, etag: "" }]) {
-      expect(await backend.runApproved({ ...rest, ...(wrong && { precondition: wrong }) })).toMatchObject({ status: "not_sent" });
+      expect(await backend.runApproved({ ...rest, ...(wrong && { precondition: wrong }) }, live)).toMatchObject({ status: "not_sent" });
     }
     fake.putEvent({ id: "e1", attendees: [host] });
-    expect(await backend.runApproved({ ...rest, precondition: precondition! })).toMatchObject({
+    expect(await backend.runApproved({ ...rest, precondition: precondition! }, live)).toMatchObject({
       status: "not_sent",
       error: { message: "the event changed, so nothing was done" },
     });
@@ -86,7 +92,7 @@ describe("running an approved request", () => {
       [{ ...allowed, tools: { delete_event: { ...rule, definitionHash: "old" } } }, "changed"],
     ] as const) {
       current.rules = rules;
-      expect(await backend.runApproved(request)).toMatchObject({ status: "not_sent", refusal });
+      expect(await backend.runApproved(request, live)).toMatchObject({ status: "not_sent", refusal });
     }
     expect(fake.writes()).toEqual([]);
   });
@@ -106,7 +112,7 @@ describe("running an approved request", () => {
       { ...draft, emailGuests: true },
       { ...draft, precondition: update.precondition! },
     ]) {
-      expect(await backend.runApproved(request)).toMatchObject({ status: "not_sent" });
+      expect(await backend.runApproved(request, live)).toMatchObject({ status: "not_sent" });
     }
     expect(fake.writes()).toEqual([]);
   });
@@ -116,10 +122,61 @@ describe("running an approved request", () => {
     fake.putEvent({ id: "e1" });
     const request = await ask("delete_event", { eventId: "e1" });
     fake.failNext("DELETE", { lost: true, sent: true });
-    expect(await backend.runApproved(request)).toMatchObject({ status: "unknown" });
+    expect(await backend.runApproved(request, live)).toMatchObject({ status: "unknown" });
     fake.beforeWrite = () => fake.putEvent({ id: "e1", attendees: [host] });
-    expect(await backend.runApproved(request)).toMatchObject({ status: "not_sent" });
+    expect(await backend.runApproved(request, live)).toMatchObject({ status: "not_sent" });
     expect(fake.writes()).toHaveLength(2);
     expect(fake.events.has("e1")).toBe(true);
+  });
+
+  it.each([
+    ["before it starts", 0, (_: Awaited<ReturnType<typeof setup>>, stop: () => void) => stop()],
+    ["while the token for the re-read is fetched", 0, ({ hooks }: Awaited<ReturnType<typeof setup>>, stop: () => void) => void (hooks.token = stop)],
+    ["during the re-read", 0, ({ fake }: Awaited<ReturnType<typeof setup>>, stop: () => void) => fake.failNext("GET", { lost: true, sent: true }, stop)],
+    ["between the re-read and the write", 0, ({ hooks }: Awaited<ReturnType<typeof setup>>, stop: () => void) => void (hooks.answered = stop)],
+    [
+      "while the token for the write is fetched",
+      0,
+      ({ hooks }: Awaited<ReturnType<typeof setup>>, stop: () => void) => {
+        let fetched = 0;
+        hooks.token = () => void (++fetched === 2 && stop());
+      },
+    ],
+  ])("writes nothing when stopped %s", async (_when, expected, arrange) => {
+    const made = await setup();
+    made.fake.putEvent({ id: "e1" });
+    const request = await made.ask("delete_event", { eventId: "e1" });
+    const controller = new AbortController();
+    arrange(made, () => controller.abort());
+    expect(await made.backend.runApproved(request, controller.signal)).toMatchObject({ status: "not_sent", error: { kind: expect.any(String) } });
+    expect(made.fake.writes()).toHaveLength(expected);
+  });
+
+  it.each([
+    [false, "not_sent"],
+    [true, "unknown"],
+  ])("does not retry a write stopped on its way (sent: %s)", async (sent, status) => {
+    const { fake, backend, ask } = await setup();
+    fake.putEvent({ id: "e1" });
+    const request = await ask("delete_event", { eventId: "e1" });
+    const controller = new AbortController();
+    fake.requests.length = 0;
+    fake.failNext("DELETE", { lost: true, sent }, () => controller.abort());
+    expect(await backend.runApproved(request, controller.signal)).toMatchObject({ status });
+    expect(fake.writes()).toHaveLength(1);
+    expect(fake.requests.map((r) => r.signal)).toEqual([controller.signal, controller.signal]);
+  });
+
+  it.each([
+    ["a new event, stopped while the token is fetched", "add_event", { title: "t", ...times }, "token"],
+    ["a tool that only reads, stopped during the read", "search_messages", { query: "q" }, "read"],
+  ])("reports not_sent for %s", async (_what, tool, args, during) => {
+    const { fake, backend, hooks } = await setup();
+    const controller = new AbortController();
+    if (during === "token") hooks.token = () => controller.abort();
+    else fake.failNext("GET", { lost: true, sent: true }, () => controller.abort());
+    const request = { connectionId: "c1", tool, args, summary: "", emailGuests: false };
+    expect(await backend.runApproved(request, controller.signal)).toMatchObject({ status: "not_sent" });
+    expect(fake.writes()).toEqual([]);
   });
 });

@@ -318,6 +318,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       const limitsPoster = createLimitsPoster({
         machine: hubCfg.hostId,
         wolves: wolfLimitsSource(supervisor),
+        postLimits: (body) => usageClient.usage.recordLimits({ body }),
         enabled: async () => hubSummariesEnabled(await readPack().catch(() => null), hubCfg.hostId),
         stateFile: join(stateDir, "limits-posted"),
         log,

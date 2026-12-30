@@ -207,7 +207,17 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import {
+  UsagePageSchema,
+  UsageQuerySchema,
+  UsageStatsQuerySchema,
+  WolfUsageQuerySchema,
+  WolfUsageSchema,
+  WolfLimitsSchema,
+  UsageStatsSchema,
+  UsageSummaryAckSchema,
+  UsageSummaryBodySchema,
+} from "./usage.js";
 import { LimitsPostAckSchema, LimitsPostBodySchema, LimitsViewSchema } from "./limits.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -335,7 +345,11 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
  * F18 tightens each one when its handler moves to a strict schema. `hub`: hubd answers it itself (no machine errors);
  * `public`: no token needed.
  */
-function loose(method: V1HttpMethod, path: string, d: { query?: z.ZodObject; body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
+function loose(
+  method: V1HttpMethod,
+  path: string,
+  d: { query?: z.ZodObject; body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true },
+): V1Route {
   const route = r(method, path, {
     ...(d.query ? { query: d.query } : {}),
     ...(d.body ? { body: d.body } : {}),
@@ -1171,6 +1185,8 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/prompts/:id",
   ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "GET /v1/wolves/:name/frame-file",
+  "GET /v1/wolves/:name/usage",
+  "GET /v1/wolves/:name/limits",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",
   "GET /v1/contributions/receipts",

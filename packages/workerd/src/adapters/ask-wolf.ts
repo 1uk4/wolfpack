@@ -10,7 +10,7 @@ export interface AskableWolves {
 
 const MAX_ANSWER_BYTES = 32 * 1024 * 1024;
 
-export async function askWolf(wolves: AskableWolves, name: string, path: string, timeoutMs: number): Promise<unknown> {
+async function askWolf(wolves: AskableWolves, name: string, path: string, timeoutMs: number): Promise<unknown> {
   const url = wolves.upstream(name);
   if (!url) throw new Error(`wolf ${name} is not online`);
   return getJson(url, `/v1/wolves/${encodeURIComponent(name)}/${path}`, timeoutMs, MAX_ANSWER_BYTES);

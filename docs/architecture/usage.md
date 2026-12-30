@@ -81,19 +81,6 @@ A wolf no workerd supervises (its own unit beside a link-only workerd, or a wolf
 
 Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absent means on), where `<id>` is this machine's hub host id. The poster reads the pack (`GET /v1/pack`) on every tick, so a change applies within the hour without a restart. `false` sends nothing. If the pack cannot be read the switch stays on and one line is logged.
 
-## Plan limits
-
-A provider plug-in's optional `limits()` hook (docs/plugins-design.md) is read by the wolf that loaded it. wolfd serves `GET /v1/wolves/:name/limits` as `{readings}`:
-
-- Concurrent requests share one read, a result is reused for 5 minutes, and a hook still running is never called again. A request waits for a fresh read (at most 20 s), so the hourly poster does not send an hour-old answer.
-- A failed read is reported under the provider, label and account of that plug-in's last good one, remembered until wolfd restarts.
-
-workerd asks every wolf it supervises on the usage poster's tick, in parallel with it (25 s per wolf), and posts the combined readings as `{machine, readings}`, replacing the machine's earlier ones:
-
-- A wolf that is offline, older or answers something invalid contributes nothing. If no wolf answered, nothing is posted and the hub's readings age.
-- A machine with no hook posts nothing, except one empty list after it had posted readings (`<workerd data dir>/limits-posted`).
-- The `hubSummaries` switch covers limits too. A hub without the route is logged once. Readings and accounts are never logged.
-
 ## Routes
 
 Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packages/hubd/src/services/usage/usage.ts`, called through `usage.list`, `usage.stats` and `usage.record` in `packages/client`.
@@ -112,6 +99,21 @@ All-local hub: when `localLedgerDir` and `localMachine` are set, reads also incl
 The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a wolf's per-day limit) is in the event schema; nothing emits it yet.
 
 ## Plan limits
+
+### Collection
+
+A provider plug-in's optional `limits()` hook (docs/plugins-design.md) is read by the wolf that loaded it. wolfd serves `GET /v1/wolves/:name/limits` as `{readings}`:
+
+- Concurrent requests share one read, a result is reused for 5 minutes, and a hook still running is never called again. A request waits for a fresh read (at most 20 s), so the hourly poster does not send an hour-old answer.
+- A failed read is reported under the provider, label and account of that plug-in's last good one, remembered until wolfd restarts.
+
+workerd asks every wolf it supervises on the usage poster's tick, in parallel with it (25 s per wolf), and posts the combined readings as `{machine, readings}`, replacing the machine's earlier ones. Of readings with the same provider, account and status only the newest is sent, ok ones first within the hub's cap of 32:
+
+- A wolf that is offline, older or answers something invalid contributes nothing. If no wolf answered, nothing is posted and the hub's readings age.
+- A machine with no hook posts nothing, except one empty list after it had posted readings (`<workerd data dir>/limits-posted`).
+- The `hubSummaries` switch covers limits too. A hub without the route is logged once. Readings and accounts are never logged.
+
+### Hub
 
 A provider plug-in's `limits()` reports a `LimitReading` (`packages/protocol/src/v1/limits.ts`): provider, plan, status, `readAt` and a list of limits. The hub keeps the latest readings of each machine in `<dataDir>/limits.json` (written atomically) and serves one merged view; `usage.limits` and `usage.recordLimits` in `packages/client` call it.
 

@@ -7,7 +7,15 @@ afterEach(() => {
   while (closers.length) closers.pop()!();
 });
 
-const good = { machine: "alpha", days: [{ day: "2026-12-01", rows: [{ wolf: "w", step: "chat", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 1 }] }] };
+const good = {
+  machine: "alpha",
+  days: [
+    {
+      day: "2026-12-01",
+      rows: [{ wolf: "w", step: "chat", calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 1 }],
+    },
+  ],
+};
 
 async function wolfd(status: number, body: unknown) {
   const asked: string[] = [];

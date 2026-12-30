@@ -82,3 +82,31 @@ it("carries a key sealed in the browser through the real hub to the wolf, then r
   expect((await call("GET", "/v1/wolves/w1/connections")).connections).toEqual([]);
   expect(textUnder(den)).not.toContain(KEY);
 });
+
+it("reads the rules of its Google connection from the real hub", async () => {
+  const hubDir = tempDir();
+  const hub = await createHubServer({ dataDir: hubDir, port: 0 });
+  cleanup.push(() => hub.close());
+  const tokens = createTokenStore(hubDir);
+  const device = tokens.redeem(tokens.mintPairingCode({ kind: "console" }).code, "browser", "console");
+  tokens.setOwner(device.tokenId, true);
+  const post = async (path: string, body: unknown) => {
+    const etag = (await fetch(`${hub.url}/v1/pack`, { headers: { authorization: `Bearer ${device.token}` } })).headers.get("etag");
+    const res = await fetch(hub.url + path, {
+      method: "POST",
+      headers: { authorization: `Bearer ${device.token}`, "content-type": "application/json", ...(etag ? { "if-match": etag } : {}) },
+      body: JSON.stringify(body),
+    });
+    expect(res.ok, `${path} ${await res.text()}`).toBe(true);
+  };
+  await post("/v1/workspaces", { name: "wolfpack" });
+  await post("/v1/machines", { name: "h1" });
+  await post("/v1/wolves", { name: "w1", machine: "h1", roles: { wolfpack: "contributor" } });
+  const worker = tokens.redeem(tokens.mintPairingCode({ kind: "worker", hostId: "h1" }).code, "h1", "worker", "h1").token;
+  const url = "https://www.googleapis.com/?gmail=read&calendar=off";
+  await post("/v1/wolves/w1/connections", { id: "cn-g", changeId: "ch-1", auth: "oauth", service: "google", name: "Google", url });
+
+  const { connections } = await connectionsHub({ url: hub.url, token: worker }, "w1").rules();
+
+  expect(connections).toEqual([{ id: "cn-g", service: "google", allow: [] }]);
+});

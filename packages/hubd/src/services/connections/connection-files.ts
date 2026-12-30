@@ -17,7 +17,6 @@ export type StoredConnection = Omit<Connection, "wolf" | "keyPending" | "signInP
   allow: { tool: string; hash: string }[];
   capturedAt: string | null;
   omitted?: number;
-  /** Google, until its starting rules are set. Set it only at create: later it would undo the owner's choices. */
   seedRules?: true;
   pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number; revokeAll?: true };
   signingOut?: { changeId: string; seq: number };

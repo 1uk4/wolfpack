@@ -27,6 +27,7 @@ import { LOOP_RUN_ROUTE_NAMES } from "./server/routes/loop-runs.js";
 import { WORK_OBSERVATIONS_ROUTE_NAMES } from "./server/routes/work-observations.js";
 import { PACK_ROUTE_NAMES } from "./server/routes/pack.js";
 import { CONNECTION_ROUTE_NAMES } from "./server/routes/connections.js";
+import { GOOGLE_CLIENT_ROUTE_NAMES } from "./server/routes/google-client.js";
 import { RELAY_ROUTE_NAMES } from "./server/routes/relay.js";
 import { UPDATES_ROUTE_NAMES } from "./server/routes/updates.js";
 import { SETTINGS_ROUTE_NAMES } from "./server/routes/settings.js";
@@ -60,6 +61,7 @@ describe("route table (static)", () => {
       ...AUTH_ROUTE_NAMES,
       ...PACK_ROUTE_NAMES,
       ...CONNECTION_ROUTE_NAMES,
+      ...GOOGLE_CLIENT_ROUTE_NAMES,
       ...EVENTS_ROUTE_NAMES,
       ...WORKSPACES_ROUTE_NAMES,
       ...PACK_SKILLS_ROUTE_NAMES,

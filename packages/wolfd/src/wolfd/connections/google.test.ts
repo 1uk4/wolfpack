@@ -27,7 +27,7 @@ beforeEach(async () => {
   auth = service.state.signIn = signInState();
   google = fakeGoogleApi();
   during = undefined;
-  hub.rules = [{ id: ID, service: "other", allow: [] }];
+  hub.rules = [{ id: ID, service: "google", allow: [] }];
 });
 afterEach(async () => {
   await Promise.all(running.splice(0).map((c) => c.stop()));

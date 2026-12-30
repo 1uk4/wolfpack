@@ -13,7 +13,7 @@ export async function fakeHub() {
     changeQueries: [] as string[],
     publicKeys: [] as string[],
     changes: [] as Record<string, unknown>[],
-    rules: [] as { id: string; service: "other"; allow: never[] }[],
+    rules: [] as { id: string; service: "other" | "google"; allow: never[] }[],
     acks: [] as { changeId: string; body: unknown }[],
     catalogues: [] as { tools: { name: string }[] }[],
     statuses: [] as unknown[],

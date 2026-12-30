@@ -4,7 +4,8 @@ import { HubError } from "../errors.js";
 import { send } from "../http.js";
 import type { Handler } from "../router.js";
 
-type Name = "hubGetGoogleClient" | "hubPutGoogleClient" | "hubDeleteGoogleClient";
+export const GOOGLE_CLIENT_ROUTE_NAMES = ["hubGetGoogleClient", "hubPutGoogleClient", "hubDeleteGoogleClient"] as const;
+type Name = (typeof GOOGLE_CLIENT_ROUTE_NAMES)[number];
 
 export const createHubGoogleClientRoutes = (store: GoogleClientStore): Record<Name, Handler> => ({
   hubGetGoogleClient: (ctx, a) => {

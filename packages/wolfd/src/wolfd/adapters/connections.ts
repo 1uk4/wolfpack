@@ -34,7 +34,7 @@ export function connectionsHub(target: HubTarget, name: string, limits: { timeou
     registerKey: (publicKey) => api.registerKey({ path: { name }, body: { publicKey } }),
     // `google=1`: this wolfd understands Google changes.
     changes: () => api.changes({ path: { name }, query: { google: "1" } }),
-    rules: () => api.rules({ path: { name } }),
+    rules: () => api.rules({ path: { name }, query: { google: "1" } }),
     ack: (changeId, body) => api.ackChange({ path: { name, changeId }, body }),
     reportStatus: (id, body) => api.reportStatus({ path: { name, id }, body }),
     publishCatalogue: (id, body) => api.publishCatalogue({ path: { name, id }, body }),

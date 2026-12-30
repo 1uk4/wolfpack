@@ -29,6 +29,9 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubSignOutConnection: OWNER,
   hubDeleteConnection: OWNER,
   hubPutConnectionRules: OWNER,
+  hubGetGoogleClient: OWNER,
+  hubPutGoogleClient: OWNER,
+  hubDeleteGoogleClient: OWNER,
   hubPutConnectionKey: ["machine", "wolf"],
   hubListConnectionChanges: ["machine", "wolf"],
   hubAckConnectionChange: ["machine", "wolf"],
@@ -230,6 +233,9 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubSignOutConnection: "owner-only",
   hubDeleteConnection: "owner-only",
   hubPutConnectionRules: "owner-only",
+  hubGetGoogleClient: "owner-only",
+  hubPutGoogleClient: "owner-only",
+  hubDeleteGoogleClient: "owner-only",
   hubPutConnectionKey: "allow",
   hubListConnectionChanges: "allow",
   hubAckConnectionChange: "allow",
@@ -442,8 +448,15 @@ export function isStaticPublicPath(method: string, pathname: string): boolean {
   return (method === "GET" || method === "HEAD") && pathname !== "/v1" && !pathname.startsWith("/v1/");
 }
 
-/** Token, pairing and device writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
-const GATE_DENIED: ReadonlySet<string> = new Set(["hubMintPairingCode", "hubIssueToken", "hubGateToken", "hubRevokeDevice"]);
+/** Token, pairing, device and Google client writes: a gate-marked token (short-lived, for F10 gate routes only) never reaches them. */
+const GATE_DENIED: ReadonlySet<string> = new Set([
+  "hubMintPairingCode",
+  "hubIssueToken",
+  "hubGateToken",
+  "hubRevokeDevice",
+  "hubPutGoogleClient",
+  "hubDeleteGoogleClient",
+]);
 
 /** 403 unless the identity's scope kind is in `allowed`. */
 function requireScope(identity: { scope: ParsedTokenScope }, allowed: readonly ScopeKind[]): void {

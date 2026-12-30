@@ -19,6 +19,7 @@ import {
   WolfKeyFingerprintSchema,
   WolfPublicKeySchema,
 } from "../schema/connections/connections.js";
+import { GoogleClientStatusSchema, PutGoogleClientBodySchema } from "../schema/connections/google-client.js";
 import { z } from "zod";
 import { PageQuerySchema } from "./pagination.js";
 import type { Def, V1HttpMethod, V1Route } from "./routes.js";
@@ -62,8 +63,9 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Owner. Off at once and the rules are deleted; the connection stays. 409: a key connection, or disconnecting.",
   }),
   r("DELETE", "/v1/wolves/:name/connections/:id", {
+    query: z.strictObject({ revokeAll: z.literal("1").optional() }),
     response: ConnectionResponseSchema,
-    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone.",
+    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone. `revokeAll=1` also ends other wolves' Google sign-ins.",
   }),
   r("PUT", "/v1/wolves/:name/connections/:id/rules", {
     body: PutToolRulesBodySchema,
@@ -98,7 +100,11 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Replaces the whole list.",
   }),
   r("GET", "/v1/wolves/:name/connection-rules", {
+    query: z.strictObject({ google: z.literal("1").optional() }),
     response: ConnectionRulesResponseSchema,
     note: "Wolf actor. Read fresh before every service call.",
   }),
+  r("GET", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner. Never returns the secret." }),
+  r("PUT", "/v1/google-client", { body: PutGoogleClientBodySchema, response: GoogleClientStatusSchema, note: "Owner." }),
+  r("DELETE", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner." }),
 ];

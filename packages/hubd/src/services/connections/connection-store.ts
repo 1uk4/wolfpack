@@ -50,7 +50,6 @@ const failureOf = ({ reason, message, permissions }: Extract<AckConnectionChange
   ...(permissions ? { permissions } : {}),
   at,
 });
-/** A wolf that is off and has deleted its copy no longer shares the Google account. */
 const usesGoogle = (c: StoredConnection) => c.service === "google" && (c.state !== "off" || c.signingOut !== undefined);
 const sealedName = (wolf: string, changeId: string) => `${wolf}.${changeId}`;
 const wolfOfSealed = (name: string) => name.slice(0, name.indexOf("."));
@@ -59,7 +58,6 @@ type SignOut = { kind: "sign_out"; changeId: string; seq: number };
 
 export type ConnectionStore = ReturnType<typeof createConnectionStore>;
 
-/** Without `google`, no Google connection can be created. */
 export function createConnectionStore(dataDir: string, now: () => number = Date.now, options: { google?: boolean } = {}) {
   const files = createConnectionFiles(dataDir);
   const cache = new Map<string, WolfState>();
@@ -113,7 +111,6 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     if (!c) throw noConnection();
     return c;
   };
-  /** When unsure, true: a revoke would end the other wolves' sign-ins too. */
   function othersUseGoogle(wolf: string): boolean {
     try {
       return files.wolves().some((other) => other !== wolf && load(other).connections.some(usesGoogle));
@@ -337,7 +334,6 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       });
     },
 
-    /** `google`: the wolf understands Google. Without it nothing of Google's is listed, as its schema would refuse the whole list. */
     changes(wolf: string, { google = false } = {}): (ConnectionChange | SignInChange)[] {
       dropOverdueFinishes(wolf);
       const queued = load(wolf)

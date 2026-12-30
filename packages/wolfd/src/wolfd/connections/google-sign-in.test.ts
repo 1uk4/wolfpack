@@ -93,7 +93,7 @@ async function wolfd(): Promise<Connections> {
 const target = (changeId: string, connectionId = ID, url = googleUrl()) => ({
   connectionId,
   changeId,
-  service: "other",
+  service: "google",
   url,
   privateOrigin: google.origin,
 });

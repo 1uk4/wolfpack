@@ -30,18 +30,13 @@ const GROUP_PAD = 90;
 /** Share of a domain's members the bubble must reach: the farthest tenth are outliers and sit outside it. */
 const RADIUS_QUANTILE = 0.9;
 
-export function computeGroupShapes(
-  groups: readonly GroupInput[],
-  pos: (id: string) => { x: number; y: number } | undefined,
-  visible: ReadonlySet<string> | null,
-): GroupShape[] {
+export function computeGroupShapes(groups: readonly GroupInput[], pos: (id: string) => { x: number; y: number } | undefined): GroupShape[] {
   const out: GroupShape[] = [];
   for (const g of groups) {
     const parts: GroupShape["parts"] = [];
     let size = 0;
     for (const ids of g.parts) {
-      const shown = ids.filter((id) => !visible || visible.has(id));
-      const pts = shown.map(pos).filter((p): p is { x: number; y: number } => !!p);
+      const pts = ids.map(pos).filter((p): p is { x: number; y: number } => !!p);
       if (pts.length === 0) continue;
       const x = pts.reduce((s, p) => s + p.x, 0) / pts.length;
       const y = pts.reduce((s, p) => s + p.y, 0) / pts.length;

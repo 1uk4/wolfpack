@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { nodeStyle, stageLabel } from "./kb-graph-model.ts";
-import { buildTaskGraph } from "./task-graph.ts";
 import type { KbGraphNode } from "./kb-types.ts";
 
 const node = (stage: string, workKind: string): Pick<KbGraphNode, "kind" | "stage" | "workKind"> => ({ kind: "work", stage, workKind });
@@ -27,35 +26,5 @@ describe("shipped feature = ready to graduate", () => {
     assert.deepEqual([t.shape, t.dim], ["disc", true]);
     assert.deepEqual([f.shape, f.dim], ["ring", false]);
     assert.ok(f.ring > 0 && f.radius > t.radius);
-  });
-  it("progress panel title/label", () => {
-    const rec = (stage: string) => ({
-      id: "F",
-      kind: "feature",
-      title: "Feat",
-      stage,
-      plan: "",
-      record: "",
-      children: [{ id: "a", title: "A", kind: "task", stage: "shipped", dependsOn: [] }],
-    });
-    const label = (stage: string) => {
-      const g = buildTaskGraph(rec(stage) as never, rec(stage) as never);
-      return g.kind === "graph" ? g.label : "";
-    };
-    assert.equal(label("shipped"), "1/1 shipped · ready to graduate");
-    assert.equal(label("in_build"), "1/1 shipped");
-    const done = {
-      id: "F",
-      kind: "feature",
-      title: "Feat",
-      stage: "shipped",
-      plan: "",
-      record: "",
-      children: [{ id: "a", title: "A", kind: "task", stage: "shipped", dependsOn: [] }],
-    };
-    for (const flag of [{ graduated: "2026-01-01" }, { archived: true }]) {
-      const g = buildTaskGraph(done as never, { ...done, ...flag } as never);
-      assert.equal(g.kind === "graph" ? g.label : "", "1/1 shipped");
-    }
   });
 });

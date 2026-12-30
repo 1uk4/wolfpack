@@ -2,8 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { toCanvasData } from "./kb-graph-model.ts";
-import { WORK_LINK, createGraphSimulation, incrementalLayout, subtreeLinkLength } from "./layout.ts";
-import { routeLinkSet } from "./route-layout.ts";
+import { WORK_LINK, incrementalLayout, subtreeLinkLength } from "./layout.ts";
 import type { KbGraph, KbGraphNode } from "./kb-types.ts";
 
 const DEPTH = { domain: 0, factory: 1, section: 1, entry: 2, work: 3, "den-topic": 4 } as const;
@@ -69,20 +68,6 @@ describe("work link lengths", () => {
   it("is capped", () => {
     assert.equal(subtreeLinkLength(1e6), WORK_LINK.cap);
     assert.equal(subtreeLinkLength(0), WORK_LINK.base);
-  });
-  it("route-swapped link sets keep the per-link distances", () => {
-    const set = routeLinkSet(data.edges, new Set(["work:small"]), ["work:lf|work:bigt0"], () => true);
-    const kept = set.find((e) => e.from === "work:init" && e.to === "work:big")!;
-    assert.ok(kept);
-    const sim = createGraphSimulation(
-      data.nodes.map((x) => ({ id: x.id, x: Math.random() * 10, y: Math.random() * 10 })),
-      set,
-      { linkLengths: L },
-    );
-    const links = (sim.force("link") as any).links() as Array<{ source: { id: string }; target: { id: string } }>;
-    const dist = (a: string, b: string) => (sim.force("link") as any).distance()(links.find((l) => l.source.id === a && l.target.id === b));
-    assert.equal(dist("work:init", "work:big"), L.get("work:init|work:big"));
-    assert.equal(dist("work:lf", "work:bigt0"), 40); // route edge: default
   });
 });
 

@@ -7,7 +7,6 @@ import { DEP_SPRING_STRENGTH } from "../../model/dep-palette.ts";
 import { createGraphSimulation, type LayoutSimulation } from "../../model/force-sim.ts";
 import type { Position } from "../../model/geometry.ts";
 import { GROUP_PULL_STRENGTH, type LayoutEdge, type LayoutNode } from "../../model/layout-constants.ts";
-import { routeLineForce } from "../../model/route-layout.ts";
 import { DEFAULT_PHYSICS_TUNING, sanitizePhysicsTuning, type PhysicsTuning } from "../../model/settings/tuning.ts";
 
 /** Quiet period after the sim settles before the positions are sent. */
@@ -24,15 +23,13 @@ export type SimNode = LayoutNode;
 export interface SimInput {
   /** The renderer's data nodes: the sim moves them in place. */
   nodes: SimNode[];
-  /** The links to run on: the hierarchy edges, or the route's link set while a route is straightened. */
+  /** The links to run on: the hierarchy edges. */
   edges: LayoutEdge[];
   linkLengths?: ReadonlyMap<string, number>;
   depSprings?: ReadonlyArray<LayoutEdge>;
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
   depths?: ReadonlyMap<string, number>;
-  /** The selected route's layout; its weak line force is installed only with it. */
-  routeLayout?: { root: string; target: string; steps: ReadonlyArray<ReadonlyArray<string>> } | null;
 }
 
 type Timers = Parameters<typeof createCommitScheduler>[2];
@@ -96,7 +93,6 @@ export function buildSim(s: SimState, input: SimInput): void {
       ? { mode: depthMode, strength: depthStrength, spacing: depthSpacing, baseRadius: depthBaseRadius, depths, center: { x: 0, y: 0 } }
       : undefined,
   });
-  if (input.routeLayout) sim.force("routeLine", routeLineForce(input.routeLayout));
   sim.alpha(SETTLE_ALPHA);
   if (s.dragging) sim.alphaTarget(DRAG_ALPHA_TARGET);
   s.sim = sim;

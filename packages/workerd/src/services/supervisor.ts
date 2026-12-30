@@ -2,10 +2,11 @@ import { keyUsesFileFor } from "@wolfpack/client/node";
 import { resolveEntry, type EntryResolveDeps } from "@wolfpack/engine";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, rmSync } from "node:fs";
+import type { Socket } from "node:net";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
-import type { LoopDraftResponse, LoopRunReply } from "@wolfpack/protocol";
+import { SIGN_IN_PIPE_ENV, SIGN_IN_SAVED, SIGN_IN_SAVING, type LoopDraftResponse, type LoopRunReply } from "@wolfpack/protocol";
 import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
@@ -49,6 +50,7 @@ export interface SupervisorOptions {
   maxRestarts?: number;
   /** SIGTERM → SIGKILL grace on shutdown. Default 5000. */
   graceMs?: number;
+  savingGraceMs?: number;
   env?: NodeJS.ProcessEnv;
   /** The Pack key file: its keys are merged over `env` for every wolfd spawn, read fresh each time (so a key.set then restart picks up the new key). */
   keyFile?: string;
@@ -78,6 +80,7 @@ export interface ChildStatus {
 
 const SERVING = /serving (https?:\/\/\S+|unix:\S+)/;
 const ADOPT_POLL_MS = 1000;
+const SAVED_MARGIN_MS = 1000;
 
 /**
  * The wolfd command, run with the current node (no PATH lookup). Entry: WORKERD_WOLFD_ENTRY, then wolfd/wolfd.mjs beside the
@@ -111,6 +114,10 @@ class Child {
   failures = 0;
   nextRestartAt: number | null = null;
   startedAt = 0;
+  saving = false;
+  savedAt = 0;
+  stop: { proc: ChildProcess; done: Promise<void> } | null = null;
+  rearm: (() => void) | null = null;
   timer: NodeJS.Timeout | null = null;
   healthyTimer: NodeJS.Timeout | null = null;
   readonly logFile: string;
@@ -131,10 +138,12 @@ export class Supervisor implements WolfRegistry {
   private readonly backoff: BackoffOptions;
   private readonly maxRestarts: number;
   private readonly graceMs: number;
+  private readonly savingGraceMs: number;
   private readonly command: string[];
   private readonly transport: "socket" | "tcp";
   private readonly wolfdUnits: boolean;
   private stopping = false;
+  private readonly removing = new Set<Promise<void>>();
   private started = false;
   private readonly listeners = new Set<(e: SupervisorChange) => void>();
 
@@ -142,6 +151,7 @@ export class Supervisor implements WolfRegistry {
     this.backoff = { baseMs: 500, capMs: 30_000, healthyResetMs: 60_000, ...opts.backoff };
     this.maxRestarts = opts.maxRestarts ?? 10;
     this.graceMs = opts.graceMs ?? 5000;
+    this.savingGraceMs = opts.savingGraceMs ?? 15_000;
     this.command = opts.command ?? defaultWolfdCommand();
     this.transport = opts.transport ?? (opts.command ? "tcp" : "socket");
     this.wolfdUnits = opts.wolfdUnits ?? this.command.some((a) => basename(a) === "wolfd-unit.sh");
@@ -191,7 +201,10 @@ export class Supervisor implements WolfRegistry {
     const c = this.children.get(name);
     if (!c) return;
     this.children.delete(name);
-    await this.stopChild(c);
+    const stopped = this.stopChild(c);
+    this.removing.add(stopped);
+    await stopped;
+    this.removing.delete(stopped);
     this.emit({ type: "remove", name });
   }
 
@@ -240,7 +253,7 @@ export class Supervisor implements WolfRegistry {
 
   async stop(): Promise<void> {
     this.stopping = true;
-    await Promise.all([...this.children.values()].map((c) => this.stopChild(c)));
+    await Promise.all([...[...this.children.values()].map((c) => this.stopChild(c)), ...this.removing]);
   }
 
   private line(c: Child, text: string): void {
@@ -284,6 +297,10 @@ export class Supervisor implements WolfRegistry {
   }
 
   private spawnChild(c: Child): void {
+    if (this.stopping) {
+      c.state = "stopped";
+      return;
+    }
     c.state = "starting";
     c.url = null;
     c.adopted = false;
@@ -361,15 +378,33 @@ export class Supervisor implements WolfRegistry {
         ...(this.opts.keyFile ? { ...this.packKeysFor(c.config), WOLFPACK_KEY_USES_FILE: keyUsesFileFor(this.opts.keyFile) } : {}),
         ...(this.opts.activityLaneRoot ? { WOLFPACK_ACTIVITY_LANE: join(this.opts.activityLaneRoot, c.config.identity.name) } : {}),
         WOLFPACK_SUPERVISED: "workerd",
+        [SIGN_IN_PIPE_ENV]: "3",
       },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
     });
     c.proc = proc;
+    c.saving = false;
+    c.savedAt = 0;
+    this.listenForSignIn(c, proc, proc.stdio[3] as Socket);
     this.line(c, `supervisor: spawned pid ${proc.pid ?? "?"}`);
-    this.pipeLines(c, proc.stdout, "");
-    this.pipeLines(c, proc.stderr, "");
+    this.pipeLines(c, proc.stdout!, "");
+    this.pipeLines(c, proc.stderr!, "");
     proc.on("error", (e) => this.line(c, `supervisor: spawn error: ${e.message}`));
     proc.on("close", (code, signal) => this.onExit(c, proc, code, signal));
+  }
+
+  private listenForSignIn(c: Child, proc: ChildProcess, pipe: Socket): void {
+    pipe.on("error", () => {});
+    pipe.on("data", (chunk: Buffer) => {
+      const saving = chunk.lastIndexOf(SIGN_IN_SAVING);
+      const saved = chunk.lastIndexOf(SIGN_IN_SAVED);
+      if (saving === saved || c.proc !== proc) return;
+      c.saving = saving > saved;
+      if (saving >= 0) c.savedAt = 0;
+      if (!c.saving) c.savedAt ||= Date.now();
+      c.rearm?.();
+    });
+    pipe.unref();
   }
 
   private onExit(c: Child, proc: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
@@ -417,6 +452,7 @@ export class Supervisor implements WolfRegistry {
     if (c.adopted && !this.wolfdUnits)
       throw new Error("this wolfd was adopted from a previous workerd and has no process handle; restart it from its own unit");
     await this.stopChild(c);
+    if (this.stopping) throw new Error("workerd is shutting down");
     c.failures = 0;
     if (!this.wolfdUnits) {
       this.spawnChild(c);
@@ -539,16 +575,31 @@ export class Supervisor implements WolfRegistry {
       if (c.state !== "failed") c.state = "stopped";
       return Promise.resolve();
     }
-    return new Promise((resolve) => {
-      const kill = setTimeout(() => {
+    if (c.stop?.proc === proc) return c.stop.done;
+    const done = new Promise<void>((resolve) => {
+      const stopAt = Date.now();
+      let kill: NodeJS.Timeout;
+      const expired = () => {
+        c.rearm = null;
         this.line(c, "supervisor: grace expired, SIGKILL");
         proc.kill("SIGKILL");
-      }, this.graceMs);
+      };
+      const arm = () => {
+        const most = stopAt + Math.max(this.graceMs, this.savingGraceMs);
+        const usual = Math.max(stopAt + this.graceMs, c.savedAt ? c.savedAt + SAVED_MARGIN_MS : 0);
+        clearTimeout(kill);
+        kill = setTimeout(expired, Math.max(0, (c.saving ? most : Math.min(most, usual)) - Date.now()));
+      };
+      c.rearm = arm;
+      arm();
       proc.once("close", () => {
+        c.rearm = null;
         clearTimeout(kill);
         resolve();
       });
       proc.kill("SIGTERM");
     });
+    c.stop = { proc, done };
+    return done;
   }
 }

@@ -44,7 +44,7 @@ The model has two tools. `service_tools` lists services and switched-on tools an
 5. connects through the gateway, which checks the address, follows no redirect and caps the answer;
 6. once connected, reads the rules again and repeats the checks that depend on them, then sends the call at most once.
 
-The answer is cut to size, stripped of the exact key and marked as outside text. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after the rules were read in step 6 can still be called that once. A tool that became Ask first by then is not sent. wolfd logs wolf, service ID, tool and outcome.
+The answer is cut to size, stripped of the key and marked as outside text. Stripping covers the plain key and, for keys of 8 bytes or more, its base64, base64url and URL-encoded forms; other disguises (hex, reversed, encrypted) are not caught. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after the rules were read in step 6 can still be called that once. A tool that became Ask first by then is not sent. wolfd logs wolf, service ID, tool and outcome.
 
 ## Ask first
 
@@ -65,6 +65,10 @@ The answer is cut to size, stripped of the exact key and marked as outside text.
 **Compatibility.** wolfd asks for the rules with `include=ask`: without it the ask rules are left out, because an older strict reader would refuse the whole answer (to an older wolf those tools are off). `GET /v1/work/requests` and needs-you list tool calls only with `include=tool_call`, because an older client cannot parse a request with no work item. If `asks.json` is unreadable, that requests list fails with 502; needs-you leaves tool calls out and logs it. After a hub rollback to a version without these routes, open entries stay on the wolf until a hub that has them returns.
 
 **Stopping.** wolfd stops polling, stops running calls, then waits for what they still have to report. Hub requests are not cut short (20 seconds each), so with a hung hub this can take 30 seconds or more, while the workerd supervisor kills after 5 seconds by default. A killed call is still not sent twice.
+
+A wolf that is stopping or restarting sends no further refresh token, and waits until those already sent are answered and saved (work-wolfpack-ZPiApP7). One renewal may take 30 seconds. What limits the wait is the cut-off, counted from the stop: workerd's supervisor kills after 5 s, or, while wolfd reports a sent renewal unsaved, after at most 15 s (the report is a byte on a pipe only wolfd holds, and one more says it is saved); a restart that wolfd does itself is cut off after 10 s, or at most 15 s; a `wolfd@` unit after its own stop timeout. Update workerd together with the wolves: an older workerd still kills at 5 s.
+
+A renewed token can still be lost to power loss, SIGKILL or a crash, and to a service that takes longer than the cut-off to answer after a stop, or longer than 30 seconds at any time: it may already have replaced the token. `wolfpack up` ends its processes after 8 s. A sign-in whose one-time code is being exchanged when the wolf stops has to be done again.
 
 ## Who is trusted with what
 

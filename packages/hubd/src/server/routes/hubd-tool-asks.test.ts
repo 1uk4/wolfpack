@@ -224,11 +224,17 @@ describe("tool asks", () => {
     expect((await claim(decided)).status).toBe(409);
   });
 
-  it("voids the waiting calls of a retired wolf", async () => {
-    const ask = await approved();
-    const tag = (await fetch(`${hub.url}/v1/pack`, { headers: owner })).headers.get("etag")!;
-    await ok({ ...owner, "If-Match": tag }, "POST", `${W1}/retire`, {});
-    expect((await ok(owner, "GET", `/v1/work/requests/${ask.id}`)).request).toMatchObject({ status: "rejected", ask: { state: "void" } });
+  it("drops a retired wolf's calls, arguments and all, and refuses a late claim and report", async () => {
+    const sent = await approved();
+    await claim(sent);
+    const waiting = await approved(action('{"n":"secret-argument-2"}'));
+    await ok(await etag(), "POST", `${W1}/retire`, {});
+    expect(readFileSync(join(dir, "connections", "asks.json"), "utf8")).not.toMatch(/secret-argument|Write a note/);
+    for (const status of ["pending", "approved", "rejected"])
+      expect((await ok(owner, "GET", `/v1/work/requests?status=${status}&include=tool_call`)).requests).toEqual([]);
+    for (const old of [sent, waiting]) expect((await claim(old)).status).toBeGreaterThanOrEqual(400);
+    expect((await result(sent.id, { state: "done", serviceError: false })).status).toBeGreaterThanOrEqual(400);
+    expect((await call(owner, "GET", `/v1/work/requests/${sent.id}`)).status).toBe(404);
   });
 
   it("accepts only the digest of exactly this action", async () => {
@@ -432,7 +438,21 @@ describe("tool asks", () => {
     expect((await result(ask.id, { state: "done", serviceError: false })).status).toBe(404);
     const own = bearer(createTokenStore(dir).issue("wolf:w1@h1", "w").token);
     expect((await call(own, "GET", `/v1/work/requests/${ask.id}`)).status).toBe(403);
-    expect((await ok(owner, "GET", `/v1/work/requests/${waiting.id}`)).request.ask.state).toBe("void");
+    expect((await call(owner, "GET", `/v1/work/requests/${waiting.id}`)).status).toBe(404);
+  });
+
+  it("removes the calls an earlier hub kept for a retired wolf, leaving the live ones", async () => {
+    const old = await approved();
+    const live = await filed(action('{"n":"live"}'));
+    await hub.close();
+    const path = join(dir, "connections", "asks.json");
+    const file = JSON.parse(readFileSync(path, "utf8"));
+    file.asks.find((s: any) => s.ask.id === old.id).retired = true;
+    writeFileSync(path, JSON.stringify(file));
+    hub = await start();
+    expect(readFileSync(path, "utf8")).not.toContain("secret-argument");
+    expect((await listed()).map((a) => a.id)).toEqual([live.id]);
+    expect((await claim(old)).status).toBe(404);
   });
 
   it("lets no other attempt claim a call once one has, in any later state or after a restart", async () => {

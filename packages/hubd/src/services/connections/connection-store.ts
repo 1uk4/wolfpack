@@ -457,7 +457,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           tidy(wolf);
           continue;
         }
-        attempt(`withdrawing the waiting calls of ${wolf}`, () => asks.revoke(wolf, undefined, "The wolf was retired or removed.", true));
+        attempt(`removing the calls of ${wolf}`, () => asks.forget(wolf));
         cache.delete(wolf);
         for (const name of sealed) if (wolfOfSealed(name) === wolf) removeSealed(name);
         attempt(`removing the connections of ${wolf}`, () => files.removeWolf(wolf));

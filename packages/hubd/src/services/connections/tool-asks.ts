@@ -32,6 +32,7 @@ export type StoredToolAsk = {
   revoked?: string;
   /** `unknown` because no result came in time, so a late result may still replace it. */
   hubUnknown?: true;
+  /** Only in files an earlier hub wrote: dropped on load. */
   retired?: true;
 };
 
@@ -61,7 +62,7 @@ const blocked = (a: ToolAskAction, blocks: ServiceBlock[] | undefined) =>
   blocks?.some((b) => (b.service === a.service || b.service === a.origin) && (b.tool === undefined || b.tool === a.tool)) === true;
 const waiting = (state: ToolAskState) => state === "pending" || state === "approved";
 const open = (state: ToolAskState) => waiting(state) || state === "sending";
-const of = (s: StoredToolAsk, wolf: string) => !s.retired && s.ask.action.wolf === wolf;
+const of = (s: StoredToolAsk, wolf: string) => s.ask.action.wolf === wolf;
 function unready(now: CurrentTool | undefined): string | undefined {
   if (now?.state !== "connected" || !now.hasKey) return "that service is not connected";
   return now.keyPending ? "a new key is waiting for the wolf" : undefined;
@@ -95,7 +96,13 @@ export function createToolAsks(d: {
   changed(): void;
 }) {
   let cache: StoredToolAsk[] | undefined;
-  const load = () => (cache ??= d.read());
+  function load(): StoredToolAsk[] {
+    if (cache) return cache;
+    const stored = d.read();
+    const kept = stored.filter((s) => !s.retired);
+    if (kept.length < stored.length) d.write(kept);
+    return (cache = kept);
+  }
   const stamp = () => new Date(d.now()).toISOString();
 
   function finish(s: StoredToolAsk, state: ToolAskState, reason?: string): void {
@@ -127,12 +134,11 @@ export function createToolAsks(d: {
     const recent = d.now() - TOOL_ASK_DECLINED_REFUSAL_MS;
     const drop = new Set(
       asks
-        .filter((s) => !open(s.ask.state) && !(s.hubUnknown && !s.retired))
+        .filter((s) => !open(s.ask.state) && !s.hubUnknown)
         .sort((a, b) => Date.parse(b.ask.finishedAt!) - Date.parse(a.ask.finishedAt!))
         .filter((s) => {
-          const whose = `${s.ask.action.wolf}${s.retired ? " retired" : ""}`;
-          const n = (kept.get(whose) ?? 0) + 1;
-          kept.set(whose, n);
+          const n = (kept.get(s.ask.action.wolf) ?? 0) + 1;
+          kept.set(s.ask.action.wolf, n);
           return n > TOOL_ASKS_FINISHED_KEPT && !(s.ask.state === "declined" && Date.parse(s.ask.finishedAt!) > recent);
         }),
     );
@@ -191,12 +197,21 @@ export function createToolAsks(d: {
   return {
     settle,
 
-    wolfOf: (id: string): string | undefined => load().find((s) => s.ask.id === id && !s.retired)?.ask.action.wolf,
+    wolfOf: (id: string): string | undefined => load().find((s) => s.ask.id === id)?.ask.action.wolf,
 
-    wolves: (): string[] => [...new Set(load().flatMap((s) => (s.retired ? [] : [s.ask.action.wolf])))],
+    wolves: (): string[] => [...new Set(load().map((s) => s.ask.action.wolf))],
+
+    /** A retired or removed wolf keeps no call: its arguments go, and nothing is left to claim or report. */
+    forget(wolf: string): void {
+      update((draft) => {
+        const before = draft.length;
+        for (let i = before - 1; i >= 0; i--) if (of(draft[i]!, wolf)) draft.splice(i, 1);
+        return draft.length < before;
+      });
+    },
 
     /** Withdraws the open calls of a wolf, or of one of its connections. A corrupt file is left alone: nothing in it can be claimed. */
-    revoke(wolf: string, connectionId: string | undefined, reason: string, retired = false): void {
+    revoke(wolf: string, connectionId: string | undefined, reason: string): void {
       try {
         load();
       } catch {
@@ -208,10 +223,6 @@ export function createToolAsks(d: {
           const a = s.ask.action;
           if (!of(s, wolf) || (connectionId !== undefined && a.connectionId !== connectionId)) continue;
           if (withdraw(s, reason)) changed = true;
-          if (retired) {
-            s.retired = true;
-            changed = true;
-          }
         }
         return changed;
       });
@@ -269,7 +280,7 @@ export function createToolAsks(d: {
         .filter((r) => r.status === status);
     },
 
-    cardKeys: (): Set<string> => new Set(load().flatMap((s) => (s.retired ? [] : [`${s.ask.action.wolf}:${s.ask.id}`]))),
+    cardKeys: (): Set<string> => new Set(load().map((s) => `${s.ask.action.wolf}:${s.ask.id}`)),
 
     decide(id: string, approve: boolean, by: { actor: string; device: string }, reason: string | undefined, blocks?: ServiceBlock[]) {
       settle(blocks);

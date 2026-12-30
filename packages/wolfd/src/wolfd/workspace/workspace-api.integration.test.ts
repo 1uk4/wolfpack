@@ -217,6 +217,12 @@ describe("change set and diff routes", () => {
     rmSync(join(keys, "cn-a.json"));
     expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
   });
+  it("refuses the key folder under another spelling, and when the folder itself is gone", async () => {
+    deps.den = den;
+    const set = deps.changes!.openSet({ threadId: "w/home", root: base });
+    for (const path of ["den/Connections/cn-a.json", "den/connections/cn-a.json"])
+      expect(await reason(workspaceDiff(deps, set.id, path))).toBe("forbidden:denied");
+  });
   it("answers the base diff from a 2 s cache", async () => {
     const set = await seeded();
     let clock = 0;

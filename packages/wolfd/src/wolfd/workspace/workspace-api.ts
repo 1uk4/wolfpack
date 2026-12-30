@@ -1,5 +1,5 @@
 import { constants, realpathSync } from "node:fs";
-import { open, realpath } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
@@ -60,6 +60,8 @@ async function realNearest(p: string): Promise<string> {
   const parent = dirname(p);
   return parent === p ? p : join(await realNearest(parent), basename(p));
 }
+
+const statOrUndefined = (p: string) => stat(p, { bigint: true }).catch(() => undefined);
 
 /** The real path of `root` when it is (a symlink to) a registered root, else 403. */
 export async function registeredRoot(deps: WorkspaceApiDeps, root: string | null): Promise<string> {
@@ -146,12 +148,16 @@ function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
   return set;
 }
 
+/** Folders are matched by device and inode, as a case-insensitive disk has many spellings of one; a missing one by name. */
 export async function holdsServiceKeys(deps: WorkspaceApiDeps, path: string): Promise<boolean> {
   if (!deps.den) return false;
-  const keys = await realOrUndefined(join(deps.den, "connections"));
-  if (!keys) return false;
-  const real = await realNearest(path);
-  return real === keys || real.startsWith(keys + sep);
+  const keys = await realNearest(join(deps.den, "connections"));
+  const keysStat = await statOrUndefined(keys);
+  for (let p = await realNearest(path); ; p = dirname(p)) {
+    const s = await statOrUndefined(p);
+    if (s ? s.dev === keysStat?.dev && s.ino === keysStat.ino : p.toLowerCase() === keys.toLowerCase()) return true;
+    if (dirname(p) === p) return false;
+  }
 }
 
 function checkRel(rel: string | null): string {

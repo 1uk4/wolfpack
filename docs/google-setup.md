@@ -100,7 +100,7 @@ Anyone can send you an email or a calendar invitation. The text in it can try to
 
 A wolf has a shell and network access. **Nothing here stops it from leaking what it reads.**
 
-The shell can also reach the sign-in itself. Used directly, it skips the wolf's tools, their settings and the asking. With **Read and draft**, it could change or delete your drafts, including ones you wrote yourself. Our tests showed that Google refuses to send with this sign-in. With **Add and move events**, that could include inviting people, which emails them, and deleting events. The read-only choices give a sign-in that cannot write.
+The shell can also reach the sign-in itself. Used directly, it skips the wolf's tools, their settings and the asking. With **Read and draft**, it could change or delete your drafts, including ones you wrote yourself. In a separate test of the permissions alone, with a real account, Google refused to send mail with them. With **Add and move events**, that could include inviting people, which emails them, and deleting events. The read-only choices give a sign-in that cannot write.
 
 The connection is labelled **Not protected**. A protected mode, where the shell cannot reach the sign-in, does not exist yet. We recommend waiting for it before you connect real mail. If you connect now, use an account that holds nothing sensitive, or pick the read-only choices.
 

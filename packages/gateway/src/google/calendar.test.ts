@@ -7,7 +7,19 @@ function setup({ port = true } = {}) {
   const fake = fakeGoogle();
   const filed: ApprovalRequest[] = [];
   const approvals = { file: async (request: ApprovalRequest) => ({ id: `ask-${filed.push(request)}` }) };
-  const backend = createGoogleBackend({ connectionId: "c1", http: fake.http, accessToken: async () => TOKEN, ...(port && { approvals }) });
+  const rules = {
+    read: async () => ({
+      tools: Object.fromEntries((await backend.listTools()).tools.map((t) => [t.name, { allow: true, definitionHash: t.hash }])),
+      blocked: [],
+    }),
+  };
+  const backend: GoogleBackend = createGoogleBackend({
+    connectionId: "c1",
+    rules,
+    http: fake.http,
+    accessToken: async () => TOKEN,
+    ...(port && { approvals }),
+  });
   return { fake, filed, backend };
 }
 
@@ -257,6 +269,23 @@ describe("Calendar tools", () => {
     expect(filed[0]!.summary).toContain(`"${readable} a\\u{3164}b\\u{34f}c\\u{fe0f}d\\u{3000}e\\u{a0}f\\u{e0041}"`);
   });
 
+  it.each([
+    ["add_event", { title: "t", ...times }],
+    ["invite_people", { guests: [guest.email], title: "t", ...times }],
+  ])("names the event to check when %s has an unknown outcome", async (name, args) => {
+    const { fake, filed, backend } = setup();
+    fake.failNext("POST", { status: 503 });
+    let outcome: { status: string; said: string } = await call(backend, name, args);
+    if (name === "invite_people") {
+      const approved = await backend.runApproved(filed[0]!);
+      outcome = { status: approved.status, said: approved.status === "done" ? approved.text : approved.error.message };
+    }
+    expect(outcome.status).toBe("unknown");
+    const id = String(fake.writes()[0]!.body!["id"]);
+    expect(outcome.said).toContain(`under id ${id}`);
+    expect(outcome.said).toContain("get_event");
+  });
+
   it.each(["update_event", "delete_event", "invite_people"])("refuses %s on a cancelled event instead of asking", async (name) => {
     const { fake, filed, backend } = setup();
     fake.putEvent({ id: "e1", status: "cancelled" });
@@ -265,6 +294,17 @@ describe("Calendar tools", () => {
     expect(outcome.status).toBe("not_sent");
     expect(outcome.said).toContain("cancelled");
     expect([filed, fake.writes()]).toEqual([[], []]);
+  });
+
+  it("passes a page token on, and does not call an empty page with a next one the end", async () => {
+    const { fake } = setup();
+    const http: typeof fake.http = async (request) => (await fake.http(request), { status: 200, headers: {}, body: '{"nextPageToken":"n2"}' });
+    const rules = { read: async () => ({ tools: {}, blocked: [] }) };
+    const backend = createGoogleBackend({ connectionId: "c1", rules, http, accessToken: async () => TOKEN });
+    const { said } = await call(backend, "list_events", { pageToken: "p1" });
+    expect(said).toContain("More results: pageToken n2");
+    expect(said).not.toContain("No events found");
+    expect(fake.requests.map((r) => r.url.searchParams.get("pageToken"))).toEqual(["p1"]);
   });
 
   it("moves an ordinary event with reminders and a colour without asking", async () => {

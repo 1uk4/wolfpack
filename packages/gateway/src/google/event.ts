@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ApprovalRequest } from "../approval.js";
 import { GatewayError } from "../errors.js";
 import { GoogleStatus, type Session } from "./api.js";
 
@@ -31,6 +32,14 @@ export async function readEvent(google: Session, eventId: string): Promise<Store
   if (event["status"] === "cancelled") throw new GatewayError("refused", "the event is cancelled, so nothing was changed");
   if (typeof etag !== "string" || !ETAG.test(etag)) throw unreadable("it has no version to check the change against");
   return { ...event, etag };
+}
+
+export async function unchanged(google: Session, eventId: string, precondition: ApprovalRequest["precondition"]): Promise<StoredEvent> {
+  if (precondition?.eventId !== eventId || !precondition.etag)
+    throw new GatewayError("refused", "the approval does not say which version of this event it is for");
+  const event = await readEvent(google, eventId);
+  if (event.etag !== precondition.etag) throw changed();
+  return event;
 }
 
 export async function write<T>(work: () => Promise<T>): Promise<T> {

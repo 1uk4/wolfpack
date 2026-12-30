@@ -3,7 +3,12 @@ import { b64, fakeGoogle, TOKEN, type FakeGoogle } from "../__fixtures__/fake-go
 import { createGoogleBackend, type GoogleBackend } from "./backend.js";
 
 function setup(fake: FakeGoogle = fakeGoogle()) {
-  const backend = createGoogleBackend({ connectionId: "c1", http: fake.http, accessToken: async () => TOKEN });
+  const backend = createGoogleBackend({
+    connectionId: "c1",
+    rules: { read: async () => ({ tools: {}, blocked: [] }) },
+    http: fake.http,
+    accessToken: async () => TOKEN,
+  });
   return { fake, backend };
 }
 

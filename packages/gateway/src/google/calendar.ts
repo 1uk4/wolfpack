@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { GatewayError } from "../errors.js";
 import { GoogleStatus, type Session } from "./api.js";
-import { fields, readEvent, startOf, text, when, write, type Event, type StoredEvent } from "./event.js";
+import { fields, readEvent, startOf, text, unchanged, when, write, type Event, type StoredEvent } from "./event.js";
 import { needsOk } from "./guest-check.js";
 import { bareAddress } from "./mime.js";
 import { detailLines, eventLines, invitationLines, summaryOf, type Details } from "./summary.js";
-import { id, tool, type Ask, type Tool } from "./tool.js";
+import { id, tool, type Approval, type Ask, type Tool } from "./tool.js";
 import { NOTICE, oneLine, quote } from "./untrusted.js";
 
 const title = z.string().min(1).max(500);
@@ -106,6 +106,20 @@ function existingGuests(event: Event): Event[] {
   return attendees as Event[];
 }
 
+async function invited(args: z.output<typeof invitation>, google: Session, { precondition, emailGuests }: Approval): Promise<string> {
+  const sendUpdates = emailGuests ? "all" : "none";
+  const guests = unique(args.guests).map((email) => ({ email }));
+  if (args.eventId === undefined) {
+    if (precondition) throw new GatewayError("refused", "the approval is for an existing event, the call is for a new one");
+    return insert(google, { ...eventBody(args), attendees: guests }, sendUpdates);
+  }
+  const event = await unchanged(google, args.eventId, precondition);
+  const already = existingGuests(event);
+  const known = new Set(already.map((a) => text(fields(a)["email"]).toLowerCase()));
+  const attendees = [...already, ...guests.filter(({ email }) => !known.has(email.toLowerCase()))];
+  return patch(google, args.eventId, event, { attendees }, sendUpdates);
+}
+
 const update = z
   .strictObject({ eventId: id, ...details })
   .refine(({ eventId: _, ...changes }) => Object.values(changes).length > 0, "give something to change")
@@ -147,16 +161,42 @@ export const calendarTools: Tool[] = [
     z.strictObject({ title, start: when, end: when, location, description }).refine(timesFit, TIMES),
     (args, google) => insert(google, eventBody(args), "none"),
   ),
-  tool("invite_people", "Add a new event with guests, or invite guests to an existing event. The owner is asked first.", invitation, invite),
-  tool("update_event", "Move or change an event. Guests cannot be changed here.", update, async ({ eventId, ...changes }, google) => {
-    const event = await readEvent(google, eventId);
-    const timeOnly = Object.keys(changes).every((key) => key === "start" || key === "end");
-    const why = needsOk(event, { timeOnly });
-    if (why.length === 0) return patch(google, eventId, event, eventBody(changes, true), "none");
-    return ask(eventId, event, ["Change an event.", `Asking because ${why.join("; ")}.`, ...eventLines(eventId, event), ...detailLines("New ", changes)]);
+  tool("invite_people", "Add a new event with guests, or invite guests to an existing event. The owner is asked first.", invitation, invite, {
+    approved: invited,
+    invites: true,
   }),
-  tool("delete_event", "Delete an event. The owner is always asked first.", z.strictObject({ eventId: id }), async ({ eventId }, google) => {
-    const event = await readEvent(google, eventId);
-    return ask(eventId, event, ["Delete an event.", ...eventLines(eventId, event)]);
-  }),
+  tool(
+    "update_event",
+    "Move or change an event. Guests cannot be changed here.",
+    update,
+    async ({ eventId, ...changes }, google) => {
+      const event = await readEvent(google, eventId);
+      const timeOnly = Object.keys(changes).every((key) => key === "start" || key === "end");
+      const why = needsOk(event, { timeOnly });
+      if (why.length === 0) return patch(google, eventId, event, eventBody(changes, true), "none");
+      return ask(eventId, event, ["Change an event.", `Asking because ${why.join("; ")}.`, ...eventLines(eventId, event), ...detailLines("New ", changes)]);
+    },
+    {
+      async approved({ eventId, ...changes }, google, { precondition }) {
+        const event = await unchanged(google, eventId, precondition);
+        return patch(google, eventId, event, eventBody(changes, true), "none");
+      },
+    },
+  ),
+  tool(
+    "delete_event",
+    "Delete an event. The owner is always asked first.",
+    z.strictObject({ eventId: id }),
+    async ({ eventId }, google) => {
+      const event = await readEvent(google, eventId);
+      return ask(eventId, event, ["Delete an event.", ...eventLines(eventId, event)]);
+    },
+    {
+      async approved({ eventId }, google, { precondition }) {
+        const event = await unchanged(google, eventId, precondition);
+        await write(() => google.send("deleteEvent", { id: eventId, query: { sendUpdates: "none" }, ifMatch: event.etag }));
+        return `Event ${eventId} deleted.`;
+      },
+    },
+  ),
 ];

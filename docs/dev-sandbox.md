@@ -152,6 +152,7 @@ A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP s
 e2e=packages/devtools/src/stack/service-e2e/run.mjs
 node $e2e check [--keep] [--only ask-0,ask-g]     # scripted cases, no model; --keep leaves the folder and logs
 node $e2e check-sign-in [--keep]                  # browser sign-in against a fake sign-in server; the check plays the owner's browser
+node $e2e check-sign-in-console [--keep]          # the same sign-in, clicked through the real console in headless Chromium (1440 and 390 wide)
 node $e2e start [--console-port 3290] [--ask]     # the same stack with the console, to use by hand
 node $e2e status | stop | change-tool | restore-tool | hub-down | hub-up
 ```

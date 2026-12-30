@@ -33,7 +33,7 @@ export async function eventually(check, what, timeoutMs = 30_000) {
   }
 }
 
-const freePort = () =>
+export const freePort = () =>
   new Promise((done) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
       const { port } = s.address();

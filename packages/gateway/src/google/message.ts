@@ -10,8 +10,8 @@ interface Part {
   parts?: unknown;
 }
 
-const SHOWN = ["From", "To", "Cc", "Bcc", "Reply-To", "Date", "Subject", "Message-ID", "References"];
-export const SUMMARY_HEADERS = ["From", "To", "Date", "Subject"];
+const SHOWN = ["From", "To", "Cc", "Bcc", "Reply-To", "Date", "Subject", "Message-ID", "In-Reply-To", "References"];
+export const SUMMARY_HEADERS = ["From", "To", "Cc", "Bcc", "Date", "Subject", "In-Reply-To"];
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 

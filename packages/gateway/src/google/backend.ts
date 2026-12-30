@@ -54,7 +54,10 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
       return typeof result === "string" ? done(result, false) : result;
     } catch (error) {
       if (error instanceof GoogleStatus && error.status >= 400 && error.status < 500 && error.status !== 408) return done(error.message, true);
-      if (error instanceof GatewayError) return { status: error.sent ? "unknown" : "not_sent", error };
+      if (error instanceof GatewayError) {
+        const said = cap(google.redact(error.message), maxResultChars).text;
+        return { status: error.sent ? "unknown" : "not_sent", error: new GatewayError(error.kind, said, error.sent) };
+      }
       return { status: "unknown", error: new GatewayError("server_error", "Google's answer could not be used", true) };
     }
   }

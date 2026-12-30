@@ -15,7 +15,12 @@ export function bareAddress(value: string): boolean {
 const MAX_MAILBOX = 400;
 const QUOTED_NAME = /^"[^"\\]{1,100}"$/;
 
-function split(value: string): { name?: string; address: string } {
+interface Entry {
+  name?: string;
+  address: string;
+}
+
+function split(value: string): Entry {
   const open = value.lastIndexOf("<");
   if (open < 0 || !value.endsWith(">")) return { address: value };
   let end = open;
@@ -29,14 +34,34 @@ export function mailbox(value: string): boolean {
   return headerSafe(value) && bareAddress(address) && (!name || DISPLAY_NAME.test(name) || QUOTED_NAME.test(name));
 }
 
-export function addresses(list: string): string[] {
-  const out: string[] = [];
+function outsideQuotes(value: string): string {
+  let out = "";
+  let quoted = false;
+  for (let at = 0; at < value.length; at++) {
+    const char = value[at];
+    if (quoted && char === "\\") at++;
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted) out += char;
+  }
+  return quoted ? `${out}"` : out;
+}
+
+export const hasComment = (list: string): boolean => outsideQuotes(list).includes("(");
+
+export const readable = ({ name, address }: Entry): boolean => bareAddress(address) && !/[<>"@:;\\]/.test(outsideQuotes(name ?? ""));
+
+export const hasName = ({ name }: Entry): boolean => Boolean(name?.replaceAll('"', "").trim());
+
+export const addresses = (list: string): string[] => entries(list).map((entry) => entry.address);
+
+export function entries(list: string): Entry[] {
+  const out: Entry[] = [];
   let quoted = false;
   let angled = false;
   let from = 0;
   const take = (to: number) => {
     const one = list.slice(from, to).trim();
-    if (one) out.push(split(one).address);
+    if (one) out.push(split(one));
     from = to + 1;
   };
   for (let at = 0; at < list.length; at++) {

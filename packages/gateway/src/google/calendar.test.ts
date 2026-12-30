@@ -232,6 +232,7 @@ describe("Calendar tools", () => {
       "https://meet.example.com/abc",
       "4321",
       "salaries.xlsx",
+      "https://example.com/f",
     ]) {
       expect(summary).toContain(shown);
     }
@@ -249,10 +250,11 @@ describe("Calendar tools", () => {
   });
 
   it.each([
-    ["is too long to show", { description: "d".repeat(30_000) }, "too large"],
+    ["is too long to show", { description: "d".repeat(30_000) }, "too large to show the owner in full"],
+    ["has one field too long to show", { location: "l".repeat(30_000) }, "the longest is Its location"],
     ["has a video call with no link", { conferenceData: { createRequest: {} } }, "cannot be shown"],
     ["has an attachment with no name", { attachments: [{}] }, "cannot be shown"],
-    ["has a description that is not text", { description: { html: "x" } }, "cannot be shown"],
+    ["has a description that is not text", { description: { html: "x" } }, "cannot be shown to the owner"],
   ])("files nothing for an invitation to an event that %s", async (_what, extra, why) => {
     const { fake, filed, backend } = setup();
     fake.putEvent({ id: "e1", start: { date: "2027-01-04" }, end: { date: "2027-01-05" }, ...extra });
@@ -270,11 +272,33 @@ describe("Calendar tools", () => {
   });
 
   it.each([
+    ["Unicode tag characters", "\u{e0061}", "\\u{e0061}"],
+    ["variation selectors", "\u{e0101}", "\\u{e0101}"],
+    ["zero width spaces", "\u200b", "\\u{200b}"],
+  ])("shows a run of %s one by one, not as a count", async (_what, hidden, escape) => {
+    const { filed, backend } = setup();
+    await call(backend, "invite_people", { guests: [guest.email], title: `a${hidden.repeat(12)}b 1\ufe0f\u20e3`, ...times });
+    expect(filed[0]!.summary).toContain(`Its title: "a${escape.repeat(12)}b 1\ufe0f\u20e3"`);
+  });
+
+  it.each([
+    ["by default", {}, [false, true, true]],
+    ["when the event allows changes", { guestsCanModify: true }, [true, true, true]],
+    ["when the event allows neither inviting nor seeing", { guestsCanInviteOthers: false, guestsCanSeeOtherGuests: false }, [false, false, false]],
+  ])("says what new guests may do %s", async (_what, extra, expected) => {
+    const { fake, filed, backend } = setup();
+    fake.putEvent({ id: "e1", ...extra });
+    await call(backend, "invite_people", { eventId: "e1", guests: [guest.email] });
+    const rights = ["change the event", "invite others", "see the other guests"];
+    expect(rights.map((right) => filed[0]!.summary.includes(`New guests will be able to ${right}`))).toEqual(expected);
+  });
+
+  it.each([
     ["add_event", { title: "t", ...times }],
     ["invite_people", { guests: [guest.email], title: "t", ...times }],
   ])("names the event to check when %s has an unknown outcome", async (name, args) => {
     const { fake, filed, backend } = setup();
-    fake.failNext("POST", { status: 503 });
+    fake.failNext("POST", { status: 503, message: "backend error" });
     let outcome: { status: string; said: string } = await call(backend, name, args);
     if (name === "invite_people") {
       const approved = await backend.runApproved(filed[0]!);
@@ -284,6 +308,7 @@ describe("Calendar tools", () => {
     const id = String(fake.writes()[0]!.body!["id"]);
     expect(outcome.said).toContain(`under id ${id}`);
     expect(outcome.said).toContain("get_event");
+    expect(outcome.said.split("\n").find((line) => line.includes(id))).not.toMatch(/^\| /);
   });
 
   it.each(["update_event", "delete_event", "invite_people"])("refuses %s on a cancelled event instead of asking", async (name) => {

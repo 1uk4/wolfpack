@@ -3,13 +3,13 @@ import { fields, startOf, text, type Event } from "./event.js";
 import { bareAddress } from "./mime.js";
 
 const MAX_SUMMARY_CHARS = 20_000;
-const BLANK_RUN = /[\s\p{Default_Ignorable_Code_Point}\u2800]{8,}/gu;
+const BLANK_RUN = /[ \r\n]{8,}/gu;
 const UNSHOWABLE =
-  /(?<!\p{Extended_Pictographic})\uFE0F|(?!\uFE0F|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800"\\]|(?! )\p{Zs}/gu;
+  /(?<!\p{Extended_Pictographic})\uFE0F(?!(?<=[0-9#*]\uFE0F)\u20E3)|(?!\uFE0F|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800"\\]|(?! )\p{Zs}/gu;
 
 function run(blank: string): string {
   const length = [...blank].length;
-  const what = /^ +$/.test(blank) ? "spaces" : /^\n+$/.test(blank) ? "line breaks" : "blank characters";
+  const what = /^ +$/.test(blank) ? "spaces" : /^\n+$/.test(blank) ? "line breaks" : "spaces and line breaks";
   return `[${length} ${what}]`;
 }
 
@@ -26,8 +26,10 @@ function shown(value: string): string {
 export function summaryOf(lines: string[]): string {
   const summary = lines.join("\n");
   if (summary.length <= MAX_SUMMARY_CHARS) return summary;
-  const size = `${summary.length} characters, the limit is ${MAX_SUMMARY_CHARS}`;
-  throw new GatewayError("refused", `this is too large to show you in full (${size}), so nothing was asked or changed`);
+  const longest = lines.reduce((a, b) => (b.length > a.length ? b : a));
+  const field = longest.split(": ")[0]!.replace(" (text from Google)", "");
+  const size = `${summary.length} characters, the limit is ${MAX_SUMMARY_CHARS}; the longest is ${field}`;
+  throw new GatewayError("refused", `this is too large to show the owner in full (${size}), so nothing was asked or changed`);
 }
 
 export interface Details {
@@ -45,7 +47,7 @@ export function detailLines(prefix: string, details: Details): string[] {
   });
 }
 
-const unshowable = (what: string) => new GatewayError("refused", `the event's ${what} cannot be shown to you, so nothing was asked or changed`);
+const unshowable = (what: string) => new GatewayError("refused", `the event's ${what} cannot be shown to the owner, so nothing was asked or changed`);
 const google = (label: string, value: string) => `${label} (text from Google): ${shown(value)}`;
 
 function guestLines(event: Event): string[] {
@@ -108,19 +110,35 @@ function conferenceLines(event: Event): string[] {
   return lines;
 }
 
+function guestRights(event: Event): string[] {
+  const modify = event["guestsCanModify"];
+  const rights = [
+    ["change the event", modify !== undefined && modify !== false],
+    ["invite others", event["guestsCanInviteOthers"] !== false],
+    ["see the other guests", event["guestsCanSeeOtherGuests"] !== false],
+  ] as const;
+  return rights.flatMap(([right, given]) => (given ? [`New guests will be able to ${right}.`] : []));
+}
+
 export function invitationLines(event: Event): string[] {
   for (const key of ["summary", "location", "description"]) {
     if (event[key] !== undefined && typeof event[key] !== "string") throw unshowable(key);
   }
   if (["start", "end"].some((key) => event[key] !== undefined && !startOf(event[key]))) throw unshowable("times");
   if (event["gadget"] !== undefined) throw unshowable("gadget");
-  const attachments = list(event["attachments"], "attachments").map((file) => {
-    const name = text(file["title"]) || text(file["fileUrl"]);
-    if (!name) throw unshowable("attachments");
-    return google("Its attachment", name);
+  const attachments = list(event["attachments"], "attachments").flatMap((file) => {
+    const parts = [
+      ["Its attachment", file["title"]],
+      ["Its attachment link", file["fileUrl"]],
+    ] as const;
+    if (parts.some(([, value]) => value !== undefined && typeof value !== "string")) throw unshowable("attachments");
+    const lines = parts.flatMap(([label, value]) => (text(value) ? [google(label, text(value))] : []));
+    if (!lines.length) throw unshowable("attachments");
+    return lines;
   });
   const source = fields(event["source"]);
   return [
+    ...guestRights(event),
     google("Its description", text(event["description"])),
     ...conferenceLines(event),
     ...attachments,

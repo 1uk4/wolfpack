@@ -43,7 +43,7 @@ async function insert(google: Session, event: Event, sendUpdates: "all" | "none"
     const refusedByGoogle = error instanceof GoogleStatus && error.status < 500 && error.status !== 408;
     if (!(error instanceof GatewayError) || !error.sent || refusedByGoogle) throw error;
     const check = `the event may have been added under id ${eventId}: check it with get_event before trying again`;
-    throw new GatewayError(error.kind, `${error.message}; ${check}`, true);
+    throw new GatewayError(error.kind, `${check}; ${error.message}`, true);
   }
   return `Event ${eventId} added.`;
 }

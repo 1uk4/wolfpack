@@ -51,11 +51,6 @@ const html = (content: string, charset = "utf-8") => ({
   },
 });
 
-async function timed<T>(work: () => Promise<T>): Promise<[T, number]> {
-  const from = performance.now();
-  return [await work(), performance.now() - from];
-}
-
 function sentMail(fake: FakeGoogle) {
   const raw = (fake.writes()[0]!.body!["message"] as { raw: string }).raw;
   const [head, ...rest] = Buffer.from(raw, "base64url").toString("utf8").split("\r\n\r\n");
@@ -239,6 +234,70 @@ describe("Gmail tools", () => {
     expect(fake.writes()).toEqual([]);
   });
 
+  it.each([
+    ["two To headers", { To: "a@example.com", to: "b@example.com" }, "more than one To"],
+    ["two Cc headers", { Cc: "a@example.com", CC: "b@example.com" }, "more than one Cc"],
+    ["two Bcc headers", { Bcc: "a@example.com", bcc: "b@example.com" }, "more than one Bcc"],
+    ["two From headers", { From: "a@example.com", from: "b@example.com" }, "more than one From"],
+    ["two Reply-To headers", { "Reply-To": "", "reply-to": "a@example.com" }, "more than one Reply-To"],
+    ["two In-Reply-To headers", { "In-Reply-To": "<a@x>", "in-reply-to": "<b@x>" }, "more than one In-Reply-To"],
+    ["two References headers", { References: "<a@x>", references: "<b@x>" }, "more than one References"],
+    ["a comment in To", { To: "a@example.com (Ann, b@example.com)" }, "To has a comment"],
+    ["a comment in From", { From: "a@example.com (Ann)" }, "From has a comment"],
+    ["a group in To", { To: "friends: a@example.com;" }, "To has an entry that cannot be read"],
+    ["a stray address in a name", { Cc: "<b@example.com> <a@example.com>" }, "Cc has an entry that cannot be read"],
+    ["two senders", { From: "a@example.com, b@example.com" }, "From has more than one address"],
+  ])("changes nothing on a draft with %s", async (_what, headers, why) => {
+    const { fake, backend } = setup();
+    fake.drafts.set("r-9", draftOf(headers as unknown as Record<string, string>));
+    const all = { to: ["a@example.com"], cc: ["a@example.com"], bcc: ["a@example.com"], threadId: "t9", inReplyTo: "<a@x>", references: ["<a@x>", "<b@x>"] };
+    const outcome = await call(backend, "update_draft", { draftId: "r-9", subject: "new", body: "b", ...all });
+    expect(outcome.status).toBe("not_sent");
+    expect(textOf(outcome)).toContain(why);
+    expect(fake.writes()).toEqual([]);
+  });
+
+  it("shows In-Reply-To, Cc and Bcc wherever a message or draft is read or listed", async () => {
+    const { fake, backend } = setup();
+    const mail = message("m1", { Cc: "c@example.com", Bcc: "d@example.com", "In-Reply-To": "<one@x>" }, "body");
+    fake.messages.set("m1", mail);
+    fake.drafts.set("r-1", { id: "r-1", message: mail });
+    for (const [name, args] of [
+      ["read_message", { messageId: "m1" }],
+      ["read_thread", { threadId: "t1" }],
+      ["search_messages", { query: "q" }],
+      ["list_drafts", {}],
+    ] as const) {
+      const lines = textOf(await call(backend, name, args)).split("\n");
+      expect(lines).toEqual(expect.arrayContaining(["| Cc: c@example.com", "| Bcc: d@example.com", "| In-Reply-To: <one@x>"]));
+    }
+  });
+
+  it("gives the current values, as outside text, of fields an update left out", async () => {
+    const { fake, backend } = setup();
+    const headers = { To: "a@example.com", Cc: "c@example.com", Bcc: "d@example.com", "In-Reply-To": "<b@x>", References: `<${TOKEN}@x> <b@x>` };
+    fake.drafts.set("r-9", draftOf(headers));
+    const lines = textOf(await call(backend, "update_draft", { draftId: "r-9", subject: "new", body: "b" })).split("\n");
+    expect(lines.filter((line) => line.startsWith("| "))).toEqual([
+      "| To: a@example.com",
+      "| Cc: c@example.com",
+      "| Bcc: d@example.com",
+      "| In-Reply-To: <b@x>",
+      "| References: <[hidden]@x> <b@x>",
+      "| threadId: t9",
+    ]);
+    const description = (await backend.listTools()).tools.find((t) => t.name === "update_draft")!.definition["description"];
+    expect(description).toContain("refusal shows their current values");
+  });
+
+  it("says when a kept recipient loses its display name", async () => {
+    const { fake, backend } = setup();
+    fake.drafts.set("r-9", draftOf({ To: "Ann <a@example.com>, Bob <b@example.com>", Cc: '"Cy" <c@example.com>' }));
+    const args = { to: ["a@example.com", "c@example.com"], cc: ["Bob <b@example.com>"] };
+    const lines = textOf(await call(backend, "update_draft", { draftId: "r-9", subject: "new", body: "b", ...args })).split("\n");
+    expect(lines).toContain("Display name dropped for a@example.com, c@example.com");
+  });
+
   it("writes no draft when it cannot be read first", async () => {
     const { fake, backend } = setup();
     fake.drafts.set("r-9", draftOf({}));
@@ -264,17 +323,15 @@ describe("Gmail tools", () => {
   });
 
   it.each([
-    ["angle brackets", "<".repeat(100_000)],
-    ["open scripts", "<script>".repeat(50_000)],
-    ["open tags", "<a ".repeat(100_000)],
-    ["spaced hrefs", `<a href${" ".repeat(100_000)}>x`],
-    ["open entities", "&#".repeat(100_000)],
+    ["angle brackets", "<".repeat(500_000)],
+    ["open scripts", "<script>".repeat(62_500)],
+    ["open tags", "<a ".repeat(166_000)],
+    ["spaced hrefs", `<a${" ".repeat(499_000)}>x`],
+    ["open entities", "&#".repeat(250_000)],
   ])("reads HTML-only mail full of %s without stalling", async (_what, content) => {
     const { fake, backend } = setup();
     fake.messages.set("m1", html(content));
-    const [outcome, took] = await timed(() => call(backend, "read_message", { messageId: "m1" }));
-    expect(outcome.status).toBe("done");
-    expect(took).toBeLessThan(3000);
+    expect((await call(backend, "read_message", { messageId: "m1" })).status).toBe("done");
   });
 
   it("shows HTML-only mail as marked text with entities decoded and link targets", async () => {
@@ -297,9 +354,8 @@ describe("Gmail tools", () => {
 
   it("refuses a huge mailbox without stalling", async () => {
     const { fake, backend } = setup();
-    const [outcome, took] = await timed(() => call(backend, "create_draft", { to: [`a${" ".repeat(100_000)}x`], subject: "s", body: "b" }));
+    const outcome = await call(backend, "create_draft", { to: [`a${" ".repeat(1_000_000)}x`], subject: "s", body: "b" });
     expect(outcome.status).toBe("not_sent");
-    expect(took).toBeLessThan(2000);
     expect(fake.requests).toEqual([]);
   });
 

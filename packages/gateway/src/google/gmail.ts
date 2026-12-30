@@ -118,7 +118,7 @@ export const gmailTools: Tool[] = [
   ),
   tool(
     "update_draft",
-    "Replace a saved plain text draft; nothing is sent. Give every To, Cc, Bcc and reply header it should keep: the call is refused if one it has is left out, if Bcc gains an address, or if it has attachments or other than plain text. The result lists the recipients and what changed.",
+    "Replace a saved plain text draft; nothing is sent. Give every To, Cc, Bcc and reply header it should keep: the call is refused if one it has is left out, if Bcc gains an address, or if it has attachments or other than plain text. If you leave one out, the refusal shows their current values; read_thread and list_drafts show To, Cc, Bcc and In-Reply-To too. The result lists the recipients and what changed.",
     draft.extend({ draftId: id }).refine(isWholeReply, REPLY),
     ({ draftId, ...args }, google) => save(google, args, draftId),
   ),

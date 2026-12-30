@@ -157,6 +157,7 @@ export interface KeyInfo {
   conservative?: string;
   /** The test files the scanner selected (content keys only): a `related` run executes exactly these. */
   tests?: string[];
+  conservativeTests?: string[];
   /** A selected test carries `// wolfpack-test: no-cache` (it reads repo files via fs): the run is never read from or written to the cache. */
   uncacheable?: boolean;
 }
@@ -182,14 +183,18 @@ const CONFIG_FILES = [
  * The test files a run selects and the files they depend on, or the reason that cannot be known.
  * `run` must name existing test files; `related` selects every test (default project) whose import closure holds a named file.
  */
-function selection(root: string, args: string[], r: Resolver): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
+function selection(
+  root: string,
+  args: string[],
+  r: Resolver,
+): { files: string[]; data: string[]; dist: string[]; tests: string[] } | { why: string; tests?: string[] } {
   const rest: string[] = [];
   for (let k = 1; k < args.length; k++) {
     const a = args[k]!;
     if (a === "-t" || a === "--testNamePattern") k++;
     else if (!a.startsWith("-")) rest.push(a);
   }
-  if (!rest.length) return "whole-suite run";
+  if (!rest.length) return { why: "whole-suite run" };
   let tests: string[];
   let c: Closure;
   if (args[0] === "related") {
@@ -197,13 +202,13 @@ function selection(root: string, args: string[], r: Resolver): { files: string[]
       ? consoleTestFiles(root)
       : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
     tests = relatedTests(root, rest, cand, r).tests;
-    if (!tests.length) return "no test file imports these files; vitest decides what is related";
+    if (!tests.length) return { why: "no test file imports these files; vitest decides what is related" };
     c = r.closure([...rest.filter((f) => CODE_FILE.test(f) && existsSync(join(root, f))), ...tests]);
   } else if (args[0] === "run" && rest.every((f) => TEST_FILE.test(f) && existsSync(join(root, f)))) {
     tests = rest;
     c = r.closure(tests);
-  } else return "the arguments are not a list of test files";
-  if (c.unresolved.length) return c.unresolved.slice(0, 3).join("; ");
+  } else return { why: "the arguments are not a list of test files" };
+  if (c.unresolved.length) return { why: c.unresolved.slice(0, 3).join("; "), tests };
   return { files: c.files, data: c.data, dist: c.dist, tests };
 }
 
@@ -233,13 +238,14 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
     `${process.platform}-${process.arch}`,
     ENV_ALLOW_LIST.map((k) => `${k}=${env[k] ?? ""}`).join("\n"),
   ];
-  if (typeof sel === "string") {
+  if ("why" in sel) {
     const dirty = gitOut(root, ["diff", "--name-only", "HEAD"]).split("\n").filter(Boolean);
     const untracked = gitOut(root, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
     const changed = [...new Set([...dirty, ...untracked])].sort().map((f) => `${f}=${fileHash(root, f)}`);
     const lock = ["package-lock.json", "pnpm-lock.yaml"].find((f) => existsSync(join(root, f)));
     return {
-      conservative: sel,
+      conservative: sel.why,
+      conservativeTests: sel.tests,
       key: sha("git", gitOut(root, ["ls-files", "-s"]), changed.join("\n"), lock ? `${lock}=${fileHash(root, lock)}` : "no-lockfile", ...common),
     };
   }

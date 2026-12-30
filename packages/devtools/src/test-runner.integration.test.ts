@@ -429,6 +429,25 @@ describe("wolfpack test runner: console tests", () => {
       expect(logs.filter((l) => l.includes("working out which console tests"))).toHaveLength(1);
     });
 
+    const addedOnceTheFilesArePicked = async (body: string) => {
+      const o = {
+        ...consoleBase(),
+        args: ["related", "apps/console/src/a.test.ts", "--run"],
+        env: env(),
+        settings: { slots: 1, workersPerRun: 2, relatedWarnAt: 0 },
+      };
+      const log = (l: string) => {
+        if (l.includes("console test files selected")) writeConsoleFile("late.test.ts", body);
+      };
+      expect(await runTests({ ...o, log })).toBe(0);
+      expect(await runTests(o)).toBe(0);
+      expect(calls()).toHaveLength(2);
+      expect(calls()[1]!.args).toContain("src/late.test.ts");
+    };
+    it("does not reuse a pass when a console test appeared after the files to run were picked", () => addedOnceTheFilesArePicked('import "./a.test";\n'));
+    it("does not reuse it either when the key covers the whole git state", () =>
+      addedOnceTheFilesArePicked('import "./a.test";\nawait import(`./${process.env.X}`);\n'));
+
     it("prints the count when more files are selected than the cap, and still runs them in one run", async () => {
       expect(
         await runTests({ ...rel({ args: ["related", "apps/console/src/x.ts", "--run"] }), settings: { slots: 1, workersPerRun: 2, relatedWarnAt: 1 } }),

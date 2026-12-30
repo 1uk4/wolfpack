@@ -335,6 +335,8 @@ export async function runTests(o: RunOptions): Promise<number> {
     try {
       const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, tick });
       if (first) selected = info.tests;
+      // console tests are picked before the key is made: a key that lists others covers tests this run would not execute
+      if (plan.kind === "console" && o.args[0] === "related" && String(info.tests ?? info.conservativeTests) !== String(plan.files)) return undefined;
       if (info.uncacheable) {
         if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");
         return undefined;

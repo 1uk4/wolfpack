@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Extension, ToolContext } from "@wolfpack/engine/extension";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { conversationReaderFor, ENGINE_CONTEXT, openWolfEngine, type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
 import { definitionHash } from "@wolfpack/gateway";
@@ -33,6 +34,7 @@ let compacted: number;
 let logs: string[];
 let hubUrl: string;
 let onScope: (() => void) | undefined;
+let keepFails = false;
 const hub = { down: false, answer: undefined as unknown, changes: [] as object[] };
 const service = {
   requests: 0,
@@ -64,6 +66,7 @@ beforeEach(async () => {
     onDiscover: undefined,
   });
   onScope = undefined;
+  keepFails = false;
   compacted = 0;
   logs = [];
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
@@ -168,7 +171,8 @@ beforeEach(async () => {
     models: scripted.models,
     extensions: [
       adaptToDurable(
-        createServiceToolsExtension({
+        failingKeep(
+          createServiceToolsExtension({
           wolf: "w1",
           services: connections,
           hub: serviceHub,
@@ -179,12 +183,25 @@ beforeEach(async () => {
           },
           log: (l) => logs.push(l),
         }),
+        ),
         { wolfDen: den, wolfName: "w1" },
       ),
     ],
   });
   home = await engine.conversations.root(init());
 });
+
+/** The extension as the engine gets it, with a hook to make recording "sending" fail. */
+function failingKeep(extension: Extension): Extension {
+  const keep = async () => {
+    throw new Error("disk full");
+  };
+  const tools = extension.tools!.map((t) => ({
+    ...t,
+    execute: (args: never, c: ToolContext) => t.execute(args, keepFails ? { ...c, keepIfAborted: keep } : c),
+  }));
+  return { ...extension, tools };
+}
 
 afterEach(async () => {
   await connections.stop();
@@ -457,6 +474,15 @@ describe("service tools", () => {
     const [answer] = await turn(home, call());
     expect(answer).toContain("state could not be read");
     expect(answer).not.toContain("compacted");
+    expect(service.calls).toEqual([]);
+  });
+
+  it("sends nothing and does not claim a stop when noting the send fails", async () => {
+    await turn(home, schema);
+    keepFails = true;
+    const [answer] = await turn(home, call());
+    expect(answer).toContain("Not sent: the call could not be noted");
+    expect(answer).not.toContain("stopped");
     expect(service.calls).toEqual([]);
   });
 

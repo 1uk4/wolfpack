@@ -246,8 +246,10 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       await c.keepIfAborted?.(
         "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
       );
-    } catch {
-      return stopped;
+    } catch (e) {
+      if (c.signal?.aborted) return stopped;
+      d.log(`connections: a call could not be noted as being sent: ${e instanceof Error ? e.message : String(e)}`);
+      return [fail("Not sent: the call could not be noted as being sent. Try again."), "not_noted"];
     }
     let refused: [ToolResult, string] | undefined;
     // Connecting can take long, at a pace the service sets: the rules are read again once it is done.

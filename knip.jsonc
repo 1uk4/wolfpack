@@ -51,11 +51,8 @@
       "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs"],
       "ignoreBinaries": ["iconutil"],
     },
-    "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
-    // openssl is a system binary (the TLS integration test makes its certificates with it)
-    "packages/gateway": { "ignoreBinaries": ["openssl"] },
     // system binary
     // bench/: run by hand (node bench/run-ts.mjs …), not imported
     "packages/hubd": { "entry": ["bench/*.{mjs,ts}"], "ignoreBinaries": ["systemd-notify"] },

@@ -33,11 +33,11 @@ function otherParts(raw: unknown, depth: number): string[] {
   checkDepth(depth);
   const part = (raw ?? {}) as Part;
   const type = typeof part.mimeType === "string" ? part.mimeType.toLowerCase() : "";
-  if (typeof part.filename === "string" && part.filename) return [`the attachment ${oneLine(words(part.filename))}`];
+  if (typeof part.filename === "string" && part.filename) return [`attachment: ${oneLine(words(part.filename))}`];
   if ((type === "multipart/mixed" || type === "multipart/alternative") && Array.isArray(part.parts)) {
     return part.parts.flatMap((child) => otherParts(child, depth + 1));
   }
-  return type === "text/plain" ? [] : [`a ${oneLine(type) || "unknown"} part`];
+  return type === "text/plain" ? [] : [`part of type: ${oneLine(type) || "unknown"}`];
 }
 
 const FIELDS = [
@@ -97,7 +97,10 @@ export async function readDraft(google: Session, draftId: string): Promise<Store
   const payload = message.payload;
   if (draft["id"] !== draftId || !payload || !Array.isArray(payload.headers)) throw nothingChanged("the draft could not be read in full");
   const lost = otherParts(payload, 0);
-  if (lost.length) throw nothingChanged(`replacing the draft would lose ${lost.join(", ")}; create a new draft instead`);
+  if (lost.length) {
+    const why = "replacing the draft would lose attachments or parts that are not plain text, so nothing was changed; create a new draft instead";
+    throw new GatewayError("refused", `${why}. They are listed below. ${NOTICE}\n${quote(lost.join("\n"))}`);
+  }
   checkHeaders(payload);
   if (header(payload, "Reply-To")) throw nothingChanged("replacing the draft would lose its Reply-To; create a new draft instead");
 
@@ -116,6 +119,7 @@ export async function readDraft(google: Session, draftId: string): Promise<Store
     changes(next) {
       const missing: string[] = FIELDS.filter(([name, key]) => had[key] && !next[key]?.length).map(([name]) => name);
       if (inReplyTo && !next.inReplyTo) missing.push("In-Reply-To", "the thread");
+      else if (references.length && !next.inReplyTo) missing.push("References");
       else if (next.inReplyTo) {
         const kept = next.references?.length ? next.references : [next.inReplyTo];
         if (!references.every((r) => kept.includes(r))) missing.push("References");

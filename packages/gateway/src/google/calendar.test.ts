@@ -293,6 +293,15 @@ describe("Calendar tools", () => {
     expect(rights.map((right) => filed[0]!.summary.includes(`New guests will be able to ${right}`))).toEqual(expected);
   });
 
+  it("says what guests of a new event may do", async () => {
+    const { filed, backend } = setup();
+    await call(backend, "invite_people", { guests: [guest.email], title: "t", ...times });
+    expect(filed[0]!.summary.match(/New guests will be able to .*/g)).toEqual([
+      "New guests will be able to invite others.",
+      "New guests will be able to see the other guests.",
+    ]);
+  });
+
   it.each([
     ["add_event", { title: "t", ...times }],
     ["invite_people", { guests: [guest.email], title: "t", ...times }],

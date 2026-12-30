@@ -5,7 +5,7 @@ import { GoogleStatus, type Session } from "./api.js";
 import { fields, readEvent, startOf, text, unchanged, when, write, type Event, type StoredEvent } from "./event.js";
 import { needsOk } from "./guest-check.js";
 import { bareAddress } from "./mime.js";
-import { detailLines, eventLines, invitationLines, summaryOf, type Details } from "./summary.js";
+import { detailLines, eventLines, guestRights, invitationLines, summaryOf, type Details } from "./summary.js";
 import { id, tool, type Approval, type Ask, type Tool } from "./tool.js";
 import { NOTICE, oneLine, quote } from "./untrusted.js";
 
@@ -91,7 +91,10 @@ async function invite(args: z.output<typeof invitation>, google: Session): Promi
   const guests = unique(args.guests);
   const who = `Guests to invite (${guests.length}): ${guests.join(", ")}`;
   if (args.eventId === undefined) {
-    return { summary: summaryOf(["Add an event and invite people.", who, ...detailLines("Its ", args), "Google will email the guests."]), emailGuests: true };
+    return {
+      summary: summaryOf(["Add an event and invite people.", who, ...detailLines("Its ", args), ...guestRights({}), "Google will email the guests."]),
+      emailGuests: true,
+    };
   }
   const event = await readEvent(google, args.eventId);
   existingGuests(event);

@@ -110,7 +110,7 @@ function conferenceLines(event: Event): string[] {
   return lines;
 }
 
-function guestRights(event: Event): string[] {
+export function guestRights(event: Event): string[] {
   const modify = event["guestsCanModify"];
   const rights = [
     ["change the event", modify !== undefined && modify !== false],

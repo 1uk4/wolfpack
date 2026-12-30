@@ -1,4 +1,4 @@
-import { boundedCopy, bytes, fetchable, isNode, join, lookup, own, pretty, printable } from "./schema-tree.js";
+import { boundedCopy, bytes, fetchable, isNode, join, lookup, MAX_PATH_BYTES, own, pretty, printable } from "./schema-tree.js";
 export interface Delivery {
   full: string[];
   outlined: string[];
@@ -41,26 +41,31 @@ function kind(value: unknown): string {
   return "object";
 }
 
-function entry(name: string, value: unknown, path: string, required: boolean): Entry {
+const childPath = (path: string, name: string): string | undefined => (name.length > MAX_PATH_BYTES ? undefined : join(path, name));
+
+const prettyWithin = (value: unknown, max: number): string | undefined => (JSON.stringify(value).length > max ? undefined : pretty(value));
+
+function entry(name: string, value: unknown, path: string | undefined, required: boolean, max: number): Entry {
   const description = own(value, "description");
   const label = `- ${pretty(clip(name, 80))} (${kind(value)}${required ? ", required" : ""})${typeof description === "string" ? `: ${clip(description, 120)}` : ""}`;
-  if (!fetchable(path)) return { short: `${label}\n  left out: its name is too long to fetch`, path: "" };
-  const json = pretty(value);
+  if (path === undefined || !fetchable(path)) return { short: `${label}\n  left out: its name is too long to fetch`, path: "" };
+  const json = prettyWithin(value, max);
+  if (json === undefined) return { short: `${label}\n  left out: path "${path}", ${bytes(JSON.stringify(value))} bytes`, path };
   const long = `${label}\n  path "${path}" in full:\n${json.replace(/^/gm, "  ")}`;
   if (typeof value !== "object" && bytes(json) <= 200) return { short: long, long, path };
   return { short: `${label}\n  left out: path "${path}", ${bytes(json)} bytes`, long, path };
 }
 
-function entries(value: object, path: string): Entry[] {
+function entries(value: object, path: string, max: number): Entry[] {
   const properties = own(value, "properties");
   const required = own(value, "required");
   const needed = new Set(Array.isArray(required) ? required : []);
   const named = isNode(properties)
-    ? Object.entries(properties).map(([name, child]) => entry(name, child, join(join(path, "properties"), name), needed.has(name)))
+    ? Object.entries(properties).map(([name, child]) => entry(name, child, childPath(join(path, "properties"), name), needed.has(name), max))
     : [];
   const rest = Object.entries(value)
     .filter(([key]) => !(key === "properties" && isNode(properties)))
-    .map(([key, child]) => entry(key, child, join(path, key), false));
+    .map(([key, child]) => entry(key, child, childPath(path, key), false, max));
   return [...named, ...rest];
 }
 function paginate(all: Entry[], room: Room): { text: string; full: string[] }[] {
@@ -97,30 +102,38 @@ function paginate(all: Entry[], room: Room): { text: string; full: string[] }[] 
 
 function chunks(text: string, room: Room): string[] {
   const out: string[] = [];
-  let part = "";
-  let size = { bytes: 0, lines: 1 };
-  for (const char of text) {
-    const width = bytes(char);
-    if (size.bytes + width > room.bytes || (char === "\n" && size.lines >= room.lines)) {
-      out.push(part);
-      part = "";
-      size = { bytes: 0, lines: 1 };
+  let start = 0;
+  let used = 0;
+  let count = 1;
+  for (let at = 0; at < text.length;) {
+    const point = text.codePointAt(at)!;
+    const width = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+    const newline = point === 10;
+    if (used + width > room.bytes || (newline && count >= room.lines)) {
+      out.push(text.slice(start, at));
+      start = at;
+      used = 0;
+      count = 1;
     }
-    part += char;
-    size = { bytes: size.bytes + width, lines: size.lines + (char === "\n" ? 1 : 0) };
+    used += width;
+    if (newline) count++;
+    at += point > 0xffff ? 2 : 1;
   }
-  out.push(part);
+  out.push(text.slice(start));
   return out;
 }
 
 function render(value: unknown, path: string, page: number | undefined, room: Room): Described {
   const label = path === "" ? "the schema" : `path "${path}"`;
-  const whole = `In full, ${label}:\n${typeof value === "string" ? printable(value) : pretty(value)}`;
-  if ((page ?? 1) === 1 && fits(whole, room)) return { ok: true, text: whole, delivered: { full: [path], outlined: [] } };
+  const shown = typeof value === "string" ? printable(value) : prettyWithin(value, room.bytes);
+  const whole = `In full, ${label}:\n${shown}`;
+  if (shown !== undefined && (page ?? 1) === 1 && fits(whole, room)) return { ok: true, text: whole, delivered: { full: [path], outlined: [] } };
 
   const inner = { bytes: room.bytes - NOTICE_BYTES, lines: room.lines - NOTICE_LINES };
   const isText = typeof value !== "object" || value === null;
-  const parts = isText ? chunks(printable(String(value)), inner).map((text) => ({ text, full: [] as string[] })) : paginate(entries(value, path), inner);
+  const parts = isText
+    ? chunks(printable(String(value)), inner).map((text) => ({ text, full: [] as string[] }))
+    : paginate(entries(value, path, room.bytes), inner);
   const number = page ?? 1;
   const part = parts[number - 1];
   if (!part) return { ok: false, text: `${label} has parts 1 to ${parts.length} only.` };
@@ -152,7 +165,9 @@ function unknownPath(schema: unknown, path: string, maxBytes: number): Described
   const under = lookup(schema, base).value;
   let text = `No part at path ${pretty(clip(path, 200))}. Paths under "${fetchable(base) ? base : ""}" include:\n- "description"`;
   for (const key of typeof under === "object" && under !== null ? Object.keys(under).slice(0, 40) : []) {
-    const line = `\n- "${join(base, key)}"`;
+    const child = childPath(base, key);
+    if (child === undefined) continue;
+    const line = `\n- "${child}"`;
     if (bytes(text) + bytes(line) <= maxBytes) text += line;
   }
   return { ok: false, text };
@@ -174,8 +189,10 @@ export function describeSchema(definition: unknown, { path = "", maxBytes }: { p
   }
 
   const block = description === "" ? "" : `Tool description:\n${description}\n`;
-  const everything = `${block}Input schema:\n${pretty(schema)}`;
-  if ((page ?? 1) === 1 && fits(everything, room)) return { ok: true, text: everything, delivered: { full: ["", "description"], outlined: [] } };
+  const json = prettyWithin(schema, room.bytes);
+  const everything = `${block}Input schema:\n${json}`;
+  if (json !== undefined && (page ?? 1) === 1 && fits(everything, room))
+    return { ok: true, text: everything, delivered: { full: ["", "description"], outlined: [] } };
 
   const inline = bytes(block) <= maxBytes / 4 && lines(block) <= MAX_LINES / 4;
   const head = inline ? block : `Tool description starts: ${clip(description, 200)}\n  left out: path "description", ${bytes(description)} bytes\n`;

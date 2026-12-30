@@ -79,10 +79,10 @@ describe("checkDelivered", () => {
 describe("checkDelivered on a schema built to be slow", () => {
   const all = { full: new Set([""]), outlined: new Set<string>(), pages: new Map() };
   const many = (n: number, $ref: string) => Array.from({ length: n }, () => ({ $ref }));
-  const timed = (inputSchema: unknown, args: unknown) => {
+  const timed = (inputSchema: unknown, args: unknown, within = 3000) => {
     const start = performance.now();
     const result = checkDelivered(all, { inputSchema }, args);
-    expect(performance.now() - start).toBeLessThan(3000);
+    expect(performance.now() - start).toBeLessThan(within);
     return result;
   };
   const tooLarge = { ok: false, message: expect.stringContaining("too large") };
@@ -108,5 +108,24 @@ describe("checkDelivered on a schema built to be slow", () => {
     const $defs: Record<string, unknown> = {};
     for (let i = 0; i < 15_000; i++) $defs[`d${i}`] = { $ref: `#/$defs/d${i + 1}` };
     expect(timed({ $defs, $ref: "#/$defs/d0" }, {})).toMatchObject(tooLarge);
+  });
+
+  it("does not follow a $ref longer than a path can be", () => {
+    const $ref = `#/${"/".repeat(3_900_000)}`;
+    for (const inputSchema of [{ $ref }, { anyOf: [{ $ref }] }]) expect(timed(inputSchema, {})).toEqual({ ok: true });
+  });
+
+  it("refuses before comparing very many argument names with very many branches", () => {
+    const x = Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`k${i}`, 1]));
+    expect(timed({ properties: { x: { anyOf: Array.from({ length: 10_000 }, () => ({ properties: {} })) } } }, { x }, 1500)).toMatchObject(tooLarge);
+  });
+
+  it("refuses before decoding very many long $refs", () => {
+    const anyOf = many(7000, `#/${"a/".repeat(249)}`);
+    expect(timed({ properties: { x: { anyOf } } }, { x: 1 }, 1500)).toMatchObject(tooLarge);
+  });
+
+  it("counts a huge keyword name before writing its path", () => {
+    expect(timed({ ["~".repeat(1_900_000)]: 1 }, {})).toMatchObject(tooLarge);
   });
 });

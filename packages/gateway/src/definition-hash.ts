@@ -7,11 +7,13 @@ function canonical(value: unknown, depth: number): string {
   if (typeof value === "number") return String(value);
   if (Array.isArray(value)) return `[${value.map((v) => canonical(v, depth + 1)).join(",")}]`;
   if (value === null || typeof value !== "object") return JSON.stringify(value);
-  const fields = Object.entries(value)
-    .filter(([, v]) => v !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v, depth + 1)}`);
-  return `{${fields.join(",")}}`;
+  const object = value as Record<string, unknown>;
+  let fields = "";
+  for (const k of Object.keys(object).sort()) {
+    const v = object[k];
+    if (v !== undefined) fields += `${fields && ","}${JSON.stringify(k)}:${canonical(v, depth + 1)}`;
+  }
+  return `{${fields}}`;
 }
 
 export function definitionHash(definition: unknown): string {

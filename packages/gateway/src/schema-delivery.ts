@@ -1,6 +1,6 @@
 import { definitionHash } from "./definition-hash.js";
 import type { Delivery } from "./schema-outline.js";
-import { boundedCopy, fetchable, isNode, join, lookup, own, refPath, tokens, type Node } from "./schema-tree.js";
+import { boundedCopy, fetchable, isNode, join, lookup, MAX_PATH_BYTES, own, refPath, tokens, type Node } from "./schema-tree.js";
 export interface DeliveredParts {
   full: ReadonlySet<string>;
   outlined: ReadonlySet<string>;
@@ -16,7 +16,7 @@ export type DeliveryCheck = { ok: true } | { ok: false; paths: string[]; message
 
 const MAX_PATHS = 20_000;
 const MAX_STEPS = 20_000;
-const MAX_WORK = 4_000_000;
+const MAX_WORK = 1_000_000;
 const MAX_REF_DEPTH = 500;
 const MAX_ASKED = 20;
 const OWN_WALK = new Set(["properties", "items", "prefixItems", "additionalProperties", "anyOf", "oneOf", "allOf", "$defs", "definitions"]);
@@ -68,16 +68,29 @@ export function createDeliveryRecord({ maxTools = 200 } = {}): DeliveryRecord {
 const jsonType = (value: unknown): string => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
 type Spend = (amount: number) => boolean;
 
-const sizeOf = (value: unknown): number => (typeof value === "string" || Array.isArray(value) ? value.length : 1);
+type KeysOf = (value: object) => string[];
 
-function couldMatch(schema: unknown, branch: unknown, value: unknown, spend: Spend, depth = 0): boolean {
+const listed = (value: unknown): number => (Array.isArray(value) ? value.length : 0);
+const refCost = (ref: unknown): number => (typeof ref === "string" ? 4 * Math.min(ref.length, MAX_PATH_BYTES) : 0);
+
+function cachedKeys(): KeysOf {
+  const known = new Map<object, string[]>();
+  return (value) => {
+    let keys = known.get(value);
+    if (!keys) known.set(value, (keys = Object.keys(value)));
+    return keys;
+  };
+}
+
+function couldMatch(schema: unknown, branch: unknown, value: unknown, spend: Spend, keysOf: KeysOf, depth = 0): boolean {
   if (!spend(1)) return true;
   if (branch === false) return false;
   if (!isNode(branch) || depth > 6) return true;
-  const next = (other: unknown, v: unknown) => couldMatch(schema, other, v, spend, depth + 1);
+  const next = (other: unknown, v: unknown) => couldMatch(schema, other, v, spend, keysOf, depth + 1);
   const ref = own(branch, "$ref");
-  const fields = isNode(value) ? Object.keys(value).length : 0;
-  if (!spend(sizeOf(ref) + sizeOf(own(branch, "type")) + sizeOf(own(branch, "enum")) + sizeOf(value) + fields)) return true;
+  const options = listed(own(branch, "enum"));
+  const compared = typeof value === "string" ? (options + 1) * (value.length >> 6) : 0;
+  if (!spend(refCost(ref) + listed(own(branch, "type")) + options + compared)) return true;
   const target = refPath(ref);
   if (target !== undefined && !next(lookup(schema, target).value, value)) return false;
   const declared = own(branch, "type");
@@ -93,7 +106,10 @@ function couldMatch(schema: unknown, branch: unknown, value: unknown, spend: Spe
     if (Array.isArray(choices) && choices.every((c) => typeof c !== "object") && !choices.includes(value)) return false;
   } else if (!Array.isArray(value)) {
     const properties = own(branch, "properties");
-    for (const [key, v] of Object.entries(value)) {
+    const fields = isNode(properties) ? keysOf(value) : [];
+    if (!spend(fields.length)) return true;
+    for (const key of fields) {
+      const v = (value as Node)[key];
       const property = own(properties, key);
       if (property !== undefined && (v === null || typeof v !== "object") && !next(property, v)) return false;
     }
@@ -111,6 +127,7 @@ function missingParts(schema: unknown, parts: DeliveredParts | undefined, args: 
   let steps = 0;
   let work = 0;
   let tooDeep = false;
+  const keysOf = cachedKeys();
   const spend: Spend = (amount) => (work += amount) <= MAX_WORK;
   const over = () => tooDeep || steps > MAX_STEPS || work > MAX_WORK;
 
@@ -129,9 +146,9 @@ function missingParts(schema: unknown, parts: DeliveredParts | undefined, args: 
   const needWhole = (path: string, value: unknown): void => {
     if (over() || !fetchable(path) || inFull(path) || ++steps > MAX_STEPS) return;
     if (!need(path) || typeof value !== "object" || value === null) return;
-    const children = Object.entries(value);
+    const children = keysOf(value);
     if (!spend(children.length)) return;
-    for (const [key, child] of children) if (spend(path.length + key.length)) needWhole(join(path, key), child);
+    for (const key of children) if (spend(path.length + key.length)) needWhole(join(path, key), (value as Node)[key]);
   };
   const walk = (path: string, value: unknown, at: string, depth: number): Set<string> => {
     const none = new Set<string>();
@@ -145,16 +162,16 @@ function missingParts(schema: unknown, parts: DeliveredParts | undefined, args: 
     if (++steps > MAX_STEPS || !need(path)) return undeclared;
     const node = lookup(schema, path).value;
     if (!isNode(node)) return undeclared;
-    const keywords = Object.entries(node);
+    const keywords = keysOf(node);
     if (!spend(keywords.length)) return undeclared;
-    for (const [keyword, child] of keywords) if (!OWN_WALK.has(keyword) && spend(path.length + keyword.length)) needWhole(join(path, keyword), child);
+    for (const keyword of keywords) if (!OWN_WALK.has(keyword) && spend(path.length + keyword.length)) needWhole(join(path, keyword), node[keyword]);
     const add = (found: Iterable<string>) => {
       for (const where of found) if (undeclared.size < MAX_ASKED) undeclared.add(where);
     };
     const visit = (to: string, v: unknown, where = at) => add(walk(to, v, where, depth + 1));
 
     const ref = own(node, "$ref");
-    const target = spend(sizeOf(ref)) ? refPath(ref) : undefined;
+    const target = spend(refCost(ref)) ? refPath(ref) : undefined;
     if (target !== undefined && lookup(schema, target).found) visit(target, value);
 
     for (const keyword of ["allOf", "anyOf", "oneOf"]) {
@@ -166,7 +183,7 @@ function missingParts(schema: unknown, parts: DeliveredParts | undefined, args: 
         for (const i of every) if (!over()) visit(join(base, String(i)), value);
         continue;
       }
-      const likely = every.filter((i) => couldMatch(schema, branches[i], value, spend));
+      const likely = every.filter((i) => couldMatch(schema, branches[i], value, spend, keysOf));
       const results = (likely.length > 0 ? likely : every).map((i) => (over() ? new Set<string>() : walk(join(base, String(i)), value, at, depth + 1)));
       if (results.length > 0 && results.every((r) => r.size > 0)) add(results[0]!);
     }
@@ -184,7 +201,10 @@ function missingParts(schema: unknown, parts: DeliveredParts | undefined, args: 
     } else if (isNode(value)) {
       const properties = own(node, "properties");
       const others = own(node, "additionalProperties");
-      for (const [name, v] of Object.entries(value)) {
+      const names = keysOf(value);
+      if (!spend(names.length)) return undeclared;
+      for (const name of names) {
+        const v = value[name];
         if (over() || !spend(at.length + name.length)) break;
         const where = join(at, name);
         if (isNode(properties) && Object.hasOwn(properties, name)) {

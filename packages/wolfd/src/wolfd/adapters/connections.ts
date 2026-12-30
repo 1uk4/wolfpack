@@ -9,7 +9,7 @@ export function connectionsHub(target: HubTarget, name: string): ConnectionsHub 
   const api = createV1Client({ baseUrl: target.url.replace(/\/$/, ""), token: target.token, client: "wolfd/1.0.0" }).connections;
   return {
     registerKey: (publicKey) => api.registerKey({ path: { name }, body: { publicKey } }),
-    changes: () => api.changes({ path: { name } }),
+    changes: async () => ({ changes: (await api.changes({ path: { name } })).changes.filter((c) => c.kind === "key" || c.kind === "disconnect") }),
     rules: () => api.rules({ path: { name } }),
     ack: (changeId, body) => api.ackChange({ path: { name, changeId }, body }),
     reportStatus: (id, body) => api.reportStatus({ path: { name, id }, body }),

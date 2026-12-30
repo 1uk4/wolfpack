@@ -45,7 +45,7 @@ export const KeyHeaderSchema = z
   .regex(/^[A-Za-z0-9-]{1,64}$/)
   .refine((h) => !["host", "cookie", "content-length", "content-type", "connection", "transfer-encoding"].includes(h.toLowerCase()), "reserved header");
 
-export const ConnectionStateSchema = z.enum(["waiting", "connected", "key_failed", "disconnecting"]);
+export const ConnectionStateSchema = z.enum(["waiting", "connected", "key_failed", "needs_sign_in", "off", "disconnecting"]);
 export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
 
 /** `private_network`: the address is on the wolf's own network and the owner has not approved that origin. */
@@ -58,9 +58,42 @@ export const ConnectionFailureReasonSchema = z.enum([
   "address_refused",
   "not_a_service",
   "store_failed",
+  "stale_sign_in",
+  "sign_in_refused",
+  "wrong_address",
+  "wrong_permissions",
+  "no_registration",
+  "revoke_failed",
 ]);
 export type ConnectionFailureReason = z.infer<typeof ConnectionFailureReasonSchema>;
 const FailureShape = { reason: ConnectionFailureReasonSchema, message: z.string().max(400).optional() };
+
+export const ConnectionAuthSchema = z.enum(["key", "oauth"]);
+export type ConnectionAuth = z.infer<typeof ConnectionAuthSchema>;
+
+/** The address the owner opens to sign in: no user info or fragment. That http is used only on the approved private origin is checked by the hub. */
+export const AuthorizeUrlSchema = z
+  .string()
+  .max(4096)
+  .refine((s) => {
+    const u = parsedUrl(s);
+    return u !== undefined && u.username === "" && u.password === "" && u.hash === "";
+  }, "must be an http or https address without user info or fragment");
+/** What the wolf found for one sign-in attempt. */
+export const SignInOfferSchema = z.strictObject({
+  authorizeUrl: AuthorizeUrlSchema,
+  issuer: ServiceUrlSchema,
+  tokenOrigin: ServiceOriginSchema,
+  expiresAt: z.string().datetime(),
+});
+export type SignInOffer = z.infer<typeof SignInOfferSchema>;
+/** `privateOrigin` is the attempt's approval: the browser binds its seal to it. */
+export const ConnectionSignInSchema = z.strictObject({
+  ...SignInOfferSchema.shape,
+  attemptId: ConnectionChangeIdSchema,
+  privateOrigin: ServiceOriginSchema.optional(),
+});
+export type ConnectionSignIn = z.infer<typeof ConnectionSignInSchema>;
 
 export const ConnectionSchema = z.strictObject({
   id: ConnectionIdSchema,
@@ -68,7 +101,9 @@ export const ConnectionSchema = z.strictObject({
   service: ConnectionKindSchema,
   name: z.string().min(1).max(64).regex(NO_CONTROL),
   url: ServiceUrlSchema,
-  keyHeader: KeyHeaderSchema,
+  auth: ConnectionAuthSchema,
+  /** Key connections only. */
+  keyHeader: KeyHeaderSchema.optional(),
   /** Set when the owner approved this private-network origin; always the origin of `url`. */
   privateOrigin: ServiceOriginSchema.optional(),
   state: ConnectionStateSchema,
@@ -76,6 +111,10 @@ export const ConnectionSchema = z.strictObject({
   failure: z.strictObject({ ...FailureShape, at: z.string().datetime() }).optional(),
   /** A sealed key is waiting for the wolf. */
   keyPending: z.boolean(),
+  /** The wolf has yet to answer a sign-in: `start` for the address to open, `finish` for the sealed pasted address. */
+  signInPending: z.enum(["start", "finish"]).optional(),
+  /** The current attempt, once it has an address and until it expires. */
+  signIn: ConnectionSignInSchema.optional(),
   updatedAt: z.string().datetime(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
@@ -98,22 +137,46 @@ const SealedDeliveryShape = {
   privateOrigin: ServiceOriginSchema.optional(),
 };
 
+const namesOwnOrigin = (b: { url: string; privateOrigin?: string | undefined }) =>
+  b.privateOrigin === undefined || parsedUrl(b.url)?.origin === b.privateOrigin;
+const OWN_ORIGIN = { message: "the approval must name the origin of the address", path: ["privateOrigin"] };
+const NewConnectionShape = { id: ConnectionIdSchema, service: ConnectionKindSchema, name: ConnectionSchema.shape.name, url: ServiceUrlSchema };
+
 /** `fingerprint` names the wolf key the browser sealed to; the hub refuses the write when that is no longer the registered one. */
-export const CreateConnectionBodySchema = z
+export const CreateKeyConnectionBodySchema = z
   .strictObject({
-    id: ConnectionIdSchema,
-    service: ConnectionKindSchema,
-    name: ConnectionSchema.shape.name,
-    url: ServiceUrlSchema,
+    ...NewConnectionShape,
+    auth: z.literal("key").optional(),
     keyHeader: KeyHeaderSchema.default("Authorization"),
     fingerprint: WolfKeyFingerprintSchema,
     ...SealedDeliveryShape,
   })
-  .refine((b) => b.privateOrigin === undefined || parsedUrl(b.url)?.origin === b.privateOrigin, {
-    message: "the approval must name the origin of the address",
-    path: ["privateOrigin"],
-  });
+  .refine(namesOwnOrigin, OWN_ORIGIN);
+/** Nothing is sealed yet. `changeId` is the first sign-in attempt. */
+export const CreateSignInConnectionBodySchema = z
+  .strictObject({
+    ...NewConnectionShape,
+    auth: z.literal("oauth"),
+    privateOrigin: ServiceOriginSchema.optional(),
+    changeId: ConnectionChangeIdSchema,
+  })
+  .refine(namesOwnOrigin, OWN_ORIGIN);
+export const CreateConnectionBodySchema = z.union([CreateKeyConnectionBodySchema, CreateSignInConnectionBodySchema]);
 export type CreateConnectionBody = z.input<typeof CreateConnectionBodySchema>;
+/** A create body as the hub reads it, defaults applied. */
+export type NewConnection = z.output<typeof CreateConnectionBodySchema>;
+
+/** Starts a sign-in, or signs in again; `changeId` becomes the attempt's id. */
+export const StartSignInBodySchema = z.strictObject({ changeId: ConnectionChangeIdSchema, privateOrigin: ServiceOriginSchema.optional() });
+export type StartSignInBody = z.infer<typeof StartSignInBodySchema>;
+/** `sealed` is the whole pasted address, sealed with the context from `signInSealContext`. */
+export const FinishSignInBodySchema = z.strictObject({
+  attemptId: ConnectionChangeIdSchema,
+  changeId: ConnectionChangeIdSchema,
+  fingerprint: WolfKeyFingerprintSchema,
+  sealed: SealedDeliveryShape.sealed,
+});
+export type FinishSignInBody = z.infer<typeof FinishSignInBodySchema>;
 
 /** A new key for an existing connection (also how a private-network approval is added). The address and header never change. */
 export const ReplaceConnectionKeyBodySchema = z.strictObject({ fingerprint: WolfKeyFingerprintSchema, ...SealedDeliveryShape });
@@ -132,8 +195,24 @@ export const ConnectionChangeSchema = z.discriminatedUnion("kind", [
 ]);
 export type ConnectionChange = z.infer<typeof ConnectionChangeSchema>;
 
+const SignInTargetShape = {
+  connectionId: ConnectionIdSchema,
+  changeId: ConnectionChangeIdSchema,
+  service: ConnectionKindSchema,
+  url: ServiceUrlSchema,
+  privateOrigin: ServiceOriginSchema.optional(),
+};
+export const SignInChangeSchema = z.discriminatedUnion("kind", [
+  /** `changeId` is the attempt's id. */
+  z.strictObject({ kind: z.literal("sign_in_start"), ...SignInTargetShape }),
+  z.strictObject({ kind: z.literal("sign_in_finish"), ...SignInTargetShape, attemptId: ConnectionChangeIdSchema, sealed: SealedDeliveryShape.sealed }),
+  z.strictObject({ kind: z.literal("sign_out"), connectionId: ConnectionIdSchema, changeId: ConnectionChangeIdSchema }),
+]);
+export type SignInChange = z.infer<typeof SignInChangeSchema>;
+
 export const AckConnectionChangeBodySchema = z.discriminatedUnion("ok", [
-  z.strictObject({ ok: z.literal(true) }),
+  /** `signIn` answers a `sign_in_start`, and nothing else. */
+  z.strictObject({ ok: z.literal(true), signIn: SignInOfferSchema.optional() }),
   z.strictObject({ ok: z.literal(false), ...FailureShape }),
 ]);
 export type AckConnectionChangeBody = z.infer<typeof AckConnectionChangeBodySchema>;
@@ -142,6 +221,7 @@ export type AckConnectionChangeBody = z.infer<typeof AckConnectionChangeBodySche
 export const ConnectionStatusBodySchema = z.discriminatedUnion("state", [
   z.strictObject({ state: z.literal("connected") }),
   z.strictObject({ state: z.literal("key_failed"), ...FailureShape }),
+  z.strictObject({ state: z.literal("needs_sign_in"), ...FailureShape }),
 ]);
 export type ConnectionStatusBody = z.infer<typeof ConnectionStatusBodySchema>;
 
@@ -226,11 +306,11 @@ export const ConnectionDetailResponseSchema = z.strictObject({
 });
 export type ConnectionDetailResponse = z.infer<typeof ConnectionDetailResponseSchema>;
 
-export const ListConnectionChangesResponseSchema = z.strictObject({ changes: z.array(ConnectionChangeSchema) });
+export const ListConnectionChangesResponseSchema = z.strictObject({ changes: z.array(z.union([ConnectionChangeSchema, SignInChangeSchema])) });
 export type ListConnectionChangesResponse = z.infer<typeof ListConnectionChangesResponseSchema>;
 
 /**
- * The current rules, read before every call and never cached. Only connections that may be used are listed (not disconnecting).
+ * The current rules, read before every call and never cached. Only connections that may be used are listed (not off or disconnecting).
  * The address and header are deliberately absent: wolfd uses the ones it stored with the key.
  */
 export const ConnectionRulesResponseSchema = z.strictObject({

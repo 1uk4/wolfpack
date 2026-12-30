@@ -1,6 +1,6 @@
 # Services with a key
 
-How a wolf uses an online MCP service with a key the owner gives it (work-wolfpack-28qdgue). Owner guide: [connections.md](../connections.md).
+How a wolf uses an online MCP service with a key the owner gives it (work-wolfpack-28qdgue). Owner guide: [connections.md](../connections.md). Why it works this way: [decision 0128](decisions/0128-outside-services-with-a-key.md).
 
 | Part | Code |
 |---|---|

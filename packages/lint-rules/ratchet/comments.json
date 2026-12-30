@@ -22,7 +22,7 @@
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3449,
+    "packages/wolfd": 3462,
     "packages/work": 238,
     "packages/workerd": 1483,
     "packages/workspaces": 368,
@@ -35,6 +35,7 @@
       "reason": "work-wolfpack-fp6sbek: warnings on rollback safety, serialised writes, no second claim and hiding a tool call's content that the types cannot show"
     },
     { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show" },
+    { "package": "packages/wolfd", "lines": 13, "reason": "work-wolfpack-X6uf7VH: at-most-once ordering and disconnect-contract warnings in the ask-first engine that the types cannot show" },
     {
       "package": "packages/engine",
       "lines": 2,

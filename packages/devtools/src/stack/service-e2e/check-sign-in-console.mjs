@@ -49,7 +49,15 @@ export async function checkSignInConsole({ keep = false } = {}) {
           db.close();
         }
         const values = [...document.querySelectorAll("input, textarea")].map((e) => e.value);
-        return JSON.stringify([location.href, document.body.innerText, values, { ...localStorage }, { ...sessionStorage }, stored]);
+        return JSON.stringify([
+          location.href,
+          document.body.innerText,
+          document.documentElement.outerHTML,
+          values,
+          { ...localStorage },
+          { ...sessionStorage },
+          stored,
+        ]);
       }),
     );
     if (width !== PHONE.width) return;
@@ -266,10 +274,13 @@ export async function checkSignInConsole({ keep = false } = {}) {
   }
 
   async function signInAndDisconnect() {
-    if (await button("Sign in").isVisible()) {
-      await signInAgain("Sign in after sign-out", "Sign in");
-      await pasteAgain(await follow(), "Everything is off.");
-    }
+    await signInAgain("Sign in after sign-out", "Sign in");
+    await pasteAgain(await follow(), "Everything is off.");
+    return disconnect();
+  }
+
+  async function disconnect() {
+    need(fs.existsSync(tokenFile()), "no token file to delete");
     await button("Disconnect").click();
     await button(`Confirm: disconnect ${HOST}`).click();
     await see(text("No services yet"));
@@ -322,8 +333,8 @@ export async function checkSignInConsole({ keep = false } = {}) {
     await open(PHONE, state);
     await page.goto(s.console);
     await main();
-    await step("8", "disconnect", signInAndDisconnect);
-    await step("x", "no token or code in the page, its storage or the browser console", async () => {
+    await step("8", "disconnect", disconnect);
+    await step("x", "both widths: no token or code in the page, its storage or the browser console", async () => {
       const secrets = await s.service({ read: true });
       need(secrets.codes.length && secrets.access.length && secrets.refresh.length, "nothing to search for");
       const all = seen.join("\n");
@@ -336,7 +347,7 @@ export async function checkSignInConsole({ keep = false } = {}) {
         .join(", ")} searched in ${seen.length} snapshots and messages; 0 hits`;
     });
   } finally {
-    await browser?.close();
+    await browser?.close().catch(() => {});
     await s.stop({ keep });
     if (keep) console.log(`folder kept: ${s.dir}`);
   }

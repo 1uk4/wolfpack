@@ -134,7 +134,7 @@ function outcomeOf(o: CallOutcome): Ended {
       return { outcome: { state: "done", serviceError: o.isError }, result: { text: o.text, truncated: o.truncated } };
     case "not_sent":
       if (o.refusal) return unsent(`the tool is ${o.refusal}`);
-      // A refusal's message is our own text and says what changed; other errors can carry the service's.
+      // A refusal's message is our own text and says what changed; other errors can carry the service's. Console parser: thread-message.ts.
       return unsent(o.error.kind === "refused" ? `it was refused: ${o.error.message}` : `it could not be sent (${o.error.kind})`);
     default:
       return unknown(`no usable answer came back (${o.error.kind})`);

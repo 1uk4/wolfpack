@@ -1,6 +1,6 @@
 // Projection: the SDK thread model (ThreadView) to the messages and parts the transcript draws. Pure.
 import type { ThreadMessage } from "@wolfpack/protocol";
-import { parseWolfMessage } from "./thread-message";
+import { parseToolOutcome, parseWolfMessage } from "./thread-message";
 import { activityLabel, type LiveTurn, type ThreadView, type ToolCall } from "./index";
 import { ATTACHMENTS_PART, THREAD_COMPACTION_PART, type ViewMessage, type ViewPart } from "./view-types";
 
@@ -62,12 +62,12 @@ function projectOne(m: ThreadMessage): ViewMessage {
   if (m.compaction) return { id: m.id, role: m.role, parts: [{ type: THREAD_COMPACTION_PART, id: `${m.id}-c`, data: m.compaction }] };
   if (m.role === "user") {
     const parts: ViewPart[] = [];
-    // Another wolf's text is shown as written: a line of it that looks like an attachment is not one.
-    const wolf = parseWolfMessage(m.text) !== undefined;
-    const text = wolf ? m.text : userText(m.text);
+    // Another wolf's or a service's text is shown as written: a line of it that looks like an attachment is not one.
+    const outside = parseWolfMessage(m.text) !== undefined || parseToolOutcome(m.text) !== undefined;
+    const text = outside ? m.text : userText(m.text);
     if (text !== "") parts.push({ type: "text", id: `${m.id}-t0`, text });
     // No metadata to draw a thumbnail from: a neutral note instead of the raw path.
-    if (!wolf && !m.attachments?.length && hasAttachedLine(m.text)) parts.push({ type: "text", id: `${m.id}-t1`, text: "(image attached)" });
+    if (!outside && !m.attachments?.length && hasAttachedLine(m.text)) parts.push({ type: "text", id: `${m.id}-t1`, text: "(image attached)" });
     if (m.attachments?.length) parts.push({ type: ATTACHMENTS_PART, id: `${m.id}-a`, data: m.attachments });
     return { id: m.id, role: "user", parts };
   }

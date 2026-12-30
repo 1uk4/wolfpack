@@ -2,7 +2,7 @@
 // Pure. The DOM side (highlights) is in find-dom.ts; the bar is views/find-bar.tsx.
 import { parseSubagentMessage } from "./subagent-message";
 import { handoffCardText } from "./handoff";
-import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "./thread-message";
+import { parseHandoffNotice, parseThreadMessage, parseToolOutcome, parseWolfDeclined, parseWolfMessage } from "./thread-message";
 import { renderItems, toolEntryOf } from "./tool-rows";
 import type { ViewMessage } from "./view-types";
 
@@ -76,6 +76,8 @@ const deliveryBody = (role: string, text: string): string | undefined => {
   if (role !== "user") return undefined;
   const handoff = parseHandoffNotice(text);
   if (handoff) return handoff.body;
+  const outcome = parseToolOutcome(text);
+  if (outcome) return [outcome.sentence, outcome.service ?? ""].join("\n");
   return (parseWolfMessage(text) ?? parseWolfDeclined(text) ?? parseSubagentMessage(text) ?? parseThreadMessage(text))?.body;
 };
 

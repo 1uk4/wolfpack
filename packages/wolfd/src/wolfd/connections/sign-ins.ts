@@ -171,15 +171,18 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       if (!old) await revoke(signedIn);
       return failed(failureOf(e));
     }
-    // Tokens first: a record without them would pass for a sign-in that worked.
-    await keeper().keep(id, signedIn.session, signedIn.tokens);
     try {
+      // Tokens first: a record without them would pass for a sign-in that worked.
+      await keeper().keep(id, signedIn.session, signedIn.tokens);
       // Before the record: a record without `marks.json` is loaded by no later start.
       const marks = host.store.marks();
       host.store.writeMarks({ ...marks, [id]: { ...marks[id] } });
       host.store.save(next, host.log);
     } catch (e) {
-      if (!old) await keeper().forget(id);
+      if (!old)
+        await keeper()
+          .forget(id)
+          .finally(() => revoke(signedIn));
       throw e;
     }
     await host.adopt(next, listing);
@@ -191,16 +194,23 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     const answer = (revoked: boolean): AckConnectionChangeBody =>
       revoked ? { ok: true } : refused("revoke_failed", "signed out on the wolf, but the service did not confirm that it ended the sign-in");
     const mark = (revoked?: boolean) => {
-      const marks = host.store.marks();
-      if (!known && Object.keys(marks).length >= MARKS_MAX) return;
       try {
+        const marks = host.store.marks();
+        if (!known && Object.keys(marks).length >= MARKS_MAX) return;
         host.store.writeMarks({ ...marks, [id]: { ...marks[id], signedOut: { changeId, revoked } } });
       } catch (e) {
         host.log(`could not note the sign-out of ${id}: ${e instanceof Error ? e.message : "unknown"}`);
       }
     };
-    const known = record !== undefined || hasTokens(id) || host.store.marks()[id] !== undefined;
-    const before = host.store.marks()[id]?.signedOut;
+    let marked: ReturnType<typeof host.store.marks>[string] | undefined;
+    let readable = true;
+    try {
+      marked = host.store.marks()[id];
+    } catch {
+      readable = false;
+    }
+    const known = record !== undefined || hasTokens(id) || marked !== undefined;
+    const before = marked?.signedOut;
     const resumed = before?.changeId === changeId;
     if (resumed && before.revoked !== undefined) return answer(before.revoked);
     if (record && record.auth !== "oauth") return usesKey();
@@ -213,7 +223,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     host.retire(id);
     host.store.remove(id);
     if (!resumed) mark();
-    const nothingHeld = !resumed && !hasTokens(id);
+    const nothingHeld = readable && !resumed && !hasTokens(id);
     const gone = await keeper().forget(id);
     const revoked = gone === undefined ? nothingHeld : await revoke(gone);
     mark(revoked);

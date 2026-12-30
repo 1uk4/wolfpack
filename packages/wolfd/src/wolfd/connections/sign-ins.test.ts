@@ -442,13 +442,39 @@ describe("browser sign-in on the wolf", () => {
     expect(await call(again)).toMatchObject({ status: "done" });
   });
 
-  it("writes no record and keeps no tokens when the marks cannot be written first", async () => {
+  it("keeps nothing and ends the access when a first sign-in cannot be saved", async () => {
     const c = wolfd();
     await c.sync();
     const { attemptId, offer } = await start(c);
     blockMarks();
     expect(await finish(c, attemptId, signInAt(auth, offer.authorizeUrl, service.origin))).toMatchObject({ reason: "store_failed" });
     expect([existsSync(record()), existsSync(tokenFile())]).toEqual([false, false]);
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+  });
+
+  it.each(["sign_out", "disconnect"] as const)("removes and revokes the tokens on a %s while marks.json is broken", async (kind) => {
+    const c = await signedIn();
+    writeFileSync(marksFile(), "{", { mode: 0o600 });
+    await change(c, kind);
+    expect([existsSync(record()), existsSync(tokenFile())]).toEqual([false, false]);
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+    await expect(c.tools("cn-a")).rejects.toThrow("not connected");
+    logs = [];
+  });
+
+  it.each([
+    ["gone", () => rmSync(marksFile())],
+    ["damaged", () => writeFileSync(marksFile(), "{", { mode: 0o600 })],
+  ])("claims no revoke for a sign-out that comes twice while marks.json is %s", async (_, spoil) => {
+    const failing = { revokeToken: async () => Promise.reject(new Error("no")) };
+    const c = await signedIn(failing);
+    await c.stop();
+    spoil();
+    const again = wolfd(failing);
+    await again.sync();
+    for (const _time of [1, 2]) expect(await change(again, "sign_out", "ch-out")).toMatchObject({ ok: false, reason: "revoke_failed" });
+    expect(existsSync(tokenFile())).toBe(false);
+    logs = [];
   });
 
   it("signs in again after a crash between the marks and the record", async () => {

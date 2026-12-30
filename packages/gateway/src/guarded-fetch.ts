@@ -28,13 +28,15 @@ export interface FetchPolicy {
   approvedPrivateOrigin: string | undefined;
   keyHeader: { name: string; value: string };
   maxResponseBytes: number;
+  /** Once aborted, no request that has not left yet is sent. Ones already sent carry on. */
+  retired?: AbortSignal | undefined;
 }
 
 async function checkedAddresses(op: Operation, url: URL, approvedPrivateOrigin: string | undefined, network: Network): Promise<Address[]> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const approved = approvedPrivateOrigin === url.origin;
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && approved))
-    throw op.fail("refused_address", "only https is allowed, or plain http to an approved private service");
+  const badScheme = () => op.fail("refused_address", "only https is allowed, or plain http to an approved private service");
+  if (url.protocol !== "https:" && url.protocol !== "http:") throw badScheme();
   const literal = isIP(host);
   const addresses = literal
     ? [{ address: host, family: literal }]
@@ -43,13 +45,18 @@ async function checkedAddresses(op: Operation, url: URL, approvedPrivateOrigin: 
       });
   if (addresses.length === 0) throw op.fail("unreachable", "the service's name has no address");
   const own = ownAddresses(network);
-  for (const { address } of addresses) {
+  const classes = addresses.map(({ address }) => {
     const found = classifyAddress(address);
     if (found === "forbidden") throw op.fail("refused_address", "the service's address is never allowed");
     if (own.check(address, family(address))) throw op.fail("refused_address", "the service's address belongs to this machine");
-    if (found === "private" && !approved) throw op.fail("refused_address", "the service is on a private network that was not approved");
-    if (found === "public" && url.protocol === "http:") throw op.fail("refused_address", "plain http would send the key over a public network");
+    return found;
+  });
+  if (!approved) {
+    if (classes.every((c) => c === "private")) throw op.fail("private_network", "the service is on a private network that was not approved");
+    if (classes.includes("private")) throw op.fail("refused_address", "the service's name has both private and public addresses");
+    if (url.protocol === "http:") throw badScheme();
   }
+  if (url.protocol === "http:" && classes.includes("public")) throw op.fail("refused_address", "plain http would send the key over a public network");
   return addresses;
 }
 
@@ -74,6 +81,7 @@ function send(
   init: RequestInit,
   headers: Record<string, string>,
   isCall: boolean,
+  retired: AbortSignal | undefined,
 ): Promise<Attempt> {
   return new Promise((resolve) => {
     const secure = url.protocol === "https:";
@@ -93,11 +101,16 @@ function send(
       signal: op.wire,
     });
     let connected = false;
+    // Bytes wait in the socket until it connects, so a key retired meanwhile must still stop them.
+    const retire = () => request.destroy(new Error("retired"));
+    retired?.addEventListener("abort", retire, { once: true });
+    request.once("close", () => retired?.removeEventListener("abort", retire));
     const connectTimer = setTimeout(() => request.destroy(new Error("connect timeout")), CONNECT_TIMEOUT_MS);
     request.on("socket", (socket) =>
       socket.once(secure ? "secureConnect" : "connect", () => {
         clearTimeout(connectTimer);
         connected = true;
+        retired?.removeEventListener("abort", retire);
         if (isCall) op.callSent = true;
       }),
     );
@@ -120,11 +133,14 @@ async function exchange(
   init: RequestInit,
   headers: Record<string, string>,
   isCall: boolean,
+  retired?: AbortSignal,
 ) {
   let response: http.IncomingMessage | undefined;
   for (const { address } of await checkedAddresses(op, url, approvedPrivateOrigin, network)) {
     if (op.wire.aborted) break;
-    const attempt = await send(op, url, network.dial(address), network.ca, init, headers, isCall);
+    // No await between this check and the request.
+    if (retired?.aborted) throw op.fail("refused", "the key is no longer in use");
+    const attempt = await send(op, url, network.dial(address), network.ca, init, headers, isCall, retired);
     response = attempt.response;
     // Another address is only safe while nothing has been sent.
     if (response || attempt.connected) break;
@@ -189,7 +205,7 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
     const headers = Object.fromEntries(new Headers(init.headers));
     headers[policy.keyHeader.name.toLowerCase()] = policy.keyHeader.value;
 
-    const answer = await exchange(op, url, policy.approvedPrivateOrigin, network, init, headers, isCall);
+    const answer = await exchange(op, url, policy.approvedPrivateOrigin, network, init, headers, isCall, policy.retired);
     const { response, status, refuse } = answer;
     if (status === 401) throw refuse("wrong_key", "the service rejected the key");
     if (status === 403) throw refuse("forbidden", "the service does not allow this with this key");

@@ -1,10 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createTokenStore } from "../../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
-import { bearer, standardCast } from "../../testing/tokens.js";
+import { bearer, mintScopedWorkerToken, standardCast } from "../../testing/tokens.js";
 import { packFile } from "../../ports/layout.js";
 
 let dir = "";
@@ -82,6 +83,40 @@ const holding = (text: string) =>
   Object.entries(files())
     .filter(([, v]) => v.includes(text))
     .map(([p]) => p);
+
+const sealedDir = () => join(dir, "connections-sealed");
+const unremovable = (name: string) => {
+  rmSync(join(sealedDir(), name));
+  mkdirSync(join(sealedDir(), name, "x"), { recursive: true });
+};
+const removable = (name: string) => {
+  rmSync(join(sealedDir(), name), { recursive: true });
+  writeFileSync(join(sealedDir(), name), "v1.LEFT");
+};
+const retire = async (wolf: string) => {
+  const tag = (await fetch(`${hub.url}/v1/pack`, { headers: owner })).headers.get("etag")!;
+  return call({ ...owner, "If-Match": tag }, "POST", `/v1/wolves/${wolf}/retire`, {});
+};
+
+async function retiredMidUpload(who: Record<string, string>, method: string, path: string, body: unknown): Promise<number> {
+  const text = JSON.stringify(body);
+  const req = request(hub.url + path, {
+    method,
+    headers: { ...who, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(text), Expect: "100-continue" },
+  });
+  const status = new Promise<number>((done, fail) => {
+    req.on("response", (res) => {
+      res.resume();
+      done(res.statusCode!);
+    });
+    req.on("error", fail);
+  });
+  await new Promise((done) => req.on("continue", () => done(undefined)));
+  req.write(text.slice(0, 1));
+  expect((await retire("w1")).status).toBe(200);
+  req.end(text.slice(1));
+  return status;
+}
 
 describe("service connections", () => {
   it("refuses every owner write and read to a wolf, a machine and a non-owner device", async () => {
@@ -256,5 +291,130 @@ describe("service connections", () => {
     await call({ ...owner, "If-Match": tag }, "POST", `${W1}/retire`, {});
     expect(holding("SEALED")).toEqual([]);
     expect(Object.keys(files()).filter((p) => p.startsWith("connections"))).toEqual([]);
+  });
+
+  it("answers not found to a create whose wolf was retired while the body was still arriving", async () => {
+    const late = { id: "cn-z", changeId: "ch-z", service: "other", name: "Z", url: "https://tools.example.com/mcp", sealed: "v1.SEALED-z", fingerprint };
+    expect(await retiredMidUpload(owner, "POST", `${W1}/connections`, late)).toBe(404);
+    expect(Object.keys(files()).filter((p) => p.startsWith("connections"))).toEqual([]);
+  });
+
+  it("succeeds an acknowledgement whose sealed file cannot be deleted yet, and deletes it on the retry", async () => {
+    await create("cn-a", "ch-a");
+    chmodSync(sealedDir(), 0o500);
+    await ack("ch-a");
+    chmodSync(sealedDir(), 0o700);
+    await ack("ch-a");
+    expect(holding("SEALED")).toEqual([]);
+  });
+
+  it("finishes a disconnect's cleanup on the retry when a delete failed", async () => {
+    await connected();
+    await publish([["read", HASH]]);
+    await ok(owner, "PUT", `${W1}/connections/cn-a/key`, { changeId: "ch-b", fingerprint, sealed: "v1.SEALED-ch-b" });
+    unremovable("w1.ch-b");
+    await ok(owner, "DELETE", `${W1}/connections/cn-a`);
+    expect(existsSync(join(dir, "connections", "w1", "tools-cn-a.json"))).toBe(false);
+    removable("w1.ch-b");
+    await ok(owner, "DELETE", `${W1}/connections/cn-a`);
+    expect(readdirSync(sealedDir())).toEqual([]);
+  });
+
+  it("prunes the other gone wolves when one wolf's file cannot be deleted", async () => {
+    await create("cn-a", "ch-a");
+    const other = (await ok(w2, "PUT", "/v1/wolves/w2/connection-key", { publicKey: "C".repeat(43) })).fingerprint;
+    await ok(owner, "POST", "/v1/wolves/w2/connections", {
+      id: "cn-b",
+      changeId: "ch-b",
+      service: "other",
+      name: "B",
+      url: "https://tools.example.com/mcp",
+      fingerprint: other,
+      sealed: "v1.SEALED-ch-b",
+    });
+    unremovable("w1.ch-a");
+    await retire("w1");
+    await retire("w2");
+    expect(holding("SEALED")).toEqual([]);
+    expect(existsSync(join(dir, "connections", "w2"))).toBe(false);
+    expect(existsSync(join(dir, "connections", "w1"))).toBe(false);
+  });
+
+  it("treats every posthog.com host as PostHog, and no lookalike", async () => {
+    const service = async (id: string, url: string) => (await create(`cn-${id}`, `ch-${id}`, { url })).body.connection?.service;
+    expect(await service("a", "https://posthog.com/mcp")).toBe("posthog");
+    expect(await service("b", "https://mcp-eu.posthog.com/mcp")).toBe("posthog");
+    expect(await service("c", "https://evilposthog.com/mcp")).toBe("other");
+    expect(await service("d", "https://posthog.com.example.org/mcp")).toBe("other");
+    expect((await create("cn-e", "ch-e", { url: "http://eu.posthog.com/mcp" })).status).toBe(400);
+    const dotted = await create("cn-f", "ch-f", { url: "https://tools.example.com./mcp" });
+    expect([dotted.status, dotted.body.error.message]).toEqual([400, "the address's host must not end in a dot"]);
+  });
+
+  it("returns how many tools the wolf left out of its list", async () => {
+    await connected();
+    await ok(w1, "PUT", `${W1}/connections/cn-a/catalogue`, { capturedAt: "2026-01-01T00:00:00.000Z", tools: [], omitted: 7 });
+    expect((await ok(owner, "GET", `${W1}/connections/cn-a`)).omitted).toBe(7);
+  });
+
+  it("clears the allows and drops the sealed keys when the wolf's key changes, and nothing when it is the same key", async () => {
+    await connected();
+    await publish([["read", HASH]]);
+    await allow("read");
+    await ok(w1, "PUT", `${W1}/connection-key`, { publicKey: "A".repeat(43) });
+    expect((await one()).state).toBe("connected");
+    await ok(w1, "PUT", `${W1}/connection-key`, { publicKey: "B".repeat(43) });
+    expect(await one()).toMatchObject({ state: "key_failed", failure: { reason: "bad_seal" } });
+    expect((await rules()).body.connections[0].allow).toEqual([]);
+    await ok(w1, "PUT", `${W1}/connections/cn-a/status`, { state: "connected" });
+    expect((await one()).state).toBe("key_failed");
+  });
+
+  it("marks a change whose sealed key is gone as failed and still delivers the others", async () => {
+    await connected();
+    await create("cn-b", "ch-b");
+    await create("cn-c", "ch-c");
+    await ok(owner, "DELETE", `${W1}/connections/cn-a`);
+    rmSync(join(sealedDir(), "w1.ch-b"));
+    const { changes } = await ok(w1, "GET", `${W1}/connection-changes`);
+    expect(changes.map((c: any) => [c.kind, c.connectionId])).toEqual([
+      ["key", "cn-c"],
+      ["disconnect", "cn-a"],
+    ]);
+    expect(await one("cn-b")).toMatchObject({ state: "key_failed", keyPending: false, failure: { reason: "bad_seal" } });
+  });
+
+  it("removes an orphaned sealed file at restart and fails a pending key whose file is gone", async () => {
+    await create("cn-a", "ch-a");
+    rmSync(join(sealedDir(), "w1.ch-a"));
+    writeFileSync(join(sealedDir(), "w1.ch-orphan"), "v1.SEALED-orphan");
+    await restart();
+    expect(readdirSync(sealedDir())).toEqual([]);
+    expect(await one()).toMatchObject({ state: "key_failed", keyPending: false });
+  });
+
+  it("keeps every wolf's connections when a stray file lands among the sealed keys", async () => {
+    await create("cn-a", "ch-a");
+    await ack("ch-a");
+    for (const stray of [".x", "x"]) writeFileSync(join(sealedDir(), stray), "stray");
+    await retire("w2");
+    expect(await one()).toMatchObject({ id: "cn-a", keyPending: false });
+    expect(existsSync(join(dir, "connections", "w1", "state.json"))).toBe(true);
+  });
+
+  it("refuses an anonymous caller, and another host's machine token on the wolf routes", async () => {
+    expect((await call({}, "GET", `${W1}/connections`)).status).toBe(401);
+    expect((await call({}, "GET", `${W1}/connection-rules`)).status).toBe(401);
+    const otherHost = bearer(mintScopedWorkerToken(dir, "h2"));
+    expect((await call(otherHost, "GET", `${W1}/connection-changes`)).status).toBe(403);
+    expect((await call(otherHost, "PUT", `${W1}/connection-key`, { publicKey: "B".repeat(43) })).status).toBe(403);
+  });
+
+  it("keeps the pack's service blocks through a hub write of the pack", async () => {
+    const path = packFile(dir);
+    writeFileSync(path, readFileSync(path, "utf8") + "serviceBlocks:\n  - { service: posthog }\n");
+    const tag = (await fetch(`${hub.url}/v1/pack`, { headers: owner })).headers.get("etag")!;
+    await ok({ ...owner, "If-Match": tag }, "PATCH", "/v1/wolves/w1", { machine: "h2" });
+    expect((await call(bearer(mintScopedWorkerToken(dir, "h2")), "GET", `${W1}/connection-rules`)).body.blocks).toEqual([{ service: "posthog" }]);
   });
 });

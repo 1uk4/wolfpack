@@ -6,6 +6,7 @@ let service: Awaited<ReturnType<typeof fakeService>>;
 afterEach(() => service.close());
 
 const refused = { kind: "refused_address", sent: false };
+const needsApproval = { kind: "private_network", sent: false };
 const asPublic = { url: "https://svc.test/mcp", approvedPrivateOrigin: undefined };
 
 describe("addresses", () => {
@@ -24,6 +25,7 @@ describe("addresses", () => {
     ["mapped loopback", "::ffff:127.0.0.1"],
     ["mapped metadata", "::ffff:a9fe:a9fe"],
     ["NAT64 loopback", "64:ff9b::7f00:1"],
+    ["mapped cloud metadata in the carrier range", "::ffff:100.100.100.200"],
     ["NAT64 metadata", "64:ff9b::a9fe:a9fe"],
   ])("refuses %s even for an approved private service", async (_, address) => {
     service = await fakeService();
@@ -35,8 +37,8 @@ describe("addresses", () => {
     "refuses private %s unless this exact origin is approved",
     async (address) => {
       service = await fakeService();
-      await expect(connect(service, asPublic, fakeNetwork(address))).rejects.toMatchObject(refused);
-      await expect(connect(service, { approvedPrivateOrigin: "http://svc.test:1" }, fakeNetwork(address))).rejects.toMatchObject(refused);
+      await expect(connect(service, asPublic, fakeNetwork(address))).rejects.toMatchObject(needsApproval);
+      await expect(connect(service, { approvedPrivateOrigin: "http://svc.test:1" }, fakeNetwork(address))).rejects.toMatchObject(needsApproval);
       await (await connect(service, {}, fakeNetwork(address))).close();
     },
   );
@@ -70,6 +72,21 @@ describe("addresses", () => {
     service = await fakeService();
     await expect(connect(service, { approvedPrivateOrigin: undefined }, fakeNetwork("93.184.216.34"))).rejects.toMatchObject(refused);
     await expect(connect(service, {}, fakeNetwork("93.184.216.34"))).rejects.toMatchObject(refused);
+    expect(service.seen).toHaveLength(0);
+  });
+
+  it("asks for approval of a private plain http address, but not when some address is public", async () => {
+    service = await fakeService();
+    const unapproved = { approvedPrivateOrigin: undefined };
+    await expect(connect(service, unapproved)).rejects.toMatchObject(needsApproval);
+    const mixed = {
+      ...fakeNetwork(),
+      resolve: async () => [
+        { address: "10.0.0.5", family: 4 },
+        { address: "93.184.216.34", family: 4 },
+      ],
+    };
+    await expect(connect(service, unapproved, mixed)).rejects.toMatchObject(refused);
     expect(service.seen).toHaveLength(0);
   });
 

@@ -46,6 +46,7 @@ export interface WorkspacePort extends Pick<
   createWatcher: typeof ws.createWatcher;
   sweepChangeSnapshots: typeof ws.sweepChangeSnapshots;
   isBinaryBuffer: typeof ws.isBinaryBuffer;
+  isWithin: typeof ws.isWithin;
   gitBaseDiff: typeof ws.gitBaseDiff;
   planCleanup: typeof ws.planCleanup;
   applyCleanup: typeof ws.applyCleanup;

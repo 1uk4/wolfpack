@@ -133,7 +133,7 @@ export interface WolfServerOptions {
 
 /** How feature threads get their engine conversations (new ones, and the persisted ones again after a restart). */
 export interface ThreadConversations {
-  create(): Promise<EngineConversation>;
+  create(kind?: "loop"): Promise<EngineConversation>;
   get(id: string): Promise<EngineConversation | undefined>;
   /** Switch a conversation to a model tier (configure with the tier's resolved model). Unset: no tier switching. */
   setTier?(conv: EngineConversation, tier: ThreadTier, stored?: { provider: string; id: string } | null): Promise<void>;

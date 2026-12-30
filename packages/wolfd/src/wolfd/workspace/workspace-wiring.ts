@@ -54,7 +54,12 @@ export class WorkspaceWiring {
     const opts = d.opts;
     if (opts.den) {
       const den = opts.den;
-      const tracker = workspace().createChangeTracker({ denDir: den, watchDelayMs: 5000, log: (m) => console.warn(`[wolfd] ${m}`) });
+      const tracker = workspace().createChangeTracker({
+        denDir: den,
+        unread: [join(den, "connections")],
+        watchDelayMs: 5000,
+        log: (m) => console.warn(`[wolfd] ${m}`),
+      });
       this.changes = tracker;
       this.branches = workspace().createBranchIndex({ tracker, owners: () => this.branchOwners() });
       const hook: ChangeHook = {
@@ -217,6 +222,7 @@ export class WorkspaceWiring {
       branches: this.branches,
       state: this.wsApiState,
       ownsThread: (id) => this.d.threads.has(id),
+      den: this.d.opts.den,
       roots: () => [...(this.d.opts.workspace ? [this.d.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)],
       contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root),
     };

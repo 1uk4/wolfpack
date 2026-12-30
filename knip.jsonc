@@ -48,10 +48,10 @@
     // tsconfig project reference; entry resolved by path at runtime
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
     "packages/devtools": {
-      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs"],
-      "ignoreBinaries": ["iconutil"],
+      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs", "src/stack/service-e2e/*.mjs"],
+      // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack
+      "ignoreBinaries": ["bwrap", "iconutil", "ip", "nsenter", "unshare"],
     },
-    "packages/wolfd": { "ignoreDependencies": ["@wolfpack/hubd"] },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
     // system binary

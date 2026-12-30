@@ -10,6 +10,8 @@ export { createGoogleBackend, type GoogleBackend, type GoogleBackendOptions } fr
 export { LOCKED_TOOLS } from "./google/gmail.js";
 export type { GuardedRequest, GuardedResponse, Requester, RequesterOptions } from "./guarded-fetch.js";
 export { decide, type Decision, type DecisionInput, type Refusal, type ToolRule } from "./rules.js";
+export { checkDelivered, createDeliveryRecord, type DeliveredParts, type DeliveryCheck, type DeliveryRecord } from "./schema-delivery.js";
+export { describeSchema, type Delivery, type Described } from "./schema-outline.js";
 export type { KeyStore, RuleStore, ServiceRules } from "./stores.js";
 
 export const connectService = (options: ServiceOptions): Promise<ServiceConnection> => connectServiceOn(systemNetwork, options);

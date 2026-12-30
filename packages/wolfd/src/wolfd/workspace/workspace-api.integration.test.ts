@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import {
   workspaceTree,
   type WorkspaceApiDeps,
 } from "./workspace-api.js";
+import { workspaceListing } from "./workspace-listing.js";
 
 let base: string;
 let root: string;
@@ -47,6 +49,18 @@ const code = async (p: Promise<unknown>) =>
   );
 
 describe("workspace file route", () => {
+  it("never reads or lists the den's service keys, even with the den inside a root", async () => {
+    const wolfDen = join(root, "den");
+    mkdirSync(join(wolfDen, "connections"), { recursive: true });
+    writeFileSync(join(wolfDen, "connections/cn-a.json"), "secret");
+    symlinkSync(join(wolfDen, "connections/cn-a.json"), join(root, "link.txt"));
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const guarded = { ...deps, den: wolfDen };
+    for (const path of ["den/connections/cn-a.json", "link.txt"]) expect(await reason(workspaceFile(guarded, root, path, null))).toBe("forbidden:denied");
+    expect(await reason(workspaceListing(guarded, root, "den/connections"))).toBe("forbidden:denied");
+    expect((await workspaceListing(guarded, root, "den")).dirs).toEqual([]);
+  });
+
   it("returns text content and size for a file under a registered root", async () => {
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src/a.txt"), "héllo\n");
@@ -190,6 +204,40 @@ describe("change set and diff routes", () => {
     expect(await code(Promise.resolve().then(() => workspaceBaseDiff(deps, set.id)))).toBe("not_found");
     deps.ownsThread = () => true;
     expect(await reason(workspaceDiff(deps, set.id, ".env"))).toBe("forbidden:denied");
+  });
+  it("refuses a diff of the den's service keys, also a deleted file reached through a symlinked root", async () => {
+    const keys = join(den, "connections");
+    mkdirSync(keys);
+    writeFileSync(join(keys, "cn-a.json"), "secret");
+    const link = join(base, "link");
+    symlinkSync(base, link);
+    deps.den = den;
+    const set = deps.changes!.openSet({ threadId: "w/home", root: link });
+    expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
+    rmSync(join(keys, "cn-a.json"));
+    expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
+  });
+  it("refuses the key folder under another spelling, and when the folder itself is gone", async () => {
+    deps.den = den;
+    const set = deps.changes!.openSet({ threadId: "w/home", root: base });
+    for (const path of ["den/Connections/cn-a.json", "den/connections/cn-a.json"])
+      expect(await reason(workspaceDiff(deps, set.id, path))).toBe("forbidden:denied");
+  });
+  it("leaves the den's service keys out of the base diff", async () => {
+    mkdirSync(join(root, "den/connections"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(root, "den/connections/cn-tracked.json"), "secret\n");
+    writeFileSync(join(root, "kept.txt"), "a\n");
+    git("add", ".");
+    git("commit", "-qm", "first");
+    writeFileSync(join(root, "den/connections/cn-tracked.json"), "secret2\n");
+    writeFileSync(join(root, "den/connections/cn-new.json"), "secret\n");
+    symlinkSync("den/connections/cn-new.json", join(root, "link.txt"));
+    writeFileSync(join(root, "kept.txt"), "b\n");
+    deps.den = join(root, "den");
+    const set = deps.changes!.openSet({ threadId: "w/home", root, baseRef: "main" });
+    expect((await workspaceBaseDiff(deps, set.id)).files.map((f) => f.path)).toEqual(["kept.txt"]);
   });
   it("answers the base diff from a 2 s cache", async () => {
     const set = await seeded();

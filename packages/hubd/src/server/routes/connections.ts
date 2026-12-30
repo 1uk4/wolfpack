@@ -1,4 +1,3 @@
-import type { IncomingMessage } from "node:http";
 import { keyFingerprint } from "@wolfpack/client/runtime";
 import {
   AckConnectionChangeBodySchema,
@@ -57,14 +56,25 @@ async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
   return pack.serviceBlocks ?? [];
 }
 
-const body = async <T>(ctx: HubCtx, req: IncomingMessage, schema: Parameters<typeof parseBody<T>>[0]) => parseBody(schema, await ctx.readBody(req));
+type Allowed = (ctx: HubCtx, args: RouteArgs) => string;
+
+async function received<T, U = T>(
+  ctx: HubCtx,
+  args: RouteArgs,
+  allowed: Allowed,
+  schema: Parameters<typeof parseBody<T>>[0],
+  prepare: (body: T) => U | Promise<U> = (body) => body as unknown as U,
+): Promise<{ wolf: string; b: U }> {
+  allowed(ctx, args);
+  const b = await prepare(parseBody(schema, await ctx.readBody(args.req)));
+  return { wolf: allowed(ctx, args), b };
+}
 const OK = { ok: true };
 
 const handlers: Record<Name, Handler> = {
   hubListConnections: (ctx, a) => send(a.res, 200, ctx.connections.list(ownerFor(ctx, a))),
   hubCreateConnection: async (ctx, a) => {
-    const wolf = ownerFor(ctx, a);
-    const b = await body(ctx, a.req, CreateConnectionBodySchema);
+    const { wolf, b } = await received(ctx, a, ownerFor, CreateConnectionBodySchema);
     send(a.res, 200, { connection: ctx.connections.create(wolf, b) });
   },
   hubGetConnection: async (ctx, a) => {
@@ -73,8 +83,7 @@ const handlers: Record<Name, Handler> = {
     send(a.res, 200, ctx.connections.detail(wolf, connectionId(a.params), await packBlocks(ctx), page));
   },
   hubReplaceConnectionKey: async (ctx, a) => {
-    const wolf = ownerFor(ctx, a);
-    const b = await body(ctx, a.req, ReplaceConnectionKeyBodySchema);
+    const { wolf, b } = await received(ctx, a, ownerFor, ReplaceConnectionKeyBodySchema);
     send(a.res, 200, { connection: ctx.connections.replaceKey(wolf, connectionId(a.params), b) });
   },
   hubDeleteConnection: (ctx, a) => {
@@ -82,37 +91,37 @@ const handlers: Record<Name, Handler> = {
     send(a.res, 200, { connection: ctx.connections.disconnect(wolf, connectionId(a.params)) });
   },
   hubPutConnectionRules: async (ctx, a) => {
-    const wolf = ownerFor(ctx, a);
-    const b = await body(ctx, a.req, PutToolRulesBodySchema);
+    const { wolf, b } = await received(ctx, a, ownerFor, PutToolRulesBodySchema);
     ctx.connections.putRules(wolf, connectionId(a.params), b.rules);
     send(a.res, 200, OK);
   },
   hubPutConnectionKey: async (ctx, a) => {
-    const wolf = wolfFor(ctx, a);
-    const { publicKey } = await body(ctx, a.req, WolfConnectionKeySchema.pick({ publicKey: true }));
-    const fingerprint = await keyFingerprint(publicKey);
-    knownWolf(ctx, wolf);
-    ctx.connections.registerKey(wolf, publicKey, fingerprint);
-    send(a.res, 200, { fingerprint });
+    const { wolf, b } = await received(ctx, a, wolfFor, WolfConnectionKeySchema.pick({ publicKey: true }), async ({ publicKey }) => ({
+      publicKey,
+      fingerprint: await keyFingerprint(publicKey),
+    }));
+    ctx.connections.registerKey(wolf, b.publicKey, b.fingerprint);
+    send(a.res, 200, { fingerprint: b.fingerprint });
   },
   hubListConnectionChanges: (ctx, a) => send(a.res, 200, { changes: ctx.connections.changes(wolfFor(ctx, a)) }),
   hubAckConnectionChange: async (ctx, a) => {
-    const wolf = wolfFor(ctx, a);
-    ctx.connections.ack(wolf, a.params.changeId!, await body(ctx, a.req, AckConnectionChangeBodySchema));
+    const { wolf, b } = await received(ctx, a, wolfFor, AckConnectionChangeBodySchema);
+    ctx.connections.ack(wolf, a.params.changeId!, b);
     send(a.res, 200, OK);
   },
   hubPutConnectionStatus: async (ctx, a) => {
-    const wolf = wolfFor(ctx, a);
-    ctx.connections.setStatus(wolf, connectionId(a.params), await body(ctx, a.req, ConnectionStatusBodySchema));
+    const { wolf, b } = await received(ctx, a, wolfFor, ConnectionStatusBodySchema);
+    ctx.connections.setStatus(wolf, connectionId(a.params), b);
     send(a.res, 200, OK);
   },
   hubPutConnectionCatalogue: async (ctx, a) => {
-    const wolf = wolfFor(ctx, a);
+    wolfFor(ctx, a);
     if (Number(a.req.headers["content-length"]) > WORK_BODY_LIMIT) {
       a.req.resume();
       throw new HubError("too_large", `the tool list is over ${WORK_BODY_LIMIT} bytes`);
     }
-    ctx.connections.publish(wolf, connectionId(a.params), await body(ctx, a.req, PublishCatalogueBodySchema));
+    const { wolf, b } = await received(ctx, a, wolfFor, PublishCatalogueBodySchema);
+    ctx.connections.publish(wolf, connectionId(a.params), b);
     send(a.res, 200, OK);
   },
   hubConnectionRules: async (ctx, a) => {

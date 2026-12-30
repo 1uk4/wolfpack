@@ -1,0 +1,104 @@
+"use client";
+import { useRef, useState, type ReactNode } from "react";
+import { TOOL_ASK_CARD_ARGS_MAX } from "@wolfpack/protocol";
+import { useWritesEnabled } from "../app/app";
+import { Button } from "../ui/page";
+import { Sheet } from "../ui/sheet";
+import { isDemoAsk } from "./demo";
+import { useToolAsk, useToolAskDecision } from "../query/tool-asks-hooks";
+import { ToolAction, type ShownAsk } from "./tool-action";
+import { visible } from "./visible-text";
+
+const when = (iso: string): string =>
+  new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function stateText(a: ShownAsk): string {
+  const because = a.reason ? ` Reason: ${visible(a.reason)}` : "";
+  switch (a.state) {
+    case "pending":
+      return `Waiting for your OK. Expires ${when(a.expiresAt)}.`;
+    case "approved":
+      return "Allowed once. Waiting for the wolf to send it.";
+    case "sending":
+      return "Sending…";
+    case "done":
+      return a.serviceError ? "Sent. The service answered with an error." : "Done. It was sent and the service answered.";
+    case "not_sent":
+      return `Not sent.${because}`;
+    case "unknown":
+      return `It may or may not have gone out. Check the service first.${because}`;
+    case "declined":
+      return "Not allowed. Nothing was sent.";
+    case "expired":
+      return "Expired. Nothing was sent.";
+    case "void":
+      return `Cancelled. Nothing was sent.${because}`;
+  }
+}
+
+export function ToolAskPanel({ askId, compact = false }: { askId: string; compact?: boolean }): ReactNode {
+  const q = useToolAsk(askId);
+  const decision = useToolAskDecision(askId);
+  const writes = useWritesEnabled() || isDemoAsk(askId);
+  const [review, setReview] = useState(false);
+  const [sent, setSent] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inflight = useRef(false);
+  const ask = q.data;
+  if (!ask)
+    return (
+      <p role="status" className="px-3.5 py-3 text-sm text-muted-foreground">
+        {ask === null ? "This request is no longer available." : q.error ? "Could not load this request." : "Loading request…"}
+      </p>
+    );
+  const pending = ask.state === "pending";
+  const hidden = "argsHidden" in ask.action;
+  const long = "argsJson" in ask.action && ask.action.argsJson.length > TOOL_ASK_CARD_ARGS_MAX;
+  const decide = async (allow: boolean) => {
+    if (inflight.current) return;
+    inflight.current = true;
+    setSent(allow);
+    setError(null);
+    const r = await decision.run({ id: askId, allow });
+    if (!r.ok) setError(r.error.message);
+    setSent(null);
+    inflight.current = false;
+  };
+  const off = !writes || sent !== null;
+  return (
+    <section aria-label={`Tool call ${visible(ask.action.tool)}`} data-testid="tool-ask" className="flex min-w-0 flex-col items-start gap-2 px-3.5 py-3">
+      <b className="text-sm">{pending ? "Needs your OK" : "Tool call"}</b>
+      <p role="status" className={`text-xs ${ask.state === "unknown" ? "font-semibold text-status-attention" : "text-muted-foreground"}`}>
+        {stateText(ask)}
+      </p>
+      <div className="w-full min-w-0">
+        <ToolAction action={ask.action} args={!compact || (pending && !long)} />
+      </div>
+      {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
+          {error}
+        </p>
+      ) : null}
+      {pending && !hidden ? (
+        <div className="flex flex-wrap gap-2">
+          {compact && long ? (
+            <Button onClick={() => setReview(true)}>Review</Button>
+          ) : (
+            <Button disabled={off} busy={sent === true} onClick={() => void decide(true)}>
+              Allow once
+            </Button>
+          )}
+          <Button disabled={off} busy={sent === false} onClick={() => void decide(false)}>
+            Don't allow
+          </Button>
+        </div>
+      ) : null}
+      {review ? (
+        <Sheet open title="Review the tool call" onClose={() => setReview(false)}>
+          <ToolAskPanel askId={askId} />
+        </Sheet>
+      ) : null}
+    </section>
+  );
+}

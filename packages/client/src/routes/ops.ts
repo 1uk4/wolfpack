@@ -541,6 +541,7 @@ export const ops = {
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
     listRequests: op<{ query?: PQ & { include?: "message" | "tool_call" } } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    getRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("GET", "/v1/work/requests/:rid"),
     /** Owner only: decide many requests in one call; each id answers on its own (ok, or its error). */
     decideRequests: op<{ body: I<typeof DecideRequestsBodySchema> }, I<typeof DecideRequestsResponseSchema>>("POST", "/v1/work/requests/decide"),
     approveRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/approve"),

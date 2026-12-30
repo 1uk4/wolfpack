@@ -1,0 +1,155 @@
+import { button, mountView, text, tick, unmountView } from "../../testing/mount-view.tsx";
+import React, { act } from "react";
+import assert from "node:assert/strict";
+import { afterEach, describe, it } from "node:test";
+import type { PendingCard } from "@wolfpack/protocol";
+
+const { ToolAskPanel } = await import("./tool-ask-panel.tsx");
+const { useOwnerRows } = await import("../chat-bar/rows/owner-rows.tsx");
+const { QueuedStack } = await import("../chat-bar/queued-stack.tsx");
+
+const action = (over: Record<string, unknown> = {}) => ({
+  wolf: "alpha",
+  connectionId: "cn-1",
+  service: "other",
+  origin: "https://tools.example.com",
+  tool: "send_message",
+  definitionHash: "sha256:0000000000000000",
+  credentialGeneration: "1",
+  argsJson: '{"text":"hello"}',
+  summary: "Send a message",
+  emailGuests: false,
+  ...over,
+});
+const ask = (over: Record<string, unknown> = {}, rest: Record<string, unknown> = {}) => ({
+  id: "ask-1",
+  action: action(over),
+  digest: "0".repeat(64),
+  state: "pending",
+  filedAt: "2026-12-30T09:00:00.000Z",
+  expiresAt: "2026-12-31T09:00:00.000Z",
+  ...rest,
+});
+
+function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>) {
+  const state = { record, approvals: 0 };
+  const work = {
+    getRequest: async () => ({ request: { kind: "tool_call", ask: state.record } }),
+    approveRequest: async () => {
+      state.approvals++;
+      if (approve) return approve();
+      state.record = { ...state.record, state: "approved" };
+      return {};
+    },
+    rejectRequest: async () => ({}),
+  };
+  return { state, api: { work } };
+}
+const panel = (h: ReturnType<typeof hub>) => mountView(<ToolAskPanel askId="ask-1" />, { hash: "#/", api: h.api });
+const args = (host: Element) => host.querySelector('[data-testid="tool-args"]')!.textContent!;
+const press = async (...els: (Element | undefined)[]) => {
+  await act(async () => {
+    for (const el of els) (el as HTMLButtonElement).click();
+    await tick();
+  });
+};
+
+function Rows({ cards }: { cards: unknown[] }) {
+  const r = useOwnerRows({ pending: cards as PendingCard[] }, "alpha:home", { answerHandoff: async () => {}, reload: async () => {} });
+  return (
+    <>
+      <p data-testid="left">{r.cards.pending.length}</p>
+      <QueuedStack rows={[]} lead={r.lead} />
+    </>
+  );
+}
+const row = { callId: "c1", card: { tool: "service_call", fields: [], meta: { row: "tool-ask", askId: "ask-1", args: "from the card" } } };
+
+describe("a waiting tool call", () => {
+  afterEach(() => unmountView());
+
+  it("spells out invisible and reordering characters in keys, values and the summary, and says to look closely", async () => {
+    const argsJson = JSON.stringify({ "to\u200b": "a\u202Eb\u00a0c\u2028d\ne", "<b>": "[x](https://example.com)", lit: "\\u{202E}" });
+    const { host } = await panel(hub(ask({ argsJson, summary: "Send\u2066 it" })));
+    assert.ok(args(host).includes('"to\\u{200B}": "a\\u{202E}b\\u{A0}c\\u{2028}d\\u{A}e"'), args(host));
+    assert.ok(args(host).includes('"<b>": "[x](https://example.com)"'), args(host));
+    assert.ok(args(host).includes('"lit": "\\\\u{202E}"'), args(host));
+    assert.match(text(host), /Send\\u\{2066\} it/);
+    assert.equal(/[\u200b\u202e\u2066\u00a0\u2028]/.test(host.textContent!), false);
+    assert.equal(Boolean(host.querySelector('[data-testid="tool-args"] a, [data-testid="tool-args"] b')), false);
+    assert.match(text(host), /Look closely/);
+  });
+
+  it("shows numbers as written, apart from strings", async () => {
+    const { host } = await panel(hub(ask({ argsJson: '{"a":12345678901234567890,"b":"12345678901234567890","c":1.0e400,"d":[]}' })));
+    assert.equal(args(host), '{\n  "a": 12345678901234567890,\n  "b": "12345678901234567890",\n  "c": 1.0e400,\n  "d": []\n}');
+    assert.doesNotMatch(text(host), /Look closely/);
+  });
+
+  it("says who gets emailed and what must be unchanged, naming Google only for Google", async () => {
+    const extra = { emailGuests: true, precondition: { eventId: "evt-9", etag: '"3"' } };
+    const other = await panel(hub(ask(extra)));
+    assert.match(text(other.host), /The service will email the guests\./);
+    assert.match(text(other.host), /Runs only if the event evt-9 has not changed/);
+    unmountView();
+    const google = await panel(hub(ask({ ...extra, origin: "https://calendar.googleapis.com" })));
+    assert.match(text(google.host), /Google will email the guests\./);
+  });
+
+  it("offers no Allow when the arguments are hidden on this device", async () => {
+    const record = ask();
+    const { argsJson: _j, summary: _s, ...shown } = record.action;
+    const { host } = await panel(hub({ ...record, action: { ...shown, argsHidden: true } as never }));
+    assert.match(text(host), /hidden on this device/);
+    assert.equal(Boolean(button(host, /^Allow once$/)), false);
+  });
+
+  it("decides once on a double click, then says it is allowed and offers nothing more", async () => {
+    const h = hub(ask());
+    const { host } = await panel(h);
+    const allow = button(host, /^Allow once$/);
+    await press(allow, allow);
+    assert.equal(h.state.approvals, 1);
+    assert.match(text(host), /Allowed once\. Waiting for the wolf to send it\./);
+    assert.equal(Boolean(host.querySelector("button")), false);
+  });
+
+  it("shows the hub's refusal and reads the call again", async () => {
+    const h = hub(ask(), async () => {
+      h.state.record = ask({}, { state: "void", reason: "the tool changed" });
+      throw Object.assign(new Error("the request is void"), { code: "conflict" });
+    });
+    const { host } = await panel(h);
+    await press(button(host, /^Allow once$/));
+    assert.match(host.querySelector('[role="alert"]')!.textContent!, /the request is void/);
+    assert.match(text(host), /Cancelled\. Nothing was sent\. Reason: the tool changed/);
+    assert.equal(Boolean(button(host, /^Allow once$/)), false);
+  });
+
+  it("warns that an unknown outcome may have gone out, with no retry", async () => {
+    const { host } = await panel(hub(ask({}, { state: "unknown" })));
+    assert.match(text(host), /It may or may not have gone out\. Check the service first\./);
+    assert.equal(Boolean(host.querySelector("button")), false);
+  });
+
+  it("draws a chat row from the ask id alone, with the hub's arguments", async () => {
+    const { host } = await mountView(<Rows cards={[row]} />, { hash: "#/", api: hub(ask()).api });
+    assert.equal(host.querySelector('[data-testid="left"]')!.textContent, "0");
+    assert.equal(args(host), '{\n  "text": "hello"\n}');
+    assert.ok(Boolean(button(host, /^Allow once$/)));
+    assert.doesNotMatch(text(host), /from the card/);
+  });
+
+  it("offers Review, not Allow once, in the chat for long arguments and allows from the full view", async () => {
+    const long = "x".repeat(700);
+    const h = hub(ask({ argsJson: JSON.stringify({ text: long }) }));
+    const { host } = await mountView(<Rows cards={[row]} />, { hash: "#/", api: h.api });
+    assert.equal(Boolean(button(host, /^Allow once$/)), false);
+    assert.equal(Boolean(host.querySelector('[data-testid="tool-args"]')), false);
+    await press(button(host, /^Review$/));
+    const full = document.querySelector('[role="dialog"]')!;
+    assert.ok(args(full).includes(long));
+    await press(button(full, /^Allow once$/));
+    assert.equal(h.state.approvals, 1);
+  });
+});

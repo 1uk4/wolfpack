@@ -15,6 +15,8 @@ import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
 import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
 import { MessageText } from "./message-text";
+import { toolAskIdOf } from "../../../shared/tool-ask/card-meta";
+import { ToolCalls, useToolCalls } from "./tool-calls";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
@@ -105,16 +107,18 @@ export function ApprovalsView(): ReactNode {
       setInflight(null);
     }
   };
+  const calls = useToolCalls();
   return (
     <>
       {/* Outside the list: the note stays when the settled request was the last one. */}
       <Notice notice={notice} />
-      <WaitingCards />
+      <ToolCalls ids={calls} />
+      <WaitingCards listed={calls} />
       <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
         {(hubRows) => {
           const rows = [...hubRows, ...messageDemoRequests()];
           return rows.length === 0 ? (
-            <StateBlock kind="empty" text="Nothing is waiting for approval." />
+            calls.length === 0 && <StateBlock kind="empty" text="Nothing is waiting for approval." />
           ) : (
             <Requests
               rows={rows}
@@ -309,10 +313,11 @@ function Requests({
 }
 
 /** Cards wolves are waiting on (each row links to its thread; a card has no approve or reject) and loop runs that need the owner (Clear dismisses them). */
-function WaitingCards(): ReactNode {
+function WaitingCards({ listed }: { listed: string[] }): ReactNode {
   const writes = useWritesEnabled();
   const { load } = useFrameNeedsYou();
-  const cards = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const waiting = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const cards = waiting.filter((i) => !listed.includes(toolAskIdOf(i.card) ?? ""));
   if (cards.length === 0) return null;
   return (
     <ul aria-label="Waiting cards" className="mb-3 flex flex-col divide-y divide-border/40 rounded-xl border border-border/60">

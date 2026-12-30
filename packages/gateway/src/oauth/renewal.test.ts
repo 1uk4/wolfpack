@@ -1,0 +1,202 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { fakeNetwork } from "../__fixtures__/connect.js";
+import { fakeAuth } from "../__fixtures__/fake-auth.js";
+import type { StoredSignIn, TokenStore } from "../stores.js";
+import { tokenKeeperOn } from "./renewal.js";
+import type { TokenSet } from "./types.js";
+
+let close: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  await close?.();
+  close = undefined;
+});
+
+function memoryStore() {
+  const signIns = new Map<string, string>();
+  let tail: Promise<unknown> = Promise.resolve();
+  const state = { failWrites: false, locks: 0 };
+  const read = async (id: string) => {
+    const text = signIns.get(id);
+    return text === undefined ? undefined : (JSON.parse(text) as StoredSignIn);
+  };
+  const store: TokenStore = {
+    read,
+    locked(id, run) {
+      state.locks++;
+      const next = tail.then(() =>
+        run({
+          read: () => read(id),
+          write: async (signIn) => {
+            if (state.failWrites) throw new Error("disk full");
+            signIns.set(id, JSON.stringify(signIn));
+          },
+          delete: async () => void signIns.delete(id),
+        }),
+      );
+      tail = next.catch(() => {});
+      return next;
+    },
+  };
+  return { store, state, read };
+}
+
+type Answer = [number, Record<string, unknown>] | "drop";
+
+async function setup(tokens: Partial<TokenSet> = {}) {
+  const answers: Answer[] = [];
+  let gate: Promise<void> = Promise.resolve();
+  let issued = 1;
+  const f = await fakeAuth({
+    token: (_, res) =>
+      void gate.then(() => {
+        const n = ++issued;
+        const answer = answers.shift() ?? [200, { token_type: "Bearer", access_token: `access-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600 }];
+        if (answer === "drop") return void res.socket?.destroy();
+        res.writeHead(answer[0]).end(JSON.stringify(answer[1]));
+      }),
+  });
+  close = f.close;
+  const memory = memoryStore();
+  const keeper = tokenKeeperOn(fakeNetwork(), memory.store);
+  const session = { issuer: f.origin, tokenEndpoint: `${f.origin}/token`, client: { id: "c", authMethod: "none" as const }, approvedPrivateOrigin: f.origin };
+  const first = { accessToken: "access-1", refreshToken: "refresh-1", expiresAtMs: Date.now() - 1000, scopes: ["read"], ...tokens };
+  await keeper.keep("cn-a", session, first);
+  memory.state.locks = 0;
+  const hold = () => {
+    let release = () => {};
+    gate = new Promise((done) => (release = done));
+    return release;
+  };
+  const sent = () => f.asked("/token").map((s) => new URLSearchParams(s.body).get("refresh_token"));
+  return { keeper, session, answers, hold, sent, ...memory, stored: () => memory.read("cn-a") };
+}
+
+const get = (s: Awaited<ReturnType<typeof setup>>, rejected?: string) => s.keeper.accessToken("cn-a", { rejected });
+const kind = (p: Promise<unknown>) =>
+  p.then(
+    (value) => `returned ${String(value)}`,
+    (e: { kind?: string }) => e.kind,
+  );
+const arrived = async (s: Awaited<ReturnType<typeof setup>>) => {
+  while (s.sent().length === 0) await new Promise((done) => setTimeout(done, 5));
+};
+
+describe("a kept sign-in", () => {
+  it("is renewed once for several callers, and saved before the token is handed out", async () => {
+    const s = await setup();
+    expect(await Promise.all([get(s), get(s), get(s)])).toEqual(["access-2", "access-2", "access-2"]);
+    expect(s.sent()).toEqual(["refresh-1"]);
+    expect((await s.stored())?.tokens).toMatchObject({ accessToken: "access-2", refreshToken: "refresh-2", scopes: ["read"] });
+  });
+
+  it.each([
+    ["a fresh token", 3600_000, "access-1"],
+    ["one about to expire", 30_000, "access-2"],
+  ])("gives %s as it should", async (_, left, expected) => {
+    const s = await setup({ expiresAtMs: Date.now() + left });
+    await s.store.locked("cn-a", async (entry) => entry.write({ ...(await entry.read())!, savedAtMs: Date.now() - 3600_000 }));
+    expect(await get(s)).toBe(expected);
+  });
+
+  it("does not renew a short-lived token that was just issued", async () => {
+    const s = await setup({ expiresAtMs: Date.now() + 30_000 });
+    expect(await get(s)).toBe("access-1");
+    expect([s.sent(), s.state.locks]).toEqual([[], 0]);
+  });
+
+  it("uses a token with no expiry until the service rejects it, and renews once per rejected token", async () => {
+    const s = await setup({ expiresAtMs: undefined });
+    expect(await get(s)).toBe("access-1");
+    expect(await get(s, "access-1")).toBe("access-2");
+    expect(await get(s, "access-1")).toBe("access-2");
+    expect(s.sent()).toEqual(["refresh-1"]);
+  });
+
+  it("keeps the old refresh token and scopes when the answer names none", async () => {
+    const s = await setup();
+    s.answers.push([200, { token_type: "Bearer", access_token: "next" }]);
+    expect(await get(s)).toBe("next");
+    expect((await s.stored())?.tokens).toEqual({ accessToken: "next", refreshToken: "refresh-1", scopes: ["read"] });
+  });
+
+  it("is marked dead once the server refuses it, and the server is not asked again", async () => {
+    const s = await setup();
+    s.answers.push([400, { error: "invalid_grant" }]);
+    expect(await kind(get(s))).toBe("needs_sign_in");
+    expect(await kind(get(s))).toBe("needs_sign_in");
+    expect(s.sent()).toHaveLength(1);
+    expect((await s.stored())?.needsSignIn).toBe(true);
+  });
+
+  it.each<[string, Answer]>([
+    ["unreachable", "drop"],
+    ["server_error", [503, {}]],
+    ["server_error", [400, { error: "invalid_client" }]],
+  ])("keeps its state after %s", async (failure, answer) => {
+    const s = await setup();
+    s.answers.push(answer);
+    expect(await kind(get(s))).toBe(failure);
+    expect(await get(s)).toBe("access-3");
+  });
+
+  it("gives the still valid token when an early renewal fails, but not one the service rejected", async () => {
+    const s = await setup({ expiresAtMs: Date.now() + 30_000 });
+    await s.store.locked("cn-a", async (entry) => entry.write({ ...(await entry.read())!, savedAtMs: Date.now() - 3600_000 }));
+    s.answers.push("drop", "drop");
+    expect(await get(s)).toBe("access-1");
+    expect(await kind(get(s, "access-1"))).toBe("unreachable");
+  });
+
+  it("needs a new sign-in when it has expired and cannot be renewed", async () => {
+    const s = await setup({ refreshToken: undefined });
+    expect(await kind(get(s))).toBe("needs_sign_in");
+    expect(s.sent()).toEqual([]);
+  });
+
+  it("hands out nothing when the renewed tokens cannot be saved", async () => {
+    const s = await setup();
+    s.state.failWrites = true;
+    const error = await get(s).then(
+      () => expect.unreachable("a token was handed out"),
+      (e: Error) => e,
+    );
+    expect(error.message).toBe("the renewed sign-in could not be saved");
+  });
+
+  it("is renewed for the others when one caller gives up", async () => {
+    const s = await setup();
+    const release = s.hold();
+    const caller = new AbortController();
+    const gone = kind(s.keeper.accessToken("cn-a", { signal: caller.signal }));
+    const staying = get(s);
+    await arrived(s);
+    caller.abort();
+    expect(await gone).toBe("aborted");
+    release();
+    expect(await staying).toBe("access-2");
+  });
+
+  it("does not come back when deleted during a renewal", async () => {
+    const s = await setup();
+    const release = s.hold();
+    const renewing = get(s);
+    await arrived(s);
+    const forgotten = s.keeper.forget("cn-a");
+    release();
+    await renewing;
+    expect((await forgotten)?.tokens.refreshToken).toBe("refresh-2");
+    expect(await s.stored()).toBeUndefined();
+    expect(await kind(get(s))).toBe("needs_sign_in");
+  });
+
+  it("is not overwritten by a late renewal once replaced by a new sign-in", async () => {
+    const s = await setup();
+    const release = s.hold();
+    const renewing = get(s);
+    await arrived(s);
+    const replaced = s.keeper.keep("cn-a", s.session, { accessToken: "new-sign-in", refreshToken: "new-refresh" });
+    release();
+    await Promise.all([renewing, replaced]);
+    expect(await get(s)).toBe("new-sign-in");
+  });
+});

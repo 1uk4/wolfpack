@@ -61,6 +61,13 @@ export async function checkSignInConsole({ keep = false } = {}) {
         .map((e) => `${e.tagName}.${String(e.className).slice(0, 80)} ${e.scrollWidth}>${e.clientWidth}`),
     );
     need(!wide.length, `scrolls sideways at ${width}: ${wide.join("; ")}`);
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll("main button, main input")]
+        .map((e) => ({ name: e.getAttribute("aria-label") ?? e.textContent, box: e.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && (box.width < 43.5 || box.height < 43.5))
+        .map(({ name, box }) => `${name} ${Math.round(box.width)}x${Math.round(box.height)}`),
+    );
+    need(!small.length, `smaller than 44 px at ${width}: ${[...new Set(small)].join("; ")}`);
   }
 
   const standInForServicePage = (context) =>

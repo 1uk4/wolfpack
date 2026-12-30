@@ -38,7 +38,7 @@ function Choice({
       disabled={disabled || rules.length === 0}
       title={value === "ask" ? "Not built yet" : undefined}
       onClick={() => save(rules)}
-      className="min-h-11 rounded-md px-2.5 text-xs text-muted-foreground disabled:opacity-50 md:min-h-9 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-foreground"
+      className="min-h-11 min-w-11 rounded-md px-2.5 text-xs text-muted-foreground disabled:opacity-50 md:min-h-9 md:min-w-0 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-foreground"
     >
       {label}
     </button>

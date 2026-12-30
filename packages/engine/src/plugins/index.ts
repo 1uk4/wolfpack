@@ -15,6 +15,8 @@ export {
   type LoadPluginsOptions,
 } from "./load.js";
 export type { PluginKit } from "./kit.js";
+export { readPluginLimits, type LimitsProvider } from "./limits.js";
+export type { LimitReading } from "@wolfpack/protocol";
 
 /**
  * For a standalone process that calls models (cli, consolidate, kb-curate): load the plug-ins the wolf's wolf.yaml `plugins:` names.

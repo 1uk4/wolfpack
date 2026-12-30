@@ -6,7 +6,7 @@ import { afterAll, beforeAll } from "vitest";
 import { V1_ROUTES } from "@wolfpack/protocol";
 import { runConformanceSuite, runContractSuite, runHubSuite } from "@wolfpack/protocol/testing";
 import { createHubServer, type HubServer } from "../server.js";
-import { standardCast } from "../testing/tokens.js";
+import { bearer, seedTokens, standardCast, workerTokenFor } from "../testing/tokens.js";
 import { seedFixture, FIXTURE_DOMAIN, writeTestPack } from "../testing/fixture.js";
 
 const dataDir = mkdtempSync(join(tmpdir(), "hubd-contract-"));
@@ -105,6 +105,8 @@ for (const r of [
   "GET /v1/wolves/:name/system-maps",
   "GET /v1/wolves/:name/prompts/:id",
   "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/usage",
+  "GET /v1/wolves/:name/limits",
   "GET /v1/wolves/:name/cards",
   "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",
@@ -182,6 +184,7 @@ beforeAll(async () => {
   writeFileSync(join(packSkills, `${FIXTURE_DOMAIN}.json`), JSON.stringify({ name: FIXTURE_DOMAIN, current: rev, history: [rev] }));
   for (const r of ["GET /v1/pack/skills/:id", "GET /v1/pack/skills/:id/revisions", "PUT /v1/pack/skills/:id", "DELETE /v1/pack/skills/:id"])
     fixtures[r] = FIXTURE_DOMAIN;
+  seedTokens(dataDir, ["h1"]);
   hub = await createHubServer({ dataDir, port: 0 });
   url = hub.url;
   const cast = await standardCast(hub, FIXTURE_DOMAIN);
@@ -228,6 +231,18 @@ const OWN_WOLF_ONLY = new Set([
 ]);
 for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
 const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));
-runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`)) });
+const MACHINE_ONLY = new Set(["POST /v1/limits"]);
+runConformanceSuite(() => url, {
+  headers: operator,
+  mode: "strict",
+  fixtures,
+  routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`)),
+});
+runConformanceSuite(() => url, {
+  headers: bearer(workerTokenFor("h1")),
+  mode: "strict",
+  fixtures,
+  routes: probed.filter((r) => MACHINE_ONLY.has(`${r.method} ${r.path}`)),
+});
 runConformanceSuite(() => url, { headers: wolf, mode: "strict", fixtures, routes: probed.filter((r) => OWN_WOLF_ONLY.has(`${r.method} ${r.path}`)) });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

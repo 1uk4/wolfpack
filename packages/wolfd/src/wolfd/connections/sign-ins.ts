@@ -80,10 +80,14 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
   const attempts = new Map<string, Attempt>();
   const renewedAfterCall = new Map<string, string>();
   let held: TokenKeeper | undefined;
+  let quitting = false;
 
   function keeper(): TokenKeeper {
     host.records();
-    return (held ??= oauth.tokenKeeper(createSignInStore(den)));
+    if (held) return held;
+    held = oauth.tokenKeeper(createSignInStore(den));
+    if (quitting) void held.stop();
+    return held;
   }
 
   const hasTokens = (id: string) => existsSync(join(den, "connections", "tokens", `${id}.json`));
@@ -234,6 +238,11 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     start,
     finish,
     signOut,
+    renewing: () => held?.renewing() ?? false,
+    stop(): Promise<void> {
+      quitting = true;
+      return held?.stop() ?? Promise.resolve();
+    },
 
     /** `remove` takes the connection's own record; it runs first, so nothing more is sent. */
     async disconnect(id: string, remove: () => void): Promise<void> {

@@ -41,9 +41,11 @@ import { ensureDirectToken } from "../router/direct-token.js";
 import { SigningKeyHolder } from "../router/signed-auth.js";
 import type { KbDirectOptions } from "@wolfpack/kb-read";
 import { loadOrCreateMachineKey } from "../adapters/machine-key.js";
-import { createUsagePoster, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
+import { createUsagePoster, hubSummariesEnabled, usagePosterConfig, type UsagePoster } from "@wolfpack/usage";
 import { createV1Client } from "@wolfpack/client";
 import { defaultLedgerDir, priceOverrideFromEnv } from "@wolfpack/usage";
+import { wolfLimitsSource, wolfUsageSource } from "../adapters/ask-wolf.js";
+import { createLimitsPoster } from "../services/limits-poster.js";
 import { apiWolfNames, wolfTransport } from "../adapters/wolf-transport.js";
 import { createPackRuntime, type PackRuntime } from "../services/pack-runtime.js";
 import { instancesOf } from "../services/instances.js";
@@ -311,14 +313,26 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     const usageOpts = usagePosterConfig(opts);
     if (usageOpts) {
       const usageClient = createV1Client({ baseUrl: hubCfg.hubUrl, token: hubCfg.token });
+      const stateDir = opts.configDir ?? workerdConfigDir();
+      const readPack = async () => (await usageClient.pack.get()).pack;
+      const limitsPoster = createLimitsPoster({
+        machine: hubCfg.hostId,
+        wolves: wolfLimitsSource(supervisor),
+        postLimits: (body) => usageClient.usage.recordLimits({ body }),
+        enabled: async () => hubSummariesEnabled(await readPack().catch(() => null), hubCfg.hostId),
+        stateFile: join(stateDir, "limits-posted"),
+        log,
+      });
       usagePoster = createUsagePoster({
         ledgerDir: usageOpts.ledgerDir ?? defaultLedgerDir(),
         ...(priceOverride ? { priceOverride } : {}),
         machine: hubCfg.hostId,
         client: usageClient,
-        stateFile: join(opts.configDir ?? workerdConfigDir(), "usage-posted.json"),
+        wolves: wolfUsageSource(supervisor, hubCfg.hostId),
+        stateFile: join(stateDir, "usage-posted.json"),
+        onTick: () => limitsPoster.tick(),
         log,
-        readPack: async () => (await usageClient.pack.get()).pack,
+        readPack,
         intervalMs: usageOpts.intervalMs,
       });
     }
@@ -725,7 +739,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   link?.start();
   packRuntime?.start();
   outboxFlusher?.start();
-  usagePoster?.start();
+  const usageStart = setTimeout(() => usagePoster?.start(), 30_000);
+  usageStart.unref();
   /** The normal stop sequence; also what workerd.restart runs before it exits 75. */
   let stopping: Promise<void> | undefined;
   /** Memoized: close(), a SIGTERM and workerd.restart may all ask for it; the sequence runs once and every caller awaits the same run. */
@@ -741,11 +756,13 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     if (feed) clearInterval(feed);
     if (signingTimer) clearInterval(signingTimer);
     if (activityFeedTimer) clearInterval(activityFeedTimer);
+    const children = supervisor.stop();
     await outboxFlusher?.stop();
+    clearTimeout(usageStart);
     await usagePoster?.stop();
     await link?.stop();
     await server.close();
-    await supervisor.stop();
+    await children;
     for (const w of workServers) await w.close().catch(() => {});
   }
   return {

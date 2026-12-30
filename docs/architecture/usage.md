@@ -18,7 +18,7 @@ Where the code deviates from the design decisions below, the reason is recorded 
 
 `STEPS` is the closed set for `step`: `chat`, `subagent`, `observe`, `consolidate`, `distill`, `curate`, `graduation`, `tidy`, `other`. `parseUsageEvent` restates the billing of rows stored under the provider id (a metered built-in provider reads as `api`; a plug-in with `ownCredentials` as `subscription`, priced with the reader's price override or the shipped prices when the row has no cost). Restating a plug-in row depends on the plug-in being installed on the machine that reads it: elsewhere, and after it is removed, the row stays under its provider id. For every row, `parseUsageEvent` also drops a stamp field of the wrong type or a `step` outside `STEPS` and keeps the row, so spend is never lost to a bad field. protocol mirrors `STEPS` as `USAGE_STEPS`; a hubd test pins the two equal.
 
-Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/engine/src/models/engine.ts`. It is a total `Record` over the pipeline steps, so a new engine step must choose a value. Examples: `classify` is `observe`, `consolidate` and `workRecord` are `consolidate`, `distill` is `distill`, `workDistill` is `graduation`, `workTidy` is `tidy`, the section and subject steps (`produce`, `contradict`, `matchSubject`, `sectionSummary` and the like) are `curate`, and `workLog` and `workCompact` are `other`. Old rows with no `step` are mapped from `use` when summarised (`main` is `chat`, `subagent` is `subagent`, `step:<name>` is the name if it is in `STEPS`, else `other`).
+Engine step rows get their `step` from `ENGINE_STEP_TO_STEP` in `packages/usage/src/usage-log.ts`. The engine types it as a total `Record` over its pipeline steps, so a new engine step must choose a value. Examples: `classify` is `observe`, `consolidate` and `workRecord` are `consolidate`, `distill` is `distill`, `workDistill` is `graduation`, `workTidy` is `tidy`, the section and subject steps (`produce`, `contradict`, `matchSubject`, `sectionSummary` and the like) are `curate`, and `workLog` and `workCompact` are `consolidate`. Rows with no `step`, or a stored `other`, are mapped from `use` when summarised (`main` is `chat`, `subagent` and `subagent:<agent>` are `subagent`, `step:<name>` is the name if it is in `STEPS`, else its value in `ENGINE_STEP_TO_STEP`, else `other`). The ledger is not rewritten; the machine poster re-posts each past day whose summary changed.
 
 ## Stamping
 
@@ -61,9 +61,23 @@ wolfd (`packages/wolfd/src/wolfd/ports/usage.ts` (the ingester port)) is the onl
 
 ## Hub summaries
 
-`packages/usage/src/usage-poster.ts` runs once per machine with the machine token (ADR 0019). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
+`packages/usage/src/usage-poster.ts` runs once per machine with the machine token (ADR 0019). 30 s after start and then every hour it builds each UTC day from the machine ledger (`summarizeMachineDays`: all wolves; rows stamped with this machine or unstamped) and each wolf's own answer (below), and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
 
 Summary rows are grouped by day, machine, wolf, workspace, step, item and model, and carry `calls`, token counts, `apiUsd`, `notionalUsd`, `otherUsd` and `unpriced`. They are content-free: no session, thread or provider. `summarizeEvents` is shared with hubd.
+
+### Each wolf's totals
+
+A wolf that runs as its own system user writes a ledger the poster cannot read, so on every tick the poster asks each wolf workerd supervises: `GET /v1/wolves/:name/usage?machine=<hub host id>` on the wolfd's socket or port. wolfd answers `{machine, days: [{day, rows}]}` from the ledger it writes to, its own wolf only, rows as in the post body. Rows stamped with the wolfd's own machine id (the hostname when workerd did not spawn it) count as the asking machine. The ledger is streamed, so a long history does not hold wolfd's event loop. The whole history is sent: a late ingest can change any past day.
+
+Merge (`packages/usage/src/wolf-cache.ts`):
+
+- One source per wolf and day, never a sum: the wolf's answer or the poster's ledger rows, whichever has more calls (the ledger only grows); a tie goes to the wolf. A day one of them lacks comes from the other.
+- Each wolf's answers are kept in `<workerd data dir>/usage-wolves/<wolf>.json`, by the same rule per day. An offline, slow (30 s), failing or older wolfd (no route), or an invalid answer, leaves the kept days in use. A wolf that never answered is counted from the ledger rows only.
+- A removed wolf's file stays, so its days survive a re-post. Do not delete the workerd data dir's `usage-wolves` while the hub should keep them.
+- Rows for another wolf, and an answer for another machine, are dropped. Files written under another machine id are ignored.
+- Limit: if one day's calls of a wolf are split over two ledgers (it moved to its own user that day), only the larger part counts.
+
+A wolf no workerd supervises (its own unit beside a link-only workerd, or a wolfd started by hand) is not asked: it is counted only when it writes the poster's ledger.
 
 Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absent means on), where `<id>` is this machine's hub host id. The poster reads the pack (`GET /v1/pack`) on every tick, so a change applies within the hour without a restart. `false` sends nothing. If the pack cannot be read the switch stays on and one line is logged.
 
@@ -72,7 +86,8 @@ Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absen
 Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packages/hubd/src/services/usage/usage.ts`, called through `usage.list`, `usage.stats` and `usage.record` in `packages/client`.
 
 - `GET /v1/usage`: paged rows; filters `since`, `until` (UTC days, inclusive), `wolf`, `machine`, `workspace`, `item`, `step`.
-- `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model` or `day`; returns groups plus a total. Missing workspace, item or model group as `(none)`.
+- `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model`, `day` or `project`; returns groups plus a total. Missing workspace, item or model group as `(none)`.
+  `project` is the item's nearest ancestor-or-self of kind feature, else the topmost item of its chain (a parent cycle counts as one project); each group carries `title` (null when unknown). Rows with no item, or an item that no longer exists or is in a domain the caller cannot read, group as `(none)`. Resolved at read time, so moving an item moves its past usage.
 - `POST /v1/usage`: body `{machine, day, rows}` (at most 5000 rows, 2 MB). Returns `{rows, replaced}` and emits `usage.summary` (day, machine, row count; no costs).
 
 Auth: the two reads need an owner or device token; a machine (worker) token gets 403. The post takes an owner or device token for any machine, or a worker token only when its host id equals `body.machine`; a worker token without a host id, or any other kind, is refused before the body is read. Wolves act through their host's worker token, so they can post only their own machine's summary, and cannot read.
@@ -83,6 +98,31 @@ All-local hub: when `localLedgerDir` and `localMachine` are set, reads also incl
 
 The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a wolf's per-day limit) is in the event schema; nothing emits it yet.
 
+## Plan limits
+
+### Collection
+
+A provider plug-in's optional `limits()` hook (docs/plugins-design.md) is read by the wolf that loaded it. wolfd serves `GET /v1/wolves/:name/limits` as `{readings}`:
+
+- Concurrent requests share one read, a result is reused for 5 minutes, and a hook still running is never called again. A request waits for a fresh read (at most 20 s), so the hourly poster does not send an hour-old answer.
+- A failed read is reported under the provider, label and account of that plug-in's last good one, remembered until wolfd restarts.
+
+workerd asks every wolf it supervises on the usage poster's tick, in parallel with it (25 s per wolf), and posts the combined readings as `{machine, readings}`, replacing the machine's earlier ones. Of readings with the same provider, account and status only the newest is sent, ok ones first within the hub's cap of 32:
+
+- For a wolf that is offline, older or answers something invalid, its last readings are sent again with their original `readAt`, so the hub ages them out. They are kept in memory and forgotten when the wolf is removed from the machine. If no wolf answered, nothing is posted.
+- After a workerd restart, while a wolf with nothing remembered is not answering, a post is made only if it holds an ok reading.
+- An empty list is posted only when every wolf answered, none has readings and readings had been posted before (`<workerd data dir>/limits-posted`). A machine with no hook posts nothing.
+- The `hubSummaries` switch covers limits too. A hub without the route is logged once. Readings and accounts are never logged.
+
+### Hub
+
+A provider plug-in's `limits()` reports a `LimitReading` (`packages/protocol/src/v1/limits.ts`): provider, plan, status, `readAt` and a list of limits. The hub keeps the latest readings of each machine in `<dataDir>/limits.json` (written atomically) and serves one merged view; `usage.limits` and `usage.recordLimits` in `packages/client` call it.
+
+- `POST /v1/limits`: body `{machine, readings}` (at most 32 readings, 256 KB); returns `{readings}`. It replaces that machine's readings, so an empty list clears them. Only the machine's own token may post. A `readAt` ahead of the hub's clock is set to the time of receipt.
+- `GET /v1/limits`: returns `{entries}`. Same callers as `/v1/usage/stats`. An entry is a reading without `account`, plus `key`, which stays the same between requests and says nothing about the account. No machine name is returned.
+
+Merge (`packages/hubd/src/services/usage/limits-merge.ts`): ok readings are grouped by provider and account (no account is its own group), and for each limit id the newest one wins. A reading older than 3 hours counts as unavailable. One older than 7 days, or from a machine no longer in the pack, is left out altogether. A provider with no fresh ok reading gets one `unavailable` entry with no limits; otherwise its unavailable readings are not shown. A limit whose `resetsAt` has passed has `usedPercent`, `startsAt` and `resetsAt` null. No entries means no machine has reported a provider.
+
 ## CLI
 
 - `wolfpack usage [--since] [--json]`: the local ledger report. It only reads the ledger (restating old rows, see Event).
@@ -92,7 +132,6 @@ The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a 
 ## Not yet
 
 - Hub grouping by `thread`: local-ledger reads only (ADR 0039). Rows are stamped with `thread` at the turn boundary, and old `conv-<id>` rows resolve through wolfd's persisted map at read time (`wolfpack usage --by thread`, `--thread <id>`).
-- `by=feature` is not in `USAGE_GROUP_BYS`. It needs the hub to resolve item to feature through the work parent chain.
 - Budgets: the event type exists; no per-day budget check or emitter.
 - Engine step rows carry `machine` only. The engine accepts a `usageStamp` provider, but until one supplies workspace and item they have neither.
 - The console's own price table and console usage records stay until F17.

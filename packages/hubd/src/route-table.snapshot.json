@@ -307,6 +307,13 @@
     "wolfScoped": "404 not_found",
     "owner": "404 not_found"
   },
+  "GET /v1/limits": {
+    "none": "401 unauthenticated",
+    "browser": "handler",
+    "worker": "403 forbidden",
+    "wolfScoped": "handler",
+    "owner": "handler"
+  },
   "GET /v1/loops": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -671,6 +678,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "GET /v1/wolves/:name/limits": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "GET /v1/wolves/:name/memory": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -796,6 +810,13 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "403 forbidden"
+  },
+  "GET /v1/wolves/:name/usage": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
   },
   "GET /v1/wolves/:name/work": {
     "none": "401 unauthenticated",
@@ -1160,6 +1181,13 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
+  },
+  "POST /v1/limits": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "handler",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
   },
   "POST /v1/loops/draft": {
     "none": "401 unauthenticated",

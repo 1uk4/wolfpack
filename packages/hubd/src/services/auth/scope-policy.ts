@@ -126,6 +126,8 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   // F10 usage reads (handlers: deviceCaller)
   hubUsage: DEVICE_WOLF,
   hubUsageStats: DEVICE_WOLF,
+  hubLimits: DEVICE_WOLF,
+  hubLimitsPost: ["machine"],
   hubListDevices: DEVICE_UP,
   hubMachineKeys: DEVICE_UP,
   hubMachineKeysOf: DEVICE_UP,
@@ -377,6 +379,8 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubUsagePost: "allow",
   hubUsage: "allow",
   hubUsageStats: "allow",
+  hubLimits: "allow",
+  hubLimitsPost: "allow",
   hubKbHistory: "allow",
   hubKbActivity: "allow",
   hubActivityStats: "allow", // pure reads the CLI exposes (usage, usage stats, kb activity)

@@ -1,18 +1,56 @@
 "use client";
-// Usage's hooks: the only thing the Usage view calls for data. Filters and grouping come in as arguments.
-import type { UsageStats } from "@wolfpack/client";
+// Usage's hooks: the only thing the Usage view calls for data. Everything comes in as arguments.
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRuntime } from "../../shared/app/app";
-import { useServiceQuery, type QueryShape } from "../../shared/query/hooks";
-import type { UsageBy, UsageFilters } from "./api";
-import type { UsagePickOptions } from "./model";
-import { queries } from "./service";
+import { useServiceQuery } from "../../shared/query/hooks";
+import type { Period } from "./model";
+import { keys, queries } from "./service";
 
-/** The usage of the filtered calls, grouped by `by`. */
-export function useUsageStats(by: UsageBy, filters: UsageFilters): QueryShape<UsageStats> {
-  return useServiceQuery(queries.stats(useRuntime().client.api, by, filters));
+export function useUsageDays() {
+  return useServiceQuery(queries.stats(useRuntime().client.api, "day"));
 }
 
-/** Names for the pickers (empty lists until loaded or when a list fails). */
-export function useUsageOptions(): QueryShape<UsagePickOptions> {
-  return useServiceQuery(queries.options(useRuntime().client.api));
+/** A period's usage grouped by `by`; projects are not read for all time. */
+export function useUsageStats(by: "wolf" | "step" | "model" | "project", period: Period, since: string | undefined) {
+  const def = queries.stats(useRuntime().client.api, by, since);
+  return useServiceQuery(by === "project" && period === "all" ? null : def);
+}
+
+export function usePlanLimits() {
+  return useServiceQuery(queries.limits(useRuntime().client.api));
+}
+
+export function useUsageWolves() {
+  return useServiceQuery(queries.wolves(useRuntime().client.api));
+}
+
+export function useRefreshUsage(): () => void {
+  const client = useQueryClient();
+  return useCallback(() => void client.invalidateQueries({ queryKey: keys.all }), [client]);
+}
+
+/**
+ * The page's one moment: it moves on `touch()`, when the tab becomes visible again, and when one of `answeredAt` (query answers) is newer.
+ */
+export function useUsageClock(...answeredAt: (string | null)[]): { now: Date; touch: () => void } {
+  const [seen, setSeen] = useState(() => Date.now());
+  const touch = useCallback(() => setSeen(Date.now()), []);
+  useEffect(() => {
+    const shown = () => void (document.visibilityState === "hidden" || touch());
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [touch]);
+  return { now: new Date(Math.max(seen, ...answeredAt.map((t) => (t ? Date.parse(t) : 0)))), touch };
+}
+
+/** Calls `refresh` when the UTC day of `now` changes, so the daily totals never lag behind the sections. */
+export function useNewDayRefresh(now: Date, refresh: () => void): void {
+  const day = now.toISOString().slice(0, 10);
+  const read = useRef(day);
+  useEffect(() => {
+    if (read.current === day) return;
+    read.current = day;
+    refresh();
+  }, [day, refresh]);
 }

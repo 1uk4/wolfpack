@@ -1,8 +1,8 @@
 /**
  * The daily usage summary poster (ADR 0019, work-wolfpack-Q0Niqc5). Runs in workerd, with the machine token.
  *
- * Several wolfds share one machine ledger and a post replaces the machine's day, so one poster per machine summarises the WHOLE
- * ledger for each UTC day (all wolves; rows stamped with this machine, or unstamped) and posts it with `usage.record`.
+ * A post replaces the machine's day, so one poster per machine builds the WHOLE day (rows stamped with this machine, or
+ * unstamped) from its own ledger and each wolf's answer (wolf-cache.ts) and posts it with `usage.record`.
  * Past days are posted once, and again only if their summary changed (a late ingest or backfill). Today is re-posted every tick.
  * Posted days live in a small state file under the workerd data dir. A failed post is logged and retried at the next tick; the
  * poster never throws into workerd.
@@ -13,6 +13,8 @@ import { dirname, join } from "node:path";
 import { readLedger } from "./ledger.js";
 import type { PriceTable } from "./price-table.js";
 import { summarizeMachineDays, type SummaryRow } from "./summary.js";
+import { mergeWolfDays, type WolfUsageSource } from "./wolf-cache.js";
+import type { MachineRow } from "./wolf-summary.js";
 
 /** The per-machine switch: pack.yaml `machines.<id>.usage.hubSummaries`; anything but an explicit false is on (ADR 0019). */
 export function hubSummariesEnabled(pack: unknown, machine: string): boolean {
@@ -37,7 +39,15 @@ export function usagePosterConfig(o: {
 
 /** The one client call the poster makes; the hub client (V1Api) satisfies it structurally. */
 export interface UsagePostApi {
-  usage: { record(args: { body: { machine: string; day: string; rows: Omit<SummaryRow, "day" | "machine">[] } }): Promise<unknown> };
+  usage: {
+    record(args: {
+      body: {
+        machine: string;
+        day: string;
+        rows: Omit<SummaryRow, "day" | "machine">[];
+      };
+    }): Promise<unknown>;
+  };
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -47,6 +57,9 @@ export interface UsagePosterOptions {
   timeoutMs?: number;
   /** The pack's usage.prices, for restated rows. */
   priceOverride?: PriceTable;
+  wolves?: WolfUsageSource;
+  wolfTimeoutMs?: number;
+  onTick?: () => Promise<unknown>;
   /** The machine ledger (defaultLedgerDir()). */
   ledgerDir: string;
   /** The hub host id: the machine token may post only this machine. */
@@ -99,6 +112,32 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
   ]).finally(() => clearTimeout(t));
 }
 
+function ordered(rows: MachineRow[]): MachineRow[] {
+  const key = (r: MachineRow) => JSON.stringify([r.wolf, r.workspace, r.step, r.item, r.model]);
+  return rows
+    .map(({ wolf, workspace, step, item, model, calls, input, output, cacheRead, cacheWrite, apiUsd, notionalUsd, otherUsd, unpriced }) => ({
+      ...{
+        wolf,
+        ...(workspace ? { workspace } : {}),
+        step,
+        ...(item ? { item } : {}),
+        ...(model ? { model } : {}),
+      },
+      ...{
+        calls,
+        input,
+        output,
+        cacheRead,
+        cacheWrite,
+        apiUsd,
+        notionalUsd,
+        otherUsd,
+        unpriced,
+      },
+    }))
+    .sort((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
 const digest = (rows: unknown): string => createHash("sha256").update(JSON.stringify(rows)).digest("hex").slice(0, 16);
 
 export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
@@ -123,9 +162,20 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     if (!(await enabled())) return posted;
     try {
       const today = now().toISOString().slice(0, 10);
-      const days = summarizeMachineDays(readLedger(o.ledgerDir, undefined, o.priceOverride), o.machine);
+      const ledger = summarizeMachineDays(readLedger(o.ledgerDir, undefined, o.priceOverride), o.machine);
+      const cacheDir = join(dirname(o.stateFile), "usage-wolves");
+      const days = o.wolves
+        ? await mergeWolfDays(ledger, {
+            wolves: o.wolves,
+            machine: o.machine,
+            cacheDir,
+            timeoutMs: o.wolfTimeoutMs ?? o.timeoutMs ?? 30_000,
+            log: o.log,
+          })
+        : ledger;
       const state = readState(o.stateFile);
-      for (const [day, rows] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [day, unordered] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+        const rows = ordered(unordered);
         const d = digest(rows);
         if (day !== today && state.days[day] === d) continue;
         try {
@@ -143,10 +193,12 @@ export function createUsagePoster(o: UsagePosterOptions): UsagePoster {
     return posted;
   }
 
-  const tick = (): Promise<string[]> =>
-    (running ??= pass().finally(() => {
+  const tick = (): Promise<string[]> => {
+    o.onTick?.().catch(() => undefined);
+    return (running ??= pass().finally(() => {
       running = undefined;
     }));
+  };
 
   return {
     tick,

@@ -167,6 +167,8 @@ export interface RunningWolf {
   /** Set when WOLFPACK_HUB_KB=1: the hub KB mirror sync + contribution feeder. */
   hubKb?: RunningHubKb;
   close(): Promise<void>;
+  renewing?(): boolean;
+  renewalsSaved?(): Promise<void>;
 }
 
 /** Set by the supervisor that starts wolfd again after an exit (workerd's supervisor sets it; systemd's INVOCATION_ID also counts). */
@@ -637,6 +639,7 @@ async function startConfigured(
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
       threadCosts,
+      usageLedger: { dir: usageLedgerDir, ...(opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {}) },
       ...(classifierModel ? { classifierModel } : {}),
       ...(loopDraft ? { loopDraft } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),
@@ -757,15 +760,9 @@ async function startConfigured(
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
     connections?.start();
     asks?.start();
-    return {
-      url,
-      config,
-      engine,
-      server,
-      conversation,
-      ...(kbRoots ? { kbRoots } : {}),
-      ...(sandbox ? { sandbox } : {}),
-      close: async () => {
+    const shutdown = async () => {
+      const saved = connections?.stopRenewals();
+      try {
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
         ingester.stop();
@@ -775,7 +772,23 @@ async function startConfigured(
         wolfModels.dispose();
         await sandbox?.close();
         restoreEnv();
-      },
+      } finally {
+        await saved;
+      }
+    };
+    let closing: Promise<void> | undefined;
+    return {
+      url,
+      config,
+      engine,
+      server,
+      conversation,
+      ...(kbRoots ? { kbRoots } : {}),
+      ...(sandbox ? { sandbox } : {}),
+      // Memoized: a second stop signal must not cut a running close short.
+      close: () => (closing ??= shutdown()),
+      renewing: () => connections?.renewing() ?? false,
+      renewalsSaved: async () => connections?.stopRenewals(),
     };
   } catch (e) {
     await engine.close().catch(() => {});

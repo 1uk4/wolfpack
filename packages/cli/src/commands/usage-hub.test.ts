@@ -34,6 +34,19 @@ describe("usage hub", () => {
     expect(out).not.toContain("$0.00");
   });
 
+  it("names a project by its title, else its key", async () => {
+    const groups = [
+      { key: "work-acme-1", title: "Faster search", ...M },
+      { key: "(none)", title: null, ...M },
+    ];
+    const client = { usage: { stats: async () => ({ by: "project", groups, total: M }) } } as unknown as V1Api;
+    let out = "";
+    await usageHubCmd(client, undefined, { by: "project" }, (s) => (out += s));
+    expect(out).toContain("Faster search");
+    expect(out).not.toContain("work-acme-1");
+    expect(out).toContain("(none)");
+  });
+
   it("rejects a grouping the hub does not know, before any call", async () => {
     const { client, queries } = stub();
     await expect(usageHubCmd(client, undefined, { by: "billing" }, () => {})).rejects.toThrow(/--by/);

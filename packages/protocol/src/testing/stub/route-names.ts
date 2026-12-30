@@ -20,6 +20,8 @@ export const STUB_ROUTE_NAMES = {
   "POST /v1/threads/:id/compact": "compactThread",
   "POST /v1/threads/:id/archive": "archiveThread",
   "GET /v1/wolves/:name/session-sizes": "getSessionSizes",
+  "GET /v1/wolves/:name/usage": "getWolfUsage",
+  "GET /v1/wolves/:name/limits": "getWolfLimits",
   "GET /v1/threads/:id/focus": "getThreadFocus",
   "PUT /v1/threads/:id/focus": "putThreadFocus",
   "DELETE /v1/threads/:id/focus": "deleteThreadFocus",

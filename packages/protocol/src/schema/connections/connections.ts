@@ -366,3 +366,10 @@ export const ConnectionRulesResponseSchema = z.strictObject({
   blocks: z.array(ServiceBlockSchema),
 });
 export type ConnectionRulesResponse = z.infer<typeof ConnectionRulesResponseSchema>;
+
+/** Set to "3" by a supervisor that opened a pipe there, on which a stopping wolfd writes these bytes. */
+export const SIGN_IN_PIPE_ENV = "WOLFPACK_SIGN_IN_PIPE";
+/** A renewed sign-in is still to be saved: wait longer before SIGKILL. */
+export const SIGN_IN_SAVING = "S";
+/** It is saved: the usual wait applies again. */
+export const SIGN_IN_SAVED = "D";

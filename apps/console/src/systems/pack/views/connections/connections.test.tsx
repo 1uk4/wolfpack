@@ -154,6 +154,12 @@ describe("Connections screens", () => {
     assert.equal(segment(f.host, "drop_all", "Allow").disabled, true);
   });
 
+  it('shows the tools, not "Everything is off", when a just-added service already has a tool allowed', async () => {
+    const { host } = await setup("connections=cn-1&new=1", [tool("read", { mode: "allow", status: "allowed" })]);
+    assert.doesNotMatch(text(host), /Everything is off/);
+    assert.match(text(host), /Does read/);
+  });
+
   it("says how many tools were left out of the list", async () => {
     const f = await setup("connections=cn-1", [tool("read_notes")], "other", [], 12);
     assert.match(text(f.host), /12 tools were left out of this list/);

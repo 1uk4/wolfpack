@@ -75,7 +75,7 @@ export function ServiceScreen({
         const chip = connectionChip(c);
         const leaving = c.state === "disconnecting";
         const replaceable = !leaving && !c.keyPending && c.state !== "waiting";
-        if (fresh && !chosen && c.state === "connected" && !c.keyPending && !c.failure)
+        if (fresh && !chosen && c.state === "connected" && !c.keyPending && !c.failure && tools.every((t) => t.mode === "off"))
           return (
             <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <Chip tone="ok">Connected</Chip>

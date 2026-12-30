@@ -30,6 +30,11 @@ export interface ListedTool {
   hash: string;
 }
 
+export interface ToolListing {
+  tools: ListedTool[];
+  dropped: { name: string; reason: "duplicate" | "too_deep" }[];
+}
+
 export type CallOutcome =
   | { status: "done"; text: string; isError: boolean; truncated: boolean }
   /**
@@ -39,14 +44,9 @@ export type CallOutcome =
   | { status: "not_sent" | "unknown"; error: GatewayError; refusal?: Refusal };
 
 export interface ServiceConnection {
-  listTools(options?: { signal?: AbortSignal }): Promise<ListedTool[]>;
+  listTools(options?: { signal?: AbortSignal }): Promise<ToolListing>;
   /** Sends the call only if `decide` allows it for this tool. Never throws once the call may have been sent. */
-  callTool(
-    name: string,
-    args: Record<string, unknown>,
-    check: Omit<DecisionInput, "tool">,
-    options?: { signal?: AbortSignal },
-  ): Promise<CallOutcome>;
+  callTool(name: string, args: Record<string, unknown>, check: Omit<DecisionInput, "tool">, options?: { signal?: AbortSignal }): Promise<CallOutcome>;
   close(): Promise<void>;
 }
 
@@ -102,7 +102,9 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
     try {
       if (op.signal.aborted) throw new Error("aborted");
       // The library's own timer is set later than ours, so ours decides.
-      return await current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 }));
+      const answer = await current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 }));
+      if (isCall && !op.callSent) throw new GatewayError("server_error", "the service answered a call that was not sent");
+      return answer;
     } catch (error) {
       if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent);
       if (error instanceof GatewayError) throw error;
@@ -117,9 +119,10 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
   }
 
   /** Drops a tool that cannot be hashed, and every tool sharing a name: both then read as missing. */
-  function usable(listed: unknown[]): ListedTool[] {
+  function usable(listed: unknown[]): ToolListing {
     const names = new Map<string, number>();
     const tools: ListedTool[] = [];
+    const tooDeep: string[] = [];
     for (const raw of listed) {
       const given = (raw as { name?: unknown } | null)?.name;
       if (typeof given !== "string") throw new GatewayError("server_error", "the service's answer could not be used");
@@ -129,9 +132,17 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
         tools.push({ name, hash: definitionHash(raw), definition: redact.deep(raw) as Record<string, unknown> });
       } catch (error) {
         if (!(error instanceof GatewayError)) throw error;
+        tooDeep.push(name);
       }
     }
-    return tools.filter((tool) => names.get(tool.name) === 1);
+    const once = (name: string) => names.get(name) === 1;
+    return {
+      tools: tools.filter((tool) => once(tool.name)),
+      dropped: [
+        ...[...names.keys()].filter((name) => !once(name)).map((name) => ({ name, reason: "duplicate" as const })),
+        ...tooDeep.filter(once).map((name) => ({ name, reason: "too_deep" as const })),
+      ],
+    };
   }
 
   await run(options.signal, (request) => client.connect(transport, request));
@@ -157,8 +168,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
 
     async callTool(name, args, check, { signal } = {}) {
       const decision = decide({ ...check, tool: name });
-      if (!decision.allowed)
-        return { status: "not_sent", refusal: decision.reason, error: new GatewayError("refused", "the rules do not allow this call") };
+      if (!decision.allowed) return { status: "not_sent", refusal: decision.reason, error: new GatewayError("refused", "the rules do not allow this call") };
       const done = (raw: string, isError: boolean): CallOutcome => ({ status: "done", isError, ...cap(redact.text(raw), maxResultChars) });
       try {
         const answer = await run(signal, (request) => client.request({ method: "tools/call", params: { name, arguments: args } }, toolResult, request), {
@@ -170,8 +180,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
           throw new GatewayError("server_error", "the service's answer could not be used", true);
         }
       } catch (error) {
-        if (error instanceof ServiceReply && error.sent)
-          return { status: "done", isError: true, text: error.message, truncated: error.truncated };
+        if (error instanceof ServiceReply && error.sent) return { status: "done", isError: true, text: error.message, truncated: error.truncated };
         if (error instanceof GatewayError) return { status: error.sent ? "unknown" : "not_sent", error };
         // Anything unexpected: claim no more than that the call may have run.
         return { status: "unknown", error: new GatewayError("server_error", "the service's answer could not be used", true) };

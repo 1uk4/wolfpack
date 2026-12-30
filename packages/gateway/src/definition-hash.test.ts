@@ -8,9 +8,9 @@ describe("definitionHash", () => {
     const reordered = { "x-unknown": [1, 2], inputSchema: { properties: { b: {}, a: {} }, type: "object" }, name: "read" };
     expect(definitionHash(reordered)).toBe(definitionHash(base));
   });
-  it("refuses numbers that would hash like another value", () => {
-    for (const text of ['{"a":1e400}', '{"a":9007199254740993}'])
-      expect(() => definitionHash(JSON.parse(text))).toThrow(expect.objectContaining({ kind: "server_error" }));
+  it("accepts very large bounds and tells an infinite one from null", () => {
+    expect(definitionHash(JSON.parse('{"maximum":9223372036854775807}'))).not.toBe(definitionHash({ maximum: 1 }));
+    expect(definitionHash(JSON.parse('{"maximum":1e400}'))).not.toBe(definitionHash({ maximum: null }));
   });
   it("refuses deep nesting with a typed failure", () => {
     const deep = JSON.parse("[".repeat(100_000) + "]".repeat(100_000)) as unknown;

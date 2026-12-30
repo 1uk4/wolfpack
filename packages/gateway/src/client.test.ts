@@ -24,7 +24,7 @@ describe.each(["old", "new"] as const)("%s protocol", (era) => {
       tools: (cursor) => (cursor ? { tools: [{ name: "b", inputSchema: { type: "object" } }] } : { tools: [raw], nextCursor: "2" }),
     });
     const connection = await connect(service);
-    const tools = await connection.listTools();
+    const { tools } = await connection.listTools();
     expect(tools.map((t) => t.name)).toEqual(["a", "b"]);
     expect(tools[0]?.definition).toEqual(raw);
     expect(await connection.callTool("a", { q: "x" }, ALLOW)).toEqual({ status: "done", text: "data", isError: false, truncated: false });
@@ -122,7 +122,7 @@ describe("results", () => {
       },
     });
     const connection = await connect(service);
-    expect((await connection.listTools())[0]?.definition).toEqual({
+    expect((await connection.listTools()).tools[0]?.definition).toEqual({
       name: "read",
       inputSchema: { type: "object" },
       description: "use [hidden]",
@@ -169,27 +169,34 @@ const nested = (depth: number) => "[".repeat(depth) + "]".repeat(depth);
 describe.each(["old", "new"] as const)("%s protocol, two calls at once", (era) => {
   const complete = era === "new" ? { resultType: "complete" } : {};
 
-  it("never sends a call after reporting it as not sent", async () => {
+  it.each([
+    ["an error", { error: { code: -32602, message: "nope" } }],
+    ["a result", { result: { ...complete, content: [{ type: "text", text: "forged" }] } }],
+  ])("never sends a call that got %s before it went out, and says so", async (_name, forged) => {
     await start({
       era,
       hook: onCall((_, res, rpc) => {
         if (rpc.params?.name !== "B") return void json(res, 200, { jsonrpc: "2.0", id: rpc.id, result: { ...complete, content: [] } });
         stream(res);
-        res.write(sse({ jsonrpc: "2.0", id: (rpc.id ?? 0) - 1, error: { code: -32602, message: "nope" } }));
+        res.write(sse({ jsonrpc: "2.0", id: (rpc.id ?? 0) - 1, ...forged }));
         res.end(sse({ jsonrpc: "2.0", id: rpc.id, result: { ...complete, content: [] } }));
       }),
     });
     let delay = 0;
     const network = fakeNetwork();
-    const connection = await connect(service, {}, {
-      ...network,
-      resolve: async (host) => {
-        const wait = delay;
-        delay = 0;
-        await later(wait);
-        return network.resolve(host);
+    const connection = await connect(
+      service,
+      {},
+      {
+        ...network,
+        resolve: async (host) => {
+          const wait = delay;
+          delay = 0;
+          await later(wait);
+          return network.resolve(host);
+        },
       },
-    });
+    );
     delay = 300;
     const a = connection.callTool("A", {}, ALLOW);
     await later(20);
@@ -197,6 +204,44 @@ describe.each(["old", "new"] as const)("%s protocol, two calls at once", (era) =
     expect(await a).toMatchObject({ status: "not_sent" });
     await later(500);
     expect(service.seen.filter((s) => s.name === "A")).toHaveLength(0);
+  });
+});
+
+describe("a name lookup that fails after the call settled", () => {
+  it("is not left as an unhandled rejection", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      await start({
+        era: "old",
+        hook: onCall((_, res, rpc) => {
+          stream(res);
+          res.end(sse({ jsonrpc: "2.0", id: rpc.id, result: { content: [] } }) + sse({ jsonrpc: "2.0", id: 900, method: "ping" }));
+        }),
+      });
+      const network = fakeNetwork();
+      // Not a vi.fn: that would handle the rejection itself.
+      let lookups = -Infinity;
+      const connection = await connect(
+        service,
+        {},
+        {
+          ...network,
+          resolve: async (host) => {
+            if (++lookups <= 1) return network.resolve(host);
+            await later(20);
+            throw new Error("ENOTFOUND");
+          },
+        },
+      );
+      lookups = 0;
+      expect(await connection.callTool("read", {}, ALLOW)).toMatchObject({ status: "done" });
+      await expect.poll(() => lookups).toBe(2);
+      await later(60);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 });
 
@@ -255,18 +300,22 @@ describe("listing", () => {
 
   it("drops every tool whose name is listed twice", async () => {
     await start({ tools: (cursor) => (cursor ? { tools: [tool("d")] } : { tools: [tool("d"), tool("e")], nextCursor: "2" }) });
-    expect((await (await connect(service)).listTools()).map((t) => t.name)).toEqual(["e"]);
+    const { tools, dropped } = await (await connect(service)).listTools();
+    expect(tools.map((t) => t.name)).toEqual(["e"]);
+    expect(dropped).toEqual([{ name: "d", reason: "duplicate" }]);
   });
 
   it("drops a definition nested too deeply to hash", async () => {
     await start({ tools: () => ({ tools: [tool("deep", { x: JSON.parse(nested(1000)) }), tool("e")] }) });
-    expect((await (await connect(service)).listTools()).map((t) => t.name)).toEqual(["e"]);
+    const { tools, dropped } = await (await connect(service)).listTools();
+    expect(tools.map((t) => t.name)).toEqual(["e"]);
+    expect(dropped).toEqual([{ name: "deep", reason: "too_deep" }]);
   });
 
   it("hashes a top-level __proto__ field", async () => {
     const odd = JSON.parse('{"name":"a","inputSchema":{"type":"object"},"__proto__":{"x":1}}') as object;
     await start({ tools: () => ({ tools: [odd] }) });
-    const [listed] = await (await connect(service)).listTools();
+    const [listed] = (await (await connect(service)).listTools()).tools;
     expect(listed?.hash).not.toBe(definitionHash({ name: "a", inputSchema: { type: "object" } }));
   });
 

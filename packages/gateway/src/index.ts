@@ -1,7 +1,7 @@
 import { connectServiceOn, type ServiceConnection, type ServiceOptions } from "./client.js";
 import { systemNetwork } from "./network.js";
 
-export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions } from "./client.js";
+export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions, ToolListing } from "./client.js";
 export { definitionHash } from "./definition-hash.js";
 export { GatewayError, type FailureKind } from "./errors.js";
 export { decide, type Decision, type DecisionInput, type Refusal, type ToolRule } from "./rules.js";

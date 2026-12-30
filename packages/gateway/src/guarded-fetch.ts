@@ -55,9 +55,9 @@ async function checkedAddresses(op: Operation, policy: FetchPolicy, network: Net
 
 function abortable<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
+    promise.then(resolve, reject);
     if (signal.aborted) return reject(signal.reason);
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-    promise.then(resolve, reject);
   });
 }
 

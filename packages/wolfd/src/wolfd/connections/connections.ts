@@ -2,7 +2,7 @@ import { connectService, GatewayError, type CallOutcome, type ListedTool, type S
 import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
-import { createDenStore, StoreError, type ConnectionRecord, type KeyPair, type UsedChange } from "./den-store.js";
+import { createDenStore, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
 
 const POLL_MS = 5_000;
@@ -98,13 +98,21 @@ export function createConnections(o: ConnectionsOptions): Connections {
     if (records) return records;
     store.open(logOnce);
     const loaded = new Map(store.records(logOnce).map((r) => [r.id, r]));
+    let marks: Marks;
+    try {
+      marks = store.marks();
+    } catch (e) {
+      logOnce(`${problem(e)}; no connection is loaded until this is fixed`);
+      // Not kept: a disconnected one could be among them, and the next open reads the marks again.
+      return new Map();
+    }
+    records = loaded;
     try {
       // A disconnect whose file could not be removed stays disconnected.
-      for (const [id, mark] of Object.entries(store.marks())) if (mark.disconnectedAt !== undefined && loaded.delete(id)) store.remove(id);
+      for (const [id, mark] of Object.entries(marks)) if (mark.disconnectedAt !== undefined && loaded.delete(id)) store.remove(id);
     } catch (e) {
       logOnce(problem(e));
     }
-    records = loaded;
     return records;
   }
 

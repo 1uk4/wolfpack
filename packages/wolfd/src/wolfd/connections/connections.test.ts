@@ -524,6 +524,20 @@ describe("service keys on the wolf", () => {
     expect(hub.cataloguePosts).toBeGreaterThan(1);
   });
 
+  it("loads no connection while marks.json cannot be read, and loads them once it can", async () => {
+    const c = await connected();
+    await c.stop();
+    const marks = readFileSync(file("marks.json"), "utf8");
+    writeFileSync(file("marks.json"), "{broken");
+    const again = wolfd();
+    await again.sync();
+    expect(again.connection("cn-a")).toBeUndefined();
+    expect(logs.join("\n")).toContain("marks.json is not readable JSON");
+    writeFileSync(file("marks.json"), marks);
+    await again.sync();
+    expect(again.connection("cn-a")).toEqual({ origin: service.origin });
+  });
+
   it("still retries a newer tool list after an older publish finishes late", async () => {
     const c = await connected();
     let release = () => {};

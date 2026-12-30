@@ -198,8 +198,9 @@ describe("the follow-up", SLOW_WOLF, () => {
     expect(service.state.calls).toBe(1);
     expect((await followUps(w, id))[0]!.text).toContain("[tool-ask:ask-1]");
     expect(await followUps(w)).toEqual([]);
+    await tw!.stop();
     const asked = hub.askRequests;
-    w = await restart();
+    w = await start();
     // Passes do not overlap, so a second list request means the first pass is over. Stopping waits for what it was still telling.
     await expect.poll(() => hub.askRequests, WAIT).toBeGreaterThan(asked + 1);
     w = await restart();
@@ -260,8 +261,14 @@ describe("the follow-up", SLOW_WOLF, () => {
     await expect.poll(() => entry().told, WAIT).toBe(true);
     expect(await followUps(w)).toEqual([]);
     after.release();
-    await expect.poll(async () => (await followUps(w)).length, WAIT).toBeGreaterThan(0);
-    await expect.poll(async () => (await w.client.getThread(w.home)).busy, WAIT).toBe(false);
+    let idleSince: number | undefined;
+    await expect
+      .poll(async () => {
+        const { busy } = await w.client.getThread(w.home);
+        idleSince = busy || !(await followUps(w)).length ? undefined : (idleSince ?? Date.now());
+        return idleSince !== undefined && Date.now() - idleSince >= 500;
+      }, WAIT)
+      .toBe(true);
     expect((await followUps(w)).length).toBe(1);
   });
 

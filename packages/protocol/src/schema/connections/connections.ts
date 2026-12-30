@@ -222,6 +222,8 @@ export const ConnectionDetailResponseSchema = z.strictObject({
   next: z.string().nullable(),
   /** Null until the wolf has published a list. */
   capturedAt: z.string().datetime().nullable(),
+  /** As the wolf published it: tools left out of its list to stay within the bound. */
+  omitted: z.number().int().nonnegative().optional(),
 });
 export type ConnectionDetailResponse = z.infer<typeof ConnectionDetailResponseSchema>;
 

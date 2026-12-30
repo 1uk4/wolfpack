@@ -1,0 +1,222 @@
+import { button, mountView, text, tick, unmountView } from "../../../../testing/mount-view.tsx";
+
+import { generateMachineKeyPair, unseal } from "@wolfpack/client/browser";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { act } from "react";
+
+const { WolfPage } = await import("../wolves.tsx");
+
+const stored = new Map<string, string>();
+Object.defineProperty(window, "localStorage", {
+  configurable: true,
+  value: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => void stored.set(k, v) },
+});
+beforeEach(() => stored.clear());
+afterEach(unmountView);
+
+const HOSTILE = '<img src=x onerror=alert(1)><a href="https://evil.example">click</a>';
+const tool = (name: string, extra: Record<string, unknown> = {}) => ({
+  name,
+  description: `Does ${name}`,
+  hints: { readOnly: true },
+  hash: `sha256:${name.padEnd(20, "0")}`,
+  schemaBytes: 10,
+  mode: "off",
+  status: "off",
+  ...extra,
+});
+
+// One wolf key for every test: the form remembers the first fingerprint it sees.
+const wolfKeys = generateMachineKeyPair();
+
+async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number) {
+  const pair = await wolfKeys;
+  const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
+  const connection = {
+    id: "cn-1",
+    wolf: "alpha",
+    service,
+    name: "tools.example.com",
+    url: "https://tools.example.com/mcp",
+    keyHeader: "Authorization",
+    state: "connected",
+    keyPending: false,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const api = {
+    connections: {
+      list: async () => ({
+        connections: [connection],
+        wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
+      }),
+      get: async (a: { query: { cursor?: string } }) => ({
+        connection,
+        tools: a.query.cursor ? secondPage : tools,
+        total: tools.length + secondPage.length,
+        next: secondPage.length && !a.query.cursor ? "2" : null,
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        omitted,
+      }),
+      create: async (a: { body: Record<string, string> }) => {
+        calls.create.push(a);
+        return { connection };
+      },
+      setRules: async (a: { body: unknown }) => {
+        calls.rules.push(a);
+        return { ok: true };
+      },
+    },
+  };
+  const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
+  return { ...m, calls, pair };
+}
+
+const click = async (el: Element | null | undefined) => {
+  assert.ok(el, "element to click");
+  await act(async () => {
+    (el as HTMLElement).click();
+    await tick();
+  });
+};
+const type = async (el: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value);
+    el.dispatchEvent(new (el.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("input", { bubbles: true }));
+    await tick();
+  });
+};
+const segment = (host: Element, name: string, label: string) =>
+  [...host.querySelectorAll(`[role="group"][aria-label="${name}"] button`)].find((b) => b.textContent === label) as HTMLButtonElement;
+
+describe("Connections screens", () => {
+  it("sends only sealed text and leaves no key in the form", async () => {
+    const f = await setup("connections=key&service=posthog");
+    const input = f.host.querySelector('input[type="password"]') as HTMLInputElement;
+    await type(input, "not-a-real-key-123");
+    await click(button(f.host, /^Connect$/));
+    assert.equal(f.calls.create.length, 1);
+    const body = f.calls.create[0]!.body;
+    assert.equal(JSON.stringify(f.calls.create[0]).includes("not-a-real-key-123"), false);
+    assert.equal(body.url, "https://mcp.posthog.com/mcp?mode=tools");
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed!, {
+      hostId: "alpha",
+      cmdId: body.changeId!,
+      slot: JSON.stringify([body.id, "https://mcp.posthog.com/mcp?mode=tools", "Authorization", null]),
+    });
+    assert.equal(opened.key, "not-a-real-key-123");
+    assert.equal(input.value, "");
+  });
+
+  it("sends and seals the header name the owner typed, and refuses a reserved one", async () => {
+    const f = await setup("connections=other");
+    await type(f.host.querySelector('input[type="url"]') as HTMLInputElement, "https://tools.example.com/mcp");
+    await click(button(f.host, /^With a key$/));
+    await act(async () => void (window.dispatchEvent(new window.Event("hashchange")), await tick()));
+    const header = f.host.querySelector("#service-key-header") as HTMLInputElement;
+    assert.match(text(f.host), /Sent as Authorization: Bearer <key>\./);
+    await type(f.host.querySelector('input[type="password"]') as HTMLInputElement, "not-a-real-key-123");
+    await type(header, "Cookie");
+    assert.equal((button(f.host, /^Connect$/) as HTMLButtonElement).disabled, true);
+    await type(header, "X-API-Key");
+    assert.match(text(f.host), /Sent as X-API-Key: <key>, with nothing added\./);
+    await click(button(f.host, /^Connect$/));
+    const body = f.calls.create[0]!.body;
+    assert.equal(body.keyHeader, "X-API-Key");
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed!, {
+      hostId: "alpha",
+      cmdId: body.changeId!,
+      slot: JSON.stringify([body.id, "https://tools.example.com/mcp", "X-API-Key", null]),
+    });
+    assert.equal(opened.key, "not-a-real-key-123");
+  });
+
+  it("stops saving a key when the wolf's key fingerprint changed, until it is accepted", async () => {
+    stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+    const f = await setup("connections=key&service=posthog");
+    assert.match(text(f.host), /key has changed/);
+    assert.equal(f.host.querySelector('input[type="password"]'), null);
+    await click(button(f.host, /^Trust the new key$/));
+    await act(async () => void (await tick(500)));
+    await click(button(f.host, /^Confirm: trust the new key$/));
+    assert.notEqual(f.host.querySelector('input[type="password"]'), null);
+  });
+
+  it("says the key is not protected", async () => {
+    const f = await setup("connections=cn-1");
+    assert.ok(text(f.host).includes("This wolf's shell can read this key. So can other wolves on this computer that run as the same user."), text(f.host));
+    assert.match(text(f.host), /Not protected\./);
+  });
+
+  it("cannot allow a tool blocked for the pack", async () => {
+    const f = await setup("connections=cn-1", [tool("drop_all", { status: "blocked" })]);
+    assert.match(text(f.host), /Blocked for the pack/);
+    assert.equal(segment(f.host, "drop_all", "Allow").disabled, true);
+  });
+
+  it("says how many tools were left out of the list", async () => {
+    const f = await setup("connections=cn-1", [tool("read_notes")], "other", [], 12);
+    assert.match(text(f.host), /12 tools were left out of this list/);
+  });
+
+  it("allows a changed tool only after its review and confirmation", async () => {
+    const f = await setup("connections=cn-1", [tool("read_notes", { mode: "allow", status: "changed" })]);
+    assert.match(text(f.host), /Changed, review/);
+    assert.equal(segment(f.host, "read_notes", "Allow").disabled, true);
+    assert.equal(segment(f.host, "read_notes", "Off").disabled, false);
+    await click(button(f.host, /^Review and allow$/));
+    assert.ok([...f.host.querySelectorAll('[role="alert"]')].some((a) => text(a).includes("read_notes") && text(a).includes("Does read_notes")));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: allow read_notes$/));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "read_notes", mode: "allow", hash: "sha256:read_notes0000000000" }] });
+  });
+
+  it("shows a service's tool names and descriptions as plain text", async () => {
+    const f = await setup("connections=cn-1", [tool(HOSTILE, { description: HOSTILE })]);
+    assert.ok(text(f.host).includes(HOSTILE));
+    assert.equal(f.host.querySelector("img"), null);
+    assert.equal(f.host.querySelector('a[href*="evil.example"]'), null);
+  });
+
+  it("allows a PostHog row with a warning only after the warning is confirmed", async () => {
+    const f = await setup("connections=cn-1", [tool("query-trends")], "posthog");
+    const row = "Ask for charts and totals (can look up one person)";
+    assert.match(text(f.host), /A wolf can narrow these to a single person, and results can include emails\./);
+    await click(segment(f.host, row, "Allow"));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: allow/));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "query-trends", mode: "allow", hash: "sha256:query-trends00000000" }] });
+  });
+
+  it("sends a PostHog row's changed tools only after their review, from any page of the tool list", async () => {
+    const changed = tool("dashboard-templates-list", { mode: "allow", status: "changed" });
+    const f = await setup("connections=cn-1", [tool("dashboards-get-all")], "posthog", [changed]);
+    await click(segment(f.host, "Read dashboards", "Allow"));
+    assert.deepEqual(f.calls.rules[0]!.body, {
+      rules: [{ tool: "dashboards-get-all", mode: "allow", hash: "sha256:dashboards-get-all00" }],
+    });
+    await click(button(f.host, /^Review and allow/));
+    assert.equal(f.calls.rules.length, 1);
+    await click(button(f.host, /^Confirm: allow/));
+    assert.deepEqual(f.calls.rules[1]!.body, {
+      rules: [{ tool: "dashboard-templates-list", mode: "allow", hash: "sha256:dashboard-templates-list" }],
+    });
+  });
+
+  it("closes a PostHog row's review when the tool changes again meanwhile", async () => {
+    const name = "dashboard-templates-list";
+    const listed = [tool(name, { mode: "allow", status: "changed" }), tool("insights-list")];
+    const f = await setup("connections=cn-1", listed, "posthog");
+    await click(button(f.host, /^Review and allow/));
+    assert.ok([...f.host.querySelectorAll('[role="alert"]')].some((a) => text(a).includes(`Does ${name}`)));
+    listed[0] = tool(name, { mode: "allow", status: "changed", hash: "sha256:changed-once-more-0000" });
+    await click(segment(f.host, "Read insights", "Allow"));
+    assert.equal(Boolean(button(f.host, /^Confirm: allow/)), false);
+    assert.equal(f.calls.rules.length, 1);
+  });
+
+  it("says how many of a PostHog row's tools are available", async () => {
+    const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
+    assert.match(text(f.host), /1 of 2 available/);
+  });
+});

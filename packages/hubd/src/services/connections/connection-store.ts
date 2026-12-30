@@ -18,19 +18,29 @@ import {
 import { HubError } from "../../server/errors.js";
 import { createConnectionFiles, type StoredConnection, type WolfState } from "./connection-files.js";
 
-const POSTHOG_HOST = "mcp.posthog.com";
-const POSTHOG_ORIGIN = `https://${POSTHOG_HOST}`;
+const POSTHOG_DOMAIN = "posthog.com";
 
 const conflict = (m: string) => new HubError("conflict", m);
 const noConnection = () => new HubError("not_found", "no such connection");
 
 function serviceFor(service: Connection["service"], url: string): Connection["service"] {
-  const u = new URL(url);
-  const theirs = u.hostname.replace(/\.+$/, "") === POSTHOG_HOST;
-  if (theirs && u.origin !== POSTHOG_ORIGIN) throw new HubError("invalid_request", `PostHog's address must start with ${POSTHOG_ORIGIN}/`);
-  if (!theirs && service === "posthog") throw new HubError("invalid_request", `a posthog service must be at ${POSTHOG_ORIGIN}`);
+  const { hostname, protocol } = new URL(url);
+  if (hostname.endsWith(".")) throw new HubError("invalid_request", "the address's host must not end in a dot");
+  const theirs = hostname === POSTHOG_DOMAIN || hostname.endsWith(`.${POSTHOG_DOMAIN}`);
+  if (theirs && protocol !== "https:") throw new HubError("invalid_request", "PostHog's address must start with https://");
+  if (!theirs && service === "posthog") throw new HubError("invalid_request", `a posthog service must be at ${POSTHOG_DOMAIN}`);
   return theirs ? "posthog" : service;
 }
+
+const attempt = (what: string, step: () => void) => {
+  try {
+    step();
+  } catch (e) {
+    console.error(`hubd: ${what} failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
+};
+const sealedName = (wolf: string, changeId: string) => `${wolf}.${changeId}`;
+const wolfOfSealed = (name: string) => name.slice(0, name.indexOf("."));
 
 export type ConnectionStore = ReturnType<typeof createConnectionStore>;
 
@@ -47,11 +57,27 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     }
     return s;
   }
+  const removeSealed = (name: string) => attempt(`removing the sealed file ${name}`, () => files.removeSealed(name));
+  function tidy(wolf: string): void {
+    attempt(`tidying the connections of ${wolf}`, () => {
+      const { connections } = load(wolf);
+      const wanted = new Set(connections.flatMap((c) => (c.pending?.kind === "key" ? [sealedName(wolf, c.pending.changeId)] : [])));
+      for (const name of files.sealedNames()) if (wolfOfSealed(name) === wolf && !wanted.has(name)) removeSealed(name);
+      const live = new Set(connections.filter((c) => c.state !== "disconnecting").map((c) => c.id));
+      for (const id of files.toolIds(wolf)) if (!live.has(id)) attempt(`removing the tool list of ${wolf} ${id}`, () => files.removeTools(wolf, id));
+    });
+  }
   function commit(wolf: string, edit: (draft: WolfState) => void): void {
     const draft = structuredClone(load(wolf));
     edit(draft);
-    files.writeState(wolf, draft);
+    try {
+      files.writeState(wolf, draft);
+    } catch (e) {
+      cache.delete(wolf);
+      throw e;
+    }
     cache.set(wolf, draft);
+    tidy(wolf);
   }
   const find = (state: WolfState, id: string): StoredConnection => {
     const c = state.connections.find((x) => x.id === id);
@@ -59,11 +85,8 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     return c;
   };
   const view = (wolf: string, c: StoredConnection): Connection => {
-    const { hasKey: _h, allow: _a, capturedAt: _c, pending, ...rest } = c;
+    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, pending, ...rest } = c;
     return { ...rest, wolf, keyPending: pending?.kind === "key" };
-  };
-  const dropSealed = (wolf: string, pending: StoredConnection["pending"]) => {
-    if (pending?.kind === "key") files.removeSealed(`${wolf}.${pending.changeId}`);
   };
   function loseKey(c: StoredConnection, message: string): void {
     delete c.pending;
@@ -79,18 +102,18 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
 
   const wanted = new Set<string>();
   for (const wolf of files.wolves()) {
-    try {
-      const lost = load(wolf).connections.filter((c) => c.pending?.kind === "key" && files.readSealed(wolf, c.pending.changeId) === undefined);
+    attempt(`reading the connections of ${wolf}`, () => {
+      const held = new Set(files.sealedNames());
+      const lost = load(wolf).connections.filter((c) => c.pending?.kind === "key" && !held.has(sealedName(wolf, c.pending.changeId)));
       if (lost.length)
         commit(wolf, (d) => {
           for (const c of lost) loseKey(find(d, c.id), "The hub no longer has this key. Enter it again.");
         });
-      for (const c of load(wolf).connections) if (c.pending?.kind === "key") wanted.add(`${wolf}.${c.pending.changeId}`);
-    } catch (e) {
-      console.error(`hubd: connections of ${wolf} are unusable: ${e instanceof Error ? e.message : String(e)}`);
-    }
+      for (const c of load(wolf).connections) if (c.pending?.kind === "key") wanted.add(sealedName(wolf, c.pending.changeId));
+      tidy(wolf);
+    });
   }
-  for (const name of files.sealedNames()) if (!wanted.has(name)) files.removeSealed(name);
+  for (const name of files.sealedNames()) if (!wanted.has(name)) removeSealed(name);
 
   return {
     list(wolf: string): { connections: Connection[]; wolfKey?: WolfConnectionKey } {
@@ -128,6 +151,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         total: all.length,
         next: to < all.length ? String(to) : null,
         capturedAt: c.capturedAt,
+        ...(c.omitted === undefined ? {} : { omitted: c.omitted }),
       };
     },
 
@@ -158,7 +182,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           });
         });
       } catch (e) {
-        files.removeSealed(`${wolf}.${body.changeId}`);
+        removeSealed(sealedName(wolf, body.changeId));
         throw e;
       }
       return view(wolf, find(load(wolf), body.id));
@@ -181,10 +205,9 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           c.updatedAt = stamp();
         });
       } catch (e) {
-        files.removeSealed(`${wolf}.${body.changeId}`);
+        removeSealed(sealedName(wolf, body.changeId));
         throw e;
       }
-      dropSealed(wolf, cur.pending);
       return view(wolf, find(load(wolf), id));
     },
 
@@ -198,13 +221,12 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           c.state = "disconnecting";
           c.allow = [];
           c.capturedAt = null;
+          delete c.omitted;
           c.pending = { kind: "disconnect", changeId, seq: ++d.seq };
           delete c.failure;
           c.updatedAt = stamp();
         });
-        dropSealed(wolf, cur.pending);
-        files.removeTools(wolf, id);
-      }
+      } else tidy(wolf);
       return view(wolf, find(load(wolf), id));
     },
 
@@ -228,39 +250,61 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
 
     registerKey(wolf: string, publicKey: string, fingerprint: string): void {
       const s = load(wolf);
-      if (s.key?.publicKey === publicKey) return;
-      const stale = s.connections.filter((c) => c.pending?.kind === "key");
+      if (s.key?.publicKey === publicKey) return tidy(wolf);
+      const replaced = s.key !== undefined;
       commit(wolf, (d) => {
         d.key = { publicKey, fingerprint, registeredAt: stamp() };
-        for (const c of stale) loseKey(find(d, c.id), "The wolf's key changed before it could read this one. Enter the key again.");
+        if (!replaced) return;
+        for (const c of d.connections) {
+          if (c.state === "disconnecting") continue;
+          c.allow = [];
+          c.hasKey = false;
+          loseKey(c, "The wolf's key changed. Enter this key again and review the tools.");
+        }
       });
-      for (const c of stale) dropSealed(wolf, c.pending);
     },
 
     changes(wolf: string): ConnectionChange[] {
       const pending = load(wolf)
         .connections.flatMap((c) => (c.pending ? [{ c, p: c.pending }] : []))
         .sort((a, b) => a.p.seq - b.p.seq);
-      return pending.map(({ c, p }): ConnectionChange => {
-        if (p.kind === "disconnect") return { kind: "disconnect", connectionId: c.id, changeId: p.changeId };
-        const sealed = files.readSealed(wolf, p.changeId);
-        if (sealed === undefined) throw new HubError("engine_error", "a pending key is missing on the hub; restart the hub");
-        return {
-          kind: "key",
-          connectionId: c.id,
-          service: c.service,
-          url: c.url,
-          keyHeader: c.keyHeader,
-          changeId: p.changeId,
-          sealed,
-          ...(p.privateOrigin ? { privateOrigin: p.privateOrigin } : {}),
-        };
+      const gone: string[] = [];
+      const out = pending.flatMap(({ c, p }): ConnectionChange[] => {
+        if (p.kind === "disconnect") return [{ kind: "disconnect", connectionId: c.id, changeId: p.changeId }];
+        let sealed: string | undefined;
+        try {
+          sealed = files.readSealed(wolf, p.changeId);
+        } catch (e) {
+          console.error(`hubd: the sealed key of ${wolf} ${c.id} is unreadable: ${e instanceof Error ? e.message : String(e)}`);
+          return [];
+        }
+        if (sealed === undefined) {
+          gone.push(c.id);
+          return [];
+        }
+        return [
+          {
+            kind: "key",
+            connectionId: c.id,
+            service: c.service,
+            url: c.url,
+            keyHeader: c.keyHeader,
+            changeId: p.changeId,
+            sealed,
+            ...(p.privateOrigin ? { privateOrigin: p.privateOrigin } : {}),
+          },
+        ];
       });
+      if (gone.length)
+        commit(wolf, (d) => {
+          for (const id of gone) loseKey(find(d, id), "The hub no longer has this key. Enter it again.");
+        });
+      return out;
     },
 
     ack(wolf: string, changeId: string, body: AckConnectionChangeBody): void {
       const cur = load(wolf).connections.find((c) => c.pending?.changeId === changeId);
-      if (!cur?.pending) return;
+      if (!cur?.pending) return tidy(wolf);
       const disconnected = cur.pending.kind === "disconnect" && body.ok;
       commit(wolf, (d) => {
         if (disconnected) {
@@ -281,7 +325,6 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           delete c.failure;
         } else if (!c.hasKey) c.state = "key_failed";
       });
-      dropSealed(wolf, cur.pending);
     },
 
     setStatus(wolf: string, id: string, body: ConnectionStatusBody): void {
@@ -300,7 +343,12 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       if (find(load(wolf), id).state === "disconnecting") return;
       if (new Set(body.tools.map((t) => t.name)).size !== body.tools.length) throw new HubError("invalid_request", "a tool name is listed twice");
       files.writeTools(wolf, id, body.tools);
-      commit(wolf, (d) => void (find(d, id).capturedAt = body.capturedAt));
+      commit(wolf, (d) => {
+        const c = find(d, id);
+        c.capturedAt = body.capturedAt;
+        if (body.omitted === undefined) delete c.omitted;
+        else c.omitted = body.omitted;
+      });
     },
 
     rules(wolf: string): ConnectionRulesResponse["connections"] {
@@ -310,11 +358,15 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     },
 
     keepOnly(active: ReadonlySet<string>): void {
-      for (const wolf of files.wolves()) {
-        if (active.has(wolf)) continue;
-        for (const name of files.sealedNames()) if (name.startsWith(`${wolf}.`)) files.removeSealed(name);
-        files.removeWolf(wolf);
+      const sealed = files.sealedNames();
+      for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed)])) {
+        if (active.has(wolf)) {
+          tidy(wolf);
+          continue;
+        }
         cache.delete(wolf);
+        for (const name of sealed) if (wolfOfSealed(name) === wolf) removeSealed(name);
+        attempt(`removing the connections of ${wolf}`, () => files.removeWolf(wolf));
       }
     },
   };

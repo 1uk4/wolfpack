@@ -32,6 +32,7 @@ export interface ToolContext {
   conversationId: number;
   /** Present under the durable runtime once the engine is open (same reader the hooks get). */
   conversation?: ConversationReads;
+  signal?: AbortSignal;
 }
 
 export interface ToolResult {

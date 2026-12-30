@@ -210,7 +210,7 @@ export class LoopThreads {
         return { status: "unavailable", reason: item.error };
       }
       const onError = (e: unknown) => this.d.opts.onError?.(e);
-      const conv = await conversations.create();
+      const conv = await conversations.create("loop");
       const title = `${item.title} · ${runId}`.slice(0, 200);
       const summary: AnyThreadSummary = {
         id,

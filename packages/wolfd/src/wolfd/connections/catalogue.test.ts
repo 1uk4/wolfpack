@@ -9,7 +9,10 @@ const bytes = (body: unknown) => Buffer.byteLength(JSON.stringify(body));
 
 describe("published tool list", () => {
   it("shortens descriptions before dropping tools to fit the hub's limit in bytes", () => {
-    const body = catalogueBody(listing(1000, (i) => `tool-${i}`), "2026-01-01T00:00:00.000Z");
+    const body = catalogueBody(
+      listing(1000, (i) => `tool-${i}`),
+      "2026-01-01T00:00:00.000Z",
+    );
     expect(bytes(body)).toBeLessThanOrEqual(2 * 1024 * 1024);
     expect(body.tools).toHaveLength(1000);
     expect(body.tools[0]!.description.length).toBeGreaterThan(500);
@@ -17,7 +20,10 @@ describe("published tool list", () => {
   });
 
   it("counts every tool it cannot publish", () => {
-    const body = catalogueBody(listing(1002, (i) => (i ? `tool-${i}` : "bad\nname")), "2026-01-01T00:00:00.000Z");
+    const body = catalogueBody(
+      listing(1002, (i) => (i ? `tool-${i}` : "bad\nname")),
+      "2026-01-01T00:00:00.000Z",
+    );
     expect(body.tools).toHaveLength(1000);
     expect(body.omitted).toBe(3);
   });

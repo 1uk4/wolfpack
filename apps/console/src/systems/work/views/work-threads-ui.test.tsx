@@ -52,6 +52,15 @@ function api(threads: unknown[], patch: Record<string, unknown> = {}) {
 }
 const q = (host: Element, id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
+async function reassign(host: Element, wolf: string) {
+  const fire = (el: Element, e: Event) => act(async () => (el.dispatchEvent(e), await tick()));
+  const Ev = (globalThis as unknown as { window: { Event: typeof Event } }).window.Event;
+  const init = { bubbles: true, cancelable: true };
+  await fire(q(host, "work-wolf-trigger")!, Object.assign(new Ev("keydown", init), { key: "Enter" }));
+  const other = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === wolf)!;
+  await fire(other, Object.assign(new Ev("click", init), { button: 0 }));
+}
+
 describe("Work and threads", () => {
   it("a feature's thread button creates the thread on that wolf", async () => {
     const { a, created } = api([]);
@@ -73,14 +82,23 @@ describe("Work and threads", () => {
   it("while a reassignment is saving no new thread can be created, and an existing thread stays usable", async () => {
     const { a } = api([{ id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status: "idle" }], { assignee: "wolf2" });
     const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a });
-    const fire = (el: Element, e: Event) => act(async () => (el.dispatchEvent(e), await tick()));
-    const Ev = (globalThis as unknown as { window: { Event: typeof Event } }).window.Event;
-    const init = { bubbles: true, cancelable: true };
-    await fire(q(m.host, "work-wolf-trigger")!, Object.assign(new Ev("keydown", init), { key: "Enter" }));
-    const other = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === "wolf1")!;
-    await fire(other, Object.assign(new Ev("click", init), { button: 0 }));
+    await reassign(m.host, "wolf1");
     assert.equal(q(m.host, "feature-thread-wolf2")!.hasAttribute("disabled"), true);
     assert.equal(q(m.host, "feature-thread-wolf1")!.hasAttribute("disabled"), false);
+  });
+
+  it("a failed reassignment enables the assignee's new-thread button again", async () => {
+    const { a } = api([], { assignee: "wolf2" });
+    let refuse = (): void => {};
+    a.work.update = () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new Error("refused"));
+      });
+    const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a });
+    await reassign(m.host, "wolf1");
+    assert.equal(q(m.host, "feature-thread-wolf2")!.hasAttribute("disabled"), true);
+    await act(async () => (refuse(), await tick()));
+    assert.equal(q(m.host, "feature-thread-wolf2")!.hasAttribute("disabled"), false);
   });
 
   const existing = { id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status: "idle" };

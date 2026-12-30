@@ -32,7 +32,7 @@ export const ThreadSummarySchema = z.object({
   /**
    * Additive: the work item the thread's conversation is bound to RIGHT NOW (the binding file: set by the bind route or
    * the agent's task_bind), present only when it differs from `boundWorkItem` (the feature a feature thread was opened
-   * for). The progress panel follows `boundItem ?? boundWorkItem`.
+   * for).
    */
   boundItem: z.string().optional(),
   // --- end feature progress ---

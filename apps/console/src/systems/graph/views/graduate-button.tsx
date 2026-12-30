@@ -1,7 +1,7 @@
 "use client";
 // The Graduate button in the graph pane (WK-16.5), on the hub's graduation job through the graph's own hooks. Click starts the preview; while it runs the
 // button says "Preparing…"; a ready preview is "Review" and opens a popover with the summary and Confirm. The hub refuses a confirm whose preview moved on.
-// The button is disabled while a thread bound to the feature is running (WK-16.6).
+// The button is disabled while a thread opened for the feature is running (WK-16.6).
 import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
 import { Hourglass } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";

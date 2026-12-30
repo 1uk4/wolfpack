@@ -39,7 +39,7 @@ describe("needs-you service", () => {
     assert.deepEqual(m.invalidate!({ rid: "r1", decision: "approve" }, {}), [keys.list()]);
   });
 
-  it("asks for message requests, and asks without them when an older hub refuses the parameter", async () => {
+  it("asks for tool calls, then messages only, then neither, as an older hub refuses", async () => {
     const asked: unknown[] = [];
     const list = { items: [], counts: {}, stale: [], next: null };
     const api = {
@@ -53,7 +53,7 @@ describe("needs-you service", () => {
     };
     const q = queries.list(api as never);
     assert.equal(await (q.queryFn as (c: object) => Promise<unknown>)({}), list);
-    assert.deepEqual(asked, [{ include: "message" }, undefined]);
+    assert.deepEqual(asked, [{ include: "tool_call" }, { include: "message" }, undefined]);
   });
 
   it("passes on any failure other than an older hub's refusal of the parameter", async () => {
@@ -72,7 +72,7 @@ describe("needs-you service", () => {
   });
 
   it("the needs-you topic rereads the list, and the list keeps a device copy for the bell's stored view", () => {
-    assert.deepEqual(events.topics["needs-you"]!.keys!({} as never), [keys.list()]);
+    assert.deepEqual(events.topics["needs-you"]!.keys!({} as never), [keys.list(), ["tool-ask"]]);
     assert.equal(queries.list({} as never).meta?.persist, true);
   });
 });

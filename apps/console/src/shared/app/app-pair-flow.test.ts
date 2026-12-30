@@ -6,6 +6,7 @@ describe("routeGate", () => {
   it("sends an unpaired browser to the pair page from anywhere else", () => {
     assert.equal(routeGate({ paired: false, path: "/work" }), "/pair");
     assert.equal(routeGate({ paired: false, path: "/" }), "/pair");
+    assert.equal(routeGate({ paired: false, path: "/design" }), "/pair");
   });
 
   it("leaves the pair page alone when unpaired, and every page when paired", () => {

@@ -4,7 +4,7 @@ import http from "node:http";
 
 const { E2E_SERVICE_LOG: LOG, E2E_SERVICE_CONTROL: CONTROL } = process.env;
 const ORIGIN = "http://10.77.0.2:8800";
-const state = { life: 3600, refuseAccess: false, refuseRefresh: false, failRevoke: false, deny: false };
+const state = { life: 3600, refuseAccess: false, refuseRefresh: false, refuseCalls: false, failRevoke: false, deny: false };
 const secrets = { codes: [], verifiers: [], access: [], refresh: [] };
 const clients = new Map();
 const codes = new Map();
@@ -96,7 +96,8 @@ function revoke(res, form) {
 function mcp(req, res, raw) {
   const rpc = raw ? JSON.parse(raw) : {};
   const given = String(req.headers.authorization ?? "").replace(/^Bearer /, "");
-  const ok = !state.refuseAccess && (access.get(given)?.until ?? 0) > Date.now();
+  const refusedCall = state.refuseCalls && rpc.method === "tools/call";
+  const ok = !state.refuseAccess && !refusedCall && (access.get(given)?.until ?? 0) > Date.now();
   const call = rpc.method === "tools/call" ? { tool: rpc.params.name } : {};
   log({ method: rpc.method ?? req.method, ...call, ok, token: hash(given) });
   if (!ok) return json(res, 401, {}, { "www-authenticate": `Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource"` });

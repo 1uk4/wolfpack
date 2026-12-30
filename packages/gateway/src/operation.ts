@@ -9,6 +9,7 @@ export class Operation {
   failure: { kind: FailureKind; message: string } | undefined;
   callAttempts = 0;
   callSent = false;
+  callRefused = false;
   repliesSent = 0;
   bytes = 0;
 

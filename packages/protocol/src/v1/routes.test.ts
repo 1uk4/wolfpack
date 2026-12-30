@@ -39,6 +39,10 @@ const EXPECTED = [
   "PUT /v1/wolves/:name/connections/:id/status",
   "PUT /v1/wolves/:name/connections/:id/catalogue",
   "GET /v1/wolves/:name/connection-rules",
+  "POST /v1/wolves/:name/tool-asks",
+  "GET /v1/wolves/:name/tool-asks",
+  "POST /v1/wolves/:name/tool-asks/:id/claim",
+  "POST /v1/wolves/:name/tool-asks/:id/result",
   // Wolves
   "GET /v1/wolves",
   "POST /v1/wolves",

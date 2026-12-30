@@ -67,6 +67,7 @@ export function createNeedsYou(deps: {
   readWolves: () => Promise<WolfRead>;
   pendingRequests: () => ApprovalRequest[];
   decidedMessages?: () => Set<string>;
+  toolAskIds?: () => Set<string>;
   /** Titles of work items by full id (ids it does not know are left out). Called once per read, sync and cheap. */ titleOf?: (
     ids: string[],
   ) => Map<string, string>;
@@ -137,6 +138,18 @@ export function createNeedsYou(deps: {
   }
 
   function requestItem(r: ApprovalRequest, title?: string): NeedsYouItem {
+    if (r.kind === "tool_call") {
+      const { wolf, service, origin, tool } = r.ask.action;
+      return {
+        key: `approval:${r.id}`,
+        kind: "approval",
+        raisedAt: r.requestedAt,
+        headline: `Allow ${tool} on ${service === "posthog" ? "PostHog" : new URL(origin).host}?`,
+        wolf,
+        requestId: r.id,
+        approvalKind: r.kind,
+      };
+    }
     if (r.kind === "message")
       return {
         key: `approval:${r.id}`,
@@ -204,7 +217,7 @@ export function createNeedsYou(deps: {
   }
 
   return {
-    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" }): Promise<NeedsYou> {
+    async read(caller: NeedsYouCaller, q: { limit?: number; cursor?: string; include?: "message" | "tool_call" }): Promise<NeedsYou> {
       const after = q.cursor ? afterCursor(q.cursor) : undefined;
       if (q.cursor && !after) throw new HubError("invalid_request", "cursor is not one this hub issued");
       const got = await sharedRead();
@@ -223,7 +236,8 @@ export function createNeedsYou(deps: {
         .filter(
           (r) =>
             r.status === "pending" &&
-            (r.kind !== "message" || q.include === "message") &&
+            (r.kind !== "tool_call" || q.include === "tool_call") &&
+            (r.kind !== "message" || q.include !== undefined) &&
             (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)),
         );
       const alive = pendingAll.length ? deps.existing?.([...new Set(pendingAll.flatMap((r) => r.workId ?? []))]) : undefined;
@@ -233,6 +247,10 @@ export function createNeedsYou(deps: {
       const hidden = new Set<unknown>(visible.flatMap((r) => (r.kind === "message" ? [r.messageId] : [])));
       if (items.some((i) => i.card?.meta?.["row"] === "message")) for (const id of deps.decidedMessages?.() ?? []) hidden.add(id);
       items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && hidden.has(i.card.meta["messageId"])));
+      if (q.include === "tool_call" && caller.all && items.some((i) => i.card?.meta?.["row"] === "tool-ask")) {
+        const asked = deps.toolAskIds?.();
+        items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(`${i.wolf}:${String(i.card.meta["askId"])}`)));
+      }
       for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);
       const loopIds = [...new Set(loopRows.map((a) => a.workId))];

@@ -7,6 +7,7 @@ import { refreshTokensOn, revokeTokenOn } from "./oauth/tokens.js";
 import type { TokenStore } from "./stores.js";
 import type { Limits, OAuthSession, SignInAttempt, TokenSet } from "./oauth/types.js";
 
+export type { ApprovalPort, ApprovalRequest, RunApproved } from "./approval.js";
 export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions, ToolListing } from "./client.js";
 export { definitionHash } from "./definition-hash.js";
 export { GatewayError, type FailureKind } from "./errors.js";

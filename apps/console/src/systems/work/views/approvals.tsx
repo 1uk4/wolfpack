@@ -15,6 +15,8 @@ import type { ApprovalRow } from "../../../shared/sdk";
 import { Notice } from "./notice";
 import { isDemoMessage, messageDemoRequests } from "../../../shared/chat-bar/rows/message-demo";
 import { MessageText } from "./message-text";
+import { toolAskIdOf } from "../../../shared/tool-ask/card-meta";
+import { ToolCalls, useToolCalls } from "./tool-calls";
 import { Item } from "../../../shared/shell/needs-you-item";
 import { useFrameNeedsYou, useFramePresence } from "../../../shared/shell/frame-data";
 import { OrchestratorMark, wolfHex } from "../../../shared/shell/sidebar-parts";
@@ -26,6 +28,7 @@ const KIND_TEXT: Record<ApprovalKind, string> = {
   reassign: "Reassign",
   conflict: "Resolve a conflict",
   message: "Send a message",
+  tool_call: "Run a tool call",
 };
 const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   graduate: { Icon: GraduationCap, tone: "border-status-online/40 bg-status-online/10 text-status-online" },
@@ -33,6 +36,7 @@ const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   reassign: { Icon: ArrowRightLeft, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
   message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
+  tool_call: { Icon: CircleHelp, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
 };
 /** A dev-only sample: shown, never decided (the hub knows no such request). */
 const isDemo = (r: ApprovalRow): boolean => r.kind === "message" && isDemoMessage(r.messageId);
@@ -103,16 +107,26 @@ export function ApprovalsView(): ReactNode {
       setInflight(null);
     }
   };
+  const calls = useToolCalls();
+  const rowsLoad = loadOf(q);
+  const bothFailed = calls.load.status === "error" && rowsLoad.status === "error";
+  const reload = () => Promise.all([bothFailed ? calls.retry() : null, q.refresh()]).then(() => {});
   return (
     <>
       {/* Outside the list: the note stays when the settled request was the last one. */}
       <Notice notice={notice} />
-      <WaitingCards />
-      <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
+      {bothFailed ? null : (
+        <QueryView load={calls.load} loadingText="Loading tool calls…" onRetry={calls.retry}>
+          {() => null}
+        </QueryView>
+      )}
+      <ToolCalls ids={calls.ids} />
+      <WaitingCards listed={calls.ids} />
+      <QueryView load={rowsLoad} loadingText="Loading requests…" onRetry={reload}>
         {(hubRows) => {
           const rows = [...hubRows, ...messageDemoRequests()];
           return rows.length === 0 ? (
-            <StateBlock kind="empty" text="Nothing is waiting for approval." />
+            calls.ids.length === 0 && calls.load.status === "ready" && <StateBlock kind="empty" text="Nothing is waiting for approval." />
           ) : (
             <Requests
               rows={rows}
@@ -307,10 +321,11 @@ function Requests({
 }
 
 /** Cards wolves are waiting on (each row links to its thread; a card has no approve or reject) and loop runs that need the owner (Clear dismisses them). */
-function WaitingCards(): ReactNode {
+function WaitingCards({ listed }: { listed: string[] }): ReactNode {
   const writes = useWritesEnabled();
   const { load } = useFrameNeedsYou();
-  const cards = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const waiting = load.status === "ready" ? load.data.items.filter((i) => i.kind === "card" || i.kind === "loop") : [];
+  const cards = waiting.filter((i) => !listed.includes(toolAskIdOf(i.card) ?? ""));
   if (cards.length === 0) return null;
   return (
     <ul aria-label="Waiting cards" className="mb-3 flex flex-col divide-y divide-border/40 rounded-xl border border-border/60">

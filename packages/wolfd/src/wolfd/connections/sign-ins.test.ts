@@ -191,7 +191,7 @@ describe("browser sign-in on the wolf", () => {
   it("does not send a tool call twice after a 401, and renews for the next one", async () => {
     const c = await signedIn();
     auth.refuseCalls = true;
-    expect(await call(c)).toMatchObject({ status: "unknown", error: { kind: "wrong_key" } });
+    expect(await call(c)).toMatchObject({ status: "not_sent", error: { kind: "wrong_key" } });
     expect(service.state.calls).toBe(1);
     expect(stored()).toBe("access-secret-2");
     expect(hub.statuses).toEqual([]);

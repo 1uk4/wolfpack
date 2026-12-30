@@ -11,10 +11,13 @@ import {
 } from "@wolfpack/protocol";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { HubError } from "../../server/errors.js";
+import { parseToolAsks, type StoredToolAsk } from "./tool-asks.js";
 
 export type StoredConnection = Omit<Connection, "wolf" | "keyPending" | "signInPending"> & {
   hasKey: boolean;
   allow: { tool: string; hash: string }[];
+  /** Ask-first rules, never also in `allow`; written only when there are any, so a hub that predates them refuses the file and allows nothing. */
+  ask?: { tool: string; hash: string }[];
   capturedAt: string | null;
   omitted?: number;
   pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number };
@@ -38,7 +41,7 @@ function parseState(wolf: string, raw: unknown): WolfState {
   for (const id of s.usedChangeIds) ConnectionChangeIdSchema.parse(id);
   for (const c of s.connections) {
     c.auth ??= "key";
-    const { hasKey, allow, capturedAt, omitted, pending, signingOut, ...rest } = c;
+    const { hasKey, allow, ask, capturedAt, omitted, pending, signingOut, ...rest } = c;
     need(rest.auth === "oauth" || rest.keyHeader !== undefined);
     if (signingOut) {
       need(Number.isInteger(signingOut.seq));
@@ -48,6 +51,7 @@ function parseState(wolf: string, raw: unknown): WolfState {
     need(typeof hasKey === "boolean" && (capturedAt === null || typeof capturedAt === "string"));
     need(omitted === undefined || Number.isInteger(omitted));
     for (const r of allow) ToolRuleSchema.parse({ ...r, mode: "allow" });
+    for (const r of ask ?? []) ToolRuleSchema.parse({ ...r, mode: "ask" });
     if (pending) {
       need(PENDING_KINDS.includes(pending.kind) && Number.isInteger(pending.seq));
       ConnectionChangeIdSchema.parse(pending.changeId);
@@ -93,6 +97,8 @@ export function createConnectionFiles(dataDir: string, fs: SyncFilePort = create
   };
   const toolsName = (id: string) => `tools-${id}.json`;
   return {
+    readAsks: () => read(join(root, "asks.json"), parseToolAsks) ?? [],
+    writeAsks: (asks: StoredToolAsk[]) => write(root, "asks.json", JSON.stringify({ asks })),
     wolves: (): string[] => (fs.exists(root) ? fs.listDirs(root) : []),
     readState: (wolf: string) => read(join(root, wolf, "state.json"), (raw) => parseState(wolf, raw)),
     writeState: (wolf: string, state: WolfState) => write(join(root, wolf), "state.json", JSON.stringify(state)),

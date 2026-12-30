@@ -8,7 +8,7 @@ import { hashRoute } from "../../../../shared/manifest";
 import { useFeatureThread } from "../../hooks";
 import { MessageResponse } from "../../../../shared/ui/message";
 import { WorkIdChip } from "../../../../shared/ui/work-id-chip";
-import type { HandoffNoticeOrigin, ThreadMessageOrigin, WolfDeclinedOrigin, WolfMessageOrigin } from "../../model/thread-message";
+import type { HandoffNoticeOrigin, ThreadMessageOrigin, ToolOutcomeOrigin, WolfDeclinedOrigin, WolfMessageOrigin } from "../../model/thread-message";
 import { HandoffCard } from "./handoff-card";
 
 const HANDOFF_TITLE = { opened: "Handed off", declined: "Hand-off declined", dropped: "Hand-off closed" };
@@ -24,21 +24,56 @@ export function HandoffNotice({ origin }: { origin: HandoffNoticeOrigin }): Reac
   return <Notice direction={`handoff-${origin.outcome}`} title={HANDOFF_TITLE[origin.outcome]} body={origin.body} />;
 }
 
-/** A wolfd notice: the same block, open from the start since it is short. */
-function Notice({ direction, title, body }: { direction: string; title: string; body: string }): ReactNode {
-  const { open, bodyId, onLine, chevron } = useDeliveryToggle("thread-message", true);
+/** A wolfd notice: the same block, open from the start since it is short. A service call's sentence stays visible; only the service's text folds. */
+function Notice({
+  direction,
+  title,
+  body,
+  status,
+  outcome,
+  sentence,
+  defaultOpen = true,
+}: {
+  direction: string;
+  title: string;
+  body: string | undefined;
+  status?: string;
+  outcome?: ToolOutcomeOrigin["outcome"];
+  sentence?: string;
+  defaultOpen?: boolean;
+}): ReactNode {
+  const { open, bodyId, onLine, chevron } = useDeliveryToggle("thread-message", defaultOpen);
+  const folds = body !== undefined;
+  const perhaps = outcome === "unknown" || outcome === "unconfirmed";
   return (
-    <div data-testid="thread-message" data-direction={direction} className={MESSAGE_BLOCK}>
+    <div data-testid="thread-message" data-direction={direction} data-outcome={outcome} className={MESSAGE_BLOCK}>
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the chevron is the keyboard toggle */}
-      <div {...{ [FIND_SKIP_ATTR]: "" }} onClick={onLine} className="flex min-w-0 cursor-pointer items-center gap-2 font-ui text-xs text-muted-foreground">
-        {chevron}
+      <div
+        {...{ [FIND_SKIP_ATTR]: "" }}
+        onClick={folds ? onLine : undefined}
+        className={`flex min-w-0 items-center gap-2 font-ui text-xs text-muted-foreground${folds ? " cursor-pointer" : ""}`}
+      >
+        {folds && chevron}
         <span data-testid="thread-message-label" className="min-w-0 flex-1 truncate font-medium uppercase tracking-wide">
           {title}
         </span>
+        {status && (
+          <span data-testid="thread-message-status" className="shrink-0 whitespace-nowrap">
+            {status}
+          </span>
+        )}
       </div>
-      {open && (
-        // Plain text, as the owner block: a reason or an error in it is not markdown.
-        <div id={bodyId} data-testid="thread-message-body" className="wp-prose whitespace-pre-wrap text-foreground">
+      {sentence && (
+        <div
+          data-testid="thread-message-sentence"
+          className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${perhaps ? "font-semibold text-amber-800 dark:text-amber-300" : "text-foreground"}`}
+        >
+          {sentence}
+        </div>
+      )}
+      {folds && open && (
+        // Plain text, as the owner block: a reason, an error or a service's text in it is not markdown.
+        <div id={bodyId} data-testid="thread-message-body" className="wp-prose whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
           {body}
         </div>
       )}
@@ -68,6 +103,20 @@ export function WolfMessage({ origin, defaultOpen }: { origin: WolfMessageOrigin
         </div>
       )}
     </div>
+  );
+}
+
+export function ToolOutcome({ origin, defaultOpen = false }: { origin: ToolOutcomeOrigin; defaultOpen?: boolean }): ReactNode {
+  return (
+    <Notice
+      direction="tool-outcome"
+      title="Service call outcome"
+      status="not from you"
+      outcome={origin.outcome}
+      sentence={origin.sentence}
+      body={origin.service}
+      defaultOpen={defaultOpen}
+    />
   );
 }
 

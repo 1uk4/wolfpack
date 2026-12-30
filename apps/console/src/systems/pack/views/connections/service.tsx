@@ -71,7 +71,7 @@ export function ServiceScreen({
 
   return (
     <QueryView load={loadOf(q)} loadingText="Loading service…" onRetry={q.refresh}>
-      {({ connection: c, tools, capturedAt }) => {
+      {({ connection: c, tools, capturedAt, omitted }) => {
         const chip = connectionChip(c);
         const leaving = c.state === "disconnecting";
         const replaceable = !leaving && !c.keyPending && c.state !== "waiting";
@@ -146,7 +146,14 @@ export function ServiceScreen({
             {leaving ? null : capturedAt === null ? (
               <p className={HINT}>No tool list yet. It appears once {wolf} has checked the key.</p>
             ) : (
-              <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+              <>
+                {omitted ? (
+                  <p role="status" className="text-sm">
+                    {omitted} {omitted === 1 ? "tool was" : "tools were"} left out of this list. {wolf} can't use them.
+                  </p>
+                ) : null}
+                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+              </>
             )}
           </div>
         );

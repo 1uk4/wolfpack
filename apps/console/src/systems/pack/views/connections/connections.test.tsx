@@ -30,7 +30,7 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
 // One wolf key for every test: the form remembers the first fingerprint it sees.
 const wolfKeys = generateMachineKeyPair();
 
-async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = []) {
+async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number) {
   const pair = await wolfKeys;
   const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
   const connection = {
@@ -56,6 +56,7 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
         total: tools.length + secondPage.length,
         next: secondPage.length && !a.query.cursor ? "2" : null,
         capturedAt: "2026-01-01T00:00:00.000Z",
+        omitted,
       }),
       create: async (a: { body: Record<string, string> }) => {
         calls.create.push(a);
@@ -151,6 +152,11 @@ describe("Connections screens", () => {
     const f = await setup("connections=cn-1", [tool("drop_all", { status: "blocked" })]);
     assert.match(text(f.host), /Blocked for the pack/);
     assert.equal(segment(f.host, "drop_all", "Allow").disabled, true);
+  });
+
+  it("says how many tools were left out of the list", async () => {
+    const f = await setup("connections=cn-1", [tool("read_notes")], "other", [], 12);
+    assert.match(text(f.host), /12 tools were left out of this list/);
   });
 
   it("allows a changed tool only after its review and confirmation", async () => {

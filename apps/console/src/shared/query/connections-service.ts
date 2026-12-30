@@ -11,7 +11,7 @@ import type { MutationDef, QueryDef } from "./hooks";
 import type { Api } from "../sdk";
 
 export type ConnectionsApi = Pick<Api["connections"], "list" | "get" | "create" | "replaceKey" | "disconnect" | "setRules">;
-export type ConnectionDetail = Pick<ConnectionDetailResponse, "connection" | "capturedAt"> & { tools: ConnectionTool[] };
+export type ConnectionDetail = Pick<ConnectionDetailResponse, "connection" | "capturedAt" | "omitted"> & { tools: ConnectionTool[] };
 
 const listKey = (scope: string, wolf: string): QueryKey => ["pack", "connections", scope, wolf];
 const detailKey = (scope: string, wolf: string, id: string): QueryKey => ["pack", "connection", scope, wolf, id];
@@ -29,7 +29,7 @@ export const connectionQueries = {
       for (;;) {
         const page = await api.get({ path: { name: wolf, id }, query: { limit: 500, ...(cursor ? { cursor } : {}) } }, { signal });
         tools.push(...page.tools);
-        if (!page.next) return { connection: page.connection, capturedAt: page.capturedAt, tools };
+        if (!page.next) return { connection: page.connection, capturedAt: page.capturedAt, omitted: page.omitted, tools };
         cursor = page.next;
       }
     },

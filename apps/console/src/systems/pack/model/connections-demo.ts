@@ -96,7 +96,14 @@ export function demoConnections(scenario: string): ConnectionsApi {
     },
     get: async ({ path }) => {
       const list = tools[path.id] ?? [];
-      return { connection: find(path.id), tools: list, total: list.length, next: null, capturedAt: list.length ? AT : null };
+      return {
+        connection: find(path.id),
+        tools: list,
+        total: list.length,
+        next: null,
+        capturedAt: list.length ? AT : null,
+        ...(path.id === "cn-other" ? { omitted: 12 } : {}),
+      };
     },
     create: async ({ body }) => {
       const c = connection(body.id, body.name, { service: body.service, url: body.url, keyHeader: body.keyHeader, state: "waiting", keyPending: true });

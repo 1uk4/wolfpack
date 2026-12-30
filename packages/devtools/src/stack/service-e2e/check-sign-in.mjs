@@ -27,7 +27,7 @@ export async function checkSignIn({ keep = false } = {}) {
   const hubHolds = (text) => scan(`${s.dir}/hub`, text).length > 0;
 
   const call = async (tool, wolf = "w1") => {
-    const text = await s.turn(wolf, [
+    const text = await s.turn(`${wolf}/home`, [
       ["service_tools", { service: id, tool }],
       ["service_call", { service: id, tool, args: {} }],
     ]);
@@ -214,7 +214,7 @@ export async function checkSignIn({ keep = false } = {}) {
       return `sign_in_refused, still ${after.state}, same token, call works`;
     });
     await step("h", "a second wolf has no access", async () => {
-      const list = await s.turn("w2", [["service_tools", {}]]);
+      const list = await s.turn("w2/home", [["service_tools", {}]]);
       need(/No service is connected/.test(list), list.slice(0, 200));
       const said = await refused("read_total", /No service with that id/, "w2");
       need(!fs.existsSync(`${s.dir}/wolves/w2/den/connections/tokens/${id}.json`), "w2 has a token file");

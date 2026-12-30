@@ -176,7 +176,7 @@ export async function checkSignInConsole({ keep = false } = {}) {
     await see(text("Allowed."));
     await look();
     const call = async (name) => {
-      const said = await s.turn("w1", [
+      const said = await s.turn("w1/home", [
         ["service_tools", { service: id, tool: name }],
         ["service_call", { service: id, tool: name, args: {} }],
       ]);

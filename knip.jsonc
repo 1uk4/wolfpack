@@ -48,8 +48,8 @@
     // tsconfig project reference; entry resolved by path at runtime
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
     "packages/devtools": {
-      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs"],
-      "ignoreBinaries": ["iconutil"],
+      "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs", "src/stack/service-e2e/*.mjs"],
+      "ignoreBinaries": ["iconutil", "ip", "nsenter", "unshare"],
     },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },

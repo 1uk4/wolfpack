@@ -117,7 +117,7 @@ describe("static shell boot", () => {
       });
       const text = host.textContent ?? "";
       assert.match(text, /reach your pack/);
-      assert.equal(host.querySelector("nav"), null);
+      assert.ok(host.querySelector("nav") === null);
       assert.doesNotMatch(text, /hub\.test|Settings|Threads/);
     } finally {
       globalThis.fetch = realFetch;
@@ -142,7 +142,7 @@ describe("static shell boot", () => {
         await tick();
       });
       const text = host.textContent ?? "";
-      assert.equal(host.querySelector("nav"), null);
+      assert.ok(host.querySelector("nav") === null);
       assert.doesNotMatch(text, /reach your pack|hub\.test|Settings|Threads/);
       assert.ok(host.querySelector('[aria-label="Connecting"]'), `got: ${host.innerHTML.slice(0, 300)}`);
     } finally {
@@ -170,7 +170,7 @@ describe("static shell boot", () => {
         await tick();
         await tick();
       });
-      assert.equal(host.querySelector('[aria-label="Connecting"]'), null, host.innerHTML.slice(0, 200));
+      assert.ok(host.querySelector('[aria-label="Connecting"]') === null, host.innerHTML.slice(0, 200));
       assert.doesNotMatch(host.textContent ?? "", /reach your pack/);
     } finally {
       globalThis.fetch = realFetch;

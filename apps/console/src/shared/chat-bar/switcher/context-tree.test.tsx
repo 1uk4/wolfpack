@@ -167,7 +167,7 @@ describe("the chat bar's wolf chooser and thread rows", () => {
     assert.equal(lead("howler/home").getAttribute("data-testid"), "wolf-avatar");
     assert.notEqual(lead("howler/f1").tagName.toLowerCase(), "svg");
     assert.equal(lead("howler/f2").tagName.toLowerCase(), "span");
-    assert.equal(lead("howler/f2").querySelector("[data-working]"), null, "busy indicator is at the right, not leading");
+    assert.ok(lead("howler/f2").querySelector("[data-working]") === null, "busy indicator is at the right, not leading");
     assert.deepEqual(
       q('[data-testid="den-threads"] [aria-current="true"]').map((e) => e.getAttribute("data-thread")),
       ["howler/f1"],

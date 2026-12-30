@@ -185,11 +185,11 @@ describe("Connections screens", () => {
     stored.set("wolfpack:connection-key:alpha", "1111111111111111");
     const f = await setup("connections=key&service=posthog");
     assert.match(text(f.host), /key has changed/);
-    assert.equal(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') === null);
     await click(button(f.host, /^Trust the new key$/));
     await act(async () => void (await tick(500)));
     await click(button(f.host, /^Confirm: trust the new key$/));
-    assert.notEqual(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') !== null);
   });
 
   it("ignores ?demo in production, so a changed fingerprint still stops saving a key", async () => {
@@ -336,8 +336,8 @@ describe("Connections screens", () => {
   it("shows a service's tool names and descriptions as plain text", async () => {
     const f = await setup("connections=cn-1", [tool(HOSTILE, { description: HOSTILE })]);
     assert.ok(text(f.host).includes(HOSTILE));
-    assert.equal(f.host.querySelector("img"), null);
-    assert.equal(f.host.querySelector('a[href*="evil.example"]'), null);
+    assert.ok(f.host.querySelector("img") === null);
+    assert.ok(f.host.querySelector('a[href*="evil.example"]') === null);
   });
 
   it("allows a PostHog row with a warning only after the warning is confirmed", async () => {
@@ -602,7 +602,7 @@ describe("Sign-in connections", () => {
     for (const issuer of ["not an address", "https://exa\u202Emple.com"]) {
       const f = await open({ signIn: offer({ issuer }) });
       assert.match(text(f.host), /cannot be read/);
-      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.ok(f.host.querySelector('a[target="_blank"]') === null);
       assert.equal(text(f.host).includes(issuer), false);
       await unmountView();
     }
@@ -712,7 +712,7 @@ describe("Sign-in connections", () => {
     for (const authorizeUrl of ["http://login.example.com/authorize", "javascript:alert(1)"]) {
       const f = await open({ signIn: offer({ authorizeUrl }) });
       assert.match(text(f.host), /not a safe address/);
-      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.ok(f.host.querySelector('a[target="_blank"]') === null);
       await unmountView();
     }
   });
@@ -721,8 +721,8 @@ describe("Sign-in connections", () => {
     stored.set("wolfpack:connection-key:alpha", "1111111111111111");
     const f = await open({ signIn: offer() });
     assert.match(text(f.host), /fingerprint/);
-    assert.notEqual(f.host.querySelector('a[target="_blank"]'), null);
-    assert.equal(f.host.querySelector("#sign-in-address"), null);
+    assert.ok(f.host.querySelector('a[target="_blank"]') !== null);
+    assert.ok(f.host.querySelector("#sign-in-address") === null);
   });
 
   it("sends an approval of a private address again on a retry", async () => {

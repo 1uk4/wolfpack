@@ -214,7 +214,7 @@ describe("the floating chat bar in the shell", () => {
   it("mounts once above two panes and survives navigation and layout changes", async () => {
     await mount(TWO_THREADS);
     assert.equal(bars().length, 1);
-    assert.equal(document.querySelector('[data-testid="den-strip"]'), null, "no wolf circles above the bar");
+    assert.ok(document.querySelector('[data-testid="den-strip"]') === null, "no wolf circles above the bar");
     await act(async () => ctl.navigate(1, "/work"));
     await settle();
     await act(async () => ctl.focus(1));
@@ -260,7 +260,7 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(bars()[0]!.getAttribute("data-docked"), "true");
     await act(async () => ctl.focus(1));
     await settle();
-    assert.equal(slot.querySelector('[data-testid="chat-bar"]'), null);
+    assert.ok(slot.querySelector('[data-testid="chat-bar"]') === null);
     assert.equal(bars().length, 1);
     assert.equal(bars()[0]!.getAttribute("data-docked"), null);
   });
@@ -387,7 +387,7 @@ describe("the floating chat bar in the shell", () => {
       await mount("#/work");
       await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
       await settle();
-      assert.equal(document.querySelector("[data-chat-composer]"), null, "collapsed: no composer is mounted");
+      assert.ok(document.querySelector("[data-chat-composer]") === null, "collapsed: no composer is mounted");
       await press("keydown", " ");
       await act(async () => void (await tick(350)));
       await press("keyup", " ");
@@ -463,7 +463,7 @@ describe("the floating chat bar in the shell", () => {
 
   /** The questionnaire shows only after the owner taps the badge in the bar's top row: an arriving card never opens it. */
   const openQs = async () => {
-    assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "a waiting card does not open by itself");
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null, "a waiting card does not open by itself");
     assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"), "no Questions waiting strip");
     await act(async () => (document.querySelector('[aria-label^="Open questions ("]') as HTMLElement).click());
     await settle();
@@ -631,9 +631,9 @@ describe("the floating chat bar in the shell", () => {
     await act(async () => away.click());
     await settle();
     const bar = document.querySelector('[data-testid="chat-bar"]')!;
-    assert.equal(bar.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+    assert.ok(bar.querySelector('[data-testid="ask-reopen"]') === null, "no strip");
     assert.ok(bar.querySelector('[aria-label="Open questions (1)"]'), "the badge stays");
-    assert.equal(bar.querySelector('[data-testid="ask-sheet-host"]'), null);
+    assert.ok(bar.querySelector('[data-testid="ask-sheet-host"]') === null);
     const composer = Array.from(bar.querySelectorAll("div")).find((d) => /relative shrink-0 rounded-xl border bg-card/.test(d.className))!;
     assert.doesNotMatch(composer.className, /rounded-t-none/);
     assert.match(composer.parentElement!.firstElementChild!.className, /mb-2/);
@@ -651,7 +651,7 @@ describe("the floating chat bar in the shell", () => {
     await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
     await settle();
     assert.equal(document.querySelector("[data-chat-composer]") === null, true, "collapsed: no composer");
-    assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null);
+    assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
     assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
     assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
     await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
@@ -673,13 +673,13 @@ describe("the floating chat bar in the shell", () => {
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
       await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
-      assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+      assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null, "no strip");
       assert.ok(document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]'), "the badge stands in for the collapsed questions");
       await typeInto(document.querySelector('[data-testid="chat-bar-field"]') as HTMLTextAreaElement, "never mind");
       await act(async () => void (document.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
       await settle();
-      assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
-      assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+      assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null);
+      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
     } finally {
       win.matchMedia = was;
       globalThis.matchMedia = was as never;
@@ -704,7 +704,7 @@ describe("the floating chat bar in the shell", () => {
     assert.equal(hint(), "Message the thread (closes the questions)");
     await act(async () => void (frame.querySelector('[data-testid="chat-bar-send"]') as HTMLElement).click());
     await settle();
-    assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+    assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
     assert.equal(
       calls.some((c) => c.startsWith("submitCard c8")),
       false,
@@ -726,7 +726,7 @@ describe("the floating chat bar in the shell", () => {
         card: { title: "Which lamp?", tool: "ask", paged: true, fields: [{ id: "a", kind: "free-text", label: "Name?" }] },
       };
       await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`, [paged]);
-      assert.equal(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]'), null);
+      assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet-host"]') === null);
       assert.equal(
         Array.from(document.querySelectorAll('[data-testid="chat-bar"] div')).some((d) => /rounded-t-none/.test(d.className)),
         false,
@@ -754,7 +754,7 @@ describe("the floating chat bar in the shell", () => {
       await mount("#/work", [paged]);
       const strip = document.querySelector('[data-testid="chat-bar"] [aria-label="Open questions (1)"]') as HTMLElement | null;
       assert.ok(strip, "the bar shows the badge, no strip");
-      assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+      assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
       await act(async () => strip!.click());
       await settle();
       assert.ok(document.querySelector('[data-testid="chat-bar"] [data-testid="ask-sheet"]'), "tapping the badge opens the pages");
@@ -787,7 +787,7 @@ describe("the floating chat bar in the shell", () => {
         if (minimize) {
           await act(async () => (document.querySelector('[data-testid="chat-bar-minimize"]') as HTMLElement).click());
           await settle();
-          assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null, "no chip");
+          assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null, "no chip");
           assert.equal(document.querySelector('[data-testid="chat-bar-icon-count"]')?.textContent, "1");
           await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
           await settle();
@@ -831,7 +831,7 @@ describe("the floating chat bar in the shell", () => {
       assert.equal(icon.style.top, "", "not placed top-left");
       assert.match(icon.style.bottom, /3\.5rem/, "bottom offset includes the tab bar");
       assert.match(icon.style.bottom, /--safe-bottom/);
-      assert.equal(document.querySelector('[data-testid="bar-ask-chip"]'), null);
+      assert.ok(document.querySelector('[data-testid="bar-ask-chip"]') === null);
       await act(async () => (document.querySelector('[data-testid="chat-bar-expand"]') as HTMLElement).click());
       await settle();
       assert.equal(state(), "open", "a manual expand stays");
@@ -1028,7 +1028,7 @@ describe("the floating chat bar in the shell", () => {
     loopRows = Object.assign(new Error("boom"), { status: 400 });
     await mount(THREAD_HASH);
     await click(q("chat-bar-chip") as HTMLElement);
-    assert.equal(document.querySelector('[role="tab"]'), null);
+    assert.ok(document.querySelector('[role="tab"]') === null);
     assert.ok(q("den-thread"));
     assert.match(q("den-loops-error")?.textContent ?? "", /load loops.*Retry/);
   });
@@ -1038,7 +1038,7 @@ describe("the floating chat bar in the shell", () => {
     await mount(`#/threads?id=${encodeURIComponent(THREAD_A)}`);
     const notice = document.querySelector('[data-testid="chat-bar-closed"]');
     assert.match(notice?.textContent ?? "", /Closed by you/);
-    assert.equal(document.querySelector('[data-testid="chat-bar-field"]'), null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-field"]') === null);
     await act(async () => (document.querySelector('[data-testid="chat-bar-closed-stop"]') as HTMLElement).click());
     await act(async () => (document.querySelector('[data-testid="chat-bar-closed-reopen"]') as HTMLElement).click());
     await settle();
@@ -1070,14 +1070,14 @@ describe("the floating chat bar in the shell", () => {
     assert.ok(menu, "menu open");
     assert.equal(lower.contains(menu), false, "not inside the bar card");
     assert.ok(menu.compareDocumentPosition(lower) & 4, "menu comes before the bar card");
-    assert.equal(document.querySelector('[data-testid="den-sheet-reveal"]'), null, "no collapsed-height wrapper");
+    assert.ok(document.querySelector('[data-testid="den-sheet-reveal"]') === null, "no collapsed-height wrapper");
     await act(
       async () =>
         void document.dispatchEvent(
           Object.assign(new (window as unknown as { Event: typeof Event }).Event("keydown", { bubbles: true, cancelable: true }), { key: "Escape" }),
         ),
     );
-    assert.equal(document.querySelector('[data-testid="den-sheet"]'), null);
+    assert.ok(document.querySelector('[data-testid="den-sheet"]') === null);
   });
 
   it("queues a message sent while busy when the thread's Steer is off, including right after toggling it off", async () => {
@@ -1121,11 +1121,11 @@ describe("the floating chat bar in the shell", () => {
   it("moves the Autonomy control from the bar into the cog popover, with no model tier row (the chip owns it)", async () => {
     await mount(THREAD_HASH);
     const bar = q("chat-bar")!;
-    assert.equal(bar.querySelector('[aria-label="Model tier"]'), null);
-    assert.equal(bar.querySelector('[aria-label="Auto-ship"]'), null);
+    assert.ok(bar.querySelector('[aria-label="Model tier"]') === null);
+    assert.ok(bar.querySelector('[aria-label="Auto-ship"]') === null);
     await act(async () => (q("chat-bar-settings") as HTMLElement).click());
     const menu = q("chat-bar-settings-menu")!;
-    assert.equal(menu.querySelector('[aria-label="Model tier"]'), null);
+    assert.ok(menu.querySelector('[aria-label="Model tier"]') === null);
     assert.deepEqual(
       Array.from(menu.querySelectorAll('[data-testid="bar-autonomy"] [role="radio"]')).map((b) => b.textContent),
       ["Ask me", "Auto-ship", "Hands-off"],
@@ -1265,8 +1265,8 @@ describe("the floating chat bar before its thread has loaded", () => {
     fail = false;
     await act(async () => void retry.click());
     await settle();
-    assert.equal(document.querySelector('[data-testid="chat-bar-error"]'), null);
-    assert.equal(document.querySelector('[data-testid="chat-bar-loading"]'), null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-error"]') === null);
+    assert.ok(document.querySelector('[data-testid="chat-bar-loading"]') === null);
     assert.equal(bars().length, 1);
   });
 });

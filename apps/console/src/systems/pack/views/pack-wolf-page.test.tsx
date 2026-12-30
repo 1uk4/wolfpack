@@ -107,7 +107,7 @@ describe("Pack wolf page", () => {
       (m.host.querySelector('[aria-label="Memory model"]') as HTMLElement).click();
       await tick();
     });
-    assert.equal(document.body.querySelector('[data-testid="model-row-gpt-9"]'), null);
+    assert.ok(document.body.querySelector('[data-testid="model-row-gpt-9"]') === null);
     await act(async () => {
       (document.body.querySelector('[data-testid="model-row-opus"]') as HTMLElement).click();
       await tick();
@@ -133,13 +133,13 @@ describe("Pack wolf page", () => {
     const api = { ...fakeApi().api, models: { list } };
     const m = await mountView(<WolfPage name="alpha" />, { hash: "#/pack?section=wolves&wolf=alpha", api });
     assert.match(text(m.host), /Couldn.t load the model list/);
-    assert.equal(m.host.querySelector('[aria-label="Memory model"]'), null);
+    assert.ok(m.host.querySelector('[aria-label="Memory model"]') === null);
     fail = false;
     await act(async () => {
       button(m.host, /^retry$/i)!.click();
       await tick();
     });
-    assert.notEqual(m.host.querySelector('[aria-label="Memory model"]'), null);
+    assert.ok(m.host.querySelector('[aria-label="Memory model"]') !== null);
     assert.doesNotMatch(text(m.host), /Couldn.t load the model list/);
   });
 

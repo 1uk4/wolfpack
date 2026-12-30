@@ -125,7 +125,7 @@ describe("useModelCatalog", () => {
       { hash: "#/", api: {} },
     );
     const btn = host.ownerDocument.querySelector('[aria-label="main model"]') as HTMLElement;
-    assert.equal(seen.el, btn);
+    assert.ok(seen.el === btn);
     assert.equal(btn.getAttribute("aria-expanded"), "false");
     await act(async () => {
       btn.click();

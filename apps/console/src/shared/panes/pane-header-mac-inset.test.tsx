@@ -71,13 +71,13 @@ describe("pane header and the macOS window buttons", () => {
   it("open sidebar in the mac app: no inset, no toggle", async () => {
     const row = await mount(true, true);
     assert.equal(row.getAttribute("data-lights-inset"), null);
-    assert.equal(row.querySelector('button[aria-label="Open sidebar"]'), null);
+    assert.ok(row.querySelector('button[aria-label="Open sidebar"]') === null);
     assert.equal(document.documentElement.hasAttribute("data-wp-inset-toggle"), false, "the floating toggle stays");
   });
 
   it("browser with a collapsed sidebar: header unchanged", async () => {
     const row = await mount(false, false);
     assert.equal(row.getAttribute("data-lights-inset"), null);
-    assert.equal(row.querySelector('button[aria-label="Open sidebar"]'), null);
+    assert.ok(row.querySelector('button[aria-label="Open sidebar"]') === null);
   });
 });

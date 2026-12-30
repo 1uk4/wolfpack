@@ -101,6 +101,6 @@ describe("Transcript object cards", () => {
     ]);
     assert.equal(host.querySelector("[data-testid='checklist-progress-text']")?.textContent, "1/2 done · 1 skipped");
     assert.equal(host.querySelectorAll("[data-testid='checklist-item']").length, 3);
-    assert.equal(host.querySelector("[data-testid='object-updated']"), null);
+    assert.ok(host.querySelector("[data-testid='object-updated']") === null);
   });
 });

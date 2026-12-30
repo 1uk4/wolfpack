@@ -189,6 +189,6 @@ describe("Make it a loop: the prompt", () => {
     assert.equal((mine as HTMLTextAreaElement).defaultValue, "My own words.");
     assert.ok(mine.hasAttribute("readOnly"));
     await act(async () => arrive(`${STARTER}\n## Prompt\n\nMy own words.\n`));
-    assert.equal(document.body.querySelector("textarea"), null);
+    assert.ok(document.body.querySelector("textarea") === null);
   });
 });

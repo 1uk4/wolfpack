@@ -115,6 +115,6 @@ describe("activity page header", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 20));
     });
-    assert.equal(document.querySelector('[data-slot="status"]'), null);
+    assert.ok(document.querySelector('[data-slot="status"]') === null);
   });
 });

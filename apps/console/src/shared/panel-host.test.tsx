@@ -20,8 +20,8 @@ describe("panel-host", () => {
   });
   it("shows no Knowledge link unless knowledgeLink is set, and no scope control", async () => {
     const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "howler" }} />, { hash: "#/", api });
-    assert.equal(m.host.querySelector("a[aria-label='Open in Knowledge']"), null);
-    assert.equal(m.host.querySelector("button[aria-label^='Scope:']"), null);
+    assert.ok(m.host.querySelector("a[aria-label='Open in Knowledge']") === null);
+    assert.ok(m.host.querySelector("button[aria-label^='Scope:']") === null);
     assert.doesNotMatch(m.host.textContent ?? "", /Back to this thread/);
   });
   it("a thread page's local state passes the scope through and resets the tab when the thread changes", async () => {
@@ -62,7 +62,7 @@ describe("panel-host", () => {
     assert.ok(docked.host.querySelector("aside[data-layout='side']"));
     unmountView();
     const m = await mountView(<PanelHost {...props} tab="memory" scope={{ wolf: "alpha" }} overlay />, { hash: "#/", api });
-    assert.equal(m.host.querySelector("aside"), null);
+    assert.ok(m.host.querySelector("aside") === null);
     assert.ok(m.host.querySelector("[role='dialog'][data-layout='side']"));
     assert.ok(m.host.querySelector("button[aria-label='Close']"));
     assert.match(m.host.textContent ?? "", /Activity/);

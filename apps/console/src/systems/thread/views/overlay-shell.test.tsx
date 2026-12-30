@@ -57,11 +57,11 @@ describe("overlay-shell", () => {
     await act(async () => {
       esc();
     });
-    assert.equal(document.querySelector("[data-testid='inner']"), null);
+    assert.ok(document.querySelector("[data-testid='inner']") === null);
     assert.ok(document.querySelector("[data-testid='outer']"));
     await act(async () => {
       (document.querySelector("[data-testid='outer-close']") as HTMLElement).click();
     });
-    assert.equal(document.querySelector("[data-testid='outer']"), null);
+    assert.ok(document.querySelector("[data-testid='outer']") === null);
   });
 });

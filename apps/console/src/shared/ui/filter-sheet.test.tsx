@@ -47,7 +47,7 @@ describe("FilterSheet on a phone", () => {
     assert.match(document.getElementById("pick")!.textContent!, /wolf=scout/);
     click(byText(/^Apply$/));
     assert.deepEqual(applied, [{ wolf: "scout", step: "plan" }]);
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.ok(document.querySelector('[role="dialog"]') === null);
   });
   it("Reset applies the empty filters and closes", () => {
     mount({ wolf: "scout", step: "plan" });
@@ -71,7 +71,7 @@ describe("FilterSheet at md+", () => {
     setWide(true);
     mount(EMPTY);
     act(() => setWide(true));
-    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.ok(document.querySelector('[role="dialog"]') === null);
     assert.equal(byText(/Filters/), undefined);
     click(document.getElementById("pick")!);
     assert.deepEqual(applied, [{ wolf: "scout", step: "" }]);

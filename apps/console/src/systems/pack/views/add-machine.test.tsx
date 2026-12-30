@@ -109,7 +109,7 @@ describe("Add machine", () => {
     await add(m.host, "box1");
     const field = m.host.querySelector<HTMLInputElement>("input[aria-label='Hub address']")!;
     assert.equal(field.value, "");
-    assert.equal(m.host.querySelector("[role='alert']"), null);
+    assert.ok(m.host.querySelector("[role='alert']") === null);
     assert.doesNotMatch(text(m.host), /curl -fsSL/);
     typeInto(field, "http://127.0.0.1:1");
     assert.match(text(m.host), /only works on this computer/);

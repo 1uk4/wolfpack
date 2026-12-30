@@ -152,6 +152,6 @@ describe("sub-agents on the thread page", () => {
       (dialog.querySelector("[aria-label='Close']") as HTMLElement).click();
       await tick();
     });
-    assert.equal(document.querySelector("[role='dialog']"), null);
+    assert.ok(document.querySelector("[role='dialog']") === null);
   });
 });

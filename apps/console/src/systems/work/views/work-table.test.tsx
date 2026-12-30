@@ -175,7 +175,7 @@ describe("Graduate button on a table row", () => {
     assert.match(pop.textContent ?? "", /One KB entry will be written\./);
     await press(pop.querySelector("button[data-confirm]") as HTMLElement);
     assert.deepEqual(g.calls.confirm, [{ path: { id: DONE }, body: { token: "tok-1" } }]);
-    assert.equal(document.body.querySelector('[role="dialog"]'), null, "the popover closes once graduated");
+    assert.ok(document.body.querySelector('[role="dialog"]') === null, "the popover closes once graduated");
   });
 
   it("a stale preview says the preview changed and keeps the popover open", async () => {

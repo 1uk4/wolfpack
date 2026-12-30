@@ -99,7 +99,7 @@ describe("kept thread pages", () => {
         </ThreadProviders>,
       );
     });
-    assert.equal(host.querySelector("[data-testid='thread-skeleton']"), null, "no skeleton on the first frame of the revisit");
+    assert.ok(host.querySelector("[data-testid='thread-skeleton']") === null, "no skeleton on the first frame of the revisit");
     assert.match(host.textContent ?? "", /hello howler\/a/);
     assert.equal(sessionEntry(api, "howler/a").session, sessionA);
     assert.equal(hasPagePendingAsk("howler", "howler/a"), true, "badge returns on reveal");
@@ -181,7 +181,7 @@ describe("ThreadPageHost keeping", () => {
         </ThreadProviders>,
       );
     });
-    assert.equal(h.querySelector("[data-testid='thread-skeleton']"), null);
+    assert.ok(h.querySelector("[data-testid='thread-skeleton']") === null);
     assert.match(h.textContent ?? "", /hello howler\/a/);
   });
 

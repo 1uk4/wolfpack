@@ -15,6 +15,6 @@ describe("header items", () => {
     assert.match(text(a.host.querySelector("[data-testid=turn-timer]")!), /^1m 0\ds$/);
     unmountView();
     const b = await mountView(<TurnTimer ctx={ctxOf({ turnStartedAt: start }, "ready")} />, { hash: "#/", api: {} });
-    assert.equal(b.host.querySelector("[data-testid=turn-timer]"), null);
+    assert.ok(b.host.querySelector("[data-testid=turn-timer]") === null);
   });
 });

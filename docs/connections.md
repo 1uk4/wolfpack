@@ -68,9 +68,9 @@ The wolf does not make the call. It files a request, carries on, and is told the
 - on the **Approvals** page;
 - in **Needs you**.
 
-The card shows the wolf, the service and its address, the connection, the tool, a summary and the exact arguments. For [Google](google-setup.md), inviting people and deleting events are always Ask first or Off, and changing an event with guests asks even when the tool is allowed. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, neither the summary nor the arguments, and cannot decide.
+The card shows the wolf, the service and its address, the connection, the tool, a summary and the exact arguments. For [Google](google-setup.md), inviting people and deleting events are always Ask first or Off, and changing an event with guests asks even when the tool is allowed. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, does not see the summary or the arguments, and cannot decide.
 
-Choose **Allow once** or **Don't allow**. An OK is good for that exact call, once. The wolf sends it when it is online. A request that is not decided and sent within 24 hours expires. After you decline, the same call is refused for an hour. A wolf can have 10 calls waiting.
+Choose **Allow once** or **Don't allow**. With a mouse or touch, the press counts only once the button has stayed in place for a second, so a card that just moved asks you to check it and press again. An OK is good for that exact call, once. The wolf sends it when it is online. A request that is not decided and sent within 24 hours expires. After you decline, the same call is refused for an hour. A wolf can have 10 calls waiting.
 
 A waiting request is cancelled if you replace the key or choose **Finish** on a new sign-in (even if the new key or sign-in then fails), sign out, disconnect the service, or switch the tool off or between **Allow** and **Ask first**; if the tool changes or is blocked for the pack; or if the wolf is retired or gets a new fingerprint. You cannot allow a call while the service is not connected.
 

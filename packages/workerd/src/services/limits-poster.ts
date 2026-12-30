@@ -27,6 +27,7 @@ export interface LimitsPosterOptions {
 export function createLimitsPoster(o: LimitsPosterOptions): { tick(): Promise<void> } {
   let oldHubLogged = false;
   let running: Promise<void> | undefined;
+  const remembered = new Map<string, LimitReading[]>();
 
   async function post(readings: LimitReading[]): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -38,10 +39,16 @@ export function createLimitsPoster(o: LimitsPosterOptions): { tick(): Promise<vo
 
   async function pass(): Promise<void> {
     if (!(await o.enabled())) return;
-    const answers = await Promise.allSettled(o.wolves.names().map((n) => o.wolves.limits(n)));
-    const answered = answers.filter((a) => a.status === "fulfilled");
-    if (!answered.length) return;
-    const readings = combined(answered.flatMap((a) => a.value));
+    const names = o.wolves.names();
+    for (const n of remembered.keys()) if (!names.includes(n)) remembered.delete(n);
+    const answers = await Promise.allSettled(names.map((n) => o.wolves.limits(n)));
+    answers.forEach((a, i) => a.status === "fulfilled" && remembered.set(names[i]!, a.value));
+    const answered = answers.filter((a) => a.status === "fulfilled").length;
+    if (!answered) return;
+    const readings = combined(names.flatMap((n) => remembered.get(n) ?? []));
+    if (!readings.length && answered < names.length) return;
+    const unknown = names.some((n) => !remembered.has(n));
+    if (unknown && !readings.some((r) => r.status === "ok")) return;
     if (!readings.length && !existsSync(o.stateFile)) return;
     await post(readings);
     if (!readings.length) return rmSync(o.stateFile, { force: true });

@@ -109,8 +109,9 @@ A provider plug-in's optional `limits()` hook (docs/plugins-design.md) is read b
 
 workerd asks every wolf it supervises on the usage poster's tick, in parallel with it (25 s per wolf), and posts the combined readings as `{machine, readings}`, replacing the machine's earlier ones. Of readings with the same provider, account and status only the newest is sent, ok ones first within the hub's cap of 32:
 
-- A wolf that is offline, older or answers something invalid contributes nothing. If no wolf answered, nothing is posted and the hub's readings age.
-- A machine with no hook posts nothing, except one empty list after it had posted readings (`<workerd data dir>/limits-posted`).
+- For a wolf that is offline, older or answers something invalid, its last readings are sent again with their original `readAt`, so the hub ages them out. They are kept in memory and forgotten when the wolf is removed from the machine. If no wolf answered, nothing is posted.
+- After a workerd restart, while a wolf with nothing remembered is not answering, a post is made only if it holds an ok reading.
+- An empty list is posted only when every wolf answered, none has readings and readings had been posted before (`<workerd data dir>/limits-posted`). A machine with no hook posts nothing.
 - The `hubSummaries` switch covers limits too. A hub without the route is logged once. Readings and accounts are never logged.
 
 ### Hub

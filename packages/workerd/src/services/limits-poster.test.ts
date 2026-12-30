@@ -91,3 +91,32 @@ it("sends one reading per provider, account and status, the newest, and never mo
   expect(readings).toHaveLength(32);
   expect(readings.filter((x) => x.provider === "acme")).toEqual([at(3), at(4, { status: "unavailable" })]);
 });
+
+it("keeps sending an offline wolf's last readings, unchanged, until the wolf is removed", async () => {
+  const wolves: Record<string, LimitReading[] | Error> = { a: [reading], b: [] };
+  const r = rig(wolves);
+  await r.poster.tick();
+  wolves.a = new Error("offline");
+  await r.poster.tick();
+  delete wolves.a;
+  await r.poster.tick();
+  expect(r.posts.slice(1)).toEqual([
+    { machine: "alpha", readings: [reading] },
+    { machine: "alpha", readings: [] },
+  ]);
+});
+
+it("after a restart, clears nothing while a wolf it knows nothing about is not answering", async () => {
+  const wolves: Record<string, LimitReading[] | Error> = { a: [reading], b: [] };
+  const r = rig(wolves);
+  await r.poster.tick();
+  wolves.a = new Error("offline");
+  const restarted = r.make();
+  await restarted.tick();
+  wolves.b = [{ ...reading, provider: "bolt", status: "unavailable" }];
+  await restarted.tick();
+  expect(r.posts).toHaveLength(1);
+  wolves.b = [{ ...reading, provider: "bolt" }];
+  await restarted.tick();
+  expect(r.posts.slice(1)).toEqual([{ machine: "alpha", readings: [{ ...reading, provider: "bolt" }] }]);
+});

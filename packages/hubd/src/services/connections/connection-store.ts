@@ -103,13 +103,14 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     return c;
   };
   const view = (wolf: string, c: StoredConnection): Connection => {
-    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, pending, signingOut: _s, signIn, ...rest } = c;
+    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, pending, signingOut, signIn, ...rest } = c;
     const signing = pending?.kind === "sign_in_start" ? "start" : pending?.kind === "sign_in_finish" ? "finish" : undefined;
     return {
       ...rest,
       wolf,
       keyPending: pending?.kind === "key",
       ...(signing ? { signInPending: signing } : {}),
+      ...(signingOut ? { signOutPending: true as const } : {}),
       ...(signIn && Date.parse(signIn.expiresAt) > now() ? { signIn } : {}),
     };
   };

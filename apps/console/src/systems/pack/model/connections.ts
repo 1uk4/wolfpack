@@ -44,7 +44,8 @@ export function connectionChip(c: Connection): { tone: "ok" | "warn" | "bad"; te
   return c.failure && c.auth === "key" ? { tone: "warn", text: "New key failed" } : { tone: "ok", text: "Connected" };
 }
 
-export const isPending = (c: Connection): boolean => c.keyPending || c.signInPending !== undefined || c.state === "waiting" || c.state === "disconnecting";
+export const isPending = (c: Connection): boolean =>
+  c.keyPending || c.signInPending !== undefined || c.signOutPending === true || c.state === "waiting" || c.state === "disconnecting";
 
 export const TOOL_GROUPS = ["Says it only reads", "Says it can delete or destroy", "Other or unsaid"] as const;
 

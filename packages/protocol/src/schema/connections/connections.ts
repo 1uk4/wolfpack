@@ -115,6 +115,8 @@ export const ConnectionSchema = z.strictObject({
   signInPending: z.enum(["start", "finish"]).optional(),
   /** The current attempt, once it has an address and until it expires. */
   signIn: ConnectionSignInSchema.optional(),
+  /** Signed out, and the wolf has yet to say it deleted its copy. */
+  signOutPending: z.literal(true).optional(),
   updatedAt: z.string().datetime(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;

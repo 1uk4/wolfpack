@@ -10,26 +10,11 @@ import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, HINT, LinkButton, NotProtected } from "./parts";
+import { Alert, HINT, LinkButton, NotProtected, PrivateAsk } from "./parts";
 import { SignIn } from "./sign-in";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
-
-function PrivateAsk({ c, href }: { c: Connection; href: string }): ReactNode {
-  return (
-    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
-      <p className="[overflow-wrap:anywhere]">
-        <bdi>{new URL(c.url).origin}</bdi>
-      </p>
-      {new URL(c.url).protocol === "http:" ? <p>This address uses plain http, so the key travels unencrypted.</p> : null}
-      <p>To allow it, enter the key again. We did not keep it.</p>
-      <LinkButton href={href} primary>
-        Yes, allow it
-      </LinkButton>
-    </Alert>
-  );
-}
 
 export function ServiceScreen({
   wolf,
@@ -54,10 +39,9 @@ export function ServiceScreen({
   const [chosen, setChosen] = useState(false);
   const [leavingSignIn, setLeavingSignIn] = useState(false);
   const [finished, setFinished] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const conn = q.data?.connection;
-  usePoll(conn !== undefined && (isPending(conn) || (signedOut && conn.state === "off" && !conn.failure)), q.refresh);
+  usePoll(conn !== undefined && isPending(conn), q.refresh);
 
   const save = async (rules: ToolRule[]) => {
     if (rules.length === 0) return;
@@ -78,7 +62,7 @@ export function ServiceScreen({
     setNotice(null);
     const r = await signOut.run({ id });
     setLeavingSignIn(false);
-    if (r.ok) return setSignedOut(true);
+    if (r.ok) return;
     setNotice({ ok: false, text: `${name} was not signed out. ${refusalText(r.error)}` });
   };
 
@@ -89,7 +73,7 @@ export function ServiceScreen({
         const leaving = c.state === "disconnecting";
         const oauth = c.auth === "oauth";
         const replaceable = !oauth && !leaving && !c.keyPending && c.state !== "waiting";
-        const signedIn = oauth && (c.state === "connected" || (c.state === "needs_sign_in" && capturedAt !== null));
+        const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
         const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
         if ((fresh || finished) && !chosen && settled)
           return (
@@ -159,6 +143,11 @@ export function ServiceScreen({
                   : `Off now. The key file is deleted when ${wolf} confirms. Revoking the key at the service is the sure way.`}
               </p>
             ) : null}
+            {c.signOutPending && c.state === "off" ? (
+              <p role="status" className="text-sm">
+                Signed out here. Waiting for {wolf} to delete its copy.
+              </p>
+            ) : null}
             {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} /> : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
@@ -167,7 +156,12 @@ export function ServiceScreen({
             ) : null}
             {!oauth && !leaving && c.failure ? (
               c.failure.reason === "private_network" ? (
-                <PrivateAsk c={c} href={replaceHref(true)} />
+                <PrivateAsk url={c.url} sends="key">
+                  <p>To allow it, enter the key again. We did not keep it.</p>
+                  <LinkButton href={replaceHref(true)} primary>
+                    Yes, allow it
+                  </LinkButton>
+                </PrivateAsk>
               ) : (
                 <Alert title={c.state === "connected" ? "The new key did not work. The old key is still in use." : "The key failed."}>
                   <p>{FAILURE_TEXT[c.failure.reason]}</p>

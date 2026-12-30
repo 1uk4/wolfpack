@@ -550,7 +550,7 @@ describe("service sign-in", () => {
     await start("ch-3");
     await ack("ch-3", { ok: true, signIn: offer() });
     await finish("ch-3", "ch-4");
-    expect((await ok(owner, "POST", `${AT}/sign-out`)).connection.state).toBe("off");
+    expect((await ok(owner, "POST", `${AT}/sign-out`)).connection).toMatchObject({ state: "off", signOutPending: true });
     expect(holding("PASTED")).toEqual([]);
     expect((await ok(owner, "GET", AT)).tools).toEqual([]);
     expect((await ok(w1, "GET", `${W1}/connection-rules`)).connections).toEqual([]);
@@ -563,6 +563,7 @@ describe("service sign-in", () => {
     expect(out).toMatchObject({ kind: "sign_out", connectionId: "cn-s" });
     await ack(out.changeId, { ok: false, reason: "revoke_failed" });
     expect(await one("cn-s")).toMatchObject({ state: "off", failure: { reason: "revoke_failed" } });
+    expect((await one("cn-s")).signOutPending).toBeUndefined();
     expect(await changes()).toEqual([]);
   });
 

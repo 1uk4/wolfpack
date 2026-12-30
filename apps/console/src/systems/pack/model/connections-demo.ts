@@ -92,6 +92,7 @@ const signInStates = (): Connection[] => [
   signing("again", { state: "connected", signIn: offer() }),
   signing("needs", {}),
   signing("off", { state: "off" }),
+  signing("leaving", { state: "off", signOutPending: true }),
   signing("stale", { failure: failed("stale_sign_in") }),
   signing("wrong", { signIn: offer(), failure: failed("wrong_address") }),
   signing("private", { url: "http://tools.internal.example/mcp", failure: failed("private_network") }),
@@ -193,7 +194,8 @@ export function demoConnections(scenario: string): ConnectionsApi {
     signOut: async ({ path }) => {
       answers.delete(path.id);
       delete tools[path.id];
-      return change(path.id, { state: "off", signInPending: undefined, signIn: undefined, failure: undefined });
+      answer(`${path.id}:out`, () => change(path.id, { signOutPending: undefined }));
+      return change(path.id, { state: "off", signOutPending: true, signInPending: undefined, signIn: undefined, failure: undefined });
     },
     disconnect: async ({ path }) => {
       rows = rows.map((c) => (c.id === path.id ? { ...c, state: "disconnecting" } : c));

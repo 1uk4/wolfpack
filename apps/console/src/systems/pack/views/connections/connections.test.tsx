@@ -15,6 +15,7 @@ Object.defineProperty(window, "localStorage", {
 beforeEach(() => stored.clear());
 afterEach(unmountView);
 
+const AT = "2026-01-01T00:00:00.000Z";
 const HOSTILE = '<img src=x onerror=alert(1)><a href="https://evil.example">click</a>';
 const tool = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -45,14 +46,16 @@ async function setup(
     start: [] as { body: Record<string, string> }[],
     finish: [] as { body: Record<string, string> }[],
     signOut: 0,
+    get: 0,
   };
-  const fail = { finish: undefined as unknown };
+  const fail = { finish: undefined as unknown, onFinish: () => {}, hold: undefined as Promise<void> | undefined };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
     service,
     name: "tools.example.com",
     url: "https://tools.example.com/mcp",
+    auth: "key",
     keyHeader: "Authorization",
     state: "connected",
     keyPending: false,
@@ -62,11 +65,11 @@ async function setup(
   const api = {
     connections: {
       list: async () => ({
-        connections: [connection],
+        connections: [{ ...connection }],
         wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
       }),
       get: async (a: { query: { cursor?: string } }) => ({
-        connection,
+        connection: (calls.get++, { ...connection }),
         tools: a.query.cursor ? secondPage : tools,
         total: tools.length + secondPage.length,
         next: secondPage.length && !a.query.cursor ? "2" : null,
@@ -79,10 +82,13 @@ async function setup(
       },
       startSignIn: async (a: { body: Record<string, string> }) => {
         calls.start.push(a);
+        await fail.hold;
         return { connection };
       },
       finishSignIn: async (a: { body: Record<string, string> }) => {
         calls.finish.push(a);
+        await fail.hold;
+        fail.onFinish();
         if (fail.finish) throw fail.finish;
         return { connection };
       },
@@ -97,7 +103,7 @@ async function setup(
     },
   };
   const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
-  return { ...m, calls, pair, fail };
+  return { ...m, calls, pair, fail, connection: connection as Record<string, unknown> };
 }
 
 const click = async (el: Element | null | undefined) => {
@@ -243,6 +249,11 @@ describe("Connections screens", () => {
     assert.equal(f.calls.rules.length, 1);
   });
 
+  it("marks a working connection whose replacement key failed", async () => {
+    const f = await setup("connections=list", [], "other", [], undefined, { failure: { reason: "rejected_key", at: AT } });
+    assert.match(text(f.host), /New key failed/);
+  });
+
   it("says how many of a PostHog row's tools are available", async () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);
@@ -315,10 +326,148 @@ describe("Sign-in connections", () => {
   it("starts again when the hub says the sign-in is over", async () => {
     const f = await open({ signIn: offer() });
     f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void (f.connection.signIn = undefined);
     await paste(f.host, PASTED);
     assert.match(text(f.host), /That address is from an older sign-in\./);
     await click(button(f.host, /^Sign in again$/));
     assert.match(f.calls.start[0]!.body.changeId!, /^ch-/);
+  });
+
+  it("sends the address even when the browser's clock is past the sign-in's end", async () => {
+    const f = await open({ signIn: offer({ expiresAt: "2020-01-01T00:00:00.000Z" }) });
+    await paste(f.host, PASTED);
+    assert.equal(f.calls.finish.length, 1);
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("does not guess the cause when the hub refuses an attempt it still offers", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that is not the wolf's current key");
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /key changed, or the service is being disconnected\. Check the page, then paste/);
+    assert.match(text(f.host), /Nothing was sent to the wolf/);
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("shows no older-sign-in alert once the connection is connected without a failure", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void Object.assign(f.connection, { state: "connected", signIn: undefined });
+    await paste(f.host, PASTED);
+    assert.ok(button(f.host, /^Sign in again$/));
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("says the old sign-in is still in use when a new one fails", async () => {
+    const f = await open({ state: "connected", failure: { reason: "stale_sign_in", at: AT } });
+    assert.match(text(f.host), /The old one is still in use\./);
+    assert.match(text(f.host), /older sign-in/);
+  });
+
+  it("shows only the host of each address the service named", async () => {
+    const long = "a".repeat(3000);
+    const f = await open({
+      signIn: offer({
+        authorizeUrl: `https://ex\u0430mple.com/${long}`,
+        issuer: "https://evil.example\\@login.example.com",
+        tokenOrigin: "https://token.example.com/\u202Emoc.elpmaxe",
+      }),
+    });
+    const shown = text(f.host);
+    assert.match(shown, /Sign-in page: xn--/);
+    assert.match(shown, /Run by: evil\.example(?!\\|\/|@)/);
+    assert.match(shown, /Access comes from: token\.example\.com/);
+    assert.equal(shown.includes("\u202E") || shown.includes(long) || shown.includes("@login"), false);
+  });
+
+  it("gives no link when an address the service named cannot be read", async () => {
+    for (const issuer of ["not an address", "https://exa\u202Emple.com"]) {
+      const f = await open({ signIn: offer({ issuer }) });
+      assert.match(text(f.host), /cannot be read/);
+      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.equal(text(f.host).includes(issuer), false);
+      await unmountView();
+    }
+  });
+
+  it("waits for the wolf to delete its copy, then stops asking", async () => {
+    const f = await open({ state: "off", signOutPending: true });
+    assert.match(text(f.host), /Signed out here\. Waiting for alpha to delete its copy\./);
+    Object.assign(f.connection, { signOutPending: undefined, failure: { reason: "revoke_failed", at: AT } });
+    await act(async () => void (await tick(3300)));
+    assert.match(text(f.host), /did not confirm the sign-out/);
+    assert.doesNotMatch(text(f.host), /Waiting for alpha/);
+    const asked = f.calls.get;
+    await act(async () => void (await tick(3300)));
+    assert.equal(f.calls.get, asked);
+  });
+
+  it("offers sign-out while a sign-in is waiting and the wolf may still hold tokens", async () => {
+    const f = await open({ state: "waiting", signInPending: "finish" });
+    assert.ok(button(f.host, /^Sign out$/));
+  });
+
+  it("shows that a start and a finish are under way, and takes no second click", async () => {
+    let release = () => {};
+    const hold = () => new Promise<void>((r) => (release = r));
+    const f = await open({ signIn: offer() });
+    f.fail.hold = hold();
+    await type(f.host.querySelector("#sign-in-address") as HTMLInputElement, PASTED);
+    await act(async () => {
+      button(f.host, /^Finish$/)!.click();
+      await tick(50, { settle: false });
+    });
+    assert.equal(button(f.host, /^Finishing…$/)?.disabled, true);
+    await act(async () => void (release(), await tick()));
+    await unmountView();
+    const g = await open({});
+    g.fail.hold = hold();
+    await act(async () => {
+      button(g.host, /^Sign in$/)!.click();
+      await tick(50, { settle: false });
+    });
+    assert.equal(button(g.host, /^Starting…$/)?.disabled, true);
+    await act(async () => void (release(), await tick()));
+  });
+
+  it("puts focus and the error on the address field", async () => {
+    const f = await open({ signIn: offer() });
+    const input = f.host.querySelector("#sign-in-address") as HTMLInputElement;
+    let focused = 0;
+    input.focus = () => void focused++;
+    await paste(f.host, "https://login.example.com/authorize?code=abc");
+    assert.equal(focused, 1);
+    assert.equal(input.getAttribute("aria-invalid"), "true");
+    assert.match(f.host.querySelector(`#${input.getAttribute("aria-describedby")}`)!.textContent!, /not the address/);
+    assert.match(text(f.host), /your browser shows a page that says it cannot connect\. That is expected\./);
+  });
+
+  it("puts focus on the alert when the form is gone", async () => {
+    const proto = (window as unknown as { HTMLElement: { prototype: { focus: () => void } } }).HTMLElement.prototype;
+    const before = proto.focus;
+    const focused: string[] = [];
+    proto.focus = function (this: Element) {
+      focused.push(this.textContent ?? "");
+    };
+    try {
+      await open({ failure: { reason: "stale_sign_in", at: AT } });
+      assert.ok(focused.some((t) => t.startsWith("That address is from an older sign-in.")));
+    } finally {
+      proto.focus = before;
+    }
+  });
+
+  it("ignores a demo name in production when it remembers a wolf's key", async () => {
+    stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+    const env = process.env as Record<string, string | undefined>;
+    const before = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      const f = await open({ signIn: offer() }, "connections=cn-1&demo=x");
+      assert.match(text(f.host), /fingerprint has changed/);
+    } finally {
+      env.NODE_ENV = before;
+    }
   });
 
   it("gives no link to a sign-in page that is not https", async () => {

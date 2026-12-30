@@ -13,4 +13,4 @@ export interface ApprovalPort {
   file(request: ApprovalRequest): Promise<{ id: string }>;
 }
 
-export type RunApproved = (request: ApprovalRequest) => Promise<CallOutcome>;
+export type RunApproved = (request: ApprovalRequest, signal: AbortSignal) => Promise<CallOutcome>;

@@ -27,7 +27,7 @@ export function GoogleTools({
   url: string;
   tools: ConnectionTool[];
   disabled: boolean;
-  save: (rules: ToolRule[]) => void;
+  save: (rules: ToolRule[], note?: string) => void;
 }): ReactNode {
   const choice = parseGoogleUrl(url);
   if (!choice) return null;

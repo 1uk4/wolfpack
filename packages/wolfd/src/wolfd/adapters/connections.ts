@@ -1,6 +1,6 @@
 import { createV1Client } from "@wolfpack/client";
 import { connectionSealContext, generateMachineKeyPair, googleClientSealContext, signInSealContext, unseal } from "@wolfpack/client/runtime";
-import type { ConnectionsHub, SealPort } from "../ports/connections.js";
+import type { ConnectionsHub, SealPort, ToolAsksHub } from "../ports/connections.js";
 import type { HubTarget } from "../ports/hub.js";
 
 export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, googleClientSealContext, signInSealContext, unseal };
@@ -23,18 +23,33 @@ function bounded(timeoutMs: number, maxBytes: number): typeof fetch {
   };
 }
 
-export function connectionsHub(target: HubTarget, name: string, limits: { timeoutMs?: number; maxBytes?: number } = {}): ConnectionsHub {
-  const api = createV1Client({
+type Limits = { timeoutMs?: number; maxBytes?: number };
+
+const connectionsApi = (target: HubTarget, limits: Limits) =>
+  createV1Client({
     baseUrl: target.url.replace(/\/$/, ""),
     token: target.token,
     client: "wolfd/1.0.0",
     fetch: bounded(limits.timeoutMs ?? 20_000, limits.maxBytes ?? 16 * 1024 * 1024),
   }).connections;
+
+export function toolAsksHub(target: HubTarget, name: string, limits: Limits = {}): ToolAsksHub {
+  const api = connectionsApi(target, limits);
+  return {
+    file: (body) => api.fileAsk({ path: { name }, body }),
+    list: () => api.asks({ path: { name } }),
+    claim: (id, body) => api.claimAsk({ path: { name, id }, body }),
+    report: (id, body) => api.reportAskResult({ path: { name, id }, body }),
+  };
+}
+
+export function connectionsHub(target: HubTarget, name: string, limits: Limits = {}): ConnectionsHub {
+  const api = connectionsApi(target, limits);
   return {
     registerKey: (publicKey) => api.registerKey({ path: { name }, body: { publicKey } }),
     // `google=1`: this wolfd understands Google changes.
     changes: () => api.changes({ path: { name }, query: { google: "1" } }),
-    rules: () => api.rules({ path: { name }, query: { google: "1" } }),
+    rules: () => api.rules({ path: { name }, query: { include: "ask", google: "1" } }),
     ack: (changeId, body) => api.ackChange({ path: { name, changeId }, body }),
     reportStatus: (id, body) => api.reportStatus({ path: { name, id }, body }),
     publishCatalogue: (id, body) => api.publishCatalogue({ path: { name, id }, body }),

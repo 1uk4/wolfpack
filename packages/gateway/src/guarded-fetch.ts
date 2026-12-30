@@ -207,7 +207,10 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
 
     const answer = await exchange(op, url, policy.approvedPrivateOrigin, network, init, headers, isCall, policy.retired);
     const { response, status, refuse } = answer;
-    if (status === 401) throw refuse("wrong_key", "the service rejected the key");
+    if (status === 401) {
+      if (isCall) op.callRefused = true;
+      throw refuse("wrong_key", isCall ? "the service rejected the key and did not run the call" : "the service rejected the key");
+    }
     if (status === 403) throw refuse("forbidden", "the service does not allow this with this key");
     if (status === 404 && headers["mcp-session-id"]) throw refuse("session_lost", "the service no longer knows this session");
     if (status >= 500) throw refuse("server_error", `the service failed (HTTP ${status})`);

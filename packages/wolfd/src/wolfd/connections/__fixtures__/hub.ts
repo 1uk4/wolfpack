@@ -13,7 +13,8 @@ export async function fakeHub() {
     changeQueries: [] as string[],
     publicKeys: [] as string[],
     changes: [] as Record<string, unknown>[],
-    rules: [] as { id: string; service: "other" | "google"; allow: never[] }[],
+    rules: [] as { id: string; service: "other" | "google"; allow: { tool: string; hash: string }[]; ask?: { tool: string; hash: string }[] }[],
+    blocks: [] as { service: string; tool?: string }[],
     acks: [] as { changeId: string; body: unknown }[],
     catalogues: [] as { tools: { name: string }[] }[],
     statuses: [] as unknown[],
@@ -48,7 +49,10 @@ export async function fakeHub() {
       return reply({ fingerprint: "0123456789abcdef" });
     }
     if (path === "connection-changes") return reply({ changes: hub.changes });
-    if (path === "connection-rules") return reply({ connections: hub.rules, blocks: [] });
+    if (path === "connection-rules") {
+      const asks = new URLSearchParams(query).get("include") === "ask";
+      return reply({ connections: asks ? hub.rules : hub.rules.map(({ ask: _ask, ...r }) => r), blocks: hub.blocks });
+    }
     const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
     if (ack) {
       if (hub.loseAcks) return void req.socket.destroy();

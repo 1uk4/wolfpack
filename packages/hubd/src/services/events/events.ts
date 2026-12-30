@@ -419,6 +419,9 @@ export function createEventBus(opts: EventBusOptions = {}) {
           domain,
         );
     },
+    needsYouChanged(): void {
+      emitV1("needs-you.changed", {}, SYSTEM_ACTOR);
+    },
     /** F7-7: a request was approved or rejected. */
     requestDecided(r: { id: string; workId?: string; kind: string; status: string }, domain?: string): void {
       if (r.status !== "approved" && r.status !== "rejected") return;

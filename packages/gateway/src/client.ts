@@ -39,7 +39,7 @@ export interface ToolListing {
 export type CallOutcome =
   | { status: "done"; text: string; isError: boolean; truncated: boolean }
   /**
-   * `not_sent`: the call did not and will not reach the service. `unknown`: it may have run. Neither is retried.
+   * `not_sent`: the service did not and will not run the call. `unknown`: it may have run. Neither is retried.
    * `refusal` is set when the rules did not allow the call.
    */
   | { status: "not_sent" | "unknown"; error: GatewayError; refusal?: Refusal };
@@ -107,7 +107,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
       if (isCall && !op.callSent) throw new GatewayError("server_error", "the service answered a call that was not sent");
       return answer;
     } catch (error) {
-      if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent);
+      if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent && !op.callRefused);
       if (error instanceof GatewayError) throw error;
       if (error instanceof ProtocolError) {
         if (isCall) throw new ServiceReply(cap(redact.text(error.message), MAX_ERROR_CHARS), op.callSent);

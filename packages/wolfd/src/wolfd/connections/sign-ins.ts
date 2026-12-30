@@ -262,6 +262,11 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       }
     },
 
+    async tokens(id: string): Promise<string[]> {
+      const signIn = await createSignInStore(den).read(id);
+      return signIn ? [signIn.tokens.accessToken, ...(signIn.tokens.refreshToken === undefined ? [] : [signIn.tokens.refreshToken])] : [];
+    },
+
     worked: (id: string) => void renewedAfterCall.delete(id),
 
     /** After a call was refused with `rejected`. A token that this made and that is refused too needs the owner. */

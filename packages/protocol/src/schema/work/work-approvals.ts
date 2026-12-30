@@ -1,11 +1,12 @@
-/** Owner-approval requests for graduate, archive, reassign and wolf messages (hubd). A worker token files a request; only a non-worker token decides it. */
+/** Owner-approval requests for graduate, archive, reassign, wolf messages and tool calls (hubd). A worker token files a request; only a non-worker token decides it. */
 import { z } from "zod";
 import { GraduationContributionSchema } from "../index.js";
 import { ConflictCardSchema } from "../../v1/conflict-card.js";
 import { parseEtag } from "../../v1/revision.js";
 import { WolfMessageSchema } from "./wolf-messages.js";
+import { HiddenToolAskSchema, ToolAskSchema } from "../connections/tool-asks.js";
 
-export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict", "message"] as const;
+export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict", "message", "tool_call"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
 export type ApprovalKind = z.infer<typeof ApprovalKindSchema>;
 export const ApprovalStatusSchema = z.enum(["pending", "approved", "rejected"]);
@@ -100,11 +101,11 @@ const requestShape = {
   /** kind "conflict": set while an approve writes (crash guard); an approve on a card still marked is refused, the owner rejects it. */
   applying: z.boolean().optional(),
 };
-/** A request about a work item: every kind but `message`. */
+/** A request about a work item: every kind but `message` and `tool_call`. */
 export const WorkApprovalRequestSchema = z.object({
   ...requestShape,
   workId: z.string(),
-  kind: ApprovalKindSchema.exclude(["message"]),
+  kind: ApprovalKindSchema.exclude(["message", "tool_call"]),
 });
 export type WorkApprovalRequest = z.infer<typeof WorkApprovalRequestSchema>;
 /** Kind "message": a wolf asks the owner to send a message to another wolf. It has no work item. */
@@ -119,14 +120,27 @@ export const MessageApprovalRequestSchema = z.object({
   text: z.string(),
 });
 export type MessageApprovalRequest = z.infer<typeof MessageApprovalRequestSchema>;
+/**
+ * Kind "tool_call": a service call waiting for the owner. It has no work item, and a wolf files it through its tool-asks route.
+ * `status` follows `ask.state`: pending; approved (also sending, done, not_sent, unknown); rejected (declined, expired, void).
+ */
+export const ToolCallApprovalRequestSchema = z.object({
+  ...requestShape,
+  kind: z.literal("tool_call"),
+  workId: z.undefined().optional(),
+  ask: z.union([ToolAskSchema, HiddenToolAskSchema]),
+  /** The owner's name for the connection, sent to the owner only. `sameName`: another of the wolf's connections reads the same. */
+  connection: z.object({ name: z.string(), sameName: z.boolean().optional() }).optional(),
+});
+export type ToolCallApprovalRequest = z.infer<typeof ToolCallApprovalRequestSchema>;
 /** `POST /v1/messages/:id/promote`. */
 export const PromoteWolfMessageResponseSchema = z.object({ message: WolfMessageSchema, request: MessageApprovalRequestSchema });
-export const ApprovalRequestSchema = z.union([WorkApprovalRequestSchema, MessageApprovalRequestSchema]);
+export const ApprovalRequestSchema = z.union([WorkApprovalRequestSchema, MessageApprovalRequestSchema, ToolCallApprovalRequestSchema]);
 export type ApprovalRequest = z.infer<typeof ApprovalRequestSchema>;
 
 /** `POST /v1/work/:id/requests`. `preview` is required for graduate; `target` for reassign. 409 `request_pending` (details.requestId) when one is already pending for the item. */
 export const CreateApprovalRequestBodySchema = z.object({
-  kind: ApprovalKindSchema.exclude(["message"]),
+  kind: ApprovalKindSchema.exclude(["message", "tool_call"]),
   wolf: z.string().min(1).optional(),
   thread: z.string().optional(),
   preview: ApprovalPreviewSchema.nullable().optional(),

@@ -62,7 +62,7 @@ export async function checkSignIn({ keep = false } = {}) {
     }, "the wolf answers the sign-out");
   }
 
-  const step = stepper(results, () => s.service({ life: 3600, refuseAccess: false, refuseRefresh: false, failRevoke: false, deny: false }));
+  const step = stepper(results, () => s.service({ life: 3600, refuseAccess: false, refuseRefresh: false, refuseCalls: false, failRevoke: false, deny: false }));
 
   const held = async () => {
     const secrets = await s.service({ read: true });
@@ -191,6 +191,83 @@ export async function checkSignIn({ keep = false } = {}) {
       need((await snapshot()) === before, `before ${before}, after ${await snapshot()}`);
       await works();
       return `${before}; call works`;
+    });
+    await step("ask", "ask first on a service connected by sign-in: one call once approved, none after sign-out, one attempt on a 401", async () => {
+      const thread = "w1/home";
+      const askFirst = async () => {
+        const tool = (await detail()).tools.find((t) => t.name === "read_total");
+        await s.api("PUT", `${W1}/${id}/rules`, { rules: [{ tool: tool.name, mode: "ask", hash: tool.hash }] });
+      };
+      const file = async () => {
+        const said = await call("read_total");
+        const ask = /Waiting for the owner \((ask-[\w-]+),/.exec(said)?.[1];
+        need(ask, `not filed: ${said.slice(0, 300)}`);
+        return ask;
+      };
+      const approve = (ask) => s.api("POST", `/v1/work/requests/${ask}/approve`, {});
+      const state = async (ask) => (await s.api("GET", `/v1/work/requests/${ask}`)).request.ask.state;
+      const told = async (ask) => {
+        const text = await eventually(
+          async () => (await s.thread(thread)).messages.find((m) => m.role === "user" && m.text.includes(`[tool-ask:${ask}]`))?.text,
+          `the thread is told about ${ask}`,
+        );
+        await s.idle(thread);
+        return text;
+      };
+      const settled = async (before, n) => {
+        await sleep(11_000);
+        need(calls().length === before + n, `expected ${n} tools/call, the service got ${calls().length - before}`);
+      };
+
+      await askFirst();
+      let before = calls().length;
+      let ask = await file();
+      await settled(before, 0);
+      await approve(ask);
+      let text = await told(ask);
+      await settled(before, 1);
+      need(text.includes("4271") && (await state(ask)) === "done", `approve: ${await state(ask)} ${text.slice(0, 300)}`);
+
+      before = calls().length;
+      ask = await file();
+      await s.service({ refuseCalls: true });
+      await approve(ask);
+      text = await told(ask);
+      await settled(before, 1);
+      await s.service({ refuseCalls: false });
+      need(/it was not done: the service rejected the key and did not run the call/.test(text), `401: ${text.slice(0, 300)}`);
+      need((await state(ask)) === "not_sent", `401: the hub says ${await state(ask)}`);
+
+      before = calls().length;
+      ask = await file();
+      await s.signalWolfd("w1", "SIGSTOP");
+      try {
+        await approve(ask);
+        await s.api("POST", `${W1}/${id}/sign-out`);
+      } finally {
+        await s.signalWolfd("w1", "SIGCONT");
+      }
+      text = await told(ask);
+      await settled(before, 0);
+      need(/Signed out/.test(text) && (await state(ask)) === "void", `sign-out, approved: ${await state(ask)} ${text.slice(0, 300)}`);
+
+      await signIn();
+      await askFirst();
+      ask = await file();
+      await signOut();
+      const refusal = await approve(ask).then(
+        () => "approved",
+        (e) => e.message,
+      );
+      need(/409/.test(refusal), `sign-out, waiting: approve answered ${refusal}`);
+      text = await told(ask);
+      await settled(before, 0);
+      need(/Signed out/.test(text) && (await state(ask)) === "void", `sign-out, waiting: ${await state(ask)} ${text.slice(0, 300)}`);
+
+      await signIn();
+      await allow();
+      await works();
+      return "approve: 1 tools/call; 401: 1 attempt, not_sent; sign-out with an approved and with a waiting ask: 0 tools/call, both void";
     });
     await step("j", "sign-out revokes and deletes; a failed revocation gives revoke_failed", async () => {
       beforeSignOut = await held();

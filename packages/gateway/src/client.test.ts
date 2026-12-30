@@ -98,7 +98,6 @@ describe("failures before a call", () => {
 
 describe("a call that was sent is never sent again", () => {
   it.each<[string, NonNullable<FakeOptions["hook"]>, string]>([
-    ["a 401", (_, res) => json(res, 401, {}), "wrong_key"],
     ["a dropped connection", (req) => void req.socket.destroy(), "unreachable"],
     ["a 307 redirect", (_, res) => void res.writeHead(307, { location: "/elsewhere" }).end(), "redirect"],
     [
@@ -117,6 +116,13 @@ describe("a call that was sent is never sent again", () => {
     await start({ hook: onCall(hook) });
     const connection = await connect(service, { maxResponseBytes: 2000, timeoutMs: 500 });
     expect(await connection.callTool("read", {}, ALLOW)).toMatchObject({ status: "unknown", error: { kind, sent: true } });
+    expect(service.count("tools/call")).toBe(1);
+  });
+
+  it("reports a call answered 401 as not run", async () => {
+    await start({ hook: onCall((_, res) => json(res, 401, {})) });
+    const connection = await connect(service);
+    expect(await connection.callTool("read", {}, ALLOW)).toMatchObject({ status: "not_sent", error: { kind: "wrong_key" } });
     expect(service.count("tools/call")).toBe(1);
   });
 

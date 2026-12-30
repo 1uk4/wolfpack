@@ -50,6 +50,7 @@ export interface TestWolfOptions {
   usageLedgerDir?: string;
   log?: (line: string) => void;
   serviceNetwork?: StartWolfOptions["serviceNetwork"];
+  services?: StartWolfOptions["services"];
 }
 
 export interface TestWolf {
@@ -115,6 +116,7 @@ export async function startTestWolf(opts: TestWolfOptions): Promise<TestWolf> {
       ...(opts.usageLedgerDir ? { usageLedgerDir: opts.usageLedgerDir } : {}),
       ...(opts.log ? { log: opts.log } : {}),
       ...(opts.serviceNetwork ? { serviceNetwork: opts.serviceNetwork } : {}),
+      ...(opts.services ? { services: opts.services } : {}),
       ...(opts.hooks?.beforeOpenerSave ? { beforeOpenerSave: opts.hooks.beforeOpenerSave } : {}),
       extraExtensions: (rt) => {
         const extra = opts.hooks?.extensions;

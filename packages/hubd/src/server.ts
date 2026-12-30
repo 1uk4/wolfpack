@@ -507,6 +507,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       announceMessageDecided,
     } = wireGraduation(opts, {
       roots,
+      connections: () => connections,
       kbSettings,
       workObservations,
       approvals,
@@ -541,7 +542,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
-    const connections = createConnectionStore(opts.dataDir, opts.now, { google: true });
+    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged(), { google: true });
     const googleClient = createGoogleClientStore(opts.dataDir);
     const pruneConnections = () => {
       const wolves = registry.list("wolves") as { name: string; status?: string }[];
@@ -553,6 +554,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     if (await registry.readPack().catch(() => undefined)) pruneConnections();
     registry.onChange(pruneConnections);
+    registry.onChange(() => {
+      void registry
+        .readPack()
+        .then((pack) => pack && connections.asks.settle(pack.serviceBlocks ?? []))
+        .catch((e) => console.error(`hubd: voiding newly blocked calls failed: ${e instanceof Error ? e.message : String(e)}`));
+    });
 
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {

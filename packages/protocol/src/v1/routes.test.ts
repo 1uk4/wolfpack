@@ -42,6 +42,10 @@ const EXPECTED = [
   "GET /v1/google-client",
   "PUT /v1/google-client",
   "DELETE /v1/google-client",
+  "POST /v1/wolves/:name/tool-asks",
+  "GET /v1/wolves/:name/tool-asks",
+  "POST /v1/wolves/:name/tool-asks/:id/claim",
+  "POST /v1/wolves/:name/tool-asks/:id/result",
   // Wolves
   "GET /v1/wolves",
   "POST /v1/wolves",

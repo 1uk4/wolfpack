@@ -22,6 +22,7 @@ import {
 import { HubError } from "../../server/errors.js";
 import { createConnectionFiles, isSealedKind, type StoredConnection, type WolfState } from "./connection-files.js";
 import { ackSignIn, createSignInOps, finishIsOver, signInChange } from "./sign-in.js";
+import { createToolAsks, type CurrentTool } from "./tool-asks.js";
 
 const POSTHOG_DOMAIN = "posthog.com";
 const LOST = "The hub no longer has what was sealed. Enter it again.";
@@ -36,6 +37,20 @@ function serviceFor(service: Connection["service"], url: string): Connection["se
   if (theirs && protocol !== "https:") throw new HubError("invalid_request", "PostHog's address must start with https://");
   if (!theirs && service === "posthog") throw new HubError("invalid_request", `a posthog service must be at ${POSTHOG_DOMAIN}`);
   return theirs ? "posthog" : service;
+}
+
+type Rule = { mode: "allow" | "ask"; hash: string };
+function rulesOf(c: StoredConnection): Map<string, Rule> {
+  const rules = new Map<string, Rule>(c.allow.map((r) => [r.tool, { mode: "allow", hash: r.hash }]));
+  for (const r of c.ask ?? []) rules.set(r.tool, { mode: "ask", hash: r.hash });
+  return rules;
+}
+function setRules(c: StoredConnection, rules: Map<string, Rule>): void {
+  const of = (mode: Rule["mode"]) => [...rules].flatMap(([tool, r]) => (r.mode === mode ? [{ tool, hash: r.hash }] : []));
+  c.allow = of("allow");
+  const ask = of("ask");
+  if (ask.length) c.ask = ask;
+  else delete c.ask;
 }
 
 const attempt = (what: string, step: () => void) => {
@@ -59,7 +74,7 @@ type SignOut = { kind: "sign_out"; changeId: string; seq: number };
 
 export type ConnectionStore = ReturnType<typeof createConnectionStore>;
 
-export function createConnectionStore(dataDir: string, now: () => number = Date.now, options: { google?: boolean } = {}) {
+export function createConnectionStore(dataDir: string, now: () => number = Date.now, asksChanged: () => void = () => {}, options: { google?: boolean } = {}) {
   const files = createConnectionFiles(dataDir);
   const cache = new Map<string, WolfState>();
   const stamp = () => new Date(now()).toISOString();
@@ -72,6 +87,26 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     }
     return s;
   }
+  function currentTool(wolf: string, id: string, tool: string): CurrentTool | undefined {
+    const c = load(wolf).connections.find((x) => x.id === id);
+    if (!c) return undefined;
+    const rule = rulesOf(c).get(tool);
+    const published = files.readTools(wolf, id).find((t) => t.name === tool)?.hash;
+    return { state: c.state, hasKey: c.hasKey, keyPending: c.pending?.kind === "key", service: c.service, origin: new URL(c.url).origin, rule, published };
+  }
+  const sameName = (name: string) => name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  function namedConnection(wolf: string, id: string): { name: string; sameName?: true } | undefined {
+    try {
+      const all = load(wolf).connections;
+      const c = all.find((x) => x.id === id);
+      if (!c) return undefined;
+      const shared = all.some((x) => x.id !== id && sameName(x.name) === sameName(c.name));
+      return { name: c.name, ...(shared ? { sameName: true as const } : {}) };
+    } catch {
+      return undefined;
+    }
+  }
+  const asks = createToolAsks({ read: files.readAsks, write: files.writeAsks, current: currentTool, connection: namedConnection, now, changed: asksChanged });
   const removeSealed = (name: string) => attempt(`removing the sealed file ${name}`, () => files.removeSealed(name));
   function tidy(wolf: string): void {
     attempt(`tidying the connections of ${wolf}`, () => {
@@ -93,6 +128,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     }
     cache.set(wolf, draft);
     tidy(wolf);
+    attempt(`checking the waiting calls of ${wolf}`, () => asks.settle(undefined, wolf));
   }
   function dropOverdueFinishes(wolf: string): void {
     attempt(`dropping overdue sign-ins of ${wolf}`, () => {
@@ -128,7 +164,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     if (state.connections.some((c) => c.service === "google")) throw conflict("this wolf already has a Google connection");
   }
   const view = (wolf: string, c: StoredConnection): Connection => {
-    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, seedRules: _s, pending, signingOut, signIn, ...rest } = c;
+    const { hasKey: _h, allow: _a, ask: _k, capturedAt: _c, omitted: _o, seedRules: _s, pending, signingOut, signIn, ...rest } = c;
     const signing = pending?.kind === "sign_in_start" ? "start" : pending?.kind === "sign_in_finish" ? "finish" : undefined;
     return {
       ...rest,
@@ -182,6 +218,8 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
   for (const name of files.sealedNames()) if (!wanted.has(name)) removeSealed(name);
 
   return {
+    asks,
+
     list(wolf: string): { connections: Connection[]; wolfKey?: WolfConnectionKey } {
       dropOverdueFinishes(wolf);
       const s = load(wolf);
@@ -194,22 +232,24 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const origin = new URL(c.url).origin;
       const mine = (c.service === "google" ? googleBlocks(blocks) : blocks).filter((b) => b.service === c.service || b.service === origin);
       const catalogue = files.readTools(wolf, id);
-      const hashes = new Map(c.allow.map((r) => [r.tool, r.hash]));
+      const rules = rulesOf(c);
       const listed = new Set(catalogue.map((t) => t.name));
       const tool = (name: string, live?: CatalogueTool): ConnectionTool => {
-        const allowed = hashes.get(name);
+        const rule = rules.get(name);
         const status = !live
           ? "unavailable"
           : mine.some((b) => b.tool === undefined || b.tool === name)
             ? "blocked"
-            : allowed === undefined
+            : rule === undefined
               ? "off"
-              : allowed === live.hash
-                ? "allowed"
-                : "changed";
-        return { ...live, name, mode: allowed === undefined ? "off" : "allow", status };
+              : rule.hash !== live.hash
+                ? "changed"
+                : rule.mode === "allow"
+                  ? "allowed"
+                  : "ask";
+        return { ...live, name, mode: rule?.mode ?? "off", status };
       };
-      const all = [...catalogue.map((t) => tool(t.name, t)), ...c.allow.filter((r) => !listed.has(r.tool)).map((r) => tool(r.tool))];
+      const all = [...catalogue.map((t) => tool(t.name, t)), ...[...rules.keys()].filter((name) => !listed.has(name)).map((name) => tool(name))];
       const from = page.cursor === undefined ? 0 : Number(page.cursor);
       if (!Number.isInteger(from) || from < 0) throw new HubError("invalid_request", "bad cursor");
       const to = from + page.limit;
@@ -223,7 +263,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       };
     },
 
-    ...createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now }),
+    ...createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now, revoke: asks.revoke }),
 
     create(wolf: string, body: NewConnection): Connection {
       const service = serviceFor(body.service, body.url);
@@ -265,6 +305,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       if (body.privateOrigin !== undefined && body.privateOrigin !== new URL(cur.url).origin)
         throw new HubError("invalid_request", "the approval must name the origin of the address");
       checkDelivery(wolf, body);
+      asks.revoke(wolf, id, "The key was replaced.");
       commitSealed(wolf, body, (d) => {
         const c = find(d, id);
         d.usedChangeIds.push(body.changeId);
@@ -280,11 +321,13 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const cur = find(load(wolf), id);
       if (cur.state !== "disconnecting") {
         const changeId = `ch-${randomUUID()}`;
+        asks.revoke(wolf, id, "The service was disconnected.");
         commit(wolf, (d) => {
           const c = find(d, id);
           d.usedChangeIds.push(changeId);
           c.state = "disconnecting";
           c.allow = [];
+          delete c.ask;
           c.capturedAt = null;
           delete c.omitted;
           delete c.signIn;
@@ -305,14 +348,14 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         throw conflict("invite_people cannot be allowed until the wolf can ask first");
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
-        if (r.mode === "allow" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
+        if (r.mode !== "off" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
       commit(wolf, (d) => {
         const c = find(d, id);
-        const allow = new Map(c.allow.map((r) => [r.tool, r.hash]));
+        const merged = rulesOf(c);
         for (const r of rules)
-          if (r.mode === "allow") allow.set(r.tool, r.hash);
-          else allow.delete(r.tool);
-        c.allow = [...allow].map(([tool, hash]) => ({ tool, hash }));
+          if (r.mode === "off") merged.delete(r.tool);
+          else merged.set(r.tool, { mode: r.mode, hash: r.hash });
+        setRules(c, merged);
         delete c.seedRules;
         c.updatedAt = stamp();
       });
@@ -322,6 +365,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const s = load(wolf);
       if (s.key?.publicKey === publicKey) return tidy(wolf);
       const replaced = s.key !== undefined;
+      if (replaced) asks.revoke(wolf, undefined, "The wolf's key changed.");
       commit(wolf, (d) => {
         d.key = { publicKey, fingerprint, registeredAt: stamp() };
         if (!replaced) return;
@@ -329,6 +373,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           if (c.state === "disconnecting" || c.state === "off") continue;
           c.allow = [];
           delete c.seedRules;
+          delete c.ask;
           c.hasKey = false;
           loseKey(c, `The wolf's key changed. ${c.auth === "oauth" ? "Sign in" : "Enter this key"} again and review the tools.`);
         }
@@ -388,6 +433,8 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const cur = load(wolf).connections.find((c) => c.pending?.changeId === changeId);
       if (!cur?.pending) return tidy(wolf);
       const disconnected = cur.pending.kind === "disconnect" && body.ok;
+      if (cur.pending.kind === "key" && body.ok) asks.revoke(wolf, cur.id, "The key was replaced.");
+      if (cur.pending.kind === "sign_in_finish" && body.ok) asks.revoke(wolf, cur.id, "Signed in again.");
       commit(wolf, (d) => {
         if (disconnected) {
           d.connections = d.connections.filter((c) => c.id !== cur.id);
@@ -447,20 +494,24 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       });
     },
 
-    rules(wolf: string, { google = false } = {}): ConnectionRulesResponse["connections"] {
+    /** `includeAsk`: the reader knows ask rules. One that does not would refuse the whole answer, so it sees those tools as off. */
+    rules(wolf: string, includeAsk: boolean, { google = false } = {}): ConnectionRulesResponse["connections"] {
       return load(wolf)
         .connections.filter((c) => c.state !== "disconnecting" && c.state !== "off" && (google || c.service !== "google"))
-        .map((c) => ({ id: c.id, service: c.service, allow: c.allow }));
+        .map((c) => ({ id: c.id, service: c.service, allow: c.allow, ...(includeAsk && c.ask ? { ask: c.ask } : {}) }));
     },
 
     keepOnly(active: ReadonlySet<string>): void {
       const sealed = files.sealedNames();
-      for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed)])) {
+      let asked: string[] = [];
+      attempt("reading the waiting calls", () => (asked = asks.wolves()));
+      for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed), ...asked])) {
         if (active.has(wolf)) {
           dropOverdueFinishes(wolf);
           tidy(wolf);
           continue;
         }
+        attempt(`removing the calls of ${wolf}`, () => asks.forget(wolf));
         cache.delete(wolf);
         for (const name of sealed) if (wolfOfSealed(name) === wolf) removeSealed(name);
         attempt(`removing the connections of ${wolf}`, () => files.removeWolf(wolf));

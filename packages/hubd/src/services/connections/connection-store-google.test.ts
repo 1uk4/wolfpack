@@ -16,7 +16,7 @@ let next = 0;
 const changeId = () => `ch-${++next}`;
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "hubd-gstore-"));
-  store = createConnectionStore(dir, Date.now, { google: true });
+  store = createConnectionStore(dir, Date.now, undefined, { google: true });
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -29,7 +29,7 @@ const publish = (wolf = "w1", id = "cn-g") =>
   });
 const allowed = () =>
   store
-    .rules("w1", { google: true })[0]!
+    .rules("w1", false, { google: true })[0]!
     .allow.map((r) => r.tool)
     .sort();
 const allOff = () =>
@@ -87,7 +87,7 @@ describe("a Google connection in the hub store", () => {
     allOff();
     publish();
     expect(allowed()).toEqual([]);
-    expect(JSON.stringify([store.list("w1"), store.detail("w1", "cn-g", [], { limit: 50 }), store.rules("w1", { google: true })])).not.toContain("seed");
+    expect(JSON.stringify([store.list("w1"), store.detail("w1", "cn-g", [], { limit: 50 }), store.rules("w1", false, { google: true })])).not.toContain("seed");
   });
 
   it("does not seed after the owner changed rules before the first list", () => {
@@ -107,7 +107,7 @@ describe("a Google connection in the hub store", () => {
     store.signOut("w2", "cn-g");
     store.startSignIn("w2", "cn-g", { changeId: changeId() });
     publish("w2");
-    expect(store.rules("w2", { google: true })[0]!.allow).toEqual([]);
+    expect(store.rules("w2", false, { google: true })[0]!.allow).toEqual([]);
   });
 
   it("cannot allow invite_people", () => {
@@ -158,7 +158,7 @@ describe("a Google connection in the hub store", () => {
     store.create("w1", google());
     store.create("w1", google({ id: "cn-o", service: "other", url: "https://tools.example.com/mcp" }));
     expect(store.changes("w1").map((c) => c.connectionId)).toEqual(["cn-o"]);
-    expect(store.rules("w1", {}).map((c) => c.id)).toEqual(["cn-o"]);
+    expect(store.rules("w1", false).map((c) => c.id)).toEqual(["cn-o"]);
     store.signOut("w1", "cn-o");
     expect(served("w1").find((c) => c.connectionId === "cn-o")).not.toHaveProperty("revoke");
   });

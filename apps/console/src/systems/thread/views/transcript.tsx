@@ -19,9 +19,9 @@ import { SentAttachments } from "./attachment-chips";
 import { ViewCard } from "./view-card";
 import { ObjectCard } from "./cards/object-registry";
 import { SubagentMessage } from "./cards/subagent-message";
-import { HandoffNotice, ThreadMessage, WolfDeclined, WolfMessage } from "./cards/thread-message";
+import { HandoffNotice, ThreadMessage, ToolOutcome, WolfDeclined, WolfMessage } from "./cards/thread-message";
 import { parseSubagentMessage, type ChildThread } from "../model/subagent-message";
-import { parseHandoffNotice, parseThreadMessage, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
+import { parseHandoffNotice, parseThreadMessage, parseToolOutcome, parseWolfDeclined, parseWolfMessage } from "../model/thread-message";
 import { keepHeaderTop, shouldFollow, type HeaderAnchor } from "./scroll/scroll-anchor";
 import { CompactionDivider } from "./compaction-divider";
 import { useEarlierScroll } from "./scroll/earlier-scroll";
@@ -163,7 +163,12 @@ function ToggleAnchor(): null {
 const ownerText = (m: ViewMessage): string | null => {
   if (m.role !== "user") return null;
   const texts = m.parts.filter((p) => p.type === "text").map((p) => p.text ?? "");
-  if (texts.some((t) => parseWolfMessage(t) || parseWolfDeclined(t) || parseHandoffNotice(t) || parseSubagentMessage(t) || parseThreadMessage(t))) return null;
+  if (
+    texts.some(
+      (t) => parseWolfMessage(t) || parseWolfDeclined(t) || parseHandoffNotice(t) || parseSubagentMessage(t) || parseThreadMessage(t) || parseToolOutcome(t),
+    )
+  )
+    return null;
   return texts.join("\n");
 };
 
@@ -198,6 +203,8 @@ function MessageBody({
       // Find opens a delivery block the way it opens reasoning: by remounting it open.
       const found = revealed?.has(`${message.id}:d${item.index}`) === true;
       const key = `t${item.index}${found ? "-found" : ""}`;
+      const outcome = parseToolOutcome(text);
+      if (outcome) return <ToolOutcome key={key} origin={outcome} defaultOpen={found} />;
       const wolf = parseWolfMessage(text);
       if (wolf) return <WolfMessage key={key} origin={wolf} defaultOpen={found} />;
       const declined = parseWolfDeclined(text);

@@ -187,6 +187,11 @@ import type {
   ConnectionDetailResponse,
   ConnectionResponseSchema,
   ConnectionRulesResponse,
+  ClaimToolAskBody,
+  FileToolAskBody,
+  ListToolAsksResponse,
+  ToolAskResponse,
+  ToolAskResultBody,
   ConnectionStatusBody,
   CreateConnectionBody,
   FinishSignInBody,
@@ -356,7 +361,11 @@ export const ops = {
     ackChange: op<{ path: WolfName & { changeId: string }; body: AckConnectionChangeBody }, Ok>("POST", "/v1/wolves/:name/connection-changes/:changeId/ack"),
     reportStatus: op<{ path: WolfName & Id; body: ConnectionStatusBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/status"),
     publishCatalogue: op<{ path: WolfName & Id; body: PublishCatalogueBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/catalogue"),
-    rules: op<{ path: WolfName; query?: { google?: "1" } }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
+    rules: op<{ path: WolfName; query?: { include?: "ask"; google?: "1" } }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
+    fileAsk: op<{ path: WolfName; body: FileToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks"),
+    asks: op<{ path: WolfName }, ListToolAsksResponse>("GET", "/v1/wolves/:name/tool-asks"),
+    claimAsk: op<{ path: WolfName & Id; body: ClaimToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks/:id/claim"),
+    reportAskResult: op<{ path: WolfName & Id; body: ToolAskResultBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks/:id/result"),
   },
   googleClient: {
     get: op<void, GoogleClientStatus>("GET", "/v1/google-client"),
@@ -543,7 +552,8 @@ export const ops = {
     graduateDirect: op<{ path: Id; body: I<typeof DirectGraduateBodySchema> }, I<typeof DirectGraduateResponseSchema>>("POST", "/v1/work/:id/graduate-direct"),
     /** File an owner-approval request (archive, graduate, reassign): files only, never acts on the item. A repeat is 409 with `details.requestId`. */
     fileRequest: op<{ path: Id; body: I<typeof CreateApprovalRequestBodySchema> }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/:id/requests"),
-    listRequests: op<{ query?: PQ & { include?: "message" } } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    listRequests: op<{ query?: PQ & { include?: "message" | "tool_call" } } | void, I<typeof ApprovalListResponseSchema>>("GET", "/v1/work/requests"),
+    getRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("GET", "/v1/work/requests/:rid"),
     /** Owner only: decide many requests in one call; each id answers on its own (ok, or its error). */
     decideRequests: op<{ body: I<typeof DecideRequestsBodySchema> }, I<typeof DecideRequestsResponseSchema>>("POST", "/v1/work/requests/decide"),
     approveRequest: op<{ path: { rid: string } }, I<typeof ApprovalResponseSchema>>("POST", "/v1/work/requests/:rid/approve"),
@@ -643,7 +653,7 @@ export const ops = {
   },
   needsYou: {
     /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */
-    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
+    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" | "tool_call" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
   },
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),

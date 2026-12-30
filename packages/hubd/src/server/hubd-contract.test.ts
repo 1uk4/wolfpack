@@ -221,6 +221,10 @@ const OWN_WOLF_ONLY = new Set([
   "PUT /v1/wolves/:name/connections/:id/status",
   "PUT /v1/wolves/:name/connections/:id/catalogue",
   "GET /v1/wolves/:name/connection-rules",
+  "POST /v1/wolves/:name/tool-asks",
+  "GET /v1/wolves/:name/tool-asks",
+  "POST /v1/wolves/:name/tool-asks/:id/claim",
+  "POST /v1/wolves/:name/tool-asks/:id/result",
 ]);
 for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
 const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The rows of the chat bar that wait on the owner: hand-offs (handoff-row.tsx), then wolf-to-wolf messages (work-wolfpack-4M8l0cf). A message
+ * The rows of the chat bar that wait on the owner: hand-offs (handoff-row.tsx), tool calls (tool-ask-row.tsx), then wolf-to-wolf messages (work-wolfpack-4M8l0cf). A message
  * goes to the hub with the owner's sign-in, never to wolfd. What a message row is doing lives here, not in the component: the queued list
  * remounts (dock, sheet, switcher) and the buttons must still be disabled. A decided one says so for a moment and goes, without waiting for
  * wolfd to close its card.
@@ -16,6 +16,9 @@ import { handoffDemoCards } from "./handoff-demo";
 import { HandoffRow, showHandoffRows, type HandoffSession } from "./handoff-row";
 import { demoDecision, isDemoMessage, messageDemoCards } from "./message-demo";
 import { OwnerActionRow } from "./owner-action-row";
+import { demoAskCard, surfaceDemoAskIds } from "../../tool-ask/demo";
+import { toolAskIdOf } from "../../tool-ask/card-meta";
+import { ToolAskRow } from "./tool-ask-row";
 
 /** How long "Sent" / "Declined" stays before the row goes. */
 const SETTLED_MS = 1500;
@@ -98,7 +101,7 @@ function Rows({ thread, handoffs, children }: { thread: string; handoffs: boolea
 }
 
 /**
- * Splits the hand-off and message cards out of `bundle`: the other cards, how many messages still wait (hand-offs are not counted), and the
+ * Splits the row cards out of `bundle`: the other cards, how many messages and tool calls still wait (hand-offs are not counted), and the
  * rows themselves (absent when there are none). `thread` names the thread `bundle` and `session` belong to.
  */
 export function useOwnerRows<T extends { pending: PendingCard[] }>(
@@ -109,17 +112,21 @@ export function useOwnerRows<T extends { pending: PendingCard[] }>(
   const now = useSyncExternalStore(subscribe, snapshot, snapshot);
   const handoffs = [...bundle.pending.filter(isHandoffCard), ...handoffDemoCards()].sort((a, b) => String(a.raisedAt).localeCompare(String(b.raisedAt)));
   const messages = [...bundle.pending.filter(isWolfMessage), ...messageDemoCards()].map(wolfMessageOf).filter((m) => !now.get(m.id)?.gone);
-  const cards = { ...bundle, pending: bundle.pending.filter((p) => !isWolfMessage(p) && !isHandoffCard(p)) };
+  const asks = [...bundle.pending, ...surfaceDemoAskIds().map(demoAskCard)].filter((p) => toolAskIdOf(p.card));
+  const cards = { ...bundle, pending: bundle.pending.filter((p) => !isWolfMessage(p) && !isHandoffCard(p) && !toolAskIdOf(p.card)) };
   const lead =
-    handoffs.length + messages.length === 0 ? undefined : (
-      <Rows thread={thread} handoffs={handoffs.length > 0}>
+    handoffs.length + asks.length + messages.length === 0 ? undefined : (
+      <Rows thread={thread} handoffs={handoffs.length + asks.length > 0}>
         {handoffs.map((c) => (
           <HandoffRow key={c.callId} card={c} session={session} />
+        ))}
+        {asks.map((c) => (
+          <ToolAskRow key={c.callId} card={c} />
         ))}
         {messages.map((m) => (
           <WolfMessageRow key={m.id} message={m} state={now.get(m.id)} />
         ))}
       </Rows>
     );
-  return { cards, count: messages.length, lead };
+  return { cards, count: messages.length + asks.length, lead };
 }

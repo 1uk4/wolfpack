@@ -260,6 +260,10 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/google-client": { name: "hubGetGoogleClient", hub: true },
   "PUT /v1/google-client": { name: "hubPutGoogleClient", hub: true },
   "DELETE /v1/google-client": { name: "hubDeleteGoogleClient", hub: true },
+  "POST /v1/wolves/:name/tool-asks": { name: "hubFileToolAsk", hub: true },
+  "GET /v1/wolves/:name/tool-asks": { name: "hubListToolAsks", hub: true },
+  "POST /v1/wolves/:name/tool-asks/:id/claim": { name: "hubClaimToolAsk", hub: true },
+  "POST /v1/wolves/:name/tool-asks/:id/result": { name: "hubToolAskResult", hub: true },
   // The workspace instance registry (hub-held, sidecar file).
   "GET /v1/registry/instances": { name: "registryListInstances", hub: true },
 };

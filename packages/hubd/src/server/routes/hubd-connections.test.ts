@@ -3,6 +3,8 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { definitionHash } from "@wolfpack/gateway/definition-hash";
+import { toolAskDigestInput } from "@wolfpack/protocol";
 import { createTokenStore } from "../../services/auth/auth.js";
 import { createHubServer, type HubServer } from "../../server.js";
 import { bearer, mintScopedWorkerToken, standardCast } from "../../testing/tokens.js";
@@ -419,6 +421,45 @@ describe("service connections", () => {
   });
 });
 
+describe("ask-first tools", () => {
+  const ask = (tool: string) => call(owner, "PUT", `${W1}/connections/cn-a/rules`, { rules: [{ tool, mode: "ask", hash: HASH }] });
+  const askRules = async () => (await ok(w1, "GET", `${W1}/connection-rules?include=ask`)).connections[0];
+
+  it("never lists an ask tool as allowed, and names it only to a reader that asks for ask rules", async () => {
+    await connected();
+    await publish([
+      ["read", HASH],
+      ["write", HASH],
+    ]);
+    await allow("read");
+    await allow("write");
+    expect((await ask("write")).status).toBe(200);
+    expect(await statuses()).toEqual({ read: "allowed", write: "ask" });
+    expect((await rules()).body.connections).toEqual([{ id: "cn-a", service: "other", allow: [{ tool: "read", hash: HASH }] }]);
+    expect(await askRules()).toMatchObject({ allow: [{ tool: "read", hash: HASH }], ask: [{ tool: "write", hash: HASH }] });
+    await restart();
+    expect((await askRules()).ask).toEqual([{ tool: "write", hash: HASH }]);
+    await allow("write");
+    expect(await askRules()).not.toHaveProperty("ask");
+  });
+
+  it("treats a changed definition of an ask tool like an allowed one, and forgets the rule on disconnect", async () => {
+    await connected();
+    await publish([["write", HASH]]);
+    expect(
+      (await call(owner, "PUT", `${W1}/connections/cn-a/rules`, { rules: [{ tool: "write", mode: "ask", hash: "sha256:ffffffffffffffff" }] })).status,
+    ).toBe(409);
+    await ask("write");
+    await publish([["write", "sha256:ffffffffffffffff"]]);
+    expect(await statuses()).toEqual({ write: "changed" });
+    await ok(owner, "DELETE", `${W1}/connections/cn-a`);
+    const [change] = (await ok(w1, "GET", `${W1}/connection-changes`)).changes;
+    await ack(change.changeId);
+    await connected("cn-a", "ch-c");
+    expect(await askRules()).toEqual({ id: "cn-a", service: "other", allow: [] });
+  });
+});
+
 describe("service sign-in", () => {
   const AT = `${W1}/connections/cn-s`;
   const later = () => new Date(Date.now() + 600_000).toISOString();
@@ -451,6 +492,33 @@ describe("service sign-in", () => {
     await publish([["read", HASH]], "cn-s");
     expect((await allow("read", HASH, "cn-s")).status).toBe(200);
   };
+
+  it.each(["sign-out", "a new sign-in"])("voids a waiting ask-first call at %s", async (what) => {
+    await signedIn();
+    await ok(owner, "PUT", `${AT}/rules`, { rules: [{ tool: "read", mode: "ask", hash: HASH }] });
+    const action = {
+      wolf: "w1",
+      connectionId: "cn-s",
+      service: "other" as const,
+      origin: "https://tools.example.com",
+      tool: "read",
+      definitionHash: HASH,
+      credentialGeneration: "ch-2",
+      argsJson: "{}",
+      summary: "Read",
+      emailGuests: false,
+    };
+    const { ask } = await ok(w1, "POST", `${W1}/tool-asks`, { action, digest: definitionHash(toolAskDigestInput(action)) });
+    await ok(owner, "POST", `/v1/work/requests/${ask.id}/approve`);
+    if (what === "sign-out") await ok(owner, "POST", `${AT}/sign-out`);
+    else {
+      await ok(owner, "POST", `${AT}/sign-in`, { changeId: "ch-3" });
+      await ack("ch-3", { ok: true, signIn: offer() });
+      expect((await finish("ch-3", "ch-4")).status).toBe(200);
+    }
+    const after = (await ok(w1, "GET", `${W1}/tool-asks`)).asks.find((a: any) => a.id === ask.id);
+    expect(after).toMatchObject({ state: "void", reason: what === "sign-out" ? "Signed out." : "Signed in again." });
+  });
 
   it("goes from create to connected, holding the sealed pasted address only until the wolf answers", async () => {
     expect((await createSignIn()).connection).toMatchObject({ auth: "oauth", state: "waiting", signInPending: "start", keyPending: false });

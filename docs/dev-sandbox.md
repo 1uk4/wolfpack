@@ -150,11 +150,11 @@ A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP s
 
 ```sh
 e2e=packages/devtools/src/stack/service-e2e/run.mjs
-node $e2e check [--keep]                 # scripted cases, no model; --keep leaves the folder and logs
-node $e2e check-sign-in [--keep]         # browser sign-in against a fake sign-in server; the check plays the owner's browser
-node $e2e check-google [--keep]          # Google connection against a fake Google; needs openssl too
-node $e2e start [--console-port 3290]    # the same stack with the console, to use by hand
-node $e2e status | stop | change-tool | restore-tool
+node $e2e check [--keep] [--only ask-0,ask-g]     # scripted cases, no model; --keep leaves the folder and logs
+node $e2e check-sign-in [--keep]                  # browser sign-in against a fake sign-in server; the check plays the owner's browser
+node $e2e check-google [--keep]                   # Google connection against a fake Google; needs openssl too
+node $e2e start [--console-port 3290] [--ask]     # the same stack with the console, to use by hand
+node $e2e status | stop | change-tool | restore-tool | hub-down | hub-up
 ```
 
 `check-google` makes a certificate authority per run for the fake's HTTPS, gives the test wolves a network that leads Google's four names to the fake (code in `scripted-wolfd.mjs`; the product has no setting for it), and first proves from inside each wolf that neither a public address nor a name lookup works. Run it in one memory scope: `systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 node $e2e check-google`.
@@ -162,6 +162,8 @@ node $e2e status | stop | change-tool | restore-tool
 Its `invite` case can only prove that an invitation is refused and sends nothing, because nothing can ask the owner yet. When ask first is merged, add these steps to it: the call files a request and sends no write; the request shows every guest; after approval the invitation is sent exactly once, with `sendUpdates=all`; nothing is written after the owner declines, after the event changed, or after a disconnect. Step `h` then has to allow `sendUpdates=all` for that one approved write.
 
 `start` prints the sign-in link, the service address and the fake key. The model is scripted: a chat line ``!calls [["service_tools",{}]]`` runs those tools.
+
+**Ask first.** The `ask-*` cases count the `tools/call` requests the fake service got: approve, decline, repeat, forged approval or claim, switched off or changed before sending, wolf and hub restarts, disconnect, and what logs hold. `--only` takes name prefixes; the `ask-` cases need `ask-0`. By hand, `start --ask` leaves one call waiting in w1's home thread, and `hub-down` / `hub-up` make the hub fail and come back.
 
 **What the wolves can see.** workerd, wolfd and everything they start run under `bwrap` (needed as well) with their own process list: the system folders and this checkout read-only, and the stack's temp folder read-write, without the hub's data. No home folder, other temp folders, `/run` or `/var`. Check `q` proves it.
 

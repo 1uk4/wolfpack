@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { connectionSealContext, seal } from "../../../../client/dist/runtime/index.js";
+import { asks } from "./asks.mjs";
 import { modelProxy } from "./model-proxy.mjs";
 import { eventually, SERVICE_ORIGIN, sleep, startStack, unixRequest } from "./stack.mjs";
 
@@ -13,8 +13,13 @@ const need = (ok, what) => {
 };
 const sha8 = (s) => createHash("sha256").update(s).digest("hex").slice(0, 8);
 
-export async function check({ keep = false } = {}) {
+export async function check({ keep = false, only } = {}) {
   const [KEY, KEY2, WRONG] = ["a", "b", "c"].map((p) => `fake-${p}-${randomBytes(18).toString("hex")}`);
+  const printed = [];
+  for (const stream of [process.stdout, process.stderr]) {
+    const write = stream.write.bind(stream);
+    stream.write = (chunk, ...rest) => (printed.push(String(chunk)), write(chunk, ...rest));
+  }
   const s = await startStack({ keys: [KEY, KEY2] });
   const results = [];
   const W1 = "/v1/wolves/w1/connections";
@@ -24,17 +29,8 @@ export async function check({ keep = false } = {}) {
   const listed = async () => (await s.api("GET", W1)).connections.find((c) => c.id === id);
   const keyFile = `${s.dir}/wolves/w1/den/connections/${id}.json`;
 
-  const turn = (wolf, steps) => say(wolf, `!calls ${JSON.stringify(steps)}`);
-  async function say(wolf, input) {
-    const home = `${wolf}/home`;
-    const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
-    const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input, whenBusy: "reject" });
-    return eventually(async () => {
-      const all = await replies();
-      return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
-    }, `${wolf} finishes its turn`);
-  }
+  const turn = (wolf, steps) => s.turn(`${wolf}/home`, steps);
+  const say = (wolf, input) => s.say(`${wolf}/home`, input);
   const readThenCall = async (tool, args = {}, wolf = "w1") => {
     const text = await turn(wolf, [
       ["service_tools", { service: id, tool }],
@@ -60,16 +56,11 @@ export async function check({ keep = false } = {}) {
     const hashes = Object.fromEntries((await detail()).tools.map((t) => [t.name, t.hash]));
     await s.api("PUT", `${W1}/${id}/rules`, { rules: list.map(([tool, mode]) => ({ tool, mode, ...(mode === "allow" ? { hash: hashes[tool] } : {}) })) });
   };
-  const sealed = async (key) => {
-    const { wolfKey } = await s.api("GET", W1);
-    const changeId = `ch-${randomUUID()}`;
-    const bound = { wolf: "w1", connectionId: id, changeId, url: `${SERVICE_ORIGIN}/mcp`, keyHeader: "Authorization", privateOrigin: SERVICE_ORIGIN };
-    const text = await seal(wolfKey.publicKey, { ...connectionSealContext(bound), key, issuedAt: Date.now() });
-    return { fingerprint: wolfKey.fingerprint, changeId, sealed: text, privateOrigin: SERVICE_ORIGIN };
-  };
+  const sealed = (key) => s.sealed("w1", id, key);
   const hubHolds = (text) => scan(`${s.dir}/hub`, text).length > 0;
 
   async function step(name, title, run) {
+    if (only && !only.split(",").some((prefix) => name.startsWith(prefix))) return;
     try {
       const evidence = await run();
       results.push({ name, title, ok: true, evidence });
@@ -315,6 +306,7 @@ export async function check({ keep = false } = {}) {
       need(s.requests().length === before, "requests reached the service after disconnect");
       return `${said}; after a wolfd restart still gone; 0 requests`;
     });
+    await asks({ s, step, key: KEY2, output: () => printed.join("") });
     await step("k", "no key anywhere in logs, transcripts or hub data", async () => {
       const all = fs.readdirSync(s.dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
       const forms = (k) => [k, Buffer.from(k).toString("base64"), Buffer.from(`Bearer ${k}`).toString("base64"), Buffer.from(k).toString("hex")];

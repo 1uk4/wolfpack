@@ -258,8 +258,8 @@ const PackNum = z.number().int().nonnegative();
 const PackRev = obj({ revision: PackNum, etag: Id, pack: Bag });
 const PackWolfRes = obj({ revision: PackNum, etag: Id, wolf: Bag });
 const ListQ = PageQuerySchema;
-/** `include=message`: also the wolf message requests, which an older client cannot parse (they have no work item). */
-const ApprovalListQ = PageQuerySchema.extend({ include: z.literal("message").optional() });
+/** `include=message`: also the wolf message requests; `include=tool_call`: those and tool calls. An older client cannot parse either (no work item). */
+const ApprovalListQ = PageQuerySchema.extend({ include: z.enum(["message", "tool_call"]).optional() });
 const Items = <T extends z.ZodTypeAny>(item: T) => pageSchema(item);
 const NameRef = obj({ id: Id, name: z.string().optional() });
 /** A wolf list row (F5-10): the pack entry plus live state, with the legacy roster fields (id, host, status, color, librarian, kbReadable) kept until F17. */
@@ -1161,7 +1161,6 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/contributions/receipts",
   "POST /v1/contributions/check",
   "POST /v1/work/:id/graduate",
-  "GET /v1/work/requests/:rid",
   "POST /v1/kb/commits",
   "POST /v1/kb/sections/remove",
   "POST /v1/admin/kb/rebuild/preview",

@@ -61,7 +61,7 @@ export function TrustNotice({ wolf, trust, signIn }: { wolf: string; trust: KeyT
 
 function ReplacedHint({ wolf, id }: { wolf: string; id: string }): ReactNode {
   const tools = useConnection(wolf, id, useDemo()).data?.tools;
-  return tools?.some((t) => t.mode === "allow") ? <p className={HINT}>Tools you already allowed stay allowed with the new key.</p> : null;
+  return tools?.some((t) => t.mode !== "off") ? <p className={HINT}>Tools you already switched on stay switched on with the new key.</p> : null;
 }
 
 export function KeyForm({

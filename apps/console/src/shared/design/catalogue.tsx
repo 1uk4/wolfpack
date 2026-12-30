@@ -21,6 +21,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/colla
 import { Separator } from "../ui/separator";
 import { SidePanel } from "../ui/side-panel";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
+import { ToolAskGallery } from "../tool-ask/gallery";
 import { EmptyPage, EmptyState, ErrorState, LoadingState } from "../ui/states";
 
 /** One catalogue section: the part's name, a line on when to use it, and its variants/states laid out. */
@@ -354,6 +355,7 @@ export function DesignCatalogue(): ReactNode {
       <Spec name="Motion setting" note="Settings > Appearance > Motion, default on; overrides the OS reduced-motion flag.">
         <MotionDemo />
       </Spec>
+      <ToolAskGallery />
     </div>
   );
 }

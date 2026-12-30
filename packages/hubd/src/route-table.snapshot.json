@@ -790,6 +790,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "GET /v1/wolves/:name/tool-asks": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
   "GET /v1/wolves/:name/work": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -1426,6 +1433,27 @@
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
     "owner": "handler"
+  },
+  "POST /v1/wolves/:name/tool-asks": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/wolves/:name/tool-asks/:id/claim": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/wolves/:name/tool-asks/:id/result": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
   },
   "POST /v1/wolves/:name/work/:id/graduate/confirm": {
     "none": "401 unauthenticated",

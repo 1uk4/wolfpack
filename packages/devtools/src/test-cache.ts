@@ -146,6 +146,8 @@ export interface KeyInput {
   env?: NodeJS.ProcessEnv;
   /** The home config dir (default ~/.wolfpack); injectable for tests. */
   configDir?: string;
+  /** Called between steps of the work, which is synchronous: a timer could not report on it. */
+  tick?: () => void;
 }
 
 export interface KeyInfo {
@@ -179,7 +181,12 @@ const CONFIG_FILES = [
  * The test files a run selects and the files they depend on, or the reason that cannot be known.
  * `run` must name existing test files; `related` selects every test (default project) whose import closure holds a named file.
  */
-function selection(root: string, args: string[], r: Resolver): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
+function selection(
+  root: string,
+  args: string[],
+  r: Resolver,
+  tick?: () => void,
+): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
   const rest: string[] = [];
   for (let k = 1; k < args.length; k++) {
     const a = args[k]!;
@@ -193,7 +200,7 @@ function selection(root: string, args: string[], r: Resolver): { files: string[]
     const cand = rest.every((f) => f.startsWith("apps/console/"))
       ? consoleTestFiles(root)
       : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
-    tests = relatedTests(root, rest, cand, r).tests;
+    tests = relatedTests(root, rest, cand, r, tick).tests;
     if (!tests.length) return "no test file imports these files; vitest decides what is related";
     c = r.closure([...rest.filter((f) => CODE_FILE.test(f) && existsSync(join(root, f))), ...tests]);
   } else if (args[0] === "run" && rest.every((f) => TEST_FILE.test(f) && existsSync(join(root, f)))) {
@@ -221,7 +228,8 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
   const { root } = i;
   const env = i.env ?? process.env;
   // a new snapshot per key: the key after a run must see everything that changed during it
-  const sel = selection(root, i.args, openResolver(root));
+  const sel = selection(root, i.args, openResolver(root), i.tick);
+  i.tick?.();
   const common = [
     JSON.stringify(normaliseArgs(i.args)),
     i.nodeVersion ?? process.version,

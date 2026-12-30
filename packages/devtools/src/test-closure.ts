@@ -256,10 +256,8 @@ function readJsonc(p: string): any {
   }
 }
 
-/** Scans outlive a snapshot, reused only for the very same text: a new snapshot reads each file again. */
 const scanned = new Map<string, { text: string; scan: Scan }>();
 
-/** `fn`, called once per key. */
 function once<T>(fn: (key: string) => T): (key: string) => T {
   const seen = new Map<string, T>();
   return (key) => {
@@ -479,7 +477,6 @@ export function openResolver(rootIn: string): Resolver {
     return rec(dir) ? out : undefined;
   });
 
-  /** What a file's imports and setup files lead to: the same from every test that reaches it. */
   const linksOf = once((f) => {
     const out = { code: [] as string[], data: [] as string[], dist: [] as string[], unresolved: [] as string[] };
     const s = scanOf(f)!;
@@ -502,18 +499,12 @@ export function openResolver(rootIn: string): Resolver {
     return out;
   });
 
-  /** A string literal of a file that names something in the repo, read from one base directory. */
   interface Named {
-    /** Position of the literal in the file. */
     n: number;
     lit: string;
     cand: string;
     dir: boolean;
   }
-  /**
-   * A file's literals. `head` is the first segment of one that is already a plain path: most literals name nothing, and a
-   * lookup of that segment (shared by all of them) says so without building and looking up each whole path.
-   */
   const literalsOf = once((f) =>
     scanOf(f)!.data.map((lit) => ({ lit, head: normalize(lit) === lit && !lit.startsWith(".") ? lit.split("/", 1)[0]! : undefined })),
   );
@@ -536,7 +527,6 @@ export function openResolver(rootIn: string): Resolver {
     return out;
   };
 
-  /** The data directories next to the files of `d`. */
   const dataDirs = once((d) => DATA_DIRS.map((sub) => join(d, sub)).filter((dir) => existsSync(join(root, dir))));
 
   const entryFiles = once((dir) => {
@@ -595,15 +585,13 @@ export function openResolver(rootIn: string): Resolver {
         for (const d of links.data) data.add(d);
         for (const d of links.dist) dist.add(d);
         for (const d of links.code) stack.push(d);
-        // by literal first, then by base: the order decides which file is named when two reach the same path
         const bases = [...new Set([dirname(f), ...entryDirs, ".", ...cwds])];
         const hits = bases.flatMap((b) => namedFrom(f, b)).sort((a, b) => a.n - b.n);
         for (const { lit, cand, dir } of hits) {
           if (seenLit.has(cand)) continue;
           seenLit.add(cand);
           if (!dir) {
-            if (CODE.test(cand))
-              stack.push(cand); // a script named by a literal: follow its imports
+            if (CODE.test(cand)) stack.push(cand); // a script named by a literal: follow its imports
             else if (/\.(?:sh|bash|zsh|py|rb|pl|command)$/.test(cand))
               unresolved.add(`${f}: "${lit}" names ${cand}, a script whose own reads cannot be followed`);
             else data.add(cand);
@@ -651,7 +639,13 @@ export function listFiles(root: string, re: RegExp): string[] {
 export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/);
 
 /** The test files (among `candidates`) whose closure holds one of `files`, with the union of their closures. */
-export function relatedTests(root: string, files: string[], candidates: string[], r: Resolver = openResolver(root)): { tests: string[]; closure: Closure } {
+export function relatedTests(
+  root: string,
+  files: string[],
+  candidates: string[],
+  r: Resolver = openResolver(root),
+  tick?: () => void,
+): { tests: string[]; closure: Closure } {
   const want = new Set(files.map((f) => r.canon(f)));
   const tests: string[] = [];
   const all = new Set<string>();
@@ -659,6 +653,7 @@ export function relatedTests(root: string, files: string[], candidates: string[]
   const dist = new Set<string>();
   const unresolved = new Set<string>();
   for (const t of candidates) {
+    tick?.();
     const c = r.closure([t]);
     if (!c.files.some((f) => want.has(f)) && !c.data.some((f) => want.has(f))) continue;
     tests.push(t);

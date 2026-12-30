@@ -324,7 +324,6 @@ describe("wolfpack test runner: a change during the run", () => {
     w("packages/p/dist/index.js", "1");
   });
 
-  /** A pass whose run saw `during` must not be reused, not even once the tree is back to what it was. */
   const rerunsAfter = async (during: string, undo: () => void) => {
     const script = join(tmp, "during.mjs");
     writeFileSync(script, `import fs from "node:fs";\nprocess.chdir(${JSON.stringify(repo)});\n${during}\n`);
@@ -334,12 +333,19 @@ describe("wolfpack test runner: a change during the run", () => {
     expect(await run()).toBe(0);
     expect(calls()).toHaveLength(2);
   };
-  /** Same size, and the old modification time put back. */
   const sneak = (file: string, from: string, to: string) =>
     `const s = fs.statSync("${file}"); fs.writeFileSync("${file}", fs.readFileSync("${file}", "utf8").replace("${from}", "${to}")); fs.utimesSync("${file}", s.atime, s.mtime);`;
   const put = (rel: string, text: string) => () => writeFileSync(join(repo, rel), text);
   const drop = (rel: string) => () => rmSync(join(repo, rel), { recursive: true });
 
+  it("says what it is doing when working out the key takes long, and not otherwise", async () => {
+    const run = (now?: () => number) => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore", ...(now ? { now } : {}) });
+    await run();
+    expect(logs.join("\n")).not.toContain("cache key");
+    let t = Date.now();
+    await run(() => (t += 3000));
+    expect(logs.filter((l) => l.includes("cache key"))).toHaveLength(1);
+  });
   it("is reused when nothing changed", async () => {
     const run = () => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore" });
     await run();

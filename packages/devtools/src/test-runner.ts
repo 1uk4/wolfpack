@@ -165,6 +165,7 @@ type Plan =
 const MAX_AGENT_CONSOLE_FILES = 5;
 /** How long a finished test process's output pipe may keep draining before the group is killed and the pipe destroyed. */
 const DRAIN_MS = 500;
+const SAY_AFTER_MS = 2000;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
 function planFor(args: string[], root: string, agent: boolean): Plan {
@@ -321,8 +322,15 @@ export async function runTests(o: RunOptions): Promise<number> {
   let said = false;
   let selected: string[] | undefined;
   const keyNow = (first = false) => {
+    const started = now();
+    let told = false;
+    const tick = () => {
+      if (told || now() - started <= SAY_AFTER_MS) return;
+      told = true;
+      log(`wolfpack test: working out the cache key ${first ? "before the run (what these tests depend on)" : "again (did anything change during the run?)"}`);
+    };
     try {
-      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, tick });
       if (first) selected = info.tests;
       if (info.uncacheable) {
         if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");
@@ -536,9 +544,11 @@ export async function runTests(o: RunOptions): Promise<number> {
 
     // 4. Remember a pass, together with the test files that actually ran, but only if the tree is exactly what it was
     // when the key was made (it may have been edited while we waited or ran).
-    if (cache && key && code === 0 && keyNow() === key && plan.kind === "console") {
+    // (a run stopped for memory is never stored: the limit is not part of the cache key)
+    const unchanged = cache && key && (code === 0 || !over.length) && keyNow() === key;
+    if (unchanged && code === 0 && plan.kind === "console") {
       if (consoleFiles.length) cache.store(key, { status: "pass", files: consoleFiles, args: o.args });
-    } else if (cache && key && code === 0 && keyNow() === key) {
+    } else if (unchanged && code === 0) {
       try {
         const files = reportedFiles(reportFile);
         if (files.length) cache.store(key, { status: "pass", files, args: o.args });
@@ -546,8 +556,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* nothing to remember */
       }
     }
-    // (a run stopped for memory is never stored: the limit is not part of the cache key)
-    if (cache && key && code !== 0 && !over.length && keyNow() === key) {
+    if (unchanged && code !== 0) {
       const files = plan.kind === "console" ? consoleFiles : readFailedFiles(reportFile);
       cache.store(key, {
         status: "fail",

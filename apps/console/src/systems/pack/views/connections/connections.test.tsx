@@ -127,12 +127,15 @@ describe("Connections screens", () => {
     assert.equal(segment(f.host, "drop_all", "Allow").disabled, true);
   });
 
-  it("allows a changed tool only when the owner allows it again", async () => {
+  it("allows a changed tool only after its review and confirmation", async () => {
     const f = await setup("connections=cn-1", [tool("read_notes", { mode: "allow", status: "changed" })]);
     assert.match(text(f.host), /Changed, review/);
-    assert.equal(segment(f.host, "read_notes", "Allow").getAttribute("aria-pressed"), "false");
+    assert.equal(segment(f.host, "read_notes", "Allow").disabled, true);
+    assert.equal(segment(f.host, "read_notes", "Off").disabled, false);
+    await click(button(f.host, /^Review and allow$/));
+    assert.ok([...f.host.querySelectorAll('[role="alert"]')].some((a) => text(a).includes("read_notes") && text(a).includes("Does read_notes")));
     assert.equal(f.calls.rules.length, 0);
-    await click(segment(f.host, "read_notes", "Allow"));
+    await click(button(f.host, /^Confirm: allow read_notes$/));
     assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "read_notes", mode: "allow", hash: "sha256:read_notes0000000000" }] });
   });
 

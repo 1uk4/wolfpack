@@ -78,7 +78,7 @@ function Confirm({
   onConfirm,
   onCancel,
 }: {
-  text: string;
+  text: ReactNode;
   names: string[];
   label: string;
   onConfirm: () => void;
@@ -96,7 +96,7 @@ function Confirm({
           ))}
         </ul>
       ) : null}
-      <span className="flex flex-wrap gap-2">
+      <span className="flex max-w-full flex-wrap gap-2 [overflow-wrap:anywhere]">
         <Button onClick={onConfirm}>{label}</Button>
         <Button onClick={onCancel}>Cancel</Button>
       </span>
@@ -179,10 +179,12 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
 
 function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: boolean; save: Save }): ReactNode {
   const [more, setMore] = useState(false);
+  const [reviewing, setReviewing] = useState<string | null>(null);
   const chip = STATUS_CHIP[tool.status];
   const description = tool.description ?? "";
   const allow: ToolRule[] =
     tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode: "allow", hash: tool.hash }] : [];
+  const changed = tool.status === "changed";
   return (
     <Item>
       <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
@@ -197,16 +199,42 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             {more ? "Show less" : "Show all"}
           </button>
         ) : null}
-        {tool.status === "changed" ? <span className="block text-xs">This is not the tool you allowed. Read it, then allow it again.</span> : null}
+        {changed ? <span className="block text-xs">This is not the tool you allowed. Read it, then allow it again.</span> : null}
       </span>
       <Choice
         name={tool.name}
         pressed={tool.status === "allowed" ? "allow" : "off"}
-        allow={allow}
+        allow={changed ? [] : allow}
         off={[{ tool: tool.name, mode: "off" }]}
         disabled={disabled}
-        save={save}
+        save={(rules) => {
+          setReviewing(null);
+          save(rules);
+        }}
       />
+      {changed && allow.length ? (
+        <div className="w-full">
+          <Button disabled={disabled} onClick={() => setReviewing(tool.hash ?? null)}>
+            Review and allow
+          </Button>
+        </div>
+      ) : null}
+      {changed && reviewing !== null && reviewing === tool.hash ? (
+        <Confirm
+          text={
+            <span className="block whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <bdi>{description || "The service gives no description."}</bdi>
+            </span>
+          }
+          names={[tool.name]}
+          label={`Confirm: allow ${tool.name}`}
+          onCancel={() => setReviewing(null)}
+          onConfirm={() => {
+            setReviewing(null);
+            save(allow);
+          }}
+        />
+      ) : null}
     </Item>
   );
 }

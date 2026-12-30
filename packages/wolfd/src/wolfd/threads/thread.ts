@@ -47,7 +47,7 @@ import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
-import { StallWatchdog } from "./stall-watchdog.js";
+import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -89,6 +89,7 @@ export interface SubmitOpts {
   viaManager?: boolean;
   /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
   typed?: readonly string[];
+  unless?: () => boolean;
 }
 
 export class ThreadRuntime {
@@ -110,6 +111,7 @@ export class ThreadRuntime {
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
   private readonly watchdog: StallWatchdog;
+  private readonly stops = new OwnerStops();
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted (see AnswerState); shared with the card side. */
@@ -160,12 +162,14 @@ export class ThreadRuntime {
       toolsInFlight: () => this.toolsInFlight,
       toolStarts: () => this.toolStarts,
       longToolReported: () => this.longToolReported,
-      queuedNote: () => {
-        if (!this.ownerQueue.pending()) return "";
-        return this.isChild
-          ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends."
-          : " Queued messages and card answers will follow.";
-      },
+      queuedNote: () => this.ownerQueue.note(),
+      compacting: () => this.compaction.active,
+      stops: this.stops,
+      resume:
+        summary.kind === "home" || summary.kind === "feature"
+          ? (text, unless) => this.submit(text, "reject", [], { origin: "system", internal: true, unless })
+          : undefined,
+      holdQueued: () => this.ownerQueue.hold(),
       emit: (d) => this.emit(d),
       abort: () => this.abort(),
     });
@@ -299,7 +303,7 @@ export class ThreadRuntime {
     this.watch = w;
     this.rebase(w.snapshot, true);
     // The initial snapshot does not pass through the pump's snapshot branch: pick up a compaction already running.
-    this.compaction.setAuto(w.snapshot.compactions.length > 0);
+    this.compaction.setAuto(w.snapshot.compactions);
     this.ownerQueue.seed(w.snapshot.inbox);
     this.attached = true;
     if (!this.runOver) {
@@ -332,17 +336,12 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
-  /** Owner Stops so far. */
-  private stops = 0;
-
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    if (was && opts.fromOwner) {
-      this.stops++;
-      this.host.holdDeliveries?.(this.summary.id); // before the turn can end
-    }
+    if (opts.fromOwner) this.stops.record(this.running?.turnId);
+    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -428,6 +427,7 @@ export class ThreadRuntime {
     if (batch.some((e) => e.type !== "snapshot" && !(e.type === "submission" && (e as { record?: { status?: string } }).record?.status === "queued")))
       this.lastActivity = Date.now();
     for (const ev of batch) {
+      this.compaction.event(ev);
       if (ev.type === "tool_execution_start") {
         this.toolsInFlight.add(String((ev as { toolCallId?: unknown }).toolCallId));
         this.toolStarts.set(String((ev as { toolCallId?: unknown }).toolCallId), { name: String((ev as { toolName?: unknown }).toolName), at: Date.now() });
@@ -465,7 +465,7 @@ export class ThreadRuntime {
       if (ev.type === "snapshot") {
         this.resetMessages(ev.entries);
         this.ownerQueue.seed(ev.inbox);
-        this.compaction.setAuto(ev.compactions.length > 0);
+        this.compaction.setAuto(ev.compactions);
       } else if (
         (ev.type === "message_end" || ev.type === "tool_execution_end" || (ev as { entry?: { kind?: string } }).entry?.kind === "pi.compaction") &&
         (ev as Extract<typeof ev, { type: "message_end" }>).entry &&
@@ -787,9 +787,9 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
-        let stops = this.stops;
-        const r = await this.runChat.send(() => ((stops = this.stops), this.conv.submit(req)));
-        if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
+        let stops = this.stops.inTurn;
+        const r = await this.runChat.send(() => ((stops = this.stops.inTurn), this.conv.submit(req)));
+        if (stops === this.stops.inTurn) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
     );
@@ -883,6 +883,7 @@ export class ThreadRuntime {
         throw e;
       }
     }
+    if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
       r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }, fromOwner));

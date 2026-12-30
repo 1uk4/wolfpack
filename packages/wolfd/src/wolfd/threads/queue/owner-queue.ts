@@ -52,6 +52,7 @@ export class OwnerQueue {
   /** Submission ids the owner withdrew (the × on a queued row): the engine settles them "aborted" too, but they are not resent. Bounded. */
   private readonly ownerWithdrawn = new Set<number>();
   private resubmitting = false;
+  private held = false;
   /** Non-owner messages given up on until a restart (original id -> the key on file), so a × can still remove them. */
   private readonly gaveUp = new Map<number, number>();
 
@@ -68,6 +69,13 @@ export class OwnerQueue {
   /** Is anything still waiting to reach the model? */
   pending(): boolean {
     return this.ownerQueued.size > 0 || this.withdrawn.length > 0;
+  }
+
+  note(): string {
+    if (!this.pending()) return "";
+    return this.deps.isChild()
+      ? " Queued messages and card answers are sent on if it keeps running; your messages are kept if the sub-agent ends."
+      : " Queued messages and card answers will follow.";
   }
 
   /** What a previous run left on disk. Call before the engine's events are read: they settle these. */
@@ -145,9 +153,17 @@ export class OwnerQueue {
     }, 0);
   }
 
+  hold(): (intoRunning: boolean) => void {
+    this.held = true;
+    return (intoRunning) => {
+      this.held = false;
+      this.maybeResubmit(intoRunning);
+    };
+  }
+
   /** After an abort settled (nothing running), send the withdrawn owner messages as one next message. */
-  maybeResubmit(): void {
-    if (this.withdrawn.length === 0 || this.deps.running() || this.resubmitting || this.deps.host.closing()) return;
+  maybeResubmit(intoRunning = false): void {
+    if (this.withdrawn.length === 0 || this.held || (this.deps.running() && !intoRunning) || this.resubmitting || this.deps.host.closing()) return;
     // Withdrawn card answers go back as card answers (the model must still get them as the card's answer), ahead of text.
     const answerItem = this.withdrawn.find((i) => i.cardAnswers);
     if (answerItem) {

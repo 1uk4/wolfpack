@@ -77,6 +77,7 @@ import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServe
 import { hub } from "./adapters/hub.js";
 import { connectionsHub, seal } from "./adapters/connections.js";
 import { createConnections } from "./connections/connections.js";
+import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
 import { kb } from "./adapters/kb.js";
@@ -370,10 +371,26 @@ async function startConfigured(
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
   // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
-  const connections =
-    hubTarget && !config.sandbox
-      ? createConnections({ den: config.den, wolf: config.identity.name, hub: connectionsHub(hubTarget, config.identity.name), seal, log })
-      : undefined;
+  const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
+  const connections = serviceHub ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log }) : undefined;
+  let opened: { engine: WolfEngine; home?: string } | undefined;
+  if (serviceHub && connections)
+    extensions.push(
+      adaptToDurable(
+        createServiceToolsExtension({
+          wolf: config.identity.name,
+          services: connections,
+          hub: serviceHub,
+          homeConversationId: () => opened?.home,
+          compactions: async (id) => {
+            const stats = await (await opened?.engine.conversations.get(String(id)))?.contextStats();
+            return stats && !stats.compacting ? stats.compactions.count : undefined;
+          },
+          log,
+        }),
+        { wolfDen: config.den, wolfName: config.identity.name },
+      ),
+    );
   const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
   log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
   const wi = hubTarget
@@ -468,6 +485,7 @@ async function startConfigured(
     onReport: (e) => log(`engine report: ${e instanceof Error ? e.message : String(e)}`),
   });
   if (engine.backup) log(`backed up session store to ${engine.backup.dir}`);
+  opened = { engine };
 
   try {
     const desired: ConfigureOptions = {
@@ -509,6 +527,8 @@ async function startConfigured(
     const homeTier = homeSettings.tier;
     const homeStored = loadThreadModel(config.den, "", true);
     const conversation = await engine.conversations.root(desired);
+    opened.home = conversation.id;
+    const forLoop = (o: ConfigureOptions): ConfigureOptions => ({ ...o, tools: o.tools?.filter((t) => !SERVICE_TOOL_NAMES.includes(t)) });
     // Best-effort cleanup: it must never fail startup or a thread open.
     const dropProviderSession = (conv: EngineConversation) => async () => {
       try {
@@ -554,9 +574,9 @@ async function startConfigured(
     const loopDraft = opts.loopDraft ?? (opts.models ? undefined : buildLoopDrafter(table));
     // Feature threads: fresh ownerless conversations configured like home (reconciled again when reopened).
     const convs: ThreadConversations = {
-      create: async () => {
+      create: async (kind) => {
         const key = prompts.sync();
-        const conv = await engine.conversations.create({ ...desired });
+        const conv = await engine.conversations.create(kind === "loop" ? forLoop(desired) : { ...desired });
         prompts.mark(conv, key);
         return conv;
       },
@@ -575,7 +595,8 @@ async function startConfigured(
         const key = prompts.sync(); // read with no await between it and the composing of `want`
         const want = workspace ? { ...desired, cwd: workspace.path, instructions: contextFor(workspace.path).instructions } : { ...desired };
         if (conv) {
-          await reconcile(conv, withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model), dropProviderSession(conv));
+          const tiered = withTier(want, saved ? settingsOfSaved(saved).tier : "main", saved?.model);
+          await reconcile(conv, saved?.kind === "loop" ? forLoop(tiered) : tiered, dropProviderSession(conv));
           prompts.mark(conv, key);
         }
         return conv;

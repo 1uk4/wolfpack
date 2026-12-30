@@ -1,7 +1,11 @@
 "use client";
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { Capability } from "@wolfpack/client/browser";
+import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
+import type { WolfConnectionKey } from "@wolfpack/protocol";
+import { connectionMutations, connectionQueries, type ConnectionsApi } from "../../shared/query/connections-service";
+import { recall, remember } from "./model/connections";
+import { demoConnections } from "./model/connections-demo";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useTopic } from "../../shared/events/use-topic";
@@ -345,4 +349,74 @@ export function useDeleteDoc() {
 }
 export function useSetInstructionsSource() {
   return useServiceMutation(mutations.setInstructionsSource(useApi()));
+}
+
+const POLL_MS = 3000;
+
+function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
+  const real = useRuntime().client.api;
+  if (demo && process.env.NODE_ENV !== "production") return { api: demoConnections(demo), scope: demo };
+  return { api: real.connections, scope: "" };
+}
+
+export function useConnections(wolf: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return useServiceQuery(connectionQueries.list(api, scope, wolf));
+}
+export function useConnection(wolf: string, id: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return useServiceQuery(connectionQueries.detail(api, scope, wolf, id));
+}
+export function useConnectionWrites(wolf: string, demo: string | null) {
+  const { api, scope } = useConnectionsApi(demo);
+  return {
+    create: useServiceMutation(connectionMutations.create(api, scope, wolf)),
+    replaceKey: useServiceMutation(connectionMutations.replaceKey(api, scope, wolf)),
+    disconnect: useServiceMutation(connectionMutations.disconnect(api, scope, wolf)),
+    setRules: useServiceMutation(connectionMutations.setRules(api, scope, wolf)),
+  };
+}
+
+export function usePoll(on: boolean, refresh: () => Promise<void>): void {
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => void refresh(), POLL_MS);
+    return () => clearInterval(t);
+  }, [on, refresh]);
+}
+
+export type KeyTrust =
+  | { state: "none" }
+  | { state: "checking" }
+  | { state: "ok"; publicKey: string; fingerprint: string }
+  | { state: "changed"; fingerprint: string; accept: () => void };
+
+export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, demo: string | null): KeyTrust {
+  const name = `wolfpack:connection-key:${demo ? `demo:${demo}:` : ""}${wolf}`;
+  const [seen, setSeen] = useState<{ publicKey: string; fingerprint: string } | null>(null);
+  const [, setAccepted] = useState(0);
+  const publicKey = key?.publicKey;
+  useEffect(() => {
+    if (!publicKey) return;
+    let live = true;
+    void keyFingerprint(publicKey).then((fingerprint) => {
+      if (!live) return;
+      if (recall(name) === undefined) remember(name, fingerprint);
+      setSeen({ publicKey, fingerprint });
+    });
+    return () => {
+      live = false;
+    };
+  }, [publicKey, name]);
+  if (!publicKey) return { state: "none" };
+  if (seen?.publicKey !== publicKey) return { state: "checking" };
+  if (recall(name) === seen.fingerprint) return { state: "ok", ...seen };
+  return {
+    state: "changed",
+    fingerprint: seen.fingerprint,
+    accept: () => {
+      remember(name, seen.fingerprint);
+      setAccepted((n) => n + 1);
+    },
+  };
 }

@@ -1,7 +1,7 @@
 import { button, mountView, text, tick, unmountView } from "../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type { PendingCard } from "@wolfpack/protocol";
 
 const { ToolAskPanel } = await import("./tool-ask-panel.tsx");
@@ -52,7 +52,54 @@ function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>, c
 }
 const panel = (h: ReturnType<typeof hub>) => mountView(<ToolAskPanel askId="ask-1" />, { hash: "#/", api: h.api });
 const args = (host: Element) => host.querySelector('[data-testid="tool-args"]')!.textContent!;
+let now = 10_000;
+let shift = 0;
+let frameId = 0;
+const frames = new Map<number, () => void>();
+Object.assign(globalThis, {
+  innerWidth: 1024,
+  innerHeight: 768,
+  requestAnimationFrame: (fn: () => void) => (frames.set(++frameId, fn), frameId),
+  cancelAnimationFrame: (h: number) => void frames.delete(h),
+});
+const proto = (window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
+proto.getBoundingClientRect = function (this: HTMLElement) {
+  const cards = [...document.querySelectorAll('[data-testid="tool-ask"]')];
+  const top = shift + 200 * cards.indexOf(this.closest('[data-testid="tool-ask"]')!);
+  return { top, left: /^Don/.test(this.textContent!) ? 120 : 0, width: 100, height: 44 } as DOMRect;
+};
+let covered: (x: number) => boolean = () => false;
+document.elementFromPoint = (x, y) =>
+  covered(x)
+    ? document.body
+    : ([...document.querySelectorAll("button")].find((b) => {
+        const r = b.getBoundingClientRect();
+        return x >= r.left && x <= r.left + r.width && y >= r.top && y <= r.top + r.height;
+      }) ?? null);
+const run = (ms: number) => {
+  for (let t = 0; t < ms; t += 50) {
+    now += 50;
+    const due = [...frames.values()];
+    frames.clear();
+    act(() => due.forEach((f) => f()));
+  }
+};
+const click = async (el: Element | undefined, init: Record<string, unknown> = { detail: 1 }) => {
+  const e = new (window as unknown as { Event: typeof Event }).Event("click", { bubbles: true });
+  for (const [key, value] of Object.entries(init)) Object.defineProperty(e, key, { value });
+  await act(async () => {
+    el!.dispatchEvent(e);
+    await tick();
+  });
+};
+const change = async (apply: () => void) => {
+  await act(async () => apply());
+  await act(async () => {
+    await tick();
+  });
+};
 const press = async (...els: (Element | undefined)[]) => {
+  run(1000);
   await act(async () => {
     for (const el of els) (el as HTMLButtonElement).click();
     await tick();
@@ -60,7 +107,7 @@ const press = async (...els: (Element | undefined)[]) => {
 };
 
 let focused: unknown = null;
-(window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype.focus = function (this: HTMLElement) {
+proto.focus = function (this: HTMLElement) {
   focused = this;
 };
 Object.defineProperty(document, "activeElement", { configurable: true, get: () => focused });
@@ -76,12 +123,20 @@ function Rows({ cards }: { cards: unknown[] }) {
 }
 const row = { callId: "c1", card: { tool: "service_call", fields: [], meta: { row: "tool-ask", askId: "ask-1", args: "from the card" } } };
 
-describe("a waiting tool call", () => {
-  afterEach(() => {
-    unmountView();
-    focused = null;
-  });
+beforeEach(() => {
+  now = 10_000;
+  shift = 0;
+  covered = () => false;
+  mock.method(performance, "now", () => now);
+});
+afterEach(() => {
+  unmountView();
+  mock.restoreAll();
+  frames.clear();
+  focused = null;
+});
 
+describe("a waiting tool call", () => {
   it("says which connection the call goes to: its name, with the id when the name is shared, else the id", async () => {
     const shown = async (connection?: { name: string; sameName?: boolean }) => {
       unmountView();
@@ -253,5 +308,199 @@ describe("a waiting tool call", () => {
   it("does not call a user-content google.com host Google", async () => {
     const { host } = await panel(hub(ask({ emailGuests: true, origin: "https://script.google.com" })));
     assert.match(text(host), /The service will email the guests\./);
+  });
+});
+
+const rowOf = (askId: string) => ({ callId: `c-${askId}`, card: { tool: "service_call", fields: [], meta: { row: "tool-ask", askId } } });
+function twoAsks() {
+  const approved: string[] = [];
+  const work = {
+    getRequest: async (a: { path: { rid: string } }) => ({ request: { kind: "tool_call", ask: ask({}, { id: a.path.rid }) } }),
+    approveRequest: async (a: { path: { rid: string } }) => (approved.push(a.path.rid), {}),
+    rejectRequest: async () => ({}),
+  };
+  return { approved, api: { work } };
+}
+let show: (ids: string[]) => Promise<void>;
+function List({ first }: { first: string[] }) {
+  const [ids, set] = React.useState(first);
+  show = async (next) => {
+    await change(() => set(next));
+  };
+  return <Rows cards={ids.map(rowOf)} />;
+}
+const list = async (...ids: string[]) => {
+  const h = twoAsks();
+  const { host } = await mountView(<List first={ids} />, { hash: "#/", api: h.api });
+  const allows = () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "Allow once");
+  return { approved: h.approved, host, allows };
+};
+const MOVED = /This card just moved\. Check it, then press again\./;
+
+describe("a decision button that moved", () => {
+  it("decides nothing when a card loads above during the click, then only the card under a later click", async () => {
+    const l = await list("ask-1");
+    run(1500);
+    const aimed = l.allows()[0]!.getBoundingClientRect().top;
+    await show(["ask-2", "ask-1"]);
+    run(50);
+    const under = () => l.allows().find((b) => b.getBoundingClientRect().top === aimed);
+    await click(under());
+    await click(l.allows()[1]);
+    assert.deepEqual(l.approved, []);
+    assert.match(text(l.host), MOVED);
+    run(1000);
+    await click(under());
+    assert.deepEqual(l.approved, ["ask-2"]);
+  });
+
+  it("decides nothing just after a card above was removed", async () => {
+    const l = await list("ask-2", "ask-1");
+    run(1500);
+    await show(["ask-1"]);
+    run(50);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, []);
+    run(1000);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("ignores a new card for its first second", async () => {
+    const l = await list("ask-1");
+    run(950);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, []);
+    run(1000);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  for (const [what, disturb] of [
+    ["a move no frame has seen", () => void (shift += 40)],
+    ["a pause with no frames", () => void (now += 2000)],
+    [
+      "slow drift",
+      () => {
+        for (let i = 0; i < 10; i++) {
+          shift += 1;
+          run(50);
+        }
+      },
+    ],
+  ] as const) {
+    it(`refuses a click after ${what}`, async () => {
+      const l = await list("ask-1");
+      run(1500);
+      disturb();
+      await click(l.allows()[0]);
+      assert.deepEqual(l.approved, []);
+      assert.match(text(l.host), MOVED);
+    });
+  }
+
+  it("refuses a click made before the button had been still for a second, however late it is handled", async () => {
+    const l = await list("ask-1");
+    run(1500);
+    await click(l.allows()[0], { detail: 1, timeStamp: now - 1000 });
+    assert.deepEqual(l.approved, []);
+  });
+
+  it("holds a touch tap to the same rule", async () => {
+    const l = await list("ask-1");
+    await click(l.allows()[0], { detail: 0, pointerType: "touch" });
+    assert.deepEqual(l.approved, []);
+    run(1000);
+    await click(l.allows()[0], { detail: 0, pointerType: "touch" });
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("holds Don't allow to the same rule", async () => {
+    const h = hub(ask());
+    const { host } = await panel(h);
+    run(950);
+    await click(button(host, /^Don't allow$/));
+    assert.deepEqual(h.state.declined, []);
+    run(1000);
+    await click(button(host, /^Don't allow$/));
+    assert.deepEqual([h.state.declined, h.state.approved], [["ask-1"], []]);
+  });
+
+  it("does not hit-test an off-screen button, and restarts the time when it scrolls into view", async () => {
+    shift = 2000;
+    const l = await list("ask-1");
+    const hitTest = mock.method(document, "elementFromPoint");
+    run(1500);
+    assert.equal(hitTest.mock.callCount(), 0);
+    shift = 0;
+    run(50);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, []);
+    run(1000);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("decides nothing just after a cover over the button goes away", async () => {
+    const l = await list("ask-1");
+    covered = () => true;
+    run(1500);
+    covered = () => false;
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, []);
+    assert.match(text(l.host), MOVED);
+    run(1000);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("lets a button that stays half covered decide once it is still", async () => {
+    const l = await list("ask-1");
+    covered = (x) => x < 50;
+    run(1500);
+    await click(l.allows()[0]);
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("lets the keyboard decide the focused card at once, wherever it has moved", async () => {
+    const l = await list("ask-1");
+    const held = l.allows()[0]!;
+    await show(["ask-2", "ask-1"]);
+    assert.ok(l.allows()[1] === held, "the focused button still belongs to its card");
+    await click(held, { detail: 0 });
+    assert.deepEqual(l.approved, ["ask-1"]);
+  });
+
+  it("keeps no button, open review or wait of the previous call when the ask id changes", async () => {
+    let swap!: () => void;
+    function Swap() {
+      const [id, set] = React.useState("ask-1");
+      swap = () => set("ask-2");
+      return <ToolAskPanel askId={id} compact />;
+    }
+    const h = twoAsks();
+    const long = ask({ argsJson: JSON.stringify({ text: "x".repeat(700) }) });
+    h.api.work.getRequest = async (a) => ({ request: { kind: "tool_call", ask: { ...long, id: a.path.rid } } });
+    const { host } = await mountView(<Swap />, { hash: "#/", api: h.api });
+    run(1500);
+    const before = button(host, /^Don't allow$/);
+    await click(button(host, /^Review$/));
+    assert.ok(Boolean(document.querySelector('[role="dialog"]')));
+    await change(swap);
+    assert.equal(Boolean(document.querySelector('[role="dialog"]')), false);
+    assert.equal(button(host, /^Don't allow$/) === before, false);
+  });
+
+  it("stops watching once the card is decided or gone", async () => {
+    const h = hub(ask());
+    const { host } = await panel(h);
+    assert.ok(frames.size > 0);
+    await press(button(host, /^Allow once$/));
+    assert.equal(frames.size, 0);
+    unmountView();
+    await panel(hub(ask()));
+    assert.ok(frames.size > 0);
+    unmountView();
+    assert.equal(frames.size, 0);
   });
 });

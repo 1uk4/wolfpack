@@ -14,7 +14,7 @@ export const rulesOf = ({ allow, ask = [] }: Service) => [
   ...ask.map((r) => ({ ...r, ask: true })),
 ];
 
-export interface Filing extends ApprovalPort {
+interface Filing extends ApprovalPort {
   answered(): [ToolResult, string] | undefined;
 }
 

@@ -1,4 +1,5 @@
 import type { PendingCard } from "@wolfpack/protocol";
+import { DESIGN_CATALOGUE_ENABLED } from "../design/enabled";
 import type { ToolAskApi } from "../query/tool-asks-service";
 import type { AskAction, ShownAsk } from "./tool-action";
 
@@ -62,7 +63,7 @@ const samples = (): ShownAsk[] => [
   ask("fail"),
 ];
 
-export const isDemoAsk = (id: string): boolean => process.env.NODE_ENV !== "production" && id.startsWith("ask-demo-");
+export const isDemoAsk = (id: string): boolean => (process.env.NODE_ENV !== "production" || DESIGN_CATALOGUE_ENABLED) && id.startsWith("ask-demo-");
 export const demoAskIds = (): string[] => samples().map((a) => a.id);
 
 let store: Map<string, ShownAsk> | undefined;

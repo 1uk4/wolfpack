@@ -26,7 +26,7 @@ interface ItemProps {
 
 export function Item(props: ItemProps): ReactNode {
   const { item } = props;
-  const askId = item.approvalKind === "tool_call" ? item.requestId : toolAskIdOf(item.card);
+  const askId = toolAskIdOf(item.card);
   if (!askId) return <PlainItem {...props} />;
   return (
     <li>

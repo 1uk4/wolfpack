@@ -3,10 +3,11 @@ import { useRef, type ReactNode } from "react";
 import { usePendingToolAsks } from "../../../shared/query/tool-asks-hooks";
 import { ToolAskPanel } from "../../../shared/tool-ask/tool-ask-panel";
 
-export function useToolCalls(): string[] {
+export function useToolCalls(): ReturnType<typeof usePendingToolAsks> {
   const seen = useRef(new Set<string>()).current;
-  for (const id of usePendingToolAsks()) seen.add(id);
-  return [...seen];
+  const pending = usePendingToolAsks();
+  for (const id of pending.ids) seen.add(id);
+  return { ...pending, ids: [...seen] };
 }
 
 export function ToolCalls({ ids }: { ids: string[] }): ReactNode {

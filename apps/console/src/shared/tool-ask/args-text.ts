@@ -34,8 +34,8 @@ export function argsParts(argsJson: string): ArgsPart[] {
     else if (t === ",") parts.push({ text: t + newline(depth) });
     else if (t === ":") parts.push({ text: ": " });
     else if (t.startsWith('"')) {
-      const value = (JSON.parse(t) as string).replace(/["\\]/g, "\\$&");
-      parts.push({ text: `"${visible(value)}"`, quoted: true });
+      const value = visible(JSON.parse(t) as string).replaceAll('"', '\\"');
+      parts.push({ text: `"${value}"`, quoted: true });
     } else parts.push({ text: t });
   }
   return parts;

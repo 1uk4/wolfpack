@@ -101,9 +101,11 @@ export function Button({
   title,
   type = "button",
   label,
+  describedBy,
   busy,
   onKeyDown,
 }: {
+  describedBy?: string;
   onKeyDown?: (e: KeyboardEvent) => void;
   children: ReactNode;
   busy?: boolean;
@@ -118,6 +120,7 @@ export function Button({
     <button
       type={type}
       aria-label={label}
+      aria-describedby={describedBy}
       onClick={onClick}
       onKeyDown={onKeyDown}
       disabled={disabled || busy}

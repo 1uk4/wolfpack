@@ -7,7 +7,16 @@ import { visible } from "./visible-text";
 export type AskAction = ToolAskAction | HiddenToolAskAction;
 export type ShownAsk = Omit<ToolAsk, "action" | "digest"> & { action: AskAction };
 
-const isGoogle = (origin: string): boolean => /(^|\.)(google|googleapis)\.com$/.test(new URL(origin).hostname);
+const GOOGLE_HOSTS = new Set([
+  "www.googleapis.com",
+  "calendar.googleapis.com",
+  "calendarmcp.googleapis.com",
+  "gmail.googleapis.com",
+  "gmailmcp.googleapis.com",
+  "drive.googleapis.com",
+  "drivemcp.googleapis.com",
+]);
+const isGoogle = (origin: string): boolean => GOOGLE_HOSTS.has(new URL(origin).hostname);
 function serviceName({ service, origin }: AskAction): string {
   if (service === "posthog") return "PostHog";
   return isGoogle(origin) ? "Google" : new URL(origin).host;
@@ -22,14 +31,14 @@ function Fact({ name, children }: { name: string; children: ReactNode }): ReactN
   );
 }
 
-export function ToolAction({ action, args = true }: { action: AskAction; args?: boolean }): ReactNode {
+export function ToolAction({ action, args = true, id }: { action: AskAction; args?: boolean; id: string }): ReactNode {
   const hidden = "argsHidden" in action ? null : action;
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
       {hidden?.summary ? (
         <div>
           <p className="text-xs text-muted-foreground">Wolfpack's summary</p>
-          <p className="whitespace-pre-wrap text-base [overflow-wrap:anywhere]">
+          <p id={`${id}-summary`} className="whitespace-pre-wrap text-base [overflow-wrap:anywhere]">
             <bdi>{visible(hidden.summary)}</bdi>
           </p>
         </div>
@@ -40,7 +49,7 @@ export function ToolAction({ action, args = true }: { action: AskAction; args?: 
           {visible(serviceName(action))} <span className="block text-muted-foreground">{visible(action.origin)}</span>
         </Fact>
         <Fact name="Tool">
-          <code>{visible(action.tool)}</code>
+          <code id={`${id}-tool`}>{visible(action.tool)}</code>
         </Fact>
       </dl>
       {action.emailGuests ? <p className="font-medium">{isGoogle(action.origin) ? "Google" : "The service"} will email the guests.</p> : null}
@@ -48,8 +57,8 @@ export function ToolAction({ action, args = true }: { action: AskAction; args?: 
         <p className="text-xs [overflow-wrap:anywhere]">Runs only if the event {visible(hidden.precondition.eventId)} has not changed since the wolf asked.</p>
       ) : null}
       {!hidden ? <p>The arguments are hidden on this device. Only your own devices can see them and allow this.</p> : null}
-      {hidden && hasNonAscii(hidden.argsJson, hidden.summary, action.tool) ? (
-        <p role="note" className="text-xs font-medium text-status-attention">
+      {hidden && hasNonAscii(hidden.argsJson, hidden.summary, action.tool, action.wolf, action.origin, hidden.precondition?.eventId ?? "") ? (
+        <p role="note" className="text-xs font-medium text-amber-800 dark:text-amber-300">
           Look closely: this has characters beyond plain English ones. Some can look like others.
         </p>
       ) : null}

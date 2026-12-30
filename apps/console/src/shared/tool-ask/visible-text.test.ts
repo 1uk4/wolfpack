@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { visible } from "./visible-text";
+
+test("escapes a blank braille cell and marks with no letter or stacked past two", () => {
+  assert.equal(visible("a\u2800b"), "a\\u{2800}b");
+  assert.equal(visible("\u0301a .\u0301 \u0301"), "\\u{301}a .\\u{301} \\u{301}");
+  assert.equal(visible("e\u0301\u0302\u0303\u0304"), "e\u0301\u0302\\u{303}\\u{304}");
+});
+
+test("leaves accented text and emoji as they are", () => {
+  const plain = "café cafe\u0301 Vie\u0323\u0302t हिन्दी ❤\uFE0F 👩\u200D💻 👍🏽 ❤\uFE0F\u200D🔥 1\uFE0F\u20E3";
+  assert.equal(visible(plain), plain);
+  assert.equal(visible("a\u200Db x\uFE0F"), "a\\u{200D}b x\\u{FE0F}");
+});

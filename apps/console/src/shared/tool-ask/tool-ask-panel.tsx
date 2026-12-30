@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { TOOL_ASK_CARD_ARGS_MAX } from "@wolfpack/protocol";
 import { useWritesEnabled } from "../app/app";
 import { Button } from "../ui/page";
@@ -44,6 +44,17 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
   const [sent, setSent] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inflight = useRef(false);
+  const id = useId();
+  const box = useRef<HTMLElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  const reviewed = useRef(false);
+  useEffect(() => {
+    if (review) reviewed.current = true;
+    else if (reviewed.current) {
+      reviewed.current = false;
+      if (q.data && q.data.state !== "pending") status.current?.focus();
+    }
+  }, [review, q.data]);
   const ask = q.data;
   if (!ask)
     return (
@@ -63,16 +74,30 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
     if (!r.ok) setError(r.error.message);
     setSent(null);
     inflight.current = false;
+    const held = document.activeElement;
+    const here = box.current;
+    if (here && (!held || held === document.body || here.contains(held) || held.contains(here))) status.current?.focus();
   };
   const off = !writes || sent !== null;
+  const describedBy = `${id}-tool ${id}-summary`;
   return (
-    <section aria-label={`Tool call ${visible(ask.action.tool)}`} data-testid="tool-ask" className="flex min-w-0 flex-col items-start gap-2 px-3.5 py-3">
+    <section
+      ref={box}
+      aria-label={`Tool call ${visible(ask.action.tool)}`}
+      data-testid="tool-ask"
+      className="flex min-w-0 flex-col items-start gap-2 px-3.5 py-3"
+    >
       <b className="text-sm">{pending ? "Needs your OK" : "Tool call"}</b>
-      <p role="status" className={`text-xs ${ask.state === "unknown" ? "font-semibold text-status-attention" : "text-muted-foreground"}`}>
+      <p
+        ref={status}
+        tabIndex={-1}
+        role="status"
+        className={`text-xs ${ask.state === "unknown" ? "font-semibold text-amber-800 dark:text-amber-300" : "text-muted-foreground"}`}
+      >
         {stateText(ask)}
       </p>
       <div className="w-full min-w-0">
-        <ToolAction action={ask.action} args={!compact || (pending && !long)} />
+        <ToolAction id={id} action={ask.action} args={!compact || (pending && !long)} />
       </div>
       {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
       {error ? (
@@ -83,13 +108,15 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
       {pending && !hidden ? (
         <div className="flex flex-wrap gap-2">
           {compact && long ? (
-            <Button onClick={() => setReview(true)}>Review</Button>
+            <Button describedBy={describedBy} onClick={() => setReview(true)}>
+              Review
+            </Button>
           ) : (
-            <Button disabled={off} busy={sent === true} onClick={() => void decide(true)}>
+            <Button describedBy={describedBy} disabled={off} busy={sent === true} onClick={() => void decide(true)}>
               Allow once
             </Button>
           )}
-          <Button disabled={off} busy={sent === false} onClick={() => void decide(false)}>
+          <Button describedBy={describedBy} disabled={off} busy={sent === false} onClick={() => void decide(false)}>
             Don't allow
           </Button>
         </div>

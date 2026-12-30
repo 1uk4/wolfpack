@@ -112,13 +112,16 @@ export function ApprovalsView(): ReactNode {
     <>
       {/* Outside the list: the note stays when the settled request was the last one. */}
       <Notice notice={notice} />
-      <ToolCalls ids={calls} />
-      <WaitingCards listed={calls} />
+      <QueryView load={calls.load} loadingText="Loading tool calls…" onRetry={calls.retry}>
+        {() => null}
+      </QueryView>
+      <ToolCalls ids={calls.ids} />
+      <WaitingCards listed={calls.ids} />
       <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
         {(hubRows) => {
           const rows = [...hubRows, ...messageDemoRequests()];
           return rows.length === 0 ? (
-            calls.length === 0 && <StateBlock kind="empty" text="Nothing is waiting for approval." />
+            calls.ids.length === 0 && calls.load.status === "ready" && <StateBlock kind="empty" text="Nothing is waiting for approval." />
           ) : (
             <Requests
               rows={rows}

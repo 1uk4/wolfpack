@@ -1,4 +1,4 @@
-import { button, mountView, text, unmountView } from "../../../testing/mount-view.tsx";
+import { button, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 import React, { act } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -46,5 +46,44 @@ describe("tool calls on the Approvals page", () => {
     assert.match(text(host), /1 selected/);
     await act(async () => button(host, /^Approve selected$/)!.click());
     assert.deepEqual(batches, [{ body: { decisions: [{ id: "apr-1", action: "approve" }] } }]);
+  });
+
+  const page = async (pending: () => Promise<unknown>) => {
+    const api = {
+      work: { listRequests: async (a: { query: { include: string } }) => (a.query.include === "tool_call" ? pending() : { requests: [] }) },
+      needsYou: { list: async () => ({ items: [], counts: {}, stale: [], next: null }) },
+      wolves: { list: async () => ({ items: [] }) },
+    };
+    return (await mountView(<ApprovalsView />, { hash: "#/work?tab=approvals", api, settle: false })).host;
+  };
+
+  it("does not say nothing is waiting while the pending calls load", async () => {
+    const host = await page(() => new Promise(() => {}));
+    assert.match(text(host), /Loading tool calls/);
+    assert.doesNotMatch(text(host), /Nothing is waiting/);
+  });
+
+  it("shows a failed load of pending calls with a retry that reads them again", async () => {
+    let down = true;
+    const host = await page(async () => {
+      if (down) throw new Error("boom");
+      return { requests: [] };
+    });
+    await act(async () => tick());
+    assert.doesNotMatch(text(host), /Nothing is waiting/);
+    down = false;
+    await act(async () => {
+      button(host, /^Retry$/)!.click();
+      await tick();
+    });
+    assert.match(text(host), /Nothing is waiting/);
+  });
+
+  it("says nothing is waiting on an older hub that has no tool calls", async () => {
+    const host = await page(async () => {
+      throw Object.assign(new Error("Unrecognized key"), { code: "invalid_request" });
+    });
+    await act(async () => tick());
+    assert.match(text(host), /Nothing is waiting/);
   });
 });

@@ -32,16 +32,21 @@ const ask = (over: Record<string, unknown> = {}, rest: Record<string, unknown> =
 });
 
 function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>) {
-  const state = { record, approvals: 0 };
+  const state = { record, approvals: 0, approved: [] as string[], declined: [] as string[], reads: 0 };
   const work = {
-    getRequest: async () => ({ request: { kind: "tool_call", ask: state.record } }),
-    approveRequest: async () => {
+    getRequest: async () => (state.reads++, { request: { kind: "tool_call", ask: state.record } }),
+    approveRequest: async (a: { path: { rid: string } }) => {
+      state.approved.push(a.path.rid);
       state.approvals++;
       if (approve) return approve();
       state.record = { ...state.record, state: "approved" };
       return {};
     },
-    rejectRequest: async () => ({}),
+    rejectRequest: async (a: { path: { rid: string } }) => {
+      state.declined.push(a.path.rid);
+      state.record = { ...state.record, state: "declined" };
+      return {};
+    },
   };
   return { state, api: { work } };
 }
@@ -53,6 +58,12 @@ const press = async (...els: (Element | undefined)[]) => {
     await tick();
   });
 };
+
+let focused: unknown = null;
+(window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype.focus = function (this: HTMLElement) {
+  focused = this;
+};
+Object.defineProperty(document, "activeElement", { configurable: true, get: () => focused });
 
 function Rows({ cards }: { cards: unknown[] }) {
   const r = useOwnerRows({ pending: cards as PendingCard[] }, "alpha:home", { answerHandoff: async () => {}, reload: async () => {} });
@@ -66,7 +77,10 @@ function Rows({ cards }: { cards: unknown[] }) {
 const row = { callId: "c1", card: { tool: "service_call", fields: [], meta: { row: "tool-ask", askId: "ask-1", args: "from the card" } } };
 
 describe("a waiting tool call", () => {
-  afterEach(() => unmountView());
+  afterEach(() => {
+    unmountView();
+    focused = null;
+  });
 
   it("spells out invisible and reordering characters in keys, values and the summary, and says to look closely", async () => {
     const argsJson = JSON.stringify({ "to\u200b": "a\u202Eb\u00a0c\u2028d\ne", "<b>": "[x](https://example.com)", lit: "\\u{202E}" });
@@ -109,7 +123,7 @@ describe("a waiting tool call", () => {
     const { host } = await panel(h);
     const allow = button(host, /^Allow once$/);
     await press(allow, allow);
-    assert.equal(h.state.approvals, 1);
+    assert.deepEqual(h.state.approved, ["ask-1"]);
     assert.match(text(host), /Allowed once\. Waiting for the wolf to send it\./);
     assert.equal(Boolean(host.querySelector("button")), false);
   });
@@ -151,5 +165,82 @@ describe("a waiting tool call", () => {
     assert.ok(args(full).includes(long));
     await press(button(full, /^Allow once$/));
     assert.equal(h.state.approvals, 1);
+  });
+
+  it("declines that one call, moves focus to the outcome and offers nothing more", async () => {
+    const h = hub(ask());
+    const { host } = await panel(h);
+    await press(button(host, /^Don't allow$/));
+    assert.deepEqual([h.state.declined, h.state.approved], [["ask-1"], []]);
+    assert.match(text(host), /Not allowed\. Nothing was sent\./);
+    assert.ok(focused === host.querySelector('[role="status"]'), "focus is on the status line");
+    assert.equal(Boolean(host.querySelector("button")), false);
+  });
+
+  it("keeps focus on the outcome after Review, Allow once and closing the full view", async () => {
+    const h = hub(ask({ argsJson: JSON.stringify({ text: "x".repeat(700) }) }));
+    const { host } = await mountView(<ToolAskPanel askId="ask-1" compact />, { hash: "#/", api: h.api });
+    await press(button(host, /^Review$/));
+    const full = document.querySelector('[role="dialog"]')!;
+    await press(button(full, /^Allow once$/));
+    assert.ok(focused === full.querySelector('[role="status"]'), "focus is on the status line");
+    await press(full.querySelector('[aria-label="Close"]')!);
+    assert.ok(focused === host.querySelector('[role="status"]'), "focus is on the status line");
+  });
+
+  it("describes each decision button by the tool and summary", async () => {
+    const { host } = await panel(hub(ask()));
+    for (const label of [/^Allow once$/, /^Don't allow$/]) {
+      const ids = button(host, label)!.getAttribute("aria-describedby")!.split(" ");
+      assert.deepEqual(
+        ids.map((i) => [...host.querySelectorAll("[id]")].find((el) => el.id === i)?.textContent),
+        ["send_message", "Send a message"],
+      );
+    }
+  });
+
+  it("shows 600 characters of arguments in the chat and asks for a review at 601", async () => {
+    const sized = (n: number) => `{"t":"${"x".repeat(n - 8)}"}`;
+    const chat = async (n: number) => (await mountView(<ToolAskPanel askId="ask-1" compact />, { hash: "#/", api: hub(ask({ argsJson: sized(n) })).api })).host;
+    const at = await chat(600);
+    assert.ok(Boolean(button(at, /^Allow once$/)));
+    unmountView();
+    const over = await chat(601);
+    assert.ok(Boolean(button(over, /^Review$/)));
+    assert.equal(Boolean(button(over, /^Allow once$/)), false);
+  });
+
+  for (const state of ["approved", "sending"]) {
+    it(`reads the call again while it is ${state}`, async (t) => {
+      t.mock.timers.enable({ apis: ["setInterval"] });
+      const h = hub(ask({}, { state }));
+      const { host } = await panel(h);
+      h.state.record = ask({}, { state: "done" });
+      await act(async () => {
+        t.mock.timers.tick(5000);
+        await tick();
+      });
+      assert.match(text(host), /Done\. It was sent/);
+    });
+  }
+
+  it("doubles a literal backslash in the summary, event id and reason, so it cannot pass for an escape", async () => {
+    const spoof = "\\u{202E}";
+    const record = ask({ summary: `s ${spoof}`, precondition: { eventId: `e ${spoof}`, etag: '"1"' } }, { state: "void", reason: `r ${spoof}` });
+    const { host } = await panel(hub(record));
+    for (const lead of ["s", "event e", "r"]) assert.ok(text(host).includes(`${lead} \\\\u{202E}`), text(host));
+  });
+
+  it("says to look closely for odd characters in the event id, wolf or address", async () => {
+    for (const over of [{ precondition: { eventId: "еvt", etag: '"1"' } }, { wolf: "аlpha" }, { origin: "https://tооls.example.com" }]) {
+      const { host } = await panel(hub(ask(over)));
+      assert.match(text(host), /Look closely/);
+      unmountView();
+    }
+  });
+
+  it("does not call a user-content google.com host Google", async () => {
+    const { host } = await panel(hub(ask({ emailGuests: true, origin: "https://script.google.com" })));
+    assert.match(text(host), /The service will email the guests\./);
   });
 });

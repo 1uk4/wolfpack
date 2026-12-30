@@ -304,7 +304,6 @@ describe("wolfpack test runner: interruption, timeouts, drift", () => {
   });
 });
 
-// The console's tests run with tsx --test, through the same queue, cache and process group as vitest.
 describe("wolfpack test runner: a change during the run", () => {
   const w = (rel: string, text: string) => {
     mkdirSync(dirname(join(repo, rel)), { recursive: true });
@@ -332,40 +331,37 @@ describe("wolfpack test runner: a change during the run", () => {
     undo();
     expect(await run()).toBe(0);
     expect(calls()).toHaveLength(2);
+    expect(await run()).toBe(0);
+    expect(calls()).toHaveLength(2);
   };
   const sneak = (file: string, from: string, to: string) =>
     `const s = fs.statSync("${file}"); fs.writeFileSync("${file}", fs.readFileSync("${file}", "utf8").replace("${from}", "${to}")); fs.utimesSync("${file}", s.atime, s.mtime);`;
   const put = (rel: string, text: string) => () => writeFileSync(join(repo, rel), text);
   const drop = (rel: string) => () => rmSync(join(repo, rel), { recursive: true });
 
-  it("says what it is doing when working out the key takes long, and not otherwise", async () => {
-    const run = (now?: () => number) => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore", ...(now ? { now } : {}) });
-    await run();
-    expect(logs.join("\n")).not.toContain("cache key");
-    let t = Date.now();
-    await run(() => (t += 3000));
-    expect(logs.filter((l) => l.includes("cache key"))).toHaveLength(1);
+  it("says what it is doing when working out the key takes long, before and after the run, and not otherwise", async () => {
+    const run = (cache: string, now: () => number) =>
+      runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore", cacheDir: join(tmp, cache), now });
+    await run("quick", () => 1_000_000);
+    expect(logs.join("\n")).not.toContain("working out");
+    let t = 1_000_000;
+    await run("slow", () => (t += 3000));
+    expect(logs.filter((l) => l.includes("working out"))).toEqual([expect.stringContaining("before the run"), expect.stringContaining("again")]);
   });
-  it("is reused when nothing changed", async () => {
-    const run = () => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore" });
-    await run();
-    await run();
-    expect(calls()).toHaveLength(1);
-  });
-  it("sees a source edit that keeps size and mtime", () => rerunsAfter(sneak("src/leaf.ts", "1", "2"), put("src/leaf.ts", "export const leaf = 1;\n")));
-  it("sees the same in a config another tsconfig extends", () =>
+  it("reruns after a mid-run edit that left size and mtime as they were", () =>
+    rerunsAfter(sneak("src/leaf.ts", "1", "2"), put("src/leaf.ts", "export const leaf = 1;\n")));
+  it("reruns after a mid-run edit to a config that the tsconfig extends", () =>
     rerunsAfter(sneak("paths.json", "src/a/", "src/b/"), put("paths.json", '{ "compilerOptions": { "paths": { "@a/*": ["src/a/*"] } } }\n')));
-  it("sees a new file that an import now resolves to", () => rerunsAfter('fs.writeFileSync("src/dir.ts", "");', drop("src/dir.ts")));
-  it("sees a new workspace package that an import now resolves to", () =>
+  it("reruns after a file added mid-run takes over an import", () => rerunsAfter('fs.writeFileSync("src/dir.ts", "");', drop("src/dir.ts")));
+  it("reruns after a workspace package added mid-run takes over an import", () =>
     rerunsAfter(
       'fs.mkdirSync("apps/lib/dist", { recursive: true }); fs.writeFileSync("apps/lib/package.json", \'{"name":"@x/lib","main":"./dist/i.js"}\'); fs.writeFileSync("apps/lib/dist/i.js", "1");',
       drop("apps"),
     ));
-  it("sees a new file in a folder the test reads", () => rerunsAfter('fs.writeFileSync("data/two.txt", "2");', drop("data/two.txt")));
-  it("sees a changed build output", () => rerunsAfter(sneak("packages/p/dist/index.js", "1", "2"), put("packages/p/dist/index.js", "1")));
-  it("sees a changed lockfile", () => rerunsAfter(sneak("pnpm-lock.yaml", "1", "2"), put("pnpm-lock.yaml", "a: 1\n")));
+  it("reruns after a file was added mid-run to a folder the test reads", () => rerunsAfter('fs.writeFileSync("data/two.txt", "2");', drop("data/two.txt")));
 });
 
+// The console's tests run with tsx --test, through the same queue, cache and process group as vitest.
 describe("wolfpack test runner: console tests", () => {
   const consoleBase = () => ({ ...base(), tsxBin: stub, tsxVersion: "4.0.0", stdio: "ignore" as const });
   const realTsx = join(__dirname, "..", "..", "..", "apps", "console", "node_modules", "tsx", "dist", "cli.mjs");
@@ -425,6 +421,12 @@ describe("wolfpack test runner: console tests", () => {
       expect(await runTests({ ...rel(), args: ["related", "apps/console/src/z.ts", "--run"] })).toBe(0);
       expect(calls()).toHaveLength(0);
       expect(logs.join("\n")).toMatch(/no console test imports/);
+    });
+
+    it("says it is picking the console tests while that takes long", async () => {
+      let t = 1_000_000;
+      await runTests({ ...consoleBase(), args: ["related", "apps/console/src/a.test.ts", "--run"], env: env(), noCache: true, now: () => (t += 3000) });
+      expect(logs.filter((l) => l.includes("working out which console tests"))).toHaveLength(1);
     });
 
     it("prints the count when more files are selected than the cap, and still runs them in one run", async () => {

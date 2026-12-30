@@ -271,7 +271,7 @@ interface TsConf {
   paths: Record<string, string[]>;
 }
 
-export function openResolver(rootIn: string): Resolver {
+export function openResolver(rootIn: string, tick?: () => void): Resolver {
   let root = rootIn;
   try {
     root = realpathSync(rootIn);
@@ -566,6 +566,7 @@ export function openResolver(rootIn: string): Resolver {
         stack.push(...near.configs);
       }
       while (stack.length) {
+        tick?.();
         const raw = stack.pop()!;
         const c = canonOf(raw);
         if (c.outside) {
@@ -615,9 +616,10 @@ export function openResolver(rootIn: string): Resolver {
 }
 
 /** Content hash of root-relative files (missing ones count as "gone"). */
-export function hashFiles(root: string, files: string[]): string {
+export function hashFiles(root: string, files: string[], tick?: () => void): string {
   const h = createHash("sha256");
   for (const f of files) {
+    tick?.();
     h.update(`${f}\0`);
     try {
       h.update(readFileSync(join(root, f)));
@@ -639,13 +641,7 @@ export function listFiles(root: string, re: RegExp): string[] {
 export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/);
 
 /** The test files (among `candidates`) whose closure holds one of `files`, with the union of their closures. */
-export function relatedTests(
-  root: string,
-  files: string[],
-  candidates: string[],
-  r: Resolver = openResolver(root),
-  tick?: () => void,
-): { tests: string[]; closure: Closure } {
+export function relatedTests(root: string, files: string[], candidates: string[], r: Resolver = openResolver(root)): { tests: string[]; closure: Closure } {
   const want = new Set(files.map((f) => r.canon(f)));
   const tests: string[] = [];
   const all = new Set<string>();
@@ -653,7 +649,6 @@ export function relatedTests(
   const dist = new Set<string>();
   const unresolved = new Set<string>();
   for (const t of candidates) {
-    tick?.();
     const c = r.closure([t]);
     if (!c.files.some((f) => want.has(f)) && !c.data.some((f) => want.has(f))) continue;
     tests.push(t);

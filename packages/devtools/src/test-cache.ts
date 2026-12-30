@@ -64,7 +64,7 @@ const fileHash = (root: string, rel: string) => {
  * Symlinks are followed (statSync) and the target's content is hashed; `seen` holds the real paths of the directories
  * already entered, so a link back up the tree cannot loop.
  */
-function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, seen = new Set<string>(), decl = false): void {
+function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, tick?: () => void, decl = false, seen = new Set<string>()): void {
   let names: string[];
   try {
     const real = realpathSync(dir);
@@ -75,6 +75,7 @@ function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, se
     return;
   }
   for (const name of names) {
+    tick?.();
     if (name === "node_modules") continue;
     const full = join(dir, name);
     let st: import("node:fs").Stats;
@@ -83,7 +84,7 @@ function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, se
     } catch {
       continue; // a dangling link
     }
-    if (st.isDirectory()) treeHash(h, full, `${rel}/${name}`, seen, decl);
+    if (st.isDirectory()) treeHash(h, full, `${rel}/${name}`, tick, decl, seen);
     else if (st.isFile() && (decl ? !/\.map$/.test(name) : !/\.d\.ts$|\.map$/.test(name))) h.update(`${rel}/${name}\0`).update(readFileSync(full)).update("\0");
   }
 }
@@ -92,7 +93,7 @@ function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, se
  * Hash of the built output the tests import: vitest has no alias for @wolfpack/*, so `import "@wolfpack/engine"`
  * resolves through node_modules to packages/<pkg>/dist (gitignored, so git's view does not cover it).
  */
-function distHash(root: string): string {
+function distHash(root: string, tick?: () => void): string {
   const h = createHash("sha256");
   let pkgs: string[] = [];
   try {
@@ -100,7 +101,7 @@ function distHash(root: string): string {
   } catch {
     /* no packages dir */
   }
-  for (const p of pkgs) treeHash(h, join(root, "packages", p, "dist"), `packages/${p}/dist`);
+  for (const p of pkgs) treeHash(h, join(root, "packages", p, "dist"), `packages/${p}/dist`, tick);
   return h.digest("hex");
 }
 
@@ -181,12 +182,7 @@ const CONFIG_FILES = [
  * The test files a run selects and the files they depend on, or the reason that cannot be known.
  * `run` must name existing test files; `related` selects every test (default project) whose import closure holds a named file.
  */
-function selection(
-  root: string,
-  args: string[],
-  r: Resolver,
-  tick?: () => void,
-): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
+function selection(root: string, args: string[], r: Resolver): { files: string[]; data: string[]; dist: string[]; tests: string[] } | string {
   const rest: string[] = [];
   for (let k = 1; k < args.length; k++) {
     const a = args[k]!;
@@ -200,7 +196,7 @@ function selection(
     const cand = rest.every((f) => f.startsWith("apps/console/"))
       ? consoleTestFiles(root)
       : listFiles(root, TEST_FILE).filter((f) => !/\.(?:live|eval)\.test\./.test(f) && !f.startsWith("apps/console/"));
-    tests = relatedTests(root, rest, cand, r, tick).tests;
+    tests = relatedTests(root, rest, cand, r).tests;
     if (!tests.length) return "no test file imports these files; vitest decides what is related";
     c = r.closure([...rest.filter((f) => CODE_FILE.test(f) && existsSync(join(root, f))), ...tests]);
   } else if (args[0] === "run" && rest.every((f) => TEST_FILE.test(f) && existsSync(join(root, f)))) {
@@ -227,14 +223,12 @@ function nearbyConfig(root: string, files: string[]): string[] {
 export function cacheKeyInfo(i: KeyInput): KeyInfo {
   const { root } = i;
   const env = i.env ?? process.env;
-  // a new snapshot per key: the key after a run must see everything that changed during it
-  const sel = selection(root, i.args, openResolver(root), i.tick);
-  i.tick?.();
+  const sel = selection(root, i.args, openResolver(root, i.tick));
   const common = [
     JSON.stringify(normaliseArgs(i.args)),
     i.nodeVersion ?? process.version,
     i.vitestVersion,
-    distHash(root),
+    distHash(root, i.tick),
     configHash(i.configDir ?? join(homedir(), ".wolfpack")),
     `${process.platform}-${process.arch}`,
     ENV_ALLOW_LIST.map((k) => `${k}=${env[k] ?? ""}`).join("\n"),
@@ -255,7 +249,7 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
   const built = createHash("sha256");
   for (const d of sel.dist) {
     try {
-      if (statSync(join(root, d)).isDirectory()) treeHash(built, join(root, d), d, new Set(), true);
+      if (statSync(join(root, d)).isDirectory()) treeHash(built, join(root, d), d, i.tick, true);
       else built.update(`${d}\0`).update(readFileSync(join(root, d)));
     } catch {
       built.update(`${d}:gone`);
@@ -271,7 +265,7 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
   return {
     tests: sel.tests,
     ...(uncacheable ? { uncacheable } : {}),
-    key: sha("content", sel.tests.join("\n"), hashFiles(root, all), built.digest("hex"), ...common),
+    key: sha("content", sel.tests.join("\n"), hashFiles(root, all, i.tick), built.digest("hex"), ...common),
   };
 }
 

@@ -20,7 +20,7 @@ export function configDefinesProjects(root: string): boolean {
   return false;
 }
 import { openCache, cacheKeyInfo } from "./test-cache.js";
-import { consoleTestFiles, relatedTests } from "./test-closure.js";
+import { consoleTestFiles, openResolver, relatedTests } from "./test-closure.js";
 import { type MemoryWatch, overLine, recordPeaks, watchMemory } from "./test-memory.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
@@ -168,7 +168,7 @@ const DRAIN_MS = 500;
 const SAY_AFTER_MS = 2000;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
-function planFor(args: string[], root: string, agent: boolean): Plan {
+function planFor(args: string[], root: string, agent: boolean, tick: () => void): Plan {
   const paths: string[] = [];
   let namePattern: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -180,7 +180,7 @@ function planFor(args: string[], root: string, agent: boolean): Plan {
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   if (args[0] === "related") {
     // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
-    const tests = relatedTests(root, paths, consoleTestFiles(root)).tests;
+    const tests = relatedTests(root, paths, consoleTestFiles(root), openResolver(root, tick)).tests;
     return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
   }
   for (const p of paths) {
@@ -252,7 +252,16 @@ export async function runTests(o: RunOptions): Promise<number> {
   const signals = o.signals ?? process;
   const now = o.now ?? Date.now;
   const grace = o.killGraceMs ?? KILL_GRACE_MS;
-  const plan = planFor(o.args, o.root, isAgentRun(env));
+  const sayIfSlow = (doing: string) => {
+    const started = now();
+    let told = false;
+    return () => {
+      if (told || now() - started <= SAY_AFTER_MS) return;
+      told = true;
+      log(`wolfpack test: working out ${doing}`);
+    };
+  };
+  const plan = planFor(o.args, o.root, isAgentRun(env), sayIfSlow("which console tests to run"));
   if (plan.kind === "refused") {
     log(`wolfpack test: ${plan.why}`);
     return EXIT_REFUSED;
@@ -322,13 +331,7 @@ export async function runTests(o: RunOptions): Promise<number> {
   let said = false;
   let selected: string[] | undefined;
   const keyNow = (first = false) => {
-    const started = now();
-    let told = false;
-    const tick = () => {
-      if (told || now() - started <= SAY_AFTER_MS) return;
-      told = true;
-      log(`wolfpack test: working out the cache key ${first ? "before the run (what these tests depend on)" : "again (did anything change during the run?)"}`);
-    };
+    const tick = sayIfSlow(`the cache key ${first ? "before the run (what these tests depend on)" : "again (did anything change during the run?)"}`);
     try {
       const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, tick });
       if (first) selected = info.tests;

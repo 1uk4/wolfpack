@@ -1,7 +1,7 @@
 "use client";
 // Usage's hooks: the only thing the Usage view calls for data. Everything comes in as arguments.
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceQuery } from "../../shared/query/hooks";
 import type { Period } from "./model";
@@ -42,4 +42,15 @@ export function useUsageClock(...answeredAt: (string | null)[]): { now: Date; to
     return () => document.removeEventListener("visibilitychange", shown);
   }, [touch]);
   return { now: new Date(Math.max(seen, ...answeredAt.map((t) => (t ? Date.parse(t) : 0)))), touch };
+}
+
+/** Calls `refresh` when the UTC day of `now` changes, so the daily totals never lag behind the sections. */
+export function useNewDayRefresh(now: Date, refresh: () => void): void {
+  const day = now.toISOString().slice(0, 10);
+  const read = useRef(day);
+  useEffect(() => {
+    if (read.current === day) return;
+    read.current = day;
+    refresh();
+  }, [day, refresh]);
 }

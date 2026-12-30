@@ -68,6 +68,25 @@ describe("usage page", () => {
     assert.match(passed(host), /Time 75%/);
   });
 
+  it("reads the days again when the tab comes back on a new day", async () => {
+    mock.timers.enable({ apis: ["Date"], now: sunday });
+    const client = api(async () => week);
+    const day = () => new Date().toISOString().slice(0, 10);
+    client.usage.stats = async ({ query }) => {
+      const key = query.by === "day" ? day() : KEYS[query.by];
+      const usd = day() === "2030-01-07" ? 77 : 42;
+      return { by: query.by, groups: [{ key, ...m, notionalUsd: usd }], total: m };
+    };
+    document.documentElement.dataset.motion = "off";
+    const { host } = await mountView(<UsageView />, { hash: "#/usage", api: client });
+    await tick();
+    assert.equal(host.querySelector(".us-big")!.textContent, "$42");
+    mock.timers.setTime(sunday + 12 * 3600_000);
+    await act(async () => void document.dispatchEvent(new window.Event("visibilitychange")));
+    await tick();
+    assert.equal(host.querySelector(".us-big")!.textContent, "$77");
+  });
+
   it("moves its clock on a refetch", async () => {
     mock.timers.enable({ apis: ["Date"], now: sunday });
     let fail = true;

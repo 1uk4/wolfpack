@@ -2,7 +2,7 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useHasPaneHeader, usePaneHeader } from "../../../shared/panes/pane-header";
-import { usePlanLimits, useRefreshUsage, useUsageClock, useUsageDays, useUsageStats, useUsageWolves } from "../hooks";
+import { useNewDayRefresh, usePlanLimits, useRefreshUsage, useUsageClock, useUsageDays, useUsageStats, useUsageWolves } from "../hooks";
 import { allWeeks, count, monthDays, monthName, rangeOf, sinceOf, usd, weekDays, type Period } from "../model/usage-model";
 import { Models, Projects, Threads, Wolves, WolfTokens } from "./breakdowns";
 import { AllChart, MonthChart, WeekChart } from "./charts";
@@ -48,6 +48,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
   const models = useUsageStats("model", period, since);
   const colors = useUsageWolves().data?.items ?? [];
   const refresh = useRefreshUsage();
+  useNewDayRefresh(now, refresh);
   const onRefresh = () => {
     touch();
     refresh();

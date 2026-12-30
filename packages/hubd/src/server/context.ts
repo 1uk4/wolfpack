@@ -35,6 +35,7 @@ import type { createGraphPositionsStore } from "../services/graph/graph-position
 import type { KbActivity } from "../services/kb/kb-activity.js";
 import type { RebuildService } from "../services/kb/kb-rebuild.js";
 import type { createActivityIngest } from "../services/activity/ingest.js";
+import type { createLimitsStore } from "../services/usage/limits.js";
 import type { createUsageStore } from "../services/usage/usage.js";
 import type { createActivityHistory } from "../services/activity/history.js";
 import type { createActivityStore } from "../services/activity/store.js";
@@ -149,6 +150,7 @@ export interface HubCtx {
   readonly rebuild: RebuildService | undefined;
   readonly activityIngestFn: ReturnType<typeof createActivityIngest>["ingest"];
   readonly usage: ReturnType<typeof createUsageStore>;
+  readonly limits: ReturnType<typeof createLimitsStore>;
   readonly activityHistory: ReturnType<typeof createActivityHistory>;
   readonly activityStore: ReturnType<typeof createActivityStore>;
   readonly actorPresence: ReturnType<typeof createActorPresence>;

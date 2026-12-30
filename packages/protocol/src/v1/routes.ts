@@ -42,6 +42,7 @@ import { keyRoutes } from "./key-routes.js";
 import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
@@ -207,7 +208,7 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import { WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -334,8 +335,13 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
  * F18 tightens each one when its handler moves to a strict schema. `hub`: hubd answers it itself (no machine errors);
  * `public`: no token needed.
  */
-function loose(method: V1HttpMethod, path: string, d: { body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
+function loose(
+  method: V1HttpMethod,
+  path: string,
+  d: { query?: z.ZodObject; body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true },
+): V1Route {
   const route = r(method, path, {
+    ...(d.query ? { query: d.query } : {}),
     ...(d.body ? { body: d.body } : {}),
     response: d.response,
     ...(d.sse ? { stream: "sse" as const } : {}),
@@ -984,19 +990,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "The observations behind one tree node (`:workId` a feature id, a task id or `den`). `limit` caps the archived list (default 100).",
   }),
 
-  // Usage
-  r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),
-  r("GET", "/v1/usage/stats", {
-    query: UsageStatsQuerySchema,
-    response: UsageStatsSchema,
-    note: "Grouped totals; by=feature waits for the work parent chain (10-usage §4).",
-  }),
-  r("POST", "/v1/usage", {
-    body: UsageSummaryBodySchema,
-    response: UsageSummaryAckSchema,
-    extra: [...idem],
-    note: "Replaces the (machine, day) summary. Owner, device, or the machine own token.",
-  }),
+  ...usageRoutes(r, idem),
 
   // Events
   r("GET", "/v1/events", {
@@ -1052,6 +1046,8 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/threads/:id/settings", { response: ThreadSettingsResponseSchema }),
   loose("POST", "/v1/threads/:id/archive", { response: ArchiveThreadResponseSchema }),
   loose("GET", "/v1/wolves/:name/session-sizes", { response: SessionSizesSchema }),
+  loose("GET", "/v1/wolves/:name/usage", { query: WolfUsageQuerySchema, response: WolfUsageSchema }),
+  loose("GET", "/v1/wolves/:name/limits", { response: WolfLimitsSchema }),
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),
@@ -1156,6 +1152,8 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/wolves/:name/prompts/:id",
   ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
   "GET /v1/wolves/:name/frame-file",
+  "GET /v1/wolves/:name/usage",
+  "GET /v1/wolves/:name/limits",
   "GET /v1/wolves/:name/memory/session-topics",
   "GET /v1/wolves/:name/work",
   "GET /v1/contributions/receipts",

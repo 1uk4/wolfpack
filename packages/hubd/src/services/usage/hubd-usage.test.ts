@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STEPS, appendLedger, type UsageEvent } from "@wolfpack/usage";
 import { USAGE_STEPS } from "@wolfpack/protocol";
+import { hubRoots } from "../../ports/layout.js";
 import { writePack } from "../../ports/pack-file.js";
+import { workDir } from "@wolfpack/kb-store/shared";
 import { createHubServer, type HubOptions, type HubServer } from "../../server.js";
 import { OP, bearer, seedTokens, workerTokenFor } from "../../testing/tokens.js";
 
@@ -219,6 +221,73 @@ describe("usage routes", () => {
     const data = JSON.parse(/^data: (.*usage\.summary.*)$/m.exec(buf)![1]!);
     expect(data).toMatchObject({ type: "usage.summary", day: "2026-12-01", machine: "alpha", rows: 1 });
     expect(JSON.stringify(data)).not.toContain("notionalUsd");
+  });
+});
+
+describe("usage by project", () => {
+  type Item = [id: string, kind: string, partOf?: string];
+  function putWork(dataDir: string, items: Item[]) {
+    const to = workDir(hubRoots(dataDir), "acme");
+    mkdirSync(to, { recursive: true });
+    for (const [id, kind, partOf] of items) {
+      const front = ["id: " + id, "nodeType: work", "kind: " + kind, "domain: acme", `title: "Title ${id.slice(10, 11)}"`, "stage: plan", "assignee: owner"];
+      if (partOf) front.push("partOf: " + partOf);
+      writeFileSync(join(to, `${id}.md`), ["---", ...front, "created: 2026-01-02", "updated: 2026-01-03", "---", "", "body", ""].join("\n"));
+    }
+  }
+  const INIT = "work-acme-IIIIIII";
+  const FEAT = "work-acme-FFFFFFF";
+  const TASK = "work-acme-TTTTTTT";
+  const SUB = "work-acme-SSSSSSS";
+  const LOOSE = "work-acme-LLLLLLL";
+  const ORPHAN = "work-acme-OOOOOOO";
+  const LOOP_A = "work-acme-AAAAAAA";
+  const LOOP_B = "work-acme-BBBBBBB";
+
+  async function byProject(items: (string | undefined)[], query = "") {
+    const dataDir = dir();
+    seedTokens(dataDir, ["alpha"]);
+    putWork(dataDir, [
+      [INIT, "initiative"],
+      [FEAT, "feature", INIT],
+      [TASK, "task", FEAT],
+      [SUB, "task", TASK],
+      [LOOSE, "task", INIT],
+      [ORPHAN, "task", "work-acme-GGGGGGG"],
+      [LOOP_A, "task", LOOP_B],
+      [LOOP_B, "task", LOOP_A],
+    ]);
+    const h = await createHubServer({ dataDir });
+    servers.push(h);
+    const rows = items.map((item, i) => ({ wolf: "ranger", step: "chat", model: `m${i}`, ...(item ? { item } : {}), ...M }));
+    await post(h, day("alpha", rows));
+    const read = async (by: string) => (await get(h, `/v1/usage/stats?by=${by}${query}`)).json();
+    return { project: await read("project"), wolf: await read("wolf") };
+  }
+  const summary = (s: { groups: { key: string; title: string | null; calls: number }[] }) => s.groups.map((g) => [g.key, g.title, g.calls]);
+
+  it("counts work under its nearest feature, else under the topmost item of its chain", async () => {
+    const { project } = await byProject([SUB, TASK, FEAT, LOOSE, INIT, ORPHAN]);
+    expect(summary(project)).toEqual([
+      [FEAT, "Title F", 6],
+      [INIT, "Title I", 4],
+      [ORPHAN, "Title O", 2],
+    ]);
+  });
+
+  it("puts rows with no item or an unknown item under no project, so totals match the other groupings", async () => {
+    const { project, wolf } = await byProject([TASK, undefined, "work-acme-ZZZZZZZ", "work-nowhere-ZZZZZZZ", "not a work id"]);
+    expect(summary(project)).toEqual([
+      ["(none)", null, 8],
+      [FEAT, "Title F", 2],
+    ]);
+    expect(project.total).toEqual(wolf.total);
+    expect(project.total.notionalUsd).toBe(7.5);
+  });
+
+  it("answers when parents form a cycle, with one project for the whole cycle", async () => {
+    const { project } = await byProject([LOOP_B, LOOP_A]);
+    expect(summary(project)).toEqual([[LOOP_A, "Title A", 4]]);
   });
 });
 

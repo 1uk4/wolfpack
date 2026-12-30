@@ -24,6 +24,8 @@ export default {
     }),
   }),
   createEngineAdapter: () => ({ extract: async () => ({ data: { answer: "from-plugin" }, usage: { inputTokens: 1, outputTokens: 1 } }) }),
+  limitsProvider: { provider: "fixture-main", providerLabel: "Fixture" },
+  limits: async () => [],
   warm: async () => {
     globalThis.__fixtureWarmed = (globalThis.__fixtureWarmed ?? 0) + 1;
   },

@@ -22,7 +22,7 @@ import { createAdapter } from "../providers/adapters/index.js";
 import { type EngineConfig, type PipelineStep, resolveModel } from "../config/engine-config.js";
 import { UsageTracker } from "./usage.js";
 import * as path from "node:path";
-import { appendUsageEvent, billingFor, machineId, type Step, type UsageEvent } from "@wolfpack/usage";
+import { appendUsageEvent, billingFor, ENGINE_STEP_TO_STEP as STEP_TABLE, machineId, type Step, type UsageEvent } from "@wolfpack/usage";
 
 export interface Engine {
   /** The underlying adapter (for advanced use) */
@@ -86,25 +86,8 @@ function usageLogTarget(config: EngineConfig): { den: string; wolf: string } | u
   return { den, wolf: process.env.WOLF_NAME || path.basename(path.dirname(den)) };
 }
 
-/** Engine step → the usage doc's `step` value. Total: a new engine step must pick one. */
-export const ENGINE_STEP_TO_STEP: Record<PipelineStep, Step> = {
-  classify: "observe",
-  consolidate: "consolidate",
-  distill: "distill",
-  workRecord: "consolidate",
-  workDistill: "graduation",
-  workLog: "other",
-  workCompact: "other",
-  workTidy: "tidy",
-  produce: "curate",
-  contradict: "curate",
-  classifyToSection: "curate",
-  matchSubject: "curate",
-  confirmSubject: "curate",
-  sectionSummary: "curate",
-  labelSection: "curate",
-  splitSection: "curate",
-};
+/** Total over the engine's steps: a new one fails the typecheck until the usage table names it. */
+export const ENGINE_STEP_TO_STEP: Record<PipelineStep, Step> = STEP_TABLE;
 
 /** machine / workspace / item for an engine row; unset values are left out. `thread` waits on F13. */
 function stampFields(config: EngineConfig): Pick<UsageEvent, "machine" | "workspace" | "item"> {

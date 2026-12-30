@@ -9,3 +9,6 @@ export * from "./services/outbox.js";
 export * from "./core/cli-args.js";
 export * from "./router/commands.js";
 export * from "./services/activity-feed.js";
+export * from "./adapters/ask-wolf.js";
+export * from "./services/limits-poster.js";
+export * from "./ports/wolf-limits.js";

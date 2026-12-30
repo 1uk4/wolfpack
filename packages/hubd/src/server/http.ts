@@ -66,6 +66,7 @@ export function checkV1Body(method: string, path: string, raw: unknown): void {
 
 /** A day summary: 5000 rows of about 250 bytes, with headroom. */
 export const USAGE_BODY_LIMIT = 2 * 1024 * 1024;
+export const LIMITS_BODY_LIMIT = 256 * 1024;
 
 /** An error answer (status 400 and up) with its `requestId`; a success body is returned as it is. */
 function stamped(status: number, body: unknown): unknown {

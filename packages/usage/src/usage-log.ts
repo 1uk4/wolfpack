@@ -27,6 +27,25 @@ export type CostSource = "reported" | "computed" | "notional" | "unknown";
 export const STEPS = ["chat", "subagent", "observe", "consolidate", "distill", "curate", "graduation", "tidy", "other"] as const;
 export type Step = (typeof STEPS)[number];
 
+export const ENGINE_STEP_TO_STEP = {
+  classify: "observe",
+  consolidate: "consolidate",
+  distill: "distill",
+  workRecord: "consolidate",
+  workDistill: "graduation",
+  workLog: "consolidate",
+  workCompact: "consolidate",
+  workTidy: "tidy",
+  produce: "curate",
+  contradict: "curate",
+  classifyToSection: "curate",
+  matchSubject: "curate",
+  confirmSubject: "curate",
+  sectionSummary: "curate",
+  labelSection: "curate",
+  splitSection: "curate",
+} as const satisfies Record<string, Step>;
+
 export interface UsageEvent {
   /**
    * Stable id, set when the event enters the usage ledger (`pi:<session>:<entry>`,

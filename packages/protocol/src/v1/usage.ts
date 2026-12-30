@@ -3,10 +3,11 @@
  *
  * A machine sends one daily summary per (machine, day) with POST /v1/usage; a re-post replaces that machine's day. A row is one
  * (wolf, workspace, step, item, model) group of that day. `item` rides along so the hub can roll up by feature across machines
- * (resolved at read time through the work parent chain; not built yet, see doc 10 §4).
+ * (resolved at read time through the work parent chain: `by=project`).
  * `day` is the UTC calendar day of the call (the ledger's month files are UTC too).
  */
 import { z } from "zod";
+import { LimitReadingSchema } from "./limits.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
 
 const Name = z.string().min(1).max(200);
@@ -70,14 +71,26 @@ const Filters = {
 export const UsageQuerySchema = PageQuerySchema.extend(Filters).strict();
 export const UsagePageSchema = pageSchema(UsageSummaryRowSchema);
 
-export const USAGE_GROUP_BYS = ["wolf", "machine", "workspace", "step", "item", "model", "day"] as const;
-// TODO(10-usage §4): `feature` needs the work parent chain; add it to USAGE_GROUP_BYS when the hub resolves item -> feature.
+export const USAGE_GROUP_BYS = ["wolf", "machine", "workspace", "step", "item", "model", "day", "project"] as const;
 export const UsageStatsQuerySchema = z.object({ ...Filters, by: z.enum(USAGE_GROUP_BYS) }).strict();
 export type UsageStatsQuery = z.infer<typeof UsageStatsQuerySchema>;
 
-/** `key` is the group value; rows with no workspace, item or model group under "(none)". Groups sort by key. */
-export const UsageGroupSchema = z.object({ key: z.string(), ...UsageMeasuresShape }).strict();
+/**
+ * `key` is the group value; rows with no workspace, item, model or project group under "(none)". Groups sort by key.
+ * by=project: `key` is the work item id of the item's nearest feature (else the topmost item of its chain), and every group
+ * carries `title`, null when unknown.
+ */
+export const UsageGroupSchema = z.object({ key: z.string(), title: z.string().nullable().optional(), ...UsageMeasuresShape }).strict();
 export const UsageStatsSchema = z
   .object({ by: z.enum(USAGE_GROUP_BYS), groups: z.array(UsageGroupSchema), total: z.object(UsageMeasuresShape).strict() })
   .strict();
 export type UsageStats = z.infer<typeof UsageStatsSchema>;
+
+/** GET /v1/wolves/:name/usage: the wolf's own rows by UTC day, for the machine's usage poster. */
+export const WolfUsageQuerySchema = z.object({ machine: Name }).strict();
+export const WolfUsageSchema = z
+  .object({ machine: Name, days: z.array(z.object({ day: Day, rows: z.array(UsageSummaryInputRowSchema).max(MAX_USAGE_POST_ROWS) }).strict()) })
+  .strict();
+
+/** GET /v1/wolves/:name/limits: what the wolf's plug-ins report, for the machine's poster. */
+export const WolfLimitsSchema = z.object({ readings: z.array(LimitReadingSchema).max(256) }).strict();

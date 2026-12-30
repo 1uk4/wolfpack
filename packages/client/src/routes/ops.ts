@@ -181,6 +181,9 @@ import type {
   AttachmentSchema,
   ThreadEventSchema,
   WorkWriteItemSchema,
+  LimitsPostAckSchema,
+  LimitsPostBodySchema,
+  LimitsViewSchema,
 } from "@wolfpack/protocol";
 import type {
   AckConnectionChangeBody,
@@ -727,6 +730,8 @@ export const ops = {
     list: op<{ query?: PQ & UsageFilterQuery } | void, Page<UsageRow>>("GET", "/v1/usage"),
     stats: op<{ query: UsageFilterQuery & { by: UsageStats["by"] } }, UsageStats>("GET", "/v1/usage/stats"),
     record: op<{ body: UsageRecordBody }, { rows: number; replaced: boolean }>("POST", "/v1/usage"),
+    limits: op<void, I<typeof LimitsViewSchema>>("GET", "/v1/limits"),
+    recordLimits: op<{ body: I<typeof LimitsPostBodySchema> }, I<typeof LimitsPostAckSchema>>("POST", "/v1/limits"),
   },
   events: {
     /** Typed events, resuming after a drop; today's hub emits its legacy event shapes (HubEvent), so both are in the type. */

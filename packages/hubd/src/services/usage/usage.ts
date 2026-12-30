@@ -21,6 +21,7 @@ import {
 import { loadPriceOverride, readLedger, summarizeEvents, type PriceTable } from "@wolfpack/usage";
 import { HubError } from "../../server/errors.js";
 import { createTextFilePort, type TextFilePort } from "../../ports/text-file.js";
+import { resolveProjects, type WorkItemsOf } from "./usage-projects.js";
 
 type Measures = Pick<UsageSummaryRow, "calls" | "input" | "output" | "cacheRead" | "cacheWrite" | "apiUsd" | "notionalUsd" | "otherUsd" | "unpriced">;
 const zero = (): Measures => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 });
@@ -72,7 +73,6 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       throw new Error("malformed usage day file");
     return parsed.machines ?? {};
   }
-  /** Read path: tolerant. A bad day file is skipped and logged. */
   async function readDay(day: string): Promise<DayMachines> {
     try {
       return await readDayStrict(day);
@@ -157,7 +157,6 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       });
     },
 
-    /** One page of rows, keyset-paged on the sort key. `cursor` is opaque. */
     async list(f: UsageFilters, limit: number, cursor?: string): Promise<{ items: UsageSummaryRow[]; next: string | null }> {
       let after: string | undefined;
       if (cursor !== undefined) {
@@ -170,12 +169,20 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
       return { items, next };
     },
 
-    async stats(q: UsageStatsQuery): Promise<UsageStats> {
+    async stats(q: UsageStatsQuery, workItems: WorkItemsOf): Promise<UsageStats> {
       const { by, ...f } = q;
+      const matched = await rows(f);
+      const projects =
+        by === "project"
+          ? await resolveProjects(
+              matched.map((r) => r.item ?? ""),
+              workItems,
+            )
+          : undefined;
       const groups = new Map<string, Measures>();
       const total = zero();
-      for (const r of await rows(f)) {
-        const key = by === "day" ? r.day : (r[by] ?? NONE);
+      for (const r of matched) {
+        const key = by === "day" ? r.day : by === "project" ? (projects!.get(r.item ?? "")?.id ?? NONE) : (r[by] ?? NONE);
         let g = groups.get(key);
         if (!g) groups.set(key, (g = zero()));
         for (const m of Object.keys(total) as (keyof Measures)[]) {
@@ -183,7 +190,12 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
           total[m] += r[m];
         }
       }
-      return { by, groups: [...groups].sort(([a], [b]) => cmp(a, b)).map(([key, m]) => ({ key, ...m })), total };
+      const titles = projects && new Map([...projects.values()].map((p) => [p.id, p.title]));
+      return {
+        by,
+        groups: [...groups].sort(([a], [b]) => cmp(a, b)).map(([key, m]) => ({ key, ...(titles ? { title: titles.get(key) ?? null } : {}), ...m })),
+        total,
+      };
     },
   };
 }

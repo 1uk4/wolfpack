@@ -1,7 +1,8 @@
 import { HubError } from "../errors.js";
-import { USAGE_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
+import { LIMITS_BODY_LIMIT, USAGE_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
 import { ACTIVITY_BODY_LIMIT } from "../../services/activity/ingest.js";
-import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
+import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema, LimitsPostBodySchema } from "@wolfpack/protocol";
+import { loadMergedWorkStateAsync } from "../../services/work/work-reads.js";
 import type { Handler } from "../router.js";
 
 export const ACTIVITY_ROUTE_NAMES = [
@@ -9,6 +10,8 @@ export const ACTIVITY_ROUTE_NAMES = [
   "hubUsage",
   "hubUsageStats",
   "hubUsagePost",
+  "hubLimits",
+  "hubLimitsPost",
   "hubActivityHistory",
   "hubActivityStats",
   "hubActivityPresence",
@@ -34,10 +37,12 @@ export function createHubActivityRoutes(): Record<Name, Handler> {
       return send(res, 200, await usage.list(filters, limit, cursor));
     },
     hubUsageStats: async (ctx, { res, url, identity }) => {
-      const { usage } = ctx;
+      const { usage, roots, readableKbDomains } = ctx;
       const { deviceCaller } = ctx.gates;
       if (identity?.kind !== "worker") deviceCaller(identity);
-      return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
+      const q = parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams));
+      const readable = new Set(readableKbDomains(identity));
+      return send(res, 200, await usage.stats(q, async (domain) => (readable.has(domain) ? loadMergedWorkStateAsync(roots, domain) : new Map())));
     },
     hubUsagePost: async (ctx, { req, res, identity }) => {
       const { opts, usage, bus } = ctx;
@@ -53,6 +58,18 @@ export function createHubActivityRoutes(): Record<Name, Handler> {
       const ack = await usage.post(body);
       bus.emit({ type: "usage.summary", day: body.day, machine: body.machine, rows: ack.rows });
       return send(res, 200, ack);
+    },
+    hubLimits: async (ctx, { res, identity }) => {
+      const { opts, limits } = ctx;
+      const { deviceCaller } = ctx.gates;
+      if (identity?.kind !== "worker") deviceCaller(identity);
+      return send(res, 200, await limits.view((opts.now ?? Date.now)()));
+    },
+    hubLimitsPost: async (ctx, { req, res, identity }) => {
+      const { opts, limits } = ctx;
+      const body = parseBody(LimitsPostBodySchema, await readJson(req, { maxBytes: LIMITS_BODY_LIMIT, timeoutMs: opts.bodyTimeoutMs ?? 10_000 }));
+      if (identity?.hostId !== body.machine) throw new HubError("forbidden", "a machine token can post only its own machine readings");
+      return send(res, 200, await limits.post(body, (opts.now ?? Date.now)()));
     },
     hubActivityHistory: async (ctx, { res, url, identity }) => {
       const { activityHistory, readableKbDomains } = ctx;

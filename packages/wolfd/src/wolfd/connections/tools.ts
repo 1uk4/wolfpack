@@ -263,6 +263,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       else if (!latest) refused = [fail(NO_RULES), "no_rules"];
       else if (!still) refused = [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
       else if (!still.tool) refused = [fail(still.why), "refused"];
+      else if (still.ask) refused = [fail(`Not sent: ${JSON.stringify(args.tool)} now ${NEEDS_OK}. Call it again to ask.`), "refused"];
       else return { rule: still.rule, blocked: still.blocked };
       return undefined;
     };

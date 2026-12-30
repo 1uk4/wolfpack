@@ -512,7 +512,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
           const currentHash = tools.find((t) => t.name === tool)?.hash;
           const outcome = await withService(record, stop, async (s) => {
             // Read last, so a tool switched off or blocked meanwhile is not called.
-            const rules = await unlessAborted(stop, hub.rules());
+            const rules = await unlessAborted(stop, hub.rules()).catch(() => undefined);
+            if (!rules) return stop.aborted ? stopped() : notSent(new GatewayError("refused", "the current service rules could not be read"));
             const held = rules.connections.find((c) => c.id === connectionId);
             const rule = [...(held?.ask ?? []), ...(held?.allow ?? [])].find((r) => r.tool === tool);
             const origin = new URL(record.url).origin;
@@ -531,7 +532,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
         } catch (e) {
           if (stop.aborted || !current(record)) return stopped();
           void report(record, e);
-          return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the current rules or tool list could not be read"));
+          return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the tool list could not be read"));
         }
       },
   };

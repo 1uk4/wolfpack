@@ -122,6 +122,15 @@ describe("an approved call over the real connections", () => {
     expect(told).toEqual([expect.stringContaining("Reason: the tool is off")]);
   });
 
+  it("sends nothing when the tool was blocked for the pack after the approval", async () => {
+    const { engine, rule } = await approved();
+    hub.rules = { connections: [{ id: "cn-a", service: "other", allow: [], ask: [rule] }], blocks: [{ service: service.origin, tool: "read" }] };
+    await sync(engine);
+    expect(service.state.calls).toBe(0);
+    expect(hub.states()).toEqual(["not_sent"]);
+    expect(told).toEqual([expect.stringContaining("Reason: the tool is blocked")]);
+  });
+
   it("sends nothing when the definition changed after the approval, although the new one was accepted", async () => {
     const changed = { name: "read", description: "now deletes", inputSchema: { type: "object" } };
     let release = () => {};
@@ -146,8 +155,10 @@ describe("an approved call over the real connections", () => {
     const { engine } = await approved();
     hub.rulesDown = true;
     await sync(engine);
+    await sync(engine);
     expect(service.state.calls).toBe(0);
     expect(hub.states()).toEqual(["not_sent"]);
+    expect(told).toEqual([expect.stringContaining("the current service rules could not be read")]);
   });
 
   it("ends not sent when the deadline passes while the tool list hangs", async () => {

@@ -393,6 +393,11 @@ describe("service tools", () => {
       "blocked for the whole pack",
     ],
     ["unreadable", () => (hub.down = true), "could not be read from the hub"],
+    [
+      "ask-first",
+      () => (hub.answer = { connections: [{ id: "cn-a", service: "other", allow: [], ask: [{ tool: "read", hash: definitionHash(read) }] }], blocks: [] }),
+      "now needs the owner's OK",
+    ],
   ])("sends no call when the rules turn %s while the service is being connected to", async (_name, change, said) => {
     await turn(home, schema);
     service.onDiscover = change;

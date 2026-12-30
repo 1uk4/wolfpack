@@ -40,6 +40,7 @@ const service = {
   tools: [read] as object[],
   text: "forty-two",
   onCall: undefined as undefined | "drop" | "hang" | "error",
+  onDiscover: undefined as undefined | (() => void),
 };
 const LOOP = "work-demo-loop0001";
 
@@ -60,6 +61,7 @@ beforeEach(async () => {
     tools: [read],
     text: "forty-two",
     onCall: undefined,
+    onDiscover: undefined,
   });
   onScope = undefined;
   compacted = 0;
@@ -110,6 +112,7 @@ beforeEach(async () => {
         }),
       );
     };
+    if (rpc.method === "server/discover") service.onDiscover?.();
     if (rpc.method === "server/discover")
       return reply({
         supportedVersions: ["2026-07-28"],
@@ -367,13 +370,13 @@ describe("service tools", () => {
       "blocked for the whole pack",
     ],
     ["unreadable", () => (hub.down = true), "could not be read from the hub"],
-  ])("sends nothing when the rules turn %s while the call is being prepared", async (_name, change, said) => {
+  ])("sends no call when the rules turn %s while the service is being connected to", async (_name, change, said) => {
     await turn(home, schema);
-    const sent = service.requests;
-    onScope = change;
+    service.onDiscover = change;
     const [answer] = await turn(home, call());
+    expect(answer).toMatch(/^Not sent: |^Refused: /);
     expect(answer).toContain(said);
-    expect(service.requests).toBe(sent);
+    expect(service.calls).toEqual([]);
   });
 
   it("strips control and direction characters from a result and from the service's error", async () => {

@@ -23,7 +23,8 @@ export interface ServiceAccess {
     tool: string,
     args: Record<string, unknown>,
     check: { rule: ToolRule | undefined; blocked: readonly string[] },
-    options?: { signal?: AbortSignal },
+    /** `recheck` runs once connected, right before sending: its answer replaces `check`, and none means the call is not sent. */
+    options?: { signal?: AbortSignal; recheck?: () => Promise<{ rule: ToolRule | undefined; blocked: readonly string[] } | undefined> },
   ): Promise<CallOutcome>;
 }
 
@@ -429,7 +430,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       if (!current(record)) throw gone();
       return tools;
     },
-    async call(id, tool, args, check, { signal } = {}) {
+    async call(id, tool, args, check, { signal, recheck } = {}) {
       const record = records?.get(id);
       if (!record) return { status: "not_sent", error: notConnected() };
       const stop = withStop(signal);
@@ -438,8 +439,10 @@ export function createConnections(o: ConnectionsOptions): Connections {
         const currentHash = listing.tools.find((t) => t.name === tool)?.hash;
         // The call keeps `stop` alone: once sent it may finish, and the gateway sends nothing for a retired key.
         const outcome = await withService(record, whileCurrent(record, stop), async (s) => {
+          const latest = recheck ? await recheck() : check;
           if (!current(record)) return { status: "not_sent" as const, error: gone() };
-          return s.callTool(tool, args, { ...check, currentHash }, { signal: stop });
+          if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
+          return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
         });
         if (outcome.status !== "done") await report(record, outcome.error);
         return outcome;

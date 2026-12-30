@@ -247,14 +247,23 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     } catch {
       return stopped;
     }
-    const latest = await rules();
-    if (!latest) return [fail(NO_RULES), "no_rules"];
-    const now = latest.connections.find((x) => x.id === s.id);
-    if (!now) return [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
-    const still = judge(latest, now, args.tool, found.tool);
-    if (!still.tool) return [fail(still.why), "refused"];
+    let refused: [ToolResult, string] | undefined;
+    // Connecting can take long, at a pace the service sets: the rules are read again once it is done.
+    const recheck = async () => {
+      const latest = await rules();
+      const now = latest?.connections.find((x) => x.id === s.id);
+      const still = latest && now ? judge(latest, now, args.tool, found.tool) : undefined;
+      if (c.signal?.aborted) refused = stopped;
+      else if (!latest) refused = [fail(NO_RULES), "no_rules"];
+      else if (!still) refused = [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
+      else if (!still.tool) refused = [fail(still.why), "refused"];
+      else return { rule: still.rule, blocked: still.blocked };
+      return undefined;
+    };
     if (c.signal?.aborted) return stopped;
-    const o = await d.services.call(s.id, still.tool.name, input, { rule: still.rule, blocked: still.blocked }, { ...(c.signal ? { signal: c.signal } : {}) });
+    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}) };
+    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked }, options);
+    if (refused) return refused;
     return [outcomeText(o, c.signal?.aborted === true), o.status];
   }
 

@@ -27,10 +27,10 @@ The model has two tools. `service_tools` lists services and switched-on tools an
 2. reads the rules and pack blocks from the hub (never cached; no answer means refusal);
 3. compares the allowed definition hash with the service's tool list (cached up to five minutes);
 4. checks the model was given the parts of the schema the call relies on;
-5. reads the rules again and repeats the checks that depend on them;
-6. connects through the gateway, which checks the address, follows no redirect, sends the call at most once and caps the answer.
+5. connects through the gateway, which checks the address, follows no redirect and caps the answer;
+6. once connected, reads the rules again and repeats the checks that depend on them, then sends the call at most once.
 
-The answer is cut to size, stripped of the exact key and marked as outside text. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after step 5 can still be called that once. wolfd logs wolf, service ID, tool and outcome.
+The answer is cut to size, stripped of the exact key and marked as outside text. A failure after sending is reported as unknown and not retried; a call stopped midway tells the model it may have happened. A disconnect drops requests that have not been sent yet. A tool switched off after the rules were read in step 6 can still be called that once. wolfd logs wolf, service ID, tool and outcome.
 
 ## Who is trusted with what
 

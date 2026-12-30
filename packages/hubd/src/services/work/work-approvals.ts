@@ -512,6 +512,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       if (req.kind === "conflict") return approveConflict(all, req, by);
       if (req.kind === "message") throw new HubError("invalid_request", `request ${rid} is decided through its message`);
+      if (req.kind === "tool_call") throw new HubError("invalid_request", `request ${rid} is a tool call, which this hub cannot decide`);
       if (closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       const item = itemOf(req.workId);
       probeWorkStore(d.roots, String(item.domain));
@@ -578,6 +579,7 @@ export function createApprovalStore(d: ApprovalDeps) {
       if (!req) throw new HubError("not_found", `approval request not found: ${rid}`);
       if (req.status !== "pending") throw new HubError("invalid_request", `request ${rid} is already ${req.status}`);
       if (req.kind === "message") throw new HubError("invalid_request", `request ${rid} is decided through its message`);
+      if (req.kind === "tool_call") throw new HubError("invalid_request", `request ${rid} is a tool call, which this hub cannot decide`);
       // A conflict card stays decidable even when its item is gone, so the store probe is for the other kinds only.
       if (req.kind !== "conflict" && closeGone(all, rid).length) throw new HubError("not_found", `request ${rid} closed: ${GONE} (${req.workId})`);
       if (req.kind !== "conflict") probeWorkStore(d.roots, String(itemOf(req.workId).domain));

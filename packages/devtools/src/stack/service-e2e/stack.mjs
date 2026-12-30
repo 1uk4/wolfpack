@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { connectionSealContext, seal } from "../../../../client/dist/runtime/index.js";
 import { KNOWN_MODELS } from "../../../../engine/dist/index.js";
 import { createHubServer, createTokenStore } from "../../../../hubd/dist/index.js";
 import { bridge } from "./bridge.mjs";
@@ -32,7 +33,7 @@ export async function eventually(check, what, timeoutMs = 30_000) {
   }
 }
 
-const freePort = () =>
+export const freePort = () =>
   new Promise((done) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
       const { port } = s.address();
@@ -68,6 +69,8 @@ export async function startStack({
   messageCap = 12,
   modelUpstream,
   service,
+  prepare,
+  received,
 }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
@@ -117,7 +120,12 @@ export async function startStack({
         headers: { ...auth, "content-type": "application/json", ...(etag ? { "if-match": etag } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      const answer = await res.json().catch(() => ({}));
+      const text = await res.text();
+      received?.push(`${JSON.stringify([...res.headers])}\n${text}`);
+      let answer = {};
+      try {
+        answer = JSON.parse(text);
+      } catch {}
       if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
       return answer;
     };
@@ -126,6 +134,16 @@ export async function startStack({
     await api("POST", "/v1/machines", { name: hostId });
     for (const name of WOLVES) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
     const machineToken = redeem({ kind: "worker", hostId }, hostId, "worker", hostId).token;
+    const wolfToken = redeem({ scope: `wolf:w1@${hostId}` }, "e2e-w1").token;
+    const post = async (token, url, body) => {
+      const res = await fetch(hubUrl + url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const { error } = await res.json().catch(() => ({}));
+      return { status: res.status, message: error?.message ?? "" };
+    };
 
     for (const [i, name] of WOLVES.entries()) {
       const wolf = `${dir}/wolves/${name}`;
@@ -134,11 +152,13 @@ export async function startStack({
       fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${real}`);
     }
 
+    const extra = prepare?.(dir) ?? {};
     const cfg = {
       dir,
       root: ROOT,
       service,
-      hidden: [`${dir}/hub`, `${dir}/console-home`],
+      hidden: [`${dir}/hub`, `${dir}/console-home`, ...(extra.hidden ?? [])],
+      wolfArgs: extra.wolfArgs,
       readOnly: [`${dir}/logs`, `${dir}/service-requests.jsonl`],
       ...sockets,
       uid: process.getuid(),
@@ -166,6 +186,7 @@ export async function startStack({
     fs.writeFileSync(`${dir}/service-requests.jsonl`, "");
     run("machine", "unshare", [...unshare, process.execPath, `${HERE}/netns.mjs`], {
       env: {
+        ...extra.serviceEnv,
         PATH: process.env.PATH,
         HOME: cfg.home,
         E2E_CFG: JSON.stringify(cfg),
@@ -219,10 +240,36 @@ export async function startStack({
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);
     }
 
+    const idle = (id) => eventually(async () => !(await thread(id)).busy, `${id} is idle`);
+    async function say(id, input) {
+      const replies = async () => (await thread(id)).messages.filter((m) => m.role === "assistant" && m.text);
+      await idle(id);
+      const before = (await replies()).length;
+      await wolfd("POST", `/v1/threads/${encodeURIComponent(id)}/submit`, { input, whenBusy: "reject" });
+      return eventually(async () => {
+        const all = await replies();
+        return all.length > before && !(await thread(id)).busy && all.at(-1).text;
+      }, `${id} finishes its turn`);
+    }
+    async function sealed(wolf, connectionId, key) {
+      const { wolfKey } = await api("GET", `/v1/wolves/${wolf}/connections`);
+      const changeId = `ch-${randomUUID()}`;
+      const url = `${SERVICE_ORIGIN}/mcp`;
+      const bound = { wolf, connectionId, changeId, url, keyHeader: "Authorization", privateOrigin: SERVICE_ORIGIN };
+      const text = await seal(wolfKey.publicKey, { ...connectionSealContext(bound), key, issuedAt: Date.now() });
+      return { fingerprint: wolfKey.fingerprint, changeId, sealed: text, privateOrigin: SERVICE_ORIGIN };
+    }
+
     return {
       dir,
       hubUrl,
       api,
+      post,
+      tokens: { machine: machineToken, wolf: wolfToken },
+      idle,
+      say,
+      turn: (id, steps) => say(id, `!calls ${JSON.stringify(steps)}`),
+      sealed,
       stop,
       thread,
       wolfd,
@@ -235,8 +282,9 @@ export async function startStack({
           .split("\n")
           .filter(Boolean)
           .map((l) => JSON.parse(l)),
-      async restartWolfd(name) {
-        await unixRequest(sockets.machineControl, "POST", `/restart?wolf=${name}`);
+      signalWolfd: (name, signal) => unixRequest(sockets.machineControl, "POST", `/signal?wolf=${name}&signal=${signal}`),
+      async restartWolfd(name, signal = "SIGTERM") {
+        await unixRequest(sockets.machineControl, "POST", `/restart?wolf=${name}&signal=${signal}`);
         await ready(name);
       },
       async stopHub() {

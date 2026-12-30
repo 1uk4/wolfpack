@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { generateMachineKeyPair, keyFingerprint, seal, supportsX25519, unseal, connectionSealContext, signInSealContext } from "./seal.js";
+import {
+  generateMachineKeyPair,
+  keyFingerprint,
+  seal,
+  supportsX25519,
+  unseal,
+  connectionSealContext,
+  signInSealContext,
+  googleClientSealContext,
+} from "./seal.js";
 
 const ctx = { hostId: "mac-1", cmdId: "c-abc", slot: "anthropic" };
 
@@ -48,6 +57,18 @@ describe("seal", () => {
       { privateOrigin: "https://a.example" },
     ].map((swapped) => signInSealContext({ ...bound, ...swapped }));
     others.push(connectionSealContext({ ...bound, keyHeader: "ch-1" }));
+    for (const context of others) await expect(unseal(m.privateKeyPkcs8, sealed, context)).rejects.toMatchObject({ name: "OperationError" });
+  });
+
+  it("opens a sealed Google client only for its own wolf, change, connection and address", async () => {
+    const m = await generateMachineKeyPair();
+    const bound = { wolf: "w", changeId: "ch-1", connectionId: "cn-1", url: "https://example.com/?a=1" };
+    const sealed = await seal(m.publicKey, { ...googleClientSealContext(bound), key: "client", issuedAt: 1 });
+    expect((await unseal(m.privateKeyPkcs8, sealed, googleClientSealContext(bound))).key).toBe("client");
+    const others = [{ wolf: "v" }, { changeId: "ch-9" }, { connectionId: "cn-2" }, { url: "https://example.com/?a=2" }].map((swapped) =>
+      googleClientSealContext({ ...bound, ...swapped }),
+    );
+    others.push(signInSealContext({ ...bound, attemptId: "ch-1" }), connectionSealContext({ ...bound, keyHeader: "Authorization" }));
     for (const context of others) await expect(unseal(m.privateKeyPkcs8, sealed, context)).rejects.toMatchObject({ name: "OperationError" });
   });
 

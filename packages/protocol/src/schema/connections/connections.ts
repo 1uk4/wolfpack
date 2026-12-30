@@ -15,7 +15,7 @@ const NO_CONTROL = /^[^\u0000-\u001f\u007f]+$/;
 export const ConnectionIdSchema = z.string().regex(/^cn-[A-Za-z0-9-]{1,64}$/);
 /** Chosen by the browser, because the seal is bound to it. wolfd never accepts one twice. */
 export const ConnectionChangeIdSchema = z.string().regex(/^ch-[A-Za-z0-9-]{1,64}$/);
-export const ConnectionKindSchema = z.enum(["posthog", "other"]);
+export const ConnectionKindSchema = z.enum(["posthog", "google", "other"]);
 export type ConnectionKind = z.infer<typeof ConnectionKindSchema>;
 
 const parsedUrl = (s: string): URL | undefined => {
@@ -67,6 +67,17 @@ export const ConnectionFailureReasonSchema = z.enum([
 ]);
 export type ConnectionFailureReason = z.infer<typeof ConnectionFailureReasonSchema>;
 const FailureShape = { reason: ConnectionFailureReasonSchema, message: z.string().max(400).optional() };
+const PermissionNamesSchema = z
+  .array(
+    z
+      .string()
+      .max(200)
+      .regex(/^[^\u0000-\u001f\u007f]*$/),
+  )
+  .max(50);
+/** The permissions a refused sign-in asked for and got: names only. `granted` is absent when the service sent no list. */
+export const PermissionsSchema = z.strictObject({ requested: PermissionNamesSchema, granted: PermissionNamesSchema.optional() });
+export type Permissions = z.infer<typeof PermissionsSchema>;
 
 export const ConnectionAuthSchema = z.enum(["key", "oauth"]);
 export type ConnectionAuth = z.infer<typeof ConnectionAuthSchema>;
@@ -108,7 +119,7 @@ export const ConnectionSchema = z.strictObject({
   privateOrigin: ServiceOriginSchema.optional(),
   state: ConnectionStateSchema,
   /** The last failure. With `state: connected` a replacement key failed and the old one is still in use. */
-  failure: z.strictObject({ ...FailureShape, at: z.string().datetime() }).optional(),
+  failure: z.strictObject({ ...FailureShape, permissions: PermissionsSchema.optional(), at: z.string().datetime() }).optional(),
   /** A sealed key is waiting for the wolf. */
   keyPending: z.boolean(),
   /** The wolf has yet to answer a sign-in: `start` for the address to open, `finish` for the sealed pasted address. */
@@ -117,6 +128,8 @@ export const ConnectionSchema = z.strictObject({
   signIn: ConnectionSignInSchema.optional(),
   /** Signed out, and the wolf has yet to say it deleted its copy. */
   signOutPending: z.literal(true).optional(),
+  /** Other wolves use the same Google account. */
+  googleShared: z.literal(true).optional(),
   updatedAt: z.string().datetime(),
 });
 export type Connection = z.infer<typeof ConnectionSchema>;
@@ -132,10 +145,11 @@ export const WolfConnectionKeySchema = z.strictObject({
 });
 export type WolfConnectionKey = z.infer<typeof WolfConnectionKeySchema>;
 
+const SealedSchema = z.string().startsWith("v1.").max(8192);
 const SealedDeliveryShape = {
   changeId: ConnectionChangeIdSchema,
   /** `seal()` output, with the context from `connectionSealContext`. */
-  sealed: z.string().startsWith("v1.").max(8192),
+  sealed: SealedSchema,
   privateOrigin: ServiceOriginSchema.optional(),
 };
 
@@ -193,7 +207,12 @@ export const ConnectionChangeSchema = z.discriminatedUnion("kind", [
     keyHeader: KeyHeaderSchema,
     ...SealedDeliveryShape,
   }),
-  z.strictObject({ kind: z.literal("disconnect"), connectionId: ConnectionIdSchema, changeId: ConnectionChangeIdSchema }),
+  z.strictObject({
+    kind: z.literal("disconnect"),
+    connectionId: ConnectionIdSchema,
+    changeId: ConnectionChangeIdSchema,
+    revoke: z.boolean().optional(),
+  }),
 ]);
 export type ConnectionChange = z.infer<typeof ConnectionChangeSchema>;
 
@@ -206,16 +225,28 @@ const SignInTargetShape = {
 };
 export const SignInChangeSchema = z.discriminatedUnion("kind", [
   /** `changeId` is the attempt's id. */
-  z.strictObject({ kind: z.literal("sign_in_start"), ...SignInTargetShape }),
-  z.strictObject({ kind: z.literal("sign_in_finish"), ...SignInTargetShape, attemptId: ConnectionChangeIdSchema, sealed: SealedDeliveryShape.sealed }),
-  z.strictObject({ kind: z.literal("sign_out"), connectionId: ConnectionIdSchema, changeId: ConnectionChangeIdSchema }),
+  /** `client` is the owner's Google client, sealed with the context from `googleClientSealContext`. */
+  z.strictObject({ kind: z.literal("sign_in_start"), ...SignInTargetShape, client: SealedSchema.optional() }),
+  z.strictObject({
+    kind: z.literal("sign_in_finish"),
+    ...SignInTargetShape,
+    attemptId: ConnectionChangeIdSchema,
+    sealed: SealedSchema,
+    othersUseGoogle: z.boolean().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("sign_out"),
+    connectionId: ConnectionIdSchema,
+    changeId: ConnectionChangeIdSchema,
+    revoke: z.boolean().optional(),
+  }),
 ]);
 export type SignInChange = z.infer<typeof SignInChangeSchema>;
 
 export const AckConnectionChangeBodySchema = z.discriminatedUnion("ok", [
   /** `signIn` answers a `sign_in_start`, and nothing else. */
   z.strictObject({ ok: z.literal(true), signIn: SignInOfferSchema.optional() }),
-  z.strictObject({ ok: z.literal(false), ...FailureShape }),
+  z.strictObject({ ok: z.literal(false), ...FailureShape, permissions: PermissionsSchema.optional() }),
 ]);
 export type AckConnectionChangeBody = z.infer<typeof AckConnectionChangeBodySchema>;
 
@@ -255,10 +286,11 @@ export const PublishCatalogueBodySchema = z.strictObject({
 });
 export type PublishCatalogueBody = z.infer<typeof PublishCatalogueBodySchema>;
 
-/** A tool with no rule is off. A later `ask` mode is another member of this union. */
+/** A tool with no rule is off. `ask`: every call waits for the owner (schema/connections/tool-asks.ts). */
 export const ToolRuleSchema = z.discriminatedUnion("mode", [
   z.strictObject({ tool: ToolNameSchema, mode: z.literal("off") }),
   z.strictObject({ tool: ToolNameSchema, mode: z.literal("allow"), hash: DefinitionHashSchema }),
+  z.strictObject({ tool: ToolNameSchema, mode: z.literal("ask"), hash: DefinitionHashSchema }),
 ]);
 export type ToolRule = z.infer<typeof ToolRuleSchema>;
 export const PutToolRulesBodySchema = z.strictObject({ rules: z.array(ToolRuleSchema).min(1).max(CATALOGUE_TOOLS_MAX) });
@@ -272,7 +304,7 @@ export const ServiceBlockSchema = z.strictObject({
 export type ServiceBlock = z.infer<typeof ServiceBlockSchema>;
 
 /** `changed`: allowed once, but the definition differs now, so it is off until reviewed. `unavailable`: has a rule, no longer listed. */
-export const ToolStatusSchema = z.enum(["allowed", "off", "changed", "blocked", "unavailable"]);
+export const ToolStatusSchema = z.enum(["allowed", "ask", "off", "changed", "blocked", "unavailable"]);
 export type ToolStatus = z.infer<typeof ToolStatusSchema>;
 
 export const ConnectionToolSchema = z.strictObject({
@@ -282,7 +314,7 @@ export const ConnectionToolSchema = z.strictObject({
   hints: CatalogueToolSchema.shape.hints.optional(),
   hash: DefinitionHashSchema.optional(),
   schemaBytes: CatalogueToolSchema.shape.schemaBytes.optional(),
-  mode: z.enum(["off", "allow"]),
+  mode: z.enum(["off", "allow", "ask"]),
   status: ToolStatusSchema,
 });
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>;
@@ -311,6 +343,11 @@ export type ConnectionDetailResponse = z.infer<typeof ConnectionDetailResponseSc
 export const ListConnectionChangesResponseSchema = z.strictObject({ changes: z.array(z.union([ConnectionChangeSchema, SignInChangeSchema])) });
 export type ListConnectionChangesResponse = z.infer<typeof ListConnectionChangesResponseSchema>;
 
+/** `include=ask`: also the ask-first rules. Without it they are left out, because an older strict reader would refuse the whole answer. */
+export const ConnectionRulesQuerySchema = z.strictObject({ include: z.literal("ask").optional(), google: z.literal("1").optional() });
+
+const RuleRefSchema = z.strictObject({ tool: ToolNameSchema, hash: DefinitionHashSchema });
+
 /**
  * The current rules, read before every call and never cached. Only connections that may be used are listed (not off or disconnecting).
  * The address and header are deliberately absent: wolfd uses the ones it stored with the key.
@@ -320,7 +357,9 @@ export const ConnectionRulesResponseSchema = z.strictObject({
     z.strictObject({
       id: ConnectionIdSchema,
       service: ConnectionKindSchema,
-      allow: z.array(z.strictObject({ tool: ToolNameSchema, hash: DefinitionHashSchema })),
+      allow: z.array(RuleRefSchema),
+      /** Sent only when non-empty, and never also in `allow`: an older strict reader refuses the whole answer, so nothing runs. */
+      ask: z.array(RuleRefSchema).min(1).optional(),
     }),
   ),
   /** Applied over any allow. */

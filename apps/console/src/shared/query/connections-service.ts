@@ -3,6 +3,7 @@ import type {
   ConnectionTool,
   CreateConnectionBody,
   FinishSignInBody,
+  GoogleClientStatus,
   ListConnectionsResponse,
   ReplaceConnectionKeyBody,
   StartSignInBody,
@@ -20,6 +21,11 @@ export type ConnectionDetail = Pick<ConnectionDetailResponse, "connection" | "ca
 
 const listKey = (scope: string, wolf: string): QueryKey => ["pack", "connections", scope, wolf];
 const detailKey = (scope: string, wolf: string, id: string): QueryKey => ["pack", "connection", scope, wolf, id];
+
+export const googleClientQuery = (api: Api["googleClient"], scope: string): QueryDef<GoogleClientStatus> => ({
+  queryKey: ["pack", "google-client", scope],
+  queryFn: ({ signal }) => api.get(undefined, { signal }),
+});
 
 export const connectionQueries = {
   list: (api: ConnectionsApi, scope: string, wolf: string): QueryDef<ListConnectionsResponse> => ({
@@ -52,8 +58,8 @@ export const connectionMutations = {
     invalidate: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
     invalidateOnError: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
   }),
-  disconnect: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string }, unknown> => ({
-    mutationFn: ({ id }) => api.disconnect({ path: { name: wolf, id } }),
+  disconnect: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string; revokeAll?: boolean }, unknown> => ({
+    mutationFn: ({ id, revokeAll }) => api.disconnect({ path: { name: wolf, id }, ...(revokeAll ? { query: { revokeAll: "1" as const } } : {}) }),
     invalidate: () => [listKey(scope, wolf)],
     invalidateOnError: () => [listKey(scope, wolf)],
   }),

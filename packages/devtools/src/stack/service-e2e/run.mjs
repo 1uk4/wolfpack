@@ -34,6 +34,7 @@ const show = (rec) =>
     [
       `console:  ${rec.console}   sign in: ${rec.pairUrl}`,
       `add:      wolf w1 > Connections > Other service   address ${rec.serviceUrl}   key ${HAND_KEY}`,
+      ...(rec.asked ? [`waiting:  wolf w1, home thread: ${rec.asked} waits for your OK (hub-down / hub-up stop and start the hub)`] : []),
       `folder:   ${rec.dir}   (service log: service-requests.jsonl; logs/)`,
       `model:    ${rec.realModel ? "real" : 'scripted: a chat line `!calls [["service_tools",{}]]` runs tools'}`,
       `stop:     node ${path.relative(process.cwd(), fileURLToPath(import.meta.url))} stop`,
@@ -44,6 +45,8 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     keep: { type: "boolean" },
+    only: { type: "string" },
+    ask: { type: "boolean" },
     "console-port": { type: "string" },
     "real-model": { type: "boolean" },
     model: { type: "string" },
@@ -56,10 +59,16 @@ const rec = read();
 
 if (action === "check") {
   const { check } = await import("./check.mjs");
-  process.exit(await check({ keep: values.keep }));
+  process.exit(await check({ keep: values.keep, only: values.only }));
 } else if (action === "check-sign-in") {
   const { checkSignIn } = await import("./check-sign-in.mjs");
   process.exit(await checkSignIn({ keep: values.keep }));
+} else if (action === "check-google") {
+  const { checkGoogle } = await import("./check-google.mjs");
+  process.exit(await checkGoogle({ keep: values.keep }));
+} else if (action === "check-sign-in-console") {
+  const { checkSignInConsole } = await import("./check-sign-in-console.mjs");
+  process.exit(await checkSignInConsole({ keep: values.keep }));
 } else if (action === "serve") {
   if (running(rec)) throw new Error(`already running (pid ${rec.pid})`);
   const { startStack, SERVICE_ORIGIN } = await import("./stack.mjs");
@@ -74,15 +83,33 @@ if (action === "check") {
     secondModel: values["second-model"],
     messageCap: cap === undefined ? undefined : Number(cap),
   });
-  const now = { pid: process.pid, dir: s.dir, console: s.console, pairUrl: s.pairUrl, serviceUrl: `${SERVICE_ORIGIN}/mcp`, realModel };
-  fs.writeFileSync(STATE, JSON.stringify(now), { mode: 0o600 });
-  show(now);
+  let stopping;
+  const end = () => (stopping ??= s.stop());
   const stop = async () => {
-    await s.stop();
+    await end();
     fs.rmSync(STATE, { force: true });
     process.exit(0);
   };
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, stop);
+  let asked;
+  try {
+    asked = values.ask ? await (await import("./asks.mjs")).waitingAsk(s, HAND_KEY) : undefined;
+  } catch (e) {
+    await end();
+    throw e;
+  }
+  const now = { asked, pid: process.pid, dir: s.dir, console: s.console, pairUrl: s.pairUrl, serviceUrl: `${SERVICE_ORIGIN}/mcp`, realModel };
+  fs.writeFileSync(STATE, JSON.stringify(now), { mode: 0o600 });
+  show(now);
+  let up = true;
+  const hub = async (want) => {
+    if (want === up) return;
+    up = want;
+    await (want ? s.startHub() : s.stopHub());
+    console.log(`hub ${want ? "up" : "down"}`);
+  };
+  process.on("SIGUSR1", () => void hub(false));
+  process.on("SIGUSR2", () => void hub(true));
 } else if (action === "start") {
   if (running(rec)) throw new Error(`already running (pid ${rec.pid})`);
   fs.rmSync(STATE, { force: true });
@@ -105,6 +132,9 @@ else if (action === "stop") {
   process.kill(rec.pid, "SIGTERM");
   await eventually(() => !running(rec), "it exits", 30_000);
   console.log("stopped");
+} else if (action === "hub-down" || action === "hub-up") {
+  process.kill(rec.pid, action === "hub-down" ? "SIGUSR1" : "SIGUSR2");
+  console.log(action);
 } else if (action === "change-tool" || action === "restore-tool") {
   console.log(await unixRequest(socketsOf(rec.dir).serviceControl, "POST", "/", { changed: action === "change-tool" }));
 } else throw new Error(`unknown action "${action}"`);

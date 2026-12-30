@@ -10,9 +10,11 @@ export async function fakeHub() {
     heldCatalogue: undefined as Promise<void> | undefined,
     loseAcks: false,
     refuseOffers: false,
+    changeQueries: [] as string[],
     publicKeys: [] as string[],
     changes: [] as Record<string, unknown>[],
-    rules: [] as { id: string; service: "other"; allow: never[] }[],
+    rules: [] as { id: string; service: "other" | "google"; allow: { tool: string; hash: string }[]; ask?: { tool: string; hash: string }[] }[],
+    blocks: [] as { service: string; tool?: string }[],
     acks: [] as { changeId: string; body: unknown }[],
     catalogues: [] as { tools: { name: string }[] }[],
     statuses: [] as unknown[],
@@ -24,7 +26,8 @@ export async function fakeHub() {
     for await (const chunk of req) raw += chunk;
     if (hub.down) return void req.socket.destroy();
     const body = raw ? JSON.parse(raw) : {};
-    const path = req.url!.replace("/v1/wolves/w1/", "");
+    const [path = "", query = ""] = req.url!.replace("/v1/wolves/w1/", "").split("?");
+    if (path === "connection-changes") hub.changeQueries.push(query);
     const reply = (value: unknown, status = 200) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(value));
@@ -46,7 +49,10 @@ export async function fakeHub() {
       return reply({ fingerprint: "0123456789abcdef" });
     }
     if (path === "connection-changes") return reply({ changes: hub.changes });
-    if (path === "connection-rules") return reply({ connections: hub.rules, blocks: [] });
+    if (path === "connection-rules") {
+      const asks = new URLSearchParams(query).get("include") === "ask";
+      return reply({ connections: asks ? hub.rules : hub.rules.map(({ ask: _ask, ...r }) => r), blocks: hub.blocks });
+    }
     const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
     if (ack) {
       if (hub.loseAcks) return void req.socket.destroy();

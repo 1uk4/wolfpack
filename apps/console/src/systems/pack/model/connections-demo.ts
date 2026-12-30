@@ -35,6 +35,7 @@ function otherTools(): ConnectionTool[] {
   return [
     tool("read_notes", { hints: { readOnly: true }, ...allowed }),
     tool("search_notes", { hints: { readOnly: true }, mode: "allow", status: "changed" }),
+    tool("send_note", { mode: "ask", status: "ask" }),
     tool("delete_everything", { hints: { destructive: true }, status: "blocked" }),
     tool("old_export", { status: "unavailable", mode: "allow", description: undefined, hash: undefined, hints: undefined }),
     tool(`<img src=x onerror=alert(1)>_${"x".repeat(90)}`, { description: `<a href="https://example.com">click</a> \u202e${long}`.slice(0, 1000) }),
@@ -46,7 +47,7 @@ function posthogTools(): ConnectionTool[] {
   const [dashboards, insights, flags, projects] = POSTHOG_ROWS;
   return POSTHOG_ROWS.flatMap((row) =>
     row.tools.flatMap((name, i) => {
-      if (row === dashboards) return [tool(name, allowed)];
+      if (row === dashboards) return [tool(name, i ? { mode: "ask", status: "ask" } : allowed)];
       if (row === insights) return [tool(name, { mode: "allow", status: "changed" })];
       if (row === flags) return i === 0 ? [tool(name, { status: "blocked" })] : i === 1 ? [] : [tool(name, allowed)];
       return [tool(name, row === projects ? { status: "blocked" } : {})];
@@ -55,7 +56,12 @@ function posthogTools(): ConnectionTool[] {
 }
 
 function changedPosthogTools(): ConnectionTool[] {
-  return POSTHOG_ROWS.flatMap((row) => row.tools.map((name, i) => tool(name, i < 2 ? { mode: "allow", status: "changed" } : allowed)));
+  const [dashboards, , , , , charts] = POSTHOG_ROWS;
+  return POSTHOG_ROWS.flatMap((row) => {
+    const changed = { mode: row === dashboards ? "ask" : "allow", status: "changed" } as const;
+    const count = row === charts ? row.tools.length - 1 : 2;
+    return row.tools.map((name, i) => tool(name, i < count ? changed : allowed));
+  });
 }
 
 const states = (): Connection[] => [
@@ -204,7 +210,8 @@ export function demoConnections(scenario: string): ConnectionsApi {
     setRules: async ({ path, body }) => {
       tools[path.id] = (tools[path.id] ?? []).map((t) => {
         const rule = body.rules.find((r) => r.tool === t.name);
-        return !rule || t.status === "blocked" ? t : { ...t, mode: rule.mode, status: rule.mode === "allow" ? "allowed" : "off" };
+        const status = rule?.mode === "allow" ? "allowed" : rule?.mode;
+        return !rule || !status || t.status === "blocked" ? t : { ...t, mode: rule.mode, status };
       });
       return { ok: true };
     },

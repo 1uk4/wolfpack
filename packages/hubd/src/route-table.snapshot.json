@@ -1,4 +1,11 @@
 {
+  "DELETE /v1/google-client": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
   "DELETE /v1/keys/:slot": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -180,6 +187,13 @@
     "worker": "200 stream",
     "wolfScoped": "200 stream",
     "owner": "200 stream"
+  },
+  "GET /v1/google-client": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
   },
   "GET /v1/graph": {
     "none": "401 unauthenticated",
@@ -664,6 +678,13 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
+  "GET /v1/wolves/:name/limits": {
+    "none": "401 unauthenticated",
+    "browser": "404 not_found",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "404 not_found"
+  },
   "GET /v1/wolves/:name/memory": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
@@ -783,14 +804,14 @@
     "wolfScoped": "403 forbidden",
     "owner": "404 not_found"
   },
-  "GET /v1/wolves/:name/usage": {
+  "GET /v1/wolves/:name/tool-asks": {
     "none": "401 unauthenticated",
-    "browser": "404 not_found",
+    "browser": "403 forbidden",
     "worker": "403 forbidden",
     "wolfScoped": "403 forbidden",
-    "owner": "404 not_found"
+    "owner": "403 forbidden"
   },
-  "GET /v1/wolves/:name/limits": {
+  "GET /v1/wolves/:name/usage": {
     "none": "401 unauthenticated",
     "browser": "404 not_found",
     "worker": "403 forbidden",
@@ -1441,6 +1462,27 @@
     "wolfScoped": "403 forbidden",
     "owner": "handler"
   },
+  "POST /v1/wolves/:name/tool-asks": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/wolves/:name/tool-asks/:id/claim": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
+  "POST /v1/wolves/:name/tool-asks/:id/result": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "403 forbidden"
+  },
   "POST /v1/wolves/:name/work/:id/graduate/confirm": {
     "none": "401 unauthenticated",
     "browser": "handler",
@@ -1617,6 +1659,13 @@
     "owner": "handler"
   },
   "POST /v1/workspaces": {
+    "none": "401 unauthenticated",
+    "browser": "403 forbidden",
+    "worker": "403 forbidden",
+    "wolfScoped": "403 forbidden",
+    "owner": "handler"
+  },
+  "PUT /v1/google-client": {
     "none": "401 unauthenticated",
     "browser": "403 forbidden",
     "worker": "403 forbidden",

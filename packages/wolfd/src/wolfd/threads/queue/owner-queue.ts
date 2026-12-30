@@ -60,8 +60,9 @@ export class OwnerQueue {
   }
 
   /** Whether a queued or withdrawn-and-waiting message contains `needle`. */
-  holds(needle: string): boolean {
-    return [...[...this.ownerQueued].map(([, i]) => i), ...this.withdrawn].some((i) => i.text.includes(needle));
+  holds(match: string | ((text: string) => boolean)): boolean {
+    const test = typeof match === "string" ? (text: string) => text.includes(match) : match;
+    return [...[...this.ownerQueued].map(([, i]) => i), ...this.withdrawn].some((i) => test(i.text));
   }
 
   /** Is anything still waiting to reach the model? */

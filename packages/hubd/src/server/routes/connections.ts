@@ -1,7 +1,11 @@
-import { keyFingerprint } from "@wolfpack/client/runtime";
+import { googleClientSealContext, keyFingerprint, seal } from "@wolfpack/client/runtime";
 import {
   AckConnectionChangeBodySchema,
+  ClaimToolAskBodySchema,
+  FileToolAskBodySchema,
+  ToolAskResultBodySchema,
   ConnectionIdSchema,
+  ConnectionRulesQuerySchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
   FinishSignInBodySchema,
@@ -12,7 +16,10 @@ import {
   StartSignInBodySchema,
   WolfConnectionKeySchema,
   type ServiceBlock,
+  type SignInChange,
+  type ConnectionChange,
 } from "@wolfpack/protocol";
+import type { GoogleClientStore } from "../../services/connections/google-client-store.js";
 import { readPack } from "../../ports/pack-file.js";
 import { writeActor } from "../actor.js";
 import type { HubCtx } from "../context.js";
@@ -36,6 +43,10 @@ export const CONNECTION_ROUTE_NAMES = [
   "hubPutConnectionStatus",
   "hubPutConnectionCatalogue",
   "hubConnectionRules",
+  "hubFileToolAsk",
+  "hubListToolAsks",
+  "hubClaimToolAsk",
+  "hubToolAskResult",
 ] as const;
 type Name = (typeof CONNECTION_ROUTE_NAMES)[number];
 
@@ -55,7 +66,7 @@ function wolfFor(ctx: HubCtx, { req, identity, params }: RouteArgs): string {
 }
 const connectionId = (params: Record<string, string>) => parseBody(ConnectionIdSchema, params.id);
 
-async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
+export async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
   const pack = await readPack(ctx.dataDir).catch(() => undefined);
   if (!pack) throw new HubError("engine_error", "pack.yaml cannot be read, so the service blocks are unknown");
   return pack.serviceBlocks ?? [];
@@ -75,8 +86,28 @@ async function received<T, U = T>(
   return { wolf: allowed(ctx, args), b };
 }
 const OK = { ok: true };
+const asksForGoogle = (a: RouteArgs) => a.url.searchParams.get("google") === "1";
 
-const handlers: Record<Name, Handler> = {
+async function withGoogleClient(ctx: HubCtx, store: GoogleClientStore, wolf: string, changes: (ConnectionChange | SignInChange)[]) {
+  const publicKey = ctx.connections.list(wolf).wolfKey?.publicKey;
+  return Promise.all(
+    changes.map(async (change) => {
+      if (change.kind !== "sign_in_start" || change.service !== "google" || !publicKey) return change;
+      let client: ReturnType<GoogleClientStore["withSecret"]>;
+      try {
+        client = store.withSecret();
+      } catch {
+        return change;
+      }
+      if (!client) return change;
+      const { changeId, connectionId, url } = change;
+      const key = JSON.stringify({ id: client.clientId, secret: client.clientSecret });
+      return { ...change, client: await seal(publicKey, { ...googleClientSealContext({ wolf, changeId, connectionId, url }), key, issuedAt: ctx.now() }) };
+    }),
+  );
+}
+
+export const createHubConnectionRoutes = (google: GoogleClientStore): Record<Name, Handler> => ({
   hubListConnections: (ctx, a) => send(a.res, 200, ctx.connections.list(ownerFor(ctx, a))),
   hubCreateConnection: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, CreateConnectionBodySchema);
@@ -105,7 +136,7 @@ const handlers: Record<Name, Handler> = {
   },
   hubDeleteConnection: (ctx, a) => {
     const wolf = ownerFor(ctx, a);
-    send(a.res, 200, { connection: ctx.connections.disconnect(wolf, connectionId(a.params)) });
+    send(a.res, 200, { connection: ctx.connections.disconnect(wolf, connectionId(a.params), { revokeAll: a.url.searchParams.get("revokeAll") === "1" }) });
   },
   hubPutConnectionRules: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, PutToolRulesBodySchema);
@@ -120,7 +151,13 @@ const handlers: Record<Name, Handler> = {
     ctx.connections.registerKey(wolf, b.publicKey, b.fingerprint);
     send(a.res, 200, { fingerprint: b.fingerprint });
   },
-  hubListConnectionChanges: (ctx, a) => send(a.res, 200, { changes: ctx.connections.changes(wolfFor(ctx, a)) }),
+  hubListConnectionChanges: async (ctx, a) => {
+    const wolf = wolfFor(ctx, a);
+    const changes = await withGoogleClient(ctx, google, wolf, ctx.connections.changes(wolf, { google: asksForGoogle(a) }));
+    wolfFor(ctx, a);
+    a.res.setHeader("Cache-Control", "no-store");
+    send(a.res, 200, { changes });
+  },
   hubAckConnectionChange: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, wolfFor, AckConnectionChangeBodySchema);
     ctx.connections.ack(wolf, a.params.changeId!, b);
@@ -144,8 +181,26 @@ const handlers: Record<Name, Handler> = {
   hubConnectionRules: async (ctx, a) => {
     const wolf = wolfFor(ctx, a);
     const blocks = await packBlocks(ctx);
-    send(a.res, 200, { connections: ctx.connections.rules(wolf), blocks });
+    const { include, google } = parseBody(ConnectionRulesQuerySchema, Object.fromEntries(a.url.searchParams));
+    send(a.res, 200, { connections: ctx.connections.rules(wolf, include === "ask", { google: google === "1" }), blocks });
   },
-};
-
-export const createHubConnectionRoutes = (): Record<Name, Handler> => handlers;
+  hubFileToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, FileToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.file(wolf, b, blocks) });
+  },
+  hubListToolAsks: async (ctx, a) => {
+    const wolf = wolfFor(ctx, a);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { asks: ctx.connections.asks.list(wolf, blocks) });
+  },
+  hubClaimToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ClaimToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.claim(wolf, a.params.id!, b, blocks) });
+  },
+  hubToolAskResult: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ToolAskResultBodySchema);
+    send(a.res, 200, { ask: ctx.connections.asks.result(wolf, a.params.id!, b) });
+  },
+});

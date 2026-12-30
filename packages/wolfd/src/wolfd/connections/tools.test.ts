@@ -7,12 +7,15 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { conversationReaderFor, ENGINE_CONTEXT, openWolfEngine, type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
 import { definitionHash } from "@wolfpack/gateway";
 import { connectServiceOn } from "@wolfpack/gateway/client";
+import { tokenKeeperOn } from "../../../../gateway/dist/oauth/renewal.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createScriptedModel, fauxAssistantMessage, fauxToolCall, type ScriptedModel } from "../testing/scripted-model.js";
 import { LoopThreads } from "../loops/loop-thread.js";
 import { startTestWolf } from "../testing/test-wolf.js";
 import { saveThread } from "../threads/threads.js";
+import { fakeGoogleApi, googleUrl, storedSignIn, TOKEN } from "./__fixtures__/google.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections, type Connections } from "./connections.js";
 import { createDenStore } from "./den-store.js";
 import { createServiceToolsExtension } from "./tools.js";
@@ -35,6 +38,8 @@ let logs: string[];
 let hubUrl: string;
 let onScope: (() => void) | undefined;
 let keepFails = false;
+let google: ReturnType<typeof fakeGoogleApi>;
+let duringGoogle: (() => Promise<void>) | undefined;
 const hub = { down: false, answer: undefined as unknown, changes: [] as object[] };
 const service = {
   requests: 0,
@@ -72,7 +77,13 @@ beforeEach(async () => {
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
   hubServer = http.createServer((req, res) => {
     if (hub.down) return void req.socket.destroy();
-    const path = req.url!.replace("/v1/wolves/w1/", "");
+    const { pathname, searchParams } = new URL(req.url!, "http://hub");
+    const path = pathname.replace("/v1/wolves/w1/", "");
+    const known = hub.answer as { connections: object[] } | undefined;
+    const answer =
+      searchParams.get("include") === "ask" || !known?.connections
+        ? known
+        : { ...known, connections: known.connections.map((c) => ({ ...c, ask: undefined })) };
     if (path === `/v1/work/${LOOP}`) {
       const loop = { repeat: "0 2 * * *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
       const item = { id: LOOP, kind: "task", title: "Nightly", stage: "in_build", domain: "demo", dependsOn: [], loop };
@@ -81,7 +92,7 @@ beforeEach(async () => {
     }
     const body =
       path === "connection-rules"
-        ? hub.answer
+        ? answer
         : path === "connection-changes"
           ? { changes: hub.changes }
           : path.endsWith("/ack")
@@ -136,6 +147,9 @@ beforeEach(async () => {
 
   hubUrl = `http://127.0.0.1:${await listen(hubServer)}`;
   const origin = `http://svc.test:${await listen(serviceServer)}`;
+  google = fakeGoogleApi();
+  duringGoogle = undefined;
+  storedSignIn(den, "cn-g", { url: googleUrl(), origin, accessToken: TOKEN });
   const store = createDenStore(den);
   store.open(() => {});
   store.writeMarks({});
@@ -156,14 +170,22 @@ beforeEach(async () => {
     dial: () => "127.0.0.1",
     localAddresses: () => [],
   };
-  connections = createConnections({
-    den,
-    wolf: "w1",
-    hub: serviceHub,
-    seal,
-    log: (l) => logs.push(l),
-    connect: (o) => connectServiceOn(network, { ...o, timeoutMs: 3000 }),
-  });
+  connections = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: serviceHub,
+      seal,
+      log: (l) => logs.push(l),
+      connect: (o) => connectServiceOn(network, { ...o, timeoutMs: 3000 }),
+      oauth: { tokenKeeper: (tokens) => tokenKeeperOn(network, tokens) },
+      requester: async (request) => {
+        const answer = await google.requester(request);
+        await duringGoogle?.();
+        return answer;
+      },
+    }),
+  );
   await connections.sync();
 
   scripted = createScriptedModel([]);
@@ -387,6 +409,11 @@ describe("service tools", () => {
       "blocked for the whole pack",
     ],
     ["unreadable", () => (hub.down = true), "could not be read from the hub"],
+    [
+      "ask-first",
+      () => (hub.answer = { connections: [{ id: "cn-a", service: "other", allow: [], ask: [{ tool: "read", hash: definitionHash(read) }] }], blocks: [] }),
+      "now needs the owner's OK",
+    ],
   ])("sends no call when the rules turn %s while the service is being connected to", async (_name, change, said) => {
     await turn(home, schema);
     service.onDiscover = change;
@@ -544,4 +571,79 @@ describe("service tools", () => {
       await wolf.stop();
     }
   }, 30_000);
+});
+
+describe("why a Google call was not sent", () => {
+  const times = { start: "2027-01-05T10:00:00Z", end: "2027-01-05T11:00:00Z" };
+
+  async function googleCall(tool: string, args: Record<string, unknown>) {
+    const tools = await connections.tools("cn-g");
+    hub.answer = { connections: [{ id: "cn-g", service: "google", allow: tools.map((t) => ({ tool: t.name, hash: t.hash })) }], blocks: [] };
+    const results = await turn(home, [["service_tools", { service: "cn-g", tool }]], [["service_call", { service: "cn-g", tool, args }]]);
+    return results.at(-1)!;
+  }
+
+  it.each([
+    ["the call needs the owner's OK", "delete_event", { eventId: "e1" }, "This needs the owner's OK, and asking first isn't available yet. Nothing was sent."],
+    ["the arguments are rejected", "list_events", { maxResults: 0 }, "these arguments are not accepted. maxResults:"],
+    ["the event cannot be read", "update_event", { eventId: "bare", ...times }, "the event could not be read, so nothing was changed: it has no version"],
+    ["the event is cancelled", "update_event", { eventId: "gone", ...times }, "the event is cancelled, so nothing was changed."],
+  ])("gives the backend's own reason when %s", async (_why, tool, args, reason) => {
+    google.putEvent({ id: "e1" });
+    google.putEvent({ id: "gone", status: "cancelled" });
+    google.events.set("bare", { id: "bare" });
+    const answer = await googleCall(tool, args);
+    expect(answer).toContain(`Not sent: ${reason}`);
+    expect(answer).not.toContain("disconnected");
+    expect(google.writes()).toEqual([]);
+  });
+
+  it("refuses every Gmail tool for a pack block on Gmail's address and leaves Calendar working", async () => {
+    const gmail = ["search_messages", "read_message", "read_thread", "list_drafts", "create_draft", "update_draft"];
+    const tools = await connections.tools("cn-g");
+    const answer = (service: string) =>
+      (hub.answer = { connections: [{ id: "cn-g", service: "google", allow: tools.map((t) => ({ tool: t.name, hash: t.hash })) }], blocks: [{ service }] });
+    const send = (tool: string): Step => [["service_call", { service: "cn-g", tool, args: {} }]];
+    const events: Step[] = [[["service_tools", { service: "cn-g", tool: "list_events" }]], send("list_events")];
+
+    answer("https://gmail.googleapis.com");
+    for (const tool of gmail) expect((await turn(home, send(tool)))[0], tool).toContain("blocked for the whole pack");
+    expect(google.requests).toEqual([]);
+    expect((await turn(home, ...events)).at(-1)).toMatch(/^Done\./);
+    expect(google.requests).toHaveLength(1);
+
+    answer("https://www.googleapis.com");
+    expect((await turn(home, send("list_events")))[0]).toContain("blocked for the whole pack");
+    expect(google.requests).toHaveLength(1);
+  });
+
+  it("keeps Google's own text quoted and inside the outside-text markers", async () => {
+    google.drafts.set("d1", {
+      id: "d1",
+      message: {
+        payload: {
+          mimeType: "text/plain",
+          headers: [
+            { name: "To", value: "alice@example.com" },
+            { name: "Cc", value: "bob@example.com" },
+          ],
+          body: { data: Buffer.from("Hi").toString("base64url") },
+        },
+      },
+    });
+    const answer = await googleCall("update_draft", { draftId: "d1", to: ["alice@example.com"], subject: "s", body: "b" });
+    expect(answer).toMatch(/^Not sent: [^\n]*nothing was changed[^\n]*\nText from an outside service[^\n]*\nbegin (outside-\w+)\n(\| [^\n]*\n)+end \1$/);
+    expect(answer).toContain("bob@example.com");
+  });
+
+  it("says the service was disconnected when it was, during the call", async () => {
+    google.putEvent({ id: "e1" });
+    duringGoogle = async () => {
+      duringGoogle = undefined;
+      hub.changes = [{ kind: "disconnect", changeId: "ch-off", connectionId: "cn-g" }];
+      await connections.sync();
+    };
+    expect(await googleCall("update_event", { eventId: "e1", ...times })).toBe("Not sent: the service was disconnected or its key changed.");
+    expect(google.writes()).toEqual([]);
+  });
 });

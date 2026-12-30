@@ -1,6 +1,14 @@
 import { AnswerCardBodySchema, BindCardTextBodySchema, CardNoteBodySchema, SaveCardPageBodySchema, SubmitCardBodySchema } from "@wolfpack/protocol";
+import { isToolAskCall } from "../connections/ask-host.js";
 import { HttpError } from "../http-error.js";
+import type { ThreadRuntime } from "../threads/thread.js";
 import type { RouteDef } from "./router.js";
+
+/** A wolf can reach these routes, so none of them may settle a waiting call: the owner decides on the hub, signed in. */
+function refuseToolAsk(t: ThreadRuntime, callId: string): void {
+  if (t.isClassifierCard(callId) && isToolAskCall(callId))
+    throw new HttpError("invalid_request", "this row is decided by the owner with its own buttons; it cannot be answered or dismissed here");
+}
 
 export function cardsRoutes(): RouteDef[] {
   return [
@@ -14,6 +22,7 @@ export function cardsRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
+        refuseToolAsk(t, params.callId);
         await svc.assertOpen(t);
         const body = AnswerCardBodySchema.safeParse(await c.body());
         if (!body.success) throw new HttpError("invalid_request", "body must be {answers: {<fieldId>: {value, other?}}, tool?}");
@@ -90,6 +99,7 @@ export function cardsRoutes(): RouteDef[] {
       handler: async (c) => {
         const { params, svc } = c;
         const t = svc.checkThread(params.id);
+        refuseToolAsk(t, params.callId);
         // A closed thread's card is only cleared: nothing reaches the model.
         const closed = await svc.assertOpen(t).then(
           () => false,

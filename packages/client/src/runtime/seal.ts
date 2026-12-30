@@ -44,6 +44,10 @@ export function signInSealContext(c: {
   return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify(["sign_in", c.connectionId, c.attemptId, c.url, c.privateOrigin ?? null]) };
 }
 
+export function googleClientSealContext(c: { wolf: string; changeId: string; connectionId: string; url: string }): SealContext {
+  return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify(["google_client", c.connectionId, c.url]) };
+}
+
 export function b64uEncode(b: Uint8Array): string {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);

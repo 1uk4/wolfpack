@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { connectionSealContext, seal as sealKey } from "@wolfpack/client/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHub } from "./__fixtures__/hub.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createConnections, type Connections } from "./connections.js";
@@ -56,15 +57,17 @@ afterEach(async () => {
 });
 
 function wolfd(): Connections {
-  const c = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: (l) => logs.push(l),
-    connect: service.connect,
-    now: () => clock,
-  });
+  const c = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: (l) => logs.push(l),
+      connect: service.connect,
+      now: () => clock,
+    }),
+  );
   running.push(c);
   return c;
 }
@@ -544,7 +547,9 @@ describe("service keys on the wolf", () => {
   });
 
   it("logs a second hub outage too", async () => {
-    const c = createConnections({ den, wolf: "w1", hub: connectionsHub({ url: hub.url, token: "t" }, "w1"), seal, log: (l) => logs.push(l), pollMs: 10 });
+    const c = createConnections(
+      testOptions({ den, wolf: "w1", hub: connectionsHub({ url: hub.url, token: "t" }, "w1"), seal, log: (l) => logs.push(l), pollMs: 10 }),
+    );
     running.push(c);
     const outages = () => logs.filter((l) => l.includes("cannot reach the hub")).length;
     hub.down = true;
@@ -555,5 +560,93 @@ describe("service keys on the wolf", () => {
     await expect.poll(() => hub.publicKeys.length).toBeGreaterThan(before);
     hub.down = true;
     await expect.poll(outages).toBe(2);
+  });
+});
+
+describe("running an approved call", () => {
+  const approvedCall = { connectionId: "cn-a", tool: "read", args: {}, summary: "Read", emailGuests: false };
+  const signal = () => new AbortController().signal;
+
+  async function ready() {
+    const c = await connected();
+    const hash = (await c.toolHash("cn-a", "read", signal()))!;
+    const rule = { tool: "read", hash };
+    hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [rule] }];
+    return { c, rule, hash, generation: c.credential("cn-a")!.generation };
+  }
+
+  it("calls a tool set to ask or to allow, and nothing that is off, changed or blocked now", async () => {
+    const { c, rule, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done", text: "data" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "off" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [{ ...rule, hash: "0".repeat(64) }] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "changed" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
+    for (const block of [{ service: service.origin, tool: "read" }, { service: service.origin }]) {
+      hub.blocks = [block];
+      expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "blocked" });
+    }
+    hub.blocks = [];
+    const guarded = { ...approvedCall, precondition: { eventId: "ev-1", etag: '"1"' } };
+    expect(await c.runFor(hash)(guarded, signal())).toMatchObject({ status: "not_sent" });
+    expect(service.state.calls).toBe(2);
+  });
+
+  it("lists the tools anew for each hash, and gives up when the signal aborts", async () => {
+    const { c, rule } = await ready();
+    const listed = service.state.listed;
+    expect(await c.toolHash("cn-a", "read", signal())).toBe(rule.hash);
+    expect(service.state.listed).toBe(listed + 1);
+    const release = hold("tools/list");
+    const stop = new AbortController();
+    const hash = c.toolHash("cn-a", "read", stop.signal);
+    stop.abort();
+    await expect(hash).rejects.toThrow("stopping");
+    release();
+  });
+
+  it("sends nothing for a signal already aborted", async () => {
+    const { c, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, AbortSignal.abort())).toMatchObject({ status: "not_sent" });
+    expect(service.state.calls).toBe(0);
+  });
+
+  it.each([
+    ["a disconnect", "tools/list", "not_sent", 0],
+    ["a disconnect", "tools/call", "unknown", 1],
+    ["a key replacement", "tools/list", "not_sent", 0],
+    ["a key replacement", "tools/call", "unknown", 1],
+  ] as const)("acknowledges %s during %s only once the run has settled", async (what, method, status, calls) => {
+    const { c, generation, hash } = await ready();
+    const release = hold(method);
+    let settle = () => {};
+    const settled = new Promise<void>((done) => (settle = done));
+    let outcome: unknown;
+    const use = c.withConnection("cn-a", generation, async (stop) => {
+      outcome = await c.runFor(hash)(approvedCall, stop);
+      await settled;
+      return outcome;
+    });
+    await expect.poll(() => service.state.waiting).toContain(method);
+    service.state.hold[method] = undefined;
+    if (what === "a disconnect") hub.changes.push(disconnect("ch-off"));
+    else await keyChange("ch-2", NEW);
+    const acked = hub.acks.length;
+    const synced = c.sync();
+    await expect.poll(() => outcome).toMatchObject({ status });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(hub.acks).toHaveLength(acked);
+    let entered = false;
+    expect(await c.withConnection("cn-a", generation, async () => (entered = true))).toBeUndefined();
+    expect(entered).toBe(false);
+    settle();
+    await synced;
+    expect(lastAck()).toEqual({ ok: true });
+    release();
+    await use;
+    expect(service.state.calls).toBe(calls);
   });
 });

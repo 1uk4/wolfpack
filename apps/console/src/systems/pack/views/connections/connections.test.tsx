@@ -238,12 +238,13 @@ describe("Connections screens", () => {
     assert.equal(body.privateOrigin, ORIGIN);
   });
 
-  it("says allowed tools stay allowed when replacing a key, not that everything starts off", async () => {
+  it("says switched-on tools stay switched on when replacing a key, not that everything starts off", async () => {
     const hint = async (tools: unknown[]) => text((await setup("connections=cn-1&replace=1", [tool("list", {})], "other", tools)).host);
     const kept = await hint([tool("read", { mode: "allow", status: "allowed" })]);
-    assert.match(kept, /Tools you already allowed stay allowed with the new key\./);
+    assert.match(kept, /Tools you already switched on stay switched on with the new key\./);
     assert.doesNotMatch(kept, /Everything starts off/);
-    assert.doesNotMatch(await hint([]), /Everything starts off|stay allowed/);
+    assert.match(await hint([tool("read", { mode: "ask", status: "ask" })]), /stay switched on with the new key/);
+    assert.doesNotMatch(await hint([tool("read", {})]), /Everything starts off|stay switched on/);
   });
 
   it("offers no key form until the connection has loaded from the hub", async () => {
@@ -385,6 +386,69 @@ describe("Connections screens", () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);
   });
+
+  it("saves Ask first with the tool's current hash", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note")]);
+    await click(segment(f.host, "send_note", "Ask first"));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "send_note", mode: "ask", hash: "sha256:send_note00000000000" }] });
+  });
+
+  it("asks first for a changed tool only after its review and confirmation", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note", { mode: "ask", status: "changed" })]);
+    assert.equal(segment(f.host, "send_note", "Ask first").disabled, true);
+    await click(button(f.host, /^Review and ask first$/));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: ask first for send_note$/));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "send_note", mode: "ask", hash: "sha256:send_note00000000000" }] });
+  });
+
+  it("asks first for every member of a PostHog row, after its warning", async () => {
+    const f = await setup("connections=cn-1", [tool("query-trends"), tool("query-funnel")], "posthog");
+    await click(segment(f.host, "Ask for charts and totals (can look up one person)", "Ask first"));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: ask first for/));
+    assert.deepEqual(f.calls.rules[0]!.body, {
+      rules: [
+        { tool: "query-trends", mode: "ask", hash: "sha256:query-trends00000000" },
+        { tool: "query-funnel", mode: "ask", hash: "sha256:query-funnel00000000" },
+        ...["retention", "lifecycle", "stickiness", "web-overview", "web-stats", "web-vitals"].map((n) => ({ tool: `query-${n}`, mode: "off" })),
+      ],
+    });
+  });
+
+  it("names the changed tool Ask first switches off, before saving and after", async () => {
+    const tools = [tool("dashboards-get-all"), tool("dashboard-templates-list", { mode: "allow", status: "changed" })];
+    const f = await setup("connections=cn-1", tools, "posthog");
+    await click(segment(f.host, "Read dashboards", "Ask first"));
+    assert.equal(f.calls.rules.length, 0);
+    assert.match(text(f.host), /Will be switched off because it changed: dashboard-templates-list\./);
+    await click(button(f.host, /^Confirm: ask first for Read dashboards$/));
+    assert.equal(f.calls.rules.length, 1);
+    assert.match(text(f.host), /Saved\. Ask first is on\. Switched off because it changed: dashboard-templates-list\./);
+  });
+
+  it("never shows a tool or a mixed row that asks first as allowed", async () => {
+    const asks = { mode: "ask", status: "ask" };
+    const f = await setup(
+      "connections=cn-1",
+      [tool("dashboards-get-all", { mode: "allow", status: "allowed" }), tool("dashboard-templates-list", asks), tool("insights-list", asks)],
+      "posthog",
+    );
+    const pressed = (row: string) => ["Off", "Allow", "Ask first"].filter((l) => segment(f.host, row, l).getAttribute("aria-pressed") === "true");
+    assert.deepEqual(pressed("Read insights"), ["Ask first"]);
+    assert.deepEqual(pressed("Read dashboards"), []);
+    assert.match(text(f.host), /Mixed/);
+    assert.match(text(f.host), /1 allowed, 1 ask first\./);
+    assert.match(text(f.host), /insights-list: Ask first/);
+    assert.doesNotMatch(text(f.host), /Partly allowed|not built/);
+  });
+
+  it("offers asking first again first for a changed tool that asked first before", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note", { mode: "ask", status: "changed" })]);
+    assert.match(text(f.host), /It was Ask first before\./);
+    const review = [...f.host.querySelectorAll("button")].map((b) => b.textContent!).filter((t) => t.startsWith("Review"));
+    assert.deepEqual(review, ["Review and ask first", "Review and allow"]);
+  });
 });
 
 const PASTED = "http://127.0.0.1:47814/?code=not-a-real-code-123&state=abc";
@@ -441,6 +505,23 @@ describe("Sign-in connections", () => {
       slot: JSON.stringify(["sign_in", "cn-1", "ch-attempt", "https://tools.example.com/mcp", null]),
     });
     assert.equal(opened.key, PASTED);
+  });
+
+  it("confirms every sign-in finished on the same visit, and drops the message from before it", async () => {
+    const tools = [tool("read_notes", { mode: "allow", status: "allowed" }), tool("write_notes")];
+    const f = await setup("connections=cn-1", tools, "other", [], undefined, { base: signingIn({ state: "connected", signIn: offer() }) });
+    f.fail.onFinish = () => void (f.connection.signIn = undefined);
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /Your earlier choices were kept\./);
+    await click(button(f.host, /^Choose what alpha may do$/));
+    await click(segment(f.host, "write_notes", "Allow"));
+    assert.match(text(f.host), /Allowed\./);
+    f.connection.signIn = offer({ attemptId: "ch-second" });
+    await click(button(f.host, /^Sign in again$/));
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /Your earlier choices were kept\./);
+    await click(button(f.host, /^Choose what alpha may do$/));
+    assert.doesNotMatch(text(f.host), /Allowed\./);
   });
 
   it("sends nothing for an address the sign-in does not end on", async () => {

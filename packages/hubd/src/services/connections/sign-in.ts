@@ -15,6 +15,7 @@ type Core = {
   checkDelivery: (wolf: string, body: { fingerprint: string; changeId: string }) => void;
   stamp: () => string;
   now: () => number;
+  revoke: (wolf: string, connectionId: string, reason: string) => void;
 };
 
 const ANSWER_IN_FLIGHT_MS = 5 * 60_000;
@@ -22,6 +23,11 @@ const LONGEST_ATTEMPT_MS = 60 * 60_000;
 
 export const finishIsOver = (c: StoredConnection, now: number) =>
   c.pending?.kind === "sign_in_finish" && (!c.signIn || Date.parse(c.signIn.expiresAt) + ANSWER_IN_FLIGHT_MS <= now);
+
+function isGooglePage(address: string): boolean {
+  const { origin, username, password } = new URL(address);
+  return origin === "https://accounts.google.com" && !username && !password;
+}
 
 const wait = (c: StoredConnection) => {
   if (c.state !== "connected") c.state = "waiting";
@@ -39,6 +45,7 @@ export const ackSignIn = {
     for (const { protocol, origin } of [authorizeUrl, issuer, tokenOrigin].map((address) => new URL(address)))
       if (protocol !== "https:" && origin !== attempt.privateOrigin)
         throw new HubError("invalid_request", "a sign-in address must be https, or on the approved private origin");
+    if (c.service === "google" && !isGooglePage(authorizeUrl)) throw new HubError("invalid_request", "a Google sign-in page must be on accounts.google.com");
     const expiresAt = new Date(Math.min(Date.parse(body.signIn.expiresAt), now + LONGEST_ATTEMPT_MS)).toISOString();
     c.signIn = { ...body.signIn, expiresAt, attemptId: attempt.changeId, ...(attempt.privateOrigin ? { privateOrigin: attempt.privateOrigin } : {}) };
     delete c.failure;
@@ -53,7 +60,7 @@ export function signInChange(c: StoredConnection, target: Omit<Extract<SignInCha
   return { kind: "sign_in_finish", ...target, attemptId: c.signIn!.attemptId, sealed };
 }
 
-export function createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now }: Core) {
+export function createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now, revoke }: Core) {
   const signingIn = (wolf: string, id: string): StoredConnection => {
     const c = find(load(wolf), id);
     if (c.auth !== "oauth") throw conflict("this connection uses a key, not a sign-in");
@@ -84,6 +91,7 @@ export function createSignInOps({ load, commit, commitSealed, find, view, checkU
       const { signIn } = signingIn(wolf, id);
       if (signIn?.attemptId !== body.attemptId || Date.parse(signIn.expiresAt) <= now()) throw conflict("that sign-in is over; start again");
       checkDelivery(wolf, body);
+      revoke(wolf, id, "Signed in again.");
       commitSealed(wolf, body, (d) => {
         const c = find(d, id);
         d.usedChangeIds.push(body.changeId);
@@ -99,12 +107,15 @@ export function createSignInOps({ load, commit, commitSealed, find, view, checkU
     signOut(wolf: string, id: string): Connection {
       if (signingIn(wolf, id).state === "off") return current(wolf, id);
       const changeId = `ch-${randomUUID()}`;
+      revoke(wolf, id, "Signed out.");
       commit(wolf, (d) => {
         const c = find(d, id);
         d.usedChangeIds.push(changeId);
         c.state = "off";
         c.hasKey = false;
         c.allow = [];
+        delete c.seedRules;
+        delete c.ask;
         c.capturedAt = null;
         delete c.omitted;
         delete c.pending;

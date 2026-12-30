@@ -1,4 +1,5 @@
 // Pair flow logic (F16-7), kept pure: where an unpaired browser goes, what the code field starts with, what a failure says.
+import { DESIGN_CATALOGUE_ENABLED, DESIGN_PATH } from "../design/enabled";
 import { PAIR_PATH } from "../shell/hash-router";
 
 /** The hash path to move to, or null to stay. Unpaired: everything goes to the pair page. Paired: the pair page goes home. */
@@ -8,7 +9,7 @@ export function routeGate(s: {
   /** A refused signed token: stay on the pair page to pair again for offline use. */ offlineRepair?: boolean;
   /** A pairing link whose code has not been tried yet: stay on the pair page so the code is not lost, even when a token is stored. */ linkPending?: boolean;
 }): string | null {
-  if (!s.paired) return s.path === PAIR_PATH ? null : PAIR_PATH;
+  if (!s.paired) return s.path === PAIR_PATH || (DESIGN_CATALOGUE_ENABLED && s.path === DESIGN_PATH) ? null : PAIR_PATH;
   return s.path === PAIR_PATH && !s.offlineRepair && !s.linkPending ? "/" : null;
 }
 

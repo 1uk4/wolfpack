@@ -6,6 +6,7 @@ import {
   AckConnectionChangeBodySchema,
   ConnectionDetailResponseSchema,
   ConnectionResponseSchema,
+  ConnectionRulesQuerySchema,
   ConnectionRulesResponseSchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
@@ -19,6 +20,14 @@ import {
   WolfKeyFingerprintSchema,
   WolfPublicKeySchema,
 } from "../schema/connections/connections.js";
+import { GoogleClientStatusSchema, PutGoogleClientBodySchema } from "../schema/connections/google-client.js";
+import {
+  ClaimToolAskBodySchema,
+  FileToolAskBodySchema,
+  ListToolAsksResponseSchema,
+  ToolAskResponseSchema,
+  ToolAskResultBodySchema,
+} from "../schema/connections/tool-asks.js";
 import { z } from "zod";
 import { PageQuerySchema } from "./pagination.js";
 import type { Def, V1HttpMethod, V1Route } from "./routes.js";
@@ -62,8 +71,9 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Owner. Off at once and the rules are deleted; the connection stays. 409: a key connection, or disconnecting.",
   }),
   r("DELETE", "/v1/wolves/:name/connections/:id", {
+    query: z.strictObject({ revokeAll: z.literal("1").optional() }),
     response: ConnectionResponseSchema,
-    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone.",
+    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone. `revokeAll=1` also ends other wolves' Google sign-ins.",
   }),
   r("PUT", "/v1/wolves/:name/connections/:id/rules", {
     body: PutToolRulesBodySchema,
@@ -77,6 +87,7 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Registers the wolf's public key; the same key again changes nothing.",
   }),
   r("GET", "/v1/wolves/:name/connection-changes", {
+    query: z.strictObject({ google: z.literal("1").optional() }),
     response: ListConnectionChangesResponseSchema,
     note: "Wolf actor. Unacknowledged changes, oldest first.",
   }),
@@ -97,7 +108,30 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Replaces the whole list.",
   }),
   r("GET", "/v1/wolves/:name/connection-rules", {
+    query: ConnectionRulesQuerySchema,
     response: ConnectionRulesResponseSchema,
     note: "Wolf actor. Read fresh before every service call.",
+  }),
+  r("GET", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner. Never returns the secret." }),
+  r("PUT", "/v1/google-client", { body: PutGoogleClientBodySchema, response: GoogleClientStatusSchema, note: "Owner." }),
+  r("DELETE", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner." }),
+  r("POST", "/v1/wolves/:name/tool-asks", {
+    body: FileToolAskBodySchema,
+    response: ToolAskResponseSchema,
+    extra: ["conflict"],
+    note: "Wolf actor. Files a call for the owner. 409: too many open, or the same call was just declined.",
+  }),
+  r("GET", "/v1/wolves/:name/tool-asks", { response: ListToolAsksResponseSchema, note: "Wolf actor." }),
+  r("POST", "/v1/wolves/:name/tool-asks/:id/claim", {
+    body: ClaimToolAskBodySchema,
+    response: ToolAskResponseSchema,
+    extra: ["conflict"],
+    note: "Wolf actor. approved becomes sending. 409: not approved, another attempt has it, or the digest differs.",
+  }),
+  r("POST", "/v1/wolves/:name/tool-asks/:id/result", {
+    body: ToolAskResultBodySchema,
+    response: ToolAskResponseSchema,
+    extra: ["conflict"],
+    note: "Wolf actor. Status only, never the result. 409: not this attempt.",
   }),
 ];

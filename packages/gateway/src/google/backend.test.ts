@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fakeGoogle, TOKEN } from "../__fixtures__/fake-google.js";
 import type { ApprovalRequest } from "../approval.js";
+import { GatewayError, type FailureKind } from "../errors.js";
 import type { ServiceRules } from "../stores.js";
 import { createGoogleBackend } from "./backend.js";
 
@@ -178,5 +179,18 @@ describe("running an approved request", () => {
     const request = { connectionId: "c1", tool, args, summary: "", emailGuests: false };
     expect(await backend.runApproved(request, controller.signal)).toMatchObject({ status: "not_sent" });
     expect(fake.writes()).toEqual([]);
+  });
+});
+
+describe("an address Google cannot have", () => {
+  it.each(["refused_address", "private_network"])("reports %s as a plain connection failure, with nothing to approve", async (kind) => {
+    const { backend, current, hooks } = await setup();
+    hooks.answered = () => {
+      throw new GatewayError(kind as FailureKind, "the service is on a private network that was not approved");
+    };
+    const rule = current.rules.tools["list_events"]!;
+    const outcome = await backend.callTool("list_events", {}, { rule, blocked: [], currentHash: rule.definitionHash });
+    expect(outcome).toMatchObject({ status: "not_sent", error: { kind: "unreachable", sent: false } });
+    expect(outcome.status === "not_sent" && outcome.error.message).not.toMatch(/private|approve/);
   });
 });

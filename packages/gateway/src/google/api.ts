@@ -33,6 +33,7 @@ const ROUTES = {
 const ID = /^[A-Za-z0-9_-]{1,1024}$/;
 const TOKEN = /^[\x21-\x7e]{8,}$/;
 const MAX_ERROR_CHARS = 500;
+const BAD_ADDRESS: readonly string[] = ["refused_address", "private_network"];
 
 interface SendOptions {
   id?: string;
@@ -127,6 +128,9 @@ export function session(http: Requester, accessToken: () => Promise<string>, lim
         response = await send({ method, url, headers, ...limits, ...extra });
       } catch (error) {
         const sent = (changes: boolean) => changes && !(method === "GET" && signal?.aborted);
+        if (error instanceof GatewayError && BAD_ADDRESS.includes(error.kind)) {
+          throw new GatewayError("unreachable", "could not connect to Google", sent(error.sent));
+        }
         if (error instanceof GatewayError) throw new GatewayError(error.kind, redact(error.message), sent(error.sent));
         throw new GatewayError("server_error", "the request to Google failed", sent(true));
       }

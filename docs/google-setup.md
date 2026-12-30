@@ -8,6 +8,8 @@ You connect a wolf to your Google account with a Google project that you make yo
 
 The wolf should be online. A wolf in a sandbox cannot use services.
 
+The wolf needs an up-to-date Wolfpack. With an older one, step 4 keeps waiting, and if you disconnect, the connection stays at disconnecting until the wolf is updated.
+
 You need a Wolfpack hub, because your Google project's ID and secret are kept there. Without one, the setup stops and says so before you create anything at Google.
 
 Read [the risk](#the-risk) before you connect real mail. A wolf can have one Google connection.
@@ -149,6 +151,7 @@ The console has no button that only removes the saved secret. It is in `google-c
 
 ## Limits
 
+- You can block Google tools for all your wolves with `serviceBlocks` in the hub's `pack.yaml`: `https://gmail.googleapis.com` blocks the Gmail tools, and `https://www.googleapis.com` blocks the whole connection. See [connections](connections.md). A block stops the wolf's tools, not its shell.
 - Loops, and anything started from them, cannot use services.
 - No hub, no services: the wolf asks the hub for your rules before every call.
 - Your main calendar only.

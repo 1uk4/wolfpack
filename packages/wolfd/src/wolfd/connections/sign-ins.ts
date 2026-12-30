@@ -1,0 +1,225 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  finishSignIn,
+  GatewayError,
+  revokeToken,
+  startSignIn,
+  tokenKeeper,
+  type SignInStart,
+  type StoredSignIn,
+  type TokenKeeper,
+  type ToolListing,
+} from "@wolfpack/gateway";
+import { SignInOfferSchema, type AckConnectionChangeBody, type SignInChange, type SignInOffer } from "@wolfpack/protocol";
+import type { SealPort } from "../ports/connections.js";
+import type { ConnectionRecord, createDenStore } from "./den-store.js";
+import { failureOf, type Failure } from "./failures.js";
+import { createSignInStore } from "./token-store.js";
+
+const ATTEMPT_MS = 10 * 60_000;
+const STEP_MS = 30_000;
+const REVOKE_MS = 5_000;
+
+export interface OAuthPort {
+  startSignIn: typeof startSignIn;
+  finishSignIn: typeof finishSignIn;
+  revokeToken: typeof revokeToken;
+  tokenKeeper: typeof tokenKeeper;
+}
+
+export const systemOAuth: OAuthPort = { startSignIn, finishSignIn, revokeToken, tokenKeeper };
+
+type Change<K extends SignInChange["kind"]> = Extract<SignInChange, { kind: K }>;
+type SignInRecord = Extract<ConnectionRecord, { auth: "oauth" }>;
+
+interface SignInHost {
+  records(): Map<string, ConnectionRecord>;
+  store: ReturnType<typeof createDenStore>;
+  probe(record: SignInRecord, token: string): Promise<ToolListing>;
+  adopt(record: SignInRecord, listing: ToolListing): Promise<void>;
+  retire(id: string): void;
+  log(line: string): void;
+}
+
+export interface SignInsOptions {
+  den: string;
+  wolf: string;
+  seal: SealPort;
+  oauth: OAuthPort;
+  now: () => number;
+  stopping: AbortSignal;
+  host: SignInHost;
+}
+
+/** Holds the verifier and state, so it lives in memory only. */
+interface Attempt {
+  id: string;
+  url: string;
+  attempt: SignInStart["attempt"];
+  offer: SignInOffer;
+}
+
+const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...failure });
+const refused = (reason: Failure["reason"], message: string) => failed({ reason, message });
+const stale = () => refused("stale_sign_in", "that sign-in is over; start again");
+const usesKey = () => refused("address_refused", "this connection uses a key, or another address; disconnect it and add it again");
+const wrongKey = (e: unknown) => e instanceof GatewayError && e.kind === "wrong_key";
+
+/** What the hub will take: an address it refuses would be answered again for ever. */
+function acceptable(offer: SignInOffer, privateOrigin: string | undefined): boolean {
+  const safe = (address: string) => {
+    const { protocol, origin } = new URL(address);
+    return protocol === "https:" || origin === privateOrigin;
+  };
+  return SignInOfferSchema.safeParse(offer).success && [offer.authorizeUrl, offer.issuer, offer.tokenOrigin].every(safe);
+}
+
+export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: SignInsOptions) {
+  const attempts = new Map<string, Attempt>();
+  let held: TokenKeeper | undefined;
+
+  function keeper(): TokenKeeper {
+    host.records();
+    return (held ??= oauth.tokenKeeper(createSignInStore(den)));
+  }
+
+  const hasTokens = (id: string) => existsSync(join(den, "connections", "tokens", `${id}.json`));
+
+  async function revoke(signIn: StoredSignIn | undefined): Promise<boolean> {
+    if (!signIn) return true;
+    const { session, tokens } = signIn;
+    const limits = { timeoutMs: REVOKE_MS, signal: AbortSignal.any([stopping, AbortSignal.timeout(REVOKE_MS)]) };
+    const answers = await Promise.allSettled([
+      ...(tokens.refreshToken === undefined ? [] : [oauth.revokeToken(session, tokens.refreshToken, "refresh_token", limits)]),
+      oauth.revokeToken(session, tokens.accessToken, "access_token", limits),
+    ]);
+    return answers.every((a) => a.status === "fulfilled");
+  }
+
+  function unfit(change: Change<"sign_in_start" | "sign_in_finish">): AckConnectionChangeBody | undefined {
+    const record = host.records().get(change.connectionId);
+    if (host.store.marks()[change.connectionId]?.disconnectedAt !== undefined) return refused("replay", "this service was disconnected; add it again");
+    if (record && (record.auth !== "oauth" || record.url !== change.url)) return usesKey();
+    return undefined;
+  }
+
+  async function start(change: Change<"sign_in_start">): Promise<AckConnectionChangeBody | undefined> {
+    const no = unfit(change);
+    if (no) return no;
+    const id = change.connectionId;
+    const live = attempts.get(id);
+    if (live?.id === change.changeId) return { ok: true, signIn: live.offer };
+    attempts.delete(id);
+    let made: SignInStart;
+    try {
+      const service = { url: change.url, approvedPrivateOrigin: change.privateOrigin };
+      made = await oauth.startSignIn({ service, timeoutMs: STEP_MS, signal: stopping });
+    } catch (e) {
+      return stopping.aborted ? undefined : failed(failureOf(e));
+    }
+    const { authorizeUrl, issuer, tokenOrigin, attempt } = made;
+    const offer: SignInOffer = { authorizeUrl, issuer, tokenOrigin, expiresAt: new Date(now() + ATTEMPT_MS).toISOString() };
+    if (!acceptable(offer, change.privateOrigin)) return refused("address_refused", "the service's sign-in addresses cannot be used; they must be https");
+    attempts.set(id, { id: change.changeId, url: change.url, attempt, offer });
+    return { ok: true, signIn: offer };
+  }
+
+  async function finish(change: Change<"sign_in_finish">, privateKey: Uint8Array, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
+    const no = unfit(change);
+    if (no) return no;
+    const id = change.connectionId;
+    const old = host.records().get(id);
+    // Pasted a second time, or only the acknowledgement was lost.
+    if (old?.auth === "oauth" && old.attemptId === change.attemptId) return { ok: true };
+    const live = attempts.get(id);
+    if (!live || live.id !== change.attemptId || live.url !== change.url || Date.parse(live.offer.expiresAt) <= now()) return stale();
+    let pasted: string;
+    try {
+      pasted = (await seal.unseal(privateKey, change.sealed, seal.signInSealContext({ ...change, wolf }))).key;
+    } catch {
+      return refused("bad_seal", "the sealed address could not be opened; paste it again");
+    }
+    reached();
+    let signedIn: Awaited<ReturnType<OAuthPort["finishSignIn"]>>;
+    try {
+      signedIn = await oauth.finishSignIn(live.attempt, pasted, { timeoutMs: STEP_MS, signal: stopping });
+    } catch (e) {
+      if (!(e instanceof GatewayError && e.kind === "wrong_address")) attempts.delete(id);
+      return stopping.aborted ? undefined : failed(failureOf(e));
+    }
+    attempts.delete(id);
+    const next: SignInRecord = {
+      id,
+      auth: "oauth",
+      changeId: change.changeId,
+      attemptId: change.attemptId,
+      url: change.url,
+      ...(change.privateOrigin ? { privateOrigin: change.privateOrigin } : {}),
+    };
+    let listing: ToolListing;
+    try {
+      listing = await host.probe(next, signedIn.tokens.accessToken);
+    } catch (e) {
+      return stopping.aborted ? undefined : failed(failureOf(e));
+    }
+    // Tokens first: a record without them would pass for a sign-in that worked.
+    await keeper().keep(id, signedIn.session, signedIn.tokens);
+    try {
+      host.store.save(next, host.log);
+    } catch (e) {
+      if (!old) await keeper().forget(id);
+      throw e;
+    }
+    await host.adopt(next, listing);
+    return { ok: true };
+  }
+
+  async function signOut({ connectionId: id, changeId }: Change<"sign_out">): Promise<AckConnectionChangeBody> {
+    const record = host.records().get(id);
+    const marks = host.store.marks();
+    const answer = (revoked: boolean): AckConnectionChangeBody =>
+      revoked ? { ok: true } : refused("revoke_failed", "signed out on the wolf, but the service did not confirm that it ended the sign-in");
+    // Handled before: a sign-in made since then stays.
+    const before = marks[id]?.signedOut;
+    if (before?.changeId === changeId) return answer(before.revoked);
+    if (record && record.auth !== "oauth") return usesKey();
+    attempts.delete(id);
+    host.retire(id);
+    host.store.remove(id);
+    const gone = await keeper().forget(id);
+    const mark = (revoked: boolean) => host.store.writeMarks({ ...marks, [id]: { ...marks[id], signedOut: { changeId, revoked } } });
+    mark(false);
+    const revoked = await revoke(gone);
+    if (revoked) mark(true);
+    return answer(revoked);
+  }
+
+  return {
+    start,
+    finish,
+    signOut,
+
+    /** `remove` takes the connection's own record; it runs first, so nothing more is sent. */
+    async disconnect(id: string, remove: () => void): Promise<void> {
+      const signedIn = host.records().get(id)?.auth === "oauth" || hasTokens(id);
+      attempts.delete(id);
+      remove();
+      if (!signedIn) return;
+      if (!(await revoke(await keeper().forget(id)))) host.log(`the service did not revoke the sign-in of ${id}`);
+    },
+
+    /** Runs `send` with the token; after a 401 once more with a renewed one. `send` must not throw once a tool call has left. */
+    async use<T>(id: string, signal: AbortSignal, send: (token: string) => Promise<T>): Promise<T> {
+      const token = await keeper().accessToken(id, { signal });
+      try {
+        return await send(token);
+      } catch (e) {
+        if (!wrongKey(e)) throw e;
+        return send(await keeper().accessToken(id, { rejected: token, signal }));
+      }
+    },
+
+    renew: (id: string, rejected: string, signal: AbortSignal) => keeper().accessToken(id, { rejected, signal }),
+  };
+}

@@ -1,9 +1,9 @@
 import { createV1Client } from "@wolfpack/client";
-import { connectionSealContext, generateMachineKeyPair, unseal } from "@wolfpack/client/runtime";
+import { connectionSealContext, generateMachineKeyPair, signInSealContext, unseal } from "@wolfpack/client/runtime";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import type { HubTarget } from "../ports/hub.js";
 
-export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, unseal };
+export const seal: SealPort = { connectionSealContext, generateMachineKeyPair, signInSealContext, unseal };
 
 /** The client gives up on a slow answer only until its headers arrive, and reads a body of any size. */
 function bounded(timeoutMs: number, maxBytes: number): typeof fetch {
@@ -32,7 +32,7 @@ export function connectionsHub(target: HubTarget, name: string, limits: { timeou
   }).connections;
   return {
     registerKey: (publicKey) => api.registerKey({ path: { name }, body: { publicKey } }),
-    changes: async () => ({ changes: (await api.changes({ path: { name } })).changes.filter((c) => c.kind === "key" || c.kind === "disconnect") }),
+    changes: () => api.changes({ path: { name } }),
     rules: () => api.rules({ path: { name } }),
     ack: (changeId, body) => api.ackChange({ path: { name, changeId }, body }),
     reportStatus: (id, body) => api.reportStatus({ path: { name, id }, body }),

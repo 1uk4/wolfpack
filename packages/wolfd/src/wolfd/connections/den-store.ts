@@ -18,14 +18,11 @@ import { AckConnectionChangeBodySchema, ConnectionChangeIdSchema, ConnectionIdSc
 import type { AckConnectionChangeBody } from "@wolfpack/protocol";
 import type { SealPort } from "../ports/connections.js";
 
-export interface ConnectionRecord {
-  id: string;
-  changeId: string;
-  url: string;
-  keyHeader: string;
-  privateOrigin?: string;
-  key: string;
-}
+/** `attemptId`: the sign-in that made the record. Its tokens are in the sign-in store. */
+export type ConnectionRecord = { id: string; changeId: string; url: string; privateOrigin?: string } & (
+  | { auth?: undefined; keyHeader: string; key: string; attemptId?: undefined }
+  | { auth: "oauth"; attemptId: string; keyHeader?: undefined; key?: undefined }
+);
 
 export interface UsedChange {
   id: string;
@@ -34,7 +31,7 @@ export interface UsedChange {
 }
 
 /** Per connection: `issuedAt` is the browser's time of the last key taken, `disconnectedAt` retires the id. */
-export type Marks = Record<string, { issuedAt?: number; disconnectedAt?: number }>;
+export type Marks = Record<string, { issuedAt?: number; disconnectedAt?: number; signedOut?: { changeId: string; revoked: boolean } }>;
 
 export interface KeyPair {
   publicKey: string;
@@ -148,10 +145,11 @@ function parseRecord(raw: unknown, id: string): ConnectionRecord {
   const r = raw as ConnectionRecord;
   const ok =
     r?.id === id &&
-    typeof r.key === "string" &&
     ConnectionChangeIdSchema.safeParse(r.changeId).success &&
     ServiceUrlSchema.safeParse(r.url).success &&
-    KeyHeaderSchema.safeParse(r.keyHeader).success &&
+    (r.auth === "oauth"
+      ? ConnectionChangeIdSchema.safeParse(r.attemptId).success
+      : r.auth === undefined && typeof r.key === "string" && KeyHeaderSchema.safeParse(r.keyHeader).success) &&
     (r.privateOrigin === undefined || typeof r.privateOrigin === "string");
   if (!ok) throw new StoreError(`the stored connection ${id} has an unexpected shape`);
   return r;

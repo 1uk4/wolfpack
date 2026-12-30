@@ -18,7 +18,7 @@ Open the wolf's page in the console, choose **Connections**, then **Add service*
 
 The wolf checks the key by asking the service for its list of tools. **Everything starts off.**
 
-The first time your browser saves a key for a wolf, it remembers that wolf's fingerprint (a short code for the key it seals to). If the fingerprint changes, the console stops and asks you. Accept it only if you know why, for example because you reinstalled the wolf.
+The first time you open a wolf's **Connections** in a browser, that browser remembers the wolf's fingerprint (a short code for the key it seals to), even if you save no key. If the fingerprint changes, the console stops and asks you. Accept it only if you know why, for example because you reinstalled the wolf.
 
 ## Allow tools
 

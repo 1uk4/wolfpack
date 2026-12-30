@@ -10,6 +10,7 @@ import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { useConnections, useKeyTrust, usePoll } from "../../hooks";
 import { connectionChip, connectionsHref, demoScenario, isPending, POSTHOG_URL } from "../../model/connections";
 import { SettingsActions } from "../settings-actions";
+import { useDemo } from "./demo";
 import { KeyForm, TrustNotice, type KeyTarget } from "./key-form";
 import { HINT, INPUT, LinkButton, PRIMARY } from "./parts";
 import { ServiceScreen } from "./service";
@@ -96,7 +97,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   const path = useHashPath();
   const query = useHashQuery();
   const [address, setAddress] = useState<string | null>(null);
-  const trust = useKeyTrust(wolf, data.wolfKey);
+  const trust = useKeyTrust(wolf, data.wolfKey, useDemo());
   const href = (to: Record<string, string>) => connectionsHref(path, query, to);
   const screen = query.get("connections") ?? "list";
   const list = href({ connections: "list" });
@@ -227,7 +228,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   );
 }
 export function Connections({ wolf, embedded }: { wolf: string; embedded: boolean }): ReactNode {
-  const q = useConnections(wolf);
+  const q = useConnections(wolf, useDemo());
   usePoll(q.data?.connections.some(isPending) ?? false, q.refresh);
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${embedded ? "py-1" : "px-4 py-3"}`}>

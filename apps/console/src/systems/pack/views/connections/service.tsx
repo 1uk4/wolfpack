@@ -11,6 +11,7 @@ import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../.
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
+import { useDemo } from "./demo";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
@@ -42,8 +43,9 @@ export function ServiceScreen({
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const q = useConnection(wolf, id);
-  const { disconnect, setRules } = useConnectionWrites(wolf);
+  const demo = useDemo();
+  const q = useConnection(wolf, id, demo);
+  const { disconnect, setRules } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);

@@ -7,6 +7,7 @@ import { refusalText } from "../../../../shared/app/refusal";
 import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, ConfirmButton } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, type KeyTrust } from "../../hooks";
+import { useDemo } from "./demo";
 import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY, PrivateWarning } from "./parts";
 
 export interface KeyTarget {
@@ -42,7 +43,7 @@ export function TrustNotice({ wolf, trust }: { wolf: string; trust: KeyTrust }):
 }
 
 function ReplacedHint({ wolf, id }: { wolf: string; id: string }): ReactNode {
-  const tools = useConnection(wolf, id).data?.tools;
+  const tools = useConnection(wolf, id, useDemo()).data?.tools;
   return tools?.some((t) => t.mode === "allow") ? <p className={HINT}>Tools you already allowed stay allowed with the new key.</p> : null;
 }
 
@@ -60,7 +61,7 @@ export function KeyForm({
   done: (id: string) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const { create, replaceKey } = useConnectionWrites(wolf);
+  const { create, replaceKey } = useConnectionWrites(wolf, useDemo());
   const input = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);

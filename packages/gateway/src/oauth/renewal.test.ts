@@ -186,7 +186,7 @@ describe("a kept sign-in", () => {
   it("does not spend its refresh token when the store cannot save", async () => {
     const s = await setup();
     s.state.writesLeft = 0;
-    await expect(get(s)).rejects.toThrow("could not be saved");
+    await expect(get(s)).rejects.toThrow("disk full");
     expect(s.sent()).toEqual([]);
   });
 

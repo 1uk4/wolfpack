@@ -43,12 +43,8 @@ async function renew(network: Network, entry: LockedSignIn, rejected: string | u
     await dead();
     throw signInAgain();
   }
-  const save = (next: StoredSignIn, sent: boolean) =>
-    entry.write(next).catch(() => {
-      throw new GatewayError("server_error", "the renewed sign-in could not be saved", sent);
-    });
   // A store that cannot save must fail before the refresh token is spent.
-  await save(signIn, false);
+  await entry.write(signIn);
   let renewed: TokenSet;
   try {
     renewed = await refreshTokensOn(network, session, tokens.refreshToken, { timeoutMs: RENEWAL_TIMEOUT_MS });
@@ -57,7 +53,9 @@ async function renew(network: Network, entry: LockedSignIn, rejected: string | u
     throw error;
   }
   const scopes = renewed.scopes ?? tokens.scopes;
-  await save({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }, true);
+  await entry.write({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }).catch(() => {
+    throw new GatewayError("server_error", "the renewed sign-in could not be saved", true);
+  });
   return renewed.accessToken;
 }
 

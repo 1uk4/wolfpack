@@ -45,11 +45,13 @@ function SignInNotProtected({ wolf }: { wolf: string }): ReactNode {
 
 function Options<V extends string>({
   legend,
+  note,
   options,
   value,
   onChange,
 }: {
   legend: string;
+  note?: string;
   options: readonly { value: V; label: string; detail: string }[];
   value: V;
   onChange: (v: V) => void;
@@ -58,6 +60,7 @@ function Options<V extends string>({
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="mb-1.5 text-sm font-semibold">{legend}</legend>
+      {note ? <p className={HINT}>{note}</p> : null}
       <SettingsGroup>
         {options.map((o) => (
           <label
@@ -99,7 +102,8 @@ function Project({ choice, back, next }: { choice: GoogleChoice; back: () => voi
           <li key={p}>{p}</li>
         ))}
       </ol>
-      <p className="text-sm">Then turn these on in the same project. Open each one, check the project at the top, and choose Enable.</p>
+      <p className="text-sm">Google then shows a Client ID and a Client Secret. Keep that page open: it may not show the secret again.</p>
+      <p className="text-sm">Now turn these on in the same project. Open each one, check the project at the top, and choose Enable.</p>
       <div className="flex flex-wrap gap-2">
         {GOOGLE_APIS.filter((a) => choice[a.service] !== "off").map((a) => (
           <External key={a.service} href={a.url} className={SECONDARY}>
@@ -107,7 +111,6 @@ function Project({ choice, back, next }: { choice: GoogleChoice; back: () => voi
           </External>
         ))}
       </div>
-      <p className={HINT}>Google then shows a Client ID and a Client Secret. Keep that page open.</p>
       <div className="flex flex-wrap justify-between gap-2">
         <button type="button" onClick={back} className={SECONDARY}>
           Back
@@ -254,10 +257,13 @@ function Steps({ wolf, status, writes, save, onReady, backHref }: GoogleSetupPro
     );
   return (
     <Step n={1} title={`What may ${wolf} do?`}>
-      <Options legend="Gmail" options={GMAIL_OPTIONS} value={choice.gmail} onChange={(gmail) => setChoice({ ...choice, gmail })} />
-      <p className={HINT}>
-        Sending is always off: {wolf} can never send email. It also can't change a draft that has formatting or attachments. It creates a new draft instead.
-      </p>
+      <Options
+        legend="Gmail"
+        note={`Sending is always off: ${wolf} can never send email. It also can't change a draft that has formatting or attachments. It creates a new draft instead.`}
+        options={GMAIL_OPTIONS}
+        value={choice.gmail}
+        onChange={(gmail) => setChoice({ ...choice, gmail })}
+      />
       <Options legend="Calendar" options={CALENDAR_OPTIONS} value={choice.calendar} onChange={(calendar) => setChoice({ ...choice, calendar })} />
       {valid ? null : (
         <p role="alert" className="text-sm text-destructive">

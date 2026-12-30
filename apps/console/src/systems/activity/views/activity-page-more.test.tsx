@@ -135,9 +135,9 @@ describe("activity page load more", () => {
     fail = 404;
     await click("[data-testid=activity-more-retry]");
     assert.equal(count(), 20);
-    assert.equal(document.querySelector("[data-testid=activity-more-retry]"), null);
-    assert.equal(document.querySelector("[data-testid=activity-sentinel]"), null);
-    assert.equal(document.querySelector("[role=alert]"), null);
+    assert.ok(document.querySelector("[data-testid=activity-more-retry]") === null);
+    assert.ok(document.querySelector("[data-testid=activity-sentinel]") === null);
+    assert.ok(document.querySelector("[role=alert]") === null);
   });
   it("a first page that fails (404) shows the error with a Retry, not the empty state", async () => {
     let calls = 0;

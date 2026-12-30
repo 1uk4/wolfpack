@@ -80,7 +80,7 @@ describe("AnsweredCard", () => {
     const host = show({ question: "Use <button> here?" }, { details: "see <Foo bar>" });
     assert.match(host.textContent!, /Use <button> here\?/);
     assert.match(host.textContent!, /see <Foo bar>/);
-    assert.equal(host.querySelector("button[type=submit], foo"), null);
+    assert.ok(host.querySelector("button[type=submit], foo") === null);
   });
   it("labels a note-only record as YOUR THINKING", () => {
     // The collapsible does not mount under linkedom, so this one renders to static markup.
@@ -88,6 +88,6 @@ describe("AnsweredCard", () => {
     assert.match(html, /data-testid="your-thinking"[\s\S]*YOUR THINKING/);
   });
   it("has no options area without options or Other", () => {
-    assert.equal(show({ options: [], answers: [] }).querySelector("ul"), null);
+    assert.ok(show({ options: [], answers: [] }).querySelector("ul") === null);
   });
 });

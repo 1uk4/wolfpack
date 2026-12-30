@@ -245,7 +245,7 @@ describe("adding Google from Connections", () => {
     f.control.fail = true;
     await f.press(/^Continue$/);
     assert.match(text(f.host), /Google was not connected\./);
-    assert.equal(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') === null);
     f.control.fail = false;
     const before = location.hash;
     await f.press(/^Try again$/);

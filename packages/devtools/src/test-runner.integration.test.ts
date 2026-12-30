@@ -81,6 +81,62 @@ describe("wolfpack test runner", () => {
     expect(calls()[0]!.args).toEqual(expect.arrayContaining(["--project", "default"]));
   });
 
+  it("sees a child that exits while the queue is still recording it", async () => {
+    const lock = join(tmp, "queue", ".lock");
+    const settings = {
+      slots: 1,
+      // read after the slot is granted and before the child starts: the lock is then busy when its pid is recorded
+      get workersPerRun() {
+        mkdirSync(lock, { recursive: true });
+        writeFileSync(join(lock, "owner"), "someone-else");
+        return 2;
+      },
+    };
+    const sleep = async () => {
+      await new Promise((r) => setTimeout(r, 500));
+      rmSync(lock, { recursive: true, force: true });
+    };
+    const code = await runTests({ ...base(), settings, sleep, args: ["run"], env: env({ WOLFPACK_AGENT_RUN: "1", STUB_EXIT: "3" }), stdio: "ignore" });
+    expect(code).toBe(3);
+  }, 15_000);
+
+  it("stops the child when recording it in the queue fails", async () => {
+    const lock = join(tmp, "queue", ".lock");
+    const pidFile = join(tmp, "pid");
+    const settings = {
+      slots: 1,
+      get workersPerRun() {
+        mkdirSync(lock, { recursive: true });
+        writeFileSync(join(lock, "owner"), "someone-else");
+        return 2;
+      },
+    };
+    const sleep = async () => {
+      while (!existsSync(pidFile)) await new Promise((r) => setTimeout(r, 20));
+      rmSync(lock, { recursive: true, force: true });
+      throw new Error("queue broke");
+    };
+    const run = runTests({ ...base(), settings, sleep, args: ["run"], env: env({ WOLFPACK_AGENT_RUN: "1", STUB_HANG: pidFile }), stdio: "ignore" });
+    await expect(run).rejects.toThrow("queue broke");
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    const alive = () => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    for (let i = 0; i < 100 && alive(); i++) await new Promise((r) => setTimeout(r, 20));
+    const left = alive();
+    if (left) process.kill(pid, "SIGKILL");
+    expect(left).toBe(false);
+  }, 15_000);
+
+  it("says a run had no memory limit when test files ran and none was recorded", async () => {
+    await runTests({ ...base(), args: ["run"], env: env(), stdio: "ignore" });
+    expect(logs.join("\n")).toContain("THIS RUN HAD NO MEMORY LIMIT");
+  });
+
   it("omits --project in a repo whose vitest config defines no projects", async () => {
     writeFileSync(join(repo, "vitest.config.ts"), "export default { test: { include: ['**/*.test.ts'] } };\n");
     expect(await runTests({ ...base(), args: ["run", "a.test.ts"], env: env(), stdio: "ignore" })).toBe(0);
@@ -403,21 +459,26 @@ describe("wolfpack test runner: console tests", () => {
 describe("wolfpack test settings and arguments", () => {
   it("defaults to 2 slots and 2 workers; the config and then the env override; bad values are refused", () => {
     // test-change: testSettings also carries the failure TTL and the related-file cap
-    expect(testSettings({}, {})).toEqual({ slots: 2, workersPerRun: 2, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
+    expect(testSettings({}, {})).toEqual({ slots: 2, workersPerRun: 2, memoryPerFileMb: 2048, failureTtlMs: 30 * 60_000, relatedWarnAt: 40 });
     expect(testSettings({ tests: { slots: 3, workersPerRun: 4, failureTtlMinutes: 5, relatedWarnAt: 10 } }, {})).toEqual({
       slots: 3,
       workersPerRun: 4,
+      memoryPerFileMb: 2048,
       failureTtlMs: 5 * 60_000,
       relatedWarnAt: 10,
     });
     expect(testSettings({ tests: { slots: 3 } }, { WOLFPACK_TEST_SLOTS: "1", WOLFPACK_TEST_WORKERS: "5" })).toEqual({
       slots: 1,
       workersPerRun: 5,
+      memoryPerFileMb: 2048,
       failureTtlMs: 30 * 60_000,
       relatedWarnAt: 40,
     });
     expect(() => testSettings({ tests: { slots: 0 } }, {})).toThrow(/tests\.slots/);
     expect(() => testSettings({}, { WOLFPACK_TEST_WORKERS: "1.5" })).toThrow(/tests\.workersPerRun/);
+    expect(testSettings({ tests: { memoryPerFileMb: 500 } }, {}).memoryPerFileMb).toBe(500);
+    expect(testSettings({ tests: { memoryPerFileMb: 500 } }, { WOLFPACK_TEST_MEMORY_MB: "700" }).memoryPerFileMb).toBe(700);
+    expect(() => testSettings({}, { WOLFPACK_TEST_MEMORY_MB: "1g" })).toThrow(/tests\.memoryPerFileMb/);
   });
 
   it("knows an agent run, and the bypass", () => {

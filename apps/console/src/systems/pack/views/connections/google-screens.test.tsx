@@ -78,7 +78,7 @@ describe("Google sign-in screen", () => {
     const f = await setup(refused([...ASKED, "https://evil.example/<a href=x>"]));
     assert.match(text(f.host), /Granted but not asked for: https:\/\/evil\.example\/<a href=x>/);
     assert.doesNotMatch(text(f.host), /Not granted:/);
-    assert.equal(f.host.querySelector('a[href="x"], a[href^="https://evil"]'), null);
+    assert.ok(f.host.querySelector('a[href="x"], a[href^="https://evil"]') === null);
     assert.ok(permissionsLink(f.host));
     assert.match(text(f.host), /Removing the access there also signs out this wolf and other wolves that use the same Google project\./);
   });
@@ -165,7 +165,7 @@ describe("Google service screen", () => {
     const f = await setup({}, NAMES);
     for (const row of ["Send email", "Reply to email", "Forward email"])
       assert.match(text(f.host), new RegExp(`${row}.{0,40}Never possible with this connection`));
-    assert.equal(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]'), null);
+    assert.ok(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]') === null);
     assert.equal(allow(f.host, "Invite people to events")?.disabled, true);
     assert.equal(askFirst(f.host, "Invite people to events")?.disabled, true);
     assert.equal(allow(f.host, "Add events")?.disabled, true);

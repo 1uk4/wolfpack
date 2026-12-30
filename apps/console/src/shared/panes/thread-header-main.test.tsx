@@ -122,8 +122,8 @@ describe("main thread header", () => {
       ["back", "mark", "title", "state"],
     );
     assert.doesNotMatch(host.textContent ?? "", /Home/);
-    assert.equal(host.querySelector('[data-testid="thread-git"]'), null);
-    assert.equal(host.querySelector('[data-testid="context-bar"]'), null);
+    assert.ok(host.querySelector('[data-testid="thread-git"]') === null);
+    assert.ok(host.querySelector('[data-testid="context-bar"]') === null);
   });
 
   it("loaded and idle: the same header, name from the id, no compact row", async () => {
@@ -135,7 +135,7 @@ describe("main thread header", () => {
     assert.equal(header().querySelector("h1")?.textContent, "howler");
     assert.match(header().querySelector('[data-testid="thread-working"]')?.textContent ?? "", /Idle/);
     assert.equal(header().querySelectorAll("[data-working]").length, 0);
-    assert.equal(host.querySelector('[data-testid="context-bar"]'), null);
+    assert.ok(host.querySelector('[data-testid="context-bar"]') === null);
     assert.doesNotMatch(host.textContent ?? "", /Home/);
   });
 
@@ -150,10 +150,10 @@ describe("main thread header", () => {
     assert.match(h.querySelector('[data-testid="thread-working"]')?.textContent ?? "", /Idle/);
     const mark = h.querySelector('[data-testid="thread-mark"]');
     assert.ok(mark, "idle feature thread has a wolf mark");
-    assert.equal(mark!.querySelector("[data-working]"), null, "no shimmer while idle");
+    assert.ok(mark!.querySelector("[data-working]") === null, "no shimmer while idle");
     assert.doesNotMatch(mark!.innerHTML, /opacity="0\.\d+"/, "full colour, not shaded");
     assert.equal(h.querySelector("h1")?.getAttribute("title"), "A long feature title", "a capped title shows in full on hover");
-    assert.equal(h.querySelector('[aria-label="Find in thread"]'), null, "no search button in the header");
+    assert.ok(h.querySelector('[aria-label="Find in thread"]') === null, "no search button in the header");
     assert.doesNotMatch(h.textContent ?? "", /From home/, "no From home link");
   });
 });

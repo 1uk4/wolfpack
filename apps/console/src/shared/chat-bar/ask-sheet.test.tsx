@@ -187,7 +187,7 @@ describe("ask-sheet", () => {
     await press(host, /^Submit$/);
     const sub = button(host, /^Submit$/) as HTMLButtonElement;
     assert.equal(sub.disabled, false);
-    assert.equal(sub.querySelector("[data-testid=busy-spinner]"), null);
+    assert.ok(sub.querySelector("[data-testid=busy-spinner]") === null);
     assert.ok(host.querySelector("[role=alert]"));
   });
 
@@ -247,7 +247,7 @@ describe("ask-sheet", () => {
     await act(async () => void other.click());
     assert.equal(getAskDock("t", "c1")!.qid, "env");
     assert.equal(host.querySelector("[data-testid=ask-dock-slot]") !== null, true);
-    assert.equal(host.querySelector("[data-testid=ask-other]"), null);
+    assert.ok(host.querySelector("[data-testid=ask-other]") === null);
   });
 
   it("committing a docked answer binds it to that question on the wolf and undocks; no thread message is involved", async () => {
@@ -524,9 +524,9 @@ describe("ask-sheet", () => {
   it("in the bar the sheet has no note box, mic or Next/Skip; Next and Submit are published for the bar composer's send button (old chat bar)", async () => {
     const { getAskAction } = await import("./ask-note.ts");
     const { host, calls } = await show({ bare: true, onSkip: () => {}, dictationEnv: { available: true } });
-    assert.equal(host.querySelector(NOTE), null);
-    assert.equal(host.querySelector('[data-testid="ask-next"]'), null);
-    assert.equal(host.querySelector("button[aria-label*='ictat']"), null);
+    assert.ok(host.querySelector(NOTE) === null);
+    assert.ok(host.querySelector('[data-testid="ask-next"]') === null);
+    assert.ok(host.querySelector("button[aria-label*='ictat']") === null);
     assert.doesNotMatch(host.querySelector("section")!.className, /border|rounded/);
     assert.equal(getAskAction("t", "c1")!.label, "Next");
     await act(async () => getAskAction("t", "c1")!.press());

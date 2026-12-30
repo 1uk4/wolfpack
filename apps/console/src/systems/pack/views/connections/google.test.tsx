@@ -102,7 +102,7 @@ describe("Google setup", () => {
     const f = await setup({ hasHub: false });
     assert.match(text(f.host), /needs a Wolfpack hub/);
     assert.equal(next(f.host), undefined);
-    assert.equal(f.host.querySelector('a[href*="google.com"]'), null);
+    assert.ok(f.host.querySelector('a[href*="google.com"]') === null);
   });
 
   it("skips the project steps when a project is saved, unless another one is asked for, with a warning", async () => {

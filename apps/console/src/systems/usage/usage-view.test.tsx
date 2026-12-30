@@ -104,7 +104,7 @@ describe("usage page", () => {
 
   it("has no limits section when nothing is connected", async () => {
     const host = await mount(async () => ({ entries: [] }));
-    assert.equal(host.querySelector('[aria-label="Plan limits"]'), null);
+    assert.ok(host.querySelector('[aria-label="Plan limits"]') === null);
     assert.match(host.textContent!, /atlas/);
   });
 });

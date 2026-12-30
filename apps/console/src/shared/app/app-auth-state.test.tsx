@@ -203,7 +203,7 @@ describe("the connection banner", () => {
     const host = show({ state: { status: "connected" }, paired: false });
     assert.match(host.textContent ?? "", /Not paired/);
     assert.doesNotMatch(host.textContent ?? "", /Connected/);
-    assert.equal(host.querySelector(".bg-emerald-500"), null);
+    assert.ok(host.querySelector(".bg-emerald-500") === null);
   });
 });
 

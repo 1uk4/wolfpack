@@ -110,7 +110,7 @@ describe("side panel in a narrow pane", () => {
     paneWidth = 1200;
     await mount();
     assert.equal(drawn(), true);
-    assert.equal(document.querySelector("[role=dialog]"), null);
+    assert.ok(document.querySelector("[role=dialog]") === null);
     await resize(800);
     assert.equal(drawn(), false);
     await resize(1200);

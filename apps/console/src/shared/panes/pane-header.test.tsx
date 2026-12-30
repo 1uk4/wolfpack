@@ -178,9 +178,9 @@ describe("pane header", () => {
 
   it("with two panes shows only the menu trigger; actions and pane controls live in the menu and fire", async () => {
     await mount("#/~p=%2Fdecl~%2Fplain&r=0.5&o=0");
-    assert.equal(host.querySelector('[data-slot="controls"]'), null);
+    assert.ok(host.querySelector('[data-slot="controls"]') === null);
     assert.equal(slot("actions"), null);
-    assert.equal(document.body.querySelector('button[aria-label="Close pane"]'), null);
+    assert.ok(document.body.querySelector('button[aria-label="Close pane"]') === null);
     assert.equal(host.querySelectorAll('button[aria-label="Pane menu"]').length, 2);
     await click(host.querySelector('button[aria-label="Pane menu"]')!);
     assert.match(text(), /decl-action/);
@@ -197,7 +197,7 @@ describe("pane header", () => {
     assert.equal(slot("status")?.textContent, "decl-status");
     assert.equal(slot("second-row"), null);
     assert.equal(slot("actions"), null);
-    assert.equal(host.querySelector('button[aria-label="Close pane"]'), null);
+    assert.ok(host.querySelector('button[aria-label="Close pane"]') === null);
     await click(button("Pane menu"));
     assert.match(text(), /decl-action/);
     assert.ok(button("Close pane"));
@@ -206,7 +206,7 @@ describe("pane header", () => {
   it("a lone pane keeps its action buttons inline and has no menu", async () => {
     await mount("#/~p=%2Fdecl");
     assert.equal(slot("actions")?.textContent, "decl-action");
-    assert.equal(document.body.querySelector('button[aria-label="Pane menu"]'), null);
+    assert.ok(document.body.querySelector('button[aria-label="Pane menu"]') === null);
   });
 
   it("swapping panes keeps each view's local state", async () => {

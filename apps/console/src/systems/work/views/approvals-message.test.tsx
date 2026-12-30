@@ -34,7 +34,7 @@ describe("message requests", () => {
     assert.match(text(host), /alpha → beta/);
     const full = host.querySelector('[data-testid="message-text"]')!;
     assert.equal(full.textContent, body);
-    assert.equal(full.querySelector("i"), null);
+    assert.ok(full.querySelector("i") === null);
     assert.ok(host.querySelector('input[aria-label="Select message from alpha to beta"]') !== null);
   });
 

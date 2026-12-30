@@ -339,7 +339,7 @@ describe("Pack keys: a local pack (no hub)", () => {
       api: f.api,
     });
     await waitFor(() => field(m.host, "Anthropic"), "the key field");
-    assert.equal(m.host.querySelector("[data-testid=keys-target-acme]"), null);
+    assert.ok(m.host.querySelector("[data-testid=keys-target-acme]") === null);
     assert.match(text(m.host), /Saved on this computer only/);
     assert.match(text(m.host.querySelector("[data-testid=provider-status-anthropic]")!), /Not set/);
     await typeAndSave(m.host, "anthropic", "Anthropic");
@@ -409,7 +409,7 @@ describe("First-run key page", () => {
       api: f.api,
     });
     await waitText(m.host, /Paste your API key to start/);
-    assert.equal(m.host.querySelector("[data-testid=keys-target-acme]"), null);
+    assert.ok(m.host.querySelector("[data-testid=keys-target-acme]") === null);
     assert.match(text(m.host), /Manage all keys/);
     unmountView();
     const conn = await mountView(<FirstRunGate>app body</FirstRunGate>, { hash: "#/settings?page=connections", api: localApi().api });

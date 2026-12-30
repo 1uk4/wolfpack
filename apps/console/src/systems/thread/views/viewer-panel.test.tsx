@@ -358,7 +358,7 @@ describe("viewer-panel", () => {
       document.body.appendChild(outer);
       await enter();
       assert.deepEqual(inert(), [true, true, true]);
-      assert.equal(panel(mount).closest("[inert]"), null);
+      assert.ok(panel(mount).closest("[inert]") === null);
       assert.equal(outer.hasAttribute("inert"), false, "body-level siblings of the app are left alone");
       assert.equal(focused, 1);
       const late = main.appendChild(document.createElement("div"));

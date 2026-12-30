@@ -28,7 +28,7 @@ describe("workspaces selector row", () => {
   it("has no left rail and lists wolves under their machine", async () => {
     const m = await mountView(<WorkspacesPage />, { hash: "#/workspaces?instance=i-mac-wolfpack&demo=1", api: {} });
     await tick(400);
-    assert.equal(m.host.querySelector('aside[aria-label="Workspaces"]'), null);
+    assert.ok(m.host.querySelector('aside[aria-label="Workspaces"]') === null);
     const menu = await open(m.host, "Wolf");
     assert.match(menu.textContent ?? "", /mac-demo.*adajuno.*remote-1/);
     assert.match(items(menu).join("|"), /^ada\|juno\|/);
@@ -60,7 +60,7 @@ describe("workspaces selector row", () => {
     const trig = m.host.querySelector('button[aria-label="Thread"]')!;
     assert.match(trig.textContent ?? "", /base · read-only files/);
     assert.ok(trig.querySelector("svg.lucide-folder-tree"));
-    assert.equal(m.host.querySelector('ul[aria-label="Branches"]'), null);
+    assert.ok(m.host.querySelector('ul[aria-label="Branches"]') === null);
     const b = [...m.host.querySelectorAll("button")].find((x) => (x.textContent ?? "").startsWith("Branches"))!;
     assert.ok(/\d/.test(b.textContent ?? ""));
     await act(async () => {
@@ -86,7 +86,7 @@ describe("workspaces selector row", () => {
     const menu = await open(m.host, "Thread");
     const rows = [...menu.querySelectorAll('[role="menuitem"]')];
     assert.ok(rows[0]!.querySelector("svg.lucide-folder-tree"));
-    assert.equal(rows[1]!.querySelector("svg.lucide-git-branch"), null);
+    assert.ok(rows[1]!.querySelector("svg.lucide-git-branch") === null);
     assert.ok(rows[2]!.querySelector("svg.lucide-git-branch"));
   });
 });

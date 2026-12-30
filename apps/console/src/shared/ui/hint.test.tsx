@@ -16,7 +16,7 @@ describe("hint", () => {
       </Hint>,
       { hash: "#/", api: {} },
     );
-    assert.equal(document.body.querySelector('[role="tooltip"]'), null);
+    assert.ok(document.body.querySelector('[role="tooltip"]') === null);
     await act(async () => {
       (m.host.querySelector("button") as HTMLElement).dispatchEvent(
         new (globalThis.window as unknown as { Event: typeof Event }).Event("focusin", { bubbles: true }),

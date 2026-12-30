@@ -22,6 +22,6 @@ describe("provider logo", () => {
     assert.equal(known?.getAttribute("aria-hidden"), "true");
     const generic = m.host.querySelector("[data-provider-logo=generic]");
     assert.equal(generic?.getAttribute("aria-hidden"), "true");
-    assert.equal(m.host.querySelector("[data-provider-logo=some-plugin]"), null);
+    assert.ok(m.host.querySelector("[data-provider-logo=some-plugin]") === null);
   });
 });

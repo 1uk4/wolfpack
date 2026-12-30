@@ -140,7 +140,7 @@ describe("thread in a pane header", () => {
     const before = isPanelOpen();
     loc.hash = "#/~p=%2Fchat~%2Fchat&r=0.5&o=0";
     await mount();
-    assert.equal(host.querySelector('button[aria-label="Side panel"]'), null);
+    assert.ok(host.querySelector('button[aria-label="Side panel"]') === null);
     await act(
       async () =>
         void host

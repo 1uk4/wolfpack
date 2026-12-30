@@ -303,7 +303,7 @@ describe("Pack machine cards", () => {
     await act(async () => {
       await tick();
     });
-    assert.equal(m.host.querySelector("select[aria-label='Update channel for acme']"), null);
+    assert.ok(m.host.querySelector("select[aria-label='Update channel for acme']") === null);
     assert.match(text(m.host), /Updates are not managed on this machine/);
   });
 
@@ -504,7 +504,7 @@ describe("Pack machine cards", () => {
       button(m.host, /^confirm update/i)!.click();
       await tick();
     });
-    assert.equal(m.host.querySelector("[role='alert']"), null);
+    assert.ok(m.host.querySelector("[role='alert']") === null);
     assert.equal(f.calls.commands.length > 0, true);
     assert.doesNotMatch(text(m.host), /already running on that machine/);
   });
@@ -590,6 +590,6 @@ describe("Pack machine cards", () => {
     assert.equal(chip(m.host), null);
     await openAcme(m.host);
     assert.match(text(m.host), /No update progress reported yet/);
-    assert.equal(m.host.querySelector("[role='alert']"), null);
+    assert.ok(m.host.querySelector("[role='alert']") === null);
   });
 });

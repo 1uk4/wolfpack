@@ -1,0 +1,35 @@
+import { LimitReadingSchema, type LimitReading } from "@wolfpack/protocol";
+
+const TIMEOUT_MS = 20_000;
+const TIMEOUT = Symbol("timeout");
+
+export interface LimitsHook {
+  id: string;
+  label: string;
+  read: () => Promise<unknown>;
+}
+
+export const limitsHooks = ((globalThis as any)[Symbol.for("wolfpack.engine.limitsHooks")] ??= new Map<string, LimitsHook>()) as Map<string, LimitsHook>;
+
+async function readOne({ id, label, read }: LimitsHook): Promise<LimitReading[]> {
+  const unavailable = (why: string): LimitReading[] => {
+    console.warn(`plug-in ${id}: limits unavailable (${why})`);
+    return [{ provider: id, providerLabel: label, plan: null, status: "unavailable", readAt: new Date().toISOString(), limits: [] }];
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const result = await Promise.race([Promise.resolve().then(read), new Promise<typeof TIMEOUT>((done) => (timer = setTimeout(done, TIMEOUT_MS, TIMEOUT)))]);
+    if (result === TIMEOUT) return unavailable(`no answer in ${TIMEOUT_MS / 1000} s`);
+    const parsed = LimitReadingSchema.array().max(32).safeParse(result);
+    // Only the path is logged: values and error messages may hold account details.
+    return parsed.success ? parsed.data : unavailable(`invalid data at ${parsed.error.issues[0]?.path.join(".") || "the top level"}`);
+  } catch {
+    return unavailable("the hook threw");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function readPluginLimits(): Promise<LimitReading[]> {
+  return (await Promise.all([...limitsHooks.values()].map(readOne))).flat();
+}

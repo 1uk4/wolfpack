@@ -1,0 +1,85 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { loadPlugins, readPluginLimits } from "./index.js";
+
+const dir = mkdtempSync(join(tmpdir(), "plugin-limits-test-"));
+const NOW = "2030-01-01T00:00:00.000Z";
+
+const reading = {
+  provider: "acme",
+  providerLabel: "Acme",
+  account: "a1b2",
+  plan: "Pro",
+  status: "ok",
+  readAt: "2029-12-31T23:59:00.000Z",
+  limits: [{ id: "week", label: "Week", usedPercent: 42, startsAt: null, resetsAt: "2030-01-05T00:00:00.000Z" }],
+};
+const failed = (id: string) => ({ provider: id, providerLabel: `Label ${id}`, plan: null, status: "unavailable", readAt: NOW, limits: [] });
+
+const fixtures: Record<string, string> = {
+  good: `limits: async (ctx) => [{ ...${JSON.stringify(reading)}, plan: ctx.env.FIXTURE_PLAN + (ctx.env.OTHER ?? "") }],`,
+  none: "",
+  throws: `limits: () => { throw new Error("secret-detail for someone@example.com"); },`,
+  hangs: `limits: () => new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 60_000)),`,
+  percent: `limits: async () => [${JSON.stringify({ ...reading, limits: [{ ...reading.limits[0], usedPercent: 140 }] })}],`,
+  email: `limits: async () => [${JSON.stringify({ ...reading, account: "someone@example.com" })}],`,
+};
+
+beforeAll(async () => {
+  for (const [id, hook] of Object.entries(fixtures)) {
+    mkdirSync(join(dir, id), { recursive: true });
+    const wolfpack = { apiVersion: 1, label: `Label ${id}`, entry: "./index.js", requiredEnv: ["FIXTURE_PLAN"] };
+    writeFileSync(join(dir, id, "package.json"), JSON.stringify({ name: id, wolfpack }));
+    writeFileSync(join(dir, id, "index.js"), `export default { apiVersion: 1, ${hook} };`);
+  }
+  await loadPlugins({ enabled: Object.keys(fixtures), dir, env: { FIXTURE_PLAN: "Pro", OTHER: "leaked" } });
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+async function read() {
+  vi.useFakeTimers({ now: new Date(NOW) });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let done = false;
+  const pending = readPluginLimits().finally(() => (done = true));
+  await vi.advanceTimersByTimeAsync(19_999);
+  const early = done;
+  await vi.advanceTimersByTimeAsync(1);
+  expect({ early, done }).toEqual({ early: false, done: true });
+  const out = await pending;
+  return { out, logged: warn.mock.calls.flat().join("\n"), of: (id: string) => out.filter((r) => r.provider === id) };
+}
+
+describe("readPluginLimits", () => {
+  it("returns a hook's readings beside failing plug-ins, handing it only its declared env", async () => {
+    expect((await read()).of("acme")).toEqual([reading]);
+  });
+
+  it("adds nothing for a plug-in without the hook", async () => {
+    expect((await read()).out.map((r) => r.provider)).toEqual(["acme", "throws", "hangs", "percent", "email"]);
+  });
+
+  it("reports a throwing hook as unavailable and keeps its message out of the log", async () => {
+    const { of, logged } = await read();
+    expect(of("throws")).toEqual([failed("throws")]);
+    expect(logged).toContain("throws");
+    expect(logged).not.toMatch(/secret-detail|@/);
+  });
+
+  it("reports a hook still running after 20 s as unavailable, and ignores its late failure", async () => {
+    expect((await read()).of("hangs")).toEqual([{ ...failed("hangs"), readAt: "2030-01-01T00:00:20.000Z" }]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reports invalid data, including an email as account, as unavailable without logging it", async () => {
+    const { of, logged } = await read();
+    expect([...of("percent"), ...of("email")]).toEqual([failed("percent"), failed("email")]);
+    expect(logged).not.toContain("@");
+  });
+});

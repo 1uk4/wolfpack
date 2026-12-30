@@ -2,7 +2,7 @@
 
 Status: **Draft for owner review** · Feature: work-wolfpack-RGaz2E8 · Related: work-wolfpack-66JSDus (provider plug-ins), work-wolfpack-dcyQcRG (Claude bridge), work-wolfpack-X81Bly4 (GitHub), work-wolfpack-TfnlGbl (docs tree)
 
-Nothing here is built yet. Section 13 lists the tasks to create once this is approved. Decisions the owner has already made are stated as facts. Open questions are in section 12.
+Nothing here is built yet, except where marked "built". Section 13 lists the tasks to create once this is approved. Decisions the owner has already made are stated as facts. Open questions are in section 12.
 
 ## 1. Goals and non-goals
 
@@ -24,7 +24,7 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 
 | Piece | Where | Behaviour |
 |---|---|---|
-| Provider plug-ins | `packages/wolfd/src/plugins.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
+| Provider plug-ins | `packages/engine/src/plugins/load.ts` | Folder `<pluginsDir>/<id>/`. Manifest is the `wolfpack` field of `package.json`: `apiVersion`, `entry`, `requiredEnv`, `optionalEnv`, `providers`, `engineProviders`. Loads only if listed in wolf.yaml `plugins:`. `PLUGIN_API_VERSION = 1`. Any failure of an enabled plug-in throws. |
 | Plug-in dir | `pluginsDir()` | `$WOLFPACK_PLUGINS_DIR` or `<packStateDir>/plugins`. This is already per machine. |
 | Confinement | `loadOne` | The real folder and real entry must stay inside the plug-ins dir. Symlinks out are refused. |
 | Extension API | `packages/engine/src/extension/index.ts` (`@wolfpack/engine/extension`) | `defineExtension`, `defineTool`, `section`, `Hooks`, `Section`, `ExtensionContext`, `ExtensionLifecycle`. It also carries `SweepManager` and `ModelTable` from `@wolfpack/engine`. |
@@ -32,6 +32,39 @@ Nothing here is built yet. Section 13 lists the tasks to create once this is app
 | Built-in wiring | `packages/wolfd/src/wolfd/run.ts` | Ask (`extensions/ask.ts`, `createAskExtension`) and subagents (`wolfd/subagent-tools.ts`, `createSubagentExtension`) are always installed, not config-gated. Memory comes through the extension loader (wolf.yaml `extensions: [memory]`). |
 | Enable lists | `packages/wolfd/src/config.ts` | `extensions?: string[]` and `plugins?: string[]`, validated as string lists. |
 | Console | `apps/console/components/pack/*` (Pack panel) and `components/viewer/registry.tsx` | The Pack panel hosts settings sections. The viewer has a kind-to-renderer registry used by `show_view`. |
+
+### 2.1 Plan limits hook (built)
+
+A provider plug-in may export `limits` to report how much of its plan is used. It is optional and `apiVersion` stays 1.
+
+```ts
+limits?(ctx: { env: Record<string, string> }): Promise<LimitReading[]>;
+
+interface LimitReading {
+  provider: string;
+  providerLabel: string;
+  account?: string; // opaque id that tells two accounts apart
+  plan: string | null;
+  status: "ok" | "unavailable";
+  readAt: string; // ISO time of the reading
+  limits: Array<{
+    id: string;
+    label: string;
+    usedPercent: number | null; // 0 to 100
+    startsAt: string | null; // ISO
+    resetsAt: string | null; // ISO
+  }>;
+}
+```
+
+- `ctx.env` is the same narrowed env the plug-in's other exports get.
+- `account` must be opaque (an internal id or a hash), never an email or a name. A value with `@` makes the result invalid.
+- When the provider cannot say, answer `status: "unavailable"` (or `null` for the one unknown field). Do not guess or estimate.
+- A plug-in with nothing to report returns `[]`.
+- The host calls every hook in parallel, each with a 20 s timeout; a later answer is ignored.
+- A hook that throws, times out or returns invalid data gives one `unavailable` reading with the plug-in id as `provider` and its label as `providerLabel`. Other plug-ins are not affected. The log names the plug-in and the reason, never the returned data or the error text.
+
+The schema is `LimitReadingSchema` in `@wolfpack/protocol`; the host reads all hooks with `readPluginLimits()` from `@wolfpack/engine/plugins`, in a process that loaded the plug-ins.
 
 Two loaders and two enable lists exist today (`extensions:` and `plugins:`). This design merges them behind one manifest and one enable list (sections 5 and 7).
 

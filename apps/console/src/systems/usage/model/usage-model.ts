@@ -1,6 +1,6 @@
 // Pure shaping of /v1/usage/stats and /v1/limits answers into what the page draws. Days are UTC, as the hub counts them.
 import type { UsageStats } from "@wolfpack/client";
-import type { LimitEntry } from "@wolfpack/protocol";
+import type { LimitEntry, ThreadColor } from "@wolfpack/protocol";
 
 type Group = UsageStats["groups"][number];
 export type Period = "week" | "month" | "all";
@@ -114,6 +114,19 @@ export function wolfRows(wolves: readonly Group[]) {
   const rows = shown.map((w) => ({ key: w.key, name: nameOf(w.key), value: valueOf(w), others: false }));
   if (sorted.length > shown.length) rows.push({ key: "", name: "Others", value: sum(sorted.slice(4), valueOf), others: true });
   return rows;
+}
+
+const SPARE_COLORS: readonly ThreadColor[] = ["green", "purple", "orange", "cyan", "pink", "red", "blue", "yellow"];
+/** One colour per wolf in a chart: a repeat takes a spare no wolf there has. */
+export function distinctColors(own: readonly ThreadColor[]): ThreadColor[] {
+  const taken = new Set(own);
+  const seen = new Set<ThreadColor>();
+  return own.map((key) => {
+    const color = seen.has(key) ? (SPARE_COLORS.find((c) => !taken.has(c)) ?? key) : key;
+    seen.add(color);
+    taken.add(color);
+    return color;
+  });
 }
 
 /** Top five projects, the rest as Other, work outside any project as No project. `scale` is the full width of a bar. */

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { allWeeks, limitProviders, monthDays, projectRows, rangeOf, resetText, threadGroups, weekDays, wolfRows } from "./model/usage-model.ts";
+import { allWeeks, distinctColors, limitProviders, monthDays, projectRows, rangeOf, resetText, threadGroups, weekDays, wolfRows } from "./model/usage-model.ts";
 
 const m = { calls: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 };
 const g = (key: string, apiUsd: number, more: Partial<typeof m> & { title?: string | null } = {}) => ({ ...m, key, apiUsd, ...more });
@@ -109,6 +109,12 @@ describe("usage breakdowns", () => {
         ["Others", 3],
       ],
     );
+  });
+});
+
+describe("wolf colours", () => {
+  it("keeps the first wolf's own colour and gives a repeat one no other wolf has", () => {
+    assert.deepEqual(distinctColors(["yellow", "blue", "yellow", "red"]), ["yellow", "blue", "green", "red"]);
   });
 });
 

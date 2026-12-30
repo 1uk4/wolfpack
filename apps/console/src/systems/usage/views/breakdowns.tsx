@@ -2,18 +2,20 @@
 import type { UsageStats } from "@wolfpack/client";
 import type { CSSProperties } from "react";
 import { effectiveWolfColor, wolfColorStyle } from "../../../shared/wolf-color";
-import { count, modelRows, projectRows, threadGroups, tokensOf, tokenText, usd, valueOf, wolfRows } from "../model/usage-model";
+import { count, distinctColors, modelRows, projectRows, threadGroups, tokensOf, tokenText, usd, valueOf, wolfRows } from "../model/usage-model";
 import { Empty } from "./section";
 
 type Groups = UsageStats["groups"];
 
 export function Wolves({ groups, colors }: { groups: Groups; colors: { name: string; color?: string | null }[] }) {
   if (groups.length === 0) return <Empty />;
-  const rows = wolfRows(groups).map((w) => ({
+  const wolves = wolfRows(groups);
+  const own = wolves.filter((w) => !w.others).map((w) => effectiveWolfColor(colors.find((c) => c.name === w.key) ?? { name: w.key }));
+  const picked = distinctColors(own);
+  // Others is always last, so a wolf's index is its colour's.
+  const rows = wolves.map((w, i) => ({
     ...w,
-    style: (w.others
-      ? { "--wolf-accent": "var(--muted-foreground)" }
-      : wolfColorStyle(effectiveWolfColor(colors.find((c) => c.name === w.key) ?? { name: w.key }))) as CSSProperties,
+    style: (w.others ? { "--wolf-accent": "var(--muted-foreground)" } : wolfColorStyle(picked[i])) as CSSProperties,
   }));
   const total = rows.reduce((a, r) => a + r.value, 0);
   const lengths = rows.map((r) => (total > 0 ? (r.value / total) * 100 : 0));

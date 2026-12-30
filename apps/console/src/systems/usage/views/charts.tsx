@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState, type PointerEvent } from "react";
+import { useCallback, useId, useState, type PointerEvent } from "react";
 import { usd, type allWeeks, type monthDays, type weekDays } from "../model/usage-model";
 
 /** The drawn width in pixels, so the text in a chart is never scaled. */
@@ -53,6 +53,7 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
   const todayAt = days.filter((d) => d.value !== null).length - 1;
   const [sel, select] = usePick(days.length, todayAt);
   const [ref, width] = useWidth();
+  const fade = useId();
   const height = 200;
   const base = 172;
   const slot = width / 7;
@@ -70,6 +71,12 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
           aria-label="Value by day, this week against last week"
           {...scrub((x) => Math.floor(x / slot), select)}
         >
+          <defs>
+            <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" className="us-bar-top" />
+              <stop offset="1" className="us-bar-foot" />
+            </linearGradient>
+          </defs>
           {[0, 1, 2, 3].map((i) => (
             <line key={i} className="us-grid" x1={0} x2={width} y1={base - i * 49.3} y2={base - i * 49.3} />
           ))}
@@ -82,6 +89,7 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
                 {d.value === null ? null : (
                   <rect
                     className="us-bar us-grow"
+                    fill={`url(#${fade})`}
                     style={{ animationDelay: `${i * 70}ms` }}
                     x={x - bar / 2 + 3}
                     y={y(d.value)}

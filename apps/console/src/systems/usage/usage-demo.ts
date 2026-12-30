@@ -70,13 +70,12 @@ const MODELS: [string, number][] = [
   ["small-1", 7],
 ];
 const PROJECTS: [string, number][] = [
-  ["Search rebuild", 14],
-  ["Mobile layout", 11],
-  ["Importer", 8],
-  ["Release notes", 6],
+  ["Search rebuild", 30],
+  ["Mobile layout", 16],
+  ["Importer", 10],
+  ["Release notes", 8],
+  ["", 6],
   ["Alerts", 5],
-  ["Cleanup", 4],
-  ["", 27],
   ["(none)", 25],
 ];
 

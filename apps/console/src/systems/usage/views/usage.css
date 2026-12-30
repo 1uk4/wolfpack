@@ -25,6 +25,11 @@
 .us-grid-page > :not(.us-panel, .us-switch, .us-total) {
   grid-column: 1 / -1;
 }
+/* Inside Settings the pane pads the page, so its edges line up with the pane title. */
+.us-embedded .us-grid-page {
+  padding-inline: 0;
+  padding-top: 0;
+}
 .us-root button:focus-visible,
 .us-root summary:focus-visible {
   outline: 1px solid var(--us-lit);
@@ -438,8 +443,13 @@
   stroke-opacity: 0.65;
   stroke-dasharray: 3 3;
 }
+.us-bar-top {
+  stop-color: var(--us-lit);
+}
+.us-bar-foot {
+  stop-color: color-mix(in srgb, var(--us-lit) 35%, transparent);
+}
 .us-bar {
-  fill: color-mix(in srgb, var(--us-lit) 80%, transparent);
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--us-lit) 50%, transparent));
 }
 .us-area {
@@ -645,7 +655,7 @@
   display: block;
   height: 100%;
   border-radius: 2px;
-  background: var(--us-lit);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--us-lit) 60%, var(--card)), var(--us-lit));
   transform-origin: left;
   animation: us-grow-x 0.7s ease both;
 }
@@ -763,6 +773,9 @@ html[data-motion="off"] .us-root * {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
     padding-top: 24px;
+  }
+  .us-embedded .us-grid-page {
+    padding-top: 0;
   }
   .us-panel {
     padding: 20px;

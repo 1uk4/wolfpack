@@ -51,7 +51,7 @@ export function UsageView({ embedded = false }: { embedded?: boolean } = {}) {
   usePaneHeader({ items: [{ id: "refresh", label: "Refresh", icon: RefreshCw, onSelect: refresh }] });
   const titled = useHasPaneHeader() || embedded;
   return (
-    <div className="us-root">
+    <div className={`us-root${embedded ? " us-embedded" : ""}`}>
       <div className="us-grid-page">
         {titled ? null : <h1 className="sr-only">Usage</h1>}
         <PlanLimits q={limits} now={now} />

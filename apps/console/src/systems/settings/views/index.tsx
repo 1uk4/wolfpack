@@ -66,6 +66,8 @@ interface Resolved {
   back: string | null;
   /** Fill the pane instead of the 720px column. */
   wide?: boolean;
+  /** Width of the title row in px, when it is not the 720px column. */
+  titleWidth?: number;
   body: ReactNode;
 }
 
@@ -175,7 +177,7 @@ export function SettingsPage(): ReactNode {
       case "workspaces":
         return { title: "Workspaces & domains", back: null, body: embed("workspace") };
       case "usage":
-        return { title: "Usage", back: null, body: embed("usage") };
+        return { title: "Usage", back: null, wide: true, titleWidth: 1040, body: embed("usage") };
       case "appearance":
         return { title: "Appearance", back: null, body: <AppearanceSection /> };
       case "keyboard":
@@ -235,7 +237,7 @@ export function SettingsPage(): ReactNode {
       </nav>
       <div className={`${phoneOnList ? "hidden md:flex" : "flex"} min-h-0 min-w-0 flex-1 flex-col`}>
         <header className="h-[54px] shrink-0 border-b border-border px-4 md:px-7">
-          <div className={`${"mx-auto flex h-full w-full items-center gap-2.5"} ${"max-w-[720px]"}`}>
+          <div className="mx-auto flex h-full w-full items-center gap-2.5" style={{ maxWidth: r.titleWidth ?? 720 }}>
             <a
               href={r.back ?? "#/settings"}
               aria-label="Back"

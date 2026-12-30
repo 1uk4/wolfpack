@@ -12,6 +12,7 @@ import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
+import { SignIn } from "./sign-in";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
@@ -45,12 +46,15 @@ export function ServiceScreen({
   const writes = useWritesEnabled();
   const demo = useDemo();
   const q = useConnection(wolf, id, demo);
-  const { disconnect, setRules } = useConnectionWrites(wolf, demo);
+  const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState(false);
+  const [leavingSignIn, setLeavingSignIn] = useState(false);
+  const [finished, setFinished] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const listDue = q.data?.connection.state === "connected" && q.data.capturedAt === null;
-  usePoll(q.data !== undefined && (isPending(q.data.connection) || listDue), q.refresh);
+  const conn = q.data?.connection;
+  const listDue = conn?.state === "connected" && q.data?.capturedAt === null;
+  usePoll(conn !== undefined && (isPending(conn) || listDue), q.refresh);
 
   const save = async (rules: ToolRule[]) => {
     if (rules.length === 0) return;
@@ -67,18 +71,31 @@ export function ServiceScreen({
     setNotice({ ok: false, text: `${name} was not disconnected. ${refusalText(r.error)}` });
   };
 
+  const leave = async (name: string) => {
+    setNotice(null);
+    const r = await signOut.run({ id });
+    setLeavingSignIn(false);
+    if (r.ok) return;
+    setNotice({ ok: false, text: `${name} was not signed out. ${refusalText(r.error)}` });
+  };
+
   return (
     <QueryView load={loadOf(q)} loadingText="Loading service…" onRetry={q.refresh}>
       {({ connection: c, tools, capturedAt, omitted }) => {
         const chip = connectionChip(c);
         const leaving = c.state === "disconnecting";
-        const replaceable = !leaving && !c.keyPending && c.state !== "waiting";
-        if (fresh && !chosen && c.state === "connected" && !c.keyPending && !c.failure && capturedAt !== null && tools.every((t) => t.mode === "off"))
+        const oauth = c.auth === "oauth";
+        const replaceable = !oauth && !leaving && !c.keyPending && c.state !== "waiting";
+        const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
+        const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
+        if ((finished || (fresh && tools.every((t) => t.mode === "off"))) && !chosen && settled && capturedAt !== null)
           return (
             <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <Chip tone="ok">Connected</Chip>
               <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{c.name} is connected</h3>
-              <p className={HINT}>Everything is off. Choose what {wolf} may do.</p>
+              <p className={HINT}>
+                {tools.every((t) => t.mode === "off") ? "Everything is off." : "Your earlier choices were kept."} Choose what {wolf} may do.
+              </p>
               <Button onClick={() => setChosen(true)}>Choose what {wolf} may do</Button>
             </div>
           );
@@ -91,9 +108,14 @@ export function ServiceScreen({
                 <bdi>{c.url}</bdi>
               </span>
             </div>
-            {!leaving && !asking ? (
+            {!leaving && !asking && !leavingSignIn ? (
               <div className="flex flex-wrap items-center gap-2">
                 {replaceable && c.state === "connected" ? <LinkButton href={replaceHref(false)}>Replace key</LinkButton> : null}
+                {signedIn ? (
+                  <Button disabled={!writes} onClick={() => setLeavingSignIn(true)}>
+                    Sign out
+                  </Button>
+                ) : null}
                 <Button danger disabled={!writes} onClick={() => setAsking(true)}>
                   Disconnect
                 </Button>
@@ -101,7 +123,11 @@ export function ServiceScreen({
             ) : null}
             {asking ? (
               <Alert title={`${wolf} will lose access to ${c.name}.`}>
-                <p>The key file is deleted now, or when the wolf returns. Revoking the key at the service is the sure way.</p>
+                <p>
+                  {oauth
+                    ? "The wolf deletes its copy of the sign-in now, or when it returns. Ending the access at the service is the sure way."
+                    : "The key file is deleted now, or when the wolf returns. Revoking the key at the service is the sure way."}
+                </p>
                 <p>A call that is already running will finish.</p>
                 <span className="flex flex-wrap gap-2">
                   <Button danger busy={disconnect.busy} disabled={!writes} onClick={() => void drop(c.name)}>
@@ -111,23 +137,42 @@ export function ServiceScreen({
                 </span>
               </Alert>
             ) : null}
-            {trust.state === "changed" ? <TrustNotice wolf={wolf} trust={trust} /> : null}
+            {leavingSignIn ? (
+              <Alert title={`${wolf} will be signed out of ${c.name}.`}>
+                <p>Its tools and rules are removed. Signing in again starts with everything off.</p>
+                <span className="flex flex-wrap gap-2">
+                  <Button danger busy={signOut.busy} disabled={!writes} onClick={() => void leave(c.name)}>
+                    Confirm: sign out of {c.name}
+                  </Button>
+                  <Button onClick={() => setLeavingSignIn(false)}>Cancel</Button>
+                </span>
+              </Alert>
+            ) : null}
+            {trust.state === "changed" ? <TrustNotice wolf={wolf} trust={trust} signIn={oauth} /> : null}
             {leaving ? (
               <p role="status" className="text-sm">
-                Off now. The key file is deleted when {wolf} confirms. Revoking the key at the service is the sure way.
+                {oauth
+                  ? `Off now. ${wolf} deletes its copy of the sign-in when it confirms. Ending the access at the service is the sure way.`
+                  : `Off now. The key file is deleted when ${wolf} confirms. Revoking the key at the service is the sure way.`}
+              </p>
+            ) : null}
+            {c.signOutPending && c.state === "off" ? (
+              <p role="status" className="text-sm">
+                Signed out here. Waiting for {wolf} to delete its copy.
               </p>
             ) : null}
             {leaving && c.failure ? (
-              <Alert title={`${wolf} could not delete its key file.`}>
-                <p>Revoke the key at the service.</p>
+              <Alert title={oauth ? `${wolf} could not finish removing the sign-in.` : `${wolf} could not delete its key file.`}>
+                <p>{oauth ? "End the access at the service." : "Revoke the key at the service."}</p>
               </Alert>
             ) : null}
-            {!leaving && (c.state === "waiting" || c.keyPending) ? (
+            {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} /> : null}
+            {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
                 Waiting for {wolf} to check the key… This takes a few seconds while the wolf is online.
               </p>
             ) : null}
-            {!leaving && c.failure ? (
+            {!oauth && !leaving && c.failure ? (
               c.failure.reason === "private_network" ? (
                 <PrivateAsk c={c} href={replaceHref(true)} />
               ) : (
@@ -137,7 +182,7 @@ export function ServiceScreen({
                 </Alert>
               )
             ) : null}
-            <NotProtected />
+            <NotProtected signIn={oauth} />
             <p className={HINT}>
               Loops can't use services yet. “Ask first” is not built yet. A call that is already running finishes when you turn something off.
             </p>
@@ -146,8 +191,8 @@ export function ServiceScreen({
                 {notice.text}
               </p>
             ) : null}
-            {leaving ? null : capturedAt === null ? (
-              <p className={HINT}>No tool list yet. It appears once {wolf} has checked the key.</p>
+            {leaving || c.state === "off" ? null : capturedAt === null ? (
+              <p className={HINT}>No tool list yet. It appears once {oauth ? "you have signed in" : `${wolf} has checked the key`}.</p>
             ) : (
               <>
                 {omitted ? (

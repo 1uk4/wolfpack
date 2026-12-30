@@ -1,9 +1,10 @@
 import { connectService, GatewayError, type CallOutcome, type ListedTool, type ServiceOptions, type ToolListing, type ToolRule } from "@wolfpack/gateway";
-import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody } from "@wolfpack/protocol";
+import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody, SignInChange } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
-import { createDenStore, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
+import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
+import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
 
 const POLL_MS = 5_000;
 const POLL_MAX_MS = 60_000;
@@ -11,7 +12,6 @@ const REGISTER_MS = 60_000;
 const LIST_MS = 5 * 60_000;
 const REFRESH_AT_ONCE = 3;
 const FRESH_MS = 5 * 60_000;
-const MARKS_MAX = 1000;
 
 export interface ServiceAccess {
   omitted(id: string): number;
@@ -39,6 +39,7 @@ export interface ConnectionsOptions {
   seal: SealPort;
   log: (line: string) => void;
   connect?: typeof connectService;
+  oauth?: OAuthPort;
   now?: () => number;
   pollMs?: number;
 }
@@ -59,7 +60,7 @@ function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> 
 }
 
 export function createConnections(o: ConnectionsOptions): Connections {
-  const { seal, now = Date.now, connect = connectService, pollMs = POLL_MS } = o;
+  const { seal, now = Date.now, connect = connectService, oauth = systemOAuth, pollMs = POLL_MS } = o;
   const log = (line: string) => o.log(`connections: ${line}`);
   const store = createDenStore(o.den);
   const stopping = new AbortController();
@@ -122,22 +123,31 @@ export function createConnections(o: ConnectionsOptions): Connections {
     return controller;
   }
 
-  const serviceOptions = (r: ConnectionRecord, signal: AbortSignal): ServiceOptions => ({
-    url: r.url,
-    approvedPrivateOrigin: r.privateOrigin,
-    key: r.key,
-    keyHeader: { name: r.keyHeader, prefix: r.keyHeader.toLowerCase() === "authorization" ? "Bearer " : "" },
-    signal,
-    retired: retirement(r).signal,
-  });
+  const serviceOptions = (r: ConnectionRecord, signal: AbortSignal, key: string): ServiceOptions => {
+    const header = r.keyHeader ?? "Authorization";
+    return {
+      url: r.url,
+      approvedPrivateOrigin: r.privateOrigin,
+      key,
+      keyHeader: { name: header, prefix: header.toLowerCase() === "authorization" ? "Bearer " : "" },
+      signal,
+      retired: retirement(r).signal,
+    };
+  };
 
   const withStop = (signal?: AbortSignal) => (signal ? AbortSignal.any([signal, stopping.signal]) : stopping.signal);
   const whileCurrent = (record: ConnectionRecord, signal: AbortSignal) => AbortSignal.any([signal, retirement(record).signal]);
 
-  async function withService<T>(record: ConnectionRecord, signal: AbortSignal, work: (s: Awaited<ReturnType<typeof connect>>) => Promise<T>): Promise<T> {
-    const service = await connect(serviceOptions(record, signal));
+  async function withService<T>(
+    record: ConnectionRecord,
+    signal: AbortSignal,
+    work: (s: Awaited<ReturnType<typeof connect>>, key: string) => Promise<T>,
+    key = record.key,
+  ): Promise<T> {
+    if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, token));
+    const service = await connect(serviceOptions(record, signal, key));
     try {
-      return await work(service);
+      return await work(service, key);
     } finally {
       await service.close().catch(() => {});
     }
@@ -149,8 +159,14 @@ export function createConnections(o: ConnectionsOptions): Connections {
     let body: ConnectionStatusBody = { state: "connected" };
     if (error !== undefined) {
       const kind = error instanceof GatewayError ? error.kind : undefined;
-      if (kind !== "wrong_key" && kind !== "forbidden" && kind !== "refused_address" && kind !== "private_network") return;
-      body = { state: "key_failed", ...failureOf(error) };
+      // The hub takes only `needs_sign_in` for a sign-in, and only `key_failed` for a key.
+      if (record.auth === "oauth") {
+        if (kind !== "needs_sign_in") return;
+        body = { state: "needs_sign_in", ...failureOf(error) };
+      } else {
+        if (kind !== "wrong_key" && kind !== "forbidden" && kind !== "refused_address" && kind !== "private_network") return;
+        body = { state: "key_failed", ...failureOf(error) };
+      }
     }
     if (!current(record) || reported.get(record.id) === body.state) return;
     const sent = hub.reportStatus(record.id, body).then(
@@ -218,6 +234,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       return failed({ reason: "store_failed", message: "the wolf has too many disconnected services to take a key; see its log" });
     }
     const old = all.get(change.connectionId);
+    if (old?.auth === "oauth") return failed({ reason: "address_refused", message: "this connection signs in; it takes no key" });
     if (old && (old.url !== change.url || old.keyHeader !== change.keyHeader))
       return failed({ reason: "address_refused", message: "the address and header of a connection never change; disconnect it and add it again" });
     let opened: { key: string; issuedAt: number };
@@ -267,25 +284,37 @@ export function createConnections(o: ConnectionsOptions): Connections {
     // Before the key itself: a crash in between only asks the owner to enter it again.
     store.writeMarks({ ...marks, [next.id]: { issuedAt } });
     store.save(next, logOnce);
+    await adopt(next, listing);
+    return finish({ ok: true });
+  }
+
+  async function adopt(next: ConnectionRecord, listing: ToolListing): Promise<void> {
+    const all = open();
+    const old = all.get(next.id);
     if (old) retirement(old).abort();
     all.set(next.id, next);
     listings.set(next.id, { listing, at: now(), changeId: next.changeId });
     unpublished.set(next.id, { at: now(), delay: pollMs / 2 });
-    reported.set(next.id, "connected");
+    // The hub may have given up on a sign-in, so the next listing says it again.
+    if (next.auth === "oauth") reported.delete(next.id);
+    else reported.set(next.id, "connected");
     // A report about the old key must reach the hub before this answer does.
     await reporting.get(next.id);
-    return finish({ ok: true });
   }
 
-  function disconnect({ connectionId: id, changeId }: ConnectionChange): void {
+  function retire(id: string): boolean {
     const all = open();
     const held = all.get(id);
-    const known = held !== undefined;
     if (held) retirement(held).abort();
     all.delete(id);
     listings.delete(id);
     unpublished.delete(id);
     reported.delete(id);
+    return held !== undefined;
+  }
+
+  function disconnect({ connectionId: id, changeId }: ConnectionChange): void {
+    const known = retire(id);
     try {
       const marks = store.marks();
       const first = marks[id]?.disconnectedAt === undefined;
@@ -304,13 +333,33 @@ export function createConnections(o: ConnectionsOptions): Connections {
     }
   }
 
-  async function answer(change: ConnectionChange, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
+  const signIns = createSignIns({
+    den: o.den,
+    wolf: o.wolf,
+    seal,
+    oauth,
+    now,
+    stopping: stopping.signal,
+    host: {
+      records: open,
+      store,
+      probe: (record, token) => withService(record, stopping.signal, (s) => s.listTools({ signal: stopping.signal }), token),
+      adopt,
+      retire,
+      log: logOnce,
+    },
+  });
+
+  async function answer(change: ConnectionChange | SignInChange, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
     try {
       const all = open();
       if (change.kind === "disconnect") {
-        disconnect(change);
+        await signIns.disconnect(change.connectionId, () => disconnect(change));
         return { ok: true };
       }
+      if (change.kind === "sign_out") return await signIns.signOut(change);
+      if (change.kind === "sign_in_start") return await signIns.start(change, reached);
+      if (change.kind === "sign_in_finish") return await signIns.finish(change, keys!.privateKey, reached);
       // Saved already: only the acknowledgement was lost.
       if (all.get(change.connectionId)?.changeId === change.changeId) return { ok: true };
       const used = store.used();
@@ -322,6 +371,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
       return await take(change, used, reached);
     } catch (e) {
       logOnce(problem(e));
+      // The hub forgets a sign-out at any answer.
+      if (change.kind === "sign_out") return undefined;
       return failed({ reason: "store_failed", message: "the wolf could not use its connection store; see its log" });
     }
   }
@@ -340,20 +391,30 @@ export function createConnections(o: ConnectionsOptions): Connections {
     await Promise.all(Array.from({ length: REFRESH_AT_ONCE }, work));
   }
 
+  async function ack(change: ConnectionChange | SignInChange, result: AckConnectionChangeBody): Promise<void> {
+    try {
+      await hub.ack(change.changeId, result);
+    } catch (e) {
+      if (change.kind !== "sign_in_start" || !result.ok || (e as { status?: number }).status !== 400) throw e;
+      await hub.ack(change.changeId, failed({ reason: "address_refused", message: "the hub did not accept the service's sign-in address" }));
+    }
+  }
+
   async function handleChanges(unusable: string | undefined): Promise<number> {
     const handled = new Set<string>();
     for (;;) {
       const { changes } = await hub.changes();
-      const todo = changes.filter((c) => !handled.has(c.changeId)).sort((a, b) => Number(a.kind === "key") - Number(b.kind === "key"));
+      const slowKind = (c: ConnectionChange | SignInChange) => Number(c.kind !== "disconnect" && c.kind !== "sign_out");
+      const todo = changes.filter((c) => !handled.has(c.changeId)).sort((a, b) => slowKind(a) - slowKind(b));
       let slow = false;
       for (const [index, change] of todo.entries()) {
         if (stopping.signal.aborted) return changes.length;
         handled.add(change.changeId);
         const result =
-          change.kind === "key" && unusable !== undefined
+          unusable !== undefined && change.kind !== "disconnect" && change.kind !== "sign_out"
             ? failed({ reason: "store_failed", message: unusable })
             : await answer(change, () => (slow = index < todo.length - 1));
-        if (result) await hub.ack(change.changeId, result);
+        if (result) await ack(change, result);
         if (slow) break;
       }
       if (!slow) return changes.length;
@@ -432,13 +493,20 @@ export function createConnections(o: ConnectionsOptions): Connections {
         const listing = await fresh(record, false, stop);
         const currentHash = listing.tools.find((t) => t.name === tool)?.hash;
         // The call keeps `stop` alone: once sent it may finish, and the gateway sends nothing for a retired key.
-        const outcome = await withService(record, whileCurrent(record, stop), async (s) => {
+        let token = "";
+        const outcome = await withService(record, whileCurrent(record, stop), async (s, key) => {
+          token = key;
           const latest = recheck ? await recheck() : check;
           if (!current(record)) return { status: "not_sent" as const, error: gone() };
           if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
           return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
         });
-        if (outcome.status !== "done") await report(record, outcome.error);
+        if (outcome.status === "done") signIns.worked(record.id);
+        else {
+          let error: unknown = outcome.error;
+          if (record.auth === "oauth" && outcome.error.kind === "wrong_key") await signIns.renew(record.id, token, stop).catch((e: unknown) => (error = e));
+          await report(record, error);
+        }
         return outcome;
       } catch (e) {
         if (!current(record)) return { status: "not_sent", error: gone() };

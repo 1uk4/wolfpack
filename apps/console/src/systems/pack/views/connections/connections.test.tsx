@@ -1,6 +1,6 @@
 import { button, mountView, text, tick, unmountView } from "../../../../testing/mount-view.tsx";
 
-import { generateMachineKeyPair, unseal } from "@wolfpack/client/browser";
+import { generateMachineKeyPair, unseal, V1ClientError } from "@wolfpack/client/browser";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
@@ -15,6 +15,7 @@ Object.defineProperty(window, "localStorage", {
 beforeEach(() => stored.clear());
 afterEach(unmountView);
 
+const AT = "2026-01-01T00:00:00.000Z";
 const HOSTILE = '<img src=x onerror=alert(1)><a href="https://evil.example">click</a>';
 const tool = (name: string, extra: Record<string, unknown> = {}) => ({
   name,
@@ -37,17 +38,23 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
     create: [] as { body: Record<string, string> }[],
     replace: [] as { body: Record<string, string> }[],
     rules: [] as { body: unknown }[],
+    start: [] as { body: Record<string, string> }[],
+    finish: [] as { body: Record<string, string> }[],
+    signOut: 0,
   };
+  const fail = { finish: undefined as unknown, onFinish: () => {}, hold: undefined as Promise<void> | undefined };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
     service,
     name: "tools.example.com",
     url: "https://tools.example.com/mcp",
+    auth: "key",
     keyHeader: "Authorization",
     state: "connected",
     keyPending: false,
     updatedAt: "2026-01-01T00:00:00.000Z",
+    ...live.base,
   };
   const api = {
     connections: {
@@ -76,6 +83,22 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
         calls.create.push(a);
         return { connection };
       },
+      startSignIn: async (a: { body: Record<string, string> }) => {
+        calls.start.push(a);
+        await fail.hold;
+        return { connection };
+      },
+      finishSignIn: async (a: { body: Record<string, string> }) => {
+        calls.finish.push(a);
+        await fail.hold;
+        fail.onFinish();
+        if (fail.finish) throw fail.finish;
+        return { connection };
+      },
+      signOut: async () => {
+        calls.signOut++;
+        return { connection };
+      },
       setRules: async (a: { body: unknown }) => {
         calls.rules.push(a);
         return { ok: true };
@@ -83,10 +106,11 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
     },
   };
   const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
-  return { ...m, calls, pair };
+  return { ...m, calls, pair, fail, connection: connection as Record<string, unknown> };
 }
 
 interface Live {
+  base?: Record<string, unknown>;
   listed?: boolean;
   hold?: Promise<void>;
   connection?: Record<string, unknown>;
@@ -352,8 +376,298 @@ describe("Connections screens", () => {
     assert.equal(f.calls.rules.length, 1);
   });
 
+  it("marks a working connection whose replacement key failed", async () => {
+    const f = await setup("connections=list", [], "other", [], undefined, { base: { failure: { reason: "rejected_key", at: AT } } });
+    assert.match(text(f.host), /New key failed/);
+  });
+
   it("says how many of a PostHog row's tools are available", async () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);
+  });
+});
+
+const PASTED = "http://127.0.0.1:47814/?code=not-a-real-code-123&state=abc";
+const offer = (over: Record<string, unknown> = {}) => ({
+  attemptId: "ch-attempt",
+  authorizeUrl: "https://login.example.com/authorize?state=abc",
+  issuer: "https://login.example.com",
+  tokenOrigin: "https://token.example.com",
+  expiresAt: "2999-01-01T00:00:00.000Z",
+  ...over,
+});
+const signingIn = (over: Record<string, unknown> = {}) => ({ auth: "oauth", keyHeader: undefined, state: "needs_sign_in", ...over });
+const open = (over: Record<string, unknown>, route = "connections=cn-1") => setup(route, [], "other", [], undefined, { base: signingIn(over) });
+const paste = async (host: Element, value: string) => {
+  await type(host.querySelector("#sign-in-address") as HTMLInputElement, value);
+  await click(button(host, /^Finish$/));
+};
+
+describe("Sign-in connections", () => {
+  it("shows that a service needs a sign-in or is off", async () => {
+    const needs = await open({}, "connections=list");
+    assert.match(text(needs.host), /Needs sign-in/);
+    assert.doesNotMatch(text(needs.host), /Connected/);
+    await unmountView();
+    const off = await open({ state: "off" }, "connections=list");
+    assert.match(text(off.host), /Off/);
+    assert.doesNotMatch(text(off.host), /Connected/);
+  });
+
+  it("creates a sign-in connection without any key", async () => {
+    const f = await setup("connections=other");
+    await type(f.host.querySelector('input[type="url"]') as HTMLInputElement, "https://tools.example.com/mcp");
+    await click(button(f.host, /^With a sign-in$/));
+    const { id, changeId, ...body } = f.calls.create[0]!.body;
+    assert.match(id!, /^cn-/);
+    assert.match(changeId!, /^ch-/);
+    assert.deepEqual(body, { auth: "oauth", service: "other", name: "tools.example.com", url: "https://tools.example.com/mcp" });
+  });
+
+  it("sends the pasted address only sealed to this attempt", async () => {
+    const f = await open({ signIn: offer() });
+    const link = f.host.querySelector('a[target="_blank"]')!;
+    assert.equal(link.getAttribute("href"), "https://login.example.com/authorize?state=abc");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    await paste(f.host, `  ${PASTED}  `);
+    const body = f.calls.finish[0]!.body;
+    assert.equal(body.attemptId, "ch-attempt");
+    assert.equal(JSON.stringify(f.calls.finish).includes("not-a-real-code"), false);
+    assert.equal(f.host.innerHTML.includes("not-a-real-code"), false);
+    assert.equal((f.host.querySelector("#sign-in-address") as HTMLInputElement | null)?.value ?? "", "");
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed!, {
+      hostId: "alpha",
+      cmdId: body.changeId!,
+      slot: JSON.stringify(["sign_in", "cn-1", "ch-attempt", "https://tools.example.com/mcp", null]),
+    });
+    assert.equal(opened.key, PASTED);
+  });
+
+  it("sends nothing for an address the sign-in does not end on", async () => {
+    const f = await open({ signIn: offer() });
+    await paste(f.host, "https://login.example.com/authorize?code=abc");
+    assert.match(text(f.host), /not the address/);
+    assert.equal(f.calls.finish.length, 0);
+  });
+
+  it("starts again when the hub says the sign-in is over", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void (f.connection.signIn = undefined);
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /That address is from an older sign-in\./);
+    await click(button(f.host, /^Sign in again$/));
+    assert.match(f.calls.start[0]!.body.changeId!, /^ch-/);
+  });
+
+  it("sends the address even when the browser's clock is past the sign-in's end", async () => {
+    const f = await open({ signIn: offer({ expiresAt: "2020-01-01T00:00:00.000Z" }) });
+    await paste(f.host, PASTED);
+    assert.equal(f.calls.finish.length, 1);
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("does not guess the cause when the hub refuses an attempt it still offers", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that is not the wolf's current key");
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /key changed, or the service is being disconnected\. Check the page, then paste/);
+    assert.match(text(f.host), /Nothing was sent to the wolf/);
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("shows no older-sign-in alert once the connection is connected without a failure", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void Object.assign(f.connection, { state: "connected", signIn: undefined });
+    await paste(f.host, PASTED);
+    assert.ok(button(f.host, /^Sign in again$/));
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+    assert.match(text(f.host), /That sign-in is over, so nothing was sent\. This service is connected\./);
+  });
+
+  it("shows a newer sign-in after the hub refused an address for an older one", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void Object.assign(f.connection, { signIn: offer({ attemptId: "at-newer" }) });
+    await paste(f.host, PASTED);
+    assert.ok(f.host.querySelector("#sign-in-address"));
+    assert.doesNotMatch(text(f.host), /older sign-in/);
+  });
+
+  it("says the old sign-in is still in use when a new one fails", async () => {
+    const f = await open({ state: "connected", failure: { reason: "stale_sign_in", at: AT } });
+    assert.match(text(f.host), /The old one is still in use\./);
+    assert.match(text(f.host), /older sign-in/);
+  });
+
+  it("shows only the host of each address the service named", async () => {
+    const long = "a".repeat(3000);
+    const f = await open({
+      signIn: offer({
+        authorizeUrl: `https://ex\u0430mple.com/${long}`,
+        issuer: "https://evil.example\\@login.example.com",
+        tokenOrigin: "https://token.example.com/\u202Emoc.elpmaxe",
+      }),
+    });
+    const shown = text(f.host);
+    assert.match(shown, /Sign-in page: xn--/);
+    assert.match(shown, /Run by: evil\.example(?!\\|\/|@)/);
+    assert.match(shown, /Access comes from: token\.example\.com/);
+    assert.equal(shown.includes("\u202E") || shown.includes(long) || shown.includes("@login"), false);
+  });
+
+  it("gives no link when an address the service named cannot be read", async () => {
+    for (const issuer of ["not an address", "https://exa\u202Emple.com"]) {
+      const f = await open({ signIn: offer({ issuer }) });
+      assert.match(text(f.host), /cannot be read/);
+      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.equal(text(f.host).includes(issuer), false);
+      await unmountView();
+    }
+  });
+
+  it("waits for the wolf to delete its copy, then stops asking", async () => {
+    const f = await open({ state: "off", signOutPending: true });
+    assert.match(text(f.host), /Signed out here\. Waiting for alpha to delete its copy\./);
+    Object.assign(f.connection, { signOutPending: undefined, failure: { reason: "revoke_failed", at: AT } });
+    await act(async () => void (await tick(3300)));
+    assert.match(text(f.host), /did not confirm the sign-out/);
+    assert.doesNotMatch(text(f.host), /Waiting for alpha/);
+    const asked = f.calls.gets;
+    await act(async () => void (await tick(3300)));
+    assert.equal(f.calls.gets, asked);
+  });
+
+  it("offers sign-out while a sign-in is waiting and the wolf may still hold tokens", async () => {
+    const f = await open({ state: "waiting", signInPending: "finish" });
+    assert.ok(button(f.host, /^Sign out$/));
+  });
+
+  it("shows that a start and a finish are under way, and takes no second click", async () => {
+    let release = () => {};
+    const hold = () => new Promise<void>((r) => (release = r));
+    const f = await open({ signIn: offer() });
+    f.fail.hold = hold();
+    await type(f.host.querySelector("#sign-in-address") as HTMLInputElement, PASTED);
+    await act(async () => {
+      button(f.host, /^Finish$/)!.click();
+      await tick(50, { settle: false });
+    });
+    assert.equal(button(f.host, /^Finishing…$/)?.disabled, true);
+    await act(async () => void (release(), await tick()));
+    await unmountView();
+    const g = await open({});
+    g.fail.hold = hold();
+    await act(async () => {
+      button(g.host, /^Sign in$/)!.click();
+      await tick(50, { settle: false });
+    });
+    assert.equal(button(g.host, /^Starting…$/)?.disabled, true);
+    await act(async () => void (release(), await tick()));
+  });
+
+  it("puts focus and the error on the address field", async () => {
+    const f = await open({ signIn: offer() });
+    const input = f.host.querySelector("#sign-in-address") as HTMLInputElement;
+    let focused = 0;
+    input.focus = () => void focused++;
+    await paste(f.host, "https://login.example.com/authorize?code=abc");
+    assert.equal(focused, 1);
+    assert.equal(input.getAttribute("aria-invalid"), "true");
+    assert.match(f.host.querySelector(`#${input.getAttribute("aria-describedby")}`)!.textContent!, /not the address/);
+    assert.match(text(f.host), /your browser shows a page that says it cannot connect\. That is expected\./);
+  });
+
+  it("puts focus on the alert when the form is gone", async () => {
+    const proto = (window as unknown as { HTMLElement: { prototype: { focus: () => void } } }).HTMLElement.prototype;
+    const before = proto.focus;
+    const focused: string[] = [];
+    proto.focus = function (this: Element) {
+      focused.push(this.textContent ?? "");
+    };
+    try {
+      await open({ failure: { reason: "stale_sign_in", at: AT } });
+      assert.ok(focused.some((t) => t.startsWith("That address is from an older sign-in.")));
+    } finally {
+      proto.focus = before;
+    }
+  });
+
+  it("leaves focus where the owner is typing when a failure arrives", async () => {
+    const proto = (window as unknown as { HTMLElement: { prototype: { focus: () => void } } }).HTMLElement.prototype;
+    const before = proto.focus;
+    const own = Object.getOwnPropertyDescriptor(document, "activeElement");
+    let focused = 0;
+    proto.focus = () => void focused++;
+    Object.defineProperty(document, "activeElement", { configurable: true, value: document.createElement("textarea") });
+    try {
+      for (const over of [{ failure: { reason: "stale_sign_in", at: AT } }, { signIn: offer(), failure: { reason: "wrong_address", at: AT } }]) {
+        await open(over);
+        await unmountView();
+      }
+      assert.equal(focused, 0);
+    } finally {
+      proto.focus = before;
+      if (own) Object.defineProperty(document, "activeElement", own);
+      else delete (document as unknown as Record<string, unknown>).activeElement;
+    }
+  });
+
+  it("ignores a demo name in production when it remembers a wolf's key", async () => {
+    stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+    const env = process.env as Record<string, string | undefined>;
+    const before = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      const f = await open({ signIn: offer() }, "connections=cn-1&demo=x");
+      assert.match(text(f.host), /fingerprint has changed/);
+    } finally {
+      env.NODE_ENV = before;
+    }
+  });
+
+  it("gives no link to a sign-in page that is not https", async () => {
+    for (const authorizeUrl of ["http://login.example.com/authorize", "javascript:alert(1)"]) {
+      const f = await open({ signIn: offer({ authorizeUrl }) });
+      assert.match(text(f.host), /not a safe address/);
+      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      await unmountView();
+    }
+  });
+
+  it("takes no address while the wolf's fingerprint is changed", async () => {
+    stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+    const f = await open({ signIn: offer() });
+    assert.match(text(f.host), /fingerprint/);
+    assert.notEqual(f.host.querySelector('a[target="_blank"]'), null);
+    assert.equal(f.host.querySelector("#sign-in-address"), null);
+  });
+
+  it("sends an approval of a private address again on a retry", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    const over = { url: "http://tools.internal.example/mcp", failure: { reason: "private_network", at } as Record<string, string> };
+    const f = await open(over);
+    await click(button(f.host, /^Yes, allow it$/));
+    over.failure.reason = "unreachable";
+    await unmountView();
+    const again = await open(over);
+    await click(button(again.host, /^Sign in again$|^Sign in$/));
+    assert.equal(again.calls.start[0]!.body.privateOrigin, "http://tools.internal.example");
+  });
+
+  it("signs out only after asking", async () => {
+    const f = await open({ state: "connected" });
+    await click(button(f.host, /^Sign out$/));
+    assert.equal(f.calls.signOut, 0);
+    assert.match(text(f.host), /everything off/);
+    await click(button(f.host, /^Confirm: sign out/));
+    assert.equal(f.calls.signOut, 1);
+  });
+
+  it("leaves a key connection's actions as they were", async () => {
+    const f = await setup("connections=cn-1");
+    assert.match(text(f.host), /Replace key/);
+    assert.doesNotMatch(text(f.host), /Sign in|Sign out/);
   });
 });

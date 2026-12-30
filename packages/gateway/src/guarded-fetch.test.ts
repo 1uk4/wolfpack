@@ -81,7 +81,7 @@ describe("guarded request", () => {
     const { ask, origin, seen } = await serve((_, res) => res.end());
     const listed = guardedRequesterOn(fakeNetwork(), { allowedOrigins: ["https://other.test"] });
     const request = { method: "GET", url: "https://other.test/", maxResponseBytes: 1, timeoutMs: 1000 } as const;
-    expect(await failure(listed(request))).toEqual({ kind: "refused_address", sent: false });
+    expect(await failure(listed(request))).toEqual({ kind: "private_network", sent: false });
     expect(await failure(ask({ url: origin }, fakeNetwork("127.0.0.1")))).toEqual({ kind: "refused_address", sent: false });
     expect(seen).toHaveLength(0);
   });

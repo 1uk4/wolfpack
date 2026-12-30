@@ -11,7 +11,13 @@ export type FailureKind =
   | "timeout"
   | "aborted"
   | "refused"
-  | "server_error";
+  | "server_error"
+  | "stale_sign_in"
+  | "sign_in_refused"
+  | "wrong_address"
+  | "wrong_permissions"
+  | "no_registration"
+  | "needs_sign_in";
 
 /**
  * Never carries a cause or the library's error text: either could hold the key. The service's own words appear only

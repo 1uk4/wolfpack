@@ -2,15 +2,20 @@ import type {
   ConnectionDetailResponse,
   ConnectionTool,
   CreateConnectionBody,
+  FinishSignInBody,
   ListConnectionsResponse,
   ReplaceConnectionKeyBody,
+  StartSignInBody,
   ToolRule,
 } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
 import type { MutationDef, QueryDef } from "./hooks";
 import type { Api } from "../sdk";
 
-export type ConnectionsApi = Pick<Api["connections"], "list" | "get" | "create" | "replaceKey" | "disconnect" | "setRules">;
+export type ConnectionsApi = Pick<
+  Api["connections"],
+  "list" | "get" | "create" | "replaceKey" | "disconnect" | "setRules" | "startSignIn" | "finishSignIn" | "signOut"
+>;
 export type ConnectionDetail = Pick<ConnectionDetailResponse, "connection" | "capturedAt" | "omitted"> & { tools: ConnectionTool[] };
 
 const listKey = (scope: string, wolf: string): QueryKey => ["pack", "connections", scope, wolf];
@@ -51,6 +56,21 @@ export const connectionMutations = {
     mutationFn: ({ id }) => api.disconnect({ path: { name: wolf, id } }),
     invalidate: () => [listKey(scope, wolf)],
     invalidateOnError: () => [listKey(scope, wolf)],
+  }),
+  startSignIn: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string; body: StartSignInBody }, unknown> => ({
+    mutationFn: ({ id, body }) => api.startSignIn({ path: { name: wolf, id }, body }),
+    invalidate: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
+    invalidateOnError: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
+  }),
+  finishSignIn: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string; body: FinishSignInBody }, unknown> => ({
+    mutationFn: ({ id, body }) => api.finishSignIn({ path: { name: wolf, id }, body }),
+    invalidate: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
+    invalidateOnError: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
+  }),
+  signOut: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string }, unknown> => ({
+    mutationFn: ({ id }) => api.signOut({ path: { name: wolf, id } }),
+    invalidate: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
+    invalidateOnError: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
   }),
   setRules: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string; rules: ToolRule[] }, unknown> => ({
     mutationFn: ({ id, rules }) => api.setRules({ path: { name: wolf, id }, body: { rules } }),

@@ -26,6 +26,7 @@ Rejected: giving the key to the hub in readable form; one model tool per service
 - While the hub is down, no service can be used.
 - Clocks matter: a key saved while the wolf is offline expires, and a second device with a slow clock can have its replacement refused.
 - A pack block works by address or kind. A proxy on another domain is not recognised as PostHog.
-- Not built: browser sign-in, "Ask first", local command servers and a key store the shell cannot read.
+- Browser sign-in came later: [decision 0129](0129-browser-sign-in-for-outside-services.md).
+- Not built: "Ask first", local command servers and a key store the shell cannot read.
 
 How it works: [connections.md](../connections.md).

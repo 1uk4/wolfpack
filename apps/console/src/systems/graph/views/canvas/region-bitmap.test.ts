@@ -61,31 +61,25 @@ describe("planRegionBitmap", () => {
 describe("paintRegions", () => {
   const at: Record<string, { x: number; y: number }> = { a: { x: 0, y: 0 }, b: { x: 50, y: 0 }, c: { x: 90, y: 40 } };
   const plan = { x: -100, y: -100, w: 256, h: 214, cell: 300 / 256 };
-  const run = (visible: ReadonlySet<string> | null) => {
+  const run = () => {
     const r = recorder();
     paintRegions(r.ctx, plan, {
       clusters: [{ id: "k", label: null, members: ["a", "b", "c"], color: "#ff0000" }],
       subClusters: [],
       edges: [{ from: "a", to: "b" }],
       nodeAt: (id) => at[id],
-      visible,
       dilation: 20,
     });
     return r.calls;
   };
 
   test("strokes intra-cluster edges and gives a disc only to members no stroke touched", () => {
-    const calls = run(null);
+    const calls = run();
     const arcs = calls.filter((c) => c[0] === "arc");
     assert.equal(arcs.length, 1);
     assert.deepEqual(arcs[0]!.slice(1, 4), [90, 40, 20]);
     assert.ok(calls.some((c) => c[0] === "moveTo" && c[1] === 0 && c[2] === 0));
     assert.ok(calls.some((c) => c[0] === "lineTo" && c[1] === 50 && c[2] === 0));
-  });
-
-  test("leaves hidden members out", () => {
-    const arcs = run(new Set(["a", "b"])).filter((c) => c[0] === "arc");
-    assert.equal(arcs.length, 0);
   });
 });
 
@@ -122,15 +116,14 @@ describe("blur on premultiplied floats", () => {
 });
 
 describe("regionAnchors", () => {
-  const at: Record<string, { x: number; y: number }> = { a: { x: 0, y: 0 }, b: { x: 100, y: 40 }, c: { x: 999, y: 999 } };
-  test("centres on the visible members, and skips a cluster with none", () => {
+  const at: Record<string, { x: number; y: number }> = { a: { x: 0, y: 0 }, b: { x: 100, y: 40 } };
+  test("centres on the members, and skips a cluster with none", () => {
     const meta = regionAnchors(
       [
-        { id: "k", label: "Alpha", members: ["a", "b", "c"], color: "#00ff00" },
-        { id: "gone", label: "Gone", members: ["c"], color: "#0000ff" },
+        { id: "k", label: "Alpha", members: ["a", "b", "missing"], color: "#00ff00" },
+        { id: "gone", label: "Gone", members: ["missing"], color: "#0000ff" },
       ],
       (id) => at[id],
-      new Set(["a", "b"]),
       (s) => s.length * 5,
     );
     assert.equal(meta.length, 1);
@@ -141,7 +134,6 @@ describe("regionAnchors", () => {
     const meta = regionAnchors(
       [{ id: "k", label: null, members: ["a"], color: "#00ff00" }],
       (id) => at[id],
-      null,
       (s) => s.length,
     );
     assert.equal(meta[0]!.lines, null);
@@ -179,7 +171,6 @@ describe("buildRegionBitmap and blit", () => {
         subClusters: [],
         edges: [],
         nodeAt: () => ({ x: 0, y: 0 }),
-        visible: null,
         tuning: { ...P, bitmap: 128, blur: 0 },
       },
       makeCanvas,
@@ -196,7 +187,6 @@ describe("buildRegionBitmap and blit", () => {
         subClusters: [],
         edges: [],
         nodeAt: () => ({ x: 0, y: 0 }),
-        visible: null,
         tuning: { ...P, enabled: false },
       },
       () => {

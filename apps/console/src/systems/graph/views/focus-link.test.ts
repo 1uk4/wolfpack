@@ -20,6 +20,9 @@ describe("graph focus link", () => {
         calls.push(["focus", ids, k, animate]);
         return true;
       },
+      setSelectedNode: (id: string | null) => {
+        calls.push(["label", id]);
+      },
       setOverlayHighlight: (h: unknown) => {
         calls.push(["ring", h]);
       },
@@ -27,6 +30,7 @@ describe("graph focus link", () => {
     assert.equal(focusNode(r, "sec:s1", true), true);
     assert.deepEqual(calls, [
       ["focus", ["sec:s1"], 3, true],
+      ["label", "sec:s1"],
       ["ring", { nodeId: "sec:s1" }],
     ]);
     calls.length = 0;

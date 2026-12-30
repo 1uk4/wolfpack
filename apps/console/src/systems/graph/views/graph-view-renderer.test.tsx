@@ -146,3 +146,37 @@ describe("GraphView over the renderer", () => {
     assert.ok(first.positions().has("dom:b"), "the new node is laid out");
   });
 });
+
+describe("GraphView: a click on a work node", () => {
+  it("reports the node to the page and leaves the map as it was", async () => {
+    laidOut = 1;
+    const graph = graphOf("dom:d");
+    graph.nodes.push(
+      { id: "fac:d", kind: "factory", label: "d", depth: 1, domain: "d" },
+      { id: "work:a", kind: "work", label: "a", depth: 3, domain: "d", stage: "plan", workKind: "task" },
+      { id: "work:b", kind: "work", label: "b", depth: 3, domain: "d", stage: "plan", workKind: "task" },
+    );
+    graph.edges.push(
+      { source: "dom:d", target: "fac:d", kind: "hierarchy" },
+      { source: "fac:d", target: "work:a", kind: "hierarchy" },
+      { source: "fac:d", target: "work:b", kind: "hierarchy" },
+      { source: "work:a", target: "work:b", kind: "dependsOn" },
+    );
+    let renderer: any = null;
+    const picked: Array<string | null> = [];
+    await mount(
+      base({ graph, docked: true, stored: { positions: {}, camera: null }, onSelect: (id) => picked.push(id), onRenderer: (r) => (renderer = r ?? renderer) }),
+    );
+    const before = { positions: [...renderer.positions()], at: renderer.nodeScreenPos("work:a") };
+    const canvas = document.querySelector("canvas")!;
+    await act(async () => {
+      for (const type of ["pointerdown", "pointerup"]) {
+        const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+        canvas.dispatchEvent(Object.assign(event, { button: 0, pointerId: 1, pointerType: "mouse", clientX: before.at.x, clientY: before.at.y }));
+      }
+    });
+    assert.deepEqual(picked, ["work:a"]);
+    assert.equal(renderer.simState.active, false, "no reheat");
+    assert.deepEqual({ positions: [...renderer.positions()], at: renderer.nodeScreenPos("work:a") }, before);
+  });
+});

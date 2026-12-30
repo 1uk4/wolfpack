@@ -49,8 +49,6 @@ export interface PointerDeps {
   hover: HoverState<PinNode>;
   markDirty: () => void;
   nodes: () => readonly PinNode[];
-  /** Effective visibility (route-hidden nodes are not pickable); null = all. */
-  visible: () => ReadonlySet<string> | null;
   radiusOf: (n: PinNode) => number;
   /** How far a node is DRAWN from its rest x/y right now (live branch pull); picking uses the drawn spot, a drag still writes rest. */
   shiftOf?: (id: string) => { x: number; y: number } | undefined;
@@ -69,12 +67,11 @@ export interface PointerDeps {
 }
 
 /**
- * The nearest visible node whose disc edge is within PICK_PAD screen px of the point; a tie goes to the first.
+ * The nearest node whose disc edge is within PICK_PAD screen px of the point; a tie goes to the first.
  * World-space scan with no per-move allocation: screen distance = world distance × k.
  */
 export function pickNode(
   nodes: readonly PinNode[],
-  visible: ReadonlySet<string> | null,
   radiusOf: (n: PinNode) => number,
   t: CameraTransform,
   px: number,
@@ -86,7 +83,6 @@ export function pickNode(
   let best: PinNode | null = null;
   let bestScore = PICK_PAD;
   for (const n of nodes) {
-    if (visible && !visible.has(n.id)) continue;
     const sh = shiftOf?.(n.id);
     const score = Math.max((Math.hypot(n.x + (sh?.x ?? 0) - wx, n.y + (sh?.y ?? 0) - wy) - radiusOf(n)) * t.k, 0);
     if (score < bestScore) {
@@ -118,7 +114,7 @@ export function createPointerInput(deps: PointerDeps) {
     const r = deps.rect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
-  const pickAt = (p: Point): PinNode | null => pickNode(deps.nodes(), deps.visible(), deps.radiusOf, camera.transform, p.x, p.y, deps.shiftOf);
+  const pickAt = (p: Point): PinNode | null => pickNode(deps.nodes(), deps.radiusOf, camera.transform, p.x, p.y, deps.shiftOf);
   const cursorAt = (p: Point): void => deps.setCursor(pickAt(p) ? "pointer" : "default");
 
   const measure = (): { mid: Point; dist: number } => {

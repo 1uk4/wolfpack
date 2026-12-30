@@ -70,7 +70,6 @@ export interface LabelFrame {
   nodes: ReadonlyMap<string, LabelNode>;
   /** Disc radius in world units (the label sits just below it). */
   radiusOf: (n: LabelNode) => number;
-  visible: ReadonlySet<string> | null;
   /** Search matches: node labels outside it draw at `SEARCH_LABEL_DIM` (null = no search). */
   highlight?: ReadonlySet<string> | null;
   /** Stable identity while the groups are unchanged (the choice is recomputed only when it or geoVersion changes). */
@@ -110,8 +109,6 @@ interface ChoiceKey {
   hoverId: string | null;
   selectedId: string | null;
   groups: readonly GroupTitle[] | null;
-  visible: ReadonlySet<string> | null;
-  visibleSize: number;
   nodes: unknown;
   nodeCount: number;
   tree: unknown;
@@ -182,7 +179,7 @@ export class LabelPass {
       if (f.on || forced.size > 0) {
         for (const [id, n] of f.nodes) {
           const t = this.tree.get(id);
-          if (!t || (f.visible && !f.visible.has(id))) continue;
+          if (!t) continue;
           if (!f.on && !forced.has(id)) continue;
           const isForced = forced.has(id);
           if (!isForced && (!eligibleAt(t.level, f.ze, t.sectionLevel, f.depthStep) || (!showTitles && t.level <= 1))) continue;
@@ -281,7 +278,6 @@ export class LabelPass {
 
   private choiceChanged(f: LabelFrame): boolean {
     const c = this.choice;
-    const size = f.visible ? f.visible.size : -1;
     if (
       c &&
       c.tx === f.tx &&
@@ -299,8 +295,6 @@ export class LabelPass {
       c.hoverId === f.hoverId &&
       c.selectedId === f.selectedId &&
       c.groups === f.groups &&
-      c.visible === f.visible &&
-      c.visibleSize === size &&
       c.nodes === f.nodes &&
       c.nodeCount === f.nodes.size &&
       c.tree === this.tree
@@ -323,8 +317,6 @@ export class LabelPass {
       hoverId: f.hoverId,
       selectedId: f.selectedId,
       groups: f.groups,
-      visible: f.visible,
-      visibleSize: size,
       nodes: f.nodes,
       nodeCount: f.nodes.size,
       tree: this.tree,

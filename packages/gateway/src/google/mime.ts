@@ -73,7 +73,13 @@ function formatted(value: string): string {
   return plain(bare) ? `"${bare}" <${address}>` : `${encodedWords(bare)}\r\n <${address}>`;
 }
 
+export function fromHeader(value: string): string | undefined {
+  if (value.length <= MAX_MAILBOX && /^[\x20-\x7e]+$/.test(value)) return value;
+  return mailbox(value) ? formatted(value) : undefined;
+}
+
 export interface Mail {
+  from?: string | undefined;
   to?: string[] | undefined;
   cc?: string[] | undefined;
   bcc?: string[] | undefined;
@@ -83,12 +89,13 @@ export interface Mail {
   references?: string[] | undefined;
 }
 
-export function rawMessage({ to, cc, bcc, subject, body, inReplyTo, references }: Mail): string {
+export function rawMessage({ from, to, cc, bcc, subject, body, inReplyTo, references }: Mail): string {
   const headers: string[] = [];
   const add = (name: string, value: string | undefined) => {
     if (value) headers.push(`${name}: ${value}`);
   };
   const list = (values: string[] | undefined) => values?.map(formatted).join(",\r\n ");
+  add("From", from);
   add("To", list(to));
   add("Cc", list(cc));
   add("Bcc", list(bcc));

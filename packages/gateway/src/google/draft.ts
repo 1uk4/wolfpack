@@ -2,7 +2,7 @@ import { checkDepth } from "../depth.js";
 import { GatewayError } from "../errors.js";
 import type { Session } from "./api.js";
 import { header, words } from "./message.js";
-import { addresses, bareAddress } from "./mime.js";
+import { addresses, bareAddress, fromHeader } from "./mime.js";
 import { oneLine } from "./untrusted.js";
 
 interface Part {
@@ -22,6 +22,7 @@ interface Replacement {
 }
 
 export interface Stored {
+  from: string | undefined;
   threadId: string | undefined;
   changes(next: Replacement): string[];
 }
@@ -64,6 +65,9 @@ export async function readDraft(google: Session, draftId: string): Promise<Store
   if (lost.length) throw nothingChanged(`replacing the draft would lose ${lost.join(", ")}; create a new draft instead`);
   if (header(payload, "Reply-To")) throw nothingChanged("replacing the draft would lose its Reply-To; create a new draft instead");
 
+  const givenFrom = header(payload, "From");
+  const from = givenFrom ? fromHeader(givenFrom) : undefined;
+  if (givenFrom && !from) throw nothingChanged("replacing the draft would lose its From; create a new draft instead");
   const threadId = typeof message.threadId === "string" ? message.threadId : undefined;
   const had = { to: header(payload, "To"), cc: header(payload, "Cc"), bcc: header(payload, "Bcc") };
   const inReplyTo = header(payload, "In-Reply-To");
@@ -71,6 +75,7 @@ export async function readDraft(google: Session, draftId: string): Promise<Store
   const subject = words(header(payload, "Subject"));
 
   return {
+    from,
     threadId,
     changes(next) {
       const missing: string[] = FIELDS.filter(([name, key]) => had[key] && !next[key]?.length).map(([name]) => name);

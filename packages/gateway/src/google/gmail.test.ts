@@ -65,6 +65,17 @@ function sentMail(fake: FakeGoogle) {
 const textOf = (outcome: Awaited<ReturnType<typeof call>>) => (outcome.status === "done" ? outcome.text : outcome.error.message);
 
 describe("Gmail tools", () => {
+  it.each([
+    ["Sales <sales@example.com>", "From: Sales <sales@example.com>"],
+    ["Zoë <sales@example.com>", `From: =?UTF-8?B?${Buffer.from("Zoë").toString("base64")}?=\r\n <sales@example.com>`],
+  ])("keeps the sender %s when a draft is replaced", async (from, line) => {
+    const { fake, backend } = setup();
+    fake.drafts.set("r-9", draftOf({ From: from }));
+    await call(backend, "update_draft", { draftId: "r-9", subject: "new", body: "b" });
+    const sent = fake.writes()[0]?.body as { message: { raw: string } };
+    expect(Buffer.from(sent.message.raw, "base64url").toString()).toContain(`${line}\r\n`);
+  });
+
   it("lists a fixed set with no sending tool", async () => {
     const { backend } = setup();
     const names = (await backend.listTools()).tools.map((t) => t.name).filter((n) => /mail|message|thread|draft|send|reply|forward/.test(n));
@@ -216,6 +227,7 @@ describe("Gmail tools", () => {
     ["a Bcc it has", draftOf({ Bcc: "a@example.com" }), {}, "Bcc"],
     ["its reply headers and thread", draftOf({ "In-Reply-To": "<one@example.com>" }), {}, "In-Reply-To"],
     ["part of its References", draftOf({ "In-Reply-To": "<b@x>", References: "<a@x> <b@x>" }), { threadId: "t9", inReplyTo: "<b@x>" }, "References"],
+    ["a From it cannot write back", draftOf({ From: "A\nBcc: x@example.com <a@example.com>" }), {}, "From"],
     ["a Reply-To", draftOf({ "Reply-To": "a@example.com" }), {}, "Reply-To"],
     ["no new Bcc", draftOf({ Bcc: "a@example.com" }), { bcc: ["a@example.com", "spy@example.com"] }, "spy@example.com"],
   ])("does not overwrite a draft when that would lose or add %s", async (_what, draft, args, named) => {

@@ -52,7 +52,7 @@ async function save(google: Session, args: z.output<typeof draft>, draftId?: str
   const stored = draftId === undefined ? undefined : await readDraft(google, draftId);
   const changes = stored?.changes(args) ?? [];
   const threadId = args.threadId ?? stored?.threadId;
-  const message = { raw: rawMessage(args), ...(threadId === undefined ? {} : { threadId }) };
+  const message = { raw: rawMessage({ ...args, from: stored?.from }), ...(threadId === undefined ? {} : { threadId }) };
   const saved =
     draftId === undefined
       ? await google.send("createDraft", { body: { message } })

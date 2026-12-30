@@ -214,12 +214,13 @@ describe("Connections screens", () => {
     assert.equal(body.privateOrigin, ORIGIN);
   });
 
-  it("says allowed tools stay allowed when replacing a key, not that everything starts off", async () => {
+  it("says switched-on tools stay switched on when replacing a key, not that everything starts off", async () => {
     const hint = async (tools: unknown[]) => text((await setup("connections=cn-1&replace=1", [tool("list", {})], "other", tools)).host);
     const kept = await hint([tool("read", { mode: "allow", status: "allowed" })]);
-    assert.match(kept, /Tools you already allowed stay allowed with the new key\./);
+    assert.match(kept, /Tools you already switched on stay switched on with the new key\./);
     assert.doesNotMatch(kept, /Everything starts off/);
-    assert.doesNotMatch(await hint([]), /Everything starts off|stay allowed/);
+    assert.match(await hint([tool("read", { mode: "ask", status: "ask" })]), /stay switched on with the new key/);
+    assert.doesNotMatch(await hint([tool("read", {})]), /Everything starts off|stay switched on/);
   });
 
   it("offers no key form until the connection has loaded from the hub", async () => {

@@ -160,12 +160,13 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
           {keyScreen("Connect PostHog", { service: "posthog", name: "PostHog", url: POSTHOG_URL, keyHeader: "Authorization" }, add)}
         </>
       );
-    if (address === null) return otherScreen;
-    const host = new URL(address).host.slice(0, 64);
+    const url = address ?? (query.get("demo") ? "https://tools.example.com/mcp" : null);
+    if (url === null) return otherScreen;
+    const host = new URL(url).host.slice(0, 64);
     return (
       <>
         {cancel}
-        {keyScreen(`Connect ${host}`, { service: "other", name: host, url: address, keyHeader: "Authorization" }, href({ connections: "other" }))}
+        {keyScreen(`Connect ${host}`, { service: "other", name: host, url, keyHeader: "Authorization" }, href({ connections: "other" }))}
       </>
     );
   }

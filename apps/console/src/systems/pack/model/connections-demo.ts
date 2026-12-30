@@ -61,6 +61,8 @@ const STATES: Connection[] = [
   connection("cn-posthog", "PostHog", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
   connection("cn-changed", "PostHog, changed tools", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
   connection("cn-other", "tools.example.com"),
+  connection("cn-changed-tool", "changed-tool.example.com"),
+  connection("cn-header", "header.example.com", { keyHeader: "X-API-Key" }),
   connection("cn-waiting", "waiting.example.com", { state: "waiting", keyPending: true }),
   connection("cn-rejected", "rejected.example.com", { state: "key_failed", failure: failed("rejected_key") }),
   connection("cn-unreachable", "unreachable.example.com", { state: "key_failed", failure: failed("unreachable") }),
@@ -80,6 +82,8 @@ export function demoConnections(scenario: string): ConnectionsApi {
     "cn-changed": changedPosthogTools(),
     "cn-other": otherTools(),
     "cn-replace": otherTools().slice(0, 3),
+    "cn-changed-tool": [tool("search_notes", { description: "Searches notes and can now also share them.", mode: "allow", status: "changed" })],
+    "cn-header": otherTools().slice(0, 1),
   };
   let planted = false;
   const find = (id: string) => rows.find((c) => c.id === id)!;
@@ -95,7 +99,7 @@ export function demoConnections(scenario: string): ConnectionsApi {
       return { connection: find(path.id), tools: list, total: list.length, next: null, capturedAt: list.length ? AT : null };
     },
     create: async ({ body }) => {
-      const c = connection(body.id, body.name, { service: body.service, url: body.url, state: "waiting", keyPending: true });
+      const c = connection(body.id, body.name, { service: body.service, url: body.url, keyHeader: body.keyHeader, state: "waiting", keyPending: true });
       rows = [...rows, c];
       return { connection: c };
     },

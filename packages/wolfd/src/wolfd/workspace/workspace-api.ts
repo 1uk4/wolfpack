@@ -53,7 +53,6 @@ async function realOrUndefined(p: string): Promise<string | undefined> {
   }
 }
 
-/** `p` with every part that exists resolved, so a deleted file is still found behind a symlink. */
 async function realNearest(p: string): Promise<string> {
   const real = await realOrUndefined(p);
   if (real) return real;
@@ -141,7 +140,6 @@ export function threadChangeSet(deps: WorkspaceApiDeps, threadId: string, setId:
   return { set };
 }
 
-/** The set, only when its thread belongs to this wolf. */
 function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
   const set = setId ? (deps.changes ?? unavailable()).getSet(setId) : undefined;
   if (!set || !deps.ownsThread(set.threadId)) throw new HttpError("not_found", "no such change set");

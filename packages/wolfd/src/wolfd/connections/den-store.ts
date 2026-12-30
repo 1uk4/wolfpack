@@ -178,7 +178,6 @@ function readMarks(dir: string): Marks {
   const path = join(dir, MARKS);
   const raw = readPrivate(path);
   if (raw === undefined) {
-    // Starting over would forget which connections were disconnected.
     if (holdsRecords(dir) || readUsed(dir).some((u) => u.result?.ok))
       throw new StoreError(`${path} is missing; restore it, or 5 minutes after the last key or disconnect write {} to it with mode 600`);
     return {};
@@ -218,8 +217,7 @@ export function createDenStore(den: string) {
       let raw = readPrivate(path) as { publicKey?: unknown; privateKey?: unknown } | undefined;
       if (raw === undefined) {
         // The hub takes a different key for a reinstall and drops what the owner allowed.
-        if (holdsRecords(dir))
-          throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
+        if (holdsRecords(dir)) throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
         ignoreInSync(den);
         const made = await seal.generateMachineKeyPair();
         raw = { publicKey: made.publicKey, privateKey: Buffer.from(made.privateKeyPkcs8).toString("base64") };

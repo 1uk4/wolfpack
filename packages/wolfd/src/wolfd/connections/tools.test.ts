@@ -173,16 +173,16 @@ beforeEach(async () => {
       adaptToDurable(
         failingKeep(
           createServiceToolsExtension({
-          wolf: "w1",
-          services: connections,
-          hub: serviceHub,
-          homeConversationId: () => home?.id,
-          compactions: async () => {
-            onScope?.();
-            return compacted;
-          },
-          log: (l) => logs.push(l),
-        }),
+            wolf: "w1",
+            services: connections,
+            hub: serviceHub,
+            homeConversationId: () => home?.id,
+            compactions: async () => {
+              onScope?.();
+              return compacted;
+            },
+            log: (l) => logs.push(l),
+          }),
         ),
         { wolfDen: den, wolfName: "w1" },
       ),
@@ -191,7 +191,6 @@ beforeEach(async () => {
   home = await engine.conversations.root(init());
 });
 
-/** The extension as the engine gets it, with a hook to make recording "sending" fail. */
 function failingKeep(extension: Extension): Extension {
   const keep = async () => {
     throw new Error("disk full");
@@ -200,7 +199,7 @@ function failingKeep(extension: Extension): Extension {
     ...t,
     execute: (args: never, c: ToolContext) => t.execute(args, keepFails ? { ...c, keepIfAborted: keep } : c),
   }));
-  return { ...extension, tools };
+  return { ...extension, tools: tools as Extension["tools"] };
 }
 
 afterEach(async () => {

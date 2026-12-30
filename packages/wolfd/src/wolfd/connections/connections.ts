@@ -11,7 +11,6 @@ const REGISTER_MS = 60_000;
 const LIST_MS = 5 * 60_000;
 const REFRESH_AT_ONCE = 3;
 const FRESH_MS = 5 * 60_000;
-// A disconnect may name a connection whose key this wolf has not seen yet, so ids cannot be checked, only counted.
 const MARKS_MAX = 1000;
 
 export interface ServiceAccess {
@@ -23,7 +22,6 @@ export interface ServiceAccess {
     tool: string,
     args: Record<string, unknown>,
     check: { rule: ToolRule | undefined; blocked: readonly string[] },
-    /** `recheck` runs once connected, right before sending: its answer replaces `check`, and none means the call is not sent. */
     options?: { signal?: AbortSignal; recheck?: () => Promise<{ rule: ToolRule | undefined; blocked: readonly string[] } | undefined> },
   ): Promise<CallOutcome>;
 }
@@ -106,7 +104,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
       marks = store.marks();
     } catch (e) {
       logOnce(`${problem(e)}; no connection is loaded until this is fixed`);
-      // Not kept: a disconnected one could be among them, and the next open reads the marks again.
       return new Map();
     }
     records = loaded;
@@ -173,7 +170,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
     if (!held) return void unpublished.delete(id);
     try {
       await hub.publishCatalogue(id, catalogueBody(held.listing, new Date(held.at).toISOString()));
-      // A newer list may have failed to publish meanwhile: its retry stays.
       if (listings.get(id) === held) unpublished.delete(id);
     } catch (e) {
       const delay = Math.min((unpublished.get(id)?.delay ?? pollMs / 2) * 2, LIST_MS);
@@ -217,7 +213,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
     const all = open();
     const marks = store.marks();
     if (marks[change.connectionId]?.disconnectedAt !== undefined) return failed(replayed("this service was disconnected; add it again"));
-    // When full, a disconnect may have gone unrecorded, so no key is safe to take.
     if (Object.keys(marks).length >= MARKS_MAX) {
       logOnce(`marks.json holds ${MARKS_MAX} connections; no key is taken until old entries are removed from it`);
       return failed({ reason: "store_failed", message: "the wolf has too many disconnected services to take a key; see its log" });
@@ -296,7 +291,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
       const first = marks[id]?.disconnectedAt === undefined;
       if (!known && !marks[id] && Object.keys(marks).length >= MARKS_MAX) return;
       store.writeMarks({ ...marks, [id]: { disconnectedAt: now() } });
-      // For as long as an older key change is still fresh, this shows that marks.json has something to lose.
       if (first) {
         try {
           const recent = store.used().filter((u) => u.at >= now() - 2 * FRESH_MS);

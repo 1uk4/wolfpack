@@ -125,7 +125,6 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     const not: string[] = [];
     for (const rule of s.allow) {
       const tool = byName.get(rule.tool);
-      // The model only ever sees the cleaned name, which would not match the rule.
       const odd = oneLine(rule.tool) !== rule.tool ? "its name has unusual characters" : undefined;
       const why = blocked.includes(rule.tool) ? BLOCKED : !tool ? UNAVAILABLE : tool.hash !== rule.hash ? CHANGED : odd;
       if (why) not.push(`- ${oneLine(rule.tool)}: not callable, ${why}`);
@@ -252,7 +251,6 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       return [fail("Not sent: the call could not be noted as being sent. Try again."), "not_noted"];
     }
     let refused: [ToolResult, string] | undefined;
-    // Connecting can take long, at a pace the service sets: the rules are read again once it is done.
     const recheck = async () => {
       const latest = await rules();
       const now = latest?.connections.find((x) => x.id === s.id);

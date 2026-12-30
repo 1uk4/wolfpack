@@ -17,11 +17,9 @@ export interface ThreadFact {
   state?: string;
 }
 
-const boundTo = (t: ThreadFact): string | undefined => t.boundItem ?? t.boundWorkItem;
-
-/** A feature thread counts as running when it is open, bound to the item, and busy, or has a child thread queued, running or waiting. */
+/** A feature thread counts as running when it is open, opened for the item, and busy, or has a child thread queued, running or waiting. */
 export function featureThreadRunning(threads: readonly ThreadFact[], itemId: string): boolean {
-  const mine = threads.filter((t) => t.kind === "feature" && !t.closed && boundTo(t) === itemId);
+  const mine = threads.filter((t) => t.kind === "feature" && !t.closed && t.boundWorkItem === itemId);
   return mine.some((t) => t.status === "busy" || threads.some((c) => c.parentThreadId === t.id && ["queued", "running", "waiting"].includes(c.state ?? "")));
 }
 
@@ -40,7 +38,7 @@ export function featureThreadButtons(
   assignee: string | null | undefined,
 ): FeatureThreadButton[] {
   const rows = wolves.flatMap((wolf): FeatureThreadButton[] => {
-    const hit = threads.find((t) => t.wolf === wolf && t.kind === "feature" && boundTo(t) === featureId);
+    const hit = threads.find((t) => t.wolf === wolf && t.kind === "feature" && t.boundWorkItem === featureId);
     if (!hit) return assignee === null || assignee === wolf ? [{ wolf, state: "none" }] : [];
     return [{ wolf, state: hit.closed === true && hit.closedReason === "Closed by you" ? "closed" : "open", threadId: hit.id }];
   });
@@ -78,7 +76,7 @@ export interface ProgressPanel {
 const COMMIT = /\bcommit(?:ted)?\b[^\n]*\b[0-9a-f]{7,40}\b/i;
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/;
 
-/** The panel of one node: its record lines, the open thread bound to it (needs-you beats busy beats idle) and its assignee. */
+/** The panel of one node: its record lines, its open thread (bound to it now first, then needs-you over busy over idle) and its assignee. */
 export function progressPanel(
   item: { id: string; title: string; kind: string; stage: string; record?: string; log?: readonly string[] },
   status: TaskStatus,
@@ -87,10 +85,11 @@ export function progressPanel(
 ): ProgressPanel {
   const liveOf = (s?: string) => (s === "needs-you" ? "needs-you" : s === "busy" ? "working" : "idle") as "working" | "idle" | "needs-you";
   const rank = { "needs-you": 0, working: 1, idle: 2 } as const;
+  const now = (t: ThreadFact) => (t.boundItem ?? t.boundWorkItem) === item.id;
   const best = threads
-    .filter((t) => !t.closed && boundTo(t) === item.id)
+    .filter((t) => !t.closed && (now(t) || t.boundWorkItem === item.id))
     .map((t) => ({ t, live: liveOf(t.status) }))
-    .sort((a, b) => rank[a.live] - rank[b.live])[0];
+    .sort((a, b) => Number(now(b.t)) - Number(now(a.t)) || rank[a.live] - rank[b.live])[0];
   const newest = [...(item.log ?? [])].reverse();
   return {
     id: item.id,

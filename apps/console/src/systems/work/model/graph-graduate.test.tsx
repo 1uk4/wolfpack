@@ -68,7 +68,7 @@ describe("graph copy of the Work guard", () => {
     ];
     for (const [item, kids, parent] of cases)
       assert.deepEqual(graduateState(item, kids, parent), workGraduateState(item, kids as never, parent), JSON.stringify(cases.indexOf([item, kids, parent])));
-    const f = { id: "t1", kind: "feature", boundItem: "work-x-F", status: "busy" };
+    const f = { id: "t1", kind: "feature", boundWorkItem: "work-x-F", status: "busy" };
     const sets = [
       [f],
       [{ ...f, status: "idle" }],
@@ -84,7 +84,7 @@ describe("graph copy of the Work guard", () => {
 
 describe("thread guard", () => {
   it("a feature is running while its open thread is busy or has a live child thread (WK-16.6), and not for a closed or idle one", () => {
-    const f = { id: "t1", kind: "feature", boundItem: "work-x-F", status: "busy" };
+    const f = { id: "t1", kind: "feature", boundWorkItem: "work-x-F", status: "busy" };
     assert.equal(featureThreadRunning([f], "work-x-F"), true);
     assert.equal(featureThreadRunning([{ ...f, status: "idle" }], "work-x-F"), false);
     assert.equal(
@@ -99,6 +99,8 @@ describe("thread guard", () => {
     );
     assert.equal(featureThreadRunning([{ ...f, closed: true }], "work-x-F"), false);
     assert.equal(featureThreadRunning([f], "work-x-OTHER"), false);
+    const onTask = { ...f, boundItem: "work-x-Task" };
+    assert.equal(featureThreadRunning([onTask], "work-x-F"), true);
   });
 });
 

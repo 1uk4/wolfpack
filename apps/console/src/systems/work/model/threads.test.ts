@@ -4,11 +4,15 @@ import { featureThreadButtons, featureThreadRunning, progressPanel, threadButton
 
 const F = "work-a-Feat001";
 const feat = (o: Record<string, unknown> = {}) => ({ id: "t1", wolf: "w1", kind: "feature", boundWorkItem: F, status: "idle", ...o });
+const TASK = "work-a-Task001";
 
 describe("featureThreadRunning", () => {
   it("is true for a busy open feature thread, or an idle one with a waiting child", () => {
     assert.equal(featureThreadRunning([feat({ status: "busy" })], F), true);
     assert.equal(featureThreadRunning([feat(), { id: "c1", wolf: "w1", parentThreadId: "t1", state: "waiting" }], F), true);
+  });
+  it("is true for a feature whose thread is busy on one of its tasks", () => {
+    assert.equal(featureThreadRunning([feat({ status: "busy", boundItem: TASK })], F), true);
   });
   it("is false when idle, closed, done-child or bound elsewhere", () => {
     assert.equal(featureThreadRunning([feat(), { id: "c1", wolf: "w1", parentThreadId: "t1", state: "done" }], F), false);
@@ -32,6 +36,12 @@ describe("featureThreadButtons", () => {
     ]);
     const grad = featureThreadButtons(F, ["a"], [feat({ wolf: "a", closed: true, closedReason: "graduated" })], null);
     assert.equal(grad[0]!.state, "open");
+  });
+});
+
+describe("featureThreadButtons while the thread works on a task", () => {
+  it("still counts it as the feature's thread on that wolf", () => {
+    assert.deepEqual(featureThreadButtons(F, ["w1"], [feat({ boundItem: TASK })], null), [{ wolf: "w1", state: "open", threadId: "t1" }]);
   });
 });
 
@@ -78,5 +88,16 @@ describe("progressPanel", () => {
     assert.equal(p.thread?.live, "needs-you");
     assert.equal(p.wolf, "w2");
     assert.equal(p.tone, "build");
+  });
+});
+
+describe("progressPanel while a feature thread works on a task", () => {
+  const panel = (id: string, threads: ReturnType<typeof feat>[]) =>
+    progressPanel({ id, title: "T", kind: "task", stage: "in_build" }, "building", threads).thread?.id;
+  it("shows the thread on both the task and its feature, preferring a thread bound to the item right now", () => {
+    const onTask = feat({ boundItem: TASK, status: "needs-you" });
+    assert.equal(panel(TASK, [onTask]), "t1");
+    assert.equal(panel(F, [onTask]), "t1");
+    assert.equal(panel(F, [onTask, feat({ id: "t2", wolf: "w2" })]), "t2");
   });
 });

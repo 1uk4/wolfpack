@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Chip } from "../../../../shared/ui/page";
-import { NOT_PROTECTED } from "../../model/connections";
+import { NOT_PROTECTED, SIGN_IN_NOT_PROTECTED } from "../../model/connections";
 
 export const PRIMARY =
   "inline-flex min-h-11 items-center justify-center rounded-md border border-primary bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50";
@@ -16,13 +16,13 @@ export function LinkButton({ href, children, primary }: { href: string; children
   );
 }
 
-export function NotProtected(): ReactNode {
+export function NotProtected({ signIn }: { signIn?: boolean }): ReactNode {
   return (
     <div className="flex flex-col items-start gap-1.5 rounded-xl border border-border px-3.5 py-3 text-sm">
       <Chip tone="warn">Not protected</Chip>
       <p>
         <span className="sr-only">Not protected. </span>
-        {NOT_PROTECTED}
+        {signIn ? SIGN_IN_NOT_PROTECTED : NOT_PROTECTED}
       </p>
     </div>
   );

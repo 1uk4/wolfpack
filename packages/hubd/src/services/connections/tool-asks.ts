@@ -101,7 +101,13 @@ export function createToolAsks(d: {
     if (cache) return cache;
     const stored = d.read();
     const kept = stored.filter((s) => !s.retired);
-    if (kept.length < stored.length) d.write(kept);
+    if (kept.length < stored.length) {
+      try {
+        d.write(kept);
+      } catch (e) {
+        console.error(`hubd: could not delete a retired wolf's tool calls, the next write does: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     return (cache = kept);
   }
   const view = (s: StoredToolAsk) => requestOf(s, d.connection(s.ask.action.wolf, s.ask.action.connectionId));

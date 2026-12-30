@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -232,8 +232,8 @@ describe("tool asks", () => {
     expect(readFileSync(join(dir, "connections", "asks.json"), "utf8")).not.toMatch(/secret-argument|Write a note/);
     for (const status of ["pending", "approved", "rejected"])
       expect((await ok(owner, "GET", `/v1/work/requests?status=${status}&include=tool_call`)).requests).toEqual([]);
-    for (const old of [sent, waiting]) expect((await claim(old)).status).toBeGreaterThanOrEqual(400);
-    expect((await result(sent.id, { state: "done", serviceError: false })).status).toBeGreaterThanOrEqual(400);
+    for (const old of [sent, waiting]) expect((await claim(old)).status).toBe(403);
+    expect((await result(sent.id, { state: "done", serviceError: false })).status).toBe(403);
     expect((await call(owner, "GET", `/v1/work/requests/${sent.id}`)).status).toBe(404);
   });
 
@@ -453,6 +453,23 @@ describe("tool asks", () => {
     expect(readFileSync(path, "utf8")).not.toContain("secret-argument");
     expect((await listed()).map((a) => a.id)).toEqual([live.id]);
     expect((await claim(old)).status).toBe(404);
+  });
+
+  it("still answers when an earlier hub's calls cannot be removed from the file, and removes them with the next write", async () => {
+    const old = await approved();
+    const live = await filed(action('{"n":"live"}'));
+    await hub.close();
+    const path = join(dir, "connections", "asks.json");
+    const file = JSON.parse(readFileSync(path, "utf8"));
+    file.asks.find((s: any) => s.ask.id === old.id).retired = true;
+    writeFileSync(path, JSON.stringify(file));
+    mkdirSync(join(`${path}.tmp`, "in-the-way"), { recursive: true });
+    hub = await start();
+    expect((await listed()).map((a) => a.id)).toEqual([live.id]);
+    expect(readFileSync(path, "utf8")).toContain("secret-argument");
+    rmSync(`${path}.tmp`, { recursive: true, force: true });
+    await filed(action('{"n":"next"}'));
+    expect(readFileSync(path, "utf8")).not.toContain("secret-argument");
   });
 
   it("names the connection from its own records, only to the owner, and flags a name two connections share", async () => {

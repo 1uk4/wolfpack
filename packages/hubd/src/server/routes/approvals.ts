@@ -23,7 +23,7 @@ type Name = (typeof APPROVALS_ROUTE_NAMES)[number];
 /** A device that is not the owner's sees a message or tool call listed, without its content (a worker token is checked by the route itself). */
 function shownTo<T extends ApprovalRequest>(ctx: Parameters<Handler>[0], identity: Parameters<Handler>[1]["identity"], r: T): T {
   const full = !identity || identity.kind === "worker" || (!!identity.tokenId && callerIsOwner(ctx.tokens.list(), identity.tokenId));
-  // The owner's name for a connection is new to anyone else, a wolf's own token included.
+  // Only the owner gets a connection's name, so not a wolf's own token either.
   if (full && !(identity?.kind === "worker" && r.kind === "tool_call")) return r;
   if (r.kind === "message") return { ...r, text: MESSAGE_TEXT_HIDDEN };
   if (r.kind !== "tool_call") return r;

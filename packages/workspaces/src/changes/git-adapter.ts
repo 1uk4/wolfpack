@@ -14,7 +14,7 @@ const WORK_ID = /\bwork-[a-z][a-z0-9]*-[A-Za-z0-9]+\b/g;
 const out = async (cwd: string, args: string[]) => (await run(cwd, args)).stdout.toString("utf8");
 
 /** Advisory summary of the tree against the merge-base with baseRef. Empty when root is not a repo or the ref is unknown. */
-export async function gitBaseDiff(root: string, baseRef: string): Promise<BaseDiff> {
+export async function gitBaseDiff(root: string, baseRef: string, skip: (rel: string) => boolean = () => false): Promise<BaseDiff> {
   const ref = await resolveBaseRef(root, baseRef);
   const mb = await gitMergeBase(root, baseRef, ref);
   if (!mb) return { files: [], workIds: [] };
@@ -38,7 +38,7 @@ export async function gitBaseDiff(root: string, baseRef: string): Promise<BaseDi
     files.set(m[3], { path: m[3], status: st.get(m[3])!, added: binary ? 0 : Number(m[1]), removed: binary ? 0 : Number(m[2]), binary, source: "git" });
   }
   for (const p of status.split("\0")) {
-    if (!p) continue;
+    if (!p || skip(p)) continue;
     let added = 0,
       binary = false;
     try {
@@ -53,5 +53,9 @@ export async function gitBaseDiff(root: string, baseRef: string): Promise<BaseDi
     }
     files.set(p, { path: p, status: "A", added, removed: 0, binary, source: "git" });
   }
-  return { files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)), workIds: [...new Set(log.match(WORK_ID) ?? [])], baseRef: ref };
+  return {
+    files: [...files.values()].filter((f) => !skip(f.path)).sort((a, b) => a.path.localeCompare(b.path)),
+    workIds: [...new Set(log.match(WORK_ID) ?? [])],
+    baseRef: ref,
+  };
 }

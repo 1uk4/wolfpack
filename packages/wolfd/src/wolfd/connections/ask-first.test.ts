@@ -40,6 +40,7 @@ beforeEach(async () => {
   mkdirSync(den, { recursive: true });
   const store = createDenStore(den);
   store.open(() => {});
+  store.writeMarks({});
   await store.keyPair(seal);
   store.save(
     { id: "cn-a", changeId: "ch-1", url: service.url, keyHeader: "Authorization", privateOrigin: service.origin, key: "a-service-key-0001" },

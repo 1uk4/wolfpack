@@ -28,6 +28,19 @@ export function NotProtected(): ReactNode {
   );
 }
 
+export function PrivateWarning({ url, children }: { url: string; children?: ReactNode }): ReactNode {
+  const { origin, protocol } = new URL(url);
+  return (
+    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
+      <p className="[overflow-wrap:anywhere]">
+        <bdi>{origin}</bdi>
+      </p>
+      {protocol === "http:" ? <p>This address uses plain http, so the key travels unencrypted.</p> : null}
+      {children}
+    </Alert>
+  );
+}
+
 export function Alert({ title, children }: { title: string; children?: ReactNode }): ReactNode {
   return (
     <div role="alert" className="flex flex-col items-start gap-2 rounded-xl border border-destructive px-3.5 py-3 text-sm">

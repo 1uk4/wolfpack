@@ -1,8 +1,12 @@
+import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { connectionSealContext, seal } from "../../../../client/dist/runtime/index.js";
-import { eventually, SERVICE_ORIGIN, sleep, startStack } from "./stack.mjs";
+import { modelProxy } from "./model-proxy.mjs";
+import { eventually, SERVICE_ORIGIN, sleep, startStack, unixRequest } from "./stack.mjs";
 
 const need = (ok, what) => {
   if (!ok) throw new Error(what);
@@ -20,11 +24,12 @@ export async function check({ keep = false } = {}) {
   const listed = async () => (await s.api("GET", W1)).connections.find((c) => c.id === id);
   const keyFile = `${s.dir}/wolves/w1/den/connections/${id}.json`;
 
-  async function turn(wolf, steps) {
+  const turn = (wolf, steps) => say(wolf, `!calls ${JSON.stringify(steps)}`);
+  async function say(wolf, input) {
     const home = `${wolf}/home`;
     const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
     const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input: `!calls ${JSON.stringify(steps)}`, whenBusy: "reject" });
+    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input, whenBusy: "reject" });
     return eventually(async () => {
       const all = await replies();
       return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
@@ -75,6 +80,69 @@ export async function check({ keep = false } = {}) {
   }
 
   try {
+    await step("q", "the wolf sees only the system, the checkout and the stack folder", async () => {
+      const root = path.resolve(import.meta.dirname, "../../../../..");
+      const home = os.homedir();
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), "svc-e2e-other-"));
+      const marker = `outside-${randomUUID()}`;
+      const outsider = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120_000)", marker], { stdio: "ignore" });
+      try {
+        const absent = [`${home}/.ssh`, `${home}/.config`, `${home}/.wolfpack`, `${home}/.claude`, other, "/run", "/var", "/root"];
+        const list = [...absent, home, path.dirname(root), os.tmpdir(), `${s.dir}/hub`, root];
+        const write = [`${root}/.probe`, `${s.dir}/service-requests.jsonl`, "/usr/.probe", `${s.dir}/wolves/w1/work/probe`];
+        const seen = JSON.parse(await say("w1", `!probe ${JSON.stringify({ list, write, marker })}`));
+        const listed = Object.fromEntries(list.map((p, i) => [p, seen.list[i]]));
+        for (const p of absent) need(listed[p] === "ENOENT", `${p}: ${JSON.stringify(listed[p])}`);
+        const leading = (dir, to) => (to.startsWith(`${dir}/`) ? [to.slice(dir.length + 1).split("/")[0]] : []);
+        const only = (dir, ...targets) => {
+          const allowed = targets.flatMap((t) => leading(dir, t));
+          const found = Array.isArray(listed[dir]) ? listed[dir] : [];
+          need(
+            found.every((name) => allowed.includes(name)),
+            `${dir} shows ${found.join(", ")}`,
+          );
+        };
+        only(home, root, s.dir);
+        only(path.dirname(root), root);
+        only(os.tmpdir(), root, s.dir);
+        need(listed[`${s.dir}/hub`].length === 0, "the hub data is visible");
+        need(listed[root].includes("package.json"), "the checkout is not readable");
+        const [checkout, serviceLog, usr, work] = seen.write;
+        need(checkout === "EROFS" && serviceLog === "EROFS" && usr === "EROFS" && work === "written", `writes: ${seen.write.join(", ")}`);
+        need(fs.readFileSync(`/proc/${outsider.pid}/cmdline`, "utf8").includes(marker), "the outside process is not running");
+        need(seen.processes === 0, "the outside process is visible");
+        return `home, another temp folder, /run, /var and the hub data not visible; outside process not in /proc; checkout read-only (EROFS), stack folder writable`;
+      } finally {
+        outsider.kill("SIGKILL");
+        fs.rmSync(other, { recursive: true, force: true });
+      }
+    });
+    await step("r", "real-model messages stop at the cap", async () => {
+      const seen = [];
+      const upstream = http.createServer((req, res) => (seen.push(req.headers["x-api-key"]), req.resume(), res.end("{}")));
+      await new Promise((done) => upstream.listen(0, "127.0.0.1", done));
+      const socket = `${s.dir}/cap.sock`;
+      const countFile = `${s.dir}/cap-count`;
+      const login = { header: ["x-api-key", "fake-model-login"] };
+      const to = `http://127.0.0.1:${upstream.address().port}`;
+      const proxy = await modelProxy(socket, { login, models: ["m"], cap: 2, countFile, upstream: to, log: () => {} });
+      const send = (model, url = "/v1/messages") =>
+        unixRequest(socket, "POST", url, { model }).then(
+          () => 200,
+          (e) => Number(/: (\d{3}) /.exec(e.message)?.[1]),
+        );
+      try {
+        const answers = [await send("other"), await send("m", "/v1/files"), await send("m"), await send("m"), await send("m")];
+        need(answers.join() === "400,403,200,200,400", `answers ${answers.join()}`);
+        need(seen.join() === "fake-model-login,fake-model-login", `${seen.length} messages reached the model`);
+        need(fs.readFileSync(countFile, "utf8") === "2", "the count is not 2");
+        await steered(s.dir, login, to, seen);
+        return "cap 2: two forwarded with the login added outside, third refused; unchosen model, other paths and other hosts refused; no redirect, stray header or echoed login passed on";
+      } finally {
+        proxy.close();
+        upstream.close();
+      }
+    });
     await step("a", "key sealed, delivered, checked", async () => {
       await eventually(async () => (await s.api("GET", W1)).wolfKey, "the wolf registers its public key");
       const body = await sealed(KEY);
@@ -89,7 +157,10 @@ export async function check({ keep = false } = {}) {
       return `sealed text in hub then gone; key file 0${mode}; ${lists.length} tools/list with matching key`;
     });
     await step("b", "everything off at first", async () => {
-      need((await detail()).tools.every((t) => t.status === "off"), "a tool is not off");
+      need(
+        (await detail()).tools.every((t) => t.status === "off"),
+        "a tool is not off",
+      );
       const said = await refused("read_total", /not switched on/);
       return `${said} / 0 tools/call at the service`;
     });
@@ -159,7 +230,13 @@ export async function check({ keep = false } = {}) {
     });
     await step("h", "a real loop run is refused", async () => {
       const loop = { repeat: "0 3 1 1 *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
-      const made = await s.api("POST", "/v1/work", { kind: "task", domain: "wolfpack", title: "Check the shop", assignee: "w1", loop: { ...loop, enabled: false } });
+      const made = await s.api("POST", "/v1/work", {
+        kind: "task",
+        domain: "wolfpack",
+        title: "Check the shop",
+        assignee: "w1",
+        loop: { ...loop, enabled: false },
+      });
       const steps = [
         ["service_tools", {}],
         ["service_call", { service: id, tool: "read_total", args: {} }],
@@ -188,8 +265,15 @@ export async function check({ keep = false } = {}) {
       await eventually(async () => !(await listed()).keyPending, "the new key is answered");
       const taken = Date.now();
       await works();
-      const after = () => s.requests().filter((r) => r.at >= put && r.method !== "answered").map((r) => `${r.at - taken}ms ${r.method} ${r.keyHash === sha8(KEY2) ? "new" : "OLD"}`);
-      need(calls("read_total").at(-1).keyHash === sha8(KEY2), `the call did not use the new key; since the PUT, relative to keyPending=false: ${after().join(", ")}`);
+      const after = () =>
+        s
+          .requests()
+          .filter((r) => r.at >= put && r.method !== "answered")
+          .map((r) => `${r.at - taken}ms ${r.method} ${r.keyHash === sha8(KEY2) ? "new" : "OLD"}`);
+      need(
+        calls("read_total").at(-1).keyHash === sha8(KEY2),
+        `the call did not use the new key; since the PUT, relative to keyPending=false: ${after().join(", ")}`,
+      );
       return `wrong key rejected, old key still used; new key used after; state ${(await listed()).state}`;
     });
     await step("m", "wolfd restart", async () => {
@@ -236,7 +320,10 @@ export async function check({ keep = false } = {}) {
       const forms = (k) => [k, Buffer.from(k).toString("base64"), Buffer.from(`Bearer ${k}`).toString("base64"), Buffer.from(k).toString("hex")];
       const hits = [KEY, KEY2, WRONG].flatMap((k) => forms(k).flatMap((f) => scan(s.dir, f)));
       need(!hits.length, `found in ${[...new Set(hits)].map((h) => path.relative(s.dir, h)).join(", ")}`);
-      need(all.some((e) => e.name.endsWith(".sqlite")), "no transcript database was searched");
+      need(
+        all.some((e) => e.name.endsWith(".sqlite")),
+        "no transcript database was searched",
+      );
       return `${all.length} files searched (plain, base64, hex) after disconnect: 0 hits`;
     });
   } finally {
@@ -246,6 +333,72 @@ export async function check({ keep = false } = {}) {
   results.sort((a, b) => a.name.localeCompare(b.name));
   console.log(`\n${results.map((r) => `${r.name} ${r.ok ? "pass" : "FAIL"}`).join(", ")}`);
   return results.every((r) => r.ok) ? 0 : 1;
+}
+
+async function steered(dir, login, to, seen) {
+  const strays = [];
+  const elsewhere = http.createServer((req, res) => (strays.push(req.headers["x-api-key"]), req.resume(), res.end("{}")));
+  const sent = [];
+  const upstream = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    sent.push(req.headers);
+    const { answer } = JSON.parse(raw);
+    const other = `http://127.0.0.1:${elsewhere.address().port}/v1/messages`;
+    if (answer === "redirect") res.writeHead(307, { location: other });
+    else res.writeHead(200, { "content-type": "application/json", "set-cookie": "a=1", "request-id": login.header[1] });
+    res.end(answer === "echo" ? `you sent ${req.headers["x-api-key"]}` : "{}");
+  });
+  for (const server of [elsewhere, upstream]) await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const socket = `${dir}/steer.sock`;
+  const real = `http://127.0.0.1:${upstream.address().port}`;
+  const proxy = await modelProxy(socket, { login, models: ["m"], cap: 9, countFile: `${dir}/steer-count`, upstream: real, log: () => {} });
+  const send = (url, { headers = {}, answer, body: raw } = {}) =>
+    new Promise((done) => {
+      const req = http.request({ socketPath: socket, method: "POST", path: url, headers, timeout: 10_000 }, async (res) => {
+        let body = "";
+        try {
+          for await (const chunk of res) body += chunk;
+        } catch {
+          body += " (cut)";
+        }
+        done({ status: res.statusCode, headers: res.headers, body });
+      });
+      req.on("error", () => done({ status: 0, headers: {}, body: "" })).on("timeout", () => req.destroy());
+      req.end(raw ?? JSON.stringify({ model: "m", answer }));
+    });
+  try {
+    const host = `127.0.0.1:${elsewhere.address().port}`;
+    const forms = [`http://${host}/v1/messages`, `//${host}/v1/messages`, "/v1/%6dessages", "/v1/files/../messages", "/v1/messages?x=1"];
+    const refusals = [];
+    for (const url of forms) refusals.push((await send(url)).status);
+    need(!strays.length, `${strays.length} requests reached another host`);
+    need(refusals.join() === "403,403,403,403,403", `other targets answered ${refusals.join()}`);
+    const plain = await send("/v1/messages?beta=true", { headers: { host, cookie: "a=1", "x-forwarded-host": host, "anthropic-version": "v" } });
+    const got = sent.at(-1);
+    need(plain.status === 200 && got.host === new URL(real).host && got["anthropic-version"] === "v", `not forwarded as expected (${plain.status})`);
+    need(!got.cookie && !got["x-forwarded-host"], "a stray header reached the model");
+    need(!plain.headers["set-cookie"] && !plain.headers["request-id"], "a stray or login-holding header came back");
+    const redirect = await send("/v1/messages", { answer: "redirect" });
+    need(redirect.status === 502 && !redirect.headers.location, `a redirect was passed on (${redirect.status})`);
+    const echo = await send("/v1/messages", { answer: "echo" });
+    need(!echo.body.includes(login.header[1]), "the answer gave the login back");
+    const before = sent.length;
+    await new Promise((done) => {
+      const req = http.request({ socketPath: socket, method: "POST", path: "/v1/messages", headers: { "content-length": 100 } });
+      req.on("error", () => {}).on("close", done);
+      req.write('{"model":', () => setTimeout(() => req.destroy(), 50));
+    });
+    await sleep(100);
+    const nested = await send("/v1/messages", { body: `{"model":"m","x":${"[".repeat(200_000)}${"]".repeat(200_000)}}` });
+    need(nested.status === 400, `a very deeply nested message answered ${nested.status}`);
+    need(sent.length === before, "a broken message reached the model");
+    need((await send("/v1/messages")).status === 200, "the proxy did not keep running");
+    need(!seen.includes(undefined) && !strays.length, "a request went astray");
+  } finally {
+    proxy.close();
+    for (const server of [elsewhere, upstream]) server.close();
+  }
 }
 
 function scan(dir, text) {

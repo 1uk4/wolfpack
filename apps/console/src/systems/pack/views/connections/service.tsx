@@ -5,28 +5,25 @@ import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { loadOf } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
-import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
+import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, HINT, LinkButton, NotProtected } from "./parts";
+import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
+import { useDemo } from "./demo";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
 
 function PrivateAsk({ c, href }: { c: Connection; href: string }): ReactNode {
   return (
-    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
-      <p className="[overflow-wrap:anywhere]">
-        <bdi>{new URL(c.url).origin}</bdi>
-      </p>
-      {new URL(c.url).protocol === "http:" ? <p>This address uses plain http, so the key travels unencrypted.</p> : null}
+    <PrivateWarning url={c.url}>
       <p>To allow it, enter the key again. We did not keep it.</p>
       <LinkButton href={href} primary>
         Yes, allow it
       </LinkButton>
-    </Alert>
+    </PrivateWarning>
   );
 }
 
@@ -46,13 +43,14 @@ export function ServiceScreen({
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const demo = useHashQuery().get("demo");
+  const demo = useDemo();
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  usePoll(q.data !== undefined && isPending(q.data.connection), q.refresh);
+  const listDue = q.data?.connection.state === "connected" && q.data.capturedAt === null;
+  usePoll(q.data !== undefined && (isPending(q.data.connection) || listDue), q.refresh);
 
   const save = async (rules: ToolRule[], note?: string) => {
     if (rules.length === 0) return;
@@ -80,7 +78,7 @@ export function ServiceScreen({
         const chip = connectionChip(c);
         const leaving = c.state === "disconnecting";
         const replaceable = !leaving && !c.keyPending && c.state !== "waiting";
-        if (fresh && !chosen && c.state === "connected" && !c.keyPending && !c.failure)
+        if (fresh && !chosen && c.state === "connected" && !c.keyPending && !c.failure && capturedAt !== null && tools.every((t) => t.mode === "off"))
           return (
             <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <Chip tone="ok">Connected</Chip>
@@ -123,6 +121,11 @@ export function ServiceScreen({
               <p role="status" className="text-sm">
                 Off now. The key file is deleted when {wolf} confirms. Revoking the key at the service is the sure way.
               </p>
+            ) : null}
+            {leaving && c.failure ? (
+              <Alert title={`${wolf} could not delete its key file.`}>
+                <p>Revoke the key at the service.</p>
+              </Alert>
             ) : null}
             {!leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">

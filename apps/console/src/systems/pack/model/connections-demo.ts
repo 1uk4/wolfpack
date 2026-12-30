@@ -63,7 +63,7 @@ function changedPosthogTools(): ConnectionTool[] {
   });
 }
 
-const STATES: Connection[] = [
+const states = (): Connection[] => [
   connection("cn-posthog", "PostHog", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
   connection("cn-changed", "PostHog, changed tools", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
   connection("cn-other", "tools.example.com"),
@@ -82,7 +82,7 @@ const made = new Map<string, ConnectionsApi>();
 export function demoConnections(scenario: string): ConnectionsApi {
   const existing = made.get(scenario);
   if (existing) return existing;
-  let rows = scenario === "empty" || scenario === "nokey" ? [] : [...STATES];
+  let rows = scenario === "empty" || scenario === "nokey" ? [] : states();
   const tools: Record<string, ConnectionTool[]> = {
     "cn-posthog": posthogTools(),
     "cn-changed": changedPosthogTools(),

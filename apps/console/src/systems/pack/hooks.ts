@@ -355,7 +355,7 @@ const POLL_MS = 3000;
 
 function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
-  if (demo && process.env.NODE_ENV !== "production") return { api: demoConnections(demo), scope: demo };
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoConnections(demo), scope: demo };
   return { api: real.connections, scope: "" };
 }
 

@@ -157,6 +157,38 @@ function parseRecord(raw: unknown, id: string): ConnectionRecord {
   return r;
 }
 
+/** Throws when the file is there but unusable: an empty list would let an old change be replayed. */
+function readUsed(dir: string): UsedChange[] {
+  const raw = readPrivate(join(dir, USED)) ?? [];
+  const ok =
+    Array.isArray(raw) &&
+    raw.every(
+      (u: UsedChange) =>
+        ConnectionChangeIdSchema.safeParse(u?.id).success &&
+        Number.isFinite(u.at) &&
+        (u.result === undefined || AckConnectionChangeBodySchema.safeParse(u.result).success),
+    );
+  if (!ok) throw new StoreError(`${join(dir, USED)} has an unexpected shape`);
+  return raw as UsedChange[];
+}
+
+const holdsRecords = (dir: string) => readdirSync(dir).some((name) => ConnectionIdSchema.safeParse(name.replace(/\.json$/, "")).success);
+
+function readMarks(dir: string): Marks {
+  const path = join(dir, MARKS);
+  const raw = readPrivate(path);
+  if (raw === undefined) {
+    if (holdsRecords(dir) || readUsed(dir).some((u) => u.result?.ok))
+      throw new StoreError(`${path} is missing; restore it, or 5 minutes after the last key or disconnect write {} to it with mode 600`);
+    return {};
+  }
+  const time = (t: unknown) => t === undefined || Number.isFinite(t);
+  const ok =
+    typeof raw === "object" && raw !== null && Object.values(raw).every((m: Marks[string]) => m !== null && time(m?.issuedAt) && time(m?.disconnectedAt));
+  if (!ok) throw new StoreError(`${path} has an unexpected shape`);
+  return raw as Marks;
+}
+
 export function createDenStore(den: string) {
   const dir = join(den, "connections");
   const fileOf = (id: string) => `${ConnectionIdSchema.parse(id)}.json`;
@@ -185,8 +217,7 @@ export function createDenStore(den: string) {
       let raw = readPrivate(path) as { publicKey?: unknown; privateKey?: unknown } | undefined;
       if (raw === undefined) {
         // The hub takes a different key for a reinstall and drops what the owner allowed.
-        if (readdirSync(dir).some((name) => ConnectionIdSchema.safeParse(name.replace(/\.json$/, "")).success))
-          throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
+        if (holdsRecords(dir)) throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
         ignoreInSync(den);
         const made = await seal.generateMachineKeyPair();
         raw = { publicKey: made.publicKey, privateKey: Buffer.from(made.privateKeyPkcs8).toString("base64") };
@@ -225,33 +256,13 @@ export function createDenStore(den: string) {
       }
     },
 
-    /** Throws when the file is there but unusable: an empty list would let an old change be replayed. */
-    used(): UsedChange[] {
-      const raw = readPrivate(join(dir, USED)) ?? [];
-      const ok =
-        Array.isArray(raw) &&
-        raw.every(
-          (u: UsedChange) =>
-            ConnectionChangeIdSchema.safeParse(u?.id).success &&
-            Number.isFinite(u.at) &&
-            (u.result === undefined || AckConnectionChangeBodySchema.safeParse(u.result).success),
-        );
-      if (!ok) throw new StoreError(`${join(dir, USED)} has an unexpected shape`);
-      return raw as UsedChange[];
-    },
+    used: () => readUsed(dir),
 
     writeUsed(used: UsedChange[]): void {
       writeAtomic(dir, USED, JSON.stringify(used));
     },
 
-    marks(): Marks {
-      const raw = readPrivate(join(dir, MARKS)) ?? {};
-      const time = (t: unknown) => t === undefined || Number.isFinite(t);
-      const ok =
-        typeof raw === "object" && raw !== null && Object.values(raw).every((m: Marks[string]) => m !== null && time(m?.issuedAt) && time(m?.disconnectedAt));
-      if (!ok) throw new StoreError(`${join(dir, MARKS)} has an unexpected shape`);
-      return raw as Marks;
-    },
+    marks: () => readMarks(dir),
 
     writeMarks(marks: Marks): void {
       writeAtomic(dir, MARKS, JSON.stringify(marks));

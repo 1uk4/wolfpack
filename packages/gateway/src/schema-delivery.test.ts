@@ -75,3 +75,57 @@ describe("checkDelivered", () => {
       for (const args of [null, [], JSON.parse('{"__proto__":1}'), "s"]) expect(() => check(args, { inputSchema })).not.toThrow();
   });
 });
+
+describe("checkDelivered on a schema built to be slow", () => {
+  const all = { full: new Set([""]), outlined: new Set<string>(), pages: new Map() };
+  const many = (n: number, $ref: string) => Array.from({ length: n }, () => ({ $ref }));
+  const timed = (inputSchema: unknown, args: unknown, within = 3000) => {
+    const start = performance.now();
+    const result = checkDelivered(all, { inputSchema }, args);
+    expect(performance.now() - start).toBeLessThan(within);
+    return result;
+  };
+  const tooLarge = { ok: false, message: expect.stringContaining("too large") };
+
+  it.each([100, 200, 3000])("refuses quickly when %i branches fan out through $refs", (n) => {
+    const $defs = { a: { anyOf: many(n, "#/$defs/b") }, b: { anyOf: many(n, "#/$defs/c") }, c: { anyOf: many(n, "#/$defs/d") }, d: { type: "string" } };
+    expect(timed({ $defs, properties: { x: { $ref: "#/$defs/a" } } }, { x: 1 })).toMatchObject(tooLarge);
+  });
+
+  it("refuses quickly when each branch is costly to compare", () => {
+    const long = Array.from({ length: 50_000 }, (_, i) => `v${i}`);
+    const $defs = { a: { type: long, enum: long } };
+    expect(timed({ $defs, properties: { x: { oneOf: many(5000, "#/$defs/a") } } }, { x: "no" })).toMatchObject(tooLarge);
+  });
+
+  it("does not grow the undeclared list with every level of repeated $refs", () => {
+    const $defs: Record<string, unknown> = { d40: { type: "object", additionalProperties: false } };
+    for (let i = 0; i < 40; i++) $defs[`d${i}`] = { allOf: many(2, `#/$defs/d${i + 1}`) };
+    expect(timed({ $defs, $ref: "#/$defs/d0" }, { extra: 1 })).toMatchObject({ ok: false, message: expect.stringContaining('"extra"') });
+  });
+
+  it("refuses a very long chain of $refs without running out of stack", () => {
+    const $defs: Record<string, unknown> = {};
+    for (let i = 0; i < 15_000; i++) $defs[`d${i}`] = { $ref: `#/$defs/d${i + 1}` };
+    expect(timed({ $defs, $ref: "#/$defs/d0" }, {})).toMatchObject(tooLarge);
+  });
+
+  it("does not follow a $ref longer than a path can be", () => {
+    const $ref = `#/${"/".repeat(3_900_000)}`;
+    for (const inputSchema of [{ $ref }, { anyOf: [{ $ref }] }]) expect(timed(inputSchema, {})).toEqual({ ok: true });
+  });
+
+  it("refuses before comparing very many argument names with very many branches", () => {
+    const x = Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`k${i}`, 1]));
+    expect(timed({ properties: { x: { anyOf: Array.from({ length: 10_000 }, () => ({ properties: {} })) } } }, { x }, 1500)).toMatchObject(tooLarge);
+  });
+
+  it("refuses before decoding very many long $refs", () => {
+    const anyOf = many(7000, `#/${"a/".repeat(249)}`);
+    expect(timed({ properties: { x: { anyOf } } }, { x: 1 }, 1500)).toMatchObject(tooLarge);
+  });
+
+  it("counts a huge keyword name before writing its path", () => {
+    expect(timed({ ["~".repeat(1_900_000)]: 1 }, {})).toMatchObject(tooLarge);
+  });
+});

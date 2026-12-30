@@ -67,4 +67,16 @@ describe("describeSchema", () => {
     }
     expect(text({ inputSchema: shapes.at(-1) }).text).toContain("__proto__");
   });
+
+  it("looks at only a bounded part of an enormous schema", () => {
+    const properties = Object.fromEntries(Array.from({ length: 170_000 }, (_, i) => [`p${i}`, 1]));
+    expect(text({ inputSchema: { properties } }, "/properties/p160000").ok).toBe(false);
+  });
+
+  it("outlines millions of format characters without writing them all out", () => {
+    const description = "\u007f".repeat(3_900_000);
+    const start = performance.now();
+    expect(text({ inputSchema: { properties: { a: { description } } } }).ok).toBe(true);
+    expect(performance.now() - start).toBeLessThan(4000);
+  }, 30_000);
 });

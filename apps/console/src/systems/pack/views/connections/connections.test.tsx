@@ -2,7 +2,7 @@ import { button, mountView, text, tick, unmountView } from "../../../../testing/
 
 import { generateMachineKeyPair, unseal } from "@wolfpack/client/browser";
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 
 const { WolfPage } = await import("../wolves.tsx");
@@ -30,9 +30,14 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
 // One wolf key for every test: the form remembers the first fingerprint it sees.
 const wolfKeys = generateMachineKeyPair();
 
-async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number) {
+async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number, live: Live = {}) {
   const pair = await wolfKeys;
-  const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
+  const calls = {
+    gets: 0,
+    create: [] as { body: Record<string, string> }[],
+    replace: [] as { body: Record<string, string> }[],
+    rules: [] as { body: unknown }[],
+  };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
@@ -46,18 +51,27 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
   };
   const api = {
     connections: {
+      replaceKey: async (a: { body: Record<string, string> }) => {
+        calls.replace.push(a);
+        return { connection };
+      },
       list: async () => ({
-        connections: [connection],
+        ...(await live.hold, {}),
+        connections: [{ ...connection, ...live.connection }],
         wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
       }),
-      get: async (a: { query: { cursor?: string } }) => ({
-        connection,
-        tools: a.query.cursor ? secondPage : tools,
-        total: tools.length + secondPage.length,
-        next: secondPage.length && !a.query.cursor ? "2" : null,
-        capturedAt: "2026-01-01T00:00:00.000Z",
-        omitted,
-      }),
+      get: async (a: { query: { cursor?: string } }) => {
+        calls.gets++;
+        const unlisted = live.listed === false;
+        return {
+          connection: { ...connection, ...live.connection },
+          tools: unlisted ? [] : a.query.cursor ? secondPage : tools,
+          total: unlisted ? 0 : tools.length + secondPage.length,
+          next: secondPage.length && !a.query.cursor ? "2" : null,
+          capturedAt: unlisted ? null : "2026-01-01T00:00:00.000Z",
+          omitted,
+        };
+      },
       create: async (a: { body: Record<string, string> }) => {
         calls.create.push(a);
         return { connection };
@@ -71,6 +85,18 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
   const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
   return { ...m, calls, pair };
 }
+
+interface Live {
+  listed?: boolean;
+  hold?: Promise<void>;
+  connection?: Record<string, unknown>;
+}
+
+const poll = () =>
+  act(async () => {
+    mock.timers.tick(3000);
+    await tick();
+  });
 
 const click = async (el: Element | null | undefined) => {
   assert.ok(el, "element to click");
@@ -142,6 +168,70 @@ describe("Connections screens", () => {
     assert.notEqual(f.host.querySelector('input[type="password"]'), null);
   });
 
+  it("ignores ?demo in production, so a changed fingerprint still stops saving a key", async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const before = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+      const f = await setup("connections=key&service=posthog&demo=1");
+      assert.match(text(f.host), /key has changed/);
+      assert.equal(Boolean(f.host.querySelector('input[type="password"]')), false);
+      assert.equal(Boolean(f.host.querySelector('a[href*="demo="]')), false);
+    } finally {
+      env.NODE_ENV = before;
+    }
+  });
+
+  const WARNING = /This service is on your own network\. This wolf will be able to send requests to it\./;
+  const ORIGIN = "https://tools.example.com";
+  const replaceKey = async (link: string, connection: Record<string, unknown> = {}) => {
+    const f = await setup(`connections=cn-1&replace=${link}`, [], "other", [], undefined, { connection });
+    const shown = text(f.host);
+    await type(f.host.querySelector('input[type="password"]') as HTMLInputElement, "not-a-real-key-123");
+    await click(button(f.host, /^Connect$/));
+    assert.equal(f.calls.replace.length, 1);
+    return { shown, body: f.calls.replace[0]!.body };
+  };
+
+  it("does not let a link approve private-network access to a connected service", async () => {
+    const { shown, body } = await replaceKey("private");
+    assert.doesNotMatch(shown, WARNING);
+    assert.equal(body.privateOrigin, undefined);
+  });
+
+  it("warns on the key form before approving a service that failed as private", async () => {
+    const failure = { reason: "private_network", at: "2026-01-01T00:00:00.000Z" };
+    const { shown, body } = await replaceKey("private", { state: "key_failed", failure });
+    assert.match(shown, WARNING);
+    assert.ok(shown.includes(ORIGIN), shown);
+    assert.equal(body.privateOrigin, ORIGIN);
+  });
+
+  it("keeps an approved private service's approval on a normal key replacement, and says so", async () => {
+    const { shown, body } = await replaceKey("1", { privateOrigin: ORIGIN });
+    assert.match(shown, WARNING);
+    assert.equal(body.privateOrigin, ORIGIN);
+  });
+
+  it("says allowed tools stay allowed when replacing a key, not that everything starts off", async () => {
+    const hint = async (tools: unknown[]) => text((await setup("connections=cn-1&replace=1", [tool("list", {})], "other", tools)).host);
+    const kept = await hint([tool("read", { mode: "allow", status: "allowed" })]);
+    assert.match(kept, /Tools you already allowed stay allowed with the new key\./);
+    assert.doesNotMatch(kept, /Everything starts off/);
+    assert.doesNotMatch(await hint([]), /Everything starts off|stay allowed/);
+  });
+
+  it("offers no key form until the connection has loaded from the hub", async () => {
+    let loaded = () => {};
+    const hold = new Promise<void>((resolve) => (loaded = resolve));
+    const f = await setup("connections=cn-1&replace=private", [], "other", [], undefined, { hold });
+    assert.equal(Boolean(f.host.querySelector('input[type="password"]')), false);
+    assert.equal(Boolean(button(f.host, /^Connect$/)), false);
+    await act(async () => void (loaded(), await tick()));
+    assert.equal(Boolean(f.host.querySelector('input[type="password"]')), true);
+  });
+
   it("says the key is not protected", async () => {
     const f = await setup("connections=cn-1");
     assert.ok(text(f.host).includes("This wolf's shell can read this key. So can other wolves on this computer that run as the same user."), text(f.host));
@@ -152,6 +242,53 @@ describe("Connections screens", () => {
     const f = await setup("connections=cn-1", [tool("drop_all", { status: "blocked" })]);
     assert.match(text(f.host), /Blocked for the pack/);
     assert.equal(segment(f.host, "drop_all", "Allow").disabled, true);
+  });
+
+  it('shows the tools, not "Everything is off", when a just-added service already has a tool allowed', async () => {
+    const { host } = await setup("connections=cn-1&new=1", [tool("read", { mode: "allow", status: "allowed" })]);
+    assert.doesNotMatch(text(host), /Everything is off/);
+    assert.match(text(host), /Does read/);
+  });
+
+  it("keeps asking for a connected service's first tool list, and stops once it has arrived", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const live: Live = { listed: false };
+      const f = await setup("connections=cn-1&new=1", [tool("read_notes")], "other", [], undefined, live);
+      assert.match(text(f.host), /No tool list yet/);
+      assert.doesNotMatch(text(f.host), /Everything is off/);
+      live.listed = true;
+      await poll();
+      assert.match(text(f.host), /Everything is off/);
+      const asked = f.calls.gets;
+      await poll();
+      assert.equal(f.calls.gets, asked);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("stops asking for the tool list when the owner leaves the page", async () => {
+    mock.timers.enable({ apis: ["setInterval"] });
+    try {
+      const f = await setup("connections=cn-1", [], "other", [], undefined, { listed: false });
+      const first = f.calls.gets;
+      await poll();
+      assert.ok(f.calls.gets > first, "polls while the page is open");
+      await unmountView();
+      const left = f.calls.gets;
+      mock.timers.tick(9000);
+      assert.equal(f.calls.gets, left);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
+  it("says that the wolf could not delete the key while a disconnect is pending", async () => {
+    const failure = { reason: "store_failed", at: "2026-01-01T00:00:00.000Z" };
+    const f = await setup("connections=cn-1", [], "other", [], undefined, { connection: { state: "disconnecting", failure } });
+    assert.match(text(f.host), /alpha could not delete its key file/);
+    assert.doesNotMatch(text(f.host), /could not save/);
   });
 
   it("says how many tools were left out of the list", async () => {

@@ -27,6 +27,7 @@ beforeEach(async () => {
   service = await fakeService();
   const store = createDenStore(den);
   store.open(() => {});
+  store.writeMarks({});
   store.save(
     { id: "cn-a", changeId: "ch-1", url: service.url, keyHeader: "Authorization", privateOrigin: service.origin, key: "a-service-key-0001" },
     () => {},

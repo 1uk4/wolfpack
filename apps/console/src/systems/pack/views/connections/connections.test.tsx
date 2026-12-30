@@ -142,6 +142,21 @@ describe("Connections screens", () => {
     assert.notEqual(f.host.querySelector('input[type="password"]'), null);
   });
 
+  it("ignores ?demo in production, so a changed fingerprint still stops saving a key", async () => {
+    const env = process.env as Record<string, string | undefined>;
+    const before = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+      const f = await setup("connections=key&service=posthog&demo=1");
+      assert.match(text(f.host), /key has changed/);
+      assert.equal(Boolean(f.host.querySelector('input[type="password"]')), false);
+      assert.equal(Boolean(f.host.querySelector('a[href*="demo="]')), false);
+    } finally {
+      env.NODE_ENV = before;
+    }
+  });
+
   it("says the key is not protected", async () => {
     const f = await setup("connections=cn-1");
     assert.ok(text(f.host).includes("This wolf's shell can read this key. So can other wolves on this computer that run as the same user."), text(f.host));

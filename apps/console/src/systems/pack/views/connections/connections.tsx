@@ -8,7 +8,7 @@ import { goTo, useHashPath, useHashQuery } from "../../../../shared/shell/route-
 import { Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { useConnections, useKeyTrust, usePoll } from "../../hooks";
-import { connectionChip, connectionsHref, isPending, POSTHOG_URL } from "../../model/connections";
+import { connectionChip, connectionsHref, demoScenario, isPending, POSTHOG_URL } from "../../model/connections";
 import { SettingsActions } from "../settings-actions";
 import { KeyForm, TrustNotice, type KeyTarget } from "./key-form";
 import { HINT, INPUT, LinkButton, PRIMARY } from "./parts";
@@ -96,7 +96,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   const path = useHashPath();
   const query = useHashQuery();
   const [address, setAddress] = useState<string | null>(null);
-  const trust = useKeyTrust(wolf, data.wolfKey, query.get("demo"));
+  const trust = useKeyTrust(wolf, data.wolfKey);
   const href = (to: Record<string, string>) => connectionsHref(path, query, to);
   const screen = query.get("connections") ?? "list";
   const list = href({ connections: "list" });
@@ -160,7 +160,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
           {keyScreen("Connect PostHog", { service: "posthog", name: "PostHog", url: POSTHOG_URL, keyHeader: "Authorization" }, add)}
         </>
       );
-    const url = address ?? (query.get("demo") ? "https://tools.example.com/mcp" : null);
+    const url = address ?? (demoScenario(query) ? "https://tools.example.com/mcp" : null);
     if (url === null) return otherScreen;
     const host = new URL(url).host.slice(0, 64);
     return (
@@ -228,7 +228,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
   );
 }
 export function Connections({ wolf, embedded }: { wolf: string; embedded: boolean }): ReactNode {
-  const q = useConnections(wolf, useHashQuery().get("demo"));
+  const q = useConnections(wolf);
   usePoll(q.data?.connections.some(isPending) ?? false, q.refresh);
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${embedded ? "py-1" : "px-4 py-3"}`}>

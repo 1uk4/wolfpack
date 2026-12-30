@@ -5,7 +5,7 @@ import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { loadOf } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
-import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
+import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
@@ -46,9 +46,8 @@ export function ServiceScreen({
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const demo = useHashQuery().get("demo");
-  const q = useConnection(wolf, id, demo);
-  const { disconnect, setRules } = useConnectionWrites(wolf, demo);
+  const q = useConnection(wolf, id);
+  const { disconnect, setRules } = useConnectionWrites(wolf);
   const [asking, setAsking] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);

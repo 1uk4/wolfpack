@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
 import type { WolfConnectionKey } from "@wolfpack/protocol";
 import { connectionMutations, connectionQueries, type ConnectionsApi } from "../../shared/query/connections-service";
-import { recall, remember } from "./model/connections";
+import { demoScenario, recall, remember } from "./model/connections";
+import { useHashQuery } from "../../shared/shell/route-seam";
 import { demoConnections } from "./model/connections-demo";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
@@ -353,22 +354,27 @@ export function useSetInstructionsSource() {
 
 const POLL_MS = 3000;
 
-function useConnectionsApi(demo: string | null): { api: ConnectionsApi; scope: string } {
+function useDemo(): string | null {
+  return demoScenario(useHashQuery());
+}
+
+function useConnectionsApi(): { api: ConnectionsApi; scope: string } {
   const real = useRuntime().client.api;
-  if (demo && process.env.NODE_ENV !== "production") return { api: demoConnections(demo), scope: demo };
+  const demo = useDemo();
+  if (demo) return { api: demoConnections(demo), scope: demo };
   return { api: real.connections, scope: "" };
 }
 
-export function useConnections(wolf: string, demo: string | null) {
-  const { api, scope } = useConnectionsApi(demo);
+export function useConnections(wolf: string) {
+  const { api, scope } = useConnectionsApi();
   return useServiceQuery(connectionQueries.list(api, scope, wolf));
 }
-export function useConnection(wolf: string, id: string, demo: string | null) {
-  const { api, scope } = useConnectionsApi(demo);
+export function useConnection(wolf: string, id: string) {
+  const { api, scope } = useConnectionsApi();
   return useServiceQuery(connectionQueries.detail(api, scope, wolf, id));
 }
-export function useConnectionWrites(wolf: string, demo: string | null) {
-  const { api, scope } = useConnectionsApi(demo);
+export function useConnectionWrites(wolf: string) {
+  const { api, scope } = useConnectionsApi();
   return {
     create: useServiceMutation(connectionMutations.create(api, scope, wolf)),
     replaceKey: useServiceMutation(connectionMutations.replaceKey(api, scope, wolf)),
@@ -391,7 +397,8 @@ export type KeyTrust =
   | { state: "ok"; publicKey: string; fingerprint: string }
   | { state: "changed"; fingerprint: string; accept: () => void };
 
-export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, demo: string | null): KeyTrust {
+export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined): KeyTrust {
+  const demo = useDemo();
   const name = `wolfpack:connection-key:${demo ? `demo:${demo}:` : ""}${wolf}`;
   const [seen, setSeen] = useState<{ publicKey: string; fingerprint: string } | null>(null);
   const [, setAccepted] = useState(0);

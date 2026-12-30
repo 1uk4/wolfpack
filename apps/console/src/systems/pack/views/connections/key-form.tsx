@@ -4,7 +4,7 @@ import { KeyHeaderSchema, type ConnectionKind } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
-import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
+import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, ConfirmButton } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust } from "../../hooks";
 import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY } from "./parts";
@@ -55,7 +55,7 @@ export function KeyForm({
   done: (id: string) => string;
 }): ReactNode {
   const writes = useWritesEnabled();
-  const { create, replaceKey } = useConnectionWrites(wolf, useHashQuery().get("demo"));
+  const { create, replaceKey } = useConnectionWrites(wolf);
   const input = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -126,7 +126,7 @@ export function Button({
       disabled={disabled || busy}
       aria-busy={busy || undefined}
       title={title}
-      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border px-3 text-sm hover:bg-neutral-500/10 disabled:opacity-50 ${danger ? "border-red-500/40 text-red-600 dark:text-red-400" : "border-neutral-500/30"}`}
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-md border px-3 text-sm hover:bg-neutral-500/10 focus-visible:border-ring disabled:opacity-50 ${danger ? "border-red-500/40 text-red-600 dark:text-red-400" : "border-neutral-500/30"}`}
     >
       {busy ? <Loader2 data-testid="busy-spinner" aria-hidden className="size-4 animate-spin" /> : null}
       {children}

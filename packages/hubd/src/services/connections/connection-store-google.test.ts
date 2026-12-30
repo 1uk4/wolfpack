@@ -122,11 +122,13 @@ describe("a Google connection in the hub store", () => {
     expect(asked()).toEqual(["invite_people"]);
   });
 
-  it("cannot allow invite_people", () => {
+  it.each(["invite_people", "delete_event"])("cannot allow %s, but can set it to ask first", (tool) => {
     store.create("w1", google());
     publish();
-    expect(() => store.putRules("w1", "cn-g", [{ tool: "invite_people", mode: "allow", hash: HASH }])).toThrow("invite");
+    expect(() => store.putRules("w1", "cn-g", [{ tool, mode: "allow", hash: HASH }])).toThrow("never be allowed");
     expect(allowed()).toEqual(SEEDED);
+    store.putRules("w1", "cn-g", [{ tool, mode: "ask", hash: HASH }]);
+    expect(store.rules("w1", true, { google: true })[0]!.ask!.map((r) => r.tool)).toContain(tool);
   });
 
   it("revokes and says nobody else uses Google when the wolf is alone", () => {

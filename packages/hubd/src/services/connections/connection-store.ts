@@ -53,6 +53,8 @@ function setRules(c: StoredConnection, rules: Map<string, Rule>): void {
   else delete c.ask;
 }
 
+const ASK_ONLY = new Set(["invite_people", "delete_event"]);
+
 const attempt = (what: string, step: () => void) => {
   try {
     step();
@@ -344,8 +346,8 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const cur = find(load(wolf), id);
       if (cur.state === "disconnecting") throw conflict("this connection is being disconnected");
       if (cur.state === "off") throw conflict("this connection is off; sign in first");
-      if (cur.service === "google" && rules.some((r) => r.tool === "invite_people" && r.mode === "allow"))
-        throw conflict("invite_people can ask first or be off, never be allowed");
+      const held = cur.service === "google" && rules.find((r) => r.mode === "allow" && ASK_ONLY.has(r.tool));
+      if (held) throw conflict(`${held.tool} can ask first or be off, never be allowed`);
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
         if (r.mode !== "off" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");

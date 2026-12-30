@@ -85,14 +85,16 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     tidy(wolf);
   }
   function dropOverdueFinishes(wolf: string): void {
-    if (!load(wolf).connections.some((c) => finishIsOver(c, now()))) return;
-    commit(wolf, (d) => {
-      for (const c of d.connections.filter((x) => finishIsOver(x, now()))) {
-        delete c.pending;
-        ackSignIn.failed(c, "stale_sign_in");
-        c.failure = { reason: "stale_sign_in", message: "The wolf did not answer in time. Sign in again.", at: stamp() };
-        c.updatedAt = stamp();
-      }
+    attempt(`dropping overdue sign-ins of ${wolf}`, () => {
+      if (!load(wolf).connections.some((c) => finishIsOver(c, now()))) return;
+      commit(wolf, (d) => {
+        for (const c of d.connections.filter((x) => finishIsOver(x, now()))) {
+          delete c.pending;
+          ackSignIn.failed(c, "stale_sign_in");
+          c.failure = { reason: "stale_sign_in", message: "The wolf did not answer in time. Sign in again.", at: stamp() };
+          c.updatedAt = stamp();
+        }
+      });
     });
   }
   const find = (state: WolfState, id: string): StoredConnection => {
@@ -359,7 +361,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         if (!body.ok) c.failure = { reason: body.reason, ...(body.message ? { message: body.message } : {}), at: stamp() };
         if (pending.kind === "disconnect") return;
         delete c.pending;
-        if (pending.kind === "sign_in_start") return ackSignIn.start(c, pending, body);
+        if (pending.kind === "sign_in_start") return ackSignIn.start(c, pending, body, now());
         if (body.ok) {
           c.state = "connected";
           c.hasKey = true;
@@ -409,7 +411,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const sealed = files.sealedNames();
       for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed)])) {
         if (active.has(wolf)) {
-          attempt(`dropping overdue sign-ins of ${wolf}`, () => dropOverdueFinishes(wolf));
+          dropOverdueFinishes(wolf);
           tidy(wolf);
           continue;
         }

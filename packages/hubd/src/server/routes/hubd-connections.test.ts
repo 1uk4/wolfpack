@@ -621,6 +621,12 @@ describe("service sign-in", () => {
     expect(after.signInPending).toBeUndefined();
   });
 
+  it("ends an attempt within the hour, whatever end the wolf names", async () => {
+    await createSignIn();
+    await ack("ch-1", { ok: true, signIn: offer({ expiresAt: "2999-01-01T00:00:00.000Z" }) });
+    expect(Date.parse((await one("cn-s")).signIn.expiresAt)).toBeLessThanOrEqual(Date.now() + 3600_000);
+  });
+
   it("refuses a status that belongs to the other kind of connection", async () => {
     await createSignIn();
     await connected("cn-a", "ch-a");

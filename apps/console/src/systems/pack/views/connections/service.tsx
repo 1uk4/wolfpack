@@ -138,7 +138,9 @@ export function ServiceScreen({
               )
             ) : null}
             <NotProtected />
-            <p className={HINT}>Loops can't use services yet. A call that is already running finishes when you turn something off.</p>
+            <p className={HINT}>
+              Loops can't use services yet. “Ask first” is not built yet. A call that is already running finishes when you turn something off.
+            </p>
             {notice ? (
               <p role={notice.ok ? "status" : "alert"} className={`text-sm ${notice.ok ? "" : "text-destructive"}`}>
                 {notice.text}

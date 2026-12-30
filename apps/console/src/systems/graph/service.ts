@@ -77,7 +77,6 @@ export const queries = {
         kind: t.kind,
         status: t.status,
         closed: t.closed,
-        boundItem: t.boundItem,
         boundWorkItem: t.boundWorkItem,
         parentThreadId: t.parentThreadId,
         state: t.state,

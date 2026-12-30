@@ -39,7 +39,12 @@ export async function wireStores(opts: HubOptions) {
     localMachine: opts.localMachine,
     localPrices: async () => (await readPack(opts.dataDir))?.usage?.prices,
   });
-  const limits = createLimitsStore(join(opts.dataDir, "limits.json"));
+  const limits = createLimitsStore(join(opts.dataDir, "limits.json"), {
+    machines: async () => {
+      const pack = await readPack(opts.dataDir);
+      return pack && Object.keys(pack.machines);
+    },
+  });
   const kbSettings = createKbSettingsStore(opts.dataDir, { modelsFile: opts.curator?.modelsFile });
   await kbSettings.load();
   /** knowledge.enabled off: contributions and graduation are refused (design 09 §11). Reads keep working. */

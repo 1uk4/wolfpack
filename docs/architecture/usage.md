@@ -121,7 +121,7 @@ A provider plug-in's `limits()` reports a `LimitReading` (`packages/protocol/src
 - `POST /v1/limits`: body `{machine, readings}` (at most 32 readings, 256 KB); returns `{readings}`. It replaces that machine's readings, so an empty list clears them. Only the machine's own token may post. A `readAt` ahead of the hub's clock is set to the time of receipt.
 - `GET /v1/limits`: returns `{entries}`. Same callers as `/v1/usage/stats`. An entry is a reading without `account`, plus `key`, which stays the same between requests and says nothing about the account. No machine name is returned.
 
-Merge (`packages/hubd/src/services/usage/limits-merge.ts`): ok readings are grouped by provider and account (no account is its own group), and for each limit id the newest one wins. A reading older than 3 hours counts as unavailable. A provider with no fresh ok reading gets one `unavailable` entry with no limits; otherwise its unavailable readings are not shown. A limit whose `resetsAt` has passed has `usedPercent`, `startsAt` and `resetsAt` null. No entries means no machine has reported a provider.
+Merge (`packages/hubd/src/services/usage/limits-merge.ts`): ok readings are grouped by provider and account (no account is its own group), and for each limit id the newest one wins. A reading older than 3 hours counts as unavailable. One older than 7 days, or from a machine no longer in the pack, is left out altogether. A provider with no fresh ok reading gets one `unavailable` entry with no limits; otherwise its unavailable readings are not shown. A limit whose `resetsAt` has passed has `usedPercent`, `startsAt` and `resetsAt` null. No entries means no machine has reported a provider.
 
 ## CLI
 

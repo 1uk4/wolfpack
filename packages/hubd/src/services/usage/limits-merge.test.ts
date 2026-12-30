@@ -66,6 +66,11 @@ describe("mergeLimits", () => {
     expect(entry!.limits).toEqual([{ id: "session", label: "session", usedPercent: null, startsAt: null, resetsAt: null }]);
   });
 
+  it("forgets a reading older than 7 days", () => {
+    expect(merge([off({ readAt: "2026-11-24T11:59:00Z" })])).toEqual([]);
+    expect(merge([reading({ readAt: "2026-11-24T12:01:00Z" })]).map((e) => e.status)).toEqual(["unavailable"]);
+  });
+
   it("is empty with no readings", () => {
     expect(merge([])).toEqual([]);
   });

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHubServer, type HubServer } from "../../server.js";
+import { packSeeder } from "../../testing/pack-seed.js";
 import { OP, bearer, seedTokens, workerTokenFor } from "../../testing/tokens.js";
 
 const tmp: string[] = [];
@@ -70,6 +71,17 @@ describe("limits routes", () => {
     await post(h, "alpha", [reading("a1", "2099-01-01T00:00:00Z", 90)]);
     await post(h, "bravo", [reading("a1", new Date(Date.now() + 1).toISOString(), 30)]);
     expect((await view(h)).entries[0].limits[0].usedPercent).toBe(30);
+  });
+
+  it("leaves out the readings of a machine that left the pack", async () => {
+    const { h } = await start();
+    const pack = packSeeder(h.url, OP);
+    await pack.must(pack.machine("alpha"), "add alpha");
+    await pack.must(pack.machine("bravo"), "add bravo");
+    await post(h, "alpha", [reading("a1")]);
+    await post(h, "bravo", [{ ...reading("b1"), provider: "bolt" }]);
+    await pack.must(pack.deleteMachine("bravo"), "remove bravo");
+    expect((await view(h)).entries.map((e: { provider: string }) => e.provider)).toEqual(["acme"]);
   });
 
   it("refuses more than 32 readings", async () => {

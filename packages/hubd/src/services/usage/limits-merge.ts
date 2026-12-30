@@ -1,12 +1,14 @@
 import type { LimitEntry, LimitReading } from "@wolfpack/protocol";
 
 const STALE_MS = 3 * 60 * 60 * 1000;
+/** Older than this, a reading is forgotten: a removed source must not show as unavailable for ever. */
+const FORGET_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type LimitKeyOf = (provider: string, account: string | undefined, status: LimitReading["status"]) => string;
 
 export function mergeLimits(readings: readonly LimitReading[], keyOf: LimitKeyOf, now: number): LimitEntry[] {
   const providers = new Map<string, LimitReading[]>();
-  const newestFirst = [...readings].sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt));
+  const newestFirst = readings.filter((r) => now - Date.parse(r.readAt) <= FORGET_MS).sort((a, b) => Date.parse(b.readAt) - Date.parse(a.readAt));
   for (const r of newestFirst) providers.set(r.provider, [...(providers.get(r.provider) ?? []), r]);
   const out: LimitEntry[] = [];
   for (const [provider, all] of providers) {

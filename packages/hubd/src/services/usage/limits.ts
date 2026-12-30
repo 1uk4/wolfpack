@@ -20,7 +20,10 @@ function parse(raw: string): LimitsFile {
 }
 const accountId = (provider: string, account: string | undefined): string => JSON.stringify([provider, account ?? null]);
 
-export function createLimitsStore(file: string, deps: { text?: TextFilePort } = {}) {
+export function createLimitsStore(
+  file: string,
+  deps: { text?: TextFilePort; /** The pack's machines; undefined when unknown, then none is left out. */ machines?: () => Promise<string[] | undefined> } = {},
+) {
   const text = deps.text ?? createTextFilePort();
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -57,8 +60,9 @@ export function createLimitsStore(file: string, deps: { text?: TextFilePort } = 
     async view(now: number): Promise<LimitsView> {
       const state = await load();
       const accounts = new Map(state.accounts);
+      const inPack = await deps.machines?.().catch((e: Error) => void console.error(`hubd: pack unreadable, keeping every machine's limits: ${e.message}`));
       const entries = mergeLimits(
-        Object.values(state.machines).flat(),
+        Object.entries(state.machines).flatMap(([machine, readings]) => (!inPack || inPack.includes(machine) ? readings : [])),
         (provider, account, status) => `${provider}#${status === "ok" ? accounts.get(accountId(provider, account)) : "unavailable"}`,
         now,
       );

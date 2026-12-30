@@ -21,6 +21,7 @@ export interface SignInAttempt {
   state: string;
   verifier: string;
   scopes: string[];
+  required: string[];
   issRequired: boolean;
   session: OAuthSession;
 }

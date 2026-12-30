@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+import { classifyAddress } from "../addresses.js";
 import { GatewayError } from "../errors.js";
 import { guardedRequesterOn, type GuardedRequest, type GuardedResponse } from "../guarded-fetch.js";
 import type { Network } from "../network.js";
@@ -29,6 +31,17 @@ export function safeAddress(value: unknown, approvedPrivateOrigin: string | unde
   const secure = url.protocol === "https:" || (url.protocol === "http:" && url.origin === approvedPrivateOrigin);
   if (!secure || url.username || url.password) throw refused();
   return value;
+}
+
+/** An address the owner's own browser is sent to: our request guard never sees it. */
+export function browserAddress(value: unknown, approvedPrivateOrigin: string | undefined): string {
+  const address = safeAddress(value, approvedPrivateOrigin);
+  const { origin, hostname } = new URL(address);
+  if (origin === approvedPrivateOrigin) return address;
+  const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || (isIP(host) && classifyAddress(host) !== "public"))
+    throw new GatewayError("refused_address", "the sign-in address points at a private machine");
+  return address;
 }
 
 export function objectIn(body: string): Record<string, unknown> | undefined {

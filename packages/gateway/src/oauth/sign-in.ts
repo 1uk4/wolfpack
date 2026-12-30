@@ -2,11 +2,13 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { GatewayError } from "../errors.js";
 import type { Network } from "../network.js";
 import { discover } from "./discovery.js";
-import { ask, knownCode, objectIn, safeAddress, unusable, type Ask } from "./http.js";
+import { ask, browserAddress, knownCode, objectIn, safeAddress, unusable, type Ask } from "./http.js";
 import { requestTokens } from "./tokens.js";
 import { REDIRECT_URI, type Limits, type OAuthClient, type OAuthSession, type SignInAttempt, type TokenAuthMethod, type TokenSet } from "./types.js";
 
 export interface PremadeClient {
+  /** The sign-in server the client was made at; its secret goes nowhere else. */
+  issuer: string;
   id: string;
   secret?: string | undefined;
 }
@@ -16,7 +18,7 @@ export interface Provider {
   authorizationEndpoint: string;
   tokenEndpoint: string;
   revocationEndpoint?: string;
-  client: PremadeClient;
+  client: Omit<PremadeClient, "issuer">;
   tokenAuthMethod?: TokenAuthMethod;
   scopes: readonly string[];
   extraParams?: Readonly<Record<string, string>>;
@@ -32,6 +34,9 @@ export type SignInOptions = Limits &
 
 export interface SignInStart {
   authorizeUrl: string;
+  /** Both are for showing to the owner: who signs them in, and who receives the code. */
+  issuer: string;
+  tokenOrigin: string;
   attempt: SignInAttempt;
 }
 
@@ -40,7 +45,7 @@ const NEVER = ["request", "request_uri", "response_mode"];
 
 const random = () => randomBytes(32).toString("base64url");
 
-function premade({ id, secret }: PremadeClient, method: TokenAuthMethod): OAuthClient {
+function premade({ id, secret }: Provider["client"], method: TokenAuthMethod): OAuthClient {
   return secret === undefined ? { id, authMethod: "none" } : { id, secret, authMethod: method };
 }
 
@@ -61,7 +66,8 @@ async function register(io: Ask, endpoint: string | undefined, scopes: string[])
       ...(scopes.length ? { scope: scopes.join(" ") } : {}),
     }),
   });
-  if (status >= 400 && status < 500) throw refused();
+  if (status === 408 || status === 429 || status >= 500) throw unusable("the sign-in server cannot register wolfpack right now; try again", true);
+  if (status >= 400) throw refused();
   const answer = status === 200 || status === 201 ? objectIn(body) : undefined;
   const { client_id: id, client_secret: secret, token_endpoint_auth_method: method } = answer ?? {};
   if (typeof id !== "string" || !id) throw unusable("the registration could not be completed", true);
@@ -74,6 +80,7 @@ async function register(io: Ask, endpoint: string | undefined, scopes: string[])
 interface Prepared {
   authorizationEndpoint: string;
   scopes: string[];
+  required: string[];
   issRequired: boolean;
   extraParams?: Readonly<Record<string, string>> | undefined;
   session: OAuthSession;
@@ -85,11 +92,12 @@ async function prepare(network: Network, options: SignInOptions): Promise<Prepar
     const { issuer, authorizationEndpoint, tokenEndpoint, revocationEndpoint, client, tokenAuthMethod, scopes, extraParams, resource, issRequired } =
       options.provider;
     const { approvedPrivateOrigin } = options;
-    for (const address of [issuer, authorizationEndpoint, tokenEndpoint, revocationEndpoint])
-      if (address !== undefined) safeAddress(address, approvedPrivateOrigin);
+    browserAddress(authorizationEndpoint, approvedPrivateOrigin);
+    for (const address of [issuer, tokenEndpoint, revocationEndpoint]) if (address !== undefined) safeAddress(address, approvedPrivateOrigin);
     return {
       authorizationEndpoint,
       scopes: [...scopes],
+      required: [...scopes],
       issRequired: issRequired ?? false,
       extraParams,
       session: {
@@ -105,6 +113,7 @@ async function prepare(network: Network, options: SignInOptions): Promise<Prepar
   const { url, approvedPrivateOrigin } = options.service;
   const io: Ask = { network, approvedPrivateOrigin, timeoutMs, signal };
   const found = await discover(io, url);
+  if (options.client && options.client.issuer !== found.issuer) throw unusable("the service's sign-in server is not the one this client was made for");
   const basic = found.tokenAuthMethods.length === 0 || found.tokenAuthMethods.includes("client_secret_basic");
   const client = options.client
     ? premade(options.client, basic ? "client_secret_basic" : "client_secret_post")
@@ -112,6 +121,7 @@ async function prepare(network: Network, options: SignInOptions): Promise<Prepar
   return {
     authorizationEndpoint: found.authorizationEndpoint,
     scopes: found.scopes,
+    required: found.required,
     issRequired: found.issRequired,
     session: {
       issuer: found.issuer,
@@ -125,8 +135,8 @@ async function prepare(network: Network, options: SignInOptions): Promise<Prepar
 }
 
 export async function startSignInOn(network: Network, options: SignInOptions): Promise<SignInStart> {
-  const { authorizationEndpoint, scopes, issRequired, extraParams, session } = await prepare(network, options);
-  const attempt: SignInAttempt = { state: random(), verifier: random(), scopes, issRequired, session };
+  const { authorizationEndpoint, scopes, required, issRequired, extraParams, session } = await prepare(network, options);
+  const attempt: SignInAttempt = { state: random(), verifier: random(), scopes, required, issRequired, session };
   const url = new URL(authorizationEndpoint);
   for (const name of [...SET_HERE, ...NEVER]) url.searchParams.delete(name);
   for (const [name, value] of Object.entries(extraParams ?? {})) if (!SET_HERE.includes(name) && !NEVER.includes(name)) url.searchParams.set(name, value);
@@ -141,7 +151,7 @@ export async function startSignInOn(network: Network, options: SignInOptions): P
     ...(session.resource === undefined ? {} : { resource: session.resource }),
   };
   for (const [name, value] of Object.entries(set)) url.searchParams.set(name, value);
-  return { authorizeUrl: url.href, attempt };
+  return { authorizeUrl: url.href, issuer: session.issuer, tokenOrigin: new URL(session.tokenEndpoint).origin, attempt };
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -180,7 +190,7 @@ export async function finishSignInOn(
     limits,
   );
   const scopes = tokens.scopes ?? attempt.scopes;
-  if (attempt.scopes.some((scope) => !scopes.includes(scope)))
+  if (attempt.required.some((scope) => !scopes.includes(scope)))
     throw new GatewayError("wrong_permissions", "the sign-in did not give every permission asked for", true);
   return { tokens: { ...tokens, scopes }, session: attempt.session };
 }

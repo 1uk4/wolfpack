@@ -42,14 +42,13 @@ function tokensIn(answer: Record<string, unknown>): TokenSet {
   const invalid = () => unusable("the sign-in server's token answer cannot be used", true);
   if (typeof type !== "string" || type.toLowerCase() !== "bearer") throw invalid();
   if (typeof access !== "string" || !ACCESS_TOKEN.test(access)) throw invalid();
-  if (refresh !== undefined && (typeof refresh !== "string" || !refresh)) throw invalid();
-  if (expires !== undefined && !(typeof expires === "number" && expires > 0 && expires <= LONGEST_LIFE_S)) throw invalid();
-  if (scope !== undefined && typeof scope !== "string") throw invalid();
+  // An unusable optional field is left out: refusing the answer would lose a rotated refresh token.
+  const life = typeof expires === "string" && /^\d+$/.test(expires) ? Number(expires) : expires;
   return {
     accessToken: access,
-    ...(refresh === undefined ? {} : { refreshToken: refresh }),
-    ...(expires === undefined ? {} : { expiresAtMs: Date.now() + expires * 1000 }),
-    ...(scope === undefined ? {} : { scopes: scope.split(" ").filter(Boolean) }),
+    ...(typeof refresh === "string" && refresh ? { refreshToken: refresh } : {}),
+    ...(typeof life === "number" && life > 0 && life <= LONGEST_LIFE_S ? { expiresAtMs: Date.now() + life * 1000 } : {}),
+    ...(typeof scope === "string" ? { scopes: scope.split(" ").filter(Boolean) } : {}),
   };
 }
 

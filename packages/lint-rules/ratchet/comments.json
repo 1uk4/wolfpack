@@ -37,8 +37,8 @@
     },
     {
       "package": "packages/gateway",
-      "lines": 33,
-      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-uOrAN77: the guarded request's contract and framing."
+      "lines": 39,
+      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are."
     }
   ]
 }

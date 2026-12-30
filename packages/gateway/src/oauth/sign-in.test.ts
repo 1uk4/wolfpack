@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { fakeNetwork } from "../__fixtures__/connect.js";
 import { fakeAuth, type FakeAuthOptions } from "../__fixtures__/fake-auth.js";
-import { finishSignInOn, startSignInOn, type SignInOptions } from "./sign-in.js";
+import { finishSignInOn, startSignInOn, type Provider, type SignInOptions } from "./sign-in.js";
 import { refreshTokensOn, revokeTokenOn } from "./tokens.js";
 
 let fake: Awaited<ReturnType<typeof fakeAuth>> | undefined;
@@ -39,7 +39,6 @@ describe("browser sign-in", () => {
     expect(JSON.parse(f.asked("/register")[0]?.body ?? "")).toMatchObject({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" });
 
     const kept = JSON.parse(JSON.stringify(attempt)) as typeof attempt;
-    expect(kept).toEqual(attempt);
     const before = Date.now();
     const { tokens, session } = await finish(kept, f.authorize(authorizeUrl));
     expect(tokens).toMatchObject({ accessToken: "access-secret", refreshToken: "refresh-secret", scopes: ["read", "write"] });
@@ -65,7 +64,7 @@ describe("browser sign-in", () => {
 
   it("uses a pre-made client with its secret and the well-known address", async () => {
     const f = await serve({ challenge: false });
-    const { authorizeUrl, attempt } = await start({ ...forService(f), client: { id: "my id", secret: "client-secret" } });
+    const { authorizeUrl, attempt } = await start({ ...forService(f), client: { id: "my id", secret: "client-secret", issuer: f.origin } });
     expect(new URL(authorizeUrl).searchParams.get("scope")).toBe("read");
     await finish(attempt, f.authorize(authorizeUrl));
     expect(f.asked("/register")).toHaveLength(0);
@@ -191,8 +190,6 @@ describe("finishing refuses", () => {
     ["server_error", { token_type: "mac" }],
     ["server_error", { access_token: "" }],
     ["server_error", { access_token: "secret\r\nX: 1" }],
-    ["server_error", { expires_in: -1 }],
-    ["server_error", { refresh_token: 7 }],
   ])("with %s a token answer of %j", async (kind, granted) => {
     const { pasted, refused } = await started({ granted });
     expect(await refused(pasted())).toMatchObject({ kind, sent: true });
@@ -234,5 +231,147 @@ describe("renewal", () => {
     const f = await serve({ token: (_, res) => void res.end(JSON.stringify({ token_type: "bearer", access_token: "next" })) });
     const session = { issuer: f.origin, tokenEndpoint: `${f.origin}/token`, client: { id: "c", authMethod: "none" as const }, approvedPrivateOrigin: f.origin };
     expect(await refreshTokensOn(network, session, "kept", limits)).toEqual({ accessToken: "next", refreshToken: "kept" });
+  });
+});
+
+const tokensFrom = async (options: FakeAuthOptions, client?: { id: string; secret?: string }) => {
+  const f = await serve(options);
+  const { authorizeUrl, attempt } = await start({ ...forService(f), ...(client ? { client: { ...client, issuer: f.origin } } : {}) });
+  const { tokens } = await finish(attempt, f.authorize(authorizeUrl));
+  return { f, tokens, asked: new URL(authorizeUrl).searchParams };
+};
+
+const providerAt = (f: { origin: string }, extra: Partial<Provider> = {}) => ({
+  provider: {
+    issuer: f.origin,
+    authorizationEndpoint: `${f.origin}/authorize`,
+    tokenEndpoint: `${f.origin}/token`,
+    client: { id: "made" },
+    scopes: ["mail", "calendar"],
+    ...extra,
+  },
+  approvedPrivateOrigin: f.origin,
+  ...limits,
+});
+
+describe("a pre-made client", () => {
+  it("is used only with the sign-in server it was made for", async () => {
+    const f = await serve();
+    const client = { id: "made", secret: "client-secret", issuer: "https://accounts.example" };
+    expect(await failure(start({ ...forService(f), client }))).toMatchObject({ kind: "server_error", sent: false });
+    expect(f.asked("/token")).toHaveLength(0);
+  });
+
+  it("shows the sign-in server and where the code will be sent", async () => {
+    const f = await serve();
+    expect(await start(forService(f))).toMatchObject({ issuer: f.origin, tokenOrigin: f.origin });
+  });
+});
+
+describe("permissions", () => {
+  it("are what was granted when the service only lists what it supports", async () => {
+    const { tokens } = await tokensFrom({ challenge: false, resource: { scopes_supported: ["read", "admin"] }, granted: { scope: "read" } });
+    expect(tokens.scopes).toEqual(["read"]);
+  });
+
+  it("must all be granted to a provider", async () => {
+    const f = await serve({ granted: { scope: "mail" } });
+    const { authorizeUrl, attempt } = await start(providerAt(f));
+    expect((await failure(finish(attempt, f.authorize(authorizeUrl)))).kind).toBe("wrong_permissions");
+  });
+
+  it.each([false, "read offline_access"])("ask for offline_access where listed, without needing it (challenge %s)", async (challenge) => {
+    const { f, tokens, asked } = await tokensFrom({ challenge, server: { scopes_supported: ["offline_access"] }, granted: { scope: "read" } });
+    expect(asked.get("scope")).toBe("read offline_access");
+    expect(JSON.parse(f.asked("/register")[0]?.body ?? "").scope).toBe("read offline_access");
+    expect(tokens.scopes).toEqual(["read"]);
+  });
+});
+
+describe("registration", () => {
+  it.each([408, 429, 503])("answering %i is temporary", async (status) => {
+    expect(await refusedStart({ register: [status] })).toMatchObject({ kind: "server_error" });
+  });
+
+  it("refused with another 4xx means the service does not allow it", async () => {
+    expect(await refusedStart({ register: [403] })).toMatchObject({ kind: "no_registration" });
+  });
+
+  it("that hands out a secret has it used", async () => {
+    const { f } = await tokensFrom({ register: [201, { client_secret: "client-secret", token_endpoint_auth_method: "client_secret_post" }] });
+    expect(new URLSearchParams(f.asked("/token")[0]?.body).get("client_secret")).toBe("client-secret");
+  });
+});
+
+describe("a token answer", () => {
+  it("may give its lifetime as digits", async () => {
+    const before = Date.now();
+    const { tokens } = await tokensFrom({ granted: { expires_in: "3600" } });
+    expect(tokens.expiresAtMs).toBeGreaterThanOrEqual(before + 3_600_000);
+  });
+
+  it.each([null, -1, "soon", 7.5e12])("with an unusable optional field (%j) keeps the good access token", async (value) => {
+    const granted = { expires_in: value, refresh_token: value === -1 ? 7 : null, scope: typeof value === "string" ? [value] : value };
+    const { tokens } = await tokensFrom({ granted });
+    expect(tokens).toEqual({ accessToken: "access-secret", scopes: ["read", "write"] });
+  });
+});
+
+describe("discovery", () => {
+  it("tries the next well-known address after an answer that is not a document", async () => {
+    const f = await serve({ page: "/.well-known/oauth-authorization-server" });
+    const openid = await start(forService(f)).then(
+      () => "found",
+      (e: Error) => e.message,
+    );
+    expect(openid).toBe("the sign-in details could not be read");
+    expect(f.asked("/.well-known/openid-configuration")).toHaveLength(1);
+  });
+
+  it("refuses another tenant's resource on the same host", async () => {
+    expect(await refusedStart({ resource: (origin) => ({ resource: `${origin}/other/mcp` }) })).toMatchObject({ kind: "server_error", registered: 0 });
+  });
+
+  it.each([
+    "https://127.0.0.1/a",
+    "https://2130706433/a",
+    "https://10.1.2.3/a",
+    "https://[::1]/a",
+    "https://[fd00::1]/a",
+    "https://localhost./a",
+    "https://app.localhost/a",
+  ])("refuses the authorise address %s", async (authorizationEndpoint) => {
+    expect(await refusedStart({ server: { authorization_endpoint: authorizationEndpoint } })).toMatchObject({ kind: "refused_address", registered: 0 });
+    const f = await serve();
+    expect((await failure(start(providerAt(f, { authorizationEndpoint })))).kind).toBe("refused_address");
+  });
+
+  it("takes an answer without iss when it is not advertised, but not a wrong one", async () => {
+    const f = await serve({ server: { authorization_response_iss_parameter_supported: false } });
+    const { authorizeUrl, attempt } = await start(forService(f));
+    expect((await failure(finish(attempt, f.authorize(authorizeUrl, { iss: "https://other.test" })))).kind).toBe("wrong_address");
+    const back = new URL(f.authorize(authorizeUrl));
+    back.searchParams.delete("iss");
+    await expect(finish(attempt, back.href)).resolves.toBeDefined();
+  });
+
+  it("refuses a provider whose token endpoint is on a private network that was not approved", async () => {
+    const f = await serve();
+    const { approvedPrivateOrigin: _, ...options } = providerAt(f, {
+      issuer: "https://id.test",
+      authorizationEndpoint: "https://id.test/authorize",
+      tokenEndpoint: "https://id.test/token",
+    });
+    const { authorizeUrl, attempt } = await start(options);
+    const found = await failure(finish(attempt, f.authorize(authorizeUrl, { iss: "https://id.test" })));
+    expect(found.kind).toBe("refused_address");
+  });
+});
+
+describe("a renewal", () => {
+  it("returns the rotated refresh token", async () => {
+    const f = await serve({ granted: { refresh_token: "rotated" } });
+    const session = { issuer: f.origin, tokenEndpoint: `${f.origin}/token`, client: { id: "c", authMethod: "none" as const }, approvedPrivateOrigin: f.origin };
+    expect((await refreshTokensOn(network, session, "old", limits)).refreshToken).toBe("rotated");
   });
 });

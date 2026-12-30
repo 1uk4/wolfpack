@@ -1,5 +1,5 @@
 import { GatewayError } from "../errors.js";
-import { ask, objectIn, safeAddress, strings, unusable, type Ask } from "./http.js";
+import { ask, browserAddress, objectIn, safeAddress, strings, unusable, type Ask } from "./http.js";
 
 export interface Discovered {
   issuer: string;
@@ -11,7 +11,10 @@ export interface Discovered {
   issRequired: boolean;
   resource: string;
   scopes: string[];
+  required: string[];
 }
+
+const OFFLINE = "offline_access";
 
 const PROBE = JSON.stringify({
   jsonrpc: "2.0",
@@ -28,14 +31,16 @@ function parameter(header: string, name: string): string | undefined {
 const normalised = (url: string) => new URL(url).href.replace(/\/$/, "");
 
 async function document(io: Ask, urls: string[]): Promise<Record<string, unknown>> {
+  let why = "the service does not say how to sign in";
   for (const url of urls) {
     const { status, body } = await ask(io, { method: "GET", url, headers: { accept: "application/json" } });
     if (status >= 400 && status < 500) continue;
-    const found = status === 200 ? objectIn(body) : undefined;
-    if (!found) throw unusable("the sign-in details could not be read", true);
-    return found;
+    if (status !== 200) throw unusable("the sign-in details could not be read", true);
+    const found = objectIn(body);
+    if (found) return found;
+    why = "the sign-in details could not be read";
   }
-  throw unusable("the service does not say how to sign in", true);
+  throw unusable(why, true);
 }
 
 function serverAddresses(issuer: string): string[] {
@@ -67,16 +72,21 @@ export async function discover(io: Ask, serviceUrl: string): Promise<Discovered>
   const server = await document(io, serverAddresses(issuer));
   if (server.issuer !== issuer) throw unusable("the sign-in server answers to another name", true);
   if (!strings(server.code_challenge_methods_supported).includes("S256")) throw unusable("the sign-in server does not support S256", true);
-  const requested = parameter(challenge, "scope") ?? strings(metadata.scopes_supported).join(" ");
+  const challenged = parameter(challenge, "scope");
+  const words = (scope: string) => scope.split(" ").filter(Boolean);
+  const requested = words(challenged ?? strings(metadata.scopes_supported).join(" "));
+  // Asks for a refresh token; a server may leave it out of what it grants.
+  if (strings(server.scopes_supported).includes(OFFLINE) && !requested.includes(OFFLINE)) requested.push(OFFLINE);
   return {
     issuer,
-    authorizationEndpoint: address(server.authorization_endpoint),
+    authorizationEndpoint: browserAddress(server.authorization_endpoint, io.approvedPrivateOrigin),
     tokenEndpoint: address(server.token_endpoint),
     ...(server.registration_endpoint === undefined ? {} : { registrationEndpoint: address(server.registration_endpoint) }),
     ...(server.revocation_endpoint === undefined ? {} : { revocationEndpoint: address(server.revocation_endpoint) }),
     tokenAuthMethods: strings(server.token_endpoint_auth_methods_supported),
     issRequired: server.authorization_response_iss_parameter_supported === true,
     resource,
-    scopes: requested.split(" ").filter(Boolean),
+    scopes: requested,
+    required: words(challenged ?? "").filter((scope) => scope !== OFFLINE),
   };
 }

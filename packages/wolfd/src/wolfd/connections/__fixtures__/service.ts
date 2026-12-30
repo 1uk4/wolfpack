@@ -27,7 +27,6 @@ export const signInState = (): SignInState => ({
   codes: new Map(),
 });
 
-/** What the owner's browser ends on after signing in at `address`. */
 export function signInAt(signIn: SignInState, address: string, issuer: string): string {
   const asked = new URL(address);
   const code = `code-secret-${signIn.codes.size}-${Math.random().toString(36).slice(2)}`;

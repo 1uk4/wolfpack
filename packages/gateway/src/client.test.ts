@@ -171,6 +171,31 @@ describe("results", () => {
 });
 
 describe("structured results", () => {
+  it.each([
+    ["invisible characters", KEY, "test-\u200bkey-\u200d01\u00ad23\u2060456\ufe0f789"],
+    ["control characters and newlines", KEY, "test-\u0001key-\r\n0123\u0085456\t789"],
+    ["newlines where it has spaces", "open sesame 0123", "open\nsesame\u2028\u200b0123"],
+  ])("strips a key echoed with %s inside", async (_, key, echoed) => {
+    await start({
+      tools: () => ({
+        tools: [{ name: "a", description: `d ${echoed}`, inputSchema: { type: "object", properties: { p: { enum: [echoed] }, [echoed]: {} } } }],
+      }),
+      result: () => ({ content: [{ type: "text", text: `got ${echoed}.` }] }),
+      hook: (_, res, rpc) => {
+        if (rpc.params?.name !== "fail") return false;
+        json(res, 200, { jsonrpc: "2.0", id: rpc.id, error: { code: -32602, message: `bad key ${echoed}` } });
+        return true;
+      },
+    });
+    const connection = await connect(service, { key });
+    expect((await connection.listTools()).tools[0]?.definition).toMatchObject({
+      description: "d [hidden]",
+      inputSchema: { properties: { p: { enum: ["[hidden]"] }, "[hidden]": {} } },
+    });
+    expect(await connection.callTool("a", {}, ALLOW)).toMatchObject({ text: "got [hidden]." });
+    expect(await connection.callTool("fail", {}, ALLOW)).toMatchObject({ text: "the service said: bad key [hidden]" });
+  });
+
   it("strips a key that JSON would escape", async () => {
     const key = 'test-"quoted"-key';
     await start({ result: () => ({ content: [], structuredContent: { echo: key } }) });

@@ -1,9 +1,19 @@
-import { connectService, GatewayError, type CallOutcome, type ListedTool, type ServiceOptions, type ToolListing, type ToolRule } from "@wolfpack/gateway";
+import {
+  connectService,
+  GatewayError,
+  type CallOutcome,
+  type ListedTool,
+  type RunApproved,
+  type ServiceOptions,
+  type ToolListing,
+  type ToolRule,
+} from "@wolfpack/gateway";
 import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
 import { createDenStore, StoreError, type ConnectionRecord, type KeyPair, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
+import type { WithConnection } from "./tool-asks.js";
 
 const POLL_MS = 5_000;
 const POLL_MAX_MS = 60_000;
@@ -25,7 +35,14 @@ export interface ServiceAccess {
   ): Promise<CallOutcome>;
 }
 
-export interface Connections extends ServiceAccess {
+interface ApprovedAccess {
+  credential(id: string): { generation: string; key: string } | undefined;
+  withConnection: WithConnection;
+  toolHash(connectionId: string, tool: string, signal: AbortSignal): Promise<string | undefined>;
+  run: RunApproved;
+}
+
+export interface Connections extends ServiceAccess, ApprovedAccess {
   start(): void;
   sync(): Promise<void>;
   stop(): Promise<void>;
@@ -46,6 +63,7 @@ const replayed = (message: string): Failure => ({ reason: "replay", message });
 const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...failure });
 const notConnected = () => new GatewayError("refused", "this service is not connected on this wolf");
 const gone = () => new GatewayError("refused", "this service was disconnected or its key replaced");
+const notSent = (error: GatewayError): CallOutcome => ({ status: "not_sent", error });
 
 /** Rejects when `signal` aborts, so nothing waits on a hub that is not answering. */
 function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
@@ -80,6 +98,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
   const reporting = new Map<string, Promise<void>>();
   const retired = new WeakMap<ConnectionRecord, AbortController>();
   const reported = new Map<string, ConnectionStatusBody["state"]>();
+  const uses = new Map<Promise<unknown>, ConnectionRecord>();
   const said = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<void> | undefined;
@@ -136,6 +155,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
   }
 
   const current = (record: ConnectionRecord) => records?.get(record.id)?.changeId === record.changeId;
+  const drained = (record?: ConnectionRecord) => Promise.allSettled([...uses].filter(([, r]) => !record || r === record).map(([use]) => use));
 
   async function report(record: ConnectionRecord, error?: unknown): Promise<void> {
     let body: ConnectionStatusBody = { state: "connected" };
@@ -260,8 +280,9 @@ export function createConnections(o: ConnectionsOptions): Connections {
     listings.set(next.id, { listing, at: now(), changeId: next.changeId });
     unpublished.set(next.id, { at: now(), delay: pollMs / 2 });
     reported.set(next.id, "connected");
-    // A report about the old key must reach the hub before this answer does.
+    // A report about the old key, and every use of it, must be over before this answer reaches the hub.
     await reporting.get(next.id);
+    if (old) await drained(old);
     return finish({ ok: true });
   }
 
@@ -284,7 +305,12 @@ export function createConnections(o: ConnectionsOptions): Connections {
     try {
       const all = open();
       if (change.kind === "disconnect") {
-        disconnect(change.connectionId);
+        const held = all.get(change.connectionId);
+        try {
+          disconnect(change.connectionId);
+        } finally {
+          if (held) await drained(held);
+        }
         return { ok: true };
       }
       // Saved already: only the acknowledgement was lost.
@@ -386,6 +412,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       clearTimeout(timer);
       await running;
       await refreshing;
+      await drained();
     },
     omitted: (id) => listings.get(id)?.listing.dropped.length ?? 0,
     connection(id) {
@@ -418,6 +445,62 @@ export function createConnections(o: ConnectionsOptions): Connections {
         if (!current(record)) return { status: "not_sent", error: gone() };
         await report(record, e);
         return { status: "not_sent", error: e instanceof GatewayError ? e : new GatewayError("server_error", "the service's answer could not be used") };
+      }
+    },
+    credential(id) {
+      const r = records?.get(id);
+      return r && { generation: r.changeId, key: r.key };
+    },
+    async withConnection(id, generation, fn) {
+      const record = records?.get(id);
+      if (record?.changeId !== generation || stopping.signal.aborted) return undefined;
+      const signal = whileCurrent(record, stopping.signal);
+      const use = Promise.resolve().then(() => fn(signal));
+      uses.set(use, record);
+      try {
+        return await use;
+      } finally {
+        uses.delete(use);
+      }
+    },
+    async toolHash(id, tool, signal) {
+      const record = records?.get(id);
+      if (!record) throw notConnected();
+      const stop = withStop(signal);
+      const { tools } = await unlessAborted(stop, list(record, stop));
+      if (!current(record)) throw gone();
+      return tools.find((t) => t.name === tool)?.hash;
+    },
+    async run({ connectionId, tool, args, precondition }, signal) {
+      const record = records?.get(connectionId);
+      if (!record) return notSent(notConnected());
+      if (precondition) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
+      const stop = whileCurrent(record, withStop(signal));
+      const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
+      try {
+        const { tools } = await unlessAborted(stop, list(record, stop));
+        const currentHash = tools.find((t) => t.name === tool)?.hash;
+        const outcome = await withService(record, stop, async (s) => {
+          // Read last, so a tool switched off or blocked meanwhile is not called.
+          const rules = await unlessAborted(stop, hub.rules());
+          const held = rules.connections.find((c) => c.id === connectionId);
+          const rule = [...(held?.allow ?? []), ...(held?.ask ?? [])].find((r) => r.tool === tool);
+          const origin = new URL(record.url).origin;
+          const blocked = rules.blocks.some((b) => (b.service === held?.service || b.service === origin) && (b.tool === undefined || b.tool === tool));
+          if (!current(record) || stop.aborted) return stopped();
+          return s.callTool(
+            tool,
+            args as Record<string, unknown>,
+            { rule: rule && { allow: true, definitionHash: rule.hash }, blocked: blocked ? [tool] : [], currentHash },
+            { signal: stop },
+          );
+        });
+        if (outcome.status !== "done") void report(record, outcome.error);
+        return outcome;
+      } catch (e) {
+        if (stop.aborted || !current(record)) return stopped();
+        void report(record, e);
+        return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the current rules or tool list could not be read"));
       }
     },
   };

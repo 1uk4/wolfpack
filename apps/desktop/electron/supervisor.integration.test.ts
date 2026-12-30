@@ -145,13 +145,18 @@ async function say(url: string, text: string): Promise<string> {
   return reply;
 }
 
-/** Socket names (local, or local->remote) of the pids' TCP sockets in one state. lsof exits 1 when there are none. */
+/**
+ * Socket names (local, or local->remote) of the pids' TCP sockets in one state. lsof exits 1 when there are none, and also when
+ * one of the pids is gone (allPids() can list a short-lived `ps` of workerd's): it still prints the others' sockets then.
+ */
 function sockets(pids: number[], state: "LISTEN" | "ESTABLISHED"): string[] {
   let out = "";
   try {
     out = execFileSync("lsof", ["-nP", "-a", "-p", pids.join(","), "-iTCP", `-sTCP:${state}`, "-Fn"], { encoding: "utf8" });
   } catch (e) {
-    if ((e as { status?: number }).status !== 1) throw e;
+    const { status, stdout } = e as { status?: number; stdout?: string };
+    if (status !== 1) throw e;
+    out = stdout ?? "";
   }
   return out
     .split("\n")

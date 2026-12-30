@@ -104,6 +104,25 @@ describe("Google sign-in screen", () => {
     assert.doesNotMatch(text(f.host), /The service chose it/);
   });
 
+  it("offers no Google button for a page that is not Google's", async () => {
+    for (const authorizeUrl of ["https://accounts.google.com.example.com/a", "https://example.com/a", "https://someone@accounts.google.com/a"]) {
+      const signIn = {
+        attemptId: "ch-1",
+        authorizeUrl,
+        issuer: "https://accounts.google.com",
+        tokenOrigin: "https://oauth2.googleapis.com",
+        expiresAt: "2999-01-01T00:00:00.000Z",
+      };
+      const f = await setup({ state: "needs_sign_in", signIn });
+      assert.match(text(f.host), /not a safe address/, authorizeUrl);
+      assert.equal(
+        [...f.host.querySelectorAll("a")].find((a) => a.getAttribute("href") === authorizeUrl),
+        undefined,
+      );
+      unmountView();
+    }
+  });
+
   it("leaves another service's permission failure as it was", async () => {
     const f = await setup(refused([], { service: "other", url: "https://tools.example.com/mcp", name: "tools.example.com" }));
     assert.match(text(f.host), /The service did not grant the permissions that are needed\./);

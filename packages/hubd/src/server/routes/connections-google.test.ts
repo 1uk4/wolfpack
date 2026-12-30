@@ -109,6 +109,23 @@ describe("Google through the hub", () => {
     expect(JSON.stringify([seen, logged])).not.toContain(start.client);
   });
 
+  it("takes no sign-in page for Google but Google's own", async () => {
+    await createGoogle();
+    const expiresAt = new Date(Date.now() + 600_000).toISOString();
+    for (const authorizeUrl of [
+      "https://accounts.google.com.example.com/a",
+      "https://example.com/a",
+      "http://accounts.google.com/a",
+      "https://accounts.google.com:8443/a",
+      "https://someone@accounts.google.com/a",
+      "https://:word@accounts.google.com/a",
+    ]) {
+      const signIn = { authorizeUrl, issuer: "https://accounts.google.com", tokenOrigin: "https://oauth2.googleapis.com", expiresAt };
+      expect((await call(w1, "POST", `${W1}/connection-changes/ch-1/ack`, { ok: true, signIn })).status, authorizeUrl).toBe(400);
+    }
+    expect((await ok(owner, "GET", `${W1}/connections/cn-g`)).connection.signIn).toBeUndefined();
+  });
+
   it("leaves the client out when none is saved", async () => {
     await createGoogle();
     const [start] = (await changes()).body.changes;

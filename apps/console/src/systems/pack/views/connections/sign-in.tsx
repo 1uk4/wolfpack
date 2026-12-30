@@ -35,6 +35,11 @@ const mayOpen = (address: string, privateOrigin: string | undefined) => {
   return u?.protocol === "https:" || (u?.protocol === "http:" && u.origin === privateOrigin);
 };
 
+const isGooglePage = (address: string) => {
+  const u = parsed(address);
+  return u?.origin === "https://accounts.google.com" && !u.username && !u.password;
+};
+
 function Site({ label, value }: { label: string; value: string }): ReactNode {
   return (
     <p className="[overflow-wrap:anywhere]">
@@ -109,6 +114,12 @@ function Offer({
     return (
       <Alert title="The sign-in page is not a safe address">
         <p>The service named a page that does not use https, so there is no link to it.</p>
+      </Alert>
+    );
+  if (google && !isGooglePage(signIn.authorizeUrl))
+    return (
+      <Alert title="The sign-in page is not a safe address">
+        <p>The page named is not Google's, so there is no link to it.</p>
       </Alert>
     );
   const run = parsed(signIn.issuer)?.host;

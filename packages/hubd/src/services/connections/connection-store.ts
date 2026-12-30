@@ -211,6 +211,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     putRules(wolf: string, id: string, rules: ToolRule[]): void {
       const cur = find(load(wolf), id);
       if (cur.state === "disconnecting") throw conflict("this connection is being disconnected");
+      if (rules.some((r) => r.mode === "ask")) throw new HubError("invalid_request", "ask first is not available on this hub yet");
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
         if (r.mode === "allow" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");

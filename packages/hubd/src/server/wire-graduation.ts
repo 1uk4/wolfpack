@@ -227,6 +227,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       }
     }
     const current = approvals.get(rid);
+    if (current.kind === "tool_call") throw new HubError("invalid_request", `request ${rid} is a tool call, which this hub cannot decide`);
     if (current.kind === "message") {
       // Approve and reject of a message request are the message's own decision (the one decision point).
       if (current.status !== "pending") {
@@ -234,7 +235,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
         throw new HubError("invalid_request", `request ${rid} is already ${current.status}`);
       }
       d.wolfMessages.decideMessage(current.messageId, action === "approve" ? "sent" : "declined", by, reason);
-      return approvals.get(rid);
+      return approvals.get(rid) as typeof current;
     }
     return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }

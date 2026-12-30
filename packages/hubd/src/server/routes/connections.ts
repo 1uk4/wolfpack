@@ -2,6 +2,9 @@ import type { IncomingMessage } from "node:http";
 import { keyFingerprint } from "@wolfpack/client/runtime";
 import {
   AckConnectionChangeBodySchema,
+  ClaimToolAskBodySchema,
+  FileToolAskBodySchema,
+  ToolAskResultBodySchema,
   ConnectionIdSchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
@@ -32,6 +35,10 @@ export const CONNECTION_ROUTE_NAMES = [
   "hubPutConnectionStatus",
   "hubPutConnectionCatalogue",
   "hubConnectionRules",
+  "hubFileToolAsk",
+  "hubListToolAsks",
+  "hubClaimToolAsk",
+  "hubToolAskResult",
 ] as const;
 type Name = (typeof CONNECTION_ROUTE_NAMES)[number];
 
@@ -59,6 +66,14 @@ async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
 
 const body = async <T>(ctx: HubCtx, req: IncomingMessage, schema: Parameters<typeof parseBody<T>>[0]) => parseBody(schema, await ctx.readBody(req));
 const OK = { ok: true };
+
+const refuseToolAsk =
+  <T>(schema: Parameters<typeof parseBody<T>>[0]): Handler =>
+  async (ctx, a) => {
+    wolfFor(ctx, a);
+    await body(ctx, a.req, schema);
+    throw new HubError("conflict", "ask first is not available on this hub yet");
+  };
 
 const handlers: Record<Name, Handler> = {
   hubListConnections: (ctx, a) => send(a.res, 200, ctx.connections.list(ownerFor(ctx, a))),
@@ -120,6 +135,13 @@ const handlers: Record<Name, Handler> = {
     const blocks = await packBlocks(ctx);
     send(a.res, 200, { connections: ctx.connections.rules(wolf), blocks });
   },
+  hubFileToolAsk: refuseToolAsk(FileToolAskBodySchema),
+  hubListToolAsks: (ctx, a) => {
+    wolfFor(ctx, a);
+    send(a.res, 200, { asks: [] });
+  },
+  hubClaimToolAsk: refuseToolAsk(ClaimToolAskBodySchema),
+  hubToolAskResult: refuseToolAsk(ToolAskResultBodySchema),
 };
 
 export const createHubConnectionRoutes = (): Record<Name, Handler> => handlers;

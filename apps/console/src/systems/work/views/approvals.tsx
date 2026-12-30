@@ -26,6 +26,7 @@ const KIND_TEXT: Record<ApprovalKind, string> = {
   reassign: "Reassign",
   conflict: "Resolve a conflict",
   message: "Send a message",
+  tool_call: "Run a tool call",
 };
 const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   graduate: { Icon: GraduationCap, tone: "border-status-online/40 bg-status-online/10 text-status-online" },
@@ -33,6 +34,7 @@ const KIND_BADGE: Record<ApprovalKind, { Icon: LucideIcon; tone: string }> = {
   reassign: { Icon: ArrowRightLeft, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
   conflict: { Icon: GitMerge, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
   message: { Icon: MessageSquare, tone: "border-thread-accent/40 bg-thread-accent/10 text-thread-accent" },
+  tool_call: { Icon: CircleHelp, tone: "border-status-attention/40 bg-status-attention/10 text-status-attention" },
 };
 /** A dev-only sample: shown, never decided (the hub knows no such request). */
 const isDemo = (r: ApprovalRow): boolean => r.kind === "message" && isDemoMessage(r.messageId);

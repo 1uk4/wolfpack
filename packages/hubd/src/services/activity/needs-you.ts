@@ -223,6 +223,7 @@ export function createNeedsYou(deps: {
         .filter(
           (r) =>
             r.status === "pending" &&
+            r.kind !== "tool_call" &&
             (r.kind !== "message" || q.include === "message") &&
             (caller.all || (r.workId !== undefined && caller.domain?.(domainOf(r.workId)) === true)),
         );

@@ -39,6 +39,7 @@ async function fakeHub() {
     stalled: 0,
     refuseCatalogue: false,
     cataloguePosts: 0,
+    heldCatalogue: undefined as Promise<void> | undefined,
     loseAcks: false,
     publicKeys: [] as string[],
     changes: [] as Record<string, unknown>[],
@@ -66,6 +67,9 @@ async function fakeHub() {
     }
     if (path.endsWith("/catalogue")) {
       hub.cataloguePosts++;
+      const held = hub.heldCatalogue;
+      hub.heldCatalogue = undefined;
+      await held;
       if (hub.refuseCatalogue) return reply({ error: { code: "internal", message: "no" } }, 500);
     }
     if (path === "connection-key") {
@@ -518,6 +522,22 @@ describe("service keys on the wolf", () => {
     clock += 10 * MINUTE;
     await c.sync();
     expect(hub.cataloguePosts).toBeGreaterThan(1);
+  });
+
+  it("still retries a newer tool list after an older publish finishes late", async () => {
+    const c = await connected();
+    let release = () => {};
+    hub.heldCatalogue = new Promise<void>((done) => (release = done));
+    const older = c.tools("cn-a", { fresh: true });
+    await expect.poll(() => hub.cataloguePosts).toBe(2);
+    hub.refuseCatalogue = true;
+    await c.tools("cn-a", { fresh: true });
+    hub.refuseCatalogue = false;
+    release();
+    await older;
+    clock += MINUTE;
+    await c.sync();
+    expect(hub.cataloguePosts).toBe(4);
   });
 
   it("logs a second hub outage too", async () => {

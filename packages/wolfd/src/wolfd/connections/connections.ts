@@ -162,7 +162,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
     if (!held) return void unpublished.delete(id);
     try {
       await hub.publishCatalogue(id, catalogueBody(held.listing, new Date(held.at).toISOString()));
-      unpublished.delete(id);
+      // A newer list may have failed to publish meanwhile: its retry stays.
+      if (listings.get(id) === held) unpublished.delete(id);
     } catch (e) {
       const delay = Math.min((unpublished.get(id)?.delay ?? pollMs / 2) * 2, LIST_MS);
       unpublished.set(id, { delay, at: now() + delay });

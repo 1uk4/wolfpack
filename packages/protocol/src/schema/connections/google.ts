@@ -1,8 +1,18 @@
+import type { ServiceBlock } from "./connections.js";
 /** What the owner chooses for a Google connection, carried as its address so the existing connection shapes hold it. */
 export interface GoogleChoice {
   gmail: "off" | "read" | "draft";
   calendar: "off" | "read" | "move";
 }
+
+export const GOOGLE_GMAIL_ORIGIN = "https://gmail.googleapis.com";
+const GMAIL_TOOLS = ["search_messages", "read_message", "read_thread", "list_drafts", "create_draft", "update_draft"];
+
+/** A pack block on Gmail's own address, said as blocks on the Google connection: one for each Gmail tool it covers. */
+export const googleBlocks = (blocks: ServiceBlock[]): ServiceBlock[] =>
+  blocks.flatMap((b) =>
+    b.service !== GOOGLE_GMAIL_ORIGIN ? [b] : GMAIL_TOOLS.filter((t) => b.tool === undefined || b.tool === t).map((tool) => ({ service: "google", tool })),
+  );
 
 export const GOOGLE_NO_PROJECT = "No Google project is saved on the hub";
 

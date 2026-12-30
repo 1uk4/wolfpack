@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   CONNECTIONS_PER_WOLF_MAX,
+  googleBlocks,
   googleStartingRules,
   parseGoogleUrl,
   type AckConnectionChangeBody,
@@ -191,7 +192,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       dropOverdueFinishes(wolf);
       const c = find(load(wolf), id);
       const origin = new URL(c.url).origin;
-      const mine = blocks.filter((b) => b.service === c.service || b.service === origin);
+      const mine = (c.service === "google" ? googleBlocks(blocks) : blocks).filter((b) => b.service === c.service || b.service === origin);
       const catalogue = files.readTools(wolf, id);
       const hashes = new Map(c.allow.map((r) => [r.tool, r.hash]));
       const listed = new Set(catalogue.map((t) => t.name));

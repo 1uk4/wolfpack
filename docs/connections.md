@@ -62,7 +62,7 @@ If the service changes a tool after you allowed it, the tool is turned off and m
 
 ## Block a tool for every wolf
 
-A pack block wins over any Allow. There is no screen for it. Add `serviceBlocks` to `pack.yaml`, which is in the `pack` folder of the hub's data folder:
+A pack block wins over any Allow. For Google, a block on `https://gmail.googleapis.com` blocks only the Gmail tools, and one on `https://www.googleapis.com` blocks the whole connection. There is no screen for it. Add `serviceBlocks` to `pack.yaml`, which is in the `pack` folder of the hub's data folder:
 
 ```yaml
 serviceBlocks:

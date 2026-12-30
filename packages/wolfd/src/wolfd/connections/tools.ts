@@ -1,6 +1,6 @@
 import { defineExtension, defineTool, Type, type Extension, type ToolContext, type ToolResult } from "@wolfpack/engine/extension";
 import { decide, GatewayError, type CallOutcome, type ListedTool, type ToolRule } from "@wolfpack/gateway";
-import { ConnectionRulesResponseSchema, type ConnectionRulesResponse } from "@wolfpack/protocol";
+import { ConnectionRulesResponseSchema, googleBlocks, type ConnectionRulesResponse } from "@wolfpack/protocol";
 import type { ConnectionsHub } from "../ports/connections.js";
 import { isOwnerConversation } from "./caller.js";
 import { ConnectionGone, type ServiceAccess } from "./connections.js";
@@ -69,7 +69,8 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
 
   function blocksOf(all: ConnectionRulesResponse, service: Service): string[] | "all" {
     const held = d.services.connection(service.id);
-    const mine = all.blocks.filter((b) => b.service === service.service || b.service === held?.origin);
+    const blocks = service.service === "google" ? googleBlocks(all.blocks) : all.blocks;
+    const mine = blocks.filter((b) => b.service === service.service || b.service === held?.origin);
     return mine.some((b) => b.tool === undefined) ? "all" : mine.map((b) => b.tool!);
   }
 

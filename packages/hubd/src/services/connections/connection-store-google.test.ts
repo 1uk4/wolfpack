@@ -72,6 +72,14 @@ describe("a Google connection in the hub store", () => {
     expect(() => store.create("w1", google({ id: "cn-h" }))).toThrow("already");
   });
 
+  it("shows the Gmail tools as blocked for a pack block on Gmail's address", () => {
+    connect("w1");
+    publish();
+    const detail = store.detail("w1", "cn-g", [{ service: "https://gmail.googleapis.com" }], { limit: 50 });
+    const blocked = detail.tools.filter((t) => t.status === "blocked").map((t) => t.name);
+    expect(blocked).toEqual(["search_messages", "create_draft"]);
+  });
+
   it("allows the starting tools on the first list only, and shows no trace of that", () => {
     store.create("w1", google());
     publish();

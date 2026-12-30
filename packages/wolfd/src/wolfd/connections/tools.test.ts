@@ -587,6 +587,25 @@ describe("why a Google call was not sent", () => {
     expect(google.writes()).toEqual([]);
   });
 
+  it("refuses every Gmail tool for a pack block on Gmail's address and leaves Calendar working", async () => {
+    const gmail = ["search_messages", "read_message", "read_thread", "list_drafts", "create_draft", "update_draft"];
+    const tools = await connections.tools("cn-g");
+    const answer = (service: string) =>
+      (hub.answer = { connections: [{ id: "cn-g", service: "google", allow: tools.map((t) => ({ tool: t.name, hash: t.hash })) }], blocks: [{ service }] });
+    const send = (tool: string): Step => [["service_call", { service: "cn-g", tool, args: {} }]];
+    const events: Step[] = [[["service_tools", { service: "cn-g", tool: "list_events" }]], send("list_events")];
+
+    answer("https://gmail.googleapis.com");
+    for (const tool of gmail) expect((await turn(home, send(tool)))[0], tool).toContain("blocked for the whole pack");
+    expect(google.requests).toEqual([]);
+    expect((await turn(home, ...events)).at(-1)).toMatch(/^Done\./);
+    expect(google.requests).toHaveLength(1);
+
+    answer("https://www.googleapis.com");
+    expect((await turn(home, send("list_events")))[0]).toContain("blocked for the whole pack");
+    expect(google.requests).toHaveLength(1);
+  });
+
   it("keeps Google's own text quoted and inside the outside-text markers", async () => {
     google.drafts.set("d1", {
       id: "d1",

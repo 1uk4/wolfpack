@@ -54,6 +54,16 @@ async function asked(args: Record<string, unknown>, options?: Parameters<typeof 
   return { ...s, request };
 }
 
+describe("a pack block on Gmail's address", () => {
+  it("stops an approved Gmail call before any request", async () => {
+    const s = await setup();
+    s.rules.blocks = [{ service: "https://gmail.googleapis.com" }];
+    const request = { connectionId: ID, tool: "create_draft", args: { to: ["bob@example.com"], subject: "s", body: "b" }, emailGuests: false };
+    expect(await s.run(request as ApprovalRequest)).toEqual({ status: "not_sent", said: "the rules do not allow this call" });
+    expect(s.google.requests).toEqual([]);
+  });
+});
+
 describe("asking to invite people", () => {
   it("files one request for an event with guests, sends no write and shows every guest", async () => {
     const s = await setup();

@@ -7,9 +7,9 @@ import {
   type ServiceConnection,
   type ServiceRules,
 } from "@wolfpack/gateway";
-import type { ConnectionRulesResponse } from "@wolfpack/protocol";
+import { GOOGLE_GMAIL_ORIGIN, googleBlocks, type ConnectionRulesResponse } from "@wolfpack/protocol";
 
-export const GOOGLE_ORIGINS = ["https://gmail.googleapis.com", "https://www.googleapis.com"] as const;
+export const GOOGLE_ORIGINS = [GOOGLE_GMAIL_ORIGIN, "https://www.googleapis.com"] as const;
 
 interface GoogleServiceOptions {
   connectionId: string;
@@ -25,7 +25,7 @@ export type GoogleService = ServiceConnection & { runApproved: RunApproved };
 function rulesFor({ connections, blocks }: ConnectionRulesResponse, connectionId: string): ServiceRules {
   const held = connections.find((c) => c.id === connectionId);
   const tools = Object.fromEntries((held?.allow ?? []).map((r) => [r.tool, { allow: true, definitionHash: r.hash }]));
-  const mine = blocks.filter((b) => b.service === held?.service || b.service === GOOGLE_ORIGINS[1]);
+  const mine = googleBlocks(blocks).filter((b) => b.service === held?.service || b.service === GOOGLE_ORIGINS[1]);
   return { tools, blocked: mine.some((b) => b.tool === undefined) ? Object.keys(tools) : mine.map((b) => b.tool!) };
 }
 

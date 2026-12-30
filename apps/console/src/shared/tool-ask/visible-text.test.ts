@@ -21,3 +21,20 @@ test("keeps one variation selector per emoji and a joiner only inside a real emo
   assert.equal(visible("©\u200D®"), "©\\u{200D}®");
   assert.equal(visible("©\uFE0F\u200D®\uFE0F"), "©\uFE0F\\u{200D}®\uFE0F");
 });
+
+test("loads and spells the joiners out in a browser without the v flag", async () => {
+  const real = globalThis.RegExp;
+  globalThis.RegExp = new Proxy(real, {
+    construct(target, args: [string, string?]) {
+      if (args[1]?.includes("v")) throw new SyntaxError("Invalid flags");
+      return new target(...args);
+    },
+  });
+  try {
+    const freshCopy = "./visible-text?without-v-flag";
+    const old = (await import(freshCopy)) as { visible: typeof visible };
+    assert.equal(old.visible("👩\u200D💻 ok"), "👩\\u{200D}💻 ok");
+  } finally {
+    globalThis.RegExp = real;
+  }
+});

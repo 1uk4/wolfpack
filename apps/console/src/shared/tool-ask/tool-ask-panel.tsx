@@ -8,6 +8,7 @@ import { isDemoAsk } from "./demo";
 import { useToolAsk, useToolAskDecision } from "../query/tool-asks-hooks";
 import { ToolAction, type ShownAsk } from "./tool-action";
 import { visible } from "./visible-text";
+import { useStillClick } from "./use-still-click";
 
 const when = (iso: string): string =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -36,7 +37,13 @@ function stateText(a: ShownAsk): string {
   }
 }
 
-export function ToolAskPanel({ askId, compact = false }: { askId: string; compact?: boolean }): ReactNode {
+type PanelProps = { askId: string; compact?: boolean };
+
+export function ToolAskPanel(props: PanelProps): ReactNode {
+  return <Panel key={props.askId} {...props} />;
+}
+
+function Panel({ askId, compact = false }: PanelProps): ReactNode {
   const q = useToolAsk(askId);
   const decision = useToolAskDecision(askId);
   const writes = useWritesEnabled() || isDemoAsk(askId);
@@ -55,6 +62,7 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
       if (q.data && q.data.state !== "pending") status.current?.focus();
     }
   }, [review, q.data]);
+  const still = useStillClick(q.data?.state === "pending" && !("argsHidden" in q.data.action));
   const ask = q.data;
   if (!ask)
     return (
@@ -94,7 +102,7 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
         role="status"
         className={`text-xs ${ask.state === "unknown" ? "font-semibold text-amber-800 dark:text-amber-300" : "text-muted-foreground"}`}
       >
-        {stateText(ask)}
+        {pending && still.moved ? "This card just moved. Check it, then press again." : stateText(ask)}
       </p>
       <div className="w-full min-w-0">
         <ToolAction id={id} action={ask.action} connection={ask.connection} args={!compact || (pending && !long)} />
@@ -106,17 +114,17 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
         </p>
       ) : null}
       {pending && !hidden ? (
-        <div className="flex flex-wrap gap-2">
+        <div ref={still.box} className="flex flex-wrap gap-2">
           {compact && long ? (
             <Button describedBy={describedBy} onClick={() => setReview(true)}>
               Review
             </Button>
           ) : (
-            <Button describedBy={describedBy} disabled={off} busy={sent === true} onClick={() => void decide(true)}>
+            <Button describedBy={describedBy} disabled={off} busy={sent === true} onClick={(e) => still.accepts(e) && void decide(true)}>
               Allow once
             </Button>
           )}
-          <Button describedBy={describedBy} disabled={off} busy={sent === false} onClick={() => void decide(false)}>
+          <Button describedBy={describedBy} disabled={off} busy={sent === false} onClick={(e) => still.accepts(e) && void decide(false)}>
             Don't allow
           </Button>
         </div>

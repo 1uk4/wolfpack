@@ -284,7 +284,9 @@ export function createConnections(o: ConnectionsOptions): Connections {
     all.set(next.id, next);
     listings.set(next.id, { listing, at: now(), changeId: next.changeId });
     unpublished.set(next.id, { at: now(), delay: pollMs / 2 });
-    reported.set(next.id, "connected");
+    // The hub may have given up on a sign-in, so the next listing says it again.
+    if (next.auth === "oauth") reported.delete(next.id);
+    else reported.set(next.id, "connected");
     // A report about the old key must reach the hub before this answer does.
     await reporting.get(next.id);
   }
@@ -333,7 +335,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
         return { ok: true };
       }
       if (change.kind === "sign_out") return await signIns.signOut(change);
-      if (change.kind === "sign_in_start") return await signIns.start(change);
+      if (change.kind === "sign_in_start") return await signIns.start(change, reached);
       if (change.kind === "sign_in_finish") return await signIns.finish(change, keys!.privateKey, reached);
       // Saved already: only the acknowledgement was lost.
       if (all.get(change.connectionId)?.changeId === change.changeId) return { ok: true };
@@ -346,6 +348,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
       return await take(change, used, reached);
     } catch (e) {
       logOnce(problem(e));
+      // The hub forgets a sign-out at any answer.
+      if (change.kind === "sign_out") return undefined;
       return failed({ reason: "store_failed", message: "the wolf could not use its connection store; see its log" });
     }
   }
@@ -368,7 +372,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
     try {
       await hub.ack(change.changeId, result);
     } catch (e) {
-      // An offer the hub refuses would block every later change.
       if (change.kind !== "sign_in_start" || !result.ok || (e as { status?: number }).status !== 400) throw e;
       await hub.ack(change.changeId, failed({ reason: "address_refused", message: "the hub did not accept the service's sign-in address" }));
     }
@@ -475,7 +478,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
         });
         if (outcome.status !== "done") {
           let error: unknown = outcome.error;
-          // Never sent again: the renewed token is for the next call.
           if (record.auth === "oauth" && outcome.error.kind === "wrong_key") await signIns.renew(record.id, token, stop).catch((e: unknown) => (error = e));
           await report(record, error);
         }

@@ -19,6 +19,7 @@ import { createSignInStore } from "./token-store.js";
 
 const ATTEMPT_MS = 10 * 60_000;
 const STEP_MS = 30_000;
+const START_MS = 60_000;
 const REVOKE_MS = 5_000;
 
 export interface OAuthPort {
@@ -64,9 +65,9 @@ const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...f
 const refused = (reason: Failure["reason"], message: string) => failed({ reason, message });
 const stale = () => refused("stale_sign_in", "that sign-in is over; start again");
 const usesKey = () => refused("address_refused", "this connection uses a key, or another address; disconnect it and add it again");
+const refusedAgain = () => new GatewayError("needs_sign_in", "the service refused a renewed sign-in; sign in again");
 const wrongKey = (e: unknown) => e instanceof GatewayError && e.kind === "wrong_key";
 
-/** What the hub will take: an address it refuses would be answered again for ever. */
 function acceptable(offer: SignInOffer, privateOrigin: string | undefined): boolean {
   const safe = (address: string) => {
     const { protocol, origin } = new URL(address);
@@ -77,6 +78,7 @@ function acceptable(offer: SignInOffer, privateOrigin: string | undefined): bool
 
 export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: SignInsOptions) {
   const attempts = new Map<string, Attempt>();
+  const renewedAfterCall = new Map<string, string>();
   let held: TokenKeeper | undefined;
 
   function keeper(): TokenKeeper {
@@ -86,7 +88,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
 
   const hasTokens = (id: string) => existsSync(join(den, "connections", "tokens", `${id}.json`));
 
-  async function revoke(signIn: StoredSignIn | undefined): Promise<boolean> {
+  async function revoke(signIn: Pick<StoredSignIn, "session" | "tokens"> | undefined): Promise<boolean> {
     if (!signIn) return true;
     const { session, tokens } = signIn;
     const limits = { timeoutMs: REVOKE_MS, signal: AbortSignal.any([stopping, AbortSignal.timeout(REVOKE_MS)]) };
@@ -104,17 +106,18 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     return undefined;
   }
 
-  async function start(change: Change<"sign_in_start">): Promise<AckConnectionChangeBody | undefined> {
+  async function start(change: Change<"sign_in_start">, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
     const no = unfit(change);
     if (no) return no;
     const id = change.connectionId;
     const live = attempts.get(id);
     if (live?.id === change.changeId) return { ok: true, signIn: live.offer };
     attempts.delete(id);
+    reached();
     let made: SignInStart;
     try {
       const service = { url: change.url, approvedPrivateOrigin: change.privateOrigin };
-      made = await oauth.startSignIn({ service, timeoutMs: STEP_MS, signal: stopping });
+      made = await oauth.startSignIn({ service, timeoutMs: STEP_MS, signal: AbortSignal.any([stopping, AbortSignal.timeout(START_MS)]) });
     } catch (e) {
       return stopping.aborted ? undefined : failed(failureOf(e));
     }
@@ -130,7 +133,6 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     if (no) return no;
     const id = change.connectionId;
     const old = host.records().get(id);
-    // Pasted a second time, or only the acknowledgement was lost.
     if (old?.auth === "oauth" && old.attemptId === change.attemptId) return { ok: true };
     const live = attempts.get(id);
     if (!live || live.id !== change.attemptId || live.url !== change.url || Date.parse(live.offer.expiresAt) <= now()) return stale();
@@ -161,7 +163,10 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     try {
       listing = await host.probe(next, signedIn.tokens.accessToken);
     } catch (e) {
-      return stopping.aborted ? undefined : failed(failureOf(e));
+      if (stopping.aborted) return undefined;
+      // With an older sign-in, revoking could end that one too.
+      if (!old) await revoke(signedIn);
+      return failed(failureOf(e));
     }
     // Tokens first: a record without them would pass for a sign-in that worked.
     await keeper().keep(id, signedIn.session, signedIn.tokens);
@@ -177,21 +182,32 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
 
   async function signOut({ connectionId: id, changeId }: Change<"sign_out">): Promise<AckConnectionChangeBody> {
     const record = host.records().get(id);
-    const marks = host.store.marks();
     const answer = (revoked: boolean): AckConnectionChangeBody =>
       revoked ? { ok: true } : refused("revoke_failed", "signed out on the wolf, but the service did not confirm that it ended the sign-in");
-    // Handled before: a sign-in made since then stays.
-    const before = marks[id]?.signedOut;
-    if (before?.changeId === changeId) return answer(before.revoked);
+    const mark = (revoked?: boolean) => {
+      const marks = host.store.marks();
+      try {
+        host.store.writeMarks({ ...marks, [id]: { ...marks[id], signedOut: { changeId, revoked } } });
+      } catch (e) {
+        host.log(`could not note the sign-out of ${id}: ${e instanceof Error ? e.message : "unknown"}`);
+      }
+    };
+    const before = host.store.marks()[id]?.signedOut;
+    const resumed = before?.changeId === changeId;
+    if (resumed && before.revoked !== undefined) return answer(before.revoked);
     if (record && record.auth !== "oauth") return usesKey();
-    attempts.delete(id);
+    // The mark is written after the record is removed: a record beside it is a newer sign-in.
+    if (resumed && record) {
+      mark(false);
+      return answer(false);
+    }
+    if (!resumed) attempts.delete(id);
     host.retire(id);
     host.store.remove(id);
+    if (!resumed) mark();
     const gone = await keeper().forget(id);
-    const mark = (revoked: boolean) => host.store.writeMarks({ ...marks, [id]: { ...marks[id], signedOut: { changeId, revoked } } });
-    mark(false);
-    const revoked = await revoke(gone);
-    if (revoked) mark(true);
+    const revoked = gone === undefined ? !resumed : await revoke(gone);
+    mark(revoked);
     return answer(revoked);
   }
 
@@ -216,10 +232,17 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
         return await send(token);
       } catch (e) {
         if (!wrongKey(e)) throw e;
-        return send(await keeper().accessToken(id, { rejected: token, signal }));
+        const renewed = await keeper().accessToken(id, { rejected: token, signal });
+        return await send(renewed).catch((again: unknown) => {
+          throw wrongKey(again) ? refusedAgain() : again;
+        });
       }
     },
 
-    renew: (id: string, rejected: string, signal: AbortSignal) => keeper().accessToken(id, { rejected, signal }),
+    /** After a call was refused with `rejected`. A token that this made and that is refused too needs the owner. */
+    async renew(id: string, rejected: string, signal: AbortSignal): Promise<void> {
+      if (renewedAfterCall.get(id) === rejected) throw refusedAgain();
+      renewedAfterCall.set(id, await keeper().accessToken(id, { rejected, signal }));
+    },
   };
 }

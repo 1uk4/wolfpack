@@ -185,7 +185,7 @@ describe("browser sign-in on the wolf", () => {
     auth.valid.clear();
     expect(await c.tools("cn-a", { fresh: true })).toHaveLength(1);
     expect(stored()).toBe("access-secret-2");
-    expect(hub.statuses).toEqual([]);
+    expect(hub.statuses).toEqual([{ state: "connected" }]);
   });
 
   it("does not send a tool call twice after a 401, and renews for the next one", async () => {
@@ -254,6 +254,100 @@ describe("browser sign-in on the wolf", () => {
     expect(await change(c, "sign_out", "ch-out")).toEqual({ ok: true });
     expect(stored()).toBe("access-secret-2");
     expect(await call(c)).toMatchObject({ status: "done" });
+  });
+
+  describe("when the token store fails during a sign-out", () => {
+    let fails: "before" | "after" | undefined;
+    const failing: Partial<OAuthPort> = {
+      tokenKeeper: (store) => {
+        const real = tokenKeeperOn(service.network, store);
+        return {
+          ...real,
+          forget: async (id) => {
+            if (fails === "before") throw new Error("busy");
+            const gone = await real.forget(id);
+            if (fails === "after") throw new Error("stopped");
+            return gone;
+          },
+        };
+      },
+    };
+    beforeEach(() => (fails = undefined));
+
+    it("leaves the sign-out unanswered until the tokens are gone and revoked", async () => {
+      const c = await signedIn(failing);
+      const answered = hub.acks.length;
+      fails = "before";
+      await change(c, "sign_out");
+      expect(hub.acks).toHaveLength(answered);
+      fails = undefined;
+      await c.sync();
+      expect(lastAck()).toEqual({ ok: true });
+      expect(auth.revoked).toHaveLength(2);
+    });
+
+    it("does not claim a revoke when it stopped after deleting the tokens", async () => {
+      const c = await signedIn(failing);
+      fails = "after";
+      await change(c, "sign_out");
+      await c.stop();
+      await wolfd().sync();
+      expect(lastAck()).toMatchObject({ ok: false, reason: "revoke_failed" });
+    });
+
+    it("keeps a sign-in made before the sign-out could finish", async () => {
+      const c = await signedIn(failing);
+      fails = "before";
+      await change(c, "sign_out");
+      expect((await signIn(c)).ack).toEqual({ ok: true });
+      fails = undefined;
+      await c.sync();
+      expect(lastAck()).toMatchObject({ ok: false, reason: "revoke_failed" });
+      expect(await call(c)).toMatchObject({ status: "done" });
+    });
+  });
+
+  it("asks for a new sign-in when the renewed token is refused as well", async () => {
+    const c = await signedIn();
+    for (const n of [1, 2]) service.state.rejected.add(`access-secret-${n}`);
+    await expect(c.tools("cn-a", { fresh: true })).rejects.toThrow("sign-in");
+    expect(hub.statuses.at(-1)).toMatchObject({ state: "needs_sign_in" });
+  });
+
+  it("asks for a new sign-in when calls are refused before and after renewing", async () => {
+    const c = await signedIn();
+    auth.refuseCalls = true;
+    await call(c);
+    await call(c);
+    expect(auth.grants).toEqual(["authorization_code", "refresh_token"]);
+    expect(hub.statuses.at(-1)).toMatchObject({ state: "needs_sign_in" });
+  });
+
+  it("revokes a first sign-in that cannot list the tools", async () => {
+    const c = wolfd();
+    await c.sync();
+    service.state.rejected.add("access-secret-1");
+    expect((await signIn(c)).ack).toMatchObject({ reason: "rejected_key" });
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+  });
+
+  it("says it is connected at the next listing, in case the hub had given up on the sign-in", async () => {
+    const c = await signedIn();
+    await c.tools("cn-a", { fresh: true });
+    expect(hub.statuses).toEqual([{ state: "connected" }]);
+  });
+
+  it("takes a disconnect that arrives during a start before the next start", async () => {
+    const c = wolfd({
+      startSignIn: async (options) => {
+        if (!hub.changes.some((x) => x.changeId === "ch-d")) hub.changes.push({ kind: "disconnect", connectionId: "cn-c", changeId: "ch-d" });
+        return startSignInOn(service.network, options);
+      },
+    });
+    await c.sync();
+    hub.changes.push({ kind: "sign_in_start", ...target("ch-s") }, { kind: "sign_in_start", ...target("ch-t"), connectionId: "cn-b" });
+    await c.sync();
+    expect(hub.acks.map((a) => a.changeId).slice(0, 3)).toEqual(["ch-s", "ch-d", "ch-t"]);
   });
 
   it("disconnects with an ok answer even when revoking fails", async () => {

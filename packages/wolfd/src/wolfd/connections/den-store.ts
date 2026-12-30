@@ -30,8 +30,8 @@ export interface UsedChange {
   result?: AckConnectionChangeBody;
 }
 
-/** Per connection: `issuedAt` is the browser's time of the last key taken, `disconnectedAt` retires the id. */
-export type Marks = Record<string, { issuedAt?: number; disconnectedAt?: number; signedOut?: { changeId: string; revoked: boolean } }>;
+/** Per connection: `issuedAt` is the browser's time of the last key taken, `disconnectedAt` retires the id, `signedOut` without `revoked` is under way. */
+export type Marks = Record<string, { issuedAt?: number; disconnectedAt?: number; signedOut?: { changeId: string; revoked?: boolean } }>;
 
 export interface KeyPair {
   publicKey: string;
@@ -245,8 +245,12 @@ export function createDenStore(den: string) {
     marks(): Marks {
       const raw = readPrivate(join(dir, MARKS)) ?? {};
       const time = (t: unknown) => t === undefined || Number.isFinite(t);
+      const signOut = (s: Marks[string]["signedOut"]) =>
+        s === undefined || (typeof s?.changeId === "string" && (s.revoked === undefined || typeof s.revoked === "boolean"));
       const ok =
-        typeof raw === "object" && raw !== null && Object.values(raw).every((m: Marks[string]) => m !== null && time(m?.issuedAt) && time(m?.disconnectedAt));
+        typeof raw === "object" &&
+        raw !== null &&
+        Object.values(raw).every((m: Marks[string]) => m !== null && time(m?.issuedAt) && time(m?.disconnectedAt) && signOut(m?.signedOut));
       if (!ok) throw new StoreError(`${join(dir, MARKS)} has an unexpected shape`);
       return raw as Marks;
     },

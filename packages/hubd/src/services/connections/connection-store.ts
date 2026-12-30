@@ -378,10 +378,13 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const cur = find(load(wolf), id);
       if (body.state !== "connected" && (body.state === "needs_sign_in") !== (cur.auth === "oauth"))
         throw new HubError("invalid_request", `a ${cur.auth} connection cannot be ${body.state}`);
-      if (cur.state === "disconnecting" || cur.state === "off" || !cur.hasKey || cur.state === body.state) return;
+      if (cur.state === "disconnecting" || cur.state === "off" || cur.state === body.state) return;
+      const signedInLate = cur.auth === "oauth" && body.state === "connected";
+      if (!cur.hasKey && !signedInLate) return;
       commit(wolf, (d) => {
         const c = find(d, id);
         c.state = body.state;
+        c.hasKey = true;
         if (body.state !== "connected") c.failure = { reason: body.reason, ...(body.message ? { message: body.message } : {}), at: stamp() };
         else delete c.failure;
         c.updatedAt = stamp();

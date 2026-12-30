@@ -621,6 +621,17 @@ describe("service sign-in", () => {
     expect(after.signInPending).toBeUndefined();
   });
 
+  it("believes a wolf that says it is connected after the hub gave up on the sign-in", async () => {
+    await createSignIn();
+    await ack("ch-1", { ok: false, reason: "unreachable" });
+    expect(await one("cn-s")).toMatchObject({ state: "needs_sign_in" });
+    await status({ state: "connected" });
+    expect(await one("cn-s")).toMatchObject({ state: "connected" });
+    await ok(owner, "POST", `${AT}/sign-out`);
+    await status({ state: "connected" });
+    expect(await one("cn-s")).toMatchObject({ state: "off" });
+  });
+
   it("ends an attempt within the hour, whatever end the wolf names", async () => {
     await createSignIn();
     await ack("ch-1", { ok: true, signIn: offer({ expiresAt: "2999-01-01T00:00:00.000Z" }) });

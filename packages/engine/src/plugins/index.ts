@@ -15,7 +15,7 @@ export {
   type LoadPluginsOptions,
 } from "./load.js";
 export type { PluginKit } from "./kit.js";
-export { readPluginLimits } from "./limits.js";
+export { readPluginLimits, type LimitsProvider } from "./limits.js";
 export type { LimitReading } from "@wolfpack/protocol";
 
 /**

@@ -16,12 +16,13 @@ const reading = {
   readAt: "2029-12-31T23:59:00.000Z",
   limits: [{ id: "week", label: "Week", usedPercent: 42, startsAt: null, resetsAt: "2030-01-05T00:00:00.000Z" }],
 };
-const failed = (id: string) => ({ provider: id, providerLabel: `Label ${id}`, plan: null, status: "unavailable", readAt: NOW, limits: [] });
+const declared = { provider: "acme-cloud", providerLabel: "Acme Cloud" };
+const failed = (id: string, as = { provider: id, providerLabel: `Label ${id}` }) => ({ ...as, plan: null, status: "unavailable", readAt: NOW, limits: [] });
 
 const fixtures: Record<string, string> = {
   good: `limits: async (ctx) => [{ ...${JSON.stringify(reading)}, plan: ctx.env.FIXTURE_PLAN + (ctx.env.OTHER ?? "") }],`,
   none: "",
-  throws: `limits: () => { throw new Error("secret-detail for someone@example.com"); },`,
+  throws: `limitsProvider: { provider: "acme-cloud", providerLabel: "Acme Cloud" }, limits: () => { throw new Error("secret-detail for someone@example.com"); },`,
   hangs: `limits: () => (globalThis.hangCalls = (globalThis.hangCalls ?? 0) + 1, new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 60_000))),`,
   percent: `limits: async () => [${JSON.stringify({ ...reading, limits: [{ ...reading.limits[0], usedPercent: 140 }] })}],`,
   email: `limits: async () => [${JSON.stringify({ ...reading, account: "someone@example.com" })}],`,
@@ -77,12 +78,22 @@ describe("readPluginLimits", () => {
   });
 
   it("adds nothing for a plug-in without the hook", async () => {
-    expect((await read()).out.map((r) => r.provider)).toEqual(["acme", "throws", "hangs", "percent", "email"]);
+    expect((await read()).out.map((r) => r.provider)).toEqual(["acme", "acme-cloud", "hangs", "percent", "email"]);
+  });
+
+  it("reports a failed reading under the provider the plug-in declared", async () => {
+    expect((await read()).of("acme-cloud")).toEqual([failed("throws", declared)]);
+  });
+
+  it("refuses a plug-in whose declared provider is not an id and a label", async () => {
+    mkdirSync(join(dir, "undeclared"), { recursive: true });
+    writeFileSync(join(dir, "undeclared", "package.json"), JSON.stringify({ name: "undeclared", wolfpack: { apiVersion: 1, entry: "./index.js" } }));
+    writeFileSync(join(dir, "undeclared", "index.js"), `export default { apiVersion: 1, limitsProvider: { provider: "" }, limits: async () => [] };`);
+    await expect(loadPlugins({ enabled: ["undeclared"], dir, env: {} })).rejects.toThrow("limitsProvider");
   });
 
   it("reports a throwing hook as unavailable and keeps its message out of the log", async () => {
     const { of, logged } = await read();
-    expect(of("throws")).toEqual([failed("throws")]);
     expect(logged).toContain("throws");
     expect(logged).not.toMatch(/secret-detail|@/);
   });

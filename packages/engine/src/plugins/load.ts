@@ -7,13 +7,13 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PluginCatalogProviderSchema, type LimitReading, type PluginCatalogProvider } from "@wolfpack/protocol";
+import { LimitReadingSchema, PluginCatalogProviderSchema, type LimitReading, type PluginCatalogProvider } from "@wolfpack/protocol";
 import "../providers/adapters/index.js"; // built-ins register first, so the collision checks below see them
 import { hasAdapter, registerAdapter, registerWarm, unregisterAdapter, unregisterWarm, warmFor, type AdapterFactory } from "../providers/adapters/registry.js";
 import { packStateDir } from "@wolfpack/client/node";
 import { hasProviderFactory, LOOKUP_MODELS, PROVIDER_FACTORIES, registerProviderFactory, unregisterProviderFactory } from "../providers/index.js";
 import { pluginKit, type PluginKit } from "./kit.js";
-import { limitsHooks } from "./limits.js";
+import { limitsHooks, type LimitsProvider } from "./limits.js";
 import type { ProviderContext, ProviderFactory } from "../providers/types.js";
 
 const PLUGIN_API_VERSION = 1;
@@ -34,6 +34,7 @@ export interface PluginModule {
   warm?(ctx: { env: Record<string, string> }): Promise<void>;
   /** Optional: the plan limits of the account this plug-in uses, read by readPluginLimits(). */
   limits?(ctx: { env: Record<string, string> }): Promise<LimitReading[]>;
+  limitsProvider?: LimitsProvider;
 }
 
 interface Manifest {
@@ -163,6 +164,12 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
         throw new Error(`Plug-in ${id}: its catalog lists provider "${c.provider}", which its manifest does not declare under providers.`);
     catalog = parsed.data;
   }
+  let declared: LimitsProvider | undefined;
+  if (mod.limitsProvider !== undefined) {
+    const parsed = LimitReadingSchema.pick({ provider: true, providerLabel: true }).safeParse(mod.limitsProvider);
+    if (!parsed.success) throw new Error(`Plug-in ${id}: its limitsProvider is not valid (${parsed.error.issues[0]?.path.join(".") || "limitsProvider"}).`);
+    declared = parsed.data;
+  }
   // Every collision is checked before anything is registered, so a refused plug-in leaves no trace.
   for (const p of engineProviders)
     if (hasAdapter(p)) throw new Error(`Plug-in ${id}: engine adapter "${p}" is already registered; rename the engine provider.`);
@@ -195,5 +202,5 @@ async function loadOne(id: string, dir: string, env: NodeJS.ProcessEnv): Promise
   }
   const label = (manifest.label as string | undefined)?.trim() || id;
   loaded.set(id, { id, label, providers, engineProviders, catalog });
-  if (mod.limits) limitsHooks.set(id, { id, label, read: () => mod.limits!({ env: { ...pluginEnv } }) });
+  if (mod.limits) limitsHooks.set(id, { id, label, declared, read: () => mod.limits!({ env: { ...pluginEnv } }) });
 }

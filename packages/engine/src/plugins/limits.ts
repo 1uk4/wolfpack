@@ -3,9 +3,12 @@ import { LimitReadingSchema, type LimitReading } from "@wolfpack/protocol";
 const TIMEOUT_MS = 20_000;
 const TIMEOUT = Symbol("timeout");
 
+export type LimitsProvider = Pick<LimitReading, "provider" | "providerLabel">;
+
 export interface LimitsHook {
   id: string;
   label: string;
+  declared?: LimitsProvider;
   read: () => Promise<unknown>;
   running?: Promise<unknown>;
 }
@@ -13,10 +16,10 @@ export interface LimitsHook {
 export const limitsHooks = ((globalThis as any)[Symbol.for("wolfpack.engine.limitsHooks")] ??= new Map<string, LimitsHook>()) as Map<string, LimitsHook>;
 
 async function readOne(hook: LimitsHook): Promise<LimitReading[]> {
-  const { id, label, read } = hook;
+  const { id, label, declared = { provider: id, providerLabel: label }, read } = hook;
   const unavailable = (why: string): LimitReading[] => {
     console.warn(`plug-in ${id}: limits unavailable (${why})`);
-    return [{ provider: id, providerLabel: label, plan: null, status: "unavailable", readAt: new Date().toISOString(), limits: [] }];
+    return [{ ...declared, plan: null, status: "unavailable", readAt: new Date().toISOString(), limits: [] }];
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {

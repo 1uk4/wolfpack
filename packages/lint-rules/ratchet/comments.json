@@ -29,7 +29,7 @@
     "scripts": 380
   },
   "raises": [
-    { "package": "packages/wolfd", "lines": 31, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits" },
+    { "package": "packages/wolfd", "lines": 44, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits. work-wolfpack-AQ37F4h: the never-resend, crash-order and redelivery rules of browser sign-in" },
     {
       "package": "packages/engine",
       "lines": 2,

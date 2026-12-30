@@ -9,7 +9,6 @@ import { goTo, useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
-import { SettingsActions } from "../settings-actions";
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected } from "./parts";
 import { Tools } from "./tools";
@@ -36,7 +35,6 @@ export function ServiceScreen({
   id,
   trust,
   fresh,
-  embedded,
   listHref,
   replaceHref,
 }: {
@@ -44,7 +42,6 @@ export function ServiceScreen({
   id: string;
   trust: KeyTrust;
   fresh: boolean;
-  embedded: boolean;
   listHref: string;
   replaceHref: (approve: boolean) => string;
 }): ReactNode {
@@ -89,14 +86,6 @@ export function ServiceScreen({
           );
         return (
           <div className="flex flex-col gap-4">
-            <SettingsActions embedded={embedded}>
-              {replaceable && c.state === "connected" ? <LinkButton href={replaceHref(false)}>Replace key</LinkButton> : null}
-              {!leaving && !asking ? (
-                <Button danger disabled={!writes} onClick={() => setAsking(true)}>
-                  Disconnect
-                </Button>
-              ) : null}
-            </SettingsActions>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
               <Chip tone={chip.tone}>{chip.text}</Chip>
@@ -104,6 +93,14 @@ export function ServiceScreen({
                 <bdi>{c.url}</bdi>
               </span>
             </div>
+            {!leaving && !asking ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {replaceable && c.state === "connected" ? <LinkButton href={replaceHref(false)}>Replace key</LinkButton> : null}
+                <Button danger disabled={!writes} onClick={() => setAsking(true)}>
+                  Disconnect
+                </Button>
+              </div>
+            ) : null}
             {asking ? (
               <Alert title={`${wolf} will lose access to ${c.name}.`}>
                 <p>The key file is deleted now, or when the wolf returns. Revoking the key at the service is the sure way.</p>

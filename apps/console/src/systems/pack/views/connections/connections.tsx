@@ -207,7 +207,6 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
         id={c.id}
         trust={trust}
         fresh={query.get("new") === "1"}
-        embedded={embedded}
         listHref={list}
         replaceHref={(approve) => href({ connections: c.id, replace: approve ? "private" : "1" })}
       />

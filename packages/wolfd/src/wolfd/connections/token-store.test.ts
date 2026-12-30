@@ -17,7 +17,7 @@ const signIn: StoredSignIn = {
 let den = "";
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "sign-ins-"));
-  createDenStore(den).open();
+  createDenStore(den).open(expect.unreachable);
 });
 afterEach(() => rmSync(den, { recursive: true, force: true }));
 

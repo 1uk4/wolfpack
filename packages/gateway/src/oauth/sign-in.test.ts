@@ -141,6 +141,12 @@ describe("discovery refuses", () => {
     expect(found).toMatchObject({ kind: "refused_address", registered: 0 });
   });
 
+  it("a service on a private network, as one the owner can approve", async () => {
+    const f = await serve();
+    const found = await failure(start({ service: { url: f.url.replace("http:", "https:") }, ...limits }));
+    expect(found).toMatchObject({ kind: "private_network", sent: false });
+  });
+
   it("to go on with a server that offers no registration", async () => {
     expect(await refusedStart({ server: { registration_endpoint: undefined } })).toMatchObject({
       kind: "no_registration",

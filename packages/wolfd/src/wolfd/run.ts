@@ -369,7 +369,6 @@ async function startConfigured(
   // `prompts?.` is defensive: a stale engine dist predates the field and would crash wolfd boot.
   // Hub-held workspace instructions and standards (ADR 0119): fetched at boot (short timeout), refreshed at each owner turn.
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
-  // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
   // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
   const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
   const connections = serviceHub ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log }) : undefined;
@@ -391,6 +390,7 @@ async function startConfigured(
         { wolfDen: config.den, wolfName: config.identity.name },
       ),
     );
+  // The hub's workspace id: workspace.yaml `name` when present (it is what `workspace push` registers), else the folder id, else the directory name.
   const wsId = wsSettings.file?.name ?? folderId ?? basename(config.capability.workspace);
   log(`workspace id ${wsId} (${wsSettings.file?.name ? "workspace.yaml name" : folderId ? "folder id" : "directory name"})`);
   const wi = hubTarget

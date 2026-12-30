@@ -10,10 +10,11 @@ const MAX_BYTES = 256 * 1024;
 export interface Ask extends Limits {
   network: Network;
   approvedPrivateOrigin?: string | undefined;
+  serviceOrigin?: string;
 }
 
-export function ask(
-  { network, approvedPrivateOrigin, timeoutMs, signal }: Ask,
+export async function ask(
+  { network, approvedPrivateOrigin, serviceOrigin, timeoutMs, signal }: Ask,
   request: Pick<GuardedRequest, "method" | "url" | "headers" | "body">,
 ): Promise<GuardedResponse> {
   const origin = new URL(request.url).origin;
@@ -21,7 +22,14 @@ export function ask(
     allowedOrigins: [origin],
     approvedPrivateOrigin: approvedPrivateOrigin === origin ? origin : undefined,
   });
-  return send({ ...request, maxResponseBytes: MAX_BYTES, timeoutMs, signal });
+  try {
+    return await send({ ...request, maxResponseBytes: MAX_BYTES, timeoutMs, signal });
+  } catch (error) {
+    // The owner is offered to approve a private network, but only the service itself can be approved.
+    if (error instanceof GatewayError && error.kind === "private_network" && origin !== serviceOrigin)
+      throw new GatewayError("refused_address", "the sign-in server is on a private network");
+    throw error;
+  }
 }
 
 export function safeAddress(value: unknown, approvedPrivateOrigin: string | undefined): string {

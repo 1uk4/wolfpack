@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   closeSync,
   constants,
   fstatSync,
@@ -28,17 +29,21 @@ export interface ConnectionRecord {
 
 export interface UsedChange {
   id: string;
+  at: number;
   result?: AckConnectionChangeBody;
 }
+
+/** Per connection: `issuedAt` is the browser's time of the last key taken, `disconnectedAt` retires the id. */
+export type Marks = Record<string, { issuedAt?: number; disconnectedAt?: number }>;
 
 export interface KeyPair {
   publicKey: string;
   privateKey: Uint8Array;
 }
 
-const USED_KEPT = 1000;
 const KEYPAIR = "keypair.json";
 const USED = "used.json";
+const MARKS = "marks.json";
 const IGNORE = "/connections";
 
 export class StoreError extends Error {
@@ -85,7 +90,16 @@ function syncDir(dir: string): void {
   }
 }
 
-function writeAtomic(dir: string, name: string, text: string): void {
+/**
+ * With `afterRename`, a folder sync that fails once the file is in place is reported there instead of thrown:
+ * the caller must not believe the old file is still the one on disk.
+ */
+function writeAtomic(
+  dir: string,
+  name: string,
+  text: string,
+  { mode = 0o600, afterRename }: { mode?: number; afterRename?: (line: string) => void } = {},
+): void {
   const path = join(dir, name);
   const tmp = `${path}.tmp`;
   rmSync(tmp, { force: true });
@@ -93,12 +107,18 @@ function writeAtomic(dir: string, name: string, text: string): void {
     const fd = openSync(tmp, "wx", 0o600);
     try {
       writeFileSync(fd, text);
+      chmodSync(tmp, mode);
       fsyncSync(fd);
     } finally {
       closeSync(fd);
     }
     renameSync(tmp, path);
-    syncDir(dir);
+    try {
+      syncDir(dir);
+    } catch (e) {
+      if (!afterRename) throw e;
+      afterRename(`${path} was written, but its folder could not be synced (${codeOf(e)})`);
+    }
   } catch (e) {
     rmSync(tmp, { force: true });
     throw new StoreError(`${path} cannot be written (${codeOf(e)})`);
@@ -109,12 +129,19 @@ function writeAtomic(dir: string, name: string, text: string): void {
 function ignoreInSync(den: string): void {
   const path = join(den, ".stignore");
   let text = "";
+  let mode: number | undefined;
+  let link = false;
   try {
+    const stat = lstatSync(path);
+    link = stat.isSymbolicLink();
+    if (!link) mode = stat.mode & 0o777;
     text = readFileSync(path, "utf8");
   } catch (e) {
     if (codeOf(e) !== "ENOENT") throw new StoreError(`${path} cannot be read (${codeOf(e)})`);
   }
-  if (text.split(/\r?\n/)[0] !== IGNORE) writeAtomic(den, ".stignore", `${IGNORE}\n${text}`);
+  if (text.split(/\r?\n/)[0] === IGNORE) return;
+  if (link) throw new StoreError(`${path} is a link; add ${IGNORE} as the first line of the file it points to`);
+  writeAtomic(den, ".stignore", `${IGNORE}\n${text}`, mode === undefined ? {} : { mode });
 }
 
 function parseRecord(raw: unknown, id: string): ConnectionRecord {
@@ -134,8 +161,13 @@ export function createDenStore(den: string) {
   const dir = join(den, "connections");
   const fileOf = (id: string) => `${ConnectionIdSchema.parse(id)}.json`;
   return {
-    open(): void {
-      ignoreInSync(den);
+    open(report: (message: string) => void): void {
+      try {
+        ignoreInSync(den);
+      } catch (e) {
+        // Reading and disconnecting still work; saving a key checks again and refuses.
+        report((e as Error).message);
+      }
       try {
         mkdirSync(dir, { mode: 0o700 });
         syncDir(den);
@@ -155,6 +187,7 @@ export function createDenStore(den: string) {
         // The hub takes a different key for a reinstall and drops what the owner allowed.
         if (readdirSync(dir).some((name) => ConnectionIdSchema.safeParse(name.replace(/\.json$/, "")).success))
           throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
+        ignoreInSync(den);
         const made = await seal.generateMachineKeyPair();
         raw = { publicKey: made.publicKey, privateKey: Buffer.from(made.privateKeyPkcs8).toString("base64") };
         writeAtomic(dir, KEYPAIR, JSON.stringify(raw));
@@ -177,8 +210,9 @@ export function createDenStore(den: string) {
       return out;
     },
 
-    save(record: ConnectionRecord): void {
-      writeAtomic(dir, fileOf(record.id), JSON.stringify(record));
+    save(record: ConnectionRecord, report: (message: string) => void): void {
+      ignoreInSync(den);
+      writeAtomic(dir, fileOf(record.id), JSON.stringify(record), { afterRename: report });
     },
 
     remove(id: string): void {
@@ -198,14 +232,29 @@ export function createDenStore(den: string) {
         Array.isArray(raw) &&
         raw.every(
           (u: UsedChange) =>
-            ConnectionChangeIdSchema.safeParse(u?.id).success && (u.result === undefined || AckConnectionChangeBodySchema.safeParse(u.result).success),
+            ConnectionChangeIdSchema.safeParse(u?.id).success &&
+            Number.isFinite(u.at) &&
+            (u.result === undefined || AckConnectionChangeBodySchema.safeParse(u.result).success),
         );
       if (!ok) throw new StoreError(`${join(dir, USED)} has an unexpected shape`);
       return raw as UsedChange[];
     },
 
     writeUsed(used: UsedChange[]): void {
-      writeAtomic(dir, USED, JSON.stringify(used.slice(-USED_KEPT)));
+      writeAtomic(dir, USED, JSON.stringify(used));
+    },
+
+    marks(): Marks {
+      const raw = readPrivate(join(dir, MARKS)) ?? {};
+      const time = (t: unknown) => t === undefined || Number.isFinite(t);
+      const ok =
+        typeof raw === "object" && raw !== null && Object.values(raw).every((m: Marks[string]) => m !== null && time(m?.issuedAt) && time(m?.disconnectedAt));
+      if (!ok) throw new StoreError(`${join(dir, MARKS)} has an unexpected shape`);
+      return raw as Marks;
+    },
+
+    writeMarks(marks: Marks): void {
+      writeAtomic(dir, MARKS, JSON.stringify(marks));
     },
   };
 }

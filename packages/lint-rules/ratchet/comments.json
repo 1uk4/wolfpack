@@ -29,7 +29,7 @@
     "scripts": 380
   },
   "raises": [
-    { "package": "packages/wolfd", "lines": 22, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits" },
+    { "package": "packages/wolfd", "lines": 35, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits" },
     {
       "package": "packages/engine",
       "lines": 2,
@@ -37,8 +37,8 @@
     },
     {
       "package": "packages/gateway",
-      "lines": 47,
-      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal."
+      "lines": 50,
+      "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal."
     }
   ]
 }

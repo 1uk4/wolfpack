@@ -42,7 +42,7 @@ async function setup() {
     server.close();
     rmSync(den, { recursive: true, force: true });
   };
-  createDenStore(den).open();
+  createDenStore(den).open(expect.unreachable);
   const store = createSignInStore(den);
   await store.locked("cn-a", (entry) =>
     entry.write({

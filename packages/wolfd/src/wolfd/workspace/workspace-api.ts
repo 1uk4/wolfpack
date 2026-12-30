@@ -14,6 +14,8 @@ export interface WorkspaceApiDeps {
   branches: BranchIndex | undefined;
   /** Registered roots: the wolf workspace and every thread / sub-agent worktree the server knows. */
   roots: () => string[];
+  /** The wolf's den: `<den>/connections` holds service keys and is never served. */
+  den?: string;
   /** The workspace context whose dir is exactly this root, if any. */
   contextOf?: (root: string) => WsContext | undefined;
   /** True when this wolf hosts the thread (a change set of another wolf's thread must not be readable here). */
@@ -136,6 +138,14 @@ function boundSet(deps: WorkspaceApiDeps, setId: string | null): ChangeSet {
   return set;
 }
 
+export async function holdsServiceKeys(deps: WorkspaceApiDeps, path: string): Promise<boolean> {
+  if (!deps.den) return false;
+  const keys = await realOrUndefined(join(deps.den, "connections"));
+  if (!keys) return false;
+  const real = (await realOrUndefined(path)) ?? path;
+  return real === keys || real.startsWith(keys + sep);
+}
+
 function checkRel(rel: string | null): string {
   if (!rel || rel.includes("\0") || isAbsolute(rel) || rel.split(/[\\/]/).includes(".."))
     throw new HttpError("invalid_request", "path must be relative, without .. segments");
@@ -146,6 +156,7 @@ function checkRel(rel: string | null): string {
 export async function workspaceDiff(deps: WorkspaceApiDeps, setId: string | null, path: string | null): Promise<{ diff: string }> {
   const set = boundSet(deps, setId);
   const rel = checkRel(path);
+  if (await holdsServiceKeys(deps, join(set.root, rel))) denied();
   return { diff: await deps.changes!.getDiff(set.id, rel) };
 }
 
@@ -205,6 +216,7 @@ export async function workspaceFile(deps: WorkspaceApiDeps, root: string | null,
   }
   if (!inside(target)) throw new HttpError("forbidden", "path resolves outside the root");
   if (isDeniedWorkspacePath(relative(realRoot, target))) denied(); // a symlink to a secret is still a secret
+  if (await holdsServiceKeys(deps, target)) denied();
   let fh;
   try {
     fh = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);

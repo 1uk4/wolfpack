@@ -217,6 +217,7 @@ export class WorkspaceWiring {
       branches: this.branches,
       state: this.wsApiState,
       ownsThread: (id) => this.d.threads.has(id),
+      den: this.d.opts.den,
       roots: () => [...(this.d.opts.workspace ? [this.d.opts.workspace] : []), ...this.ctxs().roots(), ...this.branchOwners().map((o) => o.path)],
       contextOf: (root) => [...this.contexts().values()].find((c) => c.dir === root),
     };

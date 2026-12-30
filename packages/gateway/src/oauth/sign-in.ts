@@ -111,7 +111,7 @@ async function prepare(network: Network, options: SignInOptions): Promise<Prepar
     };
   }
   const { url, approvedPrivateOrigin } = options.service;
-  const io: Ask = { network, approvedPrivateOrigin, timeoutMs, signal };
+  const io: Ask = { network, approvedPrivateOrigin, serviceOrigin: new URL(url).origin, timeoutMs, signal };
   const found = await discover(io, url);
   if (options.client && options.client.issuer !== found.issuer) throw unusable("the service's sign-in server is not the one this client was made for");
   const basic = found.tokenAuthMethods.length === 0 || found.tokenAuthMethods.includes("client_secret_basic");

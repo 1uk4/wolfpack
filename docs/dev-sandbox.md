@@ -144,6 +144,19 @@ Set `WOLFPACK_DEBUG_STREAM=1` in the environment of the wolf process (wolfd) to 
 looks truncated, grep the wolf's log for these lines. With the dev stack: `WOLFPACK_DEBUG_STREAM=1 on the workerd you start`.
 Off by default.
 
+## Services with a key, end to end
+
+A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP service with a made-up key. Linux only; needs `unshare`, `nsenter`, `setpriv` and unprivileged user namespaces, and a built workspace (`pnpm build:packages`). The wolves and the service run in their own network namespaces, so the gateway's refusal of loopback addresses stays as it is. It uses its own temp folder and free ports.
+
+```sh
+e2e=packages/devtools/src/stack/service-e2e/run.mjs
+node $e2e check [--keep]                 # scripted cases, no model; --keep leaves the folder and logs
+node $e2e start [--console-port 3290]    # the same stack with the console, to use by hand
+node $e2e status | stop | change-tool | restore-tool
+```
+
+`start` prints the sign-in link, the service address and the fake key. The model is scripted: a chat line ``!calls [["service_tools",{}]]`` runs those tools. `--real-model` starts the normal wolfd instead, with a tunnel to the model provider's hosts only; it uses your own provider credentials and costs real usage. That mode has not been run.
+
 ## Updating the runtime checkout
 
 `pnpm runtime:update [--dry-run]` brings the live stack up to `origin/stable` after the owner has merged a release PR:

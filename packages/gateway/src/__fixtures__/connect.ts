@@ -3,7 +3,6 @@ import type { Network } from "../network.js";
 
 export const KEY = "test-key-0123456789";
 
-/** A rule check that lets any call through. */
 export const ALLOW = { rule: { allow: true, definitionHash: "h" }, blocked: [], currentHash: "h" };
 
 export const fakeNetwork = (address = "10.0.0.5"): Network => ({

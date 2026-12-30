@@ -22,6 +22,7 @@ export interface ServiceOptions {
   maxToolPages?: number;
   maxTools?: number;
   signal?: AbortSignal;
+  retired?: AbortSignal;
 }
 
 export interface ListedTool {
@@ -81,6 +82,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
       approvedPrivateOrigin: options.approvedPrivateOrigin,
       keyHeader: { name: options.keyHeader?.name ?? "Authorization", value: (options.keyHeader?.prefix ?? "Bearer ") + key },
       maxResponseBytes: options.maxResponseBytes ?? 4 * 1024 * 1024,
+      retired: options.retired,
     },
     network,
   );

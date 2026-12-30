@@ -159,6 +159,7 @@ describe("Work and threads", () => {
     assert.equal(b().hasAttribute("disabled"), false);
     assert.match(b().getAttribute("aria-label") ?? "", /could not check running threads/i);
     assert.match(b().getAttribute("title") ?? "", /could not check running threads/i);
+    assert.match(b().textContent ?? "", /Retry check/);
     fail = false;
     await act(async () => (b().click(), await tick()));
     assert.equal(previews, 0);

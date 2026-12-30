@@ -146,6 +146,7 @@ describe("graduate-button", () => {
     assert.equal(pill(m.host).disabled, false);
     assert.match(pill(m.host).getAttribute("aria-label") ?? "", /could not check running threads/i);
     assert.match(pill(m.host).getAttribute("title") ?? "", /could not check running threads/i);
+    assert.match(pill(m.host).textContent ?? "", /Retry check/);
     fail = false;
     await act(async () => (pill(m.host).click(), await tick()));
     assert.deepEqual(calls, []);

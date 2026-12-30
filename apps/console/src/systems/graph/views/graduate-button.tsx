@@ -27,7 +27,7 @@ export function GraduateButton({ id, kind, onDone }: { id: string; kind?: string
   const threadsUnknown = guarded && threadsQ.data === undefined;
   const checkFailed = threadsUnknown && threadsQ.error !== null;
   const running = threadsUnknown || (guarded && featureThreadRunning(threadsQ.data ?? [], id));
-  const failedText = checkFailed ? "Graduate: could not check running threads. Press to retry." : undefined;
+  const failedText = checkFailed ? "Retry check: could not check running threads before Graduate." : undefined;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const refresh = q.refresh;
@@ -51,13 +51,15 @@ export function GraduateButton({ id, kind, onDone }: { id: string; kind?: string
   const label =
     state === "running" || busy
       ? "Preparing…"
-      : state === "preview_ready"
-        ? "Review"
-        : state === "error"
-          ? "Retry"
-          : state === "graduated"
-            ? "Graduated"
-            : "Graduate";
+      : state === "graduated"
+        ? "Graduated"
+        : checkFailed
+          ? "Retry check"
+          : state === "preview_ready"
+            ? "Review"
+            : state === "error"
+              ? "Retry"
+              : "Graduate";
   const click = (): void => {
     if (checkFailed) {
       void threadsQ.refresh();

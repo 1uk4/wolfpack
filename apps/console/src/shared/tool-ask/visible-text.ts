@@ -21,7 +21,7 @@ function emojiGlue(s: string): Set<number> {
   return kept;
 }
 
-export function visible(s: string): string {
+export function visible(s: string, backslashesEscaped = false): string {
   let out = "";
   let based = false;
   let stacked = 0;
@@ -29,7 +29,7 @@ export function visible(s: string): string {
   const glue = emojiGlue(s);
   for (const c of s) {
     if (c === "\\") {
-      out += "\\\\";
+      out += backslashesEscaped ? c : "\\\\";
       based = false;
     } else if (glue.has(at)) out += c;
     else if (HIDDEN.test(c)) {

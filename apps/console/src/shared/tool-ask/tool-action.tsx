@@ -49,7 +49,12 @@ export function ToolAction({ action, connection, args = true, id }: ToolActionPr
         <div>
           <p className="text-xs text-muted-foreground">Wolfpack's summary</p>
           <p id={`${id}-summary`} className="whitespace-pre-wrap text-base [overflow-wrap:anywhere]">
-            <bdi>{hidden.summary.split("\n").map(visible).join("\n")}</bdi>
+            <bdi>
+              {hidden.summary
+                .split("\n")
+                .map((line) => visible(line, action.service === "google"))
+                .join("\n")}
+            </bdi>
           </p>
         </div>
       ) : null}

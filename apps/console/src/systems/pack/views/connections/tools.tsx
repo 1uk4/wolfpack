@@ -153,8 +153,8 @@ function PostHogRow({ row, disabled, save }: { row: ServiceRowView; disabled: bo
           }}
         />
       ) : null}
-      <details className="w-full">
-        <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground md:min-h-0">
+      <details className="-mt-1.5 -mb-2.5 w-full md:m-0">
+        <summary className="flex min-h-11 cursor-pointer items-start pt-1 text-xs text-muted-foreground md:min-h-0 md:pt-0">
           Exact tool names ({row.members.length})
         </summary>
         <ul className="flex flex-col gap-1 py-1 text-xs">

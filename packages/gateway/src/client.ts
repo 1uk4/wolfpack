@@ -7,6 +7,7 @@ import type { Network } from "./network.js";
 import { current, Operation } from "./operation.js";
 import { redactor } from "./redact.js";
 import { cap, textOf } from "./result.js";
+import { decide, type DecisionInput, type Refusal } from "./rules.js";
 
 export interface ServiceOptions {
   url: string;
@@ -15,6 +16,8 @@ export interface ServiceOptions {
   keyHeader?: { name: string; prefix: string };
   timeoutMs?: number;
   maxResponseBytes?: number;
+  /** All pages of one tool listing together. */
+  maxListBytes?: number;
   maxResultChars?: number;
   maxToolPages?: number;
   maxTools?: number;
@@ -29,22 +32,32 @@ export interface ListedTool {
 
 export type CallOutcome =
   | { status: "done"; text: string; isError: boolean; truncated: boolean }
-  /** `not_sent`: nothing reached the service. `unknown`: it may have run. Neither is retried. */
-  | { status: "not_sent" | "unknown"; error: GatewayError };
+  /**
+   * `not_sent`: the call did not and will not reach the service. `unknown`: it may have run. Neither is retried.
+   * `refusal` is set when the rules did not allow the call.
+   */
+  | { status: "not_sent" | "unknown"; error: GatewayError; refusal?: Refusal };
 
 export interface ServiceConnection {
   listTools(options?: { signal?: AbortSignal }): Promise<ListedTool[]>;
-  callTool(name: string, args: Record<string, unknown>, options?: { signal?: AbortSignal }): Promise<CallOutcome>;
+  /** Sends the call only if `decide` allows it for this tool. Never throws once the call may have been sent. */
+  callTool(
+    name: string,
+    args: Record<string, unknown>,
+    check: Omit<DecisionInput, "tool">,
+    options?: { signal?: AbortSignal },
+  ): Promise<CallOutcome>;
   close(): Promise<void>;
 }
 
-const toolPage = z.looseObject({ tools: z.array(z.looseObject({ name: z.string() })), nextCursor: z.string().optional() });
+const toolPage = z.looseObject({ tools: z.array(z.unknown()), nextCursor: z.string().optional() });
 const toolResult = z.looseObject({
   content: z.array(z.unknown()).optional(),
   structuredContent: z.unknown().optional(),
   isError: z.boolean().optional(),
 });
 
+const MAX_ERROR_CHARS = 500;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const RESERVED_HEADER = /^(host|content-length|content-type|accept|accept-encoding|connection|transfer-encoding|mcp-.*)$/i;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
@@ -61,7 +74,7 @@ function parse(options: ServiceOptions): URL {
 
 export async function connectServiceOn(network: Network, options: ServiceOptions): Promise<ServiceConnection> {
   const url = parse(options);
-  const { key, timeoutMs = 30_000, maxResultChars = 50_000, maxToolPages = 20, maxTools = 1000 } = options;
+  const { key, timeoutMs = 30_000, maxResultChars = 50_000, maxToolPages = 20, maxTools = 1000, maxListBytes = 8 * 1024 * 1024 } = options;
   const redact = redactor(key);
   const fetch = guardedFetch(
     {
@@ -80,49 +93,88 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
   );
   const transport = new StreamableHTTPClientTransport(url, { fetch });
 
-  async function run<T>(signal: AbortSignal | undefined, work: (request: { signal: AbortSignal; timeout: number }, op: Operation) => Promise<T>): Promise<T> {
-    const op = new Operation(timeoutMs, signal);
+  async function run<T>(
+    signal: AbortSignal | undefined,
+    work: (request: { signal: AbortSignal; timeout: number }) => Promise<T>,
+    { maxBytes, isCall = false }: { maxBytes?: number; isCall?: boolean } = {},
+  ): Promise<T> {
+    const op = new Operation(timeoutMs, signal, maxBytes);
     try {
       if (op.signal.aborted) throw new Error("aborted");
       // The library's own timer is set later than ours, so ours decides.
-      return await current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 }, op));
+      return await current.run(op, () => work({ signal: op.signal, timeout: timeoutMs + 1000 }));
     } catch (error) {
       if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent);
       if (error instanceof GatewayError) throw error;
-      if (error instanceof ProtocolError) throw new ServiceReply(redact.text(error.message), op.callSent);
+      if (error instanceof ProtocolError) {
+        if (isCall) throw new ServiceReply(cap(redact.text(error.message), MAX_ERROR_CHARS), op.callSent);
+        throw new GatewayError("server_error", "the service answered with an error");
+      }
       throw new GatewayError("server_error", "the service's answer could not be used", op.callSent);
     } finally {
       op.end();
     }
   }
 
+  /** Drops a tool that cannot be hashed, and every tool sharing a name: both then read as missing. */
+  function usable(listed: unknown[]): ListedTool[] {
+    const names = new Map<string, number>();
+    const tools: ListedTool[] = [];
+    for (const raw of listed) {
+      const given = (raw as { name?: unknown } | null)?.name;
+      if (typeof given !== "string") throw new GatewayError("server_error", "the service's answer could not be used");
+      const name = redact.text(given);
+      names.set(name, (names.get(name) ?? 0) + 1);
+      try {
+        tools.push({ name, hash: definitionHash(raw), definition: redact.deep(raw) as Record<string, unknown> });
+      } catch (error) {
+        if (!(error instanceof GatewayError)) throw error;
+      }
+    }
+    return tools.filter((tool) => names.get(tool.name) === 1);
+  }
+
   await run(options.signal, (request) => client.connect(transport, request));
 
   return {
     listTools: ({ signal } = {}) =>
-      run(signal, async (request) => {
-        const tools: ListedTool[] = [];
-        let cursor: string | undefined;
-        for (let page = 0; page < maxToolPages; page++) {
-          const answer = await client.request({ method: "tools/list", params: cursor === undefined ? {} : { cursor } }, toolPage, request);
-          if (tools.length + answer.tools.length > maxTools) throw new GatewayError("too_large", "the service lists too many tools");
-          for (const raw of answer.tools)
-            tools.push({ name: redact.text(raw.name), definition: redact.deep(raw) as Record<string, unknown>, hash: definitionHash(raw) });
-          cursor = answer.nextCursor;
-          if (cursor === undefined) return tools;
-        }
-        throw new GatewayError("too_large", "the service's tool list has too many pages");
-      }),
+      run(
+        signal,
+        async (request) => {
+          const listed: unknown[] = [];
+          let cursor: string | undefined;
+          for (let page = 0; page < maxToolPages; page++) {
+            const answer = await client.request({ method: "tools/list", params: cursor === undefined ? {} : { cursor } }, toolPage, request);
+            if (listed.length + answer.tools.length > maxTools) throw new GatewayError("too_large", "the service lists too many tools");
+            listed.push(...answer.tools);
+            cursor = answer.nextCursor;
+            if (cursor === undefined) return usable(listed);
+          }
+          throw new GatewayError("too_large", "the service's tool list has too many pages");
+        },
+        { maxBytes: maxListBytes },
+      ),
 
-    async callTool(name, args, { signal } = {}) {
+    async callTool(name, args, check, { signal } = {}) {
+      const decision = decide({ ...check, tool: name });
+      if (!decision.allowed)
+        return { status: "not_sent", refusal: decision.reason, error: new GatewayError("refused", "the rules do not allow this call") };
       const done = (raw: string, isError: boolean): CallOutcome => ({ status: "done", isError, ...cap(redact.text(raw), maxResultChars) });
       try {
-        const answer = await run(signal, (request) => client.request({ method: "tools/call", params: { name, arguments: args } }, toolResult, request));
-        return done(textOf(redact.deep(answer) as typeof answer), answer.isError === true);
+        const answer = await run(signal, (request) => client.request({ method: "tools/call", params: { name, arguments: args } }, toolResult, request), {
+          isCall: true,
+        });
+        try {
+          return done(textOf(redact.deep(answer) as typeof answer), answer.isError === true);
+        } catch {
+          throw new GatewayError("server_error", "the service's answer could not be used", true);
+        }
       } catch (error) {
-        if (!(error instanceof GatewayError)) throw error;
-        if (error instanceof ServiceReply && error.sent) return done(error.message, true);
-        return { status: error.sent ? "unknown" : "not_sent", error };
+        if (error instanceof ServiceReply && error.sent)
+          return { status: "done", isError: true, text: error.message, truncated: error.truncated };
+        if (error instanceof GatewayError) return { status: error.sent ? "unknown" : "not_sent", error };
+        // Anything unexpected: claim no more than that the call may have run.
+        return { status: "unknown", error: new GatewayError("server_error", "the service's answer could not be used", true) };
       }
     },
 
@@ -134,7 +186,9 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
 }
 
 class ServiceReply extends GatewayError {
-  constructor(message: string, sent: boolean) {
-    super("server_error", message, sent);
+  readonly truncated: boolean;
+  constructor({ text, truncated }: { text: string; truncated: boolean }, sent: boolean) {
+    super("server_error", `the service said: ${text}`, sent);
+    this.truncated = truncated;
   }
 }

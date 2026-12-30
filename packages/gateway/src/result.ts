@@ -17,5 +17,6 @@ export function textOf({ content = [], structuredContent }: RawResult): string {
 
 export function cap(text: string, max: number): { text: string; truncated: boolean } {
   if (text.length <= max) return { text, truncated: false };
-  return { text: `${text.slice(0, max)}\n[cut off: ${max} of ${text.length} characters shown]`, truncated: true };
+  const end = /[\uD800-\uDBFF]/.test(text.charAt(max - 1)) ? max - 1 : max;
+  return { text: `${text.slice(0, end)}\n[cut off: ${end} of ${text.length} characters shown]`, truncated: true };
 }

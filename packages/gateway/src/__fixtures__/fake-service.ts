@@ -20,12 +20,12 @@ export function json(res: http.ServerResponse, status: number, body: unknown, he
 }
 
 export async function fakeService({ era = "new", hook, tools, result }: FakeOptions = {}) {
-  const seen: { rpc: string; headers: http.IncomingHttpHeaders }[] = [];
+  const seen: { rpc: string | undefined; name: string | undefined; headers: http.IncomingHttpHeaders }[] = [];
   const server = http.createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
     const rpc: Rpc = raw ? JSON.parse(raw) : { method: req.method ?? "" };
-    seen.push({ rpc: rpc.method, headers: req.headers });
+    seen.push({ rpc: rpc.method, name: rpc.params?.name, headers: req.headers });
     if (hook?.(req, res, rpc) === true) return;
     if (req.method !== "POST") return void res.writeHead(200).end();
     const reply = (value: object, headers?: Record<string, string>) =>
@@ -48,7 +48,8 @@ export async function fakeService({ era = "new", hook, tools, result }: FakeOpti
     origin,
     url: `${origin}/mcp`,
     seen,
-    count: (method: string) => seen.filter((s) => s.rpc === method).length,
+    open: () => new Promise<number>((done) => server.getConnections((_, n) => done(n))),
+    count: (method: string | undefined) => seen.filter((s) => s.rpc === method).length,
     close: () =>
       new Promise<void>((done) => {
         server.closeAllConnections();

@@ -23,13 +23,15 @@ describe("addresses", () => {
     ["multicast IPv6", "ff02::1"],
     ["mapped loopback", "::ffff:127.0.0.1"],
     ["mapped metadata", "::ffff:a9fe:a9fe"],
+    ["NAT64 loopback", "64:ff9b::7f00:1"],
+    ["NAT64 metadata", "64:ff9b::a9fe:a9fe"],
   ])("refuses %s even for an approved private service", async (_, address) => {
     service = await fakeService();
     await expect(connect(service, {}, fakeNetwork(address))).rejects.toMatchObject(refused);
     expect(service.seen).toHaveLength(0);
   });
 
-  it.each(["10.1.2.3", "172.31.0.1", "192.168.0.9", "100.64.0.1", "fd12::1", "::ffff:10.0.0.1"])(
+  it.each(["10.1.2.3", "172.31.0.1", "192.168.0.9", "100.64.0.1", "fd12::1", "::ffff:10.0.0.1", "64:ff9b::a00:1"])(
     "refuses private %s unless this exact origin is approved",
     async (address) => {
       service = await fakeService();
@@ -57,6 +59,13 @@ describe("addresses", () => {
     await expect(connect(service, asPublic, network)).rejects.toMatchObject(refused);
   });
 
+  it.each(["10.0.0.5", "::ffff:10.0.0.5"])("refuses %s when it is one of this machine's own addresses", async (address) => {
+    service = await fakeService();
+    const network = { ...fakeNetwork(address), localAddresses: () => ["10.0.0.5"] };
+    await expect(connect(service, {}, network)).rejects.toMatchObject(refused);
+    expect(service.seen).toHaveLength(0);
+  });
+
   it("requires https for public services, and private addresses for approved plain http", async () => {
     service = await fakeService();
     await expect(connect(service, { approvedPrivateOrigin: undefined }, fakeNetwork("93.184.216.34"))).rejects.toMatchObject(refused);
@@ -74,6 +83,7 @@ describe("addresses", () => {
       {
         resolve: async () => [{ address: lookups++ < 1 ? "10.0.0.5" : "127.0.0.1", family: 4 }],
         dial: (address) => (dialled.push(address), "127.0.0.1"),
+        localAddresses: () => [],
       },
     );
     await expect(connection.listTools()).rejects.toMatchObject(refused);

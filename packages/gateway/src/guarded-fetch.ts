@@ -1,6 +1,6 @@
 import http from "node:http";
 import https from "node:https";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 import { classifyAddress } from "./addresses.js";
 import { GatewayError } from "./errors.js";
@@ -8,6 +8,19 @@ import type { Address, Network } from "./network.js";
 import { current, type Operation } from "./operation.js";
 
 const CONNECT_TIMEOUT_MS = 10_000;
+/** Answers to requests the service makes of us; each one opens a connection. */
+const MAX_REPLIES = 3;
+
+const family = (address: string) => (isIP(address) === 4 ? "ipv4" : "ipv6");
+
+function ownAddresses(network: Network): BlockList {
+  const own = new BlockList();
+  for (const entry of network.localAddresses()) {
+    const address = entry.split("%")[0] ?? "";
+    if (isIP(address)) own.addAddress(address, family(address));
+  }
+  return own;
+}
 
 export interface FetchPolicy {
   url: URL;
@@ -22,16 +35,18 @@ async function checkedAddresses(op: Operation, policy: FetchPolicy, network: Net
   const approved = policy.approvedPrivateOrigin === url.origin;
   if (url.protocol !== "https:" && !(url.protocol === "http:" && approved))
     throw op.fail("refused_address", "only https is allowed, or plain http to an approved private service");
-  const family = isIP(host);
-  const addresses = family
-    ? [{ address: host, family }]
-    : await abortable(op.signal, network.resolve(host)).catch(() => {
+  const literal = isIP(host);
+  const addresses = literal
+    ? [{ address: host, family: literal }]
+    : await abortable(op.wire, network.resolve(host)).catch(() => {
         throw op.fail("unreachable", "the service's name could not be resolved");
       });
   if (addresses.length === 0) throw op.fail("unreachable", "the service's name has no address");
+  const own = ownAddresses(network);
   for (const { address } of addresses) {
     const found = classifyAddress(address);
     if (found === "forbidden") throw op.fail("refused_address", "the service's address is never allowed");
+    if (own.check(address, family(address))) throw op.fail("refused_address", "the service's address belongs to this machine");
     if (found === "private" && !approved) throw op.fail("refused_address", "the service is on a private network that was not approved");
     if (found === "public" && url.protocol === "http:") throw op.fail("refused_address", "plain http would send the key over a public network");
   }
@@ -51,7 +66,15 @@ interface Attempt {
   connected: boolean;
 }
 
-function send(op: Operation, url: URL, address: string, init: RequestInit, headers: Record<string, string>, isCall: boolean): Promise<Attempt> {
+function send(
+  op: Operation,
+  url: URL,
+  address: string,
+  ca: string | undefined,
+  init: RequestInit,
+  headers: Record<string, string>,
+  isCall: boolean,
+): Promise<Attempt> {
   return new Promise((resolve) => {
     const secure = url.protocol === "https:";
     const name = url.hostname.replace(/^\[|\]$/g, "");
@@ -63,8 +86,11 @@ function send(op: Operation, url: URL, address: string, init: RequestInit, heade
       headers: { ...headers, host: url.host, "accept-encoding": "identity" },
       // The certificate is checked against the service's name, not the address.
       ...(secure && !isIP(name) ? { servername: name } : {}),
+      // Explicit, so that NODE_TLS_REJECT_UNAUTHORIZED cannot turn the check off.
+      rejectUnauthorized: true,
+      ...(ca === undefined ? {} : { ca }),
       agent: false,
-      signal: op.signal,
+      signal: op.wire,
     });
     let connected = false;
     const connectTimer = setTimeout(() => request.destroy(new Error("connect timeout")), CONNECT_TIMEOUT_MS);
@@ -90,7 +116,8 @@ function cappedBody(op: Operation, response: http.IncomingMessage, max: number):
     try {
       for await (const chunk of response as AsyncIterable<Buffer>) {
         size += chunk.byteLength;
-        if (size > max) throw op.fail("too_large", "the service's answer is too large");
+        op.bytes += chunk.byteLength;
+        if (size > max || op.bytes > op.maxBytes) throw op.fail("too_large", "the service's answer is too large");
         yield chunk;
       }
     } catch (error) {
@@ -101,10 +128,9 @@ function cappedBody(op: Operation, response: http.IncomingMessage, max: number):
   return Readable.toWeb(Readable.from(read())) as ReadableStream<Uint8Array>;
 }
 
-function isToolCall(body: RequestInit["body"]): boolean {
-  if (typeof body !== "string") return false;
-  const message = JSON.parse(body) as unknown;
-  return [message].flat().some((m) => (m as { method?: unknown } | null)?.method === "tools/call");
+function messagesIn(body: RequestInit["body"]): { method?: unknown; id?: unknown }[] {
+  if (typeof body !== "string") return [];
+  return [JSON.parse(body) as unknown].flat().map((m) => (m ?? {}) as { method?: unknown; id?: unknown });
 }
 
 export function guardedFetch(policy: FetchPolicy, network: Network) {
@@ -115,7 +141,11 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
     if (init.method === "GET") return new Response(null, { status: 405 });
     const url = new URL(input);
     if (url.origin !== policy.url.origin) throw op.fail("refused_address", "refused a request to another origin");
-    const isCall = isToolCall(init.body);
+    const messages = messagesIn(init.body);
+    const isCall = messages.some((m) => m.method === "tools/call");
+    const awaitsAnswer = messages.some((m) => m.method !== undefined && m.id !== undefined);
+    // Refused without failing the operation: the call it is waiting on is still good.
+    if (messages.some((m) => m.method === undefined) && op.repliesSent++ >= MAX_REPLIES) throw new Error("too many replies");
     if (isCall && op.callAttempts++ > 0) throw op.fail("server_error", "the service asked for the call to be sent again");
 
     const headers = Object.fromEntries(new Headers(init.headers));
@@ -123,8 +153,8 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
 
     let response: http.IncomingMessage | undefined;
     for (const { address } of await checkedAddresses(op, policy, network)) {
-      if (op.signal.aborted) break;
-      const attempt = await send(op, url, network.dial(address), init, headers, isCall);
+      if (op.wire.aborted) break;
+      const attempt = await send(op, url, network.dial(address), network.ca, init, headers, isCall);
       response = attempt.response;
       // Another address is only safe while nothing has been sent.
       if (response || attempt.connected) break;
@@ -143,10 +173,15 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
     if (status >= 500) throw refuse("server_error", `the service failed (HTTP ${status})`);
     if ((response.headers["content-encoding"] ?? "identity") !== "identity") throw refuse("server_error", "the service compressed its answer unasked");
 
-    const answer = new Headers();
-    for (let i = 0; i < response.rawHeaders.length; i += 2) answer.append(response.rawHeaders[i] ?? "", response.rawHeaders[i + 1] ?? "");
-    const empty = status === 204 || status === 205;
-    if (empty) response.resume();
-    return new Response(empty ? null : cappedBody(op, response, policy.maxResponseBytes), { status, headers: answer });
+    // Nothing reads a body that answers no request, and waiting for one would hold the connection.
+    const empty = status === 202 || status === 204 || status === 205 || (!awaitsAnswer && status < 300);
+    if (empty) response.destroy();
+    try {
+      const answer = new Headers();
+      for (let i = 0; i < response.rawHeaders.length; i += 2) answer.append(response.rawHeaders[i] ?? "", response.rawHeaders[i + 1] ?? "");
+      return new Response(empty ? null : cappedBody(op, response, policy.maxResponseBytes), { status, headers: answer });
+    } catch {
+      throw refuse("server_error", "the service's answer could not be used");
+    }
   };
 }

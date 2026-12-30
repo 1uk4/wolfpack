@@ -6,17 +6,17 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 
 `.` (`src/index.ts`) only:
 
-- `connectService(options)`: connect, list tools with their definition hashes, call a tool, close.
+- `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
 
-The caller runs `decide` before `callTool`; the connection does not check rules.
-
 ## What it guarantees
 
-- Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused.
+- Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused, and so is any address on this machine's own interfaces (a service on the same host cannot be reached).
 - No redirect is followed. Answers are size capped and every operation has a time limit.
-- A tool call is sent at most once. After a failure the outcome says `not_sent` or `unknown`.
+- A tool call is sent at most once. After a failure the outcome says `not_sent` or `unknown`; after `not_sent` it is never sent.
+- A listing drops a tool it cannot hash (nested too deeply, or a number beyond exact precision) and every tool whose name appears twice.
+- The service's own words reach an error message only on a failed tool call, capped and introduced by "the service said:".
 - The exact key is removed from results, tool definitions and error messages. A key the service returns encoded or in pieces is not recognised.
 - No server-initiated stream is opened, so list-change notices are not received.
 - Proxy environment variables are ignored.

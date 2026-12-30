@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide } from "./rules.js";
+import { decide, type ToolRule } from "./rules.js";
 
 const allow = { allow: true, definitionHash: "h1" };
 const ask = { tool: "read", rule: allow, blocked: [] as string[], currentHash: "h1" };
@@ -18,5 +18,11 @@ describe("decide", () => {
   it("refuses a changed or vanished definition", () => {
     expect(decide({ ...ask, currentHash: "h2" })).toEqual({ allowed: false, reason: "changed" });
     expect(decide({ ...ask, currentHash: undefined })).toEqual({ allowed: false, reason: "missing" });
+  });
+
+  it("does not allow a tool named like an object's own members", () => {
+    const rules: Record<string, ToolRule> = {};
+    for (const tool of ["constructor", "__proto__", "toString"])
+      expect(decide({ tool, rule: rules[tool], blocked: [], currentHash: "h" })).toEqual({ allowed: false, reason: "off" });
   });
 });

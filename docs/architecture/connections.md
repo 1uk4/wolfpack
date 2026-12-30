@@ -49,6 +49,10 @@ On the wolf's computer, in `<den>/connections/` (folder 0700, files 0600): `keyp
 
 On the hub, in its data folder: `connections/<wolf>/` (`state.json`, `tools-<id>.json`) and `connections-sealed/<wolf>.<changeId>`. Retiring or removing a wolf deletes both. The wolf keeps its key file when the hub stops listing a connection, because a restored hub looks the same as a removal.
 
+If `marks.json` is missing on a wolf that has had keys, or can't be read, the wolf loads no service and takes no key, because an old key could otherwise be accepted again. Restore the file. If you can't, wait five minutes after the last key or disconnect, then write `{}` to it with mode 600; the wolf picks it up by itself. Check the list of services afterwards, and disconnect again anything that came back.
+
+`marks.json` holds at most 1000 connections. When it is full the wolf takes no new key and says so in its log. Remove old entries that only have `disconnectedAt`, at least five minutes after the last change.
+
 A wolf that registers a different public key loses every Allow and must be given its keys again.
 
 ## Hub routes

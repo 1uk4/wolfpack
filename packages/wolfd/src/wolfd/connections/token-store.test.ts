@@ -1,11 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { StoredSignIn } from "@wolfpack/gateway";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createDenStore } from "./den-store.js";
 import { createSignInStore } from "./token-store.js";
 
-const NO_SUCH_PID = 2 ** 22 + 100;
 const SECRET = "secret-value-0001";
 
 const signIn: StoredSignIn = {
@@ -15,21 +15,16 @@ const signIn: StoredSignIn = {
 };
 
 let den = "";
-beforeEach(() => void (den = mkdtempSync(join(tmpdir(), "sign-ins-"))));
+beforeEach(() => {
+  den = mkdtempSync(join(tmpdir(), "sign-ins-"));
+  createDenStore(den).open();
+});
 afterEach(() => rmSync(den, { recursive: true, force: true }));
 
 const dir = () => join(den, "connections", "tokens");
 const file = () => join(dir(), "cn-a.json");
-const store = (waitMs = 2000, staleMs = 60_000) => createSignInStore(den, { waitMs, staleMs });
+const store = (waitMs = 2000) => createSignInStore(den, { waitMs });
 const save = () => store().locked("cn-a", (entry) => entry.write(signIn));
-const leaveLock = (pid: number, ageMs = 0) => {
-  mkdirSync(dir(), { recursive: true, mode: 0o700 });
-  chmodSync(join(den, "connections"), 0o700);
-  const lock = join(dir(), "cn-a.lock.1");
-  writeFileSync(lock, JSON.stringify({ pid, nonce: "other" }), { mode: 0o600 });
-  const then = new Date(Date.now() - ageMs);
-  utimesSync(lock, then, then);
-};
 const failure = (p: Promise<unknown>) =>
   p.then(
     () => expect.unreachable("it succeeded"),
@@ -64,8 +59,16 @@ describe("the sign-in store", () => {
     await failure(store().locked("../cn-a", async () => {}));
   });
 
-  it("lets one holder in at a time, also after a lock was abandoned", async () => {
-    leaveLock(NO_SUCH_PID);
+  it("saves nothing while the folder is not kept out of the den's sync", async () => {
+    rmSync(join(den, ".stignore"));
+    expect(await failure(save())).toContain("sync");
+    expect(existsSync(file())).toBe(false);
+  });
+
+  it("lets one holder in at a time, and clears what a crashed one left half-written", async () => {
+    await save();
+    const staged = join(dir(), "cn-a.tmp-1");
+    writeFileSync(staged, SECRET);
     let inside = 0;
     let most = 0;
     await Promise.all(
@@ -77,30 +80,13 @@ describe("the sign-in store", () => {
         }),
       ),
     );
-    expect(most).toBe(1);
+    expect([most, existsSync(staged)]).toEqual([1, false]);
   });
 
-  it("waits only so long for a live holder", async () => {
-    leaveLock(process.pid);
-    expect(await failure(store(100).locked("cn-a", async () => {}))).toContain("locked by another process");
-  });
-
-  it("takes over a lock that is too old, and the holder that lost it can no longer change anything", async () => {
-    await save();
-    let takenOver = () => {};
-    const waited = new Promise<void>((done) => (takenOver = done));
-    let holding = () => {};
-    const held = new Promise<void>((done) => (holding = done));
-    const slow = store().locked("cn-a", async (entry) => {
-      holding();
-      await waited;
-      return [await failure(entry.write({ ...signIn, savedAtMs: 2 })), await failure(entry.delete())];
+  it("waits only so long for a live holder, and only for the same connection", async () => {
+    await store().locked("cn-a", async () => {
+      expect(await failure(store(100).locked("cn-a", async () => {}))).toContain("locked by another process");
+      expect(await store(100).locked("cn-b", async () => "in")).toBe("in");
     });
-    await held;
-    await new Promise((done) => setTimeout(done, 60));
-    await store(2000, 30).locked("cn-a", (entry) => entry.write({ ...signIn, savedAtMs: 3 }));
-    takenOver();
-    for (const message of await slow) expect(message).toContain("lock was lost");
-    expect((await store().read("cn-a"))?.savedAtMs).toBe(3);
   });
 });

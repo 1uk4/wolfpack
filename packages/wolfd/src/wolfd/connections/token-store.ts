@@ -4,7 +4,6 @@ import {
   constants,
   fstatSync,
   fsyncSync,
-  linkSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -12,21 +11,18 @@ import {
   readdirSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import type { StoredSignIn, TokenStore } from "@wolfpack/gateway";
 import { ConnectionIdSchema } from "@wolfpack/protocol";
 import { StoreError } from "./den-store.js";
 
-/** Both must stay well above the gateway's time limit for one renewal (30 s). */
+/** Must stay well above the gateway's time limit for one renewal (30 s). */
 const WAIT_MS = 60_000;
-const STALE_MS = 120_000;
-const FREE = "free";
 
 const codeOf = (e: unknown) => (e as NodeJS.ErrnoException).code;
-const random = () => randomBytes(8).toString("hex");
 
 function assertPrivate(path: string, stat: { uid: number; mode: number }): void {
   if (process.getuid && stat.uid !== process.getuid()) throw new StoreError(`${path} is owned by another user`);
@@ -82,96 +78,28 @@ function privateDir(dir: string): void {
   assertPrivate(dir, stat);
 }
 
-function alive(pid: number): boolean {
+const busy = (e: unknown) => ((e as { errcode?: number }).errcode ?? 0) % 256 === 5;
+
+/** SQLite's write lock on an empty file per connection: the system frees it when the holder dies, and never while it lives. */
+function takeLock(path: string): DatabaseSync | undefined {
   try {
-    process.kill(pid, 0);
-    return true;
+    closeSync(openSync(path, "wx", 0o600));
   } catch (e) {
-    return codeOf(e) !== "ESRCH";
+    if (codeOf(e) !== "EEXIST") throw new StoreError(`${path} cannot be created (${codeOf(e)})`);
   }
-}
-
-// The lock is the highest `<id>.lock.<n>`. It is taken by creating the next one, never by removing a holder's file.
-function lockOf(dir: string, id: string, staleMs: number) {
-  const prefix = `${id}.lock.`;
-  const pathOf = (n: number) => join(dir, `${prefix}${n}`);
-  const numbers = () =>
-    readdirSync(dir)
-      .filter((name) => name.startsWith(prefix))
-      .map((name) => Number(name.slice(prefix.length)));
-  const top = () => Math.max(0, ...numbers());
-  const nonce = random();
-  const staged = () => {
-    const path = join(dir, `${id}.new-${random()}`);
-    return { path, write: (text: string) => writeNew(path, text) };
-  };
-  const holderOf = (n: number) => {
-    const text = readPrivate(pathOf(n));
-    if (text === undefined || text === FREE) return text;
-    try {
-      return JSON.parse(text) as { pid?: unknown; nonce?: unknown };
-    } catch {
-      return {};
-    }
-  };
-
-  function abandoned(n: number): boolean {
-    const holder = holderOf(n);
-    if (holder === FREE) return true;
-    if (holder === undefined) return false;
-    if (typeof holder.pid === "number" && !alive(holder.pid)) return true;
-    try {
-      return Date.now() - statSync(pathOf(n)).mtimeMs > staleMs;
-    } catch {
-      return false;
-    }
+  // Never opened to look at it: closing any handle to a file drops this process's locks on it.
+  const stat = lstatSync(path);
+  if (!stat.isFile()) throw new StoreError(`${path} is not a file`);
+  assertPrivate(path, stat);
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    return db;
+  } catch (e) {
+    db.close();
+    if (busy(e)) return undefined;
+    throw new StoreError(`${path} cannot be locked`);
   }
-
-  function take(): number | undefined {
-    const last = top();
-    if (last > 0 && !abandoned(last)) return undefined;
-    const n = last + 1;
-    const own = staged();
-    try {
-      // A link appears complete or not at all, and fails if the name exists.
-      own.write(JSON.stringify({ pid: process.pid, nonce }));
-      linkSync(own.path, pathOf(n));
-    } catch (e) {
-      // ENOENT: the holder cleared our staged file away.
-      if (codeOf(e) === "EEXIST" || codeOf(e) === "ENOENT") return undefined;
-      throw new StoreError(`${pathOf(n)} cannot be created (${codeOf(e)})`);
-    } finally {
-      rmSync(own.path, { force: true });
-    }
-    // We may have counted from an old listing: a higher number means the lock moved on.
-    if (top() > n) {
-      rmSync(pathOf(n), { force: true });
-      return undefined;
-    }
-    for (const name of readdirSync(dir)) {
-      const old = name.startsWith(prefix) && Number(name.slice(prefix.length)) < n;
-      if (old || name.startsWith(`${id}.tmp-`) || name.startsWith(`${id}.new-`)) rmSync(join(dir, name), { force: true });
-    }
-    return n;
-  }
-
-  const owns = (n: number) => {
-    const holder = holderOf(n);
-    return typeof holder === "object" && holder.nonce === nonce && top() === n;
-  };
-
-  return {
-    take,
-    assertHeld(n: number): void {
-      if (!owns(n)) throw new StoreError(`the lock was lost to another process: ${id}`);
-    },
-    release(n: number): void {
-      if (!owns(n)) return;
-      const free = staged();
-      free.write(FREE);
-      renameSync(free.path, pathOf(n));
-    },
-  };
 }
 
 function parseSignIn(text: string, path: string): StoredSignIn {
@@ -188,7 +116,7 @@ function parseSignIn(text: string, path: string): StoredSignIn {
 }
 
 /** The den store must have been opened first: it keeps `connections/` out of the den's sync. */
-export function createSignInStore(den: string, { waitMs = WAIT_MS, staleMs = STALE_MS }: { waitMs?: number; staleMs?: number } = {}): TokenStore {
+export function createSignInStore(den: string, { waitMs = WAIT_MS }: { waitMs?: number } = {}): TokenStore {
   const parent = join(den, "connections");
   const dir = join(parent, "tokens");
 
@@ -196,8 +124,18 @@ export function createSignInStore(den: string, { waitMs = WAIT_MS, staleMs = STA
     if (!ConnectionIdSchema.safeParse(id).success) throw new StoreError("that is not a connection id");
     privateDir(parent);
     privateDir(dir);
-    return { id, path: join(dir, `${id}.json`) };
+    return { path: join(dir, `${id}.json`), lock: join(dir, `${id}.lock`), staged: `${id}.tmp-` };
   };
+
+  function assertUnsynced(): void {
+    let first: string | undefined;
+    try {
+      first = readFileSync(join(den, ".stignore"), "utf8").split(/\r?\n/)[0];
+    } catch {
+      first = undefined;
+    }
+    if (first !== "/connections") throw new StoreError("sign-ins are not kept out of the den's sync, so none is saved");
+  }
 
   const read = async (connectionId: string) => {
     const { path } = checked(connectionId);
@@ -208,33 +146,31 @@ export function createSignInStore(den: string, { waitMs = WAIT_MS, staleMs = STA
   return {
     read,
     async locked(connectionId, run) {
-      const { id, path } = checked(connectionId);
-      const lock = lockOf(dir, id, staleMs);
+      const { path, lock, staged } = checked(connectionId);
       const deadline = Date.now() + waitMs;
-      let held = lock.take();
+      let held = takeLock(lock);
       while (held === undefined) {
-        if (Date.now() >= deadline) throw new StoreError(`the sign-in of ${id} is locked by another process; try again`);
+        if (Date.now() >= deadline) throw new StoreError(`the sign-in of ${connectionId} is locked by another process; try again`);
         await new Promise((done) => setTimeout(done, 10 + Math.random() * 20));
-        held = lock.take();
+        held = takeLock(lock);
       }
-      const n = held;
       try {
+        for (const name of readdirSync(dir)) if (name.startsWith(staged)) rmSync(join(dir, name), { force: true });
         return await run({
-          read: () => read(id),
+          read: () => read(connectionId),
           async write(signIn) {
-            const tmp = join(dir, `${id}.tmp-${random()}`);
+            assertUnsynced();
+            const tmp = join(dir, `${staged}${randomBytes(8).toString("hex")}`);
             try {
               writeNew(tmp, JSON.stringify(signIn));
-              lock.assertHeld(n);
               renameSync(tmp, path);
               syncDir(dir);
             } catch (e) {
               rmSync(tmp, { force: true });
-              throw e instanceof StoreError ? e : new StoreError(`${path} cannot be written (${codeOf(e)})`);
+              throw new StoreError(`${path} cannot be written (${codeOf(e)})`);
             }
           },
           async delete() {
-            lock.assertHeld(n);
             try {
               rmSync(path, { force: true });
               syncDir(dir);
@@ -244,11 +180,7 @@ export function createSignInStore(den: string, { waitMs = WAIT_MS, staleMs = STA
           },
         });
       } finally {
-        try {
-          lock.release(n);
-        } catch {
-          // Left held: it counts as abandoned once this process ends or the lock grows old.
-        }
+        held.close();
       }
     },
   };

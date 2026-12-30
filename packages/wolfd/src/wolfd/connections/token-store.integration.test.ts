@@ -4,10 +4,16 @@ import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { build } from "esbuild";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createDenStore } from "./den-store.js";
 import { createSignInStore } from "./token-store.js";
 
 const CHILD = fileURLToPath(new URL("./__fixtures__/sign-in-child.ts", import.meta.url));
+const out = mkdtempSync(join(tmpdir(), "sign-in-child-"));
+const bundle = join(out, "child.mjs");
+beforeAll(() => build({ entryPoints: [CHILD], outfile: bundle, bundle: true, platform: "node", format: "esm", logLevel: "error" }));
+afterAll(() => rmSync(out, { recursive: true, force: true }));
 const children: ChildProcess[] = [];
 let cleanUp = () => {};
 afterEach(() => {
@@ -36,6 +42,7 @@ async function setup() {
     server.close();
     rmSync(den, { recursive: true, force: true });
   };
+  createDenStore(den).open();
   const store = createSignInStore(den);
   await store.locked("cn-a", (entry) =>
     entry.write({
@@ -48,7 +55,7 @@ async function setup() {
 }
 
 async function start(den: string, mode: string) {
-  const child = spawn(process.execPath, ["--experimental-strip-types", CHILD, den, mode], { stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  const child = spawn(process.execPath, [bundle, den, mode], { stdio: ["ignore", "inherit", "inherit", "ipc"] });
   children.push(child);
   const next = () =>
     new Promise<string>((resolve, reject) => {

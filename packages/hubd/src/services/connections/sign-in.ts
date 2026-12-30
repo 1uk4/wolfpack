@@ -17,6 +17,11 @@ type Core = {
   now: () => number;
 };
 
+const ANSWER_IN_FLIGHT_MS = 5 * 60_000;
+
+export const finishIsOver = (c: StoredConnection, now: number) =>
+  c.pending?.kind === "sign_in_finish" && (!c.signIn || Date.parse(c.signIn.expiresAt) + ANSWER_IN_FLIGHT_MS <= now);
+
 const wait = (c: StoredConnection) => {
   if (c.state !== "connected") c.state = "waiting";
 };
@@ -29,9 +34,10 @@ export const ackSignIn = {
     settle(c);
     if (!body.ok) return;
     if (!body.signIn) throw new HubError("invalid_request", "a sign-in start is answered with its address");
-    const { protocol, origin } = new URL(body.signIn.authorizeUrl);
-    if (protocol !== "https:" && origin !== attempt.privateOrigin)
-      throw new HubError("invalid_request", "the sign-in address must be https, or on the approved private origin");
+    const { authorizeUrl, issuer, tokenOrigin } = body.signIn;
+    for (const { protocol, origin } of [authorizeUrl, issuer, tokenOrigin].map((address) => new URL(address)))
+      if (protocol !== "https:" && origin !== attempt.privateOrigin)
+        throw new HubError("invalid_request", "a sign-in address must be https, or on the approved private origin");
     c.signIn = { ...body.signIn, attemptId: attempt.changeId, ...(attempt.privateOrigin ? { privateOrigin: attempt.privateOrigin } : {}) };
     delete c.failure;
   },

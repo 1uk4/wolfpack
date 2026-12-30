@@ -18,7 +18,7 @@ import {
 } from "@wolfpack/protocol";
 import { HubError } from "../../server/errors.js";
 import { createConnectionFiles, isSealedKind, type StoredConnection, type WolfState } from "./connection-files.js";
-import { ackSignIn, createSignInOps, signInChange } from "./sign-in.js";
+import { ackSignIn, createSignInOps, finishIsOver, signInChange } from "./sign-in.js";
 
 const POSTHOG_DOMAIN = "posthog.com";
 const LOST = "The hub no longer has what was sealed. Enter it again.";
@@ -84,6 +84,17 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     cache.set(wolf, draft);
     tidy(wolf);
   }
+  function dropOverdueFinishes(wolf: string): void {
+    if (!load(wolf).connections.some((c) => finishIsOver(c, now()))) return;
+    commit(wolf, (d) => {
+      for (const c of d.connections.filter((x) => finishIsOver(x, now()))) {
+        delete c.pending;
+        ackSignIn.failed(c, "stale_sign_in");
+        c.failure = { reason: "stale_sign_in", message: "The wolf did not answer in time. Sign in again.", at: stamp() };
+        c.updatedAt = stamp();
+      }
+    });
+  }
   const find = (state: WolfState, id: string): StoredConnection => {
     const c = state.connections.find((x) => x.id === id);
     if (!c) throw noConnection();
@@ -143,11 +154,13 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
 
   return {
     list(wolf: string): { connections: Connection[]; wolfKey?: WolfConnectionKey } {
+      dropOverdueFinishes(wolf);
       const s = load(wolf);
       return { connections: s.connections.map((c) => view(wolf, c)), ...(s.key ? { wolfKey: s.key } : {}) };
     },
 
     detail(wolf: string, id: string, blocks: ServiceBlock[], page: { limit: number; cursor?: string }) {
+      dropOverdueFinishes(wolf);
       const c = find(load(wolf), id);
       const origin = new URL(c.url).origin;
       const mine = blocks.filter((b) => b.service === c.service || b.service === origin);
@@ -288,6 +301,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     },
 
     changes(wolf: string): (ConnectionChange | SignInChange)[] {
+      dropOverdueFinishes(wolf);
       const queued = load(wolf)
         .connections.flatMap((c) => [
           ...(c.pending ? [{ c, p: c.pending as NonNullable<StoredConnection["pending"]> | SignOut }] : []),
@@ -395,6 +409,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const sealed = files.sealedNames();
       for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed)])) {
         if (active.has(wolf)) {
+          attempt(`dropping overdue sign-ins of ${wolf}`, () => dropOverdueFinishes(wolf));
           tidy(wolf);
           continue;
         }

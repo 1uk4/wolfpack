@@ -510,6 +510,8 @@ describe("service sign-in", () => {
       `https://login.example.com/${"a".repeat(5000)}`,
     ])
       expect((await call(w1, "POST", `${W1}/connection-changes/ch-1/ack`, { ok: true, signIn: offer({ authorizeUrl }) })).status, authorizeUrl).toBe(400);
+    for (const extra of [{ issuer: "http://login.example.com" }, { tokenOrigin: "http://login.example.com" }])
+      expect((await call(w1, "POST", `${W1}/connection-changes/ch-1/ack`, { ok: true, signIn: offer(extra) })).status, Object.keys(extra)[0]).toBe(400);
     expect((await one("cn-s")).signIn).toBeUndefined();
     const url = "http://tools.internal.example/mcp";
     await ok(owner, "POST", `${W1}/connections`, {
@@ -596,6 +598,34 @@ describe("service sign-in", () => {
     expect(after).toMatchObject({ state: "needs_sign_in", failure: { reason: "bad_seal" } });
     expect(after.signIn).toBeUndefined();
     expect(await statuses("cn-s")).toEqual({ read: "off" });
+  });
+
+  it("deletes a sealed pasted address the wolf never fetched once its attempt is long over", async () => {
+    await createSignIn();
+    await ack("ch-1", { ok: true, signIn: offer() });
+    await finish("ch-1", "ch-2");
+    const path = join(dir, "connections", "w1", "state.json");
+    const expireAt = async (ms: number) => {
+      const state = JSON.parse(readFileSync(path, "utf8"));
+      state.connections[0].signIn.expiresAt = new Date(ms).toISOString();
+      writeFileSync(path, JSON.stringify(state));
+      await restart();
+    };
+    await expireAt(Date.now() - 1000);
+    expect(await changes()).toHaveLength(1);
+    await expireAt(Date.now() - 3600_000);
+    expect(await changes()).toEqual([]);
+    expect(holding("PASTED")).toEqual([]);
+    const after = await one("cn-s");
+    expect(after).toMatchObject({ state: "needs_sign_in", failure: { reason: "stale_sign_in" } });
+    expect(after.signInPending).toBeUndefined();
+  });
+
+  it("refuses a status that belongs to the other kind of connection", async () => {
+    await createSignIn();
+    await connected("cn-a", "ch-a");
+    const put = async (id: string, state: string) => (await call(w1, "PUT", `${W1}/connections/${id}/status`, { state, reason: "unreachable" })).status;
+    expect([await put("cn-a", "needs_sign_in"), await put("cn-s", "key_failed")]).toEqual([400, 400]);
   });
 
   it("reads a connection stored before sign-ins as a key connection", async () => {

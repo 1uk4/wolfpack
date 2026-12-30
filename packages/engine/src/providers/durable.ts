@@ -83,6 +83,10 @@ export function adaptToDurable(ext: Extension, config: AdapterConfig): PiDurable
       async execute(args, api, ctx) {
         const conversationId = Number(api.conversationId);
         const context: ToolContext = { cwd: wolfDen, wolfDen, wolfName, conversationId, signal: ctx.abortSignal, ...readsFor(conversationId) };
+        context.keepIfAborted = async (text) => {
+          api.output(text);
+          await api.details({}, ctx);
+        };
         return toDurableResult(await tool.execute(args, context));
       },
     }),

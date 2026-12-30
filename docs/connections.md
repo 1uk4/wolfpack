@@ -90,7 +90,7 @@ If several wolves are signed in to a service with the same account, signing one 
 
 ## Disconnect
 
-Choose **Disconnect**. The service is turned off at once. The wolf deletes its copy of the key or sign-in now, or when it next comes online; until then the screen shows the disconnect as pending. For a sign-in, the wolf also asks the service to end the access, but the screen does not say whether it did. To be sure, end the access on the service's own page.
+Choose **Disconnect**. The service is turned off at once. The wolf deletes its copy of the key or sign-in now, or when it next comes online; until then the screen shows the disconnect as pending. For a sign-in, the wolf also asks the service to end the access, if the service has a way to, but the screen does not say whether it did. To be sure, end the access on the service's own page.
 
 **The sure way to stop a key or a sign-in is to end it at the service.** Do that too.
 

@@ -22,7 +22,7 @@ Rejected: a listener on the wolf's computer, which the owner's browser on anothe
 
 - "Not protected" also holds for a sign-in: the wolf's shell, other wolves under the same user and the computer's administrator can read the tokens.
 - A hostile service can name an honest sign-in server and use a client ID that belongs to someone else there. This cannot be fully prevented when wolfpack registers itself. The owner's check of the names shown is the defence.
-- A new sign-in that is refused, for example because permissions are missing, is also ended at the service, but only when the wolf has no older sign-in to it: some providers would end that one too. The new access then stays unused at the service. The same goes for the old access after signing in again.
+- When a new sign-in is refused, for example because permissions are missing, the wolf asks the service to end it, if the service has a way to. It does not ask when it has an older sign-in there, because some providers would end that one too; the new access then stays unused at the service. After signing in again, the old access can stay open there in the same way.
 - Some services end every access of an account when one is ended. Signing one wolf out can then sign out another that uses the same account. Neither the wolf nor the hub knows which account was used, so neither can warn.
 - Services that do not publish where to sign in, or do not let wolfpack register, need a key.
 - Pasting an address is clumsy. Catching it automatically can be added later without changing where tokens live.

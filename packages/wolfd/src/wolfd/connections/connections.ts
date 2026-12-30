@@ -1,9 +1,21 @@
-import { connectService, GatewayError, type CallOutcome, type ListedTool, type ServiceOptions, type ToolListing, type ToolRule } from "@wolfpack/gateway";
-import type { AckConnectionChangeBody, ConnectionChange, ConnectionStatusBody, SignInChange } from "@wolfpack/protocol";
+import {
+  connectService,
+  GatewayError,
+  guardedRequester,
+  type CallOutcome,
+  type ListedTool,
+  type Requester,
+  type ServiceConnection,
+  type ServiceOptions,
+  type ToolListing,
+  type ToolRule,
+} from "@wolfpack/gateway";
+import { parseGoogleUrl, type AckConnectionChangeBody, type ConnectionChange, type ConnectionStatusBody, type SignInChange } from "@wolfpack/protocol";
 import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
 import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
+import { GOOGLE_ORIGINS, googleService } from "./google.js";
 import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
 
 const POLL_MS = 5_000;
@@ -40,6 +52,8 @@ export interface ConnectionsOptions {
   log: (line: string) => void;
   connect?: typeof connectService;
   oauth?: OAuthPort;
+  /** What a Google connection's requests go through. */
+  requester?: Requester;
   now?: () => number;
   pollMs?: number;
 }
@@ -61,6 +75,7 @@ function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> 
 
 export function createConnections(o: ConnectionsOptions): Connections {
   const { seal, now = Date.now, connect = connectService, oauth = systemOAuth, pollMs = POLL_MS } = o;
+  const requester = o.requester ?? guardedRequester({ allowedOrigins: [...GOOGLE_ORIGINS] });
   const log = (line: string) => o.log(`connections: ${line}`);
   const store = createDenStore(o.den);
   const stopping = new AbortController();
@@ -141,11 +156,13 @@ export function createConnections(o: ConnectionsOptions): Connections {
   async function withService<T>(
     record: ConnectionRecord,
     signal: AbortSignal,
-    work: (s: Awaited<ReturnType<typeof connect>>, key: string) => Promise<T>,
+    work: (s: ServiceConnection, key: string) => Promise<T>,
     key = record.key,
   ): Promise<T> {
     if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, token));
-    const service = await connect(serviceOptions(record, signal, key));
+    const service = parseGoogleUrl(record.url)
+      ? googleService({ connectionId: record.id, token: key, requester, retired: retirement(record).signal })
+      : await connect(serviceOptions(record, signal, key));
     try {
       return await work(service, key);
     } finally {

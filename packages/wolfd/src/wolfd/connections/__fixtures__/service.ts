@@ -14,6 +14,7 @@ export interface SignInState {
   revoked: string[];
   codes: Map<string, string>;
   granted: string | undefined;
+  holdRefresh: Promise<void> | undefined;
 }
 
 export const signInState = (): SignInState => ({
@@ -27,6 +28,7 @@ export const signInState = (): SignInState => ({
   revoked: [],
   codes: new Map(),
   granted: undefined,
+  holdRefresh: undefined,
 });
 
 export function signInAt(signIn: SignInState, address: string, issuer: string): string {
@@ -38,7 +40,7 @@ export function signInAt(signIn: SignInState, address: string, issuer: string): 
   return back.href;
 }
 
-function authServer(s: SignInState, origin: string, path: string, body: string, res: http.ServerResponse): void {
+async function authServer(s: SignInState, origin: string, path: string, body: string, res: http.ServerResponse): Promise<void> {
   const reply = (status: number, value: object) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(value));
@@ -63,6 +65,7 @@ function authServer(s: SignInState, origin: string, path: string, body: string, 
   if (path !== "/token") return void res.writeHead(404).end();
   const grant = form.get("grant_type") ?? "";
   s.grants.push(grant);
+  if (grant === "refresh_token") await s.holdRefresh;
   if (grant === "refresh_token" && s.refuseRefresh) return reply(400, { error: "invalid_grant" });
   if (grant === "authorization_code") {
     const challenge = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");

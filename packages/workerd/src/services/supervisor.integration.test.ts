@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkerdServer } from "../router/proxy.js";
+import { PackFileSchema } from "@wolfpack/protocol";
 import { Supervisor, backoffDelay, defaultWolfdCommand } from "./supervisor.js";
 import { FAKE_COMMAND, FAKE_WOLF, makeWolves, until } from "../testing/helpers.js";
 
@@ -20,6 +21,126 @@ describe("backoffDelay", () => {
   it("doubles from base and caps", () => {
     const b = { baseMs: 500, capMs: 30_000, healthyResetMs: 60_000 };
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((n) => backoffDelay(n, b))).toEqual([500, 1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  });
+});
+
+function stubbornWolf(root: string, onTerm: string): string[] {
+  const script = join(root, "stubborn.mjs");
+  writeFileSync(
+    script,
+    `import { spawnSync } from "node:child_process";
+import { existsSync, writeFileSync, writeSync } from "node:fs";
+const root = ${JSON.stringify(root)};
+const name = process.argv[process.argv.indexOf("--config") + 1].split("/").at(-2);
+const report = (byte = "S") => process.env.WOLFPACK_SIGN_IN_PIPE === "3" && writeSync(3, byte);
+const released = (then) => setInterval(() => existsSync(root + "/release") && then(), 20);
+setInterval(() => {}, 1000);
+process.on("SIGTERM", () => { ${onTerm} });
+console.log("wolfd: " + name + " serving http://127.0.0.1:9");`,
+  );
+  return [process.execPath, script];
+}
+
+describe("Supervisor stopping a wolf that is saving a renewed sign-in", { timeout: 30_000 }, () => {
+  let lines: string[] = [];
+  const kills = () => lines.filter((l) => l.includes("grace expired")).length;
+  const started = async (names: string[], onTerm: string, graces: { graceMs?: number; savingGraceMs?: number }) => {
+    const m = makeWolves(...names);
+    root = m.root;
+    lines = [];
+    sup = new Supervisor({ wolves: m.wolves, command: stubbornWolf(root, onTerm), ...graces, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    return sup;
+  };
+  const release = () => writeFileSync(join(root, "release"), "");
+  const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("waits past the usual grace for it to end by itself", async () => {
+    const s = await started(["alpha"], "report(); released(() => process.exit(0));", { graceMs: 2000, savingGraceMs: 60_000 });
+    const stopping = s.stop();
+    await pause(3000);
+    release();
+    await stopping;
+    expect(kills()).toBe(0);
+  });
+
+  it("ends one soon that hangs after it saved", async () => {
+    const s = await started(["alpha"], `report(); released(() => report("D"));`, { graceMs: 2000, savingGraceMs: 60_000 });
+    const stopping = s.stop();
+    await pause(3000);
+    expect(kills()).toBe(0);
+    release();
+    await stopping;
+    expect(kills()).toBe(1);
+  });
+
+  it("stops several wolves side by side", async () => {
+    const onTerm = `writeFileSync(root + "/" + name + ".term", ""); setInterval(() => existsSync(root + "/alpha.term") && existsSync(root + "/beta.term") && process.exit(0), 20);`;
+    await (await started(["alpha", "beta"], onTerm, {})).stop();
+    expect(kills()).toBe(0);
+  });
+
+  it("still kills one that keeps reporting and hangs", async () => {
+    await (await started(["alpha"], "report(); setInterval(report, 100);", { graceMs: 300, savingGraceMs: 1500 })).stop();
+    expect(kills()).toBe(1);
+  });
+
+  it.each([
+    ["a logged line", `console.error("oops\\nS"); console.log("S");`],
+    [
+      "a process the wolf started",
+      `spawnSync("sh", ["-c", 'printf S >&3; : > "$0"', root + "/ran"], { stdio: "inherit" }); if (!existsSync(root + "/ran")) process.exit(0);`,
+    ],
+    ["junk on the pipe", `report("junk\\n{not json\\n");`],
+    [
+      "an endless line on the pipe",
+      `const chunk = Buffer.alloc(1 << 20, "x"); for (let left = 4 * chunk.length; left > 0; ) { try { left -= writeSync(3, chunk); } catch (e) { if (e.code !== "EAGAIN") throw e; } }`,
+    ],
+  ])("gives no extra time for %s", async (_, forge) => {
+    const s = await started(["alpha"], `${forge} writeFileSync(root + "/forged", "");`, { graceMs: 5000, savingGraceMs: 60_000 });
+    await s.stop();
+    expect(existsSync(join(root, "forged"))).toBe(true);
+    expect(kills()).toBe(1);
+  });
+
+  it("leaves no process when a restart races the stop", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, log: () => {} });
+    sup.start();
+    await sup.whenSettled();
+    const restarted = expect(sup.restartWolf("alpha")).rejects.toThrow("shutting down");
+    await sup.stop();
+    await restarted;
+    expect(sup.status().map((w) => [w.state, w.pid])).toEqual([["stopped", null]]);
+  });
+
+  it("still writes the wolves' files when a pack arrives during a stop", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    writeFileSync(join(root, "local.yaml"), "version: 1\nmachine: mac\n");
+    const pack = PackFileSchema.parse({
+      version: 1,
+      revision: 1,
+      pack: { id: "demo", name: "Demo", owner: "owner" },
+      machines: { mac: {} },
+      wolves: { alpha: { machine: "mac" } },
+    });
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, log: () => {} });
+    await sup.stop();
+    expect((await sup.applyPack({ stateDir: root, pack, prev: undefined, generate: true })).written).toEqual(["alpha"]);
+  });
+
+  it("waits, when stopping, for a wolf that is being removed", async () => {
+    const s = await started(["alpha"], "released(() => process.exit(0));", { graceMs: 20_000 });
+    const removing = s.removeWolf("alpha");
+    let stopped = false;
+    const stopping = s.stop().then(() => (stopped = true));
+    await pause(100);
+    expect(stopped).toBe(false);
+    release();
+    await Promise.all([removing, stopping]);
   });
 });
 

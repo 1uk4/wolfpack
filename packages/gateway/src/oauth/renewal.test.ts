@@ -237,4 +237,33 @@ describe("a kept sign-in", () => {
     await Promise.all([renewing, replaced]);
     expect(await get(s)).toBe("new-sign-in");
   });
+
+  it("stops only once a renewal that was sent, and a sign-in being saved, are saved", async () => {
+    const s = await setup();
+    const release = s.hold();
+    const renewing = get(s);
+    await arrived(s);
+    const saved = s.keeper.keep("cn-a", s.session, { accessToken: "new-sign-in", refreshToken: "new-refresh" });
+    let stopped = false;
+    const stopping = s.keeper.stop().then(() => (stopped = true));
+    await new Promise((done) => setTimeout(done, 50));
+    expect([stopped, s.keeper.renewing()]).toEqual([false, true]);
+    release();
+    await stopping;
+    expect((await s.stored())?.tokens.accessToken).toBe("new-sign-in");
+    expect(s.keeper.renewing()).toBe(false);
+    await Promise.all([renewing, saved]);
+  });
+
+  it("sends nothing once stopping, also for a renewal still waiting for the store", async () => {
+    const s = await setup();
+    let free = () => {};
+    const held = s.store.locked("cn-a", () => new Promise<void>((done) => (free = done)));
+    const waiting = kind(get(s));
+    while (s.state.locks < 2) await new Promise((done) => setTimeout(done, 5));
+    await s.keeper.stop();
+    free();
+    await held;
+    expect([await waiting, await kind(get(s)), s.sent()]).toEqual(["aborted", "aborted", []]);
+  });
 });

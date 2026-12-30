@@ -14,6 +14,8 @@ export interface TokenKeeper {
   keep(connectionId: string, session: OAuthSession, tokens: TokenSet): Promise<void>;
   /** Returns what was deleted, for revoking. */
   forget(connectionId: string): Promise<StoredSignIn | undefined>;
+  stop(): Promise<void>;
+  renewing(): boolean;
 }
 
 const signInAgain = () => new GatewayError("needs_sign_in", "this service needs a new sign-in");
@@ -32,7 +34,9 @@ function live(signIn: StoredSignIn | undefined): StoredSignIn {
   return signIn;
 }
 
-async function renew(network: Network, entry: LockedSignIn, rejected: string | undefined): Promise<string> {
+type Spend = <T>(run: () => Promise<T>) => Promise<T>;
+
+async function renew(network: Network, entry: LockedSignIn, rejected: string | undefined, spend: Spend): Promise<string> {
   const signIn = live(await entry.read());
   const { session, tokens } = signIn;
   const refused = tokens.accessToken === rejected;
@@ -45,18 +49,21 @@ async function renew(network: Network, entry: LockedSignIn, rejected: string | u
   }
   // A store that cannot save must fail before the refresh token is spent.
   await entry.write(signIn);
-  let renewed: TokenSet;
-  try {
-    renewed = await refreshTokensOn(network, session, tokens.refreshToken, { timeoutMs: RENEWAL_TIMEOUT_MS });
-  } catch (error) {
-    if (needsSignIn(error)) await dead();
-    throw error;
-  }
-  const scopes = renewed.scopes ?? tokens.scopes;
-  await entry.write({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }).catch(() => {
-    throw new GatewayError("server_error", "the renewed sign-in could not be saved", true);
+  const { refreshToken } = tokens;
+  return spend(async () => {
+    let renewed: TokenSet;
+    try {
+      renewed = await refreshTokensOn(network, session, refreshToken, { timeoutMs: RENEWAL_TIMEOUT_MS });
+    } catch (error) {
+      if (needsSignIn(error)) await dead();
+      throw error;
+    }
+    const scopes = renewed.scopes ?? tokens.scopes;
+    await entry.write({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }).catch(() => {
+      throw new GatewayError("server_error", "the renewed sign-in could not be saved", true);
+    });
+    return renewed.accessToken;
   });
-  return renewed.accessToken;
 }
 
 function waitFor<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
@@ -71,6 +78,18 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promi
 
 export function tokenKeeperOn(network: Network, store: TokenStore): TokenKeeper {
   const renewals = new Map<string, Promise<string>>();
+  const sent = new Set<Promise<unknown>>();
+  const saving = new Set<Promise<unknown>>();
+  let stopping = false;
+
+  function track<T>(set: Set<Promise<unknown>>, promise: Promise<T>): Promise<T> {
+    set.add(promise);
+    const done = () => void set.delete(promise);
+    promise.then(done, done);
+    return promise;
+  }
+
+  const spend: Spend = (run) => (stopping ? Promise.reject(new GatewayError("aborted", "no sign-in is renewed while stopping")) : track(sent, run()));
 
   function shared(connectionId: string, rejected: string | undefined, again = false): Promise<string> {
     const running = renewals.get(connectionId);
@@ -84,7 +103,7 @@ export function tokenKeeperOn(network: Network, store: TokenStore): TokenKeeper 
         },
       );
     const renewal = store
-      .locked(connectionId, (entry) => renew(network, entry, rejected))
+      .locked(connectionId, (entry) => renew(network, entry, rejected, spend))
       .finally(() => {
         if (renewals.get(connectionId) === renewal) renewals.delete(connectionId);
       });
@@ -110,7 +129,16 @@ export function tokenKeeperOn(network: Network, store: TokenStore): TokenKeeper 
         return signIn.tokens.accessToken;
       }
     },
-    keep: (connectionId, session, tokens) => change(connectionId, (entry) => entry.write({ session, tokens, savedAtMs: Date.now() })),
+    keep: (connectionId, session, tokens) =>
+      track(
+        saving,
+        change(connectionId, (entry) => entry.write({ session, tokens, savedAtMs: Date.now() })),
+      ),
+    renewing: () => sent.size > 0,
+    async stop() {
+      stopping = true;
+      while (sent.size + saving.size > 0) await Promise.allSettled([...sent, ...saving]);
+    },
     forget: (connectionId) =>
       change(connectionId, async (entry) => {
         // An unreadable record is deleted all the same.

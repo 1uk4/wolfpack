@@ -183,6 +183,25 @@ describe("browser sign-in on the wolf", () => {
     expect(auth.grants).toEqual(["authorization_code", "refresh_token"]);
   });
 
+  it("does not finish stopping until a renewal that was sent is saved", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.life = 0.001;
+    await signIn(c);
+    let release = () => {};
+    auth.holdRefresh = new Promise((done) => (release = done));
+    const calling = call(c);
+    while (!auth.grants.includes("refresh_token")) await new Promise((done) => setTimeout(done, 5));
+    let stopped = false;
+    const stopping = c.stop().then(() => (stopped = true));
+    expect(await calling).toMatchObject({ status: "not_sent" });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(stored()).toBe("access-secret-2");
+  });
+
   it("renews and lists again after a 401", async () => {
     const c = await signedIn();
     auth.valid.clear();

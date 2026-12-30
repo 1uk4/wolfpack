@@ -756,12 +756,13 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     if (feed) clearInterval(feed);
     if (signingTimer) clearInterval(signingTimer);
     if (activityFeedTimer) clearInterval(activityFeedTimer);
+    const children = supervisor.stop();
     await outboxFlusher?.stop();
     clearTimeout(usageStart);
     await usagePoster?.stop();
     await link?.stop();
     await server.close();
-    await supervisor.stop();
+    await children;
     for (const w of workServers) await w.close().catch(() => {});
   }
   return {

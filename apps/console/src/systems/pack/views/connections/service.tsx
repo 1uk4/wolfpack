@@ -54,7 +54,7 @@ export function ServiceScreen({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   usePoll(q.data !== undefined && isPending(q.data.connection), q.refresh);
 
-  const save = async (rules: ToolRule[]) => {
+  const save = async (rules: ToolRule[], note?: string) => {
     if (rules.length === 0) return;
     setNotice(null);
     const r = await setRules.run({ id, rules });
@@ -64,7 +64,7 @@ export function ServiceScreen({
       : rules.some((x) => x.mode === "ask")
         ? "Saved. Ask first is on."
         : "Allowed.";
-    setNotice({ ok: true, text });
+    setNotice({ ok: true, text: note ? `${text} ${note}` : text });
   };
   const drop = async (name: string) => {
     setNotice(null);
@@ -145,7 +145,7 @@ export function ServiceScreen({
               out. A call that is already running finishes when you turn something off.
             </p>
             {notice ? (
-              <p role={notice.ok ? "status" : "alert"} className={`text-sm ${notice.ok ? "" : "text-destructive"}`}>
+              <p role={notice.ok ? "status" : "alert"} className={`text-sm [overflow-wrap:anywhere] ${notice.ok ? "" : "text-destructive"}`}>
                 {notice.text}
               </p>
             ) : null}
@@ -158,7 +158,7 @@ export function ServiceScreen({
                     {omitted} {omitted === 1 ? "tool was" : "tools were"} left out of this list. {wolf} can't use them.
                   </p>
                 ) : null}
-                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r, note) => void save(r, note)} />
               </>
             )}
           </div>

@@ -22,6 +22,8 @@ function serviceName({ service, origin }: AskAction): string {
   return isGoogle(origin) ? "Google" : new URL(origin).host;
 }
 
+const hasPunycode = (origin: string): boolean => new URL(origin).hostname.split(".").some((l) => l.startsWith("xn--"));
+
 function Fact({ name, children }: { name: string; children: ReactNode }): ReactNode {
   return (
     <div className="flex gap-2">
@@ -57,7 +59,9 @@ export function ToolAction({ action, args = true, id }: { action: AskAction; arg
         <p className="text-xs [overflow-wrap:anywhere]">Runs only if the event {visible(hidden.precondition.eventId)} has not changed since the wolf asked.</p>
       ) : null}
       {!hidden ? <p>The arguments are hidden on this device. Only your own devices can see them and allow this.</p> : null}
-      {hidden && hasNonAscii(hidden.argsJson, hidden.summary, action.tool, action.wolf, action.origin, hidden.precondition?.eventId ?? "") ? (
+      {hidden &&
+      (hasPunycode(action.origin) ||
+        hasNonAscii(hidden.argsJson, hidden.summary, action.tool, action.wolf, action.origin, hidden.precondition?.eventId ?? "")) ? (
         <p role="note" className="text-xs font-medium text-amber-800 dark:text-amber-300">
           Look closely: this has characters beyond plain English ones. Some can look like others.
         </p>

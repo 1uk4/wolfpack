@@ -19,6 +19,7 @@ export interface ServiceRowView extends Pick<ServiceRow, "id" | "label" | "reads
   off: ToolRule[];
   reviewAsk: ToolRule[];
   wasAsk: string[];
+  switchedOff: string[];
 }
 
 function rowState(members: ServiceRowView["members"]): ServiceRowState {
@@ -64,6 +65,7 @@ export function expandServiceRows(rows: readonly ServiceRow[], tools: readonly C
     const ask = askable.length ? [...askable, ...shut, ...unreviewed] : [];
     const reviewed = needsReview.map((r): ToolRule => (r.mode === "off" ? r : { ...r, mode: "ask" }));
     const reviewAsk = reviewed.length ? [...reviewed, ...shut] : [];
-    return { ...row, state: rowState(members), members, allow, ask, needsReview, off, reviewAsk, wasAsk };
+    const switchedOff = ask.length ? unreviewed.map((r) => r.tool) : [];
+    return { ...row, state: rowState(members), members, allow, ask, needsReview, off, reviewAsk, wasAsk, switchedOff };
   });
 }

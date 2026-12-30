@@ -108,16 +108,21 @@ export function ApprovalsView(): ReactNode {
     }
   };
   const calls = useToolCalls();
+  const rowsLoad = loadOf(q);
+  const bothFailed = calls.load.status === "error" && rowsLoad.status === "error";
+  const reload = () => Promise.all([bothFailed ? calls.retry() : null, q.refresh()]).then(() => {});
   return (
     <>
       {/* Outside the list: the note stays when the settled request was the last one. */}
       <Notice notice={notice} />
-      <QueryView load={calls.load} loadingText="Loading tool calls…" onRetry={calls.retry}>
-        {() => null}
-      </QueryView>
+      {bothFailed ? null : (
+        <QueryView load={calls.load} loadingText="Loading tool calls…" onRetry={calls.retry}>
+          {() => null}
+        </QueryView>
+      )}
       <ToolCalls ids={calls.ids} />
       <WaitingCards listed={calls.ids} />
-      <QueryView load={loadOf(q)} loadingText="Loading requests…" onRetry={q.refresh}>
+      <QueryView load={rowsLoad} loadingText="Loading requests…" onRetry={reload}>
         {(hubRows) => {
           const rows = [...hubRows, ...messageDemoRequests()];
           return rows.length === 0 ? (

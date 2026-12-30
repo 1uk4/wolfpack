@@ -249,6 +249,17 @@ describe("Connections screens", () => {
     });
   });
 
+  it("names the changed tool Ask first switches off, before saving and after", async () => {
+    const tools = [tool("dashboards-get-all"), tool("dashboard-templates-list", { mode: "allow", status: "changed" })];
+    const f = await setup("connections=cn-1", tools, "posthog");
+    await click(segment(f.host, "Read dashboards", "Ask first"));
+    assert.equal(f.calls.rules.length, 0);
+    assert.match(text(f.host), /Will be switched off because it changed: dashboard-templates-list\./);
+    await click(button(f.host, /^Confirm: ask first for Read dashboards$/));
+    assert.equal(f.calls.rules.length, 1);
+    assert.match(text(f.host), /Saved\. Ask first is on\. Switched off because it changed: dashboard-templates-list\./);
+  });
+
   it("never shows a tool or a mixed row that asks first as allowed", async () => {
     const asks = { mode: "ask", status: "ask" };
     const f = await setup(

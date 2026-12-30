@@ -14,7 +14,8 @@ const STATUS_CHIP: Partial<Record<ToolStatus, { tone: "warn" | "idle"; text: str
   blocked: { tone: "idle", text: "Blocked for the pack" },
   unavailable: { tone: "idle", text: "Unavailable" },
 };
-type Save = (rules: ToolRule[]) => void;
+type Save = (rules: ToolRule[], note?: string) => void;
+const switchedText = (names: string[]) => `${names.length === 1 ? "it" : "they"} changed: ${names.join(", ")}.`;
 
 function Choice({
   name,
@@ -95,7 +96,7 @@ function Confirm({
 }): ReactNode {
   return (
     <div role="alert" className="flex w-full flex-col items-start gap-2 rounded-xl border border-border px-3 py-2.5">
-      <p>{text}</p>
+      <p className="max-w-full [overflow-wrap:anywhere]">{text}</p>
       {names.length ? (
         <ul className="text-xs">
           {names.map(({ name, description }) => (
@@ -140,10 +141,12 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
   const reviewing = confirming?.review === true;
   const mode = confirming?.mode ?? "allow";
   const rules = rulesFor(reviewing, mode);
+  const dropped = !reviewing && mode === "ask" ? row.switchedOff : [];
+  const commit = (next: ToolRule[], names: string[]) => (names.length ? save(next, `Switched off because ${switchedText(names)}`) : save(next));
   const confirm = (review: boolean, next: "allow" | "ask") => setConfirming({ review, mode: next, hashes: JSON.stringify(rulesFor(review, next)) });
   const choose = (next: ToolRule[]) => {
     const on = next.find((r) => r.mode !== "off");
-    if (row.warning && on) return confirm(false, on.mode === "ask" ? "ask" : "allow");
+    if (on && (row.warning || (on.mode === "ask" && row.switchedOff.length))) return confirm(false, on.mode === "ask" ? "ask" : "allow");
     setConfirming(null);
     save(next);
   };
@@ -176,13 +179,19 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
       ) : null}
       {confirming && rules.length && confirming.hashes === JSON.stringify(rules) ? (
         <Confirm
-          text={[row.warning, reviewing ? "These tools are not the ones you chose before." : ""].filter(Boolean).join(" ")}
+          text={[
+            row.warning,
+            reviewing ? "These tools are not the ones you chose before." : "",
+            dropped.length ? `Will be switched off because ${switchedText(dropped)}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
           names={reviewing ? tools.filter((t) => changed.includes(t.name)) : []}
           label={reviewing ? `Confirm: ${verb} ${changed.length} changed` : `Confirm: ${verb} ${row.label}`}
           onCancel={() => setConfirming(null)}
           onConfirm={() => {
             setConfirming(null);
-            save(rules);
+            commit(rules, dropped);
           }}
         />
       ) : null}

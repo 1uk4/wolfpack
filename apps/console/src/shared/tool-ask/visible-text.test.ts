@@ -13,3 +13,11 @@ test("leaves accented text and emoji as they are", () => {
   assert.equal(visible(plain), plain);
   assert.equal(visible("a\u200Db x\uFE0F"), "a\\u{200D}b x\\u{FE0F}");
 });
+
+test("keeps one variation selector per emoji and a joiner only inside a real emoji", () => {
+  const plain = "👨\u200D👩\u200D👧\u200D👦 👨🏽\u200D⚕\uFE0F 🏳\uFE0F\u200D🌈 ❤\uFE0F ©\uFE0F";
+  assert.equal(visible(plain), plain);
+  assert.equal(visible("❤\uFE0F\uFE0F\uFE0F"), "❤\uFE0F\\u{FE0F}\\u{FE0F}");
+  assert.equal(visible("©\u200D®"), "©\\u{200D}®");
+  assert.equal(visible("©\uFE0F\u200D®\uFE0F"), "©\uFE0F\\u{200D}®\uFE0F");
+});

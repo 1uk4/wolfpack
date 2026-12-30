@@ -86,3 +86,10 @@ test("asking first keeps the ask rule of a tool that is changed or blocked", () 
   assert.deepEqual([out.ask, out.wasAsk], [[], ["a-list"]]);
   assert.deepEqual(out.reviewAsk, [{ tool: "a-list", mode: "ask", hash: "sha256:a-list-hash-000000" }]);
 });
+
+test("asking first names the changed tools it switches off, not those that asked first before", () => {
+  const out = only([tool("a-list", "off"), tool("b-list", "changed")]);
+  assert.deepEqual(out.switchedOff, ["b-list"]);
+  assert.deepEqual(only([tool("a-list", "off"), { ...tool("b-list", "changed"), mode: "ask" }]).switchedOff, []);
+  assert.deepEqual(only([tool("a-list", "changed"), tool("b-list", "changed")]).switchedOff, []);
+});

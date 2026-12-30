@@ -232,7 +232,7 @@ describe("a waiting tool call", () => {
   });
 
   it("says to look closely for odd characters in the event id, wolf or address", async () => {
-    for (const over of [{ precondition: { eventId: "еvt", etag: '"1"' } }, { wolf: "аlpha" }, { origin: "https://tооls.example.com" }]) {
+    for (const over of [{ precondition: { eventId: "еvt", etag: '"1"' } }, { wolf: "аlpha" }, { origin: "https://xn--tls-qdd.example.com" }]) {
       const { host } = await panel(hub(ask(over)));
       assert.match(text(host), /Look closely/);
       unmountView();

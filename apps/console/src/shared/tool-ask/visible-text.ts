@@ -1,28 +1,28 @@
 const HIDDEN = /(?! )[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zs}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\u2800]/u;
 const BASE = /[\p{L}\p{N}\p{Extended_Pictographic}#*]/u;
-const EMOJI_END = /\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*$/u;
-const PICTOGRAPH = /^\p{Extended_Pictographic}/u;
+const EMOJI = new RegExp("\\p{RGI_Emoji}", "gv");
 const MARKS_MAX = 2;
 
 const escaped = (c: string): string => `\\u{${c.codePointAt(0)!.toString(16).toUpperCase()}}`;
 
-const isEmojiGlue = (c: string, before: string, after: string): boolean => {
-  if (c === "\u200D") return EMOJI_END.test(before) && PICTOGRAPH.test(after);
-  return c === "\uFE0F" && (EMOJI_END.test(before) || (/[\d#*]$/.test(before) && after.startsWith("\u20E3")));
-};
+function emojiGlue(s: string): Set<number> {
+  const kept = new Set<number>();
+  for (const { 0: emoji, index } of s.matchAll(EMOJI))
+    for (let i = 0; i < emoji.length; i++) if (emoji[i] === "\u200D" || emoji[i] === "\uFE0F") kept.add(index + i);
+  return kept;
+}
 
 export function visible(s: string): string {
   let out = "";
   let based = false;
   let stacked = 0;
   let at = 0;
+  const glue = emojiGlue(s);
   for (const c of s) {
-    const before = s.slice(Math.max(0, at - 8), at);
-    at += c.length;
     if (c === "\\") {
       out += "\\\\";
       based = false;
-    } else if (isEmojiGlue(c, before, s.slice(at, at + 2))) out += c;
+    } else if (glue.has(at)) out += c;
     else if (HIDDEN.test(c)) {
       out += escaped(c);
       based = false;
@@ -34,6 +34,7 @@ export function visible(s: string): string {
       based = BASE.test(c);
       stacked = 0;
     }
+    at += c.length;
   }
   return out;
 }

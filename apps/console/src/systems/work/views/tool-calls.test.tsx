@@ -79,6 +79,52 @@ describe("tool calls on the Approvals page", () => {
     assert.match(text(host), /Nothing is waiting/);
   });
 
+  it("shows one error when both lists fail, and its retry reads both again", async () => {
+    let down = true;
+    const reads: string[] = [];
+    const api = {
+      work: {
+        listRequests: async (a: { query: { include?: string } }) => {
+          reads.push(a.query.include ?? "rows");
+          if (down) throw new Error("boom");
+          return { requests: [] };
+        },
+      },
+      needsYou: { list: async () => ({ items: [], counts: {}, stale: [], next: null }) },
+      wolves: { list: async () => ({ items: [] }) },
+    };
+    const { host } = await mountView(<ApprovalsView />, { hash: "#/work?tab=approvals", api, settle: false });
+    await act(async () => tick());
+    const retries = () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "Retry");
+    assert.equal(retries().length, 1);
+    down = false;
+    reads.length = 0;
+    await act(async () => {
+      retries()[0]!.click();
+      await tick();
+    });
+    assert.equal(reads.length, 2);
+    assert.ok(reads.includes("tool_call"));
+    assert.match(text(host), /Nothing is waiting/);
+  });
+
+  it("still shows the other list when only one fails", async () => {
+    const api = {
+      work: {
+        listRequests: async (a: { query: { include?: string } }) => {
+          if (a.query.include === "tool_call") return { requests: [call] };
+          throw new Error("boom");
+        },
+        getRequest: async () => ({ request: call }),
+      },
+      needsYou: { list: async () => ({ items: [], counts: {}, stale: [], next: null }) },
+      wolves: { list: async () => ({ items: [] }) },
+    };
+    const { host } = await mountView(<ApprovalsView />, { hash: "#/work?tab=approvals", api });
+    assert.ok(host.querySelector('[data-testid="tool-args"]'));
+    assert.ok(button(host, /^Retry$/));
+  });
+
   it("says nothing is waiting on an older hub that has no tool calls", async () => {
     const host = await page(async () => {
       throw Object.assign(new Error("Unrecognized key"), { code: "invalid_request" });

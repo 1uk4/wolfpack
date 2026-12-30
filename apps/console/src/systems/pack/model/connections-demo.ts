@@ -55,7 +55,12 @@ function posthogTools(): ConnectionTool[] {
 }
 
 function changedPosthogTools(): ConnectionTool[] {
-  return POSTHOG_ROWS.flatMap((row) => row.tools.map((name, i) => tool(name, i < 2 ? { mode: "allow", status: "changed" } : allowed)));
+  const [dashboards, , , , , charts] = POSTHOG_ROWS;
+  return POSTHOG_ROWS.flatMap((row) => {
+    const changed = { mode: row === dashboards ? "ask" : "allow", status: "changed" } as const;
+    const count = row === charts ? row.tools.length - 1 : 2;
+    return row.tools.map((name, i) => tool(name, i < count ? changed : allowed));
+  });
 }
 
 const STATES: Connection[] = [

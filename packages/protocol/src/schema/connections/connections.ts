@@ -230,6 +230,9 @@ export type ConnectionDetailResponse = z.infer<typeof ConnectionDetailResponseSc
 export const ListConnectionChangesResponseSchema = z.strictObject({ changes: z.array(ConnectionChangeSchema) });
 export type ListConnectionChangesResponse = z.infer<typeof ListConnectionChangesResponseSchema>;
 
+/** `include=ask`: also the ask-first rules. Without it they are left out, because an older strict reader would refuse the whole answer. */
+export const ConnectionRulesQuerySchema = z.strictObject({ include: z.literal("ask").optional() });
+
 const RuleRefSchema = z.strictObject({ tool: ToolNameSchema, hash: DefinitionHashSchema });
 
 /**

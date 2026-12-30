@@ -6,6 +6,7 @@ import {
   AckConnectionChangeBodySchema,
   ConnectionDetailResponseSchema,
   ConnectionResponseSchema,
+  ConnectionRulesQuerySchema,
   ConnectionRulesResponseSchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
@@ -85,6 +86,7 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Replaces the whole list.",
   }),
   r("GET", "/v1/wolves/:name/connection-rules", {
+    query: ConnectionRulesQuerySchema,
     response: ConnectionRulesResponseSchema,
     note: "Wolf actor. Read fresh before every service call.",
   }),

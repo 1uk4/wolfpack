@@ -354,7 +354,7 @@ export const ops = {
     ackChange: op<{ path: WolfName & { changeId: string }; body: AckConnectionChangeBody }, Ok>("POST", "/v1/wolves/:name/connection-changes/:changeId/ack"),
     reportStatus: op<{ path: WolfName & Id; body: ConnectionStatusBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/status"),
     publishCatalogue: op<{ path: WolfName & Id; body: PublishCatalogueBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/catalogue"),
-    rules: op<{ path: WolfName }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
+    rules: op<{ path: WolfName; query?: { include?: "ask" } }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
     fileAsk: op<{ path: WolfName; body: FileToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks"),
     asks: op<{ path: WolfName }, ListToolAsksResponse>("GET", "/v1/wolves/:name/tool-asks"),
     claimAsk: op<{ path: WolfName & Id; body: ClaimToolAskBody }, ToolAskResponse>("POST", "/v1/wolves/:name/tool-asks/:id/claim"),

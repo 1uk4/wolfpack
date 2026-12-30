@@ -32,6 +32,21 @@ function serviceFor(service: Connection["service"], url: string): Connection["se
   return theirs ? "posthog" : service;
 }
 
+type Rule = { mode: "allow" | "ask"; hash: string };
+/** A tool's rule, whichever list holds it. */
+function rulesOf(c: StoredConnection): Map<string, Rule> {
+  const rules = new Map<string, Rule>(c.allow.map((r) => [r.tool, { mode: "allow", hash: r.hash }]));
+  for (const r of c.ask ?? []) rules.set(r.tool, { mode: "ask", hash: r.hash });
+  return rules;
+}
+function setRules(c: StoredConnection, rules: Map<string, Rule>): void {
+  const of = (mode: Rule["mode"]) => [...rules].flatMap(([tool, r]) => (r.mode === mode ? [{ tool, hash: r.hash }] : []));
+  c.allow = of("allow");
+  const ask = of("ask");
+  if (ask.length) c.ask = ask;
+  else delete c.ask;
+}
+
 const attempt = (what: string, step: () => void) => {
   try {
     step();
@@ -85,7 +100,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     return c;
   };
   const view = (wolf: string, c: StoredConnection): Connection => {
-    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, pending, ...rest } = c;
+    const { hasKey: _h, allow: _a, ask: _k, capturedAt: _c, omitted: _o, pending, ...rest } = c;
     return { ...rest, wolf, keyPending: pending?.kind === "key" };
   };
   function loseKey(c: StoredConnection, message: string): void {
@@ -126,22 +141,24 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const origin = new URL(c.url).origin;
       const mine = blocks.filter((b) => b.service === c.service || b.service === origin);
       const catalogue = files.readTools(wolf, id);
-      const hashes = new Map(c.allow.map((r) => [r.tool, r.hash]));
+      const rules = rulesOf(c);
       const listed = new Set(catalogue.map((t) => t.name));
       const tool = (name: string, live?: CatalogueTool): ConnectionTool => {
-        const allowed = hashes.get(name);
+        const rule = rules.get(name);
         const status = !live
           ? "unavailable"
           : mine.some((b) => b.tool === undefined || b.tool === name)
             ? "blocked"
-            : allowed === undefined
+            : rule === undefined
               ? "off"
-              : allowed === live.hash
-                ? "allowed"
-                : "changed";
-        return { ...live, name, mode: allowed === undefined ? "off" : "allow", status };
+              : rule.hash !== live.hash
+                ? "changed"
+                : rule.mode === "allow"
+                  ? "allowed"
+                  : "ask";
+        return { ...live, name, mode: rule?.mode ?? "off", status };
       };
-      const all = [...catalogue.map((t) => tool(t.name, t)), ...c.allow.filter((r) => !listed.has(r.tool)).map((r) => tool(r.tool))];
+      const all = [...catalogue.map((t) => tool(t.name, t)), ...[...rules.keys()].filter((name) => !listed.has(name)).map((name) => tool(name))];
       const from = page.cursor === undefined ? 0 : Number(page.cursor);
       if (!Number.isInteger(from) || from < 0) throw new HubError("invalid_request", "bad cursor");
       const to = from + page.limit;
@@ -220,6 +237,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           d.usedChangeIds.push(changeId);
           c.state = "disconnecting";
           c.allow = [];
+          delete c.ask;
           c.capturedAt = null;
           delete c.omitted;
           c.pending = { kind: "disconnect", changeId, seq: ++d.seq };
@@ -233,17 +251,16 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     putRules(wolf: string, id: string, rules: ToolRule[]): void {
       const cur = find(load(wolf), id);
       if (cur.state === "disconnecting") throw conflict("this connection is being disconnected");
-      if (rules.some((r) => r.mode === "ask")) throw new HubError("invalid_request", "ask first is not available on this hub yet");
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
-        if (r.mode === "allow" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
+        if (r.mode !== "off" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
       commit(wolf, (d) => {
         const c = find(d, id);
-        const allow = new Map(c.allow.map((r) => [r.tool, r.hash]));
+        const merged = rulesOf(c);
         for (const r of rules)
-          if (r.mode === "allow") allow.set(r.tool, r.hash);
-          else allow.delete(r.tool);
-        c.allow = [...allow].map(([tool, hash]) => ({ tool, hash }));
+          if (r.mode === "off") merged.delete(r.tool);
+          else merged.set(r.tool, { mode: r.mode, hash: r.hash });
+        setRules(c, merged);
         c.updatedAt = stamp();
       });
     },
@@ -258,6 +275,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         for (const c of d.connections) {
           if (c.state === "disconnecting") continue;
           c.allow = [];
+          delete c.ask;
           c.hasKey = false;
           loseKey(c, "The wolf's key changed. Enter this key again and review the tools.");
         }
@@ -351,10 +369,11 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       });
     },
 
-    rules(wolf: string): ConnectionRulesResponse["connections"] {
+    /** `includeAsk`: the reader knows ask rules. One that does not would refuse the whole answer, so it sees those tools as off. */
+    rules(wolf: string, includeAsk: boolean): ConnectionRulesResponse["connections"] {
       return load(wolf)
         .connections.filter((c) => c.state !== "disconnecting")
-        .map((c) => ({ id: c.id, service: c.service, allow: c.allow }));
+        .map((c) => ({ id: c.id, service: c.service, allow: c.allow, ...(includeAsk && c.ask ? { ask: c.ask } : {}) }));
     },
 
     keepOnly(active: ReadonlySet<string>): void {

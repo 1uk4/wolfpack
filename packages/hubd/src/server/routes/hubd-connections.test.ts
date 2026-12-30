@@ -409,3 +409,42 @@ describe("service connections", () => {
     expect((await call(bearer(mintScopedWorkerToken(dir, "h2")), "GET", `${W1}/connection-rules`)).body.blocks).toEqual([{ service: "posthog" }]);
   });
 });
+
+describe("ask-first tools", () => {
+  const ask = (tool: string) => call(owner, "PUT", `${W1}/connections/cn-a/rules`, { rules: [{ tool, mode: "ask", hash: HASH }] });
+  const askRules = async () => (await ok(w1, "GET", `${W1}/connection-rules?include=ask`)).connections[0];
+
+  it("never lists an ask tool as allowed, and names it only to a reader that asks for ask rules", async () => {
+    await connected();
+    await publish([
+      ["read", HASH],
+      ["write", HASH],
+    ]);
+    await allow("read");
+    await allow("write");
+    expect((await ask("write")).status).toBe(200);
+    expect(await statuses()).toEqual({ read: "allowed", write: "ask" });
+    expect((await rules()).body.connections).toEqual([{ id: "cn-a", service: "other", allow: [{ tool: "read", hash: HASH }] }]);
+    expect(await askRules()).toMatchObject({ allow: [{ tool: "read", hash: HASH }], ask: [{ tool: "write", hash: HASH }] });
+    await restart();
+    expect((await askRules()).ask).toEqual([{ tool: "write", hash: HASH }]);
+    await allow("write");
+    expect(await askRules()).not.toHaveProperty("ask");
+  });
+
+  it("treats a changed definition of an ask tool like an allowed one, and forgets the rule on disconnect", async () => {
+    await connected();
+    await publish([["write", HASH]]);
+    expect(
+      (await call(owner, "PUT", `${W1}/connections/cn-a/rules`, { rules: [{ tool: "write", mode: "ask", hash: "sha256:ffffffffffffffff" }] })).status,
+    ).toBe(409);
+    await ask("write");
+    await publish([["write", "sha256:ffffffffffffffff"]]);
+    expect(await statuses()).toEqual({ write: "changed" });
+    await ok(owner, "DELETE", `${W1}/connections/cn-a`);
+    const [change] = (await ok(w1, "GET", `${W1}/connection-changes`)).changes;
+    await ack(change.changeId);
+    await connected("cn-a", "ch-c");
+    expect(await askRules()).toEqual({ id: "cn-a", service: "other", allow: [] });
+  });
+});

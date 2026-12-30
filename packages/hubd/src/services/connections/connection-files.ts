@@ -15,6 +15,8 @@ import { HubError } from "../../server/errors.js";
 export type StoredConnection = Omit<Connection, "wolf" | "keyPending"> & {
   hasKey: boolean;
   allow: { tool: string; hash: string }[];
+  /** Ask-first rules, never also in `allow`; written only when there are any, so a hub that predates them refuses the file and allows nothing. */
+  ask?: { tool: string; hash: string }[];
   capturedAt: string | null;
   omitted?: number;
   pending?: { kind: "key" | "disconnect"; changeId: string; privateOrigin?: string; seq: number };
@@ -31,11 +33,12 @@ function parseState(wolf: string, raw: unknown): WolfState {
   need(Array.isArray(s.usedChangeIds) && Number.isInteger(s.seq) && Array.isArray(s.connections));
   if (s.key) WolfConnectionKeySchema.parse(s.key);
   for (const id of s.usedChangeIds) ConnectionChangeIdSchema.parse(id);
-  for (const { hasKey, allow, capturedAt, omitted, pending, ...rest } of s.connections) {
+  for (const { hasKey, allow, ask, capturedAt, omitted, pending, ...rest } of s.connections) {
     ConnectionSchema.parse({ ...rest, wolf, keyPending: false });
     need(typeof hasKey === "boolean" && (capturedAt === null || typeof capturedAt === "string"));
     need(omitted === undefined || Number.isInteger(omitted));
     for (const r of allow) ToolRuleSchema.parse({ ...r, mode: "allow" });
+    for (const r of ask ?? []) ToolRuleSchema.parse({ ...r, mode: "ask" });
     if (pending) {
       need((pending.kind === "key" || pending.kind === "disconnect") && Number.isInteger(pending.seq));
       ConnectionChangeIdSchema.parse(pending.changeId);

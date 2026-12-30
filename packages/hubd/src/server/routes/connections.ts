@@ -5,6 +5,7 @@ import {
   FileToolAskBodySchema,
   ToolAskResultBodySchema,
   ConnectionIdSchema,
+  ConnectionRulesQuerySchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
   PageQuerySchema,
@@ -82,7 +83,7 @@ const refuseToolAsk =
   <T>(schema: Parameters<typeof parseBody<T>>[0]): Handler =>
   async (ctx, a) => {
     wolfFor(ctx, a);
-    await body(ctx, a.req, schema);
+    parseBody(schema, await ctx.readBody(a.req));
     throw new HubError("conflict", "ask first is not available on this hub yet");
   };
 
@@ -142,7 +143,8 @@ const handlers: Record<Name, Handler> = {
   hubConnectionRules: async (ctx, a) => {
     const wolf = wolfFor(ctx, a);
     const blocks = await packBlocks(ctx);
-    send(a.res, 200, { connections: ctx.connections.rules(wolf), blocks });
+    const { include } = parseBody(ConnectionRulesQuerySchema, Object.fromEntries(a.url.searchParams));
+    send(a.res, 200, { connections: ctx.connections.rules(wolf, include === "ask"), blocks });
   },
   hubFileToolAsk: refuseToolAsk(FileToolAskBodySchema),
   hubListToolAsks: (ctx, a) => {

@@ -11,6 +11,7 @@ import {
 } from "@wolfpack/protocol";
 import type { SealPort } from "../ports/connections.js";
 import type { ConnectionRecord, createDenStore } from "./den-store.js";
+import { stopOnChangedPermissions } from "./google-renewal.js";
 import type { OAuthPort } from "./sign-ins.js";
 import { createSignInStore } from "./token-store.js";
 
@@ -94,7 +95,7 @@ export function createGoogleSignIn({ den, wolf, seal, oauth: inner, now, store, 
 
     // Answering true without a request lets the local sign-out report success.
     revokeToken: async (session, token, hint, limits) => (session.issuer === ISSUER && !mayRevoke ? true : inner.revokeToken(session, token, hint, limits)),
-    tokenKeeper: (tokens) => inner.tokenKeeper(tokens),
+    tokenKeeper: (tokens) => inner.tokenKeeper(stopOnChangedPermissions(tokens, ISSUER)),
   };
 
   const tokens = createSignInStore(den);

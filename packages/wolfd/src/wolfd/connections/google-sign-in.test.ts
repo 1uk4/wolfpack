@@ -8,7 +8,7 @@ import { tokenKeeperOn } from "../../../../gateway/dist/oauth/renewal.js";
 import { finishSignInOn, startSignInOn, type SignInStart } from "../../../../gateway/dist/oauth/sign-in.js";
 import { revokeTokenOn } from "../../../../gateway/dist/oauth/tokens.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
-import { GOOGLE_ISSUER, googleUrl, storedSignIn } from "./__fixtures__/google.js";
+import { fakeGoogleApi, GOOGLE_ISSUER, googleUrl, storedSignIn } from "./__fixtures__/google.js";
 import { fakeGoogleAuth } from "./__fixtures__/google-auth.js";
 import { fakeHub } from "./__fixtures__/hub.js";
 import { testOptions } from "./__fixtures__/options.js";
@@ -75,7 +75,7 @@ const oauth: OAuthPort = {
   tokenKeeper: (store) => tokenKeeperOn(network, store),
 };
 
-async function wolfd(): Promise<Connections> {
+async function wolfd(requester?: ReturnType<typeof fakeGoogleApi>["requester"]): Promise<Connections> {
   const c = createConnections(
     testOptions({
       den,
@@ -85,6 +85,7 @@ async function wolfd(): Promise<Connections> {
       log: (l) => logs.push(l),
       oauth,
       now: () => clock,
+      ...(requester && { requester }),
     }),
   );
   running.push(c);
@@ -301,5 +302,98 @@ describe("signing a wolf in to Google", () => {
     expect(await remove(c, "sign_out", false)).toEqual({ ok: true });
     expect(google.revoked).toEqual([]);
     expect(existsSync(file(`tokens/${ID}.json`))).toBe(false);
+  });
+});
+
+describe("a Google sign-in being renewed", () => {
+  const tokenFile = () => file(`tokens/${ID}.json`);
+  const entry = () => JSON.parse(readFileSync(tokenFile(), "utf8"));
+  const age = (leftMs: number, change: (tokens: { scopes?: string[] }) => void = () => {}) => {
+    const held = entry();
+    held.tokens.expiresAtMs = Date.now() + leftMs;
+    held.savedAtMs = Date.now() - 3_600_000;
+    change(held.tokens);
+    writeFileSync(tokenFile(), JSON.stringify(held), { mode: 0o600 });
+  };
+  const list = (c: Connections) => c.tools(ID, { fresh: true });
+
+  async function renewing(answer: string[] | undefined, leftMs = -1000) {
+    const api = fakeGoogleApi();
+    const c = await wolfd(api.requester);
+    await signIn(c);
+    google.granted = answer?.join(" ");
+    age(leftMs);
+    return { c, api };
+  }
+
+  async function expectStopped(c: Connections, api: ReturnType<typeof fakeGoogleApi>) {
+    expect(entry()).toMatchObject({ needsSignIn: true });
+    expect(hub.statuses.at(-1)).toMatchObject({ state: "needs_sign_in" });
+    expect(await c.call(ID, "list_events", {}, { rule: undefined, blocked: [] })).toMatchObject({ status: "not_sent", error: { kind: "needs_sign_in" } });
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    expect(google.issued).toBe(2);
+    expect(google.revoked).toEqual([]);
+    expect(api.requests).toEqual([]);
+  }
+
+  it.each([
+    ["a shorter", WANTED.slice(0, 2)],
+    ["a longer", [...WANTED, scope("gmail.send")]],
+    ["a different", [...WANTED.slice(0, 2), scope("gmail.send")]],
+  ])("stops the sign-in when the renewal names %s list of permissions", async (_, answer) => {
+    const { c, api } = await renewing(answer);
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    expect(entry().tokens.scopes).toEqual(WANTED);
+    await expectStopped(c, api);
+  });
+
+  it("stops the sign-in when the approved list is missing", async () => {
+    const { c, api } = await renewing(WANTED);
+    age(-1000, (tokens) => delete tokens.scopes);
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    expect(entry().tokens.scopes).toBeUndefined();
+    await expectStopped(c, api);
+  });
+
+  it.each([
+    ["the same list in another order", [...WANTED].reverse()],
+    ["no list", undefined],
+  ])("carries on when the renewal names %s", async (_, answer) => {
+    const { c } = await renewing(answer);
+    expect((await list(c)).length).toBeGreaterThan(0);
+    expect(stored()).toBe("access-secret-2");
+    expect(entry().needsSignIn).toBeUndefined();
+  });
+
+  it("gives the renewed token to none of the calls sharing the renewal", async () => {
+    const { c, api } = await renewing(WANTED.slice(0, 2));
+    const kind = { status: "rejected", reason: { kind: "needs_sign_in" } };
+    expect(await Promise.allSettled([list(c), list(c)])).toMatchObject([kind, kind]);
+    await expectStopped(c, api);
+  });
+
+  it("does not fall back to the old token after an early renewal", async () => {
+    const { c, api } = await renewing(WANTED.slice(0, 2), 30_000);
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    await expectStopped(c, api);
+  });
+
+  it("works again after a new correct sign-in", async () => {
+    const { c } = await renewing(WANTED.slice(0, 2));
+    await expect(list(c)).rejects.toMatchObject({ kind: "needs_sign_in" });
+    google.granted = WANTED.join(" ");
+    expect(await signIn(c)).toEqual({ ok: true });
+    expect((await list(c)).length).toBeGreaterThan(0);
+    expect(entry().needsSignIn).toBeUndefined();
+    expect(hub.statuses.at(-1)).toEqual({ state: "connected" });
+  });
+
+  it("leaves another service's sign-in as it was when its list changes", async () => {
+    storedSignIn(den, ID, { url: googleUrl(), origin: google.origin, accessToken: "an-older-token", issuer: "https://service.example" });
+    age(-1000, (tokens) => (tokens.scopes = WANTED));
+    google.granted = WANTED[0]!;
+    const c = await wolfd();
+    expect((await list(c)).length).toBeGreaterThan(0);
+    expect(entry().tokens.scopes).toEqual([WANTED[0]]);
   });
 });

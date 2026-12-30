@@ -18,7 +18,7 @@ export function storedSignIn(den: string, id: string, options: { url: string; or
       client: { id: "example-client", secret: "example-client-secret", authMethod: "client_secret_post" },
       approvedPrivateOrigin: options.origin,
     },
-    tokens: { accessToken: options.accessToken, refreshToken: "stored-refresh-token" },
+    tokens: { accessToken: options.accessToken, refreshToken: "stored-refresh-token", scopes: ["stored-scope"] },
     savedAtMs: Date.now(),
   });
 }

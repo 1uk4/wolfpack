@@ -42,6 +42,7 @@ import { keyRoutes } from "./key-routes.js";
 import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
+import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
@@ -207,18 +208,7 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import {
-  UsagePageSchema,
-  UsageQuerySchema,
-  UsageStatsQuerySchema,
-  WolfUsageQuerySchema,
-  WolfUsageSchema,
-  WolfLimitsSchema,
-  UsageStatsSchema,
-  UsageSummaryAckSchema,
-  UsageSummaryBodySchema,
-} from "./usage.js";
-import { LimitsPostAckSchema, LimitsPostBodySchema, LimitsViewSchema } from "./limits.js";
+import { WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -1000,30 +990,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     note: "The observations behind one tree node (`:workId` a feature id, a task id or `den`). `limit` caps the archived list (default 100).",
   }),
 
-  // Usage
-  r("GET", "/v1/usage", { query: UsageQuerySchema, response: UsagePageSchema, note: "Daily summary rows (10-usage §7). Owner and device tokens." }),
-  r("GET", "/v1/usage/stats", {
-    query: UsageStatsQuerySchema,
-    response: UsageStatsSchema,
-    note: "Grouped totals. by=project groups by the feature the work belongs to and titles each group.",
-  }),
-  r("POST", "/v1/usage", {
-    body: UsageSummaryBodySchema,
-    response: UsageSummaryAckSchema,
-    extra: [...idem],
-    note: "Replaces the (machine, day) summary. Owner, device, or the machine own token.",
-  }),
-
-  r("GET", "/v1/limits", {
-    response: LimitsViewSchema,
-    note: "Plan limits merged across machines, one entry per provider account. Owner, device and wolf tokens.",
-  }),
-  r("POST", "/v1/limits", {
-    body: LimitsPostBodySchema,
-    response: LimitsPostAckSchema,
-    extra: [...idem],
-    note: "Replaces the machine's readings. The machine's own token only.",
-  }),
+  ...usageRoutes(r, idem),
 
   // Events
   r("GET", "/v1/events", {

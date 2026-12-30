@@ -92,6 +92,12 @@ export function GraphView(props: GraphViewProps) {
     live.current.onSelect?.(id);
   };
 
+  const hadSelection = useRef(selected);
+  useEffect(() => {
+    if (hadSelection.current && !selected) rendererRef.current?.setSelectedNode(null);
+    hadSelection.current = selected;
+  }, [selected]);
+
   const liveTopics = settings.live.topics;
   const graph = useMemo(
     () =>
@@ -168,10 +174,8 @@ export function GraphView(props: GraphViewProps) {
     const r = new GraphCanvasRenderer(
       el,
       {
-        onSelect: (id) => {
-          if (!id) r.setSelectedNode(null);
-          setSelected(id);
-        },
+        onSelect: setSelected,
+        onStageClick: () => r.setSelectedNode(null),
         onCameraMove: (c) => {
           last = c;
           if (timer) clearTimeout(timer);

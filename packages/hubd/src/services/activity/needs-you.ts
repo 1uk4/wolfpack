@@ -249,7 +249,7 @@ export function createNeedsYou(deps: {
       items = items.filter((i) => !(i.card?.meta?.["row"] === "message" && hidden.has(i.card.meta["messageId"])));
       if (q.include === "tool_call" && caller.all && items.some((i) => i.card?.meta?.["row"] === "tool-ask")) {
         const asked = deps.toolAskIds?.();
-        items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(String(i.card.meta["askId"]))));
+        items = items.filter((i) => !(i.card?.meta?.["row"] === "tool-ask" && asked?.has(`${i.wolf}:${String(i.card.meta["askId"])}`)));
       }
       for (const r of visible) items.push(requestItem(r, r.workId ? titles?.get(r.workId) : undefined));
       const loopRows = (deps.loopAttention?.() ?? []).filter((a) => caller.all || caller.domain?.(domainOf(a.workId)) === true);

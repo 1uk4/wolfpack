@@ -551,6 +551,12 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     if (await registry.readPack().catch(() => undefined)) pruneConnections();
     registry.onChange(pruneConnections);
+    registry.onChange(() => {
+      void registry
+        .readPack()
+        .then((pack) => pack && connections.asks.settle(pack.serviceBlocks ?? []))
+        .catch((e) => console.error(`hubd: voiding newly blocked calls failed: ${e instanceof Error ? e.message : String(e)}`));
+    });
 
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {

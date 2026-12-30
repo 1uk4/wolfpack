@@ -29,6 +29,7 @@ function setup(
     titles?: Record<string, string>;
     slow?: boolean;
     decided?: Set<string>;
+    asked?: Set<string>;
   } = {},
 ) {
   let t = 1_000_000;
@@ -47,6 +48,7 @@ function setup(
     },
     pendingRequests: () => state.requests as never,
     decidedMessages: () => o.decided ?? new Set(),
+    toolAskIds: () => o.asked ?? new Set(),
     now: o.now ?? (() => t),
   });
   return {
@@ -242,5 +244,21 @@ describe("needs-you aggregate", () => {
     const p3 = await ny.read(owner, { limit: 2, cursor: p2.next! });
     expect(p3.items.map((i) => i.callId)).toEqual(["c5"]);
     expect(p3.next).toBeNull();
+  });
+});
+
+describe("needs-you tool calls", () => {
+  it("drops a wolf's card for a call the hub lists, and keeps another wolf's card that names the same id", async () => {
+    const asking = (callId: string) => ({
+      callId,
+      threadId: "t1",
+      raisedAt: "2026-01-01T00:00:00.000Z",
+      card: { tool: "ask", fields: [], meta: { row: "tool-ask", askId: "ask-1" } },
+    });
+    const { ny } = setup({
+      answers: { a: { cards: [asking("c1")], threads: [] }, b: { cards: [asking("c2")], threads: [] } },
+      asked: new Set(["a:ask-1"]),
+    });
+    expect((await ny.read({ all: true }, { include: "tool_call" })).items.map((i) => i.wolf)).toEqual(["b"]);
   });
 });

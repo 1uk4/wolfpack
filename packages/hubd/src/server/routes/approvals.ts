@@ -7,7 +7,7 @@ import { isToolAskId } from "../../services/connections/tool-asks.js";
 import { packBlocks } from "./connections.js";
 import { WORK_ID } from "@wolfpack/work";
 import { loadWorkState } from "@wolfpack/kb-store/client";
-import { CreateApprovalRequestBodySchema, DecideRequestsBodySchema, type ApprovalRequest, type ToolAskAction } from "@wolfpack/protocol";
+import { CreateApprovalRequestBodySchema, DecideRequestsBodySchema, type ApprovalRequest, type ToolAsk, type ToolAskAction } from "@wolfpack/protocol";
 import type { Handler } from "../router.js";
 
 export const APPROVALS_ROUTE_NAMES = [
@@ -27,7 +27,7 @@ function shownTo<T extends ApprovalRequest>(ctx: Parameters<Handler>[0], identit
   if (r.kind === "message") return { ...r, text: MESSAGE_TEXT_HIDDEN };
   if (r.kind !== "tool_call") return r;
   const { reason: _r, ...request } = r;
-  const { reason: _a, action, ...ask } = r.ask;
+  const { reason: _a, digest: _d, attempt: _t, action, ...ask } = r.ask as ToolAsk;
   const { argsJson: _j, summary: _s, precondition: _p, ...shown } = action as ToolAskAction;
   return { ...request, ask: { ...ask, action: { ...shown, argsHidden: true } } } as T;
 }
@@ -115,16 +115,17 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
     },
     hubGetApproval: async (ctx, { res, params, identity }) => {
       const { registry, approvals } = ctx;
-      const r = isToolAskId(params.rid!) ? ctx.connections.asks.get(params.rid!, await knownBlocks(ctx)) : approvals.get(params.rid);
+      const hosted = (wolf: string) =>
+        (registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === wolf && w.host === identity!.hostId);
+      const ownWolf = identity?.scope.kind === "wolf" ? identity.scope.wolf : undefined;
+      const toolAsk = isToolAskId(params.rid!);
+      if (toolAsk && identity?.kind === "worker" && (!ownWolf || !hosted(ownWolf) || ctx.connections.asks.wolfOf(params.rid!) !== ownWolf))
+        throw requestForbidden("not your request");
+      const r = toolAsk ? ctx.connections.asks.get(params.rid!, await knownBlocks(ctx)) : approvals.get(params.rid);
       // Of worker tokens, only the sender's own wolf token reads a message or a tool call: a machine or legacy host token does not.
       const sender = r.kind === "message" ? r.from : r.kind === "tool_call" ? r.requestedBy.wolf : undefined;
-      const othersContent = sender !== undefined && !(identity?.scope.kind === "wolf" && identity.scope.wolf === sender);
-      if (
-        identity?.kind === "worker" &&
-        (othersContent ||
-          !(registry.list("wolves") as { name: string; host?: string }[]).some((w) => w.name === r.requestedBy.wolf && w.host === identity.hostId))
-      )
-        throw requestForbidden("not your request");
+      const othersContent = sender !== undefined && ownWolf !== sender;
+      if (identity?.kind === "worker" && (othersContent || !hosted(r.requestedBy.wolf))) throw requestForbidden("not your request");
       return send(res, 200, { request: shownTo(ctx, identity, r) });
     },
     hubDecideApprovals: async (ctx, { req, res, identity }) => {

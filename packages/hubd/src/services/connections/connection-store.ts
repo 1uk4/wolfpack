@@ -34,7 +34,6 @@ function serviceFor(service: Connection["service"], url: string): Connection["se
 }
 
 type Rule = { mode: "allow" | "ask"; hash: string };
-/** A tool's rule, whichever list holds it. */
 function rulesOf(c: StoredConnection): Map<string, Rule> {
   const rules = new Map<string, Rule>(c.allow.map((r) => [r.tool, { mode: "allow", hash: r.hash }]));
   for (const r of c.ask ?? []) rules.set(r.tool, { mode: "ask", hash: r.hash });
@@ -78,7 +77,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     if (!c) return undefined;
     const rule = rulesOf(c).get(tool);
     const published = files.readTools(wolf, id).find((t) => t.name === tool)?.hash;
-    return { state: c.state, hasKey: c.hasKey, service: c.service, origin: new URL(c.url).origin, rule, published };
+    return { state: c.state, hasKey: c.hasKey, keyPending: c.pending?.kind === "key", service: c.service, origin: new URL(c.url).origin, rule, published };
   }
   const asks = createToolAsks({ read: files.readAsks, write: files.writeAsks, current: currentTool, now, changed: asksChanged });
   const removeSealed = (name: string) => attempt(`removing the sealed file ${name}`, () => files.removeSealed(name));
@@ -394,12 +393,14 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
 
     keepOnly(active: ReadonlySet<string>): void {
       const sealed = files.sealedNames();
-      for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed)])) {
+      let asked: string[] = [];
+      attempt("reading the waiting calls", () => (asked = asks.wolves()));
+      for (const wolf of new Set([...files.wolves(), ...sealed.map(wolfOfSealed), ...asked])) {
         if (active.has(wolf)) {
           tidy(wolf);
           continue;
         }
-        attempt(`withdrawing the waiting calls of ${wolf}`, () => asks.revoke(wolf, undefined, "The wolf was retired or removed."));
+        attempt(`withdrawing the waiting calls of ${wolf}`, () => asks.revoke(wolf, undefined, "The wolf was retired or removed.", true));
         cache.delete(wolf);
         for (const name of sealed) if (wolfOfSealed(name) === wolf) removeSealed(name);
         attempt(`removing the connections of ${wolf}`, () => files.removeWolf(wolf));

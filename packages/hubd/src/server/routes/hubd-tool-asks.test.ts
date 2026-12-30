@@ -89,8 +89,8 @@ const file = (a = action(), who = w1, digest = digestOf(a)) => call(who, "POST",
 const filed = async (a = action()): Promise<{ id: string; digest: string }> => (await ok(w1, "POST", ASKS, { action: a, digest: digestOf(a) })).ask;
 const approve = (id: string, who = owner) => call(who, "POST", `/v1/work/requests/${id}/approve`);
 const reject = (id: string, who = owner) => call(who, "POST", `/v1/work/requests/${id}/reject`, { reason: "no" });
-const claim = (ask: { id: string; digest: string }, attempt = "attempt-1", digest = ask.digest) =>
-  call(w1, "POST", `${ASKS}/${ask.id}/claim`, { attempt, digest });
+const claim = (ask: { id: string; digest: string }, attempt = "attempt-1", digest = ask.digest, who = w1) =>
+  call(who, "POST", `${ASKS}/${ask.id}/claim`, { attempt, digest });
 const result = (id: string, body: Record<string, unknown>) => call(w1, "POST", `${ASKS}/${id}/result`, { attempt: "attempt-1", ...body });
 const stateOf = async (id: string) => (await ok(w1, "GET", ASKS)).asks.find((a: any) => a.id === id)?.state;
 const approved = async (a = action()) => {
@@ -98,6 +98,11 @@ const approved = async (a = action()) => {
   expect((await approve(ask.id)).status).toBe(200);
   return ask;
 };
+const listed = async (): Promise<any[]> => (await ok(w1, "GET", ASKS)).asks;
+const connectionStatus = (state: "connected" | "key_failed") =>
+  ok(w1, "PUT", `${W1}/connections/cn-a/status`, state === "connected" ? { state } : { state, reason: "rejected_key" });
+const newKey = (changeId = "ch-b") => ok(owner, "PUT", `${W1}/connections/cn-a/key`, { changeId, fingerprint, sealed: "v1.NEW" });
+const etag = async () => ({ ...owner, "If-Match": (await fetch(`${hub.url}/v1/pack`, { headers: owner })).headers.get("etag")! });
 const nonOwner = () => {
   const store = createTokenStore(dir);
   return bearer(store.redeem(store.mintPairingCode({ kind: "console" }).code, "guest", "console").token);
@@ -224,6 +229,240 @@ describe("tool asks", () => {
     const tag = (await fetch(`${hub.url}/v1/pack`, { headers: owner })).headers.get("etag")!;
     await ok({ ...owner, "If-Match": tag }, "POST", `${W1}/retire`, {});
     expect((await ok(owner, "GET", `/v1/work/requests/${ask.id}`)).request).toMatchObject({ status: "rejected", ask: { state: "void" } });
+  });
+
+  it("accepts only the digest of exactly this action", async () => {
+    const DIGEST = "c156725414b0cc1fe456fbc5aaf1b2fbd317e4bf991710f94267f63552a77243";
+    const fixed = action('{"n":1}', { precondition: { eventId: "ev1", etag: "e1" }, emailGuests: true });
+    const tampered: Partial<ToolAskAction>[] = [
+      { connectionId: "cn-b" },
+      { service: "posthog" },
+      { origin: "https://other.example.com" },
+      { tool: "read" },
+      { definitionHash: "sha256:ffffffffffffffff" },
+      { credentialGeneration: "g2" },
+      { argsJson: '{"n":2}' },
+      { summary: "Write two notes" },
+      { precondition: { eventId: "ev2", etag: "e1" } },
+      { precondition: { eventId: "ev1", etag: "e2" } },
+      { precondition: undefined },
+      { emailGuests: false },
+    ];
+    for (const change of tampered) {
+      const refused = await file({ ...fixed, ...change }, w1, DIGEST);
+      expect([refused.status, refused.body.error.message], JSON.stringify(change)).toEqual([400, "the digest is not the action's"]);
+    }
+    expect((await file({ ...fixed, wolf: "w2" }, w1, DIGEST)).status).toBe(400);
+    expect((await file(fixed, w1, DIGEST)).status).toBe(200);
+  });
+
+  it.each(causes)("refuses a claim made straight after %s", async (_what, happen) => {
+    const decided = await approved();
+    await happen();
+    expect((await claim(decided)).status).toBe(409);
+  });
+
+  it.each(causes)("refuses an approve made straight after %s", async (_what, happen) => {
+    const pending = await filed();
+    await happen();
+    expect((await approve(pending.id)).status).toBe(409);
+  });
+
+  it("holds a call, unrunnable but open, while the connection's key does not work", async () => {
+    const pending = await filed();
+    const decided = await approved(action('{"n":2}'));
+    await connectionStatus("key_failed");
+    for (const refused of [await approve(pending.id), await claim(decided)]) {
+      expect([refused.status, refused.body.error.message]).toEqual([409, "that service is not connected"]);
+    }
+    expect((await listed()).map((a) => a.state)).toEqual(["pending", "approved"]);
+    await connectionStatus("connected");
+    expect((await approve(pending.id)).status).toBe(200);
+    expect((await claim(decided)).status).toBe(200);
+  });
+
+  it("takes no call while a new key waits for the wolf, and takes it again once the wolf answered", async () => {
+    await newKey();
+    expect((await file()).status).toBe(409);
+    await ok(w1, "POST", `${W1}/connection-changes/ch-b/ack`, { ok: false, reason: "bad_seal" });
+    const ask = await approved();
+    expect((await claim(ask)).status).toBe(200);
+  });
+
+  it("does not repeat a claim after the key was replaced, and still takes its result", async () => {
+    const ask = await approved();
+    await claim(ask);
+    await newKey();
+    await ack("ch-b");
+    expect((await claim(ask)).status).toBe(409);
+    expect((await result(ask.id, { state: "not_sent", reason: "new key" })).body.ask.state).toBe("not_sent");
+  });
+
+  it("gives one wolf nothing of another's call", async () => {
+    const ask = await approved();
+    const theirs = "/v1/wolves/w2/tool-asks";
+    expect((await ok(w2, "GET", theirs)).asks).toEqual([]);
+    expect((await call(w2, "POST", `${theirs}/${ask.id}/claim`, { attempt: "attempt-1", digest: ask.digest })).status).toBe(404);
+    expect((await claim(ask, "attempt-1", ask.digest, w2)).status).toBe(403);
+    await claim(ask);
+    expect((await call(w2, "POST", `${theirs}/${ask.id}/result`, { attempt: "attempt-1", state: "done", serviceError: false })).status).toBe(404);
+    expect((await call(w2, "POST", `${ASKS}/${ask.id}/result`, { attempt: "attempt-1", state: "done", serviceError: false })).status).toBe(403);
+    expect((await call(w2, "GET", ASKS)).status).toBe(403);
+    expect(await stateOf(ask.id)).toBe("sending");
+  });
+
+  it("counts pending, approved and sending calls against a wolf's ten, and no other wolf's", async () => {
+    const asks = [];
+    for (let i = 0; i < 10; i++) asks.push(await filed(action(`{"n":${i}}`)));
+    for (const [i, ask] of asks.slice(0, 6).entries()) {
+      await approve(ask.id);
+      if (i < 3) await claim(ask);
+    }
+    expect((await file(action('{"n":10}'))).status).toBe(409);
+    const W2 = "/v1/wolves/w2";
+    const key = (await ok(w2, "PUT", `${W2}/connection-key`, { publicKey: "C".repeat(43) })).fingerprint;
+    const made = { id: "cn-a", changeId: "ch-w2", service: "other", name: "Acme", url: "https://tools.example.com/mcp", fingerprint: key, sealed: "v1.SEALED" };
+    await ok(owner, "POST", `${W2}/connections`, made);
+    await ok(w2, "POST", `${W2}/connection-changes/ch-w2/ack`, { ok: true });
+    const tool = { name: "write", hash: HASH, description: "d", hints: {}, schemaBytes: 2 };
+    await ok(w2, "PUT", `${W2}/connections/cn-a/catalogue`, { capturedAt: "2026-01-01T00:00:00.000Z", tools: [tool] });
+    await ok(owner, "PUT", `${W2}/connections/cn-a/rules`, { rules: [{ tool: "write", mode: "ask", hash: HASH }] });
+    const other = action(undefined, { wolf: "w2" });
+    await ok(w2, "POST", `${W2}/tool-asks`, { action: other, digest: digestOf(other) });
+  });
+
+  it("lists a finished call for 72 hours, and one the hub gave up on until the wolf reports", async () => {
+    const declined = await filed();
+    await reject(declined.id);
+    const lost = await approved(action('{"n":2}'));
+    await claim(lost);
+    clock += 10 * 60_000;
+    expect(await stateOf(lost.id)).toBe("unknown");
+    clock += 72 * HOUR - 10 * 60_000;
+    expect(await stateOf(declined.id)).toBe("declined");
+    clock += 1;
+    expect(await stateOf(declined.id)).toBeUndefined();
+    clock += 100 * HOUR;
+    expect(await stateOf(lost.id)).toBe("unknown");
+    await result(lost.id, { state: "done", serviceError: false });
+    clock += 72 * HOUR + 1;
+    expect(await listed()).toEqual([]);
+  });
+
+  it("keeps a wolf's last 100 finished calls, a decline of the past hour and one it gave up on besides", { timeout: 60_000 }, async () => {
+    const lost = await approved(action('{"lost":true}'));
+    await claim(lost);
+    clock += 10 * 60_000;
+    const turnedDown = async (n: number) => {
+      const ask = await filed(action(`{"n":${n}}`));
+      await reject(ask.id);
+      return ask.id;
+    };
+    const first = await turnedDown(0);
+    for (let i = 1; i <= 100; i++) {
+      clock += 1;
+      await turnedDown(i);
+    }
+    expect((await file(action('{"n":0}'))).status).toBe(409);
+    clock += HOUR;
+    await turnedDown(101);
+    expect((await call(owner, "GET", `/v1/work/requests/${first}`)).status).toBe(404);
+    expect(await stateOf(lost.id)).toBe("unknown");
+  });
+
+  it("keeps the owner's reason from a device that is not the owner's", async () => {
+    const ask = await filed();
+    await reject(ask.id);
+    expect((await ok(owner, "GET", `/v1/work/requests/${ask.id}`)).request).toMatchObject({ reason: "no", ask: { reason: "no" } });
+    const shown = (await ok(nonOwner(), "GET", `/v1/work/requests/${ask.id}`)).request;
+    expect([shown.reason, shown.ask.reason]).toEqual([undefined, undefined]);
+  });
+
+  it("gives a device that is not the owner's neither the digest nor the attempt", async () => {
+    const ask = await approved();
+    await claim(ask);
+    const shown = (await ok(nonOwner(), "GET", `/v1/work/requests/${ask.id}`)).request.ask;
+    expect([shown.state, shown.digest, shown.attempt]).toEqual(["sending", undefined, undefined]);
+  });
+
+  it("approves and claims nothing while pack.yaml cannot be read", async () => {
+    const pending = await filed();
+    const decided = await approved(action('{"n":2}'));
+    const pack = readFileSync(packFile(dir), "utf8");
+    writeFileSync(packFile(dir), "{");
+    expect((await approve(pending.id)).status).toBe(502);
+    expect((await claim(decided)).status).toBe(502);
+    writeFileSync(packFile(dir), pack);
+    expect((await listed()).map((a) => a.state)).toEqual(["pending", "approved"]);
+  });
+
+  it("leaves tool calls out of one work item's requests", async () => {
+    await filed();
+    expect((await ok(owner, "GET", "/v1/work/requests?include=tool_call&workId=work-default-abc1234")).requests).toEqual([]);
+  });
+
+  it("answers a worker token the same for a missing call as for another's, and changes nothing", async () => {
+    const ask = await filed();
+    clock += 24 * HOUR;
+    for (const who of others().slice(1, 3))
+      for (const id of [ask.id, "ask-missing"]) expect((await call(who, "GET", `/v1/work/requests/${id}`)).status, id).toBe(403);
+    const own = bearer(createTokenStore(dir).issue("wolf:w1@h1", "w").token);
+    expect((await call(own, "GET", "/v1/work/requests/ask-missing")).status).toBe(403);
+    clock -= 24 * HOUR;
+    expect(await stateOf(ask.id)).toBe("pending");
+  });
+
+  it("voids waiting calls as soon as a pack block is saved", async () => {
+    const ask = await filed();
+    const block = [{ service: "https://tools.example.com", tool: "write" }];
+    await ok(await etag(), "PATCH", "/v1/pack", { patch: { serviceBlocks: block } });
+    await ok(await etag(), "PATCH", "/v1/pack", { patch: { serviceBlocks: null } });
+    expect(await stateOf(ask.id)).toBe("void");
+  });
+
+  it("shows a wolf re-created under a retired wolf's name none of the old calls", async () => {
+    const ask = await approved();
+    await claim(ask);
+    const waiting = await filed(action('{"n":2}'));
+    await ok(await etag(), "POST", `${W1}/retire`, {});
+    await ok(await etag(), "DELETE", W1);
+    await ok(await etag(), "POST", "/v1/wolves", { name: "w1", machine: "h1" });
+    expect(await listed()).toEqual([]);
+    for (const old of [ask, waiting]) expect((await claim(old)).status).toBe(404);
+    expect((await result(ask.id, { state: "done", serviceError: false })).status).toBe(404);
+    const own = bearer(createTokenStore(dir).issue("wolf:w1@h1", "w").token);
+    expect((await call(own, "GET", `/v1/work/requests/${ask.id}`)).status).toBe(403);
+    expect((await ok(owner, "GET", `/v1/work/requests/${waiting.id}`)).request.ask.state).toBe("void");
+  });
+
+  it("lets no other attempt claim a call once one has, in any later state or after a restart", async () => {
+    const claimed = [];
+    for (const n of [1, 2, 3]) {
+      const ask = await approved(action(`{"n":${n}}`));
+      await claim(ask);
+      claimed.push(ask);
+    }
+    const [lost, done, unsent] = claimed as [(typeof claimed)[0], (typeof claimed)[0], (typeof claimed)[0]];
+    const refusedToOthers = async (state: string, ask: (typeof claimed)[0]) => {
+      expect(await stateOf(ask.id)).toBe(state);
+      expect((await claim(ask, "attempt-2")).status, state).toBe(409);
+      await hub.close();
+      hub = await start();
+      expect((await claim(ask, "attempt-2")).status, `${state} after a restart`).toBe(409);
+      expect(await stateOf(ask.id)).toBe(state);
+    };
+    await refusedToOthers("sending", lost);
+    await result(done.id, { state: "done", serviceError: false });
+    await refusedToOthers("done", done);
+    await result(unsent.id, { state: "not_sent" });
+    await refusedToOthers("not_sent", unsent);
+    clock += 10 * 60_000;
+    await refusedToOthers("unknown", lost);
+    expect((await listed()).find((a) => a.id === lost.id).reason).toBe(
+      "No result was reported, so the call may or may not have gone out. Check the service before doing anything else.",
+    );
+    await result(lost.id, { state: "unknown", reason: "no answer" });
+    await refusedToOthers("unknown", lost);
   });
 
   it("never claims again once a disconnect was asked for, the same attempt included, and still takes its result", async () => {

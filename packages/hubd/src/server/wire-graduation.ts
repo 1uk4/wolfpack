@@ -87,7 +87,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       return { answers, unavailable: r.unavailable, wolves: r.wolves };
     },
     pendingRequests: () => [...approvals.list({ status: "pending" }), ...toolAsks(() => d.connections().asks.requests("pending"), [])],
-    toolAskIds: () => toolAsks(() => d.connections().asks.ids(), new Set<string>()),
+    toolAskIds: () => toolAsks(() => d.connections().asks.cardKeys(), new Set<string>()),
     existing: (ids) => {
       try {
         const all = loadWorkState(roots);

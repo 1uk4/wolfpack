@@ -4,7 +4,7 @@ import { GraduationContributionSchema } from "../index.js";
 import { ConflictCardSchema } from "../../v1/conflict-card.js";
 import { parseEtag } from "../../v1/revision.js";
 import { WolfMessageSchema } from "./wolf-messages.js";
-import { HiddenToolAskActionSchema, ToolAskSchema } from "../connections/tool-asks.js";
+import { HiddenToolAskSchema, ToolAskSchema } from "../connections/tool-asks.js";
 
 export const APPROVAL_KINDS = ["graduate", "archive", "reassign", "conflict", "message", "tool_call"] as const;
 export const ApprovalKindSchema = z.enum(APPROVAL_KINDS);
@@ -128,7 +128,7 @@ export const ToolCallApprovalRequestSchema = z.object({
   ...requestShape,
   kind: z.literal("tool_call"),
   workId: z.undefined().optional(),
-  ask: z.union([ToolAskSchema, ToolAskSchema.extend({ action: HiddenToolAskActionSchema })]),
+  ask: z.union([ToolAskSchema, HiddenToolAskSchema]),
 });
 export type ToolCallApprovalRequest = z.infer<typeof ToolCallApprovalRequestSchema>;
 /** `POST /v1/messages/:id/promote`. */

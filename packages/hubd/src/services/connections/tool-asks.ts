@@ -7,6 +7,7 @@ import {
   TOOL_ASK_REASON_MAX,
   TOOL_ASK_SENDING_UNKNOWN_MS,
   TOOL_ASKS_FINISHED_KEPT,
+  TOOL_ASKS_LISTED_MS,
   TOOL_ASKS_OPEN_MAX,
   ToolAskSchema,
   toolAskDigestInput,
@@ -31,11 +32,13 @@ export type StoredToolAsk = {
   revoked?: string;
   /** `unknown` because no result came in time, so a late result may still replace it. */
   hubUnknown?: true;
+  retired?: true;
 };
 
 export type CurrentTool = {
   state: Connection["state"];
   hasKey: boolean;
+  keyPending: boolean;
   service: Connection["service"];
   origin: string;
   rule?: { mode: "allow" | "ask"; hash: string };
@@ -58,6 +61,11 @@ const blocked = (a: ToolAskAction, blocks: ServiceBlock[] | undefined) =>
   blocks?.some((b) => (b.service === a.service || b.service === a.origin) && (b.tool === undefined || b.tool === a.tool)) === true;
 const waiting = (state: ToolAskState) => state === "pending" || state === "approved";
 const open = (state: ToolAskState) => waiting(state) || state === "sending";
+const of = (s: StoredToolAsk, wolf: string) => !s.retired && s.ask.action.wolf === wolf;
+function unready(now: CurrentTool | undefined): string | undefined {
+  if (now?.state !== "connected" || !now.hasKey) return "that service is not connected";
+  return now.keyPending ? "a new key is waiting for the wolf" : undefined;
+}
 
 function statusOf(state: ToolAskState): ToolCallApprovalRequest["status"] {
   if (state === "pending") return "pending";
@@ -112,16 +120,19 @@ export function createToolAsks(d: {
     return blocked(a, blocks) ? "The pack blocks this tool." : undefined;
   }
 
+  const notReady = ({ ask: { action: a } }: StoredToolAsk) => unready(d.current(a.wolf, a.connectionId, a.tool));
+
   function save(asks: StoredToolAsk[]): void {
     const kept = new Map<string, number>();
     const recent = d.now() - TOOL_ASK_DECLINED_REFUSAL_MS;
     const drop = new Set(
       asks
-        .filter((s) => !open(s.ask.state))
+        .filter((s) => !open(s.ask.state) && !(s.hubUnknown && !s.retired))
         .sort((a, b) => Date.parse(b.ask.finishedAt!) - Date.parse(a.ask.finishedAt!))
         .filter((s) => {
-          const n = (kept.get(s.ask.action.wolf) ?? 0) + 1;
-          kept.set(s.ask.action.wolf, n);
+          const whose = `${s.ask.action.wolf}${s.retired ? " retired" : ""}`;
+          const n = (kept.get(whose) ?? 0) + 1;
+          kept.set(whose, n);
           return n > TOOL_ASKS_FINISHED_KEPT && !(s.ask.state === "declined" && Date.parse(s.ask.finishedAt!) > recent);
         }),
     );
@@ -151,7 +162,7 @@ export function createToolAsks(d: {
           continue;
         }
         if (s.ask.state === "sending" && d.now() >= Date.parse(s.claimedAt!) + TOOL_ASK_SENDING_UNKNOWN_MS) {
-          finish(s, "unknown", "No result was reported. Check the service before doing anything else.");
+          finish(s, "unknown", "No result was reported, so the call may or may not have gone out. Check the service before doing anything else.");
           s.hubUnknown = true;
           changed = true;
           continue;
@@ -168,7 +179,7 @@ export function createToolAsks(d: {
     });
   }
   const find = (asks: StoredToolAsk[], id: string, wolf?: string): StoredToolAsk => {
-    const s = asks.find((x) => x.ask.id === id && (wolf === undefined || x.ask.action.wolf === wolf));
+    const s = asks.find((x) => x.ask.id === id && (wolf === undefined || of(x, wolf)));
     if (!s) throw new HubError("not_found", "no such request");
     return s;
   };
@@ -180,8 +191,12 @@ export function createToolAsks(d: {
   return {
     settle,
 
+    wolfOf: (id: string): string | undefined => load().find((s) => s.ask.id === id && !s.retired)?.ask.action.wolf,
+
+    wolves: (): string[] => [...new Set(load().flatMap((s) => (s.retired ? [] : [s.ask.action.wolf])))],
+
     /** Withdraws the open calls of a wolf, or of one of its connections. A corrupt file is left alone: nothing in it can be claimed. */
-    revoke(wolf: string, connectionId: string | undefined, reason: string): void {
+    revoke(wolf: string, connectionId: string | undefined, reason: string, retired = false): void {
       try {
         load();
       } catch {
@@ -191,7 +206,12 @@ export function createToolAsks(d: {
         let changed = false;
         for (const s of draft) {
           const a = s.ask.action;
-          if (a.wolf === wolf && (connectionId === undefined || a.connectionId === connectionId) && withdraw(s, reason)) changed = true;
+          if (!of(s, wolf) || (connectionId !== undefined && a.connectionId !== connectionId)) continue;
+          if (withdraw(s, reason)) changed = true;
+          if (retired) {
+            s.retired = true;
+            changed = true;
+          }
         }
         return changed;
       });
@@ -203,12 +223,13 @@ export function createToolAsks(d: {
       if (definitionHash(toolAskDigestInput(action)) !== digest) throw new HubError("invalid_request", "the digest is not the action's");
       settle(blocks, wolf);
       const now = d.current(wolf, action.connectionId, action.tool);
-      if (!now || now.state !== "connected" || !now.hasKey) throw conflict("that service is not connected");
+      const why = unready(now);
+      if (!now || why) throw conflict(why ?? "that service is not connected");
       if (now.service !== action.service || now.origin !== action.origin) throw conflict("the action does not name that connection's service");
       if (!now.rule) throw conflict("that tool is off");
       if (now.published !== action.definitionHash || now.rule.hash !== action.definitionHash) throw conflict("that tool's definition has changed");
       if (blocked(action, blocks)) throw conflict("the pack blocks that tool");
-      const mine = load().filter((s) => s.ask.action.wolf === wolf);
+      const mine = load().filter((s) => of(s, wolf));
       const same = mine.find((s) => s.ask.digest === digest && open(s.ask.state));
       if (same) return same.ask;
       const since = d.now() - TOOL_ASK_DECLINED_REFUSAL_MS;
@@ -231,7 +252,9 @@ export function createToolAsks(d: {
 
     list(wolf: string, blocks: ServiceBlock[]): ToolAsk[] {
       settle(blocks, wolf);
-      return load().flatMap((s) => (s.ask.action.wolf === wolf ? [s.ask] : []));
+      const since = d.now() - TOOL_ASKS_LISTED_MS;
+      const due = (s: StoredToolAsk) => open(s.ask.state) || s.hubUnknown || Date.parse(s.ask.finishedAt!) >= since;
+      return load().flatMap((s) => (of(s, wolf) && due(s) ? [s.ask] : []));
     },
 
     get(id: string, blocks?: ServiceBlock[]): ToolCallApprovalRequest {
@@ -246,7 +269,7 @@ export function createToolAsks(d: {
         .filter((r) => r.status === status);
     },
 
-    ids: (): Set<string> => new Set(load().map((s) => s.ask.id)),
+    cardKeys: (): Set<string> => new Set(load().flatMap((s) => (s.retired ? [] : [`${s.ask.action.wolf}:${s.ask.id}`]))),
 
     decide(id: string, approve: boolean, by: { actor: string; device: string }, reason: string | undefined, blocks?: ServiceBlock[]) {
       settle(blocks);
@@ -263,6 +286,8 @@ export function createToolAsks(d: {
           refused = why;
           return withdraw(s, why);
         }
+        refused = approve ? notReady(s) : undefined;
+        if (refused) return false;
         s.ask.decidedAt = stamp();
         s.decidedBy = by;
         if (approve) s.ask.state = "approved";
@@ -281,7 +306,7 @@ export function createToolAsks(d: {
         else if (s.ask.state === "sending") {
           // A repeat is answered only while the call could still be claimed for the first time.
           if (s.ask.attempt !== body.attempt) refused = "another attempt has this call";
-          else refused = s.revoked ?? (d.now() >= Date.parse(s.ask.expiresAt) ? "the approval has expired" : stale(s, blocks));
+          else refused = s.revoked ?? (d.now() >= Date.parse(s.ask.expiresAt) ? "the approval has expired" : (stale(s, blocks) ?? notReady(s)));
         } else if (s.ask.state !== "approved") refused = `this request is ${s.ask.state}`;
         else {
           const why = stale(s, blocks);
@@ -289,6 +314,8 @@ export function createToolAsks(d: {
             refused = why;
             return withdraw(s, why);
           }
+          refused = notReady(s);
+          if (refused) return false;
           s.ask.state = "sending";
           s.ask.attempt = body.attempt;
           s.claimedAt = stamp();

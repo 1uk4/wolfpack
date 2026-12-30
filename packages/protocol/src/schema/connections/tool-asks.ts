@@ -13,6 +13,7 @@ export const TOOL_ASK_ARGS_MAX_BYTES = 16 * 1024;
 export const TOOL_ASK_CARD_ARGS_MAX = 600;
 export const TOOL_ASK_DECLINED_REFUSAL_MS = 60 * 60_000;
 export const TOOL_ASKS_FINISHED_KEPT = 100;
+export const TOOL_ASKS_LISTED_MS = 72 * 60 * 60_000;
 /** A `sending` ask with no result after this long shows as `unknown`; a late result may replace it. */
 export const TOOL_ASK_SENDING_UNKNOWN_MS = 10 * 60_000;
 export const TOOL_ASK_SUMMARY_MAX = 500;
@@ -119,6 +120,7 @@ export const ToolAskSchema = z.strictObject({
   serviceError: z.boolean().optional(),
 });
 export type ToolAsk = z.infer<typeof ToolAskSchema>;
+export const HiddenToolAskSchema = ToolAskSchema.omit({ digest: true, attempt: true }).extend({ action: HiddenToolAskActionSchema });
 
 /** Filing the same digest while one is open answers with that one. */
 export const FileToolAskBodySchema = z.strictObject({ action: ToolAskActionSchema, digest: ToolAskDigestSchema, thread: ToolAskSchema.shape.thread });
@@ -126,7 +128,7 @@ export type FileToolAskBody = z.infer<typeof FileToolAskBodySchema>;
 
 export const ToolAskResponseSchema = z.strictObject({ ask: ToolAskSchema });
 export type ToolAskResponse = z.infer<typeof ToolAskResponseSchema>;
-/** Every ask the hub still holds for the wolf, open and finished. */
+/** The wolf's open asks, those finished in the last 72 hours, and every `unknown` the hub set itself. */
 export const ListToolAsksResponseSchema = z.strictObject({ asks: z.array(ToolAskSchema) });
 export type ListToolAsksResponse = z.infer<typeof ListToolAsksResponseSchema>;
 

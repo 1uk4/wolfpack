@@ -146,3 +146,80 @@ describe("GraphView over the renderer", () => {
     assert.ok(first.positions().has("dom:b"), "the new node is laid out");
   });
 });
+
+const click = async (at: { x: number; y: number }) => {
+  const canvas = document.querySelector("canvas")!;
+  await act(async () => {
+    for (const type of ["pointerdown", "pointerup"]) {
+      const event = new dom.window.Event(type, { bubbles: true, cancelable: true });
+      canvas.dispatchEvent(Object.assign(event, { button: 0, pointerId: 1, pointerType: "mouse", clientX: at.x, clientY: at.y }));
+    }
+  });
+};
+const record = (renderer: any, ...methods: string[]): unknown[] => {
+  const calls: unknown[] = [];
+  for (const method of methods) {
+    const real = renderer[method].bind(renderer);
+    renderer[method] = (...args: unknown[]) => {
+      calls.push([method, args[0]]);
+      return real(...args);
+    };
+  }
+  return calls;
+};
+
+describe("GraphView: the bold label", () => {
+  const labelled = async () => {
+    laidOut = 1;
+    let renderer: any = null;
+    const props = base({ docked: true, selectedId: null, stored: { positions: {}, camera: null }, onRenderer: (r) => (renderer = r ?? renderer) });
+    await mount(props);
+    return { props, renderer, calls: record(renderer, "setSelectedNode") };
+  };
+
+  it("stays while the page has no selection, and clears when a selection goes away", async () => {
+    const { props, renderer, calls } = await labelled();
+    renderer.setSelectedNode("dom:a");
+    await update({ ...props });
+    await update({ ...props, selectedId: "dom:a" });
+    assert.deepEqual(calls, [["setSelectedNode", "dom:a"]]);
+    await update({ ...props, selectedId: null });
+    assert.deepEqual(calls.at(-1), ["setSelectedNode", null]);
+  });
+
+  it("clears on a background click", async () => {
+    const { calls } = await labelled();
+    await click({ x: 1, y: 1 });
+    assert.deepEqual(calls, [["setSelectedNode", null]]);
+  });
+});
+
+describe("GraphView: a click on a work node", () => {
+  it("reports the node to the page and leaves the map as it was", async () => {
+    laidOut = 1;
+    const graph = graphOf("dom:d");
+    graph.nodes.push(
+      { id: "fac:d", kind: "factory", label: "d", depth: 1, domain: "d" },
+      { id: "work:a", kind: "work", label: "a", depth: 3, domain: "d", stage: "plan", workKind: "task" },
+      { id: "work:b", kind: "work", label: "b", depth: 3, domain: "d", stage: "plan", workKind: "task" },
+    );
+    graph.edges.push(
+      { source: "dom:d", target: "fac:d", kind: "hierarchy" },
+      { source: "fac:d", target: "work:a", kind: "hierarchy" },
+      { source: "fac:d", target: "work:b", kind: "hierarchy" },
+      { source: "work:a", target: "work:b", kind: "dependsOn" },
+    );
+    let renderer: any = null;
+    const picked: Array<string | null> = [];
+    await mount(
+      base({ graph, docked: true, stored: { positions: {}, camera: null }, onSelect: (id) => picked.push(id), onRenderer: (r) => (renderer = r ?? renderer) }),
+    );
+    const before = { positions: [...renderer.positions()], at: renderer.nodeScreenPos("work:a") };
+    const touched = record(renderer, "setSelectedNode", "setHighlight", "setOverlayHighlight", "focusOn");
+    await click(before.at);
+    assert.deepEqual(picked, ["work:a"]);
+    assert.deepEqual(touched, [], "no label, dimming, ring or camera move");
+    assert.equal(renderer.simState.active, false, "no reheat");
+    assert.deepEqual({ positions: [...renderer.positions()], at: renderer.nodeScreenPos("work:a") }, before);
+  });
+});

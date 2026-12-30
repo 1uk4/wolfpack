@@ -36,7 +36,6 @@ function rig(over: { overlay?: Hit | null; group?: { id: string } | null } = {})
     hover,
     markDirty: () => log.dirty++,
     nodes: () => nodes,
-    visible: () => null,
     radiusOf: () => 3,
     callbacks: {
       onSelect: (id, pos) => log.select.push([id, pos]),
@@ -77,31 +76,26 @@ describe("pickNode", () => {
 
   test("picks a pulled node where it is drawn, not at rest", () => {
     const shift = (id: string) => (id === "a" ? { x: 100, y: 0 } : undefined);
-    assert.equal(pickNode(nodes, new Set(["a"]), () => 3, t, 220, 20, shift)?.id, "a"); // drawn at world (110, 10)
+    assert.equal(pickNode([nodes[0]!], () => 3, t, 220, 20, shift)?.id, "a"); // drawn at world (110, 10)
     assert.equal(
-      pickNode(nodes, new Set(["a"]), () => 3, t, 20, 20, shift),
+      pickNode([nodes[0]!], () => 3, t, 20, 20, shift),
       null,
     ); // its rest spot is empty now
   });
 
   test("scores from the disc edge in screen px and picks under the pad", () => {
     // pointer 12 screen px from node a's centre: 6 world − radius 3 = 3 world = 6 px < PICK_PAD
-    assert.equal(pickNode(nodes, null, () => 3, t, 32, 20)?.id, "a");
+    assert.equal(pickNode(nodes, () => 3, t, 32, 20)?.id, "a");
     // 20 px from the centre: (10 − 3) · 2 = 14 px, over the pad
     assert.equal(
-      pickNode(nodes, null, () => 3, t, 40, 20),
+      pickNode(nodes, () => 3, t, 40, 20),
       null,
     );
     assert.equal(PICK_PAD, 10);
   });
 
-  test("a tie goes to the first node, and route-hidden nodes are skipped", () => {
-    assert.equal(pickNode(nodes, null, () => 3, t, 20, 20)?.id, "a");
-    assert.equal(pickNode(nodes, new Set(["b"]), () => 3, t, 20, 20)?.id, "b");
-    assert.equal(
-      pickNode(nodes, new Set(["a", "b"]), () => 3, t, 100, 100),
-      null,
-    );
+  test("a tie goes to the first node", () => {
+    assert.equal(pickNode(nodes, () => 3, t, 20, 20)?.id, "a");
   });
 });
 

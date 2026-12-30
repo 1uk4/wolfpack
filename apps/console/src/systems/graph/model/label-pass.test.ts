@@ -56,7 +56,6 @@ function setup() {
     fontFamily: "sans-serif",
     nodes,
     radiusOf: () => 4,
-    visible: null,
     groups: [],
     geoVersion: 1,
     now: (now += 16),
@@ -107,13 +106,6 @@ describe("label pass", () => {
     assert.equal(s.c.measured(), first + 2, "the two leaves, once");
     s.shown({ ze: 4, tx: 4 });
     assert.equal(s.c.measured(), first + 2);
-  });
-
-  it("a search filter changes what is drawn even when the camera and geometry did not move", () => {
-    const s = setup();
-    assert.deepEqual(s.shown({ ze: 4 }), ["Domain", "Leaf one", "Leaf two"]);
-    assert.deepEqual(s.shown({ ze: 4, visible: new Set(["leaf2"]) }), ["Leaf two"]);
-    assert.deepEqual(s.shown({ ze: 4, visible: new Set(["leaf1", "leaf2"]) }), ["Leaf one", "Leaf two"]);
   });
 
   it("cluster labels off hides the domain title but not a hovered one; the size setting scales it", () => {

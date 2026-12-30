@@ -1,10 +1,10 @@
 /**
- * Dependency-route rendering: the draw-list builder, work node style (stage
+ * Dependency rendering: the draw-list builder, work node style (stage
  * fill + blocked ring), Factory-only layout springs. Pure — no DOM.
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildDepDrawList, edgeKey, type DepRouteSelection } from "./dep-draw-list.ts";
+import { buildDepDrawList, edgeKey } from "./dep-draw-list.ts";
 import { DEP_ARROW_MAX_RATIO } from "./dep-palette.ts";
 import { blockedWorkIds, factorySprings, nodeStyle, toCanvasData } from "./kb-graph-model.ts";
 import { createGraphSimulation } from "./layout.ts";
@@ -22,14 +22,12 @@ const base = {
   viewport: { minX: -50, minY: -50, maxX: 50, maxY: 50 },
   ratio: 0.3,
 };
-const route = (p: Partial<DepRouteSelection>): DepRouteSelection => ({ nodes: new Set(), edges: new Set(), parallel: new Set(), done: new Set(), ...p });
 
 describe("buildDepDrawList", () => {
-  it("draws nothing above the zoom threshold, everything faint at or below it", () => {
+  it("draws nothing above the zoom threshold, every arrow at or below it", () => {
     assert.deepEqual(buildDepDrawList({ ...base, ratio: DEP_ARROW_MAX_RATIO + 0.01 }).arrows, []);
     const at = buildDepDrawList({ ...base, ratio: DEP_ARROW_MAX_RATIO }).arrows;
     assert.equal(at.length, 2);
-    assert.ok(at.every((a) => !a.bright));
   });
   it("only edges inside a Factory region that is in view", () => {
     assert.deepEqual(buildDepDrawList({ ...base, viewport: { minX: 1000, minY: 1000, maxX: 2000, maxY: 2000 } }).arrows, []);
@@ -39,27 +37,6 @@ describe("buildDepDrawList", () => {
       ["a|b", "b|c"],
       "x and far are in no Factory",
     );
-  });
-  it("search visibility hides edges with a hidden endpoint", () => {
-    const out = buildDepDrawList({ ...base, visible: new Set(["a", "b"]) }).arrows;
-    assert.deepEqual(
-      out.map((a) => edgeKey(a.from, a.to)),
-      ["a|b"],
-    );
-  });
-  it("route edges are bright and last; unknown route edges inside the Factory are added", () => {
-    const out = buildDepDrawList({ ...base, route: route({ edges: new Set(["a|b", "a|c"]) }) }).arrows;
-    assert.deepEqual(
-      out.map((a) => [edgeKey(a.from, a.to), a.bright]),
-      [
-        ["b|c", false],
-        ["a|b", true],
-        ["a|c", true],
-      ],
-    );
-  });
-  it("a route does not bypass the zoom gate", () => {
-    assert.deepEqual(buildDepDrawList({ ...base, ratio: 1, route: route({ edges: new Set(["a|b"]) }) }).arrows, []);
   });
 });
 

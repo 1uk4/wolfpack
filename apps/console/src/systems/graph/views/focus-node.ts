@@ -11,12 +11,17 @@ export interface FocusTarget {
   nodesOnMap(ids: readonly string[]): Set<string>;
   focusOn(ids: readonly string[], maxK?: number, animate?: boolean): boolean;
   setOverlayHighlight(h: { nodeId?: string } | null): void;
+  setSelectedNode(id: string | null): void;
 }
 
-/** Centres the camera on the node and rings it. False (nothing done) when the node is not on the map, e.g. a work item the layers hide. */
+/** Centres the camera on the node, keeps its label shown and rings it. False (only the old label dropped) when the node is not on the map, e.g. a work item the layers hide. */
 export function focusNode(r: FocusTarget, id: string, animate: boolean): boolean {
-  if (!r.nodesOnMap([id]).has(id)) return false;
+  if (!r.nodesOnMap([id]).has(id)) {
+    r.setSelectedNode(null);
+    return false;
+  }
   r.focusOn([id], 3, animate);
+  r.setSelectedNode(id);
   r.setOverlayHighlight({ nodeId: id });
   return true;
 }

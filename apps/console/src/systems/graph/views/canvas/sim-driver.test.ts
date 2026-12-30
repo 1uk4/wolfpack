@@ -77,16 +77,6 @@ describe("buildSim", () => {
     };
     assert.ok(gap(true) < gap(false));
   });
-
-  test("a selected route's line force is installed only with the route layout", () => {
-    const route = { root: "a", target: "b", steps: [["c"]] };
-    const withRoute = fixture({ routeLayout: route });
-    buildSim(withRoute.s, withRoute.input);
-    assert.equal(typeof withRoute.s.sim!.force("routeLine"), "function");
-    const without = fixture();
-    buildSim(without.s, without.input);
-    assert.equal(without.s.sim!.force("routeLine"), undefined);
-  });
 });
 
 describe("advanceSim", () => {

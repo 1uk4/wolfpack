@@ -1,26 +1,26 @@
 import { GatewayError } from "../errors.js";
-import type { GoogleHttp, GoogleRequest, GoogleResponse } from "../google/http.js";
+import type { Requester, GuardedRequest, GuardedResponse } from "../guarded-fetch.js";
 
 export const TOKEN = "ya29.fake-access-token-123";
 
 type Json = Record<string, unknown>;
 
 interface Recorded {
-  method: GoogleRequest["method"];
+  method: GuardedRequest["method"];
   url: URL;
   headers: Record<string, string>;
   body: Json | undefined;
 }
 
 export interface FakeGoogle {
-  http: GoogleHttp;
+  http: Requester;
   requests: Recorded[];
   writes(): Recorded[];
   messages: Map<string, Json>;
   drafts: Map<string, Json>;
   events: Map<string, Json>;
   putEvent(event: Json): Json;
-  failNext(method: GoogleRequest["method"], answer: { status: number; message?: string } | { lost: true; sent: boolean }, after?: () => void): void;
+  failNext(method: GuardedRequest["method"], answer: { status: number; message?: string } | { lost: true; sent: boolean }, after?: () => void): void;
   beforeWrite: (() => void) | undefined;
 }
 
@@ -29,7 +29,7 @@ export const b64 = (value: string) => Buffer.from(value).toString("base64url");
 export function fakeGoogle(): FakeGoogle {
   let version = 0;
   const failures: { method: string; answer: { status: number; message?: string } | { lost: true; sent: boolean }; after?: (() => void) | undefined }[] = [];
-  const respond = (status: number, value?: unknown): GoogleResponse => ({ status, headers: {}, body: value === undefined ? "" : JSON.stringify(value) });
+  const respond = (status: number, value?: unknown): GuardedResponse => ({ status, headers: new Headers(), body: value === undefined ? "" : JSON.stringify(value) });
   const error = (status: number, message: string) => respond(status, { error: { code: status, message } });
 
   const fake: FakeGoogle = {
@@ -73,7 +73,7 @@ export function fakeGoogle(): FakeGoogle {
     },
   };
 
-  function mail(method: string, kind: string, id: string | undefined, body: Json | undefined): GoogleResponse {
+  function mail(method: string, kind: string, id: string | undefined, body: Json | undefined): GuardedResponse {
     if (kind === "drafts") {
       if (method === "POST" && !id) {
         const draft = { id: `r-${++version}`, ...body };
@@ -96,7 +96,7 @@ export function fakeGoogle(): FakeGoogle {
     return fake.messages.has(id) ? respond(200, fake.messages.get(id)) : error(404, "no message");
   }
 
-  function events({ method, headers }: GoogleRequest, id: string | undefined, body: Json | undefined): GoogleResponse {
+  function events({ method, headers }: GuardedRequest, id: string | undefined, body: Json | undefined): GuardedResponse {
     if (!id) {
       if (method === "GET") return respond(200, { items: [...fake.events.values()] });
       if (method !== "POST") return error(404, "no such address");

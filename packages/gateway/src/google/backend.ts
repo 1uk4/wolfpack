@@ -7,7 +7,7 @@ import type { RuleStore } from "../stores.js";
 import { GoogleStatus, session, type Session } from "./api.js";
 import { calendarTools } from "./calendar.js";
 import { gmailTools, LOCKED_TOOLS } from "./gmail.js";
-import type { GoogleHttp } from "./http.js";
+import type { Requester } from "../guarded-fetch.js";
 import type { Ask, Tool } from "./tool.js";
 import { oneLine } from "./untrusted.js";
 
@@ -15,7 +15,7 @@ export interface GoogleBackendOptions {
   connectionId: string;
   approvals?: ApprovalPort | undefined;
   rules: RuleStore;
-  http: GoogleHttp;
+  http: Requester;
   accessToken: () => Promise<string>;
   maxResultChars?: number;
   maxResponseBytes?: number;

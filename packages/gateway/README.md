@@ -7,6 +7,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 `.` (`src/index.ts`) only:
 
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
+- `guardedRequester({ allowedOrigins, approvedPrivateOrigin })`: one GET, POST, PUT, PATCH or DELETE at a time, for sign-in and REST traffic. It adds no key; the caller gives the headers, size cap and time limit. Every status except a redirect is returned, 5xx included, unless the answer is compressed; a failure says in `sent` whether the request may have arrived.
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
 - `createGoogleBackend(options)` and `LOCKED_TOOLS`: Gmail and Calendar tools over Google's REST API (see Google).
@@ -15,6 +16,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 ## What it guarantees
 
 - Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused, and so is any address on this machine's own interfaces (a service on the same host cannot be reached).
+- A guarded request only goes to a listed origin, is never sent twice, and its errors carry no header value, body or query. The caller cannot set `host`, `accept-encoding`, `connection`, `content-length` or `transfer-encoding`.
 - No redirect is followed. Answers are size capped and every operation has a time limit.
 - A tool call is sent at most once. After a failure the outcome says `not_sent` or `unknown`; after `not_sent` it is never sent.
 - A listing drops a tool nested too deeply to hash and every tool whose name appears twice, and names them in `dropped`. Numbers are compared as JavaScript reads them, so a change below its precision is not seen; the caller never sees it either.
@@ -29,7 +31,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 
 The host passes:
 
-- `http` (`GoogleHttp`): makes one request, `{ method, url, headers?, body?, maxResponseBytes, timeoutMs, signal? }` to `{ status, headers, body }`, bodies as UTF-8 text. 4xx and 5xx come back with their body, a 3xx fails, and nothing is retried. A failure is thrown as a `GatewayError` whose `sent` says whether the request may have reached Google; any other error counts as sent. It must allow GET, POST, PUT, PATCH and DELETE.
+- `http` (`Requester`): what `guardedRequester` returns, created with exactly `https://gmail.googleapis.com` and `https://www.googleapis.com` as `allowedOrigins`. An error it throws that is not a `GatewayError` counts as sent.
 - `accessToken`: the current token. It is removed from every result and error.
 
 Every request is one of a fixed list of method, host and path (`src/google/api.ts`). There is no address for sending, deleting mail, trash, labels or settings, and an id cannot add a path segment or a query. `LOCKED_TOOLS` (send, reply, forward) are for a console to show as locked: they are not listed, and calling one is refused whatever its rule says.
@@ -61,4 +63,4 @@ No other `@wolfpack/*` package (lint rule `gateway-standalone`).
 
 ## Tests
 
-`wolfpack run test -- run packages/gateway/src/<file>.test.ts`. Tests reach fake servers through `connectServiceOn` (`src/client.ts`, not exported), which takes the name lookup and the last connection step as a parameter; the address checks still apply.
+`wolfpack run test -- run packages/gateway/src/<file>.test.ts`. Tests reach fake servers through `connectServiceOn` (`src/client.ts`) and `guardedRequesterOn` (`src/guarded-fetch.ts`), neither exported from the package, which take the name lookup and the last connection step as a parameter; the address checks still apply.

@@ -330,7 +330,7 @@ describe("Gmail tools", () => {
     ] as const) {
       const real = fake.http;
       let gets = 0;
-      const { backend: flaky } = setup({ ...fake, http: async (r) => (++gets === 2 ? { status: 404, headers: {}, body: "{}" } : real(r)) });
+      const { backend: flaky } = setup({ ...fake, http: async (r) => (++gets === 2 ? { status: 404, headers: new Headers(), body: "{}" } : real(r)) });
       const outcome = await call(flaky, name, args);
       expect(outcome).toMatchObject({ status: "done", isError: false });
       expect(textOf(outcome)).toContain("1 skipped");
@@ -340,7 +340,7 @@ describe("Gmail tools", () => {
   it("passes a page token on and offers the next", async () => {
     const { fake } = setup();
     const real = fake.http;
-    const { backend: paged } = setup({ ...fake, http: async (r) => (await real(r), { status: 200, headers: {}, body: '{"nextPageToken":"n2"}' }) });
+    const { backend: paged } = setup({ ...fake, http: async (r) => (await real(r), { status: 200, headers: new Headers(), body: '{"nextPageToken":"n2"}' }) });
     for (const [name, args] of [
       ["search_messages", { query: "q" }],
       ["list_drafts", {}],

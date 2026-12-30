@@ -1,14 +1,14 @@
 import { GatewayError } from "../errors.js";
 import { redactor } from "../redact.js";
 import { cap } from "../result.js";
-import type { GoogleHttp, GoogleRequest } from "./http.js";
+import type { GuardedRequest, Requester } from "../guarded-fetch.js";
 import { quote } from "./untrusted.js";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 interface Route {
-  method: GoogleRequest["method"];
+  method: GuardedRequest["method"];
   url: string;
   query: readonly string[];
 }
@@ -61,7 +61,7 @@ export interface Session {
 
 const SEGMENT = "(?![sS][eE][nN][dD])[A-Za-z0-9_-]{1,1024}";
 
-function listed({ method, url }: Pick<GoogleRequest, "method" | "url">): boolean {
+function listed({ method, url }: Pick<GuardedRequest, "method" | "url">): boolean {
   const parsed = URL.canParse(url) ? new URL(url) : undefined;
   if (!parsed || url !== parsed.origin + parsed.pathname + parsed.search) return false;
   return Object.values(ROUTES).some(
@@ -73,7 +73,7 @@ function listed({ method, url }: Pick<GoogleRequest, "method" | "url">): boolean
   );
 }
 
-export function guarded(http: GoogleHttp): GoogleHttp {
+export function guarded(http: Requester): Requester {
   return async (request) => {
     if (!listed(request)) throw new GatewayError("refused", "that request is not one this connection makes");
     return http(request);
@@ -100,7 +100,7 @@ export interface Limits {
   timeoutMs: number;
 }
 
-export function session(http: GoogleHttp, accessToken: () => Promise<string>, limits: Limits, signal?: AbortSignal): Session {
+export function session(http: Requester, accessToken: () => Promise<string>, limits: Limits, signal?: AbortSignal): Session {
   const send = guarded(http);
   const redactors: ((text: string) => string)[] = [];
   const redact = (text: string) => redactors.reduce((out, hide) => hide(out), text);

@@ -2,7 +2,7 @@ import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcont
 import { z } from "zod";
 import { definitionHash } from "./definition-hash.js";
 import { GatewayError } from "./errors.js";
-import { guardedFetch } from "./guarded-fetch.js";
+import { guardedFetch, HEADER_NAME } from "./guarded-fetch.js";
 import type { Network } from "./network.js";
 import { current, Operation } from "./operation.js";
 import { redactor } from "./redact.js";
@@ -58,7 +58,6 @@ const toolResult = z.looseObject({
 });
 
 const MAX_ERROR_CHARS = 500;
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const RESERVED_HEADER = /^(host|content-length|content-type|accept|accept-encoding|connection|transfer-encoding|mcp-.*)$/i;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
 

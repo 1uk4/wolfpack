@@ -298,7 +298,7 @@ describe("Calendar tools", () => {
 
   it("passes a page token on, and does not call an empty page with a next one the end", async () => {
     const { fake } = setup();
-    const http: typeof fake.http = async (request) => (await fake.http(request), { status: 200, headers: {}, body: '{"nextPageToken":"n2"}' });
+    const http: typeof fake.http = async (request) => (await fake.http(request), { status: 200, headers: new Headers(), body: '{"nextPageToken":"n2"}' });
     const rules = { read: async () => ({ tools: {}, blocked: [] }) };
     const backend = createGoogleBackend({ connectionId: "c1", rules, http, accessToken: async () => TOKEN });
     const { said } = await call(backend, "list_events", { pageToken: "p1" });

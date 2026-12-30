@@ -8,7 +8,7 @@ import { createGoogleBackend } from "./backend.js";
 async function setup() {
   const fake = fakeGoogle();
   const filed: ApprovalRequest[] = [];
-  const hooks = { token: () => {}, answered: (_method: string) => {} };
+  const hooks = { token: (): void | Promise<void> => {}, answered: (_method: string) => {} };
   const current: { rules: ServiceRules } = { rules: { tools: {}, blocked: [] } };
   const backend = createGoogleBackend({
     connectionId: "c1",
@@ -17,7 +17,7 @@ async function setup() {
       hooks.answered(request.method);
       return response;
     },
-    accessToken: async () => (hooks.token(), TOKEN),
+    accessToken: async () => (await hooks.token(), TOKEN),
     approvals: { file: async (request) => ({ id: `ask-${filed.push(request)}` }) },
     rules: { read: async () => current.rules },
   });
@@ -192,5 +192,26 @@ describe("an address Google cannot have", () => {
     const outcome = await backend.callTool("list_events", {}, { rule, blocked: [], currentHash: rule.definitionHash });
     expect(outcome).toMatchObject({ status: "not_sent", error: { kind: "unreachable", sent: false } });
     expect(outcome.status === "not_sent" && outcome.error.message).not.toMatch(/private|approve/);
+  });
+});
+
+describe("a stop while the access token is being fetched", () => {
+  it("returns at once, and sends nothing when the token arrives later", async () => {
+    const { fake, backend, current, hooks } = await setup();
+    let arrive = () => {};
+    hooks.token = () => new Promise<void>((resolve) => (arrive = resolve));
+    const rule = current.rules.tools["add_event"]!;
+    const controller = new AbortController();
+    const call = backend.callTool(
+      "add_event",
+      { title: "t", ...times },
+      { rule, blocked: [], currentHash: rule.definitionHash },
+      { signal: controller.signal },
+    );
+    controller.abort();
+    expect(await call).toMatchObject({ status: "not_sent", error: { kind: "aborted" } });
+    arrive();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(fake.requests).toEqual([]);
   });
 });

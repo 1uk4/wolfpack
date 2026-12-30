@@ -107,7 +107,7 @@ export function session(http: Requester, accessToken: () => Promise<string>, lim
   const redact = (text: string) => redactors.reduce((out, hide) => hide(out), text);
 
   async function token(): Promise<string> {
-    const value = await accessToken().catch(() => undefined);
+    const value = await unlessStopped(() => accessToken().catch(() => undefined), signal);
     if (value === undefined || !TOKEN.test(value)) throw new GatewayError("wrong_key", "could not get access to Google");
     redactors.push(redactor(value).text);
     return value;
@@ -146,6 +146,22 @@ export function session(http: Requester, accessToken: () => Promise<string>, lim
       return parsed as Record<string, unknown>;
     },
   };
+}
+
+async function unlessStopped<T>(work: () => Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  const stopped = () => new GatewayError("aborted", "the call was stopped");
+  if (!signal) return work();
+  if (signal.aborted) throw stopped();
+  let stop = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    stop = () => reject(stopped());
+    signal.addEventListener("abort", stop, { once: true });
+  });
+  try {
+    return await Promise.race([work(), aborted]);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
 }
 
 function json(body: string): unknown {

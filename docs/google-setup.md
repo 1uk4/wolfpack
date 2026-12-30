@@ -8,6 +8,8 @@ You connect a wolf to your Google account with a Google project that you make yo
 
 The console screens and the sign-in are still being built. The screen names and buttons below come from the approved design and may differ.
 
+You need a Wolfpack hub, because your Google project's ID and secret are kept there. Without one, the setup stops and says so before you create anything at Google.
+
 Read [the risk](#the-risk) before you connect real mail.
 
 ## What the wolf can and can't do
@@ -20,6 +22,8 @@ You choose once for Gmail and once for Calendar.
 | Gmail: **Read and draft** | The same, and create and change drafts for you to check. | Send, reply, forward or delete. |
 | Calendar: **Read** | List and open events. | Change anything. |
 | Calendar: **Add and move events** | The same, and add, move and change events. It can ask to invite people or delete an event. | Invite or delete without your OK. |
+
+**A wolf cannot change a draft that has formatting or attachments.** That includes drafts you write in Gmail's normal editor. It can create a new draft instead.
 
 The wolf's Google tools can never send mail. There is no send, reply or forward tool, and you cannot turn one on. This is about the tools. See [the risk](#the-risk) for what the wolf's shell could do with the sign-in.
 
@@ -43,7 +47,7 @@ With a work or school account, your administrator may block some of these steps.
 
 1. In the console, open your wolf's **Connections**, choose **Add service**, then **Google**.
 2. Choose what the wolf may do, then **Continue**.
-3. Choose **Open Google**. It opens [Google's Personal mode setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true). The link may turn on more Google services than the wolf uses.
+3. Choose **Open Google**. It opens [Google's Personal mode setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true). The link also turns on some Google services the wolf does not use. That gives the wolf no extra access: the permissions you allow at sign-in decide what it can reach.
 4. On Google's page:
    1. Choose **Create a new project**. Fill in the names it asks for. Any name will do.
    2. Set the application type to **Desktop app**.
@@ -114,7 +118,7 @@ If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not
 
 - Your main calendar only.
 - Attachments are not opened or added. The wolf sees their names.
-- Drafts are plain text. A wolf cannot change a draft that has attachments, formatting or a Reply-To. This includes drafts written in Gmail's normal editor.
+- Drafts the wolf writes are plain text. It also cannot change a draft that has a Reply-To address.
 - If you edit a draft while the wolf is changing it, your edit can be lost.
 
 ## Troubleshooting

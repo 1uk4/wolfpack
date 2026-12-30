@@ -1,6 +1,7 @@
 import { LimitReadingSchema, type LimitReading } from "@wolfpack/protocol";
 
 const TIMEOUT_MS = 20_000;
+const ABANDON_MS = 5 * 60_000;
 const TIMEOUT = Symbol("timeout");
 
 export type LimitsProvider = Pick<LimitReading, "provider" | "providerLabel">;
@@ -10,7 +11,7 @@ export interface LimitsHook {
   label: string;
   declared?: LimitsProvider;
   read: () => Promise<unknown>;
-  running?: Promise<unknown>;
+  running?: { since: number; result: Promise<unknown> };
 }
 
 export const limitsHooks = ((globalThis as any)[Symbol.for("wolfpack.engine.limitsHooks")] ??= new Map<string, LimitsHook>()) as Map<string, LimitsHook>;
@@ -23,10 +24,14 @@ async function readOne(hook: LimitsHook): Promise<LimitReading[]> {
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    hook.running ??= Promise.resolve()
-      .then(read)
-      .finally(() => (hook.running = undefined));
-    const result = await Promise.race([hook.running, new Promise<typeof TIMEOUT>((done) => (timer = setTimeout(done, TIMEOUT_MS, TIMEOUT)))]);
+    let call = hook.running;
+    if (!call || Date.now() - call.since >= ABANDON_MS) {
+      const next = { since: Date.now(), result: Promise.resolve().then(read) };
+      const clear = () => void (hook.running === next && (hook.running = undefined));
+      next.result.then(clear, clear);
+      hook.running = call = next;
+    }
+    const result = await Promise.race([call.result, new Promise<typeof TIMEOUT>((done) => (timer = setTimeout(done, TIMEOUT_MS, TIMEOUT)))]);
     if (result === TIMEOUT) return unavailable(`no answer in ${TIMEOUT_MS / 1000} s`);
     const parsed = LimitReadingSchema.array().max(32).safeParse(result);
     // Only the path is logged: values and error messages may hold account details.

@@ -62,7 +62,7 @@ interface LimitReading {
 - `account` must be opaque (an internal id or a hash), never an email or a name. A value with `@` makes the result invalid.
 - When the provider cannot say, answer `status: "unavailable"` (or `null` for the one unknown field). Do not guess or estimate.
 - A plug-in with nothing to report returns `[]`.
-- The host calls every hook in parallel, each with a 20 s timeout; a later answer is ignored.
+- The host calls every hook in parallel, each with a 20 s timeout; a later answer is ignored. A call still running is not repeated; after 5 minutes it is abandoned and the next read calls the hook again.
 - A hook that throws, times out or returns invalid data gives one `unavailable` reading under `limitsProvider`, or, when the plug-in declares none, with the plug-in id as `provider` and its label as `providerLabel`. Declare `limitsProvider` with the same `provider` and `providerLabel` the good readings carry, or a failure shows as a second provider. An invalid declaration stops the plug-in loading. Other plug-ins are not affected. The log names the plug-in and the reason, never the returned data or the error text.
 
 The schema is `LimitReadingSchema` in `@wolfpack/protocol`; the host reads all hooks with `readPluginLimits()` from `@wolfpack/engine/plugins`, in a process that loaded the plug-ins.

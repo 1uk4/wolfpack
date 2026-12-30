@@ -23,7 +23,7 @@ const fixtures: Record<string, string> = {
   good: `limits: async (ctx) => [{ ...${JSON.stringify(reading)}, plan: ctx.env.FIXTURE_PLAN + (ctx.env.OTHER ?? "") }],`,
   none: "",
   throws: `limitsProvider: { provider: "acme-cloud", providerLabel: "Acme Cloud" }, limits: () => { throw new Error("secret-detail for someone@example.com"); },`,
-  hangs: `limits: () => (globalThis.hangCalls = (globalThis.hangCalls ?? 0) + 1, new Promise((_, reject) => setTimeout(() => reject(new Error("late")), 60_000))),`,
+  hangs: `limits: () => new Promise((resolve, reject) => (globalThis.hangs ??= []).push({ resolve, reject })),`,
   percent: `limits: async () => [${JSON.stringify({ ...reading, limits: [{ ...reading.limits[0], usedPercent: 140 }] })}],`,
   email: `limits: async () => [${JSON.stringify({ ...reading, account: "someone@example.com" })}],`,
 };
@@ -42,6 +42,9 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+type Hang = { resolve: (v: unknown) => void; reject: (e: Error) => void };
+const hangs = () => (globalThis as { hangs?: Hang[] }).hangs ?? [];
 
 async function read() {
   vi.useFakeTimers({ now: new Date(NOW) });
@@ -74,7 +77,7 @@ describe("readPluginLimits", () => {
   it("does not call a hook again while its previous call is still running", async () => {
     await read();
     await read();
-    expect((globalThis as { hangCalls?: number }).hangCalls).toBe(1);
+    expect(hangs()).toHaveLength(1);
   });
 
   it("adds nothing for a plug-in without the hook", async () => {
@@ -100,7 +103,8 @@ describe("readPluginLimits", () => {
 
   it("reports a hook still running after 20 s as unavailable, and ignores its late failure", async () => {
     expect((await read()).of("hangs")).toEqual([{ ...failed("hangs"), readAt: "2030-01-01T00:00:20.000Z" }]);
-    await vi.advanceTimersByTimeAsync(60_000);
+    hangs().at(-1)!.reject(new Error("late"));
+    await vi.advanceTimersByTimeAsync(0);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -108,5 +112,24 @@ describe("readPluginLimits", () => {
     const { of, logged } = await read();
     expect([...of("percent"), ...of("email")]).toEqual([failed("percent"), failed("email")]);
     expect(logged).not.toContain("@");
+  });
+
+  it("calls a hook again 5 minutes after a call that never settled, and the old call's late answer changes nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.useFakeTimers({ now: new Date("2031-01-01T00:00:00.000Z") });
+    const readAt = async (ms: number) => {
+      vi.setSystemTime(Date.parse("2031-01-01T00:00:00.000Z") + ms);
+      const pending = readPluginLimits();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await pending;
+      return hangs().length;
+    };
+    const first = await readAt(0);
+    const old = hangs().at(-1)!;
+    expect(await readAt(5 * 60_000 - 1)).toBe(first);
+    expect(await readAt(5 * 60_000)).toBe(first + 1);
+    old.resolve([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await readAt(6 * 60_000)).toBe(first + 1);
   });
 });

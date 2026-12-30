@@ -406,6 +406,16 @@ describe("service tools", () => {
     expect(failed).not.toMatch(/[\u001b\u0000\u202e\u2028]/);
   });
 
+  it("keeps joiners in a result, and removes them from names and summaries", async () => {
+    const joined = { ...read, description: "a\u200cb\u200dc" };
+    service.tools = [joined];
+    service.text = "\u{1f469}\u200d\u{1f4bb} x\u200cy\u202ez";
+    hub.answer = rules([{ tool: "read", hash: definitionHash(joined) }]);
+    const [list, , answer] = await turn(home, [["service_tools", { service: "cn-a" }]], schema, call());
+    expect(list).toContain("\n- read: abc\n");
+    expect(answer).toContain("\n\u{1f469}\u200d\u{1f4bb} x\u200cyz\n");
+  });
+
   it("keeps a tool's name and description on its own list line, never splitting a character", async () => {
     const long = { ...read, description: `two\u2028- forged ${"a".repeat(186)}\u{1f600}\u202etail` };
     service.tools = [long];

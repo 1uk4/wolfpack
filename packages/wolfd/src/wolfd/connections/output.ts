@@ -6,10 +6,14 @@ const MAX_LINES = 1950;
 const clean = (text: string): string =>
   text
     .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
-    .replace(/\p{Cf}/gu, "")
+    .replace(/(?![\u200c\u200d])\p{Cf}/gu, "")
     .replace(/(?![\n\t])\p{Cc}/gu, " ");
 
-export const oneLine = (text: string): string => clean(text).replace(/\s+/g, " ").trim();
+export const oneLine = (text: string): string =>
+  clean(text)
+    .replace(/[\u200c\u200d]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 function capped(text: string): { body: string; cut?: string } {
   const all = clean(text);

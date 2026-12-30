@@ -36,6 +36,8 @@ import { createHubEventsRoutes } from "./server/routes/events.js";
 import { createHubPackSkillsRoutes } from "./server/routes/pack-skills.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
+import { createHubConnectionRoutes } from "./server/routes/connections.js";
+import { createConnectionStore } from "./services/connections/connection-store.js";
 import { createGates } from "./server/gates.js";
 import { type KbActivity } from "./services/kb/kb-activity.js";
 import { removeSocket, type SocketIdentity } from "./server/socket.js";
@@ -537,6 +539,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
+    const connections = createConnectionStore(opts.dataDir, opts.now);
+    const pruneConnections = () => {
+      const wolves = registry.list("wolves") as { name: string; status?: string }[];
+      try {
+        connections.keepOnly(new Set(wolves.filter((w) => w.status === "active").map((w) => w.name)));
+      } catch (e) {
+        console.error(`hubd: removing a gone wolf's connections failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    if (await registry.readPack().catch(() => undefined)) pruneConnections();
+    registry.onChange(pruneConnections);
+
     const kbMatchCache = createEmbeddingCache();
     const ctx: HubCtx = {
       dataDir: opts.dataDir,
@@ -567,6 +581,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       announceGraduated,
       announceRequestDecided,
       decideRequestOnce,
+      connections,
       packRoutes,
       workspaceRoutes,
       writerActor,
@@ -649,6 +664,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const router = createRouter<HubCtx>();
     router.register(createAuthRoutes());
     router.register(createHubPackRoutes());
+    router.register(createHubConnectionRoutes());
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
     router.register(createHubPackSkillsRoutes());

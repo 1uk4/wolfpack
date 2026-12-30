@@ -150,11 +150,11 @@ const SESSION_EXCLUDES = ["session.sqlite*", "session-backups", "backups"];
 export const DEN_STATE_EXCLUDES = ["factory/conversations", "tasks/active.json*", ".memory/pool", ".memory/watermarks"];
 
 /**
- * Never copied, with or without sessions: the host's deployed extension bundles. They are built for the host's checkout
+ * Never copied, with or without sessions: the wolf's service keys, and the host's deployed extension bundles. Those are built for the host's checkout
  * and can predate this one (a stale memory bundle leaves the feature inert); the CLI installs current ones instead
  * (`wolfpack run sandbox -- install-extensions`).
  */
-export const DEN_BUNDLE_EXCLUDES = ["extensions"];
+export const DEN_BUNDLE_EXCLUDES = ["extensions", "connections"];
 
 function walkFiles(dir: string): string[] {
   const out: string[] = [];

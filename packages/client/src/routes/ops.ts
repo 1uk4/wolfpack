@@ -183,6 +183,17 @@ import type {
   WorkWriteItemSchema,
 } from "@wolfpack/protocol";
 import type {
+  AckConnectionChangeBody,
+  ConnectionDetailResponse,
+  ConnectionResponseSchema,
+  ConnectionRulesResponse,
+  ConnectionStatusBody,
+  CreateConnectionBody,
+  ListConnectionChangesResponse,
+  ListConnectionsResponse,
+  PublishCatalogueBody,
+  PutToolRulesBody,
+  ReplaceConnectionKeyBody,
   ArchiveThreadResponse,
   GraduationJob,
   GraduationObservations,
@@ -288,6 +299,8 @@ type Page<T> = PageOf<T>;
 /** The list query as a caller writes it: `limit` defaults to 100 on the wire, so it is optional here (the schema's output type would require it). */
 type PQ = { limit?: number; cursor?: string };
 type Id = { id: string };
+type WolfName = { name: string };
+type ConnectionReply = I<typeof ConnectionResponseSchema>;
 type Ok = I<typeof AbortResponseSchema>;
 /** What wolfd answers a card save: `{accepted: true}`. */
 type Accepted = { accepted: true };
@@ -323,6 +336,20 @@ export const ops = {
     command: op<{ path: Id; body: MachineCommandBody }, I<typeof CommandResponseSchema>>("POST", "/v1/machines/:id/commands"),
     keys: op<{ path: Id }, MachineKeys>("GET", "/v1/machines/:id/keys"),
     ackKey: op<{ path: Id; body: I<typeof MachineKeyAckBodySchema> }, Ok>("POST", "/v1/machines/:id/key/ack"),
+  },
+  connections: {
+    list: op<{ path: WolfName }, ListConnectionsResponse>("GET", "/v1/wolves/:name/connections"),
+    create: op<{ path: WolfName; body: CreateConnectionBody }, ConnectionReply>("POST", "/v1/wolves/:name/connections"),
+    get: op<{ path: WolfName & Id; query?: PQ }, ConnectionDetailResponse>("GET", "/v1/wolves/:name/connections/:id"),
+    replaceKey: op<{ path: WolfName & Id; body: ReplaceConnectionKeyBody }, ConnectionReply>("PUT", "/v1/wolves/:name/connections/:id/key"),
+    disconnect: op<{ path: WolfName & Id }, ConnectionReply>("DELETE", "/v1/wolves/:name/connections/:id"),
+    setRules: op<{ path: WolfName & Id; body: PutToolRulesBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/rules"),
+    registerKey: op<{ path: WolfName; body: { publicKey: string } }, { fingerprint: string }>("PUT", "/v1/wolves/:name/connection-key"),
+    changes: op<{ path: WolfName }, ListConnectionChangesResponse>("GET", "/v1/wolves/:name/connection-changes"),
+    ackChange: op<{ path: WolfName & { changeId: string }; body: AckConnectionChangeBody }, Ok>("POST", "/v1/wolves/:name/connection-changes/:changeId/ack"),
+    reportStatus: op<{ path: WolfName & Id; body: ConnectionStatusBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/status"),
+    publishCatalogue: op<{ path: WolfName & Id; body: PublishCatalogueBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/catalogue"),
+    rules: op<{ path: WolfName }, ConnectionRulesResponse>("GET", "/v1/wolves/:name/connection-rules"),
   },
   wolves: {
     list: op<{ query?: PQ } | void, Page<WolfItem>>("GET", "/v1/wolves"),

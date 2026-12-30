@@ -18,6 +18,7 @@
   "references": [
     { "path": "packages/engine" },
     { "path": "packages/usage" },
+    { "path": "packages/gateway" },
     { "path": "packages/agents" },
     { "path": "packages/memory" },
     { "path": "packages/prompts" },

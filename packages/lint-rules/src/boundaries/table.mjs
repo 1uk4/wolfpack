@@ -471,4 +471,23 @@ export default [
       ],
     },
   },
+  {
+    id: "gateway-standalone",
+    enforces: "packages/gateway imports no other Wolfpack package.",
+    why: "A locked helper process reuses the gateway, so it knows nothing about Wolfpack: take what it needs as a parameter or an interface.",
+    files: ["packages/gateway/**"],
+    deny: [{ specifier: /^@wolfpack\// }, { specifier: /^\.\.\/\.\.\// }, { computed: true }],
+    examples: {
+      good: [
+        imports("packages/gateway/src/x.ts", "./rules.js"),
+        imports("packages/gateway/src/x.ts", "zod"),
+        imports("packages/gateway/src/__fixtures__/x.ts", "../client.js"),
+      ],
+      bad: [
+        imports("packages/gateway/src/x.ts", "@wolfpack/protocol"),
+        imports("packages/gateway/src/x.test.ts", "@wolfpack/usage"),
+        imports("packages/gateway/src/x.ts", "../../usage/src/index.js"),
+      ],
+    },
+  },
 ];

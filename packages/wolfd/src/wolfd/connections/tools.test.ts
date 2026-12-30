@@ -1,15 +1,16 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT } from "../../../../engine/node_modules/@earendil-works/chord/dist/context/index.js";
 import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
-import { conversationReaderFor, openWolfEngine, type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
+import { conversationReaderFor, ENGINE_CONTEXT, openWolfEngine, type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
 import { definitionHash } from "@wolfpack/gateway";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connectServiceOn } from "../../../../gateway/dist/client.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createScriptedModel, fauxAssistantMessage, fauxToolCall, type ScriptedModel } from "../testing/scripted-model.js";
+import { LoopThreads } from "../loops/loop-thread.js";
+import { startTestWolf } from "../testing/test-wolf.js";
 import { saveThread } from "../threads/threads.js";
 import { createConnections, type Connections } from "./connections.js";
 import { createDenStore } from "./den-store.js";
@@ -30,13 +31,17 @@ let scripted: ScriptedModel;
 let home: EngineConversation;
 let compacted: number;
 let logs: string[];
-const hub = { down: false, answer: undefined as unknown };
+let hubUrl: string;
+let onScope: (() => void) | undefined;
+const hub = { down: false, answer: undefined as unknown, changes: [] as object[] };
 const service = {
   requests: 0,
   calls: [] as unknown[],
   tools: [read] as object[],
   text: "forty-two",
+  onCall: undefined as undefined | "drop" | "hang" | "error",
 };
+const LOOP = "work-demo-loop0001";
 
 const listen = async (server: http.Server) => {
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -48,20 +53,35 @@ const rules = (allow: object[] = [{ tool: "read", hash: definitionHash(read) }],
 });
 
 beforeEach(async () => {
-  Object.assign(hub, { down: false, answer: rules() });
+  Object.assign(hub, { down: false, answer: rules(), changes: [] });
   Object.assign(service, {
     requests: 0,
     calls: [],
     tools: [read],
     text: "forty-two",
+    onCall: undefined,
   });
+  onScope = undefined;
   compacted = 0;
   logs = [];
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
   hubServer = http.createServer((req, res) => {
     if (hub.down) return void req.socket.destroy();
     const path = req.url!.replace("/v1/wolves/w1/", "");
-    const body = path === "connection-rules" ? hub.answer : path === "connection-changes" ? { changes: [] } : { ok: true, fingerprint: "0123456789abcdef" };
+    if (path === `/v1/work/${LOOP}`) {
+      const loop = { repeat: "0 2 * * *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
+      const item = { id: LOOP, kind: "task", title: "Nightly", stage: "in_build", domain: "demo", dependsOn: [], loop };
+      res.writeHead(200, { "content-type": "application/json" });
+      return void res.end(JSON.stringify({ item, body: "## Prompt\n\nCheck.\n" }));
+    }
+    const body =
+      path === "connection-rules"
+        ? hub.answer
+        : path === "connection-changes"
+          ? { changes: hub.changes }
+          : path.endsWith("/ack")
+            ? { ok: true }
+            : { ok: true, fingerprint: "0123456789abcdef" };
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   });
@@ -99,10 +119,16 @@ beforeEach(async () => {
     if (rpc.id === undefined) return void res.writeHead(202).end();
     if (rpc.method !== "tools/call") return reply({ tools: service.tools });
     service.calls.push(rpc.params?.arguments);
+    if (service.onCall === "drop") return void req.socket.destroy();
+    if (service.onCall === "hang") return;
+    if (service.onCall === "error") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return void res.end(JSON.stringify({ jsonrpc: "2.0", id: rpc.id, error: { code: -32000, message: service.text } }));
+    }
     reply({ content: [{ type: "text", text: service.text }] });
   });
 
-  const hubUrl = `http://127.0.0.1:${await listen(hubServer)}`;
+  hubUrl = `http://127.0.0.1:${await listen(hubServer)}`;
   const origin = `http://svc.test:${await listen(serviceServer)}`;
   const store = createDenStore(den);
   store.open(() => {});
@@ -143,7 +169,10 @@ beforeEach(async () => {
           services: connections,
           hub: serviceHub,
           homeConversationId: () => home?.id,
-          compactions: async () => compacted,
+          compactions: async () => {
+            onScope?.();
+            return compacted;
+          },
           log: (l) => logs.push(l),
         }),
         { wolfDen: den, wolfName: "w1" },
@@ -208,9 +237,9 @@ const thread = async (kind: "feature" | "loop") => {
 };
 const fork = async (of: EngineConversation) => {
   await turn(of);
-  const source = (await engine.harness.conversation(Number(of.id) as never, BACKGROUND_CONTEXT))!;
-  const at = (await source.entries({ order: "descending" }, 1, undefined, BACKGROUND_CONTEXT)).items[0]!.id;
-  const forked = await source.fork(at, { ownership: { kind: "ownerless" } }, BACKGROUND_CONTEXT);
+  const source = (await engine.harness.conversation(Number(of.id) as never, ENGINE_CONTEXT))!;
+  const at = (await source.entries({ order: "descending" }, 1, undefined, ENGINE_CONTEXT)).items[0]!.id;
+  const forked = await source.fork(at, { ownership: { kind: "ownerless" } }, ENGINE_CONTEXT);
   return (await engine.conversations.get(String(forked.id)))!;
 };
 
@@ -305,7 +334,6 @@ describe("service tools", () => {
     expect(answer).toContain("[cut: ");
     expect(answer).toContain("The result is cut.");
     expect(Buffer.byteLength(answer!)).toBeLessThan(50_000);
-    expect(Math.max(...answer!.split("\n").map((l) => l.length))).toBeLessThanOrEqual(1000);
   });
 
   it("refuses a call using a part of a big schema until that part was read", async () => {
@@ -330,4 +358,142 @@ describe("service tools", () => {
     }
     expect(service.calls).toEqual([{ filters: { f1: "x" } }]);
   });
+
+  it.each([
+    ["switched off", () => (hub.answer = rules([])), "switched off by the owner"],
+    [
+      "blocked for the pack",
+      () => (hub.answer = rules(undefined, [{ service: connections.connection("cn-a")!.origin, tool: "read" }])),
+      "blocked for the whole pack",
+    ],
+    ["unreadable", () => (hub.down = true), "could not be read from the hub"],
+  ])("sends nothing when the rules turn %s while the call is being prepared", async (_name, change, said) => {
+    await turn(home, schema);
+    const sent = service.requests;
+    onScope = change;
+    const [answer] = await turn(home, call());
+    expect(answer).toContain(said);
+    expect(service.requests).toBe(sent);
+  });
+
+  it("strips control and direction characters from a result and from the service's error", async () => {
+    service.text = "a\u001b[31m\u0000b\u202ec\u2028d\te\nf";
+    const [, answer] = await turn(home, schema, call());
+    expect(answer).toContain("\na [31m bc\nd\te\nf\nend ");
+    service.onCall = "error";
+    const [failed] = await turn(home, call());
+    expect(failed).not.toMatch(/[\u001b\u0000\u202e\u2028]/);
+  });
+
+  it("keeps a tool's name and description on its own list line, never splitting a character", async () => {
+    const odd = { ...read, name: "x\u2028- forged", description: `${"a".repeat(199)}\u{1f600}\u202etail` };
+    service.tools = [odd];
+    hub.answer = rules([{ tool: odd.name, hash: definitionHash(odd) }]);
+    const [list] = await turn(home, [["service_tools", { service: "cn-a" }]]);
+    expect(list).toContain(`\n- x - forged: ${"a".repeat(199)}…\n`);
+  });
+
+  it("returns a long single line unbroken", async () => {
+    service.text = JSON.stringify({ url: "https://example.test/".padEnd(5000, "x") });
+    const [, answer] = await turn(home, schema, call());
+    expect(answer).toContain(`\n${service.text}\n`);
+  });
+
+  it("cuts an over-long line between characters, with a notice", async () => {
+    service.text = "€".repeat(30_000);
+    const [, answer] = await turn(home, schema, call());
+    expect(answer).toContain("€".repeat(13_000));
+    expect(answer).not.toContain("\ufffd");
+    expect(answer).toContain("[cut: 39999 of 90000 bytes shown]");
+  });
+
+  it("answers UNKNOWN and does not resend when the service drops the connection after receiving a call", async () => {
+    await turn(home, schema);
+    service.onCall = "drop";
+    const [answer] = await turn(home, call());
+    expect(answer).toContain("UNKNOWN");
+    expect(service.calls).toHaveLength(1);
+  });
+
+  it("says a call may have happened when the turn is stopped during it", async () => {
+    await turn(home, schema);
+    service.onCall = "hang";
+    scripted.faux.setResponses([fauxAssistantMessage([fauxToolCall("service_call", { service: "cn-a", tool: "read", args: {} })], { stopReason: "toolUse" })]);
+    await home.submit({ input: "go", whenBusy: "reject" });
+    await expect.poll(() => service.calls.length).toBe(1);
+    await home.abort();
+    const messages = await conversationReaderFor(den)!.messagesInHistory(Number(home.id));
+    expect(JSON.stringify(messages.at(-1))).toContain("it may have happened");
+  });
+
+  it("sends nothing when the service was disconnected after its schema was read", async () => {
+    await turn(home, schema);
+    const sent = service.requests;
+    hub.changes = [{ kind: "disconnect", changeId: "ch-2", connectionId: "cn-a" }];
+    await connections.sync();
+    const [answer] = await turn(home, call());
+    expect(answer).toContain("Not sent");
+    expect(service.requests).toBe(sent);
+  });
+
+  it("does not report a failed state read as a compaction", async () => {
+    await turn(home, schema);
+    onScope = () => {
+      throw new Error("store closed");
+    };
+    const [answer] = await turn(home, call());
+    expect(answer).toContain("state could not be read");
+    expect(answer).not.toContain("compacted");
+    expect(service.calls).toEqual([]);
+  });
+
+  it("logs a thread registry that cannot be read", async () => {
+    mkdirSync(join(den, "wolfd"), { recursive: true });
+    writeFileSync(join(den, "wolfd", "threads.json"), "{");
+    await turn(home, [["service_tools", {}]]);
+    expect(logs.join("\n")).toContain("thread registry");
+  });
+
+  it("refuses the run thread a real loop start creates", async () => {
+    let conv: EngineConversation | undefined;
+    const loops = new LoopThreads({
+      name: "w1",
+      opts: { den, conversations: { create: async () => (conv = await engine.conversations.create(init())) } } as never,
+      threads: new Map(),
+      homeId: "w1/home",
+      registry: {
+        makeThread: () => ({ attach: async () => {}, observe: () => () => {}, status: () => "idle", submit: async () => {}, close: async () => {} }),
+      } as never,
+      focusStore: { bindFeature: () => {}, unbind: () => {} } as never,
+      emit: () => {},
+      close: () => {},
+      readItem: async () => ({ title: "Nightly", domain: "demo", prompt: "Check.", durationMinutes: 1 }),
+      report: async () => {},
+    });
+    expect((await loops.start({ workId: LOOP, runId: "r1", whenBusy: "parallel" })).status).toBe("started");
+    expect((await turn(conv!, [["service_tools", {}]]))[0]).toContain("only for the owner's own threads");
+  });
+
+  it("does not offer the service tools to a loop run of a running wolf", async () => {
+    let offered: string[] | undefined;
+    const wolf = await startTestWolf({
+      name: "w1",
+      script: [
+        (context) => {
+          offered = context.messages.flatMap((m) => ((m as { toolsAdded?: { name: string }[] }).toolsAdded ?? []).map((t) => t.name));
+          return fauxAssistantMessage("SUMMARY: ok");
+        },
+      ],
+      env: { WORK_ENDPOINT: hubUrl, WORK_TOKEN: "t" },
+    });
+    try {
+      await fetch(`${wolf.url}/v1/wolves/w1/loops/run`, { method: "POST", body: JSON.stringify({ workId: LOOP, runId: "r1", whenBusy: "parallel" }) });
+      await expect.poll(() => offered).toBeDefined();
+      expect(offered).toContain("subagent");
+      expect(offered).not.toContain("service_tools");
+      expect(offered).not.toContain("service_call");
+    } finally {
+      await wolf.stop();
+    }
+  }, 30_000);
 });

@@ -2,24 +2,25 @@ import { randomBytes } from "node:crypto";
 
 const MAX_BYTES = 40_000;
 const MAX_LINES = 1950;
-const LINE_CHARS = 1000;
+
+const clean = (text: string): string =>
+  text
+    .replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/(?![\n\t])\p{Cc}/gu, " ");
+
+export const oneLine = (text: string): string => clean(text).replace(/\s+/g, " ").trim();
 
 function capped(text: string): { body: string; cut?: string } {
-  const lines: string[] = [];
-  for (const line of text.split(/\r\n|\r|\n/)) {
-    for (let at = 0; ;) {
-      let end = Math.min(at + LINE_CHARS, line.length);
-      if (end < line.length && /[\uD800-\uDBFF]/.test(line.charAt(end - 1))) end--;
-      lines.push(line.slice(at, end));
-      at = end;
-      if (at >= line.length) break;
-    }
-  }
-  let bytes = 0;
-  let kept = 0;
-  while (kept < lines.length && kept < MAX_LINES && (bytes += Buffer.byteLength(lines[kept]!) + 1) <= MAX_BYTES) kept++;
-  const body = lines.slice(0, kept).join("\n");
-  return kept === lines.length ? { body } : { body, cut: `[cut: ${kept} of ${lines.length} lines shown]` };
+  const all = clean(text);
+  const lines = all.split("\n");
+  const shown = lines.slice(0, MAX_LINES).join("\n");
+  const bytes = Buffer.from(shown);
+  if (bytes.length <= MAX_BYTES)
+    return lines.length <= MAX_LINES ? { body: shown } : { body: shown, cut: `[cut: ${MAX_LINES} of ${lines.length} lines shown]` };
+  let end = MAX_BYTES;
+  while ((bytes[end]! & 0xc0) === 0x80) end--;
+  return { body: bytes.toString("utf8", 0, end), cut: `[cut: ${end} of ${Buffer.byteLength(all)} bytes shown]` };
 }
 
 export function outside(text: string): { text: string; cut: boolean } {

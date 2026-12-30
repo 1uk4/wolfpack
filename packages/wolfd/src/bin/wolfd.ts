@@ -7,13 +7,13 @@
  */
 import { parseArgs } from "node:util";
 import { loadWolfConfig } from "@wolfpack/engine";
+import { installCrashGuard } from "@wolfpack/engine/crash-guard";
 import { checkImage } from "@wolfpack/engine/tools";
-import { installCrashGuard } from "../crash-guard.js";
 import { usage } from "../wolfd/adapters/usage.js";
 import { isSupervised, startWolf } from "../wolfd/run.js";
 
 const USAGE = "usage: wolfd --config <wolf.yaml> [--socket <path> | --port N]";
-const guard = installCrashGuard(process);
+const guard = installCrashGuard(process, "wolfd");
 
 async function main(): Promise<void> {
   const { values } = parseArgs({

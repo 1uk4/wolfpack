@@ -290,7 +290,10 @@ export class Supervisor implements WolfRegistry {
     c.nextRestartAt = null;
     c.startedAt = Date.now();
     if (this.transport === "socket") {
-      void this.adoptOrSpawn(c);
+      void this.adoptOrSpawn(c).catch((e: unknown) => {
+        this.line(c, `supervisor: launch failed: ${e instanceof Error ? e.message : String(e)}`);
+        if (!this.stopping && c.state === "starting" && !c.proc) this.scheduleRestart(c);
+      });
       return;
     }
     this.launch(c, ["--port", "0"]);

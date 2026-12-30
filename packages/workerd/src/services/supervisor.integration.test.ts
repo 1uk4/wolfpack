@@ -116,6 +116,15 @@ describe("Supervisor (fake wolf)", { timeout: 20_000 }, () => {
     expect(readFileSync(sup.status()[0].logFile, "utf8")).toContain("marked failed");
   });
 
+  it("retries, then marks failed, a wolf whose launch throws", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    sup = new Supervisor({ wolves: m.wolves, command: ["wolfd\0"], transport: "socket", backoff: { baseMs: 10, capMs: 20 }, maxRestarts: 1, log: () => {} });
+    sup.start();
+    await until(() => sup!.status()[0].state === "failed", 5000, "failed");
+    expect(sup.status()[0].restarts).toBe(1);
+  });
+
   it("SIGKILLs a child that ignores SIGTERM after the grace period", async () => {
     const m = makeWolves("alpha");
     root = m.root;

@@ -380,14 +380,14 @@ export const V1_ROUTES: readonly V1Route[] = [
       hosts: z.array(Bag).optional(), // hubd: the pack's hosts
       wolf: z.string().optional(),
       postStartRejections: z.number().int().nonnegative().optional(),
-      threads: z.array(Bag).optional(), // wolfd: its name, the crash-guard count, thread presence (read by workerd)
+      threads: z.array(Bag).optional(), // wolfd: its name and thread presence (read by workerd)
       wolves: z.array(Bag).optional(),
       kb: Bag.optional(),
       hub: Bag.optional(),
       hubHostId: z.string().optional(), // workerd: supervised wolves, KB sync, hub link
     }),
     minimal: true,
-    note: "Public liveness body (health.ts) with each service's own optional fields: hubd `hosts`; wolfd `wolf`, `postStartRejections`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
+    note: "Public liveness body (health.ts) with `postStartRejections` and each service's own optional fields: hubd `hosts`; wolfd `wolf`, `threads`; workerd `wolves`, `kb`, `hub`, `hubHostId`.",
   }),
 
   // Pack (F5)

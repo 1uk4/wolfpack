@@ -3,6 +3,7 @@
  * workerd --wolves <dir> --port N [--only name]...
  * Supervises one wolfd per wolf under <dir> and serves the /v1 protocol for all of them on one port.
  */
+import { installCrashGuard } from "@wolfpack/engine/crash-guard";
 import { parseServeArgs } from "../core/cli-args.js";
 import { pairWithHub } from "../adapters/hub-config.js";
 import { runWorkerd } from "../core/run.js";
@@ -21,6 +22,7 @@ async function main(): Promise<void> {
     console.log(`workerd: paired with ${cfg.hubUrl} as host ${cfg.hostId}`);
     return;
   }
+  const guard = installCrashGuard(process, "workerd");
   const parsed = parseServeArgs(process.argv.slice(2));
   if ("help" in parsed) {
     console.log(USAGE);
@@ -31,6 +33,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const w = await runWorkerd(parsed.opts);
+  guard.markStarted();
   console.log(`workerd: serving ${w.url} (${w.supervisor.wolves().length} wolves)`);
   let stopping = false;
   const stop = () => {

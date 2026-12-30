@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** hubd CLI: `hubd serve` and `hubd dev`. Clients authenticate with device tokens (`hubd pair`); the old HUBD_API_KEY is no longer supported (serve/dev refuse to start while it is set). */
+import { installCrashGuard } from "@wolfpack/engine/crash-guard";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createTokenStore, PAIRING_TTL_MS } from "../services/auth/auth.js";
@@ -263,6 +264,14 @@ export function parseArgs(argv: string[]): CliArgs {
   return out;
 }
 
+export async function runAsProcess(argv: string[], env = process.env, log: (m: string) => void = console.log) {
+  const { command } = parseArgs(argv);
+  const guard = command === "serve" || command === "dev" ? installCrashGuard(process, "hubd") : undefined;
+  const hub = await main(argv, env, log);
+  guard?.markStarted();
+  return hub;
+}
+
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
   const args = parseArgs(argv);
   if (args.command === "work-server") return (await import("./work-server.js")).workServerMain(args.workServerArgv!);
@@ -434,9 +443,15 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
   log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
   const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
+  let closing = false;
   const stop = () => {
+    if (closing) return;
+    closing = true;
     notifier.stop();
-    void hub.close().then(() => process.exit(0));
+    void hub.close().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
@@ -548,7 +563,7 @@ export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main(process.argv.slice(2)).catch((e: unknown) => {
+  runAsProcess(process.argv.slice(2)).catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });

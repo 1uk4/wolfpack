@@ -1,6 +1,7 @@
 import { request as httpRequest, createServer, type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
+import { postStartRejectionCount } from "@wolfpack/engine/crash-guard";
 import {
   ERROR_HTTP_STATUS,
   PROTOCOL_VERSION,
@@ -205,6 +206,7 @@ export class WorkerdServer {
       const extra = this.opts.health?.();
       const body = JSON.stringify({
         ...baseHealth("workerd", (this.lag ??= createLagMonitor()), VERSION),
+        postStartRejections: postStartRejectionCount(),
         ...(this.opts.bundle?.() ? { bundle: this.opts.bundle() } : {}),
         ...(extra && typeof extra === "object" ? publicHealth(extra as Record<string, unknown>) : {}),
       }); // base fields first: an existing `ok`/`wolves` body keeps winning

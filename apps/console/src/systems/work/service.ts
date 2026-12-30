@@ -137,7 +137,10 @@ export const queries = {
   /** The pending approval requests (archive, graduate, reassign, conflict). */
   requests: (api: Api): QueryDef<ApprovalRow[]> => ({
     queryKey: keys.requests(),
-    queryFn: async () => (await api.work.listRequests({ query: { include: "message" } })).requests.filter((r) => r.status === "pending"),
+    queryFn: async () =>
+      (await api.work.listRequests({ query: { include: "message" } })).requests.filter(
+        (r): r is ApprovalRow => r.kind !== "tool_call" && r.status === "pending",
+      ),
   }),
   /** Where an item's graduation stands. Not kept on the device: a stored preview would look current offline. */
   graduation: (api: Api, id: string): QueryDef<GraduationView> => ({

@@ -56,12 +56,17 @@ export function ServiceScreen({
   const listDue = conn?.state === "connected" && q.data?.capturedAt === null;
   usePoll(conn !== undefined && (isPending(conn) || listDue), q.refresh);
 
-  const save = async (rules: ToolRule[]) => {
+  const save = async (rules: ToolRule[], note?: string) => {
     if (rules.length === 0) return;
     setNotice(null);
     const r = await setRules.run({ id, rules });
     if (!r.ok) return setNotice({ ok: false, text: r.error.code === "conflict" ? STALE : refusalText(r.error) });
-    setNotice({ ok: true, text: rules.every((x) => x.mode === "off") ? "Off. A call that is already running will finish." : "Allowed." });
+    const text = rules.every((x) => x.mode === "off")
+      ? "Off. A call that is already running will finish."
+      : rules.some((x) => x.mode === "ask")
+        ? "Saved. Ask first is on."
+        : "Allowed.";
+    setNotice({ ok: true, text: note ? `${text} ${note}` : text });
   };
   const drop = async (name: string) => {
     setNotice(null);
@@ -190,10 +195,11 @@ export function ServiceScreen({
             ) : null}
             <NotProtected signIn={oauth} />
             <p className={HINT}>
-              Loops can't use services yet. “Ask first” is not built yet. A call that is already running finishes when you turn something off.
+              Loops can't use services yet. With “Ask first” you OK each call before it is sent; without protected mode this guides {wolf}, it does not lock it
+              out. A call that is already running finishes when you turn something off.
             </p>
             {notice ? (
-              <p role={notice.ok ? "status" : "alert"} className={`text-sm ${notice.ok ? "" : "text-destructive"}`}>
+              <p role={notice.ok ? "status" : "alert"} className={`text-sm [overflow-wrap:anywhere] ${notice.ok ? "" : "text-destructive"}`}>
                 {notice.text}
               </p>
             ) : null}
@@ -206,7 +212,7 @@ export function ServiceScreen({
                     {omitted} {omitted === 1 ? "tool was" : "tools were"} left out of this list. {wolf} can't use them.
                   </p>
                 ) : null}
-                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r, note) => void save(r, note)} />
               </>
             )}
           </div>

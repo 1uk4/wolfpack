@@ -255,10 +255,11 @@ export const PublishCatalogueBodySchema = z.strictObject({
 });
 export type PublishCatalogueBody = z.infer<typeof PublishCatalogueBodySchema>;
 
-/** A tool with no rule is off. A later `ask` mode is another member of this union. */
+/** A tool with no rule is off. `ask`: every call waits for the owner (schema/connections/tool-asks.ts). */
 export const ToolRuleSchema = z.discriminatedUnion("mode", [
   z.strictObject({ tool: ToolNameSchema, mode: z.literal("off") }),
   z.strictObject({ tool: ToolNameSchema, mode: z.literal("allow"), hash: DefinitionHashSchema }),
+  z.strictObject({ tool: ToolNameSchema, mode: z.literal("ask"), hash: DefinitionHashSchema }),
 ]);
 export type ToolRule = z.infer<typeof ToolRuleSchema>;
 export const PutToolRulesBodySchema = z.strictObject({ rules: z.array(ToolRuleSchema).min(1).max(CATALOGUE_TOOLS_MAX) });
@@ -272,7 +273,7 @@ export const ServiceBlockSchema = z.strictObject({
 export type ServiceBlock = z.infer<typeof ServiceBlockSchema>;
 
 /** `changed`: allowed once, but the definition differs now, so it is off until reviewed. `unavailable`: has a rule, no longer listed. */
-export const ToolStatusSchema = z.enum(["allowed", "off", "changed", "blocked", "unavailable"]);
+export const ToolStatusSchema = z.enum(["allowed", "ask", "off", "changed", "blocked", "unavailable"]);
 export type ToolStatus = z.infer<typeof ToolStatusSchema>;
 
 export const ConnectionToolSchema = z.strictObject({
@@ -282,7 +283,7 @@ export const ConnectionToolSchema = z.strictObject({
   hints: CatalogueToolSchema.shape.hints.optional(),
   hash: DefinitionHashSchema.optional(),
   schemaBytes: CatalogueToolSchema.shape.schemaBytes.optional(),
-  mode: z.enum(["off", "allow"]),
+  mode: z.enum(["off", "allow", "ask"]),
   status: ToolStatusSchema,
 });
 export type ConnectionTool = z.infer<typeof ConnectionToolSchema>;
@@ -311,6 +312,11 @@ export type ConnectionDetailResponse = z.infer<typeof ConnectionDetailResponseSc
 export const ListConnectionChangesResponseSchema = z.strictObject({ changes: z.array(z.union([ConnectionChangeSchema, SignInChangeSchema])) });
 export type ListConnectionChangesResponse = z.infer<typeof ListConnectionChangesResponseSchema>;
 
+/** `include=ask`: also the ask-first rules. Without it they are left out, because an older strict reader would refuse the whole answer. */
+export const ConnectionRulesQuerySchema = z.strictObject({ include: z.literal("ask").optional() });
+
+const RuleRefSchema = z.strictObject({ tool: ToolNameSchema, hash: DefinitionHashSchema });
+
 /**
  * The current rules, read before every call and never cached. Only connections that may be used are listed (not off or disconnecting).
  * The address and header are deliberately absent: wolfd uses the ones it stored with the key.
@@ -320,7 +326,9 @@ export const ConnectionRulesResponseSchema = z.strictObject({
     z.strictObject({
       id: ConnectionIdSchema,
       service: ConnectionKindSchema,
-      allow: z.array(z.strictObject({ tool: ToolNameSchema, hash: DefinitionHashSchema })),
+      allow: z.array(RuleRefSchema),
+      /** Sent only when non-empty, and never also in `allow`: an older strict reader refuses the whole answer, so nothing runs. */
+      ask: z.array(RuleRefSchema).min(1).optional(),
     }),
   ),
   /** Applied over any allow. */

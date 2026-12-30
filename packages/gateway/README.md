@@ -20,6 +20,7 @@ Connects to MCP services over HTTP with a key, signs in to one through the brows
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `describeSchema(definition, { path, maxBytes })`: a tool's description and input schema as text within a byte limit, whole or in parts named by path. `createDeliveryRecord()` notes which parts a connection was given, per definition hash, and `checkDelivered(parts, definition, args)` refuses a call that relies on one it was not.
 - `GatewayError`, and the `KeyStore`, `RuleStore` and `TokenStore` interfaces a host implements.
+- `ApprovalRequest`, `ApprovalPort` and `RunApproved` (`src/approval.ts`, types only): what a call that needs the owner's OK is filed with, and how it runs after a yes. An ask can come from a service's own check (a calendar event with guests) even when the tool's rule is allow. `summary`, `precondition` and `emailGuests` are part of what the owner approves: a `RunApproved` uses exactly those values and never works out `emailGuests` again. It applies the blocks and the current rule again, re-reads the event, and refuses when its ETag has changed. If `signal` is aborted before the write goes out, it sends nothing and answers `not_sent`: it checks after re-reading the event, right before the write, and passes the signal to the request. Once the write may have left, an abort answers `unknown`, and nothing is retried. `summary` is plain text built from the arguments, escaped, with any service text marked as such.
 
 ## What it guarantees
 

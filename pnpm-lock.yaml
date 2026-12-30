@@ -589,6 +589,9 @@ importers:
       '@wolfpack/engine':
         specifier: '*'
         version: link:../engine
+      '@wolfpack/gateway':
+        specifier: '*'
+        version: link:../gateway
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core

@@ -21,6 +21,7 @@ import type { PendingPromotes } from "../services/curator/pending-promotes.js";
 import type { HubOptions } from "../server.js";
 
 export interface WireGraduationDeps {
+  connections(): import("../services/connections/connection-store.js").ConnectionStore;
   roots: KbRoots;
   kbSettings: ReturnType<typeof createKbSettingsStore>;
   workObservations: ReturnType<typeof createWorkObservationStore>;
@@ -39,6 +40,15 @@ export interface WireGraduationDeps {
   pendingPromotes: () => PendingPromotes | undefined;
   loopAttention: () => { workId: string; runId: string; raisedAt: string; text: string }[];
   loopRun: (workId: string, runId: string) => { wolf: string; threadId?: string } | undefined;
+}
+
+function toolAsks<T>(read: () => T, none: T): T {
+  try {
+    return read();
+  } catch (e) {
+    console.error(`hubd: needs-you without the waiting tool calls: ${e instanceof Error ? e.message : String(e)}`);
+    return none;
+  }
 }
 
 export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
@@ -76,7 +86,8 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       for (const [name, b] of r.answers) answers.set(name, { cards: (b[0] as { cards?: unknown[] } | null)?.cards ?? [], threads: threadList(b[1]) });
       return { answers, unavailable: r.unavailable, wolves: r.wolves };
     },
-    pendingRequests: () => approvals.list({ status: "pending" }),
+    pendingRequests: () => [...approvals.list({ status: "pending" }), ...toolAsks(() => d.connections().asks.requests("pending"), [])],
+    toolAskIds: () => toolAsks(() => d.connections().asks.cardKeys(), new Set<string>()),
     existing: (ids) => {
       try {
         const all = loadWorkState(roots);
@@ -227,6 +238,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
       }
     }
     const current = approvals.get(rid);
+    if (current.kind === "tool_call") throw new HubError("invalid_request", `request ${rid} is a tool call, which is decided in the ask store`);
     if (current.kind === "message") {
       // Approve and reject of a message request are the message's own decision (the one decision point).
       if (current.status !== "pending") {
@@ -234,7 +246,7 @@ export function wireGraduation(opts: HubOptions, d: WireGraduationDeps) {
         throw new HubError("invalid_request", `request ${rid} is already ${current.status}`);
       }
       d.wolfMessages.decideMessage(current.messageId, action === "approve" ? "sent" : "declined", by, reason);
-      return approvals.get(rid);
+      return approvals.get(rid) as typeof current;
     }
     return action === "approve" ? approvals.approve(rid, by, staged) : approvals.reject(rid, by, reason);
   }

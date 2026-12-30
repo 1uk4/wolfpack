@@ -8,6 +8,8 @@ import { useNeedsYouClearLoop, useNeedsYouDecision } from "../query/needs-you-ho
 import { WorkIdChip } from "../ui/work-id-chip";
 import { Button } from "../ui/page";
 import { ageText } from "./needs-you-model";
+import { toolAskIdOf } from "../tool-ask/card-meta";
+import { ToolAskPanel } from "../tool-ask/tool-ask-panel";
 import { loopHref, OpenLoopThread, useOpenLoopRun } from "./needs-you-loop-open";
 
 /** How often the ages on the list are refreshed. */
@@ -15,7 +17,25 @@ export const AGE_TICK_MS = 30_000;
 
 const KIND_LABEL: Record<string, string> = { archive: "Archive", graduate: "Graduate", reassign: "Reassign", conflict: "Conflict" };
 
-export function Item({ item, href, canAct, now }: { item: NeedsYouItem; href: string | null; canAct: boolean; now: number }): ReactNode {
+interface ItemProps {
+  item: NeedsYouItem;
+  href: string | null;
+  canAct: boolean;
+  now: number;
+}
+
+export function Item(props: ItemProps): ReactNode {
+  const { item } = props;
+  const askId = toolAskIdOf(item.card);
+  if (!askId) return <PlainItem {...props} />;
+  return (
+    <li>
+      <ToolAskPanel askId={askId} />
+    </li>
+  );
+}
+
+function PlainItem({ item, href, canAct, now }: ItemProps): ReactNode {
   const act = useNeedsYouDecision();
   const clear = useNeedsYouClearLoop();
   const [rejecting, setRejecting] = useState(false);

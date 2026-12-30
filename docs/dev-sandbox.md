@@ -150,14 +150,16 @@ A throwaway stack (real hub, workerd, wolfd and console) against a made-up MCP s
 
 ```sh
 e2e=packages/devtools/src/stack/service-e2e/run.mjs
-node $e2e check [--keep]                 # scripted cases, no model; --keep leaves the folder and logs
-node $e2e check-sign-in [--keep]         # browser sign-in against a fake sign-in server; the check plays the owner's browser
-node $e2e check-sign-in-console [--keep]   # the same sign-in, clicked through the real console in headless Chromium (1440 and 390 wide)
-node $e2e start [--console-port 3290]    # the same stack with the console, to use by hand
-node $e2e status | stop | change-tool | restore-tool
+node $e2e check [--keep] [--only ask-0,ask-g]     # scripted cases, no model; --keep leaves the folder and logs
+node $e2e check-sign-in [--keep]                  # browser sign-in against a fake sign-in server; the check plays the owner's browser
+node $e2e check-sign-in-console [--keep]          # the same sign-in, clicked through the real console in headless Chromium (1440 and 390 wide)
+node $e2e start [--console-port 3290] [--ask]     # the same stack with the console, to use by hand
+node $e2e status | stop | change-tool | restore-tool | hub-down | hub-up
 ```
 
 `start` prints the sign-in link, the service address and the fake key. The model is scripted: a chat line ``!calls [["service_tools",{}]]`` runs those tools.
+
+**Ask first.** The `ask-*` cases count the `tools/call` requests the fake service got: approve, decline, repeat, forged approval or claim, switched off or changed before sending, wolf and hub restarts, disconnect, and what logs hold. `--only` takes name prefixes; the `ask-` cases need `ask-0`. By hand, `start --ask` leaves one call waiting in w1's home thread, and `hub-down` / `hub-up` make the hub fail and come back.
 
 **What the wolves can see.** workerd, wolfd and everything they start run under `bwrap` (needed as well) with their own process list: the system folders and this checkout read-only, and the stack's temp folder read-write, without the hub's data. No home folder, other temp folders, `/run` or `/var`. Check `q` proves it.
 

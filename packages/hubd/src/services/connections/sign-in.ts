@@ -15,6 +15,7 @@ type Core = {
   checkDelivery: (wolf: string, body: { fingerprint: string; changeId: string }) => void;
   stamp: () => string;
   now: () => number;
+  revoke: (wolf: string, connectionId: string, reason: string) => void;
 };
 
 const ANSWER_IN_FLIGHT_MS = 5 * 60_000;
@@ -53,7 +54,7 @@ export function signInChange(c: StoredConnection, target: Omit<Extract<SignInCha
   return { kind: "sign_in_finish", ...target, attemptId: c.signIn!.attemptId, sealed };
 }
 
-export function createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now }: Core) {
+export function createSignInOps({ load, commit, commitSealed, find, view, checkUnused, checkDelivery, stamp, now, revoke }: Core) {
   const signingIn = (wolf: string, id: string): StoredConnection => {
     const c = find(load(wolf), id);
     if (c.auth !== "oauth") throw conflict("this connection uses a key, not a sign-in");
@@ -84,6 +85,7 @@ export function createSignInOps({ load, commit, commitSealed, find, view, checkU
       const { signIn } = signingIn(wolf, id);
       if (signIn?.attemptId !== body.attemptId || Date.parse(signIn.expiresAt) <= now()) throw conflict("that sign-in is over; start again");
       checkDelivery(wolf, body);
+      revoke(wolf, id, "Signed in again.");
       commitSealed(wolf, body, (d) => {
         const c = find(d, id);
         d.usedChangeIds.push(body.changeId);
@@ -99,12 +101,14 @@ export function createSignInOps({ load, commit, commitSealed, find, view, checkU
     signOut(wolf: string, id: string): Connection {
       if (signingIn(wolf, id).state === "off") return current(wolf, id);
       const changeId = `ch-${randomUUID()}`;
+      revoke(wolf, id, "Signed out.");
       commit(wolf, (d) => {
         const c = find(d, id);
         d.usedChangeIds.push(changeId);
         c.state = "off";
         c.hasKey = false;
         c.allow = [];
+        delete c.ask;
         c.capturedAt = null;
         delete c.omitted;
         delete c.pending;

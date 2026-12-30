@@ -20,13 +20,15 @@ function Choice({
   name,
   pressed,
   allow,
+  ask,
   off,
   disabled,
   save,
 }: {
   name: string;
-  pressed: "off" | "allow" | null;
+  pressed: "off" | "allow" | "ask" | null;
   allow: ToolRule[];
+  ask: ToolRule[];
   off: ToolRule[];
   disabled: boolean;
   save: Save;
@@ -36,7 +38,6 @@ function Choice({
       type="button"
       aria-pressed={pressed === value}
       disabled={disabled || rules.length === 0}
-      title={value === "ask" ? "Not built yet" : undefined}
       onClick={() => save(rules)}
       className="min-h-11 rounded-md px-2.5 text-xs text-muted-foreground disabled:opacity-50 md:min-h-9 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-foreground"
     >
@@ -47,7 +48,7 @@ function Choice({
     <span role="group" aria-label={name} className="ml-auto inline-flex shrink-0 rounded-lg border border-border p-0.5">
       {button("Off", "off", off)}
       {button("Allow", "allow", allow)}
-      {button("Ask first", "ask", [])}
+      {button("Ask first", "ask", ask)}
     </span>
   );
 }
@@ -56,14 +57,22 @@ const Item = ({ children }: { children: ReactNode }): ReactNode => (
   <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 border-t border-border px-3.5 py-2.5 text-sm first:border-t-0">{children}</div>
 );
 
-const memberText = (s: ToolStatus) => STATUS_CHIP[s]?.text ?? (s === "allowed" ? "Allowed" : "Off");
+const MEMBER_TEXT: Partial<Record<ToolStatus, string>> = { allowed: "Allowed", ask: "Ask first" };
+const memberText = (s: ToolStatus) => STATUS_CHIP[s]?.text ?? MEMBER_TEXT[s] ?? "Off";
+
+function mixedText(row: ServiceRowView): string {
+  const count = (s: ToolStatus) => row.members.filter((m) => m.status === s).length;
+  if (!count("ask")) return "Only some of these tools are allowed.";
+  const parts = [count("allowed") ? `${count("allowed")} allowed` : "", `${count("ask")} ask first`, count("off") ? `${count("off")} off` : ""];
+  return `${parts.filter(Boolean).join(", ")}.`;
+}
 
 function rowNote(row: ServiceRowView): string | null {
   const count = (s: ToolStatus) => row.members.filter((m) => m.status === s).length;
   const blocked = count("blocked");
   const missing = count("unavailable");
   const parts: string[] = [];
-  if (row.state === "partly") parts.push("Only some of these tools are allowed.");
+  if (row.state === "partly") parts.push(mixedText(row));
   if (blocked || missing) {
     const why = [blocked ? `${blocked} blocked for the pack` : "", missing ? `${missing} not offered by the service now` : ""].filter(Boolean);
     parts.push(`${row.members.length - blocked - missing} of ${row.members.length} available (${why.join(", ")}).`);
@@ -110,18 +119,25 @@ function Confirm({
 }
 
 function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
-  const [asking, setAsking] = useState<{ what: "allow" | "review"; hashes: string } | null>(null);
-  const chip = row.state === "partly" ? { tone: "warn" as const, text: "Partly allowed" } : STATUS_CHIP[row.state as ToolStatus];
+  const [confirming, setConfirming] = useState<{ review: boolean; mode: "allow" | "ask"; hashes: string } | null>(null);
+  const partly = row.members.some((m) => m.status === "ask") ? "Mixed" : "Partly allowed";
+  const chip = row.state === "partly" ? { tone: "warn" as const, text: partly } : STATUS_CHIP[row.state as ToolStatus];
   const note = rowNote(row);
   const changed = row.needsReview.map((r) => r.tool);
-  const reviewing = asking?.what === "review";
-  const rules = reviewing ? row.needsReview : row.allow;
-  const ask = (what: "allow" | "review") => setAsking({ what, hashes: JSON.stringify(what === "review" ? row.needsReview : row.allow) });
+  const rulesFor = (review: boolean, mode: "allow" | "ask"): ToolRule[] => {
+    if (!review) return mode === "ask" ? row.ask : row.allow;
+    return row.needsReview.map((r) => (mode === "ask" && r.mode !== "off" ? { ...r, mode } : r));
+  };
+  const reviewing = confirming?.review === true;
+  const mode = confirming?.mode ?? "allow";
+  const rules = rulesFor(reviewing, mode);
+  const confirm = (review: boolean, next: "allow" | "ask") => setConfirming({ review, mode: next, hashes: JSON.stringify(rulesFor(review, next)) });
   const choose = (next: ToolRule[]) => {
-    if (row.warning && next[0]?.mode === "allow") return ask("allow");
-    setAsking(null);
+    if (row.warning && next[0] && next[0].mode !== "off") return confirm(false, next[0].mode);
+    setConfirming(null);
     save(next);
   };
+  const verb = mode === "ask" ? "ask first for" : "allow";
   return (
     <Item>
       <span className="min-w-0 flex-[1_1_12rem]">
@@ -132,8 +148,9 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
       </span>
       <Choice
         name={row.label}
-        pressed={row.state === "allowed" ? "allow" : row.state === "off" ? "off" : null}
+        pressed={row.state === "allowed" ? "allow" : row.state === "off" || row.state === "ask" ? row.state : null}
         allow={row.allow}
+        ask={row.ask}
         off={row.off}
         disabled={disabled}
         save={choose}
@@ -141,19 +158,24 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
       {changed.length ? (
         <div className="flex w-full flex-col items-start gap-1 text-xs">
           <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
-          <Button disabled={disabled} onClick={() => ask("review")}>
-            Review and allow
-          </Button>
+          <span className="flex flex-wrap gap-2">
+            <Button disabled={disabled} onClick={() => confirm(true, "allow")}>
+              Review and allow
+            </Button>
+            <Button disabled={disabled} onClick={() => confirm(true, "ask")}>
+              Review and ask first
+            </Button>
+          </span>
         </div>
       ) : null}
-      {asking && rules.length && asking.hashes === JSON.stringify(rules) ? (
+      {confirming && rules.length && confirming.hashes === JSON.stringify(rules) ? (
         <Confirm
-          text={[row.warning, reviewing ? "These tools are not the ones you allowed." : ""].filter(Boolean).join(" ")}
+          text={[row.warning, reviewing ? "These tools are not the ones you chose before." : ""].filter(Boolean).join(" ")}
           names={reviewing ? tools.filter((t) => changed.includes(t.name)) : []}
-          label={reviewing ? `Confirm: allow ${changed.length} changed` : `Confirm: allow ${row.label}`}
-          onCancel={() => setAsking(null)}
+          label={reviewing ? `Confirm: ${verb} ${changed.length} changed` : `Confirm: ${verb} ${row.label}`}
+          onCancel={() => setConfirming(null)}
           onConfirm={() => {
-            setAsking(null);
+            setConfirming(null);
             save(rules);
           }}
         />
@@ -186,11 +208,12 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
 
 function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: boolean; save: Save }): ReactNode {
   const [more, setMore] = useState(false);
-  const [reviewing, setReviewing] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState<{ hash: string; mode: "allow" | "ask" } | null>(null);
   const chip = STATUS_CHIP[tool.status];
   const description = tool.description ?? "";
-  const allow: ToolRule[] =
-    tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode: "allow", hash: tool.hash }] : [];
+  const rulesFor = (mode: "allow" | "ask"): ToolRule[] =>
+    tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode, hash: tool.hash }] : [];
+  const allow = rulesFor("allow");
   const changed = tool.status === "changed";
   return (
     <Item>
@@ -206,12 +229,13 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             {more ? "Show less" : "Show all"}
           </button>
         ) : null}
-        {changed ? <span className="block text-xs">This is not the tool you allowed. Read it, then allow it again.</span> : null}
+        {changed ? <span className="block text-xs">This is not the tool you chose before. Read it, then choose again.</span> : null}
       </span>
       <Choice
         name={tool.name}
-        pressed={tool.status === "allowed" ? "allow" : "off"}
+        pressed={tool.status === "allowed" ? "allow" : tool.status === "ask" ? "ask" : "off"}
         allow={changed ? [] : allow}
+        ask={changed ? [] : rulesFor("ask")}
         off={[{ tool: tool.name, mode: "off" }]}
         disabled={disabled}
         save={(rules) => {
@@ -220,13 +244,16 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
         }}
       />
       {changed && allow.length ? (
-        <div className="w-full">
-          <Button disabled={disabled} onClick={() => setReviewing(tool.hash ?? null)}>
+        <div className="flex w-full flex-wrap gap-2">
+          <Button disabled={disabled} onClick={() => setReviewing({ hash: tool.hash!, mode: "allow" })}>
             Review and allow
+          </Button>
+          <Button disabled={disabled} onClick={() => setReviewing({ hash: tool.hash!, mode: "ask" })}>
+            Review and ask first
           </Button>
         </div>
       ) : null}
-      {changed && reviewing !== null && reviewing === tool.hash ? (
+      {changed && reviewing !== null && reviewing.hash === tool.hash ? (
         <Confirm
           text={
             <span className="block whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -234,11 +261,11 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             </span>
           }
           names={[{ name: tool.name }]}
-          label={`Confirm: allow ${tool.name}`}
+          label={`Confirm: ${reviewing.mode === "ask" ? "ask first for" : "allow"} ${tool.name}`}
           onCancel={() => setReviewing(null)}
           onConfirm={() => {
             setReviewing(null);
-            save(allow);
+            save(rulesFor(reviewing.mode));
           }}
         />
       ) : null}

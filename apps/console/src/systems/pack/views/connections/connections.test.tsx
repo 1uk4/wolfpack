@@ -219,4 +219,48 @@ describe("Connections screens", () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);
   });
+
+  it("saves Ask first with the tool's current hash", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note")]);
+    await click(segment(f.host, "send_note", "Ask first"));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "send_note", mode: "ask", hash: "sha256:send_note00000000000" }] });
+  });
+
+  it("asks first for a changed tool only after its review and confirmation", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note", { mode: "ask", status: "changed" })]);
+    assert.equal(segment(f.host, "send_note", "Ask first").disabled, true);
+    await click(button(f.host, /^Review and ask first$/));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: ask first for send_note$/));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "send_note", mode: "ask", hash: "sha256:send_note00000000000" }] });
+  });
+
+  it("asks first for every member of a PostHog row, after its warning", async () => {
+    const f = await setup("connections=cn-1", [tool("query-trends"), tool("query-funnel")], "posthog");
+    await click(segment(f.host, "Ask for charts and totals (can look up one person)", "Ask first"));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: ask first for/));
+    assert.deepEqual(f.calls.rules[0]!.body, {
+      rules: [
+        { tool: "query-trends", mode: "ask", hash: "sha256:query-trends00000000" },
+        { tool: "query-funnel", mode: "ask", hash: "sha256:query-funnel00000000" },
+      ],
+    });
+  });
+
+  it("never shows a tool or a mixed row that asks first as allowed", async () => {
+    const asks = { mode: "ask", status: "ask" };
+    const f = await setup(
+      "connections=cn-1",
+      [tool("dashboards-get-all", { mode: "allow", status: "allowed" }), tool("dashboard-templates-list", asks), tool("insights-list", asks)],
+      "posthog",
+    );
+    const pressed = (row: string) => ["Off", "Allow", "Ask first"].filter((l) => segment(f.host, row, l).getAttribute("aria-pressed") === "true");
+    assert.deepEqual(pressed("Read insights"), ["Ask first"]);
+    assert.deepEqual(pressed("Read dashboards"), []);
+    assert.match(text(f.host), /Mixed/);
+    assert.match(text(f.host), /1 allowed, 1 ask first\./);
+    assert.match(text(f.host), /insights-list: Ask first/);
+    assert.doesNotMatch(text(f.host), /Partly allowed|not built/);
+  });
 });

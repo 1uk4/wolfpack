@@ -59,7 +59,12 @@ export function ServiceScreen({
     setNotice(null);
     const r = await setRules.run({ id, rules });
     if (!r.ok) return setNotice({ ok: false, text: r.error.code === "conflict" ? STALE : refusalText(r.error) });
-    setNotice({ ok: true, text: rules.every((x) => x.mode === "off") ? "Off. A call that is already running will finish." : "Allowed." });
+    const text = rules.every((x) => x.mode === "off")
+      ? "Off. A call that is already running will finish."
+      : rules.some((x) => x.mode === "ask")
+        ? "Saved. Ask first is on."
+        : "Allowed.";
+    setNotice({ ok: true, text });
   };
   const drop = async (name: string) => {
     setNotice(null);
@@ -136,7 +141,8 @@ export function ServiceScreen({
             ) : null}
             <NotProtected />
             <p className={HINT}>
-              Loops can't use services yet. “Ask first” is not built yet. A call that is already running finishes when you turn something off.
+              Loops can't use services yet. With “Ask first” you OK each call before it is sent; without protected mode this guides {wolf}, it does not lock it
+              out. A call that is already running finishes when you turn something off.
             </p>
             {notice ? (
               <p role={notice.ok ? "status" : "alert"} className={`text-sm ${notice.ok ? "" : "text-destructive"}`}>

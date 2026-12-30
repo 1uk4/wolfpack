@@ -7,7 +7,8 @@ export const NOT_PROTECTED = "This wolf's shell can read this key. So can other 
 
 export const FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
   bad_seal: "The wolf could not open the sealed key. Enter the key again.",
-  replay: "The wolf had already received this change. Enter the key again.",
+  replay:
+    "The wolf refused this key as expired, already used or out of order. Enter it again while the wolf is online: it must arrive within 5 minutes. If this keeps happening, check the clock on this computer and on the wolf's.",
   rejected_key: "The service did not accept the key.",
   unreachable: "The wolf could not reach the service. Check that the service is running and the address is right.",
   private_network: "This service is on your own network and needs your approval.",

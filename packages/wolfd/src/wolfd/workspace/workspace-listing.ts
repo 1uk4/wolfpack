@@ -1,11 +1,11 @@
 import { constants, realpathSync } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import type { WorkspaceListingResponse } from "@wolfpack/protocol";
 import { workspace } from "../adapters/workspace.js";
 import { HttpError } from "../http-error.js";
-import { registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
+import { holdsServiceKeys, registeredRoot, type WorkspaceApiDeps } from "./workspace-api.js";
 
 const LISTING_TTL_MS = 30_000;
 const LISTING_IDLE_EVICT_MS = 10 * 60_000;
@@ -291,12 +291,15 @@ export async function workspaceListing(deps: WorkspaceApiDeps, rootParam: string
     .join("/");
   if (dir && (isDeniedWorkspacePath(dir) || isDeniedWorkspacePath(`${dir}/`)))
     throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" });
+  if (await holdsServiceKeys(deps, join(root, dir)))
+    throw new HttpError("forbidden", "path is not readable through the workspace API", undefined, { reason: "denied" });
+  const keys = deps.den ? await realpath(join(deps.den, "connections")).catch(() => undefined) : undefined;
   const idx = await indexFor(deps, root);
   const prefix = dir ? `${dir}/` : "";
   const dirs = new Map<string, { path: string; files: number; lines: number; testLines: number; lastChange?: number }>();
   const files: WorkspaceListingResponse["files"] = [];
   for (const [p, f] of idx.files) {
-    if (!p.startsWith(prefix)) continue;
+    if (!p.startsWith(prefix) || (keys && join(root, p).startsWith(keys + sep))) continue;
     const rest = p.slice(prefix.length);
     const slash = rest.indexOf("/");
     if (slash < 0) {

@@ -929,9 +929,6 @@ importers:
       '@wolfpack/gateway':
         specifier: '*'
         version: link:../gateway
-      '@wolfpack/hubd':
-        specifier: '*'
-        version: link:../hubd
       '@wolfpack/kb-core':
         specifier: '*'
         version: link:../kb-core
@@ -975,6 +972,9 @@ importers:
       '@wolfpack/client':
         specifier: '*'
         version: link:../client
+      '@wolfpack/hubd':
+        specifier: '*'
+        version: link:../hubd
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

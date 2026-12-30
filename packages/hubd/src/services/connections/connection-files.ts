@@ -94,8 +94,11 @@ export function createConnectionFiles(dataDir: string, fs: SyncFilePort = create
     writeTools: (wolf: string, id: string, tools: CatalogueTool[]) => write(join(root, wolf), toolsName(id), JSON.stringify(tools)),
     removeTools: (wolf: string, id: string) => remove(join(root, wolf, toolsName(id))),
     toolIds: (wolf: string): string[] => (fs.exists(join(root, wolf)) ? fs.list(join(root, wolf)).flatMap((n) => /^tools-(.+)\.json$/.exec(n)?.[1] ?? []) : []),
-    removeWolf: (wolf: string) => remove(join(root, wolf), fs.removeTree),
-    sealedNames: (): string[] => (fs.exists(sealedRoot) ? fs.list(sealedRoot) : []),
+    removeWolf: (wolf: string) => {
+      need(/^[^./\\]+$/.test(wolf));
+      remove(join(root, wolf), fs.removeTree);
+    },
+    sealedNames: (): string[] => (fs.exists(sealedRoot) ? fs.list(sealedRoot).filter((n) => /^[^.]+\../.test(n)) : []),
     readSealed: (wolf: string, changeId: string) => fs.read(join(sealedRoot, `${wolf}.${changeId}`)),
     writeSealed: (wolf: string, changeId: string, sealed: string) => write(sealedRoot, `${wolf}.${changeId}`, sealed),
     removeSealed: (name: string) => remove(join(sealedRoot, name)),

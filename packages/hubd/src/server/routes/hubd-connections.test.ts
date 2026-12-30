@@ -393,6 +393,15 @@ describe("service connections", () => {
     expect(await one()).toMatchObject({ state: "key_failed", keyPending: false });
   });
 
+  it("keeps every wolf's connections when a stray file lands among the sealed keys", async () => {
+    await create("cn-a", "ch-a");
+    await ack("ch-a");
+    for (const stray of [".x", "x"]) writeFileSync(join(sealedDir(), stray), "stray");
+    await retire("w2");
+    expect(await one()).toMatchObject({ id: "cn-a", keyPending: false });
+    expect(existsSync(join(dir, "connections", "w1", "state.json"))).toBe(true);
+  });
+
   it("refuses an anonymous caller, and another host's machine token on the wolf routes", async () => {
     expect((await call({}, "GET", `${W1}/connections`)).status).toBe(401);
     expect((await call({}, "GET", `${W1}/connection-rules`)).status).toBe(401);

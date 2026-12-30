@@ -42,6 +42,24 @@ describe("key header", () => {
   });
 });
 
+const SWITCH = "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n";
+
+describe("a service that switches protocols", () => {
+  it("fails the connection at once", async () => {
+    await start({ hook: (req) => (req.socket.write(SWITCH), true) });
+    await expect(connect(service)).rejects.toMatchObject({ kind: "unreachable" });
+  });
+
+  it("cannot hold up a close", async () => {
+    const methods: string[] = [];
+    await start({ era: "old", hook: (req) => (methods.push(req.method ?? ""), req.method === "DELETE" && (req.socket.write(SWITCH), true)) });
+    const connection = await connect(service);
+    const late = new Promise((done) => setTimeout(done, 4000, "late"));
+    expect(await Promise.race([connection.close().then(() => "closed"), late])).toBe("closed");
+    expect(methods).toContain("DELETE");
+  });
+});
+
 describe("failures before a call", () => {
   it.each([
     [401, "wrong_key"],

@@ -41,7 +41,6 @@
     "@wolfpack/kb-store": "*",
     "@earendil-works/pi-ai": "^1.4.0",
     "@earendil-works/pi-durable": "^1.4.0",
-    "@wolfpack/hubd": "*",
     "@wolfpack/agents": "*",
     "@wolfpack/engine": "*",
     "@wolfpack/gateway": "*",
@@ -57,6 +56,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@wolfpack/client": "*",
+    "@wolfpack/hubd": "*",
     "typescript": "^5.7.0",
     "zod": "^4.6.7"
   },

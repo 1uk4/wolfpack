@@ -1,10 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import https from "node:https";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connect, fakeNetwork } from "./__fixtures__/connect.js";
+import { selfSigned } from "./__fixtures__/self-signed.js";
 
 const servers: https.Server[] = [];
 afterEach(async () => {
@@ -17,36 +14,12 @@ afterEach(async () => {
 
 /** A server with a fresh self-signed certificate for `name`; it records whether any request arrived. */
 async function tlsServer(name: string) {
-  const dir = mkdtempSync(join(tmpdir(), "gateway-tls-"));
-  const [keyFile, certFile] = [join(dir, "key.pem"), join(dir, "cert.pem")];
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "1",
-      "-subj",
-      `/CN=${name}`,
-      "-addext",
-      `subjectAltName=DNS:${name}`,
-      "-keyout",
-      keyFile,
-      "-out",
-      certFile,
-    ],
-    { stdio: "ignore" },
-  );
-  const cert = readFileSync(certFile, "utf8");
+  const { key, cert } = selfSigned(name);
   const requests: string[] = [];
-  const server = https.createServer({ key: readFileSync(keyFile), cert }, (req, res) => {
+  const server = https.createServer({ key, cert }, (req, res) => {
     requests.push(req.url ?? "");
     res.writeHead(401).end();
   });
-  rmSync(dir, { recursive: true, force: true });
   servers.push(server);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const origin = `https://svc.test:${(server.address() as { port: number }).port}`;

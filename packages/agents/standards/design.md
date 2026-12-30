@@ -35,7 +35,7 @@ Values live in `apps/console/src/shared/theme/tokens.css`; parts live in `apps/c
 | Section | a heading plus indented rows, `List` |
 | Row | `Row` (title, detail, status, actions); label and value on a line, control below |
 | Controls | `Button`, `ConfirmButton` for destructive actions, `Chip` for status; sliders/switches/selects from the port map |
-| Panel / sheet | `sheet.tsx`, `filter-sheet.tsx`; z from `Z` / `--z-*` |
+| Panel / sheet | `sheet.tsx`, `side-panel.tsx`; z from `Z` / `--z-*` |
 | States | `PageLoader` (loading), `empty-page` (empty), `StateBlock` with Retry (error) |
 | Busy | `WorkingShimmer`; progress ring for threads |
 | Sizing | spacing, type, row and control tokens only |
@@ -67,7 +67,7 @@ New console UI is written fresh; do not copy files from the old console.
 | settings/controls.tsx (rows, switch, slider, select) | a | rewrite | setting-row, switch, slider, select | one row style per control |
 | settings/model-menu.tsx, appearance.tsx | a | rewrite | select / settings sections | none |
 | settings/thread-color-picker.tsx | c | copy | colour-picker | none |
-| chat-bar/bar-settings.tsx | c | copy | settings sheet pattern | filter-sheet.tsx partly |
+| chat-bar/bar-settings.tsx | c | copy | settings sheet pattern | `Filters` in page.tsx partly |
 | work/work-badges.tsx | c | copy | badge, status-dot | `Chip` tones |
 | work/work-id-chip.tsx | c | copy | work-id-chip (exists) | none |
 | thread/turn-timer.tsx, tool-row.tsx | c | copy | timer, tool-row | none |

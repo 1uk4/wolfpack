@@ -1,5 +1,5 @@
 "use client";
-import type { Connection, ToolRule } from "@wolfpack/protocol";
+import { parseGoogleUrl, type Connection, type ToolRule } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
@@ -12,6 +12,7 @@ import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
+import { GoogleConnect } from "./google-connect";
 import { GoogleDisconnect, GoogleSignOut, GoogleSummary, GoogleTools } from "./google-service";
 import { SignIn } from "./sign-in";
 import { Tools } from "./tools";
@@ -49,6 +50,7 @@ export function ServiceScreen({
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
+  const [changingProject, setChangingProject] = useState(false);
   const [revokeAll, setRevokeAll] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [leavingSignIn, setLeavingSignIn] = useState(false);
@@ -90,6 +92,11 @@ export function ServiceScreen({
         const google = c.service === "google";
         const replaceable = !oauth && !leaving && !c.keyPending && c.state !== "waiting";
         const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
+        const choice = google ? parseGoogleUrl(c.url) : undefined;
+        if (changingProject && choice) {
+          const back = () => setChangingProject(false);
+          return <GoogleConnect wolf={wolf} backHref={listHref} done={back} existing={{ id: c.id, choice, cancel: back }} />;
+        }
         const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
         if ((finished || (fresh && tools.every((t) => t.mode === "off"))) && !chosen && settled && capturedAt !== null)
           return (
@@ -190,7 +197,9 @@ export function ServiceScreen({
                 <p>{oauth ? "End the access at the service." : "Revoke the key at the service."}</p>
               </Alert>
             ) : null}
-            {oauth && !leaving ? <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} /> : null}
+            {oauth && !leaving ? (
+              <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} onDifferentProject={() => setChangingProject(true)} />
+            ) : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
                 Waiting for {wolf} to check the key… This takes a few seconds while the wolf is online.

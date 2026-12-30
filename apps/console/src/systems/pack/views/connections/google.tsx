@@ -9,7 +9,7 @@ import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { CALENDAR_OPTIONS, canContinue, GMAIL_OPTIONS, GOOGLE_APIS, GOOGLE_SETUP_URL, type GoogleChoice } from "../../model/google";
 import { Alert, HINT, INPUT, LinkButton, PRIMARY } from "./parts";
 
-const SECONDARY = "inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 text-sm";
+const SECONDARY = "inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 text-sm disabled:opacity-50";
 
 export interface GoogleSetupProps {
   wolf: string;
@@ -20,6 +20,8 @@ export interface GoogleSetupProps {
   save: (body: PutGoogleClientBody) => Promise<{ ok: true } | { ok: false; error: { code?: string } }>;
   onReady: (choice: GoogleChoice) => void;
   backHref: string;
+  /** Only the project is asked for again: the access is already chosen, and `cancel` leaves. */
+  fixed?: { choice: GoogleChoice; cancel: () => void };
 }
 
 function Step({ n, title, focus, children }: { n: number; title: string; focus: boolean; children: ReactNode }): ReactNode {
@@ -268,16 +270,25 @@ function ClientForm({
   );
 }
 
-function Steps({ wolf, status, writes, save, saving, onReady, backHref }: GoogleSetupProps & { status: GoogleClientStatus; saving: () => void }): ReactNode {
-  const [choice, setChoice] = useState<GoogleChoice>({ gmail: "read", calendar: "read" });
+function Steps({
+  wolf,
+  status,
+  writes,
+  save,
+  saving,
+  onReady,
+  backHref,
+  fixed,
+}: GoogleSetupProps & { status: GoogleClientStatus; saving: () => void }): ReactNode {
+  const [choice, setChoice] = useState<GoogleChoice>(fixed?.choice ?? { gmail: "read", calendar: "read" });
   const valid = canContinue(choice);
-  const [step, setStep] = useState<"choose" | "project" | "client">("choose");
+  const [step, setStep] = useState<"choose" | "project" | "client">(fixed ? "project" : "choose");
   const moved = useRef(false);
   const go = (to: typeof step) => {
     moved.current = true;
     setStep(to);
   };
-  const [replacing, setReplacing] = useState(false);
+  const [replacing, setReplacing] = useState(fixed !== undefined);
   const skip = status.set && !replacing;
   const warning = replacing ? (
     <Alert title="This replaces the saved Google project">
@@ -289,7 +300,7 @@ function Steps({ wolf, status, writes, save, saving, onReady, backHref }: Google
     return (
       <>
         {warning}
-        <Project choice={choice} focus={moved.current} back={() => go("choose")} next={() => go("client")} />
+        <Project choice={choice} focus={moved.current} back={fixed ? fixed.cancel : () => go("choose")} next={() => go("client")} />
       </>
     );
   if (step === "client")
@@ -349,7 +360,9 @@ export function GoogleSetup(props: GoogleSetupProps): ReactNode {
   const client = kept && props.client.status !== "ready" ? kept : props.client;
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {props.hasHub ? (
+      {props.fixed ? (
+        <Steps {...props} status={{ set: false }} saving={() => {}} />
+      ) : props.hasHub ? (
         <QueryView load={client} loadingText="Loading Google setup…" onRetry={props.onRetry}>
           {(status) => <Steps {...props} status={status} saving={() => setKept(client)} />}
         </QueryView>

@@ -8,6 +8,7 @@ import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
+import { GOOGLE_NO_PROJECT } from "../../model/google";
 import { PermissionsDiff } from "./google-permissions";
 import { TrustNotice } from "./key-form";
 import { useDemo } from "./demo";
@@ -184,11 +185,13 @@ export function SignIn({
   connection: c,
   trust,
   onFinished,
+  onDifferentProject,
 }: {
   wolf: string;
   connection: Connection;
   trust: KeyTrust;
   onFinished: () => void;
+  onDifferentProject: () => void;
 }): ReactNode {
   const writes = useWritesEnabled();
   const { startSignIn } = useConnectionWrites(wolf, useDemo());
@@ -223,10 +226,17 @@ export function SignIn({
       </Button>
     );
   const permissions = c.service === "google" && failure?.reason === "wrong_permissions" ? failure.permissions : undefined;
+  const noProject = c.service === "google" && failure?.reason === "address_refused" && failure.message === GOOGLE_NO_PROJECT;
+  const reason = failure && (noProject ? "The wolf got no Google project from the hub." : SIGN_IN_FAILURE_TEXT[failure.reason]);
   const explained = failure ? (
     <>
       {connected ? <p>{permissions ? EARLIER_STILL_WORKS : STILL_IN_USE}</p> : null}
-      {permissions ? <PermissionsDiff permissions={permissions} /> : <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>}
+      {permissions ? <PermissionsDiff permissions={permissions} /> : <p>{reason}</p>}
+      {noProject ? (
+        <Button disabled={!writes} onClick={onDifferentProject}>
+          Use a different project
+        </Button>
+      ) : null}
     </>
   ) : null;
   const startError = error ? (
@@ -296,7 +306,7 @@ export function SignIn({
       ) : null}
       {failure && !revokeFailed ? (
         <Alert title={connected ? `The new sign-in did not work.${permissions ? "" : " The old one is still in use."}` : "The sign-in failed."} focus>
-          {permissions ? explained : <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>}
+          {permissions || noProject ? explained : <p>{reason}</p>}
           {button("Sign in again")}
         </Alert>
       ) : connected ? (

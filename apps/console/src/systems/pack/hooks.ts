@@ -2,15 +2,15 @@
 // Pack's hooks: the only thing the Pack page's sections call for data. Each section loads only its own data (the Devices tab never fetches the pack).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { keyFingerprint, type Capability } from "@wolfpack/client/browser";
-import type { WolfConnectionKey } from "@wolfpack/protocol";
-import { connectionMutations, connectionQueries, type ConnectionsApi } from "../../shared/query/connections-service";
+import type { WolfConnectionKey, PutGoogleClientBody } from "@wolfpack/protocol";
+import { connectionMutations, connectionQueries, googleClientQuery, type ConnectionsApi } from "../../shared/query/connections-service";
 import { recall, remember } from "./model/connections";
 import { demoConnections } from "./model/connections-demo";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime } from "../../shared/app/app";
 import { useTopic } from "../../shared/events/use-topic";
 import { WATCH_RENEW_MS } from "@wolfpack/protocol";
-import { useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
+import { asClientError, loadOf, useServiceMutation, useServiceQuery, type MutationShape, type QueryShape } from "../../shared/query/hooks";
 import type { UpdatesView } from "../../shared/sdk";
 import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
@@ -378,6 +378,23 @@ export function useConnectionWrites(wolf: string, demo: string | null) {
     signOut: useServiceMutation(connectionMutations.signOut(api, scope, wolf)),
     setRules: useServiceMutation(connectionMutations.setRules(api, scope, wolf)),
   };
+}
+
+export function useGoogleClient(hasHub: boolean) {
+  const api = useRuntime().client.api.googleClient;
+  const q = useServiceQuery(hasHub ? googleClientQuery(api) : null);
+  const { refresh } = q;
+  // Not a mutation: React Query would keep the body, and with it the secret.
+  const save = async (body: PutGoogleClientBody): Promise<{ ok: true } | { ok: false; error: { code?: string } }> => {
+    try {
+      await api.save({ body });
+    } catch (e) {
+      return { ok: false, error: asClientError(e) };
+    }
+    await refresh();
+    return { ok: true };
+  };
+  return { load: loadOf(q), retry: () => void refresh(), save };
 }
 
 export function usePoll(on: boolean, refresh: () => Promise<void>): void {

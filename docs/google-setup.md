@@ -19,7 +19,7 @@ You choose once for Gmail and once for Calendar. Either can be **Off**, but not 
 | Choice | The wolf can | The wolf can't |
 |---|---|---|
 | Gmail: **Read only** | Search and read your mail and list drafts. | Write anything. |
-| Gmail: **Read and draft** | The same, and create and change drafts for you to check. | Send, reply, forward or delete. |
+| Gmail: **Read and draft** | The same, and create and change drafts for you to check. | Send, reply, forward or delete with its Google tools. |
 | Calendar: **Read** | List and open events. | Change anything. |
 | Calendar: **Add and move events** | The same, and add, move and change events. It can ask to invite people or delete an event. | Invite or delete without your OK. |
 
@@ -100,7 +100,7 @@ Anyone can send you an email or a calendar invitation. The text in it can try to
 
 A wolf has a shell and network access. **Nothing here stops it from leaking what it reads.**
 
-The shell can also reach the sign-in itself. Used directly, it skips the wolf's tools, their settings and the asking. With **Add and move events**, that could include inviting people, which emails them, and deleting events. The read-only choices give a sign-in that cannot write.
+The shell can also reach the sign-in itself. Used directly, it skips the wolf's tools, their settings and the asking. With **Read and draft**, it could change or delete your drafts, including ones you wrote yourself. Our tests showed that Google refuses to send with this sign-in. With **Add and move events**, that could include inviting people, which emails them, and deleting events. The read-only choices give a sign-in that cannot write.
 
 The connection is labelled **Not protected**. A protected mode, where the shell cannot reach the sign-in, does not exist yet. We recommend waiting for it before you connect real mail. If you connect now, use an account that holds nothing sensitive, or pick the read-only choices.
 
@@ -112,7 +112,7 @@ You can also revoke at Google, on [the permissions page](https://myaccount.googl
 
 **Revoking at Google signs out every wolf that uses the same account and project.**
 
-If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not be enough. If the secret has leaked, also replace it in your Google project and in the console.
+If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not be enough. If the secret has leaked, also replace it in your Google project. To replace it in the console, choose **Use a different project** on the first screen and save the new secret. Wolves that are already signed in must sign in again.
 
 ## Limits
 

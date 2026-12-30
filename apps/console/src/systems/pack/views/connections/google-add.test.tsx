@@ -165,6 +165,7 @@ async function setup(route: string, o: Setup = {}) {
   };
 }
 
+const order = (host: Element) => [...host.querySelectorAll("button")].map((b) => b.textContent).filter((t) => t === "Sign in" || t === "Disconnect");
 const TILE = /Gmail and Google Calendar/;
 const heading = (host: Element) => [...host.querySelectorAll("h3")].map((h) => h.textContent).join("|");
 
@@ -298,6 +299,24 @@ describe("adding Google from Connections", () => {
       assert.equal(f.calls.create.length, 0, leave);
       assert.equal(location.hash, leave);
       unmountView();
+    }
+  });
+
+  it("has Cancel in the header at step 4, and the sign-in above Disconnect", async () => {
+    const slot = document.body.appendChild(document.createElement("div"));
+    slot.dataset.slot = "settings-actions";
+    try {
+      const f = await setup("connections=cn-g&new=1", { rows: [google()] });
+      assert.match(text(f.host), /Step 4 of 4/);
+      assert.equal(slot.textContent, "Cancel");
+      assert.equal(button(f.host, /^Cancel$/), undefined);
+      assert.deepEqual(order(f.host), ["Sign in", "Disconnect"]);
+      unmountView();
+      const later = await setup("connections=cn-g", { rows: [google()] });
+      assert.equal(slot.textContent, "");
+      assert.deepEqual(order(later.host), ["Disconnect", "Sign in"]);
+    } finally {
+      slot.remove();
     }
   });
 

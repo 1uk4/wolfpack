@@ -125,27 +125,8 @@ export function ServiceScreen({
             </div>
           );
         const lastStep = fresh && google && !leaving && c.state !== "connected";
-        return (
-          <div className="flex flex-col gap-4">
-            {lastStep ? (
-              <div className="flex flex-col items-start gap-2">
-                <LinkButton href={listHref}>Cancel</LinkButton>
-                <p className={HINT}>Step 4 of 4</p>
-                <h3 ref={focusOnShow} tabIndex={-1} className="text-base font-semibold">
-                  Sign in
-                </h3>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
-              <Chip tone={chip.tone}>{chip.text}</Chip>
-              {google ? null : (
-                <span className={`w-full ${HINT} [overflow-wrap:anywhere]`}>
-                  <bdi>{c.url}</bdi>
-                </span>
-              )}
-            </div>
-            {google ? <GoogleSummary url={c.url} /> : null}
+        const controls = (
+          <>
             {!leaving && !asking && !leavingSignIn ? (
               <div className="flex flex-wrap items-center gap-2">
                 {replaceable && c.state === "connected" ? <LinkButton href={replaceHref(false)}>Replace key</LinkButton> : null}
@@ -198,6 +179,32 @@ export function ServiceScreen({
                 </span>
               </Alert>
             ) : null}
+          </>
+        );
+        return (
+          <div className="flex flex-col gap-4">
+            {lastStep ? (
+              <div className="flex flex-col items-start gap-2">
+                <SettingsActions embedded={embedded}>
+                  <LinkButton href={listHref}>Cancel</LinkButton>
+                </SettingsActions>
+                <p className={HINT}>Step 4 of 4</p>
+                <h3 ref={focusOnShow} tabIndex={-1} className="text-base font-semibold">
+                  Sign in
+                </h3>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
+              <Chip tone={chip.tone}>{chip.text}</Chip>
+              {google ? null : (
+                <span className={`w-full ${HINT} [overflow-wrap:anywhere]`}>
+                  <bdi>{c.url}</bdi>
+                </span>
+              )}
+            </div>
+            {google ? <GoogleSummary url={c.url} /> : null}
+            {lastStep ? null : controls}
             {trust.state === "changed" ? <TrustNotice wolf={wolf} trust={trust} signIn={oauth} /> : null}
             {leaving ? (
               <p role="status" className="text-sm">
@@ -219,6 +226,7 @@ export function ServiceScreen({
             {oauth && !leaving ? (
               <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} onDifferentProject={() => setChangingProject(true)} />
             ) : null}
+            {lastStep ? controls : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (
               <p role="status" className="text-sm">
                 Waiting for {wolf} to check the key… This takes a few seconds while the wolf is online.

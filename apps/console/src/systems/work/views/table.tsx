@@ -195,7 +195,7 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
             </a>
           ) : row.id && row.graduate.show && row.graduate.ready ? (
             <span role="presentation" className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <GraduateButton id={row.id} testid={`work-graduate-${row.key}`} />
+              <GraduateButton id={row.id} kind={row.kind} testid={`work-graduate-${row.key}`} />
             </span>
           ) : null}
           <AssigneeCell row={row} ctx={mv} cls={COLS.assignee} locked={!!row.id && ctx.pending.has(row.id)} />

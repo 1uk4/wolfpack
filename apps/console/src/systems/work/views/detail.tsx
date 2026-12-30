@@ -401,7 +401,7 @@ function Actions({
                 />
               ))
             : null}
-          {grad.show && grad.ready ? <GraduateButton id={id} testid="work-detail-graduate" onDone={() => undefined} /> : null}
+          {grad.show && grad.ready ? <GraduateButton id={id} kind={it.kind} testid="work-detail-graduate" onDone={() => undefined} /> : null}
           <Dropdown
             id="wolf"
             label="Wolf"

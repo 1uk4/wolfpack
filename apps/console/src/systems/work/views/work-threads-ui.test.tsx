@@ -147,12 +147,32 @@ describe("Work and threads", () => {
     assert.equal(q(m.host, "feature-thread-wolf2")!.getAttribute("data-thread-state"), "none");
   });
 
-  it("Graduate stays disabled when the thread list failed to load", async () => {
+  it("Graduate says the thread check failed, and pressing it retries the list instead of graduating", async () => {
     const { a } = api([]);
-    a.threads.list = down;
+    let fail = true;
+    let previews = 0;
+    a.threads.list = async () => (fail ? down() : { items: [], next: null });
+    Object.assign(a.work, { previewGraduation: async () => (previews++, {}) });
     const m = await mountView(<WorkPage />, { hash: "#/work", api: a });
     await act(async () => (q(m.host, `work-toggle-${INIT}`)!.click(), await tick()));
-    assert.equal(q(m.host, `work-graduate-${FEAT}`)!.hasAttribute("disabled"), true);
+    const b = () => q(m.host, `work-graduate-${FEAT}`)!;
+    assert.equal(b().hasAttribute("disabled"), false);
+    assert.match(b().getAttribute("aria-label") ?? "", /could not check running threads/i);
+    assert.match(b().getAttribute("title") ?? "", /could not check running threads/i);
+    fail = false;
+    await act(async () => (b().click(), await tick()));
+    assert.equal(previews, 0);
+    assert.equal(b().getAttribute("aria-label"), null);
+    await act(async () => (b().click(), await tick()));
+    assert.equal(previews, 1);
+  });
+
+  it("Graduate on a task does not wait for the thread list", async () => {
+    const { a } = api([], { kind: "task", stage: "shipped", partOf: undefined });
+    a.threads.list = () => new Promise(() => {});
+    const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a, settle: false });
+    await act(async () => tick(80, { settle: false }));
+    assert.equal(q(m.host, "work-detail-graduate")!.hasAttribute("disabled"), false);
   });
 
   it("Graduate is disabled while a thread on the feature is busy, and enabled when idle", async () => {

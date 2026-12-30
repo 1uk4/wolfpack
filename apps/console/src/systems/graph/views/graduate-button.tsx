@@ -14,7 +14,7 @@ const POLL_MS = 2000;
 const PILL =
   "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-primary/50 px-3 text-xs text-primary hover:bg-primary/10 disabled:opacity-50";
 
-export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void }): ReactNode {
+export function GraduateButton({ id, kind, onDone }: { id: string; kind?: string; onDone?: () => void }): ReactNode {
   const writes = useWritesEnabled();
   const q = useGraduation(id);
   const data = q.data ?? null;
@@ -23,8 +23,11 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
   const confirmM = useNoticed(useConfirmGraduation());
   const threadsQ = useFeatureThreads();
   // Unknown thread state (pending or failed read) keeps Graduate disabled: it must not slip through on an empty list.
-  const threadsUnknown = threadsQ.data === undefined;
-  const running = threadsUnknown || featureThreadRunning(threadsQ.data ?? [], id);
+  const guarded = kind === undefined || kind === "feature";
+  const threadsUnknown = guarded && threadsQ.data === undefined;
+  const checkFailed = threadsUnknown && threadsQ.error !== null;
+  const running = threadsUnknown || (guarded && featureThreadRunning(threadsQ.data ?? [], id));
+  const failedText = checkFailed ? "Graduate: could not check running threads. Press to retry." : undefined;
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const refresh = q.refresh;
@@ -56,6 +59,10 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
             ? "Graduated"
             : "Graduate";
   const click = (): void => {
+    if (checkFailed) {
+      void threadsQ.refresh();
+      return;
+    }
     if (state === "preview_ready") {
       setOpen((o) => !o);
       return;
@@ -77,8 +84,9 @@ export function GraduateButton({ id, onDone }: { id: string; onDone?: () => void
             data-phase={state}
             aria-haspopup="dialog"
             aria-expanded={open}
-            title={threadsUnknown ? "Checking running threads…" : running ? "A thread is still running on this feature" : undefined}
-            disabled={!writes || running || state === "running" || busy || state === "graduated"}
+            aria-label={failedText}
+            title={failedText ?? (threadsUnknown ? "Checking running threads…" : running ? "A thread is still running on this feature" : undefined)}
+            disabled={state === "running" || busy || state === "graduated" || (!checkFailed && (!writes || running))}
             onClick={click}
             className={PILL}
           >

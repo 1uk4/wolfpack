@@ -18,7 +18,7 @@ import { useGraduationPoll } from "./graduation-poll";
 const PILL =
   "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
 
-export function GraduateButton({ id, testid, onDone }: { id: string; testid: string; onDone?: () => void }): ReactNode {
+export function GraduateButton({ id, kind, testid, onDone }: { id: string; kind?: string; testid: string; onDone?: () => void }): ReactNode {
   const writes = useWritesEnabled();
   const q = useGraduation(id);
   const g = loadOf(q).status === "ready" ? loadOf(q) : null;
@@ -27,8 +27,11 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
   const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
   // WK-11.20: a feature whose thread is still running is not graduated under it.
   const threads = useFeatureThreads();
-  const threadsUnknown = threads.data === undefined;
-  const running = threadsUnknown || featureThreadRunning(threads.data ?? [], id);
+  const guarded = kind === undefined || kind === "feature";
+  const threadsUnknown = guarded && threads.data === undefined;
+  const checkFailed = threadsUnknown && threads.error !== null;
+  const running = threadsUnknown || (guarded && featureThreadRunning(threads.data ?? [], id));
+  const failedText = checkFailed ? "Graduate: could not check running threads. Press to retry." : undefined;
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -55,6 +58,10 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
             ? "Graduated"
             : "Graduate";
   const click = (): void => {
+    if (checkFailed) {
+      void threads.refresh();
+      return;
+    }
     if (state === "preview_ready") {
       setOpen((o) => !o);
       return;
@@ -86,8 +93,9 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
             data-phase={state}
             aria-haspopup="dialog"
             aria-expanded={open}
-            disabled={!writes || state === "running" || busy || state === "graduated" || running}
-            title={threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined}
+            disabled={state === "running" || busy || state === "graduated" || (!checkFailed && (!writes || running))}
+            aria-label={failedText}
+            title={failedText ?? (threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined)}
             onClick={click}
             className={PILL}
           >

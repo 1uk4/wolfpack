@@ -49,7 +49,7 @@ function GraduateRow({ item }: { item: WorkRecordView }) {
   return (
     <div className="mt-3">
       {g.ready ? (
-        <GraduateButton key={item.id} id={item.id} />
+        <GraduateButton key={item.id} id={item.id} kind={item.kind} />
       ) : (
         <span data-testid="pane-graduate-reason" className="text-[11px] text-muted-foreground">
           Not ready to graduate: {g.reason}

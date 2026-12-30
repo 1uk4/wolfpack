@@ -18,7 +18,7 @@ import { allRouteDefs } from "./routes/index.js";
 import { Router } from "./routes/router.js";
 import { memory } from "./adapters/memory.js";
 import { hub as hubPort } from "./adapters/hub.js";
-import { postStartRejectionCount } from "../crash-guard.js";
+import { postStartRejectionCount } from "@wolfpack/engine/crash-guard";
 import { HttpError } from "./http-error.js";
 import { ActivityTap } from "./activity/activity-tap.js";
 import { workspace } from "./adapters/workspace.js";

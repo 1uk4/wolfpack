@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** hubd CLI: `hubd serve` and `hubd dev`. Clients authenticate with device tokens (`hubd pair`); the old HUBD_API_KEY is no longer supported (serve/dev refuse to start while it is set). */
+import { installCrashGuard } from "@wolfpack/engine/crash-guard";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createTokenStore, PAIRING_TTL_MS } from "../services/auth/auth.js";
@@ -261,6 +262,14 @@ export function parseArgs(argv: string[]): CliArgs {
   if (command === "dev" && !isLoopback(out.host) && !out.allowNetwork)
     throw new Error(`refusing to bind dev mode (production data copy) to non-loopback host ${out.host} without --allow-network`);
   return out;
+}
+
+export async function runAsProcess(argv: string[], env = process.env, log: (m: string) => void = console.log) {
+  const { command } = parseArgs(argv);
+  const guard = command === "serve" || command === "dev" ? installCrashGuard(process, "hubd") : undefined;
+  const hub = await main(argv, env, log);
+  guard?.markStarted();
+  return hub;
 }
 
 export async function main(argv: string[], env = process.env, log: (m: string) => void = console.log) {
@@ -548,7 +557,7 @@ export function curatorFromEnv(env: NodeJS.ProcessEnv): CuratorOptions {
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  main(process.argv.slice(2)).catch((e: unknown) => {
+  runAsProcess(process.argv.slice(2)).catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : String(e));
     process.exit(1);
   });

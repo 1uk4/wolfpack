@@ -1,6 +1,6 @@
 /**
- * `wolfpack hub ...` and `wolfpack device ...` (decision 0003). The `hubd` binary is gone: local verbs call hubd's
- * `main` in-process (loaded lazily, so ordinary commands never load hubd and its native modules), route verbs call the hub.
+ * `wolfpack hub ...` and `wolfpack device ...` (decision 0003). The `hubd` binary is gone: local verbs run hubd's
+ * CLI in-process (loaded lazily, so ordinary commands never load hubd and its native modules), route verbs call the hub.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -31,9 +31,9 @@ async function hubDataDir(flags: Flags): Promise<string> {
 
 /** Run a hubd verb in-process. hubd throws plain errors; map the ones with a known meaning to the exit table. */
 async function hubd(argv: string[], log: (m: string) => void = console.log): Promise<void> {
-  const { main } = await import("@wolfpack/hubd/cli");
+  const { runAsProcess } = await import("@wolfpack/hubd/cli");
   try {
-    await main(argv, process.env, log);
+    await runAsProcess(argv, process.env, log);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/lock/i.test(msg) && /held|busy|stop/i.test(msg)) throw new CliError("not_ready", `${msg} (stop the hub first: wolfpack hub service stop)`);

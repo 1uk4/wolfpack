@@ -7,7 +7,7 @@ const setup = () => {
   const proc = new EventEmitter();
   const exit = vi.fn();
   const log = vi.fn();
-  const guard = installCrashGuard(proc as never, { exit, log });
+  const guard = installCrashGuard(proc as never, "workerd", { exit, log });
   return { proc, exit, log, guard };
 };
 
@@ -34,7 +34,7 @@ describe("installCrashGuard", () => {
     proc.emit("unhandledRejection", new Error("a"));
     proc.emit("unhandledRejection", new Error("b"));
     expect(postStartRejectionCount()).toBe(2);
-    expect(String(log.mock.calls[2]![0])).toContain("#2");
+    expect(String(log.mock.calls[2]![0])).toContain("[workerd] Unhandled rejection #2");
   });
   const failedFetch = () => new TypeError("fetch failed", { cause: Object.assign(new Error("connect"), { code: "ECONNREFUSED", config: "hidden-value" }) });
   it.each([

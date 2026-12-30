@@ -9,7 +9,7 @@
     "packages/cli": 612,
     "packages/client": 551,
     "packages/devtools": 1521,
-    "packages/engine": 2028,
+    "packages/engine": 2030,
     "packages/hubd": 3950,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
@@ -27,5 +27,5 @@
     "packages/workspaces": 368,
     "scripts": 380
   },
-  "raises": []
+  "raises": [{ "package": "packages/engine", "lines": 2, "reason": "work-wolfpack-hQ8Ss2o: the crash guard moved here from wolfd with its comments, shared by the three daemons" }]
 }

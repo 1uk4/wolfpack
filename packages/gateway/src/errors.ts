@@ -21,7 +21,7 @@ export class GatewayError extends Error {
   constructor(
     readonly kind: FailureKind,
     message: string,
-    /** Whether a tool call may have left for the service. */
+    /** Whether a tool call, or a guarded request, may have left for the service. */
     readonly sent = false,
   ) {
     super(message);

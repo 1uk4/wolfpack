@@ -31,10 +31,10 @@ const ask = (over: Record<string, unknown> = {}, rest: Record<string, unknown> =
   ...rest,
 });
 
-function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>) {
+function hub(record: ReturnType<typeof ask>, approve?: () => Promise<unknown>, connection?: { name: string; sameName?: boolean }) {
   const state = { record, approvals: 0, approved: [] as string[], declined: [] as string[], reads: 0 };
   const work = {
-    getRequest: async () => (state.reads++, { request: { kind: "tool_call", ask: state.record } }),
+    getRequest: async () => (state.reads++, { request: { kind: "tool_call", ask: state.record, connection } }),
     approveRequest: async (a: { path: { rid: string } }) => {
       state.approved.push(a.path.rid);
       state.approvals++;
@@ -80,6 +80,17 @@ describe("a waiting tool call", () => {
   afterEach(() => {
     unmountView();
     focused = null;
+  });
+
+  it("says which connection the call goes to: its name, with the id when the name is shared, else the id", async () => {
+    const shown = async (connection?: { name: string; sameName?: boolean }) => {
+      unmountView();
+      const { host } = await panel(hub(ask(), undefined, connection));
+      return host.querySelector('[data-testid="tool-connection"]')?.textContent;
+    };
+    assert.equal(await shown({ name: "Acme work" }), "Acme work");
+    assert.equal(await shown({ name: "Acme\u202E", sameName: true }), "Acme\\u{202E} cn-1");
+    assert.equal(await shown(), "cn-1");
   });
 
   it("spells out invisible and reordering characters in keys, values and the summary, and says to look closely", async () => {

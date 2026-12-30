@@ -11,6 +11,7 @@ const record = {
   id: "ask-1",
   action: {
     wolf: "alpha",
+    connectionId: "cn-1",
     service: "other",
     origin: "https://tools.example.com",
     tool: "send_message",

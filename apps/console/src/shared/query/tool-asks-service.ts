@@ -19,7 +19,7 @@ export const toolAskQueries = {
     queryFn: async () => {
       try {
         const { request } = await api.getRequest({ path: { rid: id } });
-        return request.kind === "tool_call" ? request.ask : null;
+        return request.kind === "tool_call" ? { ...request.ask, connection: request.connection } : null;
       } catch (e) {
         if (code(e) === "not_found") return null;
         throw e;

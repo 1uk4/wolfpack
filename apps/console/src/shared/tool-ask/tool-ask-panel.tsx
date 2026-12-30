@@ -97,7 +97,7 @@ export function ToolAskPanel({ askId, compact = false }: { askId: string; compac
         {stateText(ask)}
       </p>
       <div className="w-full min-w-0">
-        <ToolAction id={id} action={ask.action} args={!compact || (pending && !long)} />
+        <ToolAction id={id} action={ask.action} connection={ask.connection} args={!compact || (pending && !long)} />
       </div>
       {compact && pending && long ? <p className="text-xs">The arguments are too long to show here.</p> : null}
       {error ? (

@@ -129,6 +129,8 @@ export const ToolCallApprovalRequestSchema = z.object({
   kind: z.literal("tool_call"),
   workId: z.undefined().optional(),
   ask: z.union([ToolAskSchema, HiddenToolAskSchema]),
+  /** The owner's name for the connection, sent to the owner only. `sameName`: another of the wolf's connections reads the same. */
+  connection: z.object({ name: z.string(), sameName: z.boolean().optional() }).optional(),
 });
 export type ToolCallApprovalRequest = z.infer<typeof ToolCallApprovalRequestSchema>;
 /** `POST /v1/messages/:id/promote`. */

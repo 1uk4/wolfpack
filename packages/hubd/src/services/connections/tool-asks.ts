@@ -32,7 +32,6 @@ export type StoredToolAsk = {
   revoked?: string;
   /** `unknown` because no result came in time, so a late result may still replace it. */
   hubUnknown?: true;
-  /** Only in files an earlier hub wrote: dropped on load. */
   retired?: true;
 };
 
@@ -72,8 +71,9 @@ function statusOf(state: ToolAskState): ToolCallApprovalRequest["status"] {
   if (state === "pending") return "pending";
   return state === "declined" || state === "expired" || state === "void" ? "rejected" : "approved";
 }
-function requestOf({ ask, decidedBy }: StoredToolAsk): ToolCallApprovalRequest {
+function requestOf({ ask, decidedBy }: StoredToolAsk, connection: ToolCallApprovalRequest["connection"]): ToolCallApprovalRequest {
   return {
+    ...(connection ? { connection } : {}),
     id: ask.id,
     kind: "tool_call",
     requestedBy: { wolf: ask.action.wolf, ...(ask.thread ? { thread: ask.thread } : {}) },
@@ -92,6 +92,7 @@ export function createToolAsks(d: {
   read(): StoredToolAsk[];
   write(asks: StoredToolAsk[]): void;
   current(wolf: string, connectionId: string, tool: string): CurrentTool | undefined;
+  connection(wolf: string, connectionId: string): ToolCallApprovalRequest["connection"];
   now(): number;
   changed(): void;
 }) {
@@ -103,6 +104,7 @@ export function createToolAsks(d: {
     if (kept.length < stored.length) d.write(kept);
     return (cache = kept);
   }
+  const view = (s: StoredToolAsk) => requestOf(s, d.connection(s.ask.action.wolf, s.ask.action.connectionId));
   const stamp = () => new Date(d.now()).toISOString();
 
   function finish(s: StoredToolAsk, state: ToolAskState, reason?: string): void {
@@ -201,7 +203,6 @@ export function createToolAsks(d: {
 
     wolves: (): string[] => [...new Set(load().map((s) => s.ask.action.wolf))],
 
-    /** A retired or removed wolf keeps no call: its arguments go, and nothing is left to claim or report. */
     forget(wolf: string): void {
       update((draft) => {
         const before = draft.length;
@@ -270,13 +271,13 @@ export function createToolAsks(d: {
 
     get(id: string, blocks?: ServiceBlock[]): ToolCallApprovalRequest {
       settle(blocks);
-      return requestOf(find(load(), id));
+      return view(find(load(), id));
     },
 
     requests(status: string, blocks?: ServiceBlock[]): ToolCallApprovalRequest[] {
       settle(blocks);
       return load()
-        .map(requestOf)
+        .map(view)
         .filter((r) => r.status === status);
     },
 
@@ -306,7 +307,7 @@ export function createToolAsks(d: {
         return true;
       });
       if (refused) throw conflict(refused);
-      return requestOf(done);
+      return view(done);
     },
 
     claim(wolf: string, id: string, body: ClaimToolAskBody, blocks: ServiceBlock[]): ToolAsk {

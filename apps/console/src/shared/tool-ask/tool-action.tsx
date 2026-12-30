@@ -1,11 +1,12 @@
 "use client";
 import type { ReactNode } from "react";
-import type { ToolAsk, HiddenToolAskAction, ToolAskAction } from "@wolfpack/protocol";
+import type { ToolAsk, HiddenToolAskAction, ToolAskAction, ToolCallApprovalRequest } from "@wolfpack/protocol";
 import { argsParts, hasNonAscii } from "./args-text";
 import { visible } from "./visible-text";
 
 export type AskAction = ToolAskAction | HiddenToolAskAction;
-export type ShownAsk = Omit<ToolAsk, "action" | "digest"> & { action: AskAction };
+type AskConnection = ToolCallApprovalRequest["connection"];
+export type ShownAsk = Omit<ToolAsk, "action" | "digest"> & { action: AskAction; connection?: AskConnection };
 
 const GOOGLE_HOSTS = new Set([
   "www.googleapis.com",
@@ -27,13 +28,20 @@ const hasPunycode = (origin: string): boolean => new URL(origin).hostname.split(
 function Fact({ name, children }: { name: string; children: ReactNode }): ReactNode {
   return (
     <div className="flex gap-2">
-      <dt className="w-16 shrink-0 text-muted-foreground">{name}</dt>
+      <dt className="w-20 shrink-0 text-muted-foreground">{name}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
 }
 
-export function ToolAction({ action, args = true, id }: { action: AskAction; args?: boolean; id: string }): ReactNode {
+interface ToolActionProps {
+  action: AskAction;
+  connection?: AskConnection;
+  args?: boolean;
+  id: string;
+}
+
+export function ToolAction({ action, connection, args = true, id }: ToolActionProps): ReactNode {
   const hidden = "argsHidden" in action ? null : action;
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
@@ -50,6 +58,12 @@ export function ToolAction({ action, args = true, id }: { action: AskAction; arg
         <Fact name="Service">
           {visible(serviceName(action))} <span className="block text-muted-foreground">{visible(action.origin)}</span>
         </Fact>
+        <Fact name="Connection">
+          <span data-testid="tool-connection">
+            {connection ? <bdi>{visible(connection.name)}</bdi> : visible(action.connectionId)}
+            {connection?.sameName ? <span className="text-muted-foreground"> {visible(action.connectionId)}</span> : null}
+          </span>
+        </Fact>
         <Fact name="Tool">
           <code id={`${id}-tool`}>{visible(action.tool)}</code>
         </Fact>
@@ -61,7 +75,7 @@ export function ToolAction({ action, args = true, id }: { action: AskAction; arg
       {!hidden ? <p>The arguments are hidden on this device. Only your own devices can see them and allow this.</p> : null}
       {hidden &&
       (hasPunycode(action.origin) ||
-        hasNonAscii(hidden.argsJson, hidden.summary, action.tool, action.wolf, action.origin, hidden.precondition?.eventId ?? "")) ? (
+        hasNonAscii(hidden.argsJson, hidden.summary, action.tool, action.wolf, action.origin, hidden.precondition?.eventId ?? "", connection?.name ?? "")) ? (
         <p role="note" className="text-xs font-medium text-amber-800 dark:text-amber-300">
           Look closely: this has characters beyond plain English ones. Some can look like others.
         </p>

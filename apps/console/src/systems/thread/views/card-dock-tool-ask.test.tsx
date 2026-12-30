@@ -9,7 +9,7 @@ const { showHandoffRows } = await import("../../../shared/chat-bar/rows/handoff-
 afterEach(unmountView);
 
 const card = { callId: "c1", card: { tool: "service_call", fields: [], meta: { row: "tool-ask", askId: "ask-1" } } } as never;
-const action = { wolf: "alpha", service: "other", origin: "https://tools.example.com", tool: "send_message", argsJson: "{}", emailGuests: false };
+const action = { wolf: "alpha", connectionId: "cn-1", service: "other", origin: "https://tools.example.com", tool: "send_message", argsJson: "{}", emailGuests: false };
 const record = { id: "ask-1", action, state: "pending", expiresAt: "2026-12-31T09:00:00.000Z" };
 const api = { work: { getRequest: async () => ({ request: { kind: "tool_call", ask: record } }) } };
 const dock = () =>

@@ -84,7 +84,19 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     const published = files.readTools(wolf, id).find((t) => t.name === tool)?.hash;
     return { state: c.state, hasKey: c.hasKey, keyPending: c.pending?.kind === "key", service: c.service, origin: new URL(c.url).origin, rule, published };
   }
-  const asks = createToolAsks({ read: files.readAsks, write: files.writeAsks, current: currentTool, now, changed: asksChanged });
+  const sameName = (name: string) => name.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
+  function namedConnection(wolf: string, id: string): { name: string; sameName?: true } | undefined {
+    try {
+      const all = load(wolf).connections;
+      const c = all.find((x) => x.id === id);
+      if (!c) return undefined;
+      const shared = all.some((x) => x.id !== id && sameName(x.name) === sameName(c.name));
+      return { name: c.name, ...(shared ? { sameName: true as const } : {}) };
+    } catch {
+      return undefined;
+    }
+  }
+  const asks = createToolAsks({ read: files.readAsks, write: files.writeAsks, current: currentTool, connection: namedConnection, now, changed: asksChanged });
   const removeSealed = (name: string) => attempt(`removing the sealed file ${name}`, () => files.removeSealed(name));
   function tidy(wolf: string): void {
     attempt(`tidying the connections of ${wolf}`, () => {

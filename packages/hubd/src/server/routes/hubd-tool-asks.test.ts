@@ -455,6 +455,31 @@ describe("tool asks", () => {
     expect((await claim(old)).status).toBe(404);
   });
 
+  it("names the connection from its own records, only to the owner, and flags a name two connections share", async () => {
+    const add = async (id: string, name: string) => {
+      const changeId = `ch-${id}`;
+      await ok(owner, "POST", `${W1}/connections`, { id, changeId, service: "other", name, url: "https://tools.example.com/mcp", fingerprint, sealed: "v1.S" });
+      await ack(changeId);
+      await ok(w1, "PUT", `${W1}/connections/${id}/catalogue`, {
+        capturedAt: "2026-01-01T00:00:00.000Z",
+        tools: [{ name: "write", hash: HASH, description: "d", hints: {}, schemaBytes: 2 }],
+      });
+      await ok(owner, "PUT", `${W1}/connections/${id}/rules`, { rules: [{ tool: "write", mode: "ask", hash: HASH }] });
+    };
+    const first = await filed();
+    const nameOf = async (who: Record<string, string>, id: string) => (await ok(who, "GET", `/v1/work/requests/${id}`)).request.connection;
+    expect(await nameOf(owner, first.id)).toEqual({ name: "Acme" });
+    await add("cn-b", "Acme personal");
+    const second = await filed(action(undefined, { connectionId: "cn-b" }));
+    expect(await nameOf(owner, second.id)).toEqual({ name: "Acme personal" });
+    await add("cn-c", " acme ");
+    expect(await nameOf(owner, first.id)).toEqual({ name: "Acme", sameName: true });
+    const listedRequests = (await ok(owner, "GET", "/v1/work/requests?include=tool_call")).requests;
+    expect(listedRequests[0].connection).toEqual({ name: "Acme", sameName: true });
+    const own = bearer(createTokenStore(dir).issue("wolf:w1@h1", "w").token);
+    for (const who of [nonOwner(), own]) expect(await nameOf(who, first.id)).toBeUndefined();
+  });
+
   it("lets no other attempt claim a call once one has, in any later state or after a restart", async () => {
     const claimed = [];
     for (const n of [1, 2, 3]) {

@@ -119,8 +119,15 @@ function Confirm({
   );
 }
 
-function ReviewButtons({ askFirst, disabled, review }: { askFirst: boolean; disabled: boolean; review: (mode: "allow" | "ask") => void }): ReactNode {
-  const modes = askFirst ? (["ask", "allow"] as const) : (["allow", "ask"] as const);
+interface ReviewProps {
+  askFirst: boolean;
+  only?: "ask" | undefined;
+  disabled: boolean;
+  review: (mode: "allow" | "ask") => void;
+}
+
+function ReviewButtons({ askFirst, only, disabled, review }: ReviewProps): ReactNode {
+  const modes = only ? [only] : askFirst ? (["ask", "allow"] as const) : (["allow", "ask"] as const);
   return modes.map((mode) => (
     <Button key={mode} disabled={disabled} onClick={() => review(mode)}>
       {mode === "ask" ? "Review and ask first" : "Review and allow"}
@@ -221,19 +228,34 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
   );
 }
 
-function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: boolean; save: Save }): ReactNode {
+export function ToolItem({
+  tool,
+  label,
+  locked,
+  noAllow,
+  disabled,
+  save,
+}: {
+  tool: ConnectionTool;
+  label?: string;
+  locked?: string;
+  noAllow?: string | undefined;
+  disabled: boolean;
+  save: Save;
+}): ReactNode {
   const [more, setMore] = useState(false);
   const [reviewing, setReviewing] = useState<{ hash: string; mode: "allow" | "ask" } | null>(null);
   const chip = STATUS_CHIP[tool.status];
-  const description = tool.description ?? "";
+  const description = locked ? "" : (tool.description ?? "");
   const rulesFor = (mode: "allow" | "ask"): ToolRule[] =>
-    tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode, hash: tool.hash }] : [];
-  const allow = rulesFor("allow");
+    !locked && tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode, hash: tool.hash }] : [];
+  const allow = noAllow ? [] : rulesFor("allow");
+  const ask = rulesFor("ask");
   const changed = tool.status === "changed";
   return (
     <Item>
       <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
-        <bdi>{tool.name}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
+        <bdi>{label ?? tool.name}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
         {description ? (
           <span className={`block whitespace-pre-wrap ${HINT} ${more ? "" : "line-clamp-2"}`}>
             <bdi>{description}</bdi>
@@ -244,17 +266,18 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             {more ? "Show less" : "Show all"}
           </button>
         ) : null}
-        {changed ? (
+        {(locked ?? noAllow) ? <span className="block text-xs">{locked ?? noAllow}</span> : null}
+        {changed && !locked ? (
           <span className="block text-xs">
             This is not the tool you chose before. {tool.mode === "ask" ? "It was Ask first before. " : ""}Read it, then choose again.
           </span>
         ) : null}
       </span>
       <Choice
-        name={tool.name}
+        name={label ?? tool.name}
         pressed={tool.status === "allowed" ? "allow" : tool.status === "ask" ? "ask" : "off"}
         allow={changed ? [] : allow}
-        ask={changed ? [] : rulesFor("ask")}
+        ask={changed ? [] : ask}
         off={[{ tool: tool.name, mode: "off" }]}
         disabled={disabled}
         save={(rules) => {
@@ -262,9 +285,14 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
           save(rules);
         }}
       />
-      {changed && allow.length ? (
+      {changed && ask.length ? (
         <div className="flex w-full flex-wrap gap-2">
-          <ReviewButtons askFirst={tool.mode === "ask"} disabled={disabled} review={(mode) => setReviewing({ hash: tool.hash!, mode })} />
+          <ReviewButtons
+            askFirst={tool.mode === "ask"}
+            only={noAllow ? "ask" : undefined}
+            disabled={disabled}
+            review={(mode) => setReviewing({ hash: tool.hash!, mode })}
+          />
         </div>
       ) : null}
       {changed && reviewing !== null && reviewing.hash === tool.hash ? (

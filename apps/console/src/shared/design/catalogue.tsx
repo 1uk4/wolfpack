@@ -4,6 +4,8 @@
 import type { ReactNode } from "react";
 import { ListRow, Page, PageBody, Section, TreeRow } from "../ui/layout";
 import { Plus } from "lucide-react";
+import { GoogleSetupDemo } from "../../systems/pack/views/connections/google-demo";
+import { GoogleServiceDemo } from "../../systems/pack/views/connections/google-service-demo";
 import { PageLoader } from "../ui/page-loader";
 import { ProgressRing } from "../ui/progress-ring";
 import { WorkingShimmer } from "../ui/working-shimmer";
@@ -343,6 +345,12 @@ export function DesignCatalogue(): ReactNode {
         <Variant label="inline">
           <PageLoader inline label="Loading task" caption="Loading task…" />
         </Variant>
+      </Spec>
+      <Spec name="GoogleSetup" note="Connections > Google, steps 1 to 3, with example data. Nothing is sent.">
+        <GoogleSetupDemo />
+      </Spec>
+      <Spec name="Google connection" note="The service screen, sign-in and disconnect for Google, with example data. Nothing is sent.">
+        <GoogleServiceDemo />
       </Spec>
       <Spec name="Motion setting" note="Settings > Appearance > Motion, default on; overrides the OS reduced-motion flag.">
         <MotionDemo />

@@ -1,5 +1,5 @@
 import type { ToolContext, ToolResult } from "@wolfpack/engine/extension";
-import type { ListedTool } from "@wolfpack/gateway";
+import type { ApprovalPort, ApprovalRequest, ListedTool } from "@wolfpack/gateway";
 import type { ConnectionRulesResponse } from "@wolfpack/protocol";
 import { loadThreads } from "../threads/threads.js";
 import type { Connections } from "./connections.js";
@@ -14,7 +14,14 @@ export const rulesOf = ({ allow, ask = [] }: Service) => [
   ...ask.map((r) => ({ ...r, ask: true })),
 ];
 
-export type AskFirst = (s: Service, tool: ListedTool, args: Record<string, unknown>, c: ToolContext) => Promise<[ToolResult, string]>;
+interface Filing extends ApprovalPort {
+  answered(): [ToolResult, string] | undefined;
+}
+
+export interface AskFirst {
+  (s: Service, tool: ListedTool, args: Record<string, unknown>, c: ToolContext): Promise<[ToolResult, string]>;
+  filing(s: Service, tool: ListedTool, c: ToolContext): Filing;
+}
 
 export interface AskFirstDeps {
   den: string;
@@ -26,11 +33,11 @@ export interface AskFirstDeps {
 const answer = (text: string, isError: boolean): ToolResult => ({ content: [{ type: "text", text }], ...(isError ? { isError } : {}) });
 
 export function createAskFirst(d: AskFirstDeps): AskFirst {
-  return async (s, tool, args, c) => {
+  async function file(s: Service, tool: ListedTool, request: ApprovalRequest, c: ToolContext): Promise<{ id?: string; said: [ToolResult, string] }> {
     const held = d.connections.connection(s.id);
     const credential = d.connections.credential(s.id);
-    if (!held || !credential) return [answer("Not sent: the service was disconnected or its key changed.", true), "refused"];
-    const stopped = (): [ToolResult, string] => [answer("Not sent: the turn was stopped.", true), "stopped"];
+    if (!held || !credential) return { said: [answer("Not sent: the service was disconnected or its key changed.", true), "refused"] };
+    const stopped = () => ({ said: [answer("Not sent: the turn was stopped.", true), "stopped"] as [ToolResult, string] });
     let filing = false;
     try {
       const own = await c.conversation?.classify();
@@ -47,16 +54,37 @@ export function createAskFirst(d: AskFirstDeps): AskFirst {
         key: [credential.key, ...tokens],
         thread,
       });
-      const request = { connectionId: s.id, tool: tool.name, args, summary: `Call ${tool.name} on ${s.service}`, emailGuests: false };
       filing = true;
-      return [answer((await port.file(request)).message, false), "asked"];
+      const { id, message } = await port.file(request);
+      return { id, said: [answer(message, false), "asked"] };
     } catch (e) {
       if (!filing && c.signal?.aborted) return stopped();
-      if (e instanceof ToolAskRefused) return [answer(e.message.startsWith("Not ") ? e.message : `Not run: ${e.message}.`, true), "not_filed"];
+      const not = (text: string) => ({ said: [answer(text, true), "not_filed"] as [ToolResult, string] });
+      if (e instanceof ToolAskRefused) return not(e.message.startsWith("Not ") ? e.message : `Not run: ${e.message}.`);
       // A status means the hub's own refusal, in its words; anything else may name a local path.
-      if (typeof (e as { status?: unknown }).status === "number") return [answer(`Not run: the hub refused it: ${(e as Error).message}`, true), "not_filed"];
+      if (typeof (e as { status?: unknown }).status === "number") return not(`Not run: the hub refused it: ${(e as Error).message}`);
       d.log(`connections: a call could not be filed (${e instanceof Error ? e.name : "error"})`);
-      return [answer("Not run: the request could not be filed; see the wolf's log.", true), "not_filed"];
+      return not("Not run: the request could not be filed; see the wolf's log.");
     }
+  }
+
+  const ask = async (s: Service, tool: ListedTool, args: Record<string, unknown>, c: ToolContext) => {
+    const request = { connectionId: s.id, tool: tool.name, args, summary: `Call ${tool.name} on ${s.service}`, emailGuests: false };
+    return (await file(s, tool, request, c)).said;
   };
+
+  return Object.assign(ask, {
+    filing(s: Service, tool: ListedTool, c: ToolContext): Filing {
+      let said: [ToolResult, string] | undefined;
+      return {
+        answered: () => said,
+        async file(request) {
+          const filed = await file(s, tool, request, c);
+          said = filed.said;
+          if (filed.id === undefined) throw new ToolAskRefused("not filed");
+          return { id: filed.id };
+        },
+      };
+    },
+  });
 }

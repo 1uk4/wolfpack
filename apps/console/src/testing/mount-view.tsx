@@ -102,6 +102,7 @@ export interface MountOptions {
   identity?: string;
   /** Default true. */
   paired?: boolean;
+  auth?: { get(): { local: boolean }; subscribe(fn: () => void): () => void };
 }
 
 export async function mountView(view: ReactNode, o: MountOptions) {
@@ -114,7 +115,7 @@ export async function mountView(view: ReactNode, o: MountOptions) {
     client: { api: o.api, prefs: o.prefs ?? { read: async () => ({ value: null }), write: async () => {} } },
     connection,
     // A paired hub, not a local pack.
-    auth: { subscribe: () => () => {}, get: () => authState },
+    auth: o.auth ?? { subscribe: () => () => {}, get: () => authState },
     mode: { mode: o.mode ?? "hub", baseUrl: o.mode === "direct" ? "http://127.0.0.1:7141/direct" : "" },
   } as never;
   // A fresh query client per mount (no retries, no cache after unmount) under the real DataProvider with in-memory storage.

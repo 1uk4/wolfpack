@@ -37,6 +37,8 @@ import { createHubPackSkillsRoutes } from "./server/routes/pack-skills.js";
 import { createHubWorkspacesRoutes } from "./server/routes/workspaces.js";
 import { createHubPackRoutes } from "./server/routes/pack.js";
 import { createHubConnectionRoutes } from "./server/routes/connections.js";
+import { createGoogleClientStore } from "./services/connections/google-client-store.js";
+import { createHubGoogleClientRoutes } from "./server/routes/google-client.js";
 import { createConnectionStore } from "./services/connections/connection-store.js";
 import { createGates } from "./server/gates.js";
 import { type KbActivity } from "./services/kb/kb-activity.js";
@@ -540,7 +542,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
-    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged());
+    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged(), { google: true });
+    const googleClient = createGoogleClientStore(opts.dataDir);
     const pruneConnections = () => {
       const wolves = registry.list("wolves") as { name: string; status?: string }[];
       try {
@@ -671,7 +674,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const router = createRouter<HubCtx>();
     router.register(createAuthRoutes());
     router.register(createHubPackRoutes());
-    router.register(createHubConnectionRoutes());
+    router.register(createHubConnectionRoutes(googleClient));
+    router.register(createHubGoogleClientRoutes(googleClient));
     router.register(createHubEventsRoutes());
     router.register(createHubWorkspacesRoutes());
     router.register(createHubPackSkillsRoutes());

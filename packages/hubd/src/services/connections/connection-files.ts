@@ -20,7 +20,8 @@ export type StoredConnection = Omit<Connection, "wolf" | "keyPending" | "signInP
   ask?: { tool: string; hash: string }[];
   capturedAt: string | null;
   omitted?: number;
-  pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number };
+  seedRules?: true;
+  pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number; revokeAll?: true };
   signingOut?: { changeId: string; seq: number };
 };
 
@@ -41,7 +42,7 @@ function parseState(wolf: string, raw: unknown): WolfState {
   for (const id of s.usedChangeIds) ConnectionChangeIdSchema.parse(id);
   for (const c of s.connections) {
     c.auth ??= "key";
-    const { hasKey, allow, ask, capturedAt, omitted, pending, signingOut, ...rest } = c;
+    const { hasKey, allow, ask, capturedAt, omitted, seedRules, pending, signingOut, ...rest } = c;
     need(rest.auth === "oauth" || rest.keyHeader !== undefined);
     if (signingOut) {
       need(Number.isInteger(signingOut.seq));
@@ -50,6 +51,7 @@ function parseState(wolf: string, raw: unknown): WolfState {
     ConnectionSchema.parse({ ...rest, wolf, keyPending: false });
     need(typeof hasKey === "boolean" && (capturedAt === null || typeof capturedAt === "string"));
     need(omitted === undefined || Number.isInteger(omitted));
+    need(seedRules === undefined || seedRules === true);
     for (const r of allow) ToolRuleSchema.parse({ ...r, mode: "allow" });
     for (const r of ask ?? []) ToolRuleSchema.parse({ ...r, mode: "ask" });
     if (pending) {

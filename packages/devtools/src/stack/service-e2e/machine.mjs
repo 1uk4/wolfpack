@@ -4,7 +4,7 @@ import { runWorkerd } from "../../../../workerd/dist/index.js";
 import { bridge } from "./bridge.mjs";
 
 const cfg = JSON.parse(process.env.E2E_CFG);
-const scripted = [process.execPath, fileURLToPath(new URL("./scripted-wolfd.mjs", import.meta.url))];
+const scripted = [process.execPath, fileURLToPath(new URL("./scripted-wolfd.mjs", import.meta.url)), ...(cfg.wolfArgs ?? [])];
 await bridge({ host: "127.0.0.1", port: cfg.hubPort }, { path: cfg.hubSocket });
 if (cfg.modelSocket) await bridge({ host: "127.0.0.1", port: cfg.modelPort }, { path: cfg.modelSocket });
 const hubUrl = `http://127.0.0.1:${cfg.hubPort}`;

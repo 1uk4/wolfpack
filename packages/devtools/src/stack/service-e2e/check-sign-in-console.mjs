@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { forms } from "./check-sign-in.mjs";
+import { forms } from "./check-kit.mjs";
 import { eventually, freePort, SERVICE_ORIGIN, startStack } from "./stack.mjs";
 
 const DESKTOP = { width: 1440, height: 900 };

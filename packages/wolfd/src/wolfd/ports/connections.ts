@@ -28,4 +28,7 @@ export interface ToolAsksHub {
   report(id: string, body: ToolAskResultBody): Promise<unknown>;
 }
 
-export type SealPort = Pick<typeof import("@wolfpack/client/runtime"), "generateMachineKeyPair" | "unseal" | "connectionSealContext" | "signInSealContext">;
+export type SealPort = Pick<
+  typeof import("@wolfpack/client/runtime"),
+  "generateMachineKeyPair" | "unseal" | "connectionSealContext" | "signInSealContext" | "googleClientSealContext"
+>;

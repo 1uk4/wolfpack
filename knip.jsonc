@@ -49,8 +49,8 @@
     // scripts run by path (runtime-preview shell/slot/watch, gen-* generators)
     "packages/devtools": {
       "entry": ["src/preview/*.mjs", "src/gen/*.mjs", "src/public-sync/*.mjs", "src/kb-analytics/kb-analytics.mjs", "src/stack/service-e2e/*.mjs"],
-      // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack
-      "ignoreBinaries": ["bwrap", "iconutil", "ip", "nsenter", "unshare"],
+      // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack; openssl makes its test certificate
+      "ignoreBinaries": ["bwrap", "iconutil", "ip", "nsenter", "openssl", "unshare"],
     },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },

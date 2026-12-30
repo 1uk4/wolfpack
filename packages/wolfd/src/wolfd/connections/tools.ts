@@ -4,7 +4,7 @@ import { ConnectionRulesResponseSchema, type ConnectionRulesResponse } from "@wo
 import type { ConnectionsHub } from "../ports/connections.js";
 import { NEEDS_OK, rulesOf, type AskFirst } from "./ask-first.js";
 import { isOwnerConversation } from "./caller.js";
-import { blocksFor, type ServiceAccess } from "./connections.js";
+import { blocksFor, ConnectionGone, type ServiceAccess } from "./connections.js";
 import { oneLine, outside } from "./output.js";
 import { createConversationDelivery, type Scope } from "./delivery.js";
 
@@ -30,7 +30,6 @@ type Verdict = { why: string; tool?: undefined } | { why?: undefined; tool: List
 const REFUSED_CONVERSATION = "Services are only for the owner's own threads in this version. Loop runs, and anything that started from one, cannot use them.";
 const NO_RULES = "Refused: the current service rules could not be read from the hub, so no service can be used.";
 const GONE = "the service was disconnected or its key changed";
-const gone = (e: unknown) => e instanceof GatewayError && (e.kind === "refused" || e.kind === "aborted");
 const OFF = (tool: string) => `Not sent: ${JSON.stringify(tool)} is not switched on: switched off by the owner.`;
 const BLOCKED = "blocked for the whole pack";
 const CHANGED = "changed since the owner allowed it, so it is off until the owner reviews it";
@@ -96,7 +95,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     try {
       return await d.services.tools(id, { ...(signal ? { signal } : {}) });
     } catch (e) {
-      if (gone(e) && !signal?.aborted) return GONE;
+      if (e instanceof ConnectionGone && !signal?.aborted) return GONE;
       return `its tool list could not be read (${e instanceof GatewayError ? oneLine(e.message) : "error"})`;
     }
   }
@@ -222,8 +221,11 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       return o.isError ? fail(text) : say(text);
     }
     if (o.status === "unknown") return fail(`UNKNOWN: it may have happened; don't repeat it blindly. Check the result first. (${oneLine(o.error.message)})`);
-    const why = o.refusal === "off" ? "switched off by the owner" : !o.refusal && gone(o.error) && !stopped ? GONE : oneLine(o.error.message);
-    return fail(`Not sent: ${why}.`);
+    const why = o.refusal === "off" ? "switched off by the owner" : o.error instanceof ConnectionGone && !stopped ? GONE : o.error.message;
+    const [head = "", ...quoted] = why.split("\n");
+    const said = oneLine(head);
+    const stop = /[.!?:]$/.test(said) ? "" : ".";
+    return fail(`Not sent: ${said}${stop}${quoted.length ? `\n${outside(quoted.join("\n")).text}` : ""}`);
   }
 
   async function call(args: { service: string; tool: string; args: Record<string, unknown> }, c: ToolContext): Promise<[ToolResult, string]> {
@@ -244,11 +246,14 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     }
     const stopped: [ToolResult, string] = [fail("Not sent: the turn was stopped."), "stopped"];
     if (c.signal?.aborted) return stopped;
-    if (found.ask) return d.askFirst ? d.askFirst(s, found.tool, input, c) : [fail("Not sent: asking the owner is not available on this wolf."), "refused"];
+    const google = s.service === "google";
+    if (found.ask && !d.askFirst) return [fail("Not sent: asking the owner is not available on this wolf."), "refused"];
+    if (found.ask && !google) return d.askFirst!(s, found.tool, input, c);
     try {
-      await c.keepIfAborted?.(
-        "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
-      );
+      if (!found.ask)
+        await c.keepIfAborted?.(
+          "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
+        );
     } catch (e) {
       if (c.signal?.aborted) return stopped;
       d.log(`connections: a call could not be noted as being sent: ${e instanceof Error ? e.message : String(e)}`);
@@ -263,14 +268,17 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       else if (!latest) refused = [fail(NO_RULES), "no_rules"];
       else if (!still) refused = [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
       else if (!still.tool) refused = [fail(still.why), "refused"];
-      else if (still.ask) refused = [fail(`Not sent: ${JSON.stringify(args.tool)} now ${NEEDS_OK}. Call it again to ask.`), "refused"];
-      else return { rule: still.rule, blocked: still.blocked };
+      else if (still.ask && !found.ask) refused = [fail(`Not sent: ${JSON.stringify(args.tool)} now ${NEEDS_OK}. Call it again to ask.`), "refused"];
+      else return { rule: still.rule, blocked: still.blocked, ask: found.ask };
       return undefined;
     };
     if (c.signal?.aborted) return stopped;
-    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}) };
-    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked }, options);
+    const filing = google ? d.askFirst?.filing(s, found.tool, c) : undefined;
+    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}), ...(filing ? { approvals: filing } : {}) };
+    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked, ask: found.ask }, options);
     if (refused) return refused;
+    const asked = filing?.answered();
+    if (asked) return asked;
     return [outcomeText(o, c.signal?.aborted === true), o.status];
   }
 

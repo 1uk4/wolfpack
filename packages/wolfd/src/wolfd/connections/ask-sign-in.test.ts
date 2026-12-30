@@ -10,6 +10,7 @@ import { revokeTokenOn } from "../../../../gateway/dist/oauth/tokens.js";
 import { connectionsHub, seal, toolAsksHub } from "../adapters/connections.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService, signInAt, signInState, type SignInState } from "./__fixtures__/service.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections, type Connections } from "./connections.js";
 import { createToolAsks } from "./tool-asks.js";
 
@@ -31,20 +32,22 @@ beforeEach(async () => {
   service = await fakeService();
   auth = service.state.signIn = signInState();
   const { network } = service;
-  connections = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: () => {},
-    connect: service.connect,
-    oauth: {
-      startSignIn: (options) => startSignInOn(network, options),
-      finishSignIn: (attempt, text, limits) => finishSignInOn(network, attempt, text, limits),
-      revokeToken: (session, token, hint, limits) => revokeTokenOn(network, session, token, hint, limits),
-      tokenKeeper: (store) => tokenKeeperOn(network, store),
-    },
-  });
+  connections = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: () => {},
+      connect: service.connect,
+      oauth: {
+        startSignIn: (options) => startSignInOn(network, options),
+        finishSignIn: (attempt, text, limits) => finishSignInOn(network, attempt, text, limits),
+        revokeToken: (session, token, hint, limits) => revokeTokenOn(network, session, token, hint, limits),
+        tokenKeeper: (store) => tokenKeeperOn(network, store),
+      },
+    }),
+  );
   await signIn();
 });
 

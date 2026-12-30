@@ -154,6 +154,21 @@ describe("tool asks", () => {
     expect((await file()).status).toBe(409);
   });
 
+  it("keeps a 20,000 character summary whole, and refuses one over any limit with the reason", async () => {
+    const summary = `${"line of an invitation \u4e2d\u6587\n".repeat(800)}`.padEnd(20_000, "\u4e2d");
+    const ask = await filed(action(undefined, { summary }));
+    await hub.close();
+    hub = await start();
+    expect((await listed())[0].action.summary).toBe(summary);
+    expect((await ok(owner, "GET", `/v1/work/requests/${ask.id}`)).request.ask.action.summary).toBe(summary);
+
+    const over = await file(action('{"text":"b"}', { summary: `${summary}!` }));
+    expect([over.status, over.body.error.message]).toEqual([400, expect.stringContaining("action.summary")]);
+    const huge = await file(action('{"text":"c"}', { summary: "a".repeat(2 * 1024 * 1024) }));
+    expect([huge.status, huge.body.error.message]).toEqual([400, expect.stringContaining("request body too large")]);
+    expect(await listed()).toHaveLength(1);
+  });
+
   it("files a call of an allowed tool, and answers the same open call with the same ask", async () => {
     await rule("write", "allow");
     const ask = await filed();

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connectionsHub, seal, toolAsksHub } from "../adapters/connections.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService } from "./__fixtures__/service.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections, type Connections } from "./connections.js";
 import { createDenStore } from "./den-store.js";
 import { createToolAsks } from "./tool-asks.js";
@@ -32,14 +33,16 @@ beforeEach(async () => {
     { id: "cn-a", changeId: "ch-1", url: service.url, keyHeader: "Authorization", privateOrigin: service.origin, key: "a-service-key-0001" },
     () => {},
   );
-  connections = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: (l) => logs.push(l),
-    connect: service.connect,
-  });
+  connections = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: (l) => logs.push(l),
+      connect: service.connect,
+    }),
+  );
 });
 
 afterEach(async () => {
@@ -175,14 +178,16 @@ describe("an approved call over the real connections", () => {
     const { engine } = await approved();
     await connections.stop();
     await sync(engine);
-    connections = createConnections({
-      den,
-      wolf: "w1",
-      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-      seal,
-      log: () => {},
-      connect: service.connect,
-    });
+    connections = createConnections(
+      testOptions({
+        den,
+        wolf: "w1",
+        hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+        seal,
+        log: () => {},
+        connect: service.connect,
+      }),
+    );
     await sync(engineOver());
     expect(hub.states()).toEqual(["approved"]);
     expect(told).toEqual([]);

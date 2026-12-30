@@ -63,6 +63,9 @@ if (action === "check") {
 } else if (action === "check-sign-in") {
   const { checkSignIn } = await import("./check-sign-in.mjs");
   process.exit(await checkSignIn({ keep: values.keep }));
+} else if (action === "check-google") {
+  const { checkGoogle } = await import("./check-google.mjs");
+  process.exit(await checkGoogle({ keep: values.keep }));
 } else if (action === "check-sign-in-console") {
   const { checkSignInConsole } = await import("./check-sign-in-console.mjs");
   process.exit(await checkSignInConsole({ keep: values.keep }));

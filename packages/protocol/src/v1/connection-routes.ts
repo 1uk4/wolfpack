@@ -20,6 +20,7 @@ import {
   WolfKeyFingerprintSchema,
   WolfPublicKeySchema,
 } from "../schema/connections/connections.js";
+import { GoogleClientStatusSchema, PutGoogleClientBodySchema } from "../schema/connections/google-client.js";
 import {
   ClaimToolAskBodySchema,
   FileToolAskBodySchema,
@@ -70,8 +71,9 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Owner. Off at once and the rules are deleted; the connection stays. 409: a key connection, or disconnecting.",
   }),
   r("DELETE", "/v1/wolves/:name/connections/:id", {
+    query: z.strictObject({ revokeAll: z.literal("1").optional() }),
     response: ConnectionResponseSchema,
-    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone.",
+    note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone. `revokeAll=1` also ends other wolves' Google sign-ins.",
   }),
   r("PUT", "/v1/wolves/:name/connections/:id/rules", {
     body: PutToolRulesBodySchema,
@@ -85,6 +87,7 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Registers the wolf's public key; the same key again changes nothing.",
   }),
   r("GET", "/v1/wolves/:name/connection-changes", {
+    query: z.strictObject({ google: z.literal("1").optional() }),
     response: ListConnectionChangesResponseSchema,
     note: "Wolf actor. Unacknowledged changes, oldest first.",
   }),
@@ -109,6 +112,9 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     response: ConnectionRulesResponseSchema,
     note: "Wolf actor. Read fresh before every service call.",
   }),
+  r("GET", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner. Never returns the secret." }),
+  r("PUT", "/v1/google-client", { body: PutGoogleClientBodySchema, response: GoogleClientStatusSchema, note: "Owner." }),
+  r("DELETE", "/v1/google-client", { response: GoogleClientStatusSchema, note: "Owner." }),
   r("POST", "/v1/wolves/:name/tool-asks", {
     body: FileToolAskBodySchema,
     response: ToolAskResponseSchema,

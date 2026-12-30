@@ -79,6 +79,8 @@ import { connectionsHub, seal, toolAsksHub } from "./adapters/connections.js";
 import { createAskFirst } from "./connections/ask-first.js";
 import { createAskHost } from "./connections/ask-host.js";
 import { createConnections, type ConnectionsOptions } from "./connections/connections.js";
+import type { Network } from "@wolfpack/gateway";
+import { systemServices } from "./connections/system.js";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
@@ -140,6 +142,7 @@ export interface StartWolfOptions {
   usagePriceOverride?: PriceTable;
   /** @internal test seam: runs before a handoff records the opener on a feature thread; a throw fails only that save. */
   beforeOpenerSave?: (threadId: string) => void | Promise<void>;
+  serviceNetwork?: Network;
 }
 
 export interface ExtensionRuntime {
@@ -381,6 +384,7 @@ async function startConfigured(
         hub: serviceHub,
         seal,
         log,
+        ...systemServices(opts.serviceNetwork),
         ...(opts.services?.connect ? { connect: opts.services.connect } : {}),
       })
     : undefined;

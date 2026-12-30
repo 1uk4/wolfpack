@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { definitionHash } from "@wolfpack/gateway/definition-hash";
 import {
+  googleBlocks,
   TOOL_ASK_DECLINED_REFUSAL_MS,
   TOOL_ASK_EXPIRY_MS,
   TOOL_ASK_REASON_MAX,
@@ -58,7 +59,9 @@ export function parseToolAsks(raw: unknown): StoredToolAsk[] {
 
 const conflict = (m: string) => new HubError("conflict", m);
 const blocked = (a: ToolAskAction, blocks: ServiceBlock[] | undefined) =>
-  blocks?.some((b) => (b.service === a.service || b.service === a.origin) && (b.tool === undefined || b.tool === a.tool)) === true;
+  (a.service === "google" ? googleBlocks(blocks ?? []) : (blocks ?? [])).some(
+    (b) => (b.service === a.service || b.service === a.origin) && (b.tool === undefined || b.tool === a.tool),
+  );
 const waiting = (state: ToolAskState) => state === "pending" || state === "approved";
 const open = (state: ToolAskState) => waiting(state) || state === "sending";
 const of = (s: StoredToolAsk, wolf: string) => s.ask.action.wolf === wolf;

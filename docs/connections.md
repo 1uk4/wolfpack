@@ -14,6 +14,7 @@ How it works inside: [architecture/connections.md](architecture/connections.md).
 Open the wolf's page in the console, choose **Connections**, then **Add service**.
 
 - **PostHog:** choose PostHog, paste the key, choose **Connect**.
+- **Gmail and Google Calendar:** you sign in with a Google project of your own. Follow [google-setup.md](google-setup.md).
 - **Anything else:** choose **Other service**, enter its web address, choose **With a key**, paste the key, choose **Connect**. The service must speak MCP (a common way for services to offer tools to AI) over the web. The key is sent as `Authorization: Bearer <key>`. If the service wants another header, set its name under **Advanced**.
 
 The wolf checks the key by asking the service for its list of tools. **Everything starts off.**
@@ -67,7 +68,7 @@ The wolf does not make the call. It files a request, carries on, and is told the
 - on the **Approvals** page;
 - in **Needs you**.
 
-The card shows the wolf, the service and its address, the connection, the tool, a short summary and the exact arguments. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, does not see the summary or the arguments, and cannot decide.
+The card shows the wolf, the service and its address, the connection, the tool, a summary and the exact arguments. For [Google](google-setup.md), inviting people and deleting events are always Ask first or Off, and changing an event with guests asks even when the tool is allowed. If two connections of a wolf have the same name, the card adds their ids. In a thread, long arguments are behind **Review**. A device that is not yours sees the connection's id instead of its name, does not see the summary or the arguments, and cannot decide.
 
 Choose **Allow once** or **Don't allow**. With a mouse or touch, the press counts only once the button has stayed in place for a second, so a card that just moved asks you to check it and press again. An OK is good for that exact call, once. The wolf sends it when it is online. A request that is not decided and sent within 24 hours expires. After you decline, the same call is refused for an hour. A wolf can have 10 calls waiting.
 
@@ -79,7 +80,7 @@ If a card says **It may or may not have gone out**, check the service before doi
 
 ## Block a tool for every wolf
 
-A pack block wins over any Allow or Ask first. There is no screen for it. Add `serviceBlocks` to `pack.yaml`, which is in the `pack` folder of the hub's data folder:
+A pack block wins over any Allow or Ask first. For Google, a block on `https://gmail.googleapis.com` blocks only the Gmail tools, and one on `https://www.googleapis.com` blocks the whole connection. There is no screen for it. Add `serviceBlocks` to `pack.yaml`, which is in the `pack` folder of the hub's data folder:
 
 ```yaml
 serviceBlocks:

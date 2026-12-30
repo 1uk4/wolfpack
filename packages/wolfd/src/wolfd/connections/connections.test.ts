@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { connectionSealContext, seal as sealKey } from "@wolfpack/client/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fakeHub } from "./__fixtures__/hub.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createConnections, type Connections } from "./connections.js";
@@ -56,15 +57,17 @@ afterEach(async () => {
 });
 
 function wolfd(): Connections {
-  const c = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: (l) => logs.push(l),
-    connect: service.connect,
-    now: () => clock,
-  });
+  const c = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: (l) => logs.push(l),
+      connect: service.connect,
+      now: () => clock,
+    }),
+  );
   running.push(c);
   return c;
 }
@@ -544,7 +547,9 @@ describe("service keys on the wolf", () => {
   });
 
   it("logs a second hub outage too", async () => {
-    const c = createConnections({ den, wolf: "w1", hub: connectionsHub({ url: hub.url, token: "t" }, "w1"), seal, log: (l) => logs.push(l), pollMs: 10 });
+    const c = createConnections(
+      testOptions({ den, wolf: "w1", hub: connectionsHub({ url: hub.url, token: "t" }, "w1"), seal, log: (l) => logs.push(l), pollMs: 10 }),
+    );
     running.push(c);
     const outages = () => logs.filter((l) => l.includes("cannot reach the hub")).length;
     hub.down = true;

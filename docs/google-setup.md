@@ -8,7 +8,7 @@ You connect a wolf to your Google account with a Google project that you make yo
 
 The wolf should be online. A wolf in a sandbox cannot use services.
 
-The wolf needs an up-to-date Wolfpack. With an older one, step 4 keeps waiting, and if you disconnect, the connection stays at disconnecting until the wolf is updated.
+The wolf needs an up-to-date Wolfpack. With an older one, step 4 keeps waiting, and if you disconnect, the connection stays at **Disconnect pending** until the wolf is updated.
 
 You need a Wolfpack hub, because your Google project's ID and secret are kept there. Without one, the setup stops and says so before you create anything at Google.
 

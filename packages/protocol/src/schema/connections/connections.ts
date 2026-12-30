@@ -15,7 +15,7 @@ const NO_CONTROL = /^[^\u0000-\u001f\u007f]+$/;
 export const ConnectionIdSchema = z.string().regex(/^cn-[A-Za-z0-9-]{1,64}$/);
 /** Chosen by the browser, because the seal is bound to it. wolfd never accepts one twice. */
 export const ConnectionChangeIdSchema = z.string().regex(/^ch-[A-Za-z0-9-]{1,64}$/);
-export const ConnectionKindSchema = z.enum(["posthog", "other"]);
+export const ConnectionKindSchema = z.enum(["posthog", "google", "other"]);
 export type ConnectionKind = z.infer<typeof ConnectionKindSchema>;
 
 const parsedUrl = (s: string): URL | undefined => {

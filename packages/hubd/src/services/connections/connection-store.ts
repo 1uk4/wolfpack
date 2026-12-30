@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   CONNECTIONS_PER_WOLF_MAX,
+  googleStartingRules,
+  parseGoogleUrl,
   type AckConnectionChangeBody,
   type CatalogueTool,
   type Connection,
@@ -42,6 +44,14 @@ const attempt = (what: string, step: () => void) => {
     console.error(`hubd: ${what} failed: ${e instanceof Error ? e.message : String(e)}`);
   }
 };
+const failureOf = ({ reason, message, permissions }: Extract<AckConnectionChangeBody, { ok: false }>, at: string) => ({
+  reason,
+  ...(message ? { message } : {}),
+  ...(permissions ? { permissions } : {}),
+  at,
+});
+/** A wolf that is off and has deleted its copy no longer shares the Google account. */
+const usesGoogle = (c: StoredConnection) => c.service === "google" && (c.state !== "off" || c.signingOut !== undefined);
 const sealedName = (wolf: string, changeId: string) => `${wolf}.${changeId}`;
 const wolfOfSealed = (name: string) => name.slice(0, name.indexOf("."));
 
@@ -49,7 +59,8 @@ type SignOut = { kind: "sign_out"; changeId: string; seq: number };
 
 export type ConnectionStore = ReturnType<typeof createConnectionStore>;
 
-export function createConnectionStore(dataDir: string, now: () => number = Date.now) {
+/** Without `google`, no Google connection can be created. */
+export function createConnectionStore(dataDir: string, now: () => number = Date.now, options: { google?: boolean } = {}) {
   const files = createConnectionFiles(dataDir);
   const cache = new Map<string, WolfState>();
   const stamp = () => new Date(now()).toISOString();
@@ -102,8 +113,24 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
     if (!c) throw noConnection();
     return c;
   };
+  /** When unsure, true: a revoke would end the other wolves' sign-ins too. */
+  function othersUseGoogle(wolf: string): boolean {
+    try {
+      return files.wolves().some((other) => other !== wolf && load(other).connections.some(usesGoogle));
+    } catch (e) {
+      console.error(`hubd: cannot tell whether another wolf uses Google: ${e instanceof Error ? e.message : String(e)}`);
+      return true;
+    }
+  }
+  function checkGoogle(state: WolfState, body: NewConnection): void {
+    const google = parseGoogleUrl(body.url) !== undefined;
+    if (!google && body.service !== "google") return;
+    if (!options.google || !google || body.service !== "google" || body.auth !== "oauth")
+      throw new HubError("invalid_request", "a Google connection needs the google service, a sign-in and a Google address");
+    if (state.connections.some((c) => c.service === "google")) throw conflict("this wolf already has a Google connection");
+  }
   const view = (wolf: string, c: StoredConnection): Connection => {
-    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, pending, signingOut, signIn, ...rest } = c;
+    const { hasKey: _h, allow: _a, capturedAt: _c, omitted: _o, seedRules: _s, pending, signingOut, signIn, ...rest } = c;
     const signing = pending?.kind === "sign_in_start" ? "start" : pending?.kind === "sign_in_finish" ? "finish" : undefined;
     return {
       ...rest,
@@ -111,6 +138,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       keyPending: pending?.kind === "key",
       ...(signing ? { signInPending: signing } : {}),
       ...(signingOut ? { signOutPending: true as const } : {}),
+      ...(c.service === "google" && othersUseGoogle(wolf) ? { googleShared: true as const } : {}),
       ...(signIn && Date.parse(signIn.expiresAt) > now() ? { signIn } : {}),
     };
   };
@@ -201,6 +229,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
 
     create(wolf: string, body: NewConnection): Connection {
       const service = serviceFor(body.service, body.url);
+      checkGoogle(load(wolf), body);
       if (body.auth === "oauth") checkUnused(wolf, body.changeId);
       else checkDelivery(wolf, body);
       const s = load(wolf);
@@ -222,6 +251,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           hasKey: false,
           allow: [],
           capturedAt: null,
+          ...(service === "google" ? { seedRules: true as const } : {}),
           pending: { kind: body.auth === "oauth" ? "sign_in_start" : "key", changeId: body.changeId, ...approval, seq: ++d.seq },
         });
       };
@@ -248,7 +278,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       return view(wolf, find(load(wolf), id));
     },
 
-    disconnect(wolf: string, id: string): Connection {
+    disconnect(wolf: string, id: string, { revokeAll = false } = {}): Connection {
       const cur = find(load(wolf), id);
       if (cur.state !== "disconnecting") {
         const changeId = `ch-${randomUUID()}`;
@@ -261,7 +291,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           delete c.omitted;
           delete c.signIn;
           delete c.signingOut;
-          c.pending = { kind: "disconnect", changeId, seq: ++d.seq };
+          c.pending = { kind: "disconnect", changeId, seq: ++d.seq, ...(revokeAll ? { revokeAll: true as const } : {}) };
           delete c.failure;
           c.updatedAt = stamp();
         });
@@ -273,6 +303,8 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       const cur = find(load(wolf), id);
       if (cur.state === "disconnecting") throw conflict("this connection is being disconnected");
       if (cur.state === "off") throw conflict("this connection is off; sign in first");
+      if (cur.service === "google" && rules.some((r) => r.tool === "invite_people" && r.mode === "allow"))
+        throw conflict("invite_people cannot be allowed until the wolf can ask first");
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
         if (r.mode === "allow" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
@@ -283,6 +315,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           if (r.mode === "allow") allow.set(r.tool, r.hash);
           else allow.delete(r.tool);
         c.allow = [...allow].map(([tool, hash]) => ({ tool, hash }));
+        delete c.seedRules;
         c.updatedAt = stamp();
       });
     },
@@ -297,23 +330,30 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         for (const c of d.connections) {
           if (c.state === "disconnecting" || c.state === "off") continue;
           c.allow = [];
+          delete c.seedRules;
           c.hasKey = false;
           loseKey(c, `The wolf's key changed. ${c.auth === "oauth" ? "Sign in" : "Enter this key"} again and review the tools.`);
         }
       });
     },
 
-    changes(wolf: string): (ConnectionChange | SignInChange)[] {
+    /** `google`: the wolf understands Google. Without it nothing of Google's is listed, as its schema would refuse the whole list. */
+    changes(wolf: string, { google = false } = {}): (ConnectionChange | SignInChange)[] {
       dropOverdueFinishes(wolf);
       const queued = load(wolf)
-        .connections.flatMap((c) => [
+        .connections.filter((c) => google || c.service !== "google")
+        .flatMap((c) => [
           ...(c.pending ? [{ c, p: c.pending as NonNullable<StoredConnection["pending"]> | SignOut }] : []),
           ...(c.signingOut ? [{ c, p: { kind: "sign_out" as const, ...c.signingOut } }] : []),
         ])
         .sort((a, b) => a.p.seq - b.p.seq);
       const gone: string[] = [];
       const out = queued.flatMap(({ c, p }): (ConnectionChange | SignInChange)[] => {
-        if (p.kind === "disconnect" || p.kind === "sign_out") return [{ kind: p.kind, connectionId: c.id, changeId: p.changeId }];
+        const others = c.service === "google" ? othersUseGoogle(wolf) : undefined;
+        if (p.kind === "disconnect" || p.kind === "sign_out") {
+          const revoke = others === undefined ? {} : { revoke: (p.kind === "disconnect" && p.revokeAll === true) || !others };
+          return [{ kind: p.kind, connectionId: c.id, changeId: p.changeId, ...revoke }];
+        }
         const approval = p.privateOrigin ? { privateOrigin: p.privateOrigin } : {};
         const target = { connectionId: c.id, service: c.service, url: c.url, changeId: p.changeId, ...approval };
         if (p.kind === "sign_in_start") return [{ kind: p.kind, ...target }];
@@ -329,7 +369,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           return [];
         }
         if (p.kind === "key") return [{ kind: p.kind, ...target, keyHeader: c.keyHeader!, sealed }];
-        return [signInChange(c, target, sealed)];
+        return [{ ...signInChange(c, target, sealed), ...(others === undefined ? {} : { othersUseGoogle: others }) }];
       });
       if (gone.length)
         commit(wolf, (d) => {
@@ -345,7 +385,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
           const c = find(d, signedOut.id);
           delete c.signingOut;
           if (body.ok || c.state !== "off") return;
-          c.failure = { reason: body.reason, ...(body.message ? { message: body.message } : {}), at: stamp() };
+          c.failure = failureOf(body, stamp());
           c.updatedAt = stamp();
         });
       const cur = load(wolf).connections.find((c) => c.pending?.changeId === changeId);
@@ -359,7 +399,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         const c = find(d, cur.id);
         const pending = c.pending!;
         c.updatedAt = stamp();
-        if (!body.ok) c.failure = { reason: body.reason, ...(body.message ? { message: body.message } : {}), at: stamp() };
+        if (!body.ok) c.failure = failureOf(body, stamp());
         if (pending.kind === "disconnect") return;
         delete c.pending;
         if (pending.kind === "sign_in_start") return ackSignIn.start(c, pending, body, now());
@@ -399,15 +439,20 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       files.writeTools(wolf, id, body.tools);
       commit(wolf, (d) => {
         const c = find(d, id);
+        if (c.seedRules) {
+          const starting: Record<string, string> = googleStartingRules(parseGoogleUrl(c.url)!);
+          c.allow = body.tools.filter((t) => starting[t.name] === "allow").map((t) => ({ tool: t.name, hash: t.hash }));
+          delete c.seedRules;
+        }
         c.capturedAt = body.capturedAt;
         if (body.omitted === undefined) delete c.omitted;
         else c.omitted = body.omitted;
       });
     },
 
-    rules(wolf: string): ConnectionRulesResponse["connections"] {
+    rules(wolf: string, { google = false } = {}): ConnectionRulesResponse["connections"] {
       return load(wolf)
-        .connections.filter((c) => c.state !== "disconnecting" && c.state !== "off")
+        .connections.filter((c) => c.state !== "disconnecting" && c.state !== "off" && (google || c.service !== "google"))
         .map((c) => ({ id: c.id, service: c.service, allow: c.allow }));
     },
 

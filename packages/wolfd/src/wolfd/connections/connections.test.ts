@@ -74,7 +74,9 @@ async function fakeHub() {
       return reply({ fingerprint: "0123456789abcdef" });
     }
     if (path === "connection-changes") return reply({ changes: hub.changes });
-    if (path === "connection-rules") return reply({ connections: hub.rules, blocks: hub.blocks });
+    // As the real hub: ask rules only for a reader that says it knows them.
+    if (path === "connection-rules") return reply({ connections: hub.rules.map(({ ask: _ask, ...r }) => r), blocks: hub.blocks });
+    if (path === "connection-rules?include=ask") return reply({ connections: hub.rules, blocks: hub.blocks });
     const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
     if (ack) {
       if (hub.loseAcks) return void req.socket.destroy();
@@ -545,26 +547,26 @@ describe("running an approved call", () => {
     const hash = (await c.toolHash("cn-a", "read", signal()))!;
     const rule = { tool: "read", hash };
     hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [rule] }];
-    return { c, rule, generation: c.credential("cn-a")!.generation };
+    return { c, rule, hash, generation: c.credential("cn-a")!.generation };
   }
 
   it("calls a tool set to ask or to allow, and nothing that is off, changed or blocked now", async () => {
-    const { c, rule } = await ready();
-    expect(await c.run(approvedCall, signal())).toMatchObject({ status: "done", text: "data" });
+    const { c, rule, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done", text: "data" });
     hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
-    expect(await c.run(approvedCall, signal())).toMatchObject({ status: "done" });
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done" });
     hub.rules = [{ id: "cn-a", service: "other", allow: [] }];
-    expect(await c.run(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "off" });
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "off" });
     hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [{ ...rule, hash: "0".repeat(64) }] }];
-    expect(await c.run(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "changed" });
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "changed" });
     hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
     for (const block of [{ service: service.origin, tool: "read" }, { service: service.origin }]) {
       hub.blocks = [block];
-      expect(await c.run(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "blocked" });
+      expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "blocked" });
     }
     hub.blocks = [];
     const guarded = { ...approvedCall, precondition: { eventId: "ev-1", etag: '"1"' } };
-    expect(await c.run(guarded, signal())).toMatchObject({ status: "not_sent" });
+    expect(await c.runFor(hash)(guarded, signal())).toMatchObject({ status: "not_sent" });
     expect(service.state.calls).toBe(2);
   });
 
@@ -582,8 +584,8 @@ describe("running an approved call", () => {
   });
 
   it("sends nothing for a signal already aborted", async () => {
-    const { c } = await ready();
-    expect(await c.run(approvedCall, AbortSignal.abort())).toMatchObject({ status: "not_sent" });
+    const { c, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, AbortSignal.abort())).toMatchObject({ status: "not_sent" });
     expect(service.state.calls).toBe(0);
   });
 
@@ -593,13 +595,13 @@ describe("running an approved call", () => {
     ["a key replacement", "tools/list", "not_sent", 0],
     ["a key replacement", "tools/call", "unknown", 1],
   ] as const)("acknowledges %s during %s only once the run has settled", async (what, method, status, calls) => {
-    const { c, generation } = await ready();
+    const { c, generation, hash } = await ready();
     const release = hold(method);
     let settle = () => {};
     const settled = new Promise<void>((done) => (settle = done));
     let outcome: unknown;
     const use = c.withConnection("cn-a", generation, async (stop) => {
-      outcome = await c.run(approvedCall, stop);
+      outcome = await c.runFor(hash)(approvedCall, stop);
       await settled;
       return outcome;
     });

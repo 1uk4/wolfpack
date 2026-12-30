@@ -60,8 +60,15 @@ beforeEach(async () => {
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
   hubServer = http.createServer((req, res) => {
     if (hub.down) return void req.socket.destroy();
-    const path = req.url!.replace("/v1/wolves/w1/", "");
-    const body = path === "connection-rules" ? hub.answer : path === "connection-changes" ? { changes: [] } : { ok: true, fingerprint: "0123456789abcdef" };
+    const { pathname, searchParams } = new URL(req.url!, "http://hub");
+    const path = pathname.replace("/v1/wolves/w1/", "");
+    // As the real hub: ask rules only for a reader that says it knows them.
+    const known = hub.answer as { connections: object[] } | undefined;
+    const answer =
+      searchParams.get("include") === "ask" || !known?.connections
+        ? known
+        : { ...known, connections: known.connections.map((c) => ({ ...c, ask: undefined })) };
+    const body = path === "connection-rules" ? answer : path === "connection-changes" ? { changes: [] } : { ok: true, fingerprint: "0123456789abcdef" };
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(body));
   });

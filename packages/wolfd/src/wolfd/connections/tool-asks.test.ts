@@ -48,6 +48,7 @@ function world() {
     reportTries: 0,
     reportError: undefined as Error | undefined,
     onFile: undefined as (() => void) | undefined,
+    onList: undefined as (() => void) | undefined,
     onSend: undefined as ((r: ApprovalRequest, signal: AbortSignal) => Promise<CallOutcome> | undefined) | undefined,
     afterRun: undefined as (() => void) | undefined,
     generation: "gen-1",
@@ -92,7 +93,10 @@ function world() {
       w.onFile?.();
       return { ask: structuredClone(ask) };
     },
-    list: async () => ({ asks: structuredClone([...asks.values()]) }),
+    async list() {
+      w.onList?.();
+      return { asks: structuredClone([...asks.values()]) };
+    },
     async claim(id, { attempt, digest }) {
       await die("claim:before");
       const ask = asks.get(id)!;
@@ -133,7 +137,7 @@ function world() {
         w.onHash?.();
         return w.hash;
       },
-      async run(r, signal) {
+      runFor: () => async (r, signal) => {
         await die("run:before");
         w.sent.push(r);
         w.signals.push(signal);
@@ -634,5 +638,77 @@ describe("a report the hub turns away", () => {
     w.time += 5_000;
     await sync(engine);
     expect(w.reportTries).toBe(2);
+  });
+});
+
+describe("a hub that does not answer a filing plainly", () => {
+  it.each([401, 403, 429, 500, 503])("says the hub may have taken it after a %s, and runs it if it did", async (status) => {
+    const w = world();
+    const engine = w.engine();
+    w.onFile = () => {
+      throw Object.assign(new Error("nope"), { status });
+    };
+    await expect(engine.port(context).file(request)).rejects.toThrow("If it did take the request, the result arrives here");
+    w.set("approved");
+    await sync(engine);
+    await sync(engine);
+    expect(w.sent).toHaveLength(1);
+  });
+
+  it.each([
+    [404, "not found"],
+    [501, "no"],
+    [409, "asking first is not available"],
+  ])("says ask first is not available after a %s, and stays quiet afterwards", async (status, message) => {
+    const w = world();
+    const engine = w.engine();
+    const absent = () => {
+      throw Object.assign(new Error(message), { status });
+    };
+    w.onFile = absent;
+    await expect(engine.port(context).file(request)).rejects.toThrow("ask first is not available on this hub");
+    w.onList = absent;
+    await sync(engine);
+    expect(w.told).toEqual([]);
+  });
+
+  it("tells of a crashed filing although the hub lists an identical finished ask", async () => {
+    const w = world();
+    const engine = w.engine();
+    await engine.port(context).file(request);
+    w.set("declined");
+    await sync(engine);
+    w.told.length = 0;
+    w.crash = "file:before";
+    void w.engine().port(context).file(request);
+    await w.stopped;
+    w.crash = undefined;
+    await sync(w.engine());
+    expect(w.told.map((m) => m.text)).toEqual([expect.stringContaining("the hub lists no request for it")]);
+  });
+
+  it("keeps the record of a filing that is in flight again while an older one is looked up", async () => {
+    const w = world();
+    w.crash = "file:before";
+    void w.engine().port(context).file(request);
+    await w.stopped;
+    const next = w.engine();
+    w.onList = () => {
+      w.onList = undefined;
+      void next.port(context).file(request);
+    };
+    await sync(next);
+    expect(w.told).toEqual([]);
+  });
+
+  it("logs, by id only, a result that arrives after the deadline", async () => {
+    const { w } = await approved();
+    const engine = w.engine({ sendTimeoutMs: 20, graceMs: 10 });
+    let answer!: (o: CallOutcome) => void;
+    w.onSend = () => new Promise((resolve) => (answer = resolve));
+    await sync(engine);
+    answer({ status: "done", isError: false, text: "late item", truncated: false });
+    await expect.poll(() => w.logs).toContain("tool asks: ask-1 answered after the deadline");
+    expect(w.logs.join()).not.toContain("late item");
   });
 });

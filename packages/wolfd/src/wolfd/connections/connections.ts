@@ -39,7 +39,9 @@ interface ApprovedAccess {
   credential(id: string): { generation: string; key: string } | undefined;
   withConnection: WithConnection;
   toolHash(connectionId: string, tool: string, signal: AbortSignal): Promise<string | undefined>;
-  run: RunApproved;
+  runFor(definitionHash: string): RunApproved;
+  /** The stored connections are loaded and the wolf is not stopping. */
+  ready(): boolean;
 }
 
 export interface Connections extends ServiceAccess, ApprovedAccess {
@@ -471,37 +473,41 @@ export function createConnections(o: ConnectionsOptions): Connections {
       if (!current(record)) throw gone();
       return tools.find((t) => t.name === tool)?.hash;
     },
-    async run({ connectionId, tool, args, precondition }, signal) {
-      const record = records?.get(connectionId);
-      if (!record) return notSent(notConnected());
-      if (precondition) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
-      const stop = whileCurrent(record, withStop(signal));
-      const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
-      try {
-        const { tools } = await unlessAborted(stop, list(record, stop));
-        const currentHash = tools.find((t) => t.name === tool)?.hash;
-        const outcome = await withService(record, stop, async (s) => {
-          // Read last, so a tool switched off or blocked meanwhile is not called.
-          const rules = await unlessAborted(stop, hub.rules());
-          const held = rules.connections.find((c) => c.id === connectionId);
-          const rule = [...(held?.allow ?? []), ...(held?.ask ?? [])].find((r) => r.tool === tool);
-          const origin = new URL(record.url).origin;
-          const blocked = rules.blocks.some((b) => (b.service === held?.service || b.service === origin) && (b.tool === undefined || b.tool === tool));
-          if (!current(record) || stop.aborted) return stopped();
-          return s.callTool(
-            tool,
-            args as Record<string, unknown>,
-            { rule: rule && { allow: true, definitionHash: rule.hash }, blocked: blocked ? [tool] : [], currentHash },
-            { signal: stop },
-          );
-        });
-        if (outcome.status !== "done") void report(record, outcome.error);
-        return outcome;
-      } catch (e) {
-        if (stop.aborted || !current(record)) return stopped();
-        void report(record, e);
-        return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the current rules or tool list could not be read"));
-      }
-    },
+    ready: () => records !== undefined && !stopping.signal.aborted,
+    runFor:
+      (approved) =>
+      async ({ connectionId, tool, args, precondition }, signal) => {
+        const record = records?.get(connectionId);
+        if (!record) return notSent(notConnected());
+        if (precondition) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
+        const stop = whileCurrent(record, withStop(signal));
+        const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
+        try {
+          const { tools } = await unlessAborted(stop, list(record, stop));
+          const currentHash = tools.find((t) => t.name === tool)?.hash;
+          const outcome = await withService(record, stop, async (s) => {
+            // Read last, so a tool switched off or blocked meanwhile is not called.
+            const rules = await unlessAborted(stop, hub.rules());
+            const held = rules.connections.find((c) => c.id === connectionId);
+            const rule = [...(held?.allow ?? []), ...(held?.ask ?? [])].find((r) => r.tool === tool);
+            const origin = new URL(record.url).origin;
+            const blocked = rules.blocks.some((b) => (b.service === held?.service || b.service === origin) && (b.tool === undefined || b.tool === tool));
+            if (!current(record) || stop.aborted) return stopped();
+            if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
+            return s.callTool(
+              tool,
+              args as Record<string, unknown>,
+              { rule: rule && { allow: true, definitionHash: rule.hash }, blocked: blocked ? [tool] : [], currentHash },
+              { signal: stop },
+            );
+          });
+          if (outcome.status !== "done") void report(record, outcome.error);
+          return outcome;
+        } catch (e) {
+          if (stop.aborted || !current(record)) return stopped();
+          void report(record, e);
+          return notSent(e instanceof GatewayError ? e : new GatewayError("server_error", "the current rules or tool list could not be read"));
+        }
+      },
   };
 }

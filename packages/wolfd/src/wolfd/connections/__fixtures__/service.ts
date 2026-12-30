@@ -11,6 +11,7 @@ export async function fakeService() {
     hold: {} as Record<string, Promise<void> | undefined>,
     waiting: [] as string[],
     onList: () => {},
+    tools: [{ name: "read", inputSchema: { type: "object" } }] as object[],
   };
   const server = http.createServer(async (req, res) => {
     let raw = "";
@@ -36,7 +37,7 @@ export async function fakeService() {
     if (state.hang) return;
     state.listed++;
     state.onList();
-    reply({ tools: [{ name: "read", inputSchema: { type: "object" } }] });
+    reply({ tools: state.tools });
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const origin = `http://svc.test:${(server.address() as { port: number }).port}`;

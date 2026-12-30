@@ -10,6 +10,7 @@ An index of everything in `docs/`. New here? Read the Start here group in order.
 - [architecture.md](architecture.md): a five-minute overview of the pieces and how they fit.
 - [development.md](development.md): repo layout, root commands, and how pnpm and npm are used.
 - [privacy.md](privacy.md): what Wolfpack stores and sends, and what leaves your machine.
+- [connections.md](connections.md): let a wolf use an online service such as PostHog with a key.
 
 ## Concepts
 

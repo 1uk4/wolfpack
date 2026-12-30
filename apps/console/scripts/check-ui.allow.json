@@ -230,9 +230,6 @@
 	"src/systems/updates/views/index.tsx": {
 		"tw-palette-colour": 5
 	},
-	"src/systems/usage/views/usage-view.tsx": {
-		"raw-select": 3
-	},
 	"src/systems/work/model/dep-palette.ts": {
 		"raw-colour": 5
 	},

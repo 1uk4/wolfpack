@@ -1,42 +1,32 @@
-// Usage's service (decision 0105): GET /v1/usage/stats grouped by one field, and the names for the filter pickers. No events: usage is read on demand
-// and refreshed by the owner; nothing is kept on the device.
+// Usage's service (decision 0105): GET /v1/usage/stats grouped by one field, GET /v1/limits, and the wolves for their colours. No events:
+// usage is read on demand; nothing is kept on the device.
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";
-import { cleanFilters, type UsageBy, type UsageFilters } from "./api";
-import type { UsagePickOptions } from "./model";
+import { demoApi, usageDemo } from "./usage-demo";
 
-const sorted = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort();
-const nameOf = (r: Record<string, unknown>) => (typeof r.name === "string" ? r.name : typeof r.id === "string" ? r.id : "");
+type Stats = Awaited<ReturnType<Api["usage"]["stats"]>>;
+type By = "day" | "wolf" | "step" | "model" | "project";
 
-export const keys = {
-  all: ["usage"] as const,
-  stats: (by: UsageBy, filters: UsageFilters): QueryKey => ["usage", "stats", by, cleanFilters(filters)],
-  options: (): QueryKey => ["usage", "options"],
+export const keys = { all: ["usage"] as const };
+const key = (...parts: string[]): QueryKey => [...keys.all, usageDemo() ?? "live", ...parts];
+const source = (api: Api) => {
+  const demo = usageDemo();
+  return demo ? demoApi(demo) : api;
 };
 
 export const queries = {
-  /** The usage of the filtered calls, grouped by `by`. */
-  stats: (api: Api, by: UsageBy, filters: UsageFilters): QueryDef<Awaited<ReturnType<Api["usage"]["stats"]>>> => ({
-    queryKey: keys.stats(by, filters),
-    queryFn: ({ signal }) => api.usage.stats({ query: { ...cleanFilters(filters), by } }, { signal }),
+  /** The usage from `since` (a UTC day; undefined: everything), grouped by `by`. */
+  stats: (api: Api, by: By, since?: string): QueryDef<Stats> => ({
+    queryKey: key("stats", by, since ?? ""),
+    queryFn: ({ signal }) => source(api).usage.stats({ query: since ? { since, by } : { by } }, { signal }),
   }),
-  /** Names for the Wolf, Machine and Workspace pickers. A list that fails leaves that picker as free text. */
-  options: (api: Api): QueryDef<UsagePickOptions> => ({
-    queryKey: keys.options(),
-    queryFn: async ({ signal }) => {
-      const o = { signal };
-      const [w, m, ws] = await Promise.allSettled([
-        api.wolves.list({ query: { limit: 200 } }, o),
-        api.machines.list(undefined, o),
-        api.workspaces.list({ query: { limit: 200 } }, o),
-      ]);
-      if (signal.aborted) throw signal.reason;
-      return {
-        wolf: w.status === "fulfilled" ? sorted(w.value.items.map((x) => x.name ?? x.id)) : [],
-        machine: m.status === "fulfilled" ? sorted(m.value.machines.map(nameOf)) : [],
-        workspace: ws.status === "fulfilled" ? sorted(ws.value.items.map((x) => x.name)) : [],
-      };
-    },
+  limits: (api: Api): QueryDef<Awaited<ReturnType<Api["usage"]["limits"]>>> => ({
+    queryKey: key("limits"),
+    queryFn: ({ signal }) => source(api).usage.limits(undefined, { signal }),
+  }),
+  wolves: (api: Api): QueryDef<Awaited<ReturnType<Api["wolves"]["list"]>>> => ({
+    queryKey: key("wolves"),
+    queryFn: ({ signal }) => source(api).wolves.list({ query: { limit: 200 } }, { signal }),
   }),
 };

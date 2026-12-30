@@ -1,13 +1,18 @@
+import type { ApprovalPort } from "../approval.js";
 import type { ServiceConnection } from "../client.js";
 import { GatewayError } from "../errors.js";
 import { cap } from "../result.js";
 import { decide, type Refusal } from "../rules.js";
 import { GoogleStatus, session, type Session } from "./api.js";
+import { calendarTools } from "./calendar.js";
 import { gmailTools, LOCKED_TOOLS } from "./gmail.js";
 import type { GoogleHttp } from "./http.js";
+import type { Ask, Tool } from "./tool.js";
 import { oneLine } from "./untrusted.js";
 
 export interface GoogleBackendOptions {
+  connectionId: string;
+  approvals?: ApprovalPort | undefined;
   http: GoogleHttp;
   accessToken: () => Promise<string>;
   maxResultChars?: number;
@@ -19,20 +24,32 @@ export type GoogleBackend = Pick<ServiceConnection, "listTools" | "callTool">;
 
 type Outcome = Awaited<ReturnType<GoogleBackend["callTool"]>>;
 
-const tools = gmailTools;
+const tools = [...gmailTools, ...calendarTools];
 
 export function createGoogleBackend(options: GoogleBackendOptions): GoogleBackend {
-  const { http, accessToken, maxResultChars = 50_000, maxResponseBytes = 4 * 1024 * 1024, timeoutMs = 30_000 } = options;
+  const { connectionId, approvals, http, accessToken, maxResultChars = 50_000, maxResponseBytes = 4 * 1024 * 1024, timeoutMs = 30_000 } = options;
   const refused = (message: string, refusal?: Refusal): Outcome => ({
     status: "not_sent",
     error: new GatewayError("refused", message),
     ...(refusal && { refusal }),
   });
 
-  async function outcome(google: Session, work: () => Promise<string>): Promise<Outcome> {
+  async function file(tool: Tool, args: unknown, asked: Ask): Promise<Outcome> {
+    if (!approvals) return refused("This needs your OK, and asking is not built yet.");
+    let id;
+    try {
+      ({ id } = await approvals.file({ connectionId, tool: tool.listed.name, args, ...asked }));
+    } catch {
+      return refused("this needs the owner's OK, and the request for it could not be filed");
+    }
+    return refused(`Waiting for the owner's OK (request ${oneLine(id)}). Nothing has been done yet; do not call again.`);
+  }
+
+  async function outcome(google: Session, work: () => Promise<string | Outcome>): Promise<Outcome> {
     const done = (text: string, isError: boolean): Outcome => ({ status: "done", isError, ...cap(google.redact(text), maxResultChars) });
     try {
-      return done(await work(), false);
+      const result = await work();
+      return typeof result === "string" ? done(result, false) : result;
     } catch (error) {
       if (error instanceof GoogleStatus && error.status >= 400 && error.status < 500 && error.status !== 408) return done(error.message, true);
       if (error instanceof GatewayError) return { status: error.sent ? "unknown" : "not_sent", error };
@@ -55,7 +72,11 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
         return refused(`these arguments are not accepted. ${cap(oneLine(why), 500).text}`);
       }
       const google = session(http, accessToken, { maxResponseBytes, timeoutMs }, signal);
-      return outcome(google, () => found.run(parsed.data, google));
+      return outcome(google, async () => {
+        const result = await found.run(parsed.data, google);
+        if (typeof result === "string") return result;
+        return file(found, parsed.data, { ...result, summary: google.redact(result.summary) });
+      });
     },
   };
 }

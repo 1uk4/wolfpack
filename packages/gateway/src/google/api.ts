@@ -5,6 +5,7 @@ import type { GoogleHttp, GoogleRequest } from "./http.js";
 import { quote } from "./untrusted.js";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+const EVENTS = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 interface Route {
   method: GoogleRequest["method"];
@@ -22,6 +23,11 @@ const ROUTES = {
   getDraft: route("GET", `${GMAIL}/drafts/{id}`, "format"),
   createDraft: route("POST", `${GMAIL}/drafts`),
   updateDraft: route("PUT", `${GMAIL}/drafts/{id}`),
+  listEvents: route("GET", EVENTS, "q", "timeMin", "timeMax", "maxResults", "pageToken", "singleEvents", "orderBy"),
+  getEvent: route("GET", `${EVENTS}/{id}`),
+  insertEvent: route("POST", EVENTS, "sendUpdates"),
+  patchEvent: route("PATCH", `${EVENTS}/{id}`, "sendUpdates"),
+  deleteEvent: route("DELETE", `${EVENTS}/{id}`, "sendUpdates"),
 };
 
 const ID = /^[A-Za-z0-9_-]{1,1024}$/;
@@ -62,7 +68,8 @@ function listed({ method, url }: Pick<GoogleRequest, "method" | "url">): boolean
     (r) =>
       r.method === method &&
       new RegExp(`^${r.url.replaceAll(".", "\\.").replace("{id}", SEGMENT)}$`).test(parsed.origin + parsed.pathname) &&
-      [...parsed.searchParams.keys()].every((key) => r.query.includes(key)),
+      [...parsed.searchParams.keys()].every((key) => r.query.includes(key)) &&
+      (!r.query.includes("sendUpdates") || /^(none|all)$/.test(parsed.searchParams.getAll("sendUpdates").join())),
   );
 }
 

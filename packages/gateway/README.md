@@ -9,7 +9,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
-- `createGoogleBackend(options)` and `LOCKED_TOOLS`: Gmail tools over Google's REST API (see Google).
+- `createGoogleBackend(options)` and `LOCKED_TOOLS`: Gmail and Calendar tools over Google's REST API (see Google).
 - `ApprovalRequest`, `ApprovalPort` and `RunApproved` (`src/approval.ts`, types only): what a call that needs the owner's OK is filed with, and how it runs after a yes. An ask can come from a service's own check (a calendar event with guests) even when the tool's rule is allow. `summary`, `precondition` and `emailGuests` are part of what the owner approves: a `RunApproved` uses exactly those values and never works out `emailGuests` again. It applies the blocks and the current rule again, re-reads the event, and refuses when its ETag has changed. `summary` is plain text built from the arguments, escaped, with any service text marked as such.
 
 ## What it guarantees
@@ -36,7 +36,20 @@ Every request is one of a fixed list of method, host and path (`src/google/api.t
 
 Mail tools: `search_messages`, `read_message`, `read_thread`, `list_drafts`, `create_draft`, `update_draft`. Drafts are plain text; an update replaces the whole draft, so it reads the draft first and writes nothing if the read fails. It refuses a draft with attachments, any part that is not plain text, or a Reply-To; a call that leaves out an existing To, Cc, Bcc or reply header (References included); and a Bcc address the draft did not have. A thread without reply headers is kept. The result lists the recipients and what changed. Gmail has no ETag for drafts, so an edit made between the read and the write is lost. Header values with line breaks or control characters are refused. Addresses are ASCII; names and subjects may be anything else. Attachments are named, never fetched. HTML-only mail is shown with tags removed, entities decoded and link targets added, up to 500,000 characters of HTML. A message gone between list and read is skipped and counted.
 
-Text from mail is quoted line by line, so it cannot end the quote or pass as ours. Results are capped.
+Calendar tools, main calendar only: `list_events`, `get_event`, `add_event`, `invite_people`, `update_event`, `delete_event`. Add and update take no guests and reject unknown arguments; guests go through `invite_people`, so a console can give inviting its own row. Times are a date (all day, end not included) or a time with an offset. A cancelled event is not updated, invited to or deleted. When the outcome of an add is unknown, the error names the event id to check.
+
+`sendUpdates` is on every calendar write and is `none` unless an approved invitation emails the guests. An added event gets an id made here before it is sent.
+
+What asks the owner, even where the rule says allow:
+
+- `invite_people` and `delete_event`: always.
+- `update_event`: unless everything read from the event is known safe (`src/google/guest-check.ts`): no guests and a complete guest list, you as organiser, not part of a series, an ordinary event, and, when more than the time changes, no attachments or video call. Otherwise it writes with `If-Match`, and a 412 refuses with "the event changed".
+
+An event that cannot be read, or has no ETag, is not moved, updated, deleted or invited to, and nothing is filed: an approval without an ETag could never be checked. Inviting is also refused when the guest list cannot be read in full.
+
+To ask, the backend files an `ApprovalRequest` on its `approvals` port and answers `not_sent` with text saying it waits for the owner's OK. Without a port it answers "This needs your OK, and asking is not built yet." The summary escapes control, bidi, newline, invisible and non-ASCII space characters, writes runs of 8 or more blank characters as a count such as `[600 spaces]`, and marks text that came from Google. It shows in full everything to be written and every new guest; for an existing event also its guests, start, end, zone and location, and for an invitation its description, conference details and attachment names. Nothing is cut: over 20,000 characters, or with something guests would be emailed that cannot be shown, the call is refused and nothing is filed.
+
+Text from mail, events and Google's errors is quoted line by line, so it cannot end the quote or pass as ours. Results are capped.
 
 A write is sent once. A lost answer or a server error says `unknown`; a 4xx answer is a `done` result with `isError`.
 

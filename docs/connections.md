@@ -58,7 +58,7 @@ For a service other than PostHog, `service` is the start of its address: `https:
 
 ## Replace a key
 
-Open the service and choose **Replace key**. Have the wolf online. The key travels sealed (encrypted so only that wolf can open it), and a sealed key expires after five minutes. If the wolf did not collect it in time, or the clocks of your device and the wolf's computer are more than five minutes apart, the key is refused: check the clocks and enter it again. If the new key fails its check, the old one stays in use.
+Open the service and choose **Replace key**. Have the wolf online. The key travels sealed (encrypted so only that wolf can open it), and a sealed key expires after five minutes. If the wolf did not collect it in time, or the clocks of your device and the wolf's computer are more than five minutes apart, the key is refused: check the clocks and enter it again. If the new key fails its check, the old one stays in use. Tools you already allowed stay allowed with the new key.
 
 To change the address or the header, disconnect and add the service again.
 

@@ -6,7 +6,7 @@ import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, ConfirmButton } from "../../../../shared/ui/page";
-import { useConnectionWrites, type KeyTrust } from "../../hooks";
+import { useConnection, useConnectionWrites, type KeyTrust } from "../../hooks";
 import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY, PrivateWarning } from "./parts";
 
 export interface KeyTarget {
@@ -39,6 +39,11 @@ export function TrustNotice({ wolf, trust }: { wolf: string; trust: KeyTrust }):
       <ConfirmButton label="Trust the new key" confirmLabel="Confirm: trust the new key" onConfirm={trust.accept} />
     </Alert>
   );
+}
+
+function ReplacedHint({ wolf, id }: { wolf: string; id: string }): ReactNode {
+  const tools = useConnection(wolf, id).data?.tools;
+  return tools?.some((t) => t.mode === "allow") ? <p className={HINT}>Tools you already allowed stay allowed with the new key.</p> : null;
 }
 
 export function KeyForm({
@@ -172,7 +177,11 @@ export function KeyForm({
         </p>
       )}
       <p className={HINT}>Use a read-only or limited key. The key is hidden and will not be shown again. To change it, paste a new one.</p>
-      <p className={HINT}>Everything starts off. You choose what {wolf} may do after it connects.</p>
+      {target.id ? (
+        <ReplacedHint wolf={wolf} id={target.id} />
+      ) : (
+        <p className={HINT}>Everything starts off. You choose what {wolf} may do after it connects.</p>
+      )}
       <NotProtected />
       {error ? (
         <p role="alert" className="text-sm text-destructive">

@@ -5,7 +5,7 @@ import { definitionHash } from "@wolfpack/gateway";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { seal } from "../adapters/connections.js";
 import { createFocusStore } from "../adapters/focus-store.js";
-import { fauxAssistantMessage, fauxToolCall } from "../testing/scripted-model.js";
+import { fauxAssistantMessage, fauxToolCall, type FauxResponseStep } from "../testing/scripted-model.js";
 import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 import { removeThread, saveThread } from "../threads/threads.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
@@ -15,6 +15,7 @@ import { createDenStore } from "./den-store.js";
 
 const read = { name: "read", inputSchema: { type: "object" } };
 const WAIT = { timeout: 4_000 };
+const SLOW_WOLF = { timeout: 20_000 };
 const WAITING = "Not run. Waiting for the owner (ask-1, expires 2026-01-02T00:00:00.000Z). Carry on; don't call again; the result will arrive here.";
 
 let root: string;
@@ -54,11 +55,11 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-async function start(): Promise<TestWolf> {
+async function start(script: FauxResponseStep[] = []): Promise<TestWolf> {
   const listed = service.state.listed;
   tw = await startTestWolf({
     root,
-    script: [],
+    script,
     env: { WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: "t" },
     services: { connect: service.connect, askPollMs: 20 },
   });
@@ -89,7 +90,7 @@ const rowsOf = async (w: TestWolf, thread = w.home) => (await w.client.getThread
 const followUps = async (w: TestWolf, thread = w.home) =>
   (await w.client.getThread(thread)).messages.filter((m) => m.role === "user" && m.text.startsWith("Service call "));
 
-describe("service_call for a tool set to ask first", () => {
+describe("service_call for a tool set to ask first", SLOW_WOLF, () => {
   it("files the call, sends nothing, and shows one row naming the request only", async () => {
     const w = await start();
     const [shown, answer, again] = await turn(w, w.home, schema, call, call);
@@ -156,7 +157,7 @@ describe("service_call for a tool set to ask first", () => {
   });
 });
 
-describe("the row of a waiting call", () => {
+describe("the row of a waiting call", SLOW_WOLF, () => {
   it("cannot be answered, dismissed or submitted through the wolf, and survives a restart", async () => {
     let w = await start();
     await turn(w, w.home, schema, call);
@@ -184,18 +185,22 @@ async function withFeature(w: TestWolf, id = "testwolf/feat-1"): Promise<TestWol
   return restart();
 }
 
-describe("the follow-up", () => {
+describe("the follow-up", SLOW_WOLF, () => {
   it("arrives once in the thread that asked, also after a restart, and closes the row", async () => {
     let w = await withFeature(await start());
     const id = "testwolf/feat-1";
-    await turn(w, id, schema, call);
+    await turn(w, id, schema, call, ["service_call", { service: "cn-a", tool: "read", args: { n: 2 } }]);
     w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
-    hub.set("approved");
+    hub.asks.get("ask-1")!.state = "approved";
     await expect.poll(async () => (await followUps(w, id)).length, WAIT).toBe(1);
-    await expect.poll(async () => rowsOf(w, id), WAIT).toEqual([]);
+    await expect.poll(async () => (await rowsOf(w, id)).map((p) => p.callId), WAIT).toEqual(["tool-ask-ask-2"]);
     expect(service.state.calls).toBe(1);
     expect((await followUps(w, id))[0]!.text).toContain("[tool-ask:ask-1]");
     expect(await followUps(w)).toEqual([]);
+    const asked = hub.askRequests;
+    w = await restart();
+    // Passes do not overlap, so a second list request means the first pass is over. Stopping waits for what it was still telling.
+    await expect.poll(() => hub.askRequests, WAIT).toBeGreaterThan(asked + 1);
     w = await restart();
     expect((await followUps(w, id)).length).toBe(1);
     expect(service.state.calls).toBe(1);
@@ -225,6 +230,40 @@ describe("the follow-up", () => {
     expect((await followUps(w)).length).toBe(1);
   });
 
+  it("is not sent again after a restart while it is still queued behind a running turn", async () => {
+    const heldReply = () => {
+      let release!: () => void;
+      const released = new Promise<void>((done) => (release = done));
+      const step: FauxResponseStep = async (_context, options) => {
+        const aborted = new Promise<void>((done) => options?.signal?.addEventListener("abort", () => done()));
+        await Promise.race([released, aborted]);
+        return fauxAssistantMessage("ok");
+      };
+      return { step, release };
+    };
+    let w = await start();
+    await turn(w, w.home, schema, call);
+    w.scripted.faux.setResponses([heldReply().step]);
+    await w.client.submit(w.home, "wait", { whenBusy: "reject" });
+    hub.set("declined");
+    const file = join(w.wolf.config.den, "connections", "tool-asks.json");
+    const entry = () => JSON.parse(readFileSync(file, "utf8")).asks[0];
+    await expect.poll(() => entry().told, WAIT).toBe(true);
+    expect(await followUps(w)).toEqual([]);
+    await tw!.stop();
+    const ledger = JSON.parse(readFileSync(file, "utf8"));
+    delete ledger.asks[0].told;
+    writeFileSync(file, JSON.stringify(ledger));
+    const after = heldReply();
+    w = await start([after.step, ...Array.from({ length: 4 }, () => fauxAssistantMessage("noted"))]);
+    await expect.poll(() => entry().told, WAIT).toBe(true);
+    expect(await followUps(w)).toEqual([]);
+    after.release();
+    await expect.poll(async () => (await followUps(w)).length, WAIT).toBeGreaterThan(0);
+    await expect.poll(async () => (await w.client.getThread(w.home)).busy, WAIT).toBe(false);
+    expect((await followUps(w)).length).toBe(1);
+  });
+
   it("goes home when the thread that asked is gone", async () => {
     let w = await withFeature(await start());
     await turn(w, "testwolf/feat-1", schema, call);
@@ -237,7 +276,7 @@ describe("the follow-up", () => {
   });
 });
 
-describe("a tool that is both allowed and ask first", () => {
+describe("a tool that is both allowed and ask first", SLOW_WOLF, () => {
   it("is listed once, filed rather than sent, and runs on the ask-first definition once allowed", async () => {
     const both = rulesWith("ask");
     both.connections[0]!.allow = [{ tool: "read", hash: "b".repeat(64) }];

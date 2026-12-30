@@ -71,7 +71,7 @@ export function createOutboxFlusher(o: OutboxFlusherOptions): OutboxFlusher {
       stopped = true;
       if (timer) clearTimeout(timer);
       timer = undefined;
-      await running;
+      await running?.catch(() => undefined);
     },
     tick: pass,
   };

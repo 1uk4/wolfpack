@@ -730,7 +730,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     pauseCurator: async () => (curator ? curator.pause() : () => undefined),
     scanKb: async (o) => void (await kbWriter!.exclusive(() => revisions.scan(o))),
     onWorkAppended: (listener) => writer.onAppended(listener),
-    /** Resolves once the writes already queued have drained and the lock is released. Can take up to 5s if a client holds a connection open (forced close after the grace period). */
+    /** Resolves once the writes already queued have drained and the lock is released. Can take up to 5s if a client holds a connection open (forced close after the grace period). Rejects, once everything was tried, if a part failed to close. */
     close: () =>
       new Promise<void>((resolve, reject) => {
         hubClosing = true;
@@ -739,11 +739,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           return v;
         };
         const failed: string[] = [];
-        const tried = (name: string, closing: unknown) =>
-          Promise.resolve(closing).catch((e: unknown) => {
+        const tried = async (name: string, closePart: () => unknown) => {
+          try {
+            await closePart();
+          } catch (e) {
             failed.push(name);
             console.error(`hubd: closing ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
-          });
+          }
+        };
         if (digestRefreshTimer) clearTimeout(digestRefreshTimer);
         clearInterval(presenceTimer);
         const loopStopped = loopStop();
@@ -751,14 +754,14 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
         // 1. stop admitting writes (new ones get a retryable `busy`), queue the lock release behind the writes already queued;
         at("revisions", revisions.stop()); // before the KB writer closes
         // The curator drains first (bounded): a tick in flight commits through the KB writer, which must still be open.
-        const drained = at("curator", Promise.all([tried("loops", loopStopped), tried("curator", curator?.close())]))
+        const drained = at("curator", Promise.all([tried("loops", () => loopStopped), tried("curator", () => curator?.close())]))
           .then(() =>
             Promise.all([
-              tried("writer", at("writer", writer.close())),
-              tried("kbWriter", at("kbWriter", kbWriter!.close())),
-              tried("pendingPromotes", at("pendingPromotes", pendingPromotes?.drain())),
-              tried("messageDelivery", at("messageDelivery", messageDelivery?.drain())),
-              tried("kbUsage", at("kbUsage", kbUsageRef?.close())),
+              tried("writer", () => at("writer", writer.close())),
+              tried("kbWriter", () => at("kbWriter", kbWriter!.close())),
+              tried("pendingPromotes", () => at("pendingPromotes", pendingPromotes?.drain())),
+              tried("messageDelivery", () => at("messageDelivery", messageDelivery?.drain())),
+              tried("kbUsage", () => at("kbUsage", kbUsageRef?.close())),
             ]),
           )
           .then(() => undefined); // drain: announceGraduated fires a record nobody awaits

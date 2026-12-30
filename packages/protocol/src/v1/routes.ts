@@ -380,7 +380,7 @@ export const V1_ROUTES: readonly V1Route[] = [
       hosts: z.array(Bag).optional(), // hubd: the pack's hosts
       wolf: z.string().optional(),
       postStartRejections: z.number().int().nonnegative().optional(),
-      threads: z.array(Bag).optional(), // every daemon: crash-guard count; wolfd: its name and thread presence (read by workerd)
+      threads: z.array(Bag).optional(), // wolfd: its name and thread presence (read by workerd)
       wolves: z.array(Bag).optional(),
       kb: Bag.optional(),
       hub: Bag.optional(),

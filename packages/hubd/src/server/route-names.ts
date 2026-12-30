@@ -219,6 +219,8 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/usage": { name: "hubUsage", hub: true },
   "GET /v1/usage/stats": { name: "hubUsageStats", hub: true },
   "POST /v1/usage": { name: "hubUsagePost", hub: true },
+  "GET /v1/limits": { name: "hubLimits", hub: true },
+  "POST /v1/limits": { name: "hubLimitsPost", hub: true },
   "GET /v1/activity/history": { name: "hubActivityHistory", hub: true },
   "GET /v1/activity/stats": { name: "hubActivityStats", hub: true },
   "POST /v1/wolves/:name/work/:id/graduate/preview": { name: "previewGraduation", hub: false },

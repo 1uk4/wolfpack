@@ -311,7 +311,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   }, opts.presenceSweepMs ?? 5000);
   presenceTimer.unref();
   let loopStop: () => Promise<void> = async () => undefined; // the loop scheduler (wireLoops) stops here at shutdown
-  const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, kbSettings, requireKnowledge } = await wireStores(opts);
+  const { updateManifests, releaseNotes, machineKeys, stt, prefs, graphPositions, usage, limits, kbSettings, requireKnowledge } = await wireStores(opts);
   let health: HubHealth | undefined; // started inside the start try below, stopped there if startup fails
   let rebuild: RebuildService | undefined; // set with the curator below
   // Sweep autonomy: a from=current preview through the rebuild service (same path as the admin route), then a request for the owner. Never applies.
@@ -608,6 +608,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       roleRefusal,
       graphPositions,
       usage,
+      limits,
       activityHistory,
       activityStore,
       actorPresence,

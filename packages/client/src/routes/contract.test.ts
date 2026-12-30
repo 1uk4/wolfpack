@@ -1,3 +1,4 @@
+import type { LimitsPostBody, LimitsView } from "@wolfpack/protocol";
 import { describe, expect, it } from "vitest";
 import { findV1Route } from "@wolfpack/protocol";
 import type {
@@ -127,6 +128,9 @@ describe("placeholder wire types stay in step with the route schemas", () => {
         { wolf: "ranger", step: "chat", calls: 2, input: 3, output: 4, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 1.5, otherUsd: 0, unpriced: 0 },
       ],
     });
+    const reading = { provider: "acme", providerLabel: "Acme", plan: null, status: "ok" as const, readAt: "2026-12-01T00:00:00Z", limits: [] };
+    accepts<LimitsView>("GET /v1/limits", "response", { entries: [{ key: "acme#1", ...reading }] });
+    accepts<LimitsPostBody>("POST /v1/limits", "body", { machine: "alpha", readings: [{ account: "a1", ...reading }] });
     accepts<{ workspace: string; itemId: string }>("PUT /v1/threads/:id/focus", "body", { workspace: "w", itemId: "i" });
   });
 });

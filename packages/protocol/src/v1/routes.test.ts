@@ -189,6 +189,8 @@ const EXPECTED = [
   "GET /v1/usage",
   "GET /v1/usage/stats",
   "POST /v1/usage",
+  "GET /v1/limits",
+  "POST /v1/limits",
   "GET /v1/events",
   "GET /v1/settings",
   "GET /v1/prefs/:key",

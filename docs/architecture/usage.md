@@ -111,6 +111,15 @@ All-local hub: when `localLedgerDir` and `localMachine` are set, reads also incl
 
 The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a wolf's per-day limit) is in the event schema; nothing emits it yet.
 
+## Plan limits
+
+A provider plug-in's `limits()` reports a `LimitReading` (`packages/protocol/src/v1/limits.ts`): provider, plan, status, `readAt` and a list of limits. The hub keeps the latest readings of each machine in `<dataDir>/limits.json` (written atomically) and serves one merged view; `usage.limits` and `usage.recordLimits` in `packages/client` call it.
+
+- `POST /v1/limits`: body `{machine, readings}` (at most 32 readings, 256 KB); returns `{readings}`. It replaces that machine's readings, so an empty list clears them. Only the machine's own token may post. A `readAt` ahead of the hub's clock is set to the time of receipt.
+- `GET /v1/limits`: returns `{entries}`. Same callers as `/v1/usage/stats`. An entry is a reading without `account`, plus `key`, which stays the same between requests and says nothing about the account. No machine name is returned.
+
+Merge (`packages/hubd/src/services/usage/limits-merge.ts`): ok readings are grouped by provider and account (no account is its own group), and for each limit id the newest one wins. A reading older than 3 hours counts as unavailable. A provider with no fresh ok reading gets one `unavailable` entry with no limits; otherwise its unavailable readings are not shown. A limit whose `resetsAt` has passed has `usedPercent`, `startsAt` and `resetsAt` null. No entries means no machine has reported a provider.
+
 ## CLI
 
 - `wolfpack usage [--since] [--json]`: the local ledger report. It only reads the ledger (restating old rows, see Event).

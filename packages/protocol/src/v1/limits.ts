@@ -25,3 +25,19 @@ export const LimitReadingSchema = z.object({
     .max(32),
 });
 export type LimitReading = z.infer<typeof LimitReadingSchema>;
+
+export const MAX_LIMIT_READINGS = 32;
+
+/** POST /v1/limits: all of one machine's current readings; a post replaces the machine's previous ones. */
+export const LimitsPostBodySchema = z.object({ machine: Name, readings: z.array(LimitReadingSchema).max(MAX_LIMIT_READINGS) }).strict();
+export type LimitsPostBody = z.infer<typeof LimitsPostBodySchema>;
+export const LimitsPostAckSchema = z.object({ readings: z.number().int().nonnegative() }).strict();
+
+/** One provider account across all machines. `key` names the entry without saying which account it is. */
+export const LimitEntrySchema = LimitReadingSchema.omit({ account: true })
+  .extend({ key: z.string().min(1) })
+  .strict();
+export type LimitEntry = z.infer<typeof LimitEntrySchema>;
+/** GET /v1/limits. No entries: no machine has reported a provider. */
+export const LimitsViewSchema = z.object({ entries: z.array(LimitEntrySchema) }).strict();
+export type LimitsView = z.infer<typeof LimitsViewSchema>;

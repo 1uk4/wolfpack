@@ -208,6 +208,7 @@ import {
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
 import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, WolfUsageQuerySchema, WolfUsageSchema, WolfLimitsSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import { LimitsPostAckSchema, LimitsPostBodySchema, LimitsViewSchema } from "./limits.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -997,6 +998,17 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: UsageSummaryAckSchema,
     extra: [...idem],
     note: "Replaces the (machine, day) summary. Owner, device, or the machine own token.",
+  }),
+
+  r("GET", "/v1/limits", {
+    response: LimitsViewSchema,
+    note: "Plan limits merged across machines, one entry per provider account. Owner, device and wolf tokens.",
+  }),
+  r("POST", "/v1/limits", {
+    body: LimitsPostBodySchema,
+    response: LimitsPostAckSchema,
+    extra: [...idem],
+    note: "Replaces the machine's readings. The machine's own token only.",
   }),
 
   // Events

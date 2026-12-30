@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import {
   workspaceTree,
   type WorkspaceApiDeps,
 } from "./workspace-api.js";
+import { workspaceListing } from "./workspace-listing.js";
 
 let base: string;
 let root: string;
@@ -47,6 +49,18 @@ const code = async (p: Promise<unknown>) =>
   );
 
 describe("workspace file route", () => {
+  it("never reads or lists the den's service keys, even with the den inside a root", async () => {
+    const wolfDen = join(root, "den");
+    mkdirSync(join(wolfDen, "connections"), { recursive: true });
+    writeFileSync(join(wolfDen, "connections/cn-a.json"), "secret");
+    symlinkSync(join(wolfDen, "connections/cn-a.json"), join(root, "link.txt"));
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    const guarded = { ...deps, den: wolfDen };
+    for (const path of ["den/connections/cn-a.json", "link.txt"]) expect(await reason(workspaceFile(guarded, root, path, null))).toBe("forbidden:denied");
+    expect(await reason(workspaceListing(guarded, root, "den/connections"))).toBe("forbidden:denied");
+    expect((await workspaceListing(guarded, root, "den")).dirs).toEqual([]);
+  });
+
   it("returns text content and size for a file under a registered root", async () => {
     mkdirSync(join(root, "src"));
     writeFileSync(join(root, "src/a.txt"), "héllo\n");

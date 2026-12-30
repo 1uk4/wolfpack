@@ -13,4 +13,7 @@ export interface ConnectionsHub {
   publishCatalogue(connectionId: string, body: Args<"publishCatalogue">["body"]): Promise<unknown>;
 }
 
-export type SealPort = Pick<typeof import("@wolfpack/client/runtime"), "generateMachineKeyPair" | "unseal" | "connectionSealContext" | "signInSealContext">;
+export type SealPort = Pick<
+  typeof import("@wolfpack/client/runtime"),
+  "generateMachineKeyPair" | "unseal" | "connectionSealContext" | "signInSealContext" | "googleClientSealContext"
+>;

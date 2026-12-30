@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkGrantedScopes, googleProvider, googleScopes, googleStartingRules, WrongPermissions, type CalendarChoice, type GmailChoice } from "./presets.js";
+import { checkGrantedScopes, googleProvider, googleScopes, WrongPermissions, type CalendarChoice, type GmailChoice } from "./presets.js";
 
 const scope = (name: string) => `https://www.googleapis.com/auth/${name}`;
 
@@ -30,40 +30,6 @@ describe("Google presets", () => {
 
   it("refuses a choice with both services off", () => {
     expect(() => googleScopes({ gmail: "off", calendar: "off" })).toThrow("at least one");
-  });
-
-  it("starts the chosen tools at allow, inviting at ask first and deleting off", () => {
-    expect(googleStartingRules({ gmail: "draft", calendar: "move" })).toEqual({
-      search_messages: "allow",
-      read_message: "allow",
-      read_thread: "allow",
-      list_drafts: "allow",
-      create_draft: "allow",
-      update_draft: "allow",
-      list_events: "allow",
-      get_event: "allow",
-      add_event: "allow",
-      update_event: "allow",
-      invite_people: "ask_first",
-      delete_event: "off",
-    });
-  });
-
-  it("starts the tools of an unchosen level off", () => {
-    expect(googleStartingRules({ gmail: "read", calendar: "off" })).toMatchObject({
-      search_messages: "allow",
-      create_draft: "off",
-      update_draft: "off",
-      list_events: "off",
-      add_event: "off",
-      invite_people: "off",
-    });
-    expect(googleStartingRules({ gmail: "off", calendar: "read" })).toMatchObject({
-      search_messages: "off",
-      get_event: "allow",
-      update_event: "off",
-      invite_people: "off",
-    });
   });
 
   it("gives sign-in Google's own addresses with the owner's client and the chosen scopes", () => {

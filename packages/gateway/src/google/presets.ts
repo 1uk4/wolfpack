@@ -6,8 +6,6 @@ export interface GoogleChoice {
   calendar: CalendarChoice;
 }
 
-export type StartingRule = "off" | "allow" | "ask_first";
-
 const scope = (name: string) => `https://www.googleapis.com/auth/${name}`;
 
 const GMAIL_SCOPES: Record<GmailChoice, readonly string[]> = {
@@ -26,28 +24,6 @@ export function googleScopes({ gmail, calendar }: GoogleChoice): string[] {
   const scopes = [...GMAIL_SCOPES[gmail], ...CALENDAR_SCOPES[calendar]];
   if (!scopes.length) throw new Error("choose at least one of Gmail and Calendar");
   return scopes;
-}
-
-export function googleStartingRules({ gmail, calendar }: GoogleChoice): Record<string, StartingRule> {
-  const when = (chosen: boolean, rule: StartingRule = "allow"): StartingRule => (chosen ? rule : "off");
-  const mail = when(gmail !== "off");
-  const draft = when(gmail === "draft");
-  const events = when(calendar !== "off");
-  const move = when(calendar === "move");
-  return {
-    search_messages: mail,
-    read_message: mail,
-    read_thread: mail,
-    list_drafts: mail,
-    create_draft: draft,
-    update_draft: draft,
-    list_events: events,
-    get_event: events,
-    add_event: move,
-    update_event: move,
-    invite_people: when(calendar === "move", "ask_first"),
-    delete_event: "off",
-  };
 }
 
 export function googleProvider(client: { id: string; secret: string }, choice: GoogleChoice) {

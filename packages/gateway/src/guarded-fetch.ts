@@ -102,10 +102,12 @@ function send(
       }),
     );
     request.on("response", (response) => resolve({ response, connected }));
-    request.on("error", () => {
-      clearTimeout(connectTimer);
-      resolve({ connected });
-    });
+    // A 101 answer brings neither a response nor an error, only a close.
+    for (const ended of ["error", "close"])
+      request.on(ended, () => {
+        clearTimeout(connectTimer);
+        resolve({ connected });
+      });
     request.end(typeof init.body === "string" ? init.body : undefined);
   });
 }

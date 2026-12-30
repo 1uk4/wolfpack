@@ -32,7 +32,12 @@ const wolfKeys = generateMachineKeyPair();
 
 async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number, live: Live = {}) {
   const pair = await wolfKeys;
-  const calls = { gets: 0, create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
+  const calls = {
+    gets: 0,
+    create: [] as { body: Record<string, string> }[],
+    replace: [] as { body: Record<string, string> }[],
+    rules: [] as { body: unknown }[],
+  };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
@@ -46,8 +51,13 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
   };
   const api = {
     connections: {
+      replaceKey: async (a: { body: Record<string, string> }) => {
+        calls.replace.push(a);
+        return { connection };
+      },
       list: async () => ({
-        connections: [connection],
+        ...(await live.hold, {}),
+        connections: [{ ...connection, ...live.connection }],
         wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
       }),
       get: async (a: { query: { cursor?: string } }) => {
@@ -78,6 +88,7 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
 
 interface Live {
   listed?: boolean;
+  hold?: Promise<void>;
   connection?: Record<string, unknown>;
 }
 
@@ -170,6 +181,47 @@ describe("Connections screens", () => {
     } finally {
       env.NODE_ENV = before;
     }
+  });
+
+  const WARNING = /This service is on your own network\. This wolf will be able to send requests to it\./;
+  const ORIGIN = "https://tools.example.com";
+  const replaceKey = async (link: string, connection: Record<string, unknown> = {}) => {
+    const f = await setup(`connections=cn-1&replace=${link}`, [], "other", [], undefined, { connection });
+    const shown = text(f.host);
+    await type(f.host.querySelector('input[type="password"]') as HTMLInputElement, "not-a-real-key-123");
+    await click(button(f.host, /^Connect$/));
+    assert.equal(f.calls.replace.length, 1);
+    return { shown, body: f.calls.replace[0]!.body };
+  };
+
+  it("does not let a link approve private-network access to a connected service", async () => {
+    const { shown, body } = await replaceKey("private");
+    assert.doesNotMatch(shown, WARNING);
+    assert.equal(body.privateOrigin, undefined);
+  });
+
+  it("warns on the key form before approving a service that failed as private", async () => {
+    const failure = { reason: "private_network", at: "2026-01-01T00:00:00.000Z" };
+    const { shown, body } = await replaceKey("private", { state: "key_failed", failure });
+    assert.match(shown, WARNING);
+    assert.ok(shown.includes(ORIGIN), shown);
+    assert.equal(body.privateOrigin, ORIGIN);
+  });
+
+  it("keeps an approved private service's approval on a normal key replacement, and says so", async () => {
+    const { shown, body } = await replaceKey("1", { privateOrigin: ORIGIN });
+    assert.match(shown, WARNING);
+    assert.equal(body.privateOrigin, ORIGIN);
+  });
+
+  it("offers no key form until the connection has loaded from the hub", async () => {
+    let loaded = () => {};
+    const hold = new Promise<void>((resolve) => (loaded = resolve));
+    const f = await setup("connections=cn-1&replace=private", [], "other", [], undefined, { hold });
+    assert.equal(Boolean(f.host.querySelector('input[type="password"]')), false);
+    assert.equal(Boolean(button(f.host, /^Connect$/)), false);
+    await act(async () => void (loaded(), await tick()));
+    assert.equal(Boolean(f.host.querySelector('input[type="password"]')), true);
   });
 
   it("says the key is not protected", async () => {

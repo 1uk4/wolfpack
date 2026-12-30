@@ -10,23 +10,19 @@ import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, HINT, LinkButton, NotProtected } from "./parts";
+import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { Tools } from "./tools";
 
 const STALE = "The tool list changed before this was saved. It was reloaded and nothing was allowed. Check the tools and choose again.";
 
 function PrivateAsk({ c, href }: { c: Connection; href: string }): ReactNode {
   return (
-    <Alert title="This service is on your own network. This wolf will be able to send requests to it.">
-      <p className="[overflow-wrap:anywhere]">
-        <bdi>{new URL(c.url).origin}</bdi>
-      </p>
-      {new URL(c.url).protocol === "http:" ? <p>This address uses plain http, so the key travels unencrypted.</p> : null}
+    <PrivateWarning url={c.url}>
       <p>To allow it, enter the key again. We did not keep it.</p>
       <LinkButton href={href} primary>
         Yes, allow it
       </LinkButton>
-    </Alert>
+    </PrivateWarning>
   );
 }
 

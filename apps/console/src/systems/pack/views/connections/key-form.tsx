@@ -7,7 +7,7 @@ import { refusalText } from "../../../../shared/app/refusal";
 import { goTo } from "../../../../shared/shell/route-seam";
 import { Button, ConfirmButton } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust } from "../../hooks";
-import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY } from "./parts";
+import { Alert, HINT, INPUT, LinkButton, NotProtected, PRIMARY, PrivateWarning } from "./parts";
 
 export interface KeyTarget {
   id?: string;
@@ -107,6 +107,7 @@ export function KeyForm({
     );
   return (
     <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)}>
+      {target.privateOrigin ? <PrivateWarning url={target.url} /> : null}
       <p className="text-sm [overflow-wrap:anywhere]">
         The key will be sent to <bdi>{target.url}</bdi>
       </p>

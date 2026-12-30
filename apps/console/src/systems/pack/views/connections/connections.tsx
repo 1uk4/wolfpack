@@ -183,16 +183,15 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
       );
     const replace = query.get("replace");
     if (replace) {
-      const privateOrigin = replace === "private" ? new URL(c.url).origin : c.privateOrigin;
+      const origin = new URL(c.url).origin;
+      const allowed = c.privateOrigin === origin || (replace === "private" && c.failure?.reason === "private_network");
+      const privateOrigin = allowed ? origin : undefined;
       const back = href({ connections: c.id });
       return (
         <>
           <SettingsActions embedded={embedded}>
             <LinkButton href={back}>Cancel</LinkButton>
           </SettingsActions>
-          {privateOrigin && new URL(c.url).protocol === "http:" ? (
-            <p className="text-sm">This address uses plain http, so the key travels unencrypted.</p>
-          ) : null}
           {keyScreen(
             `New key for ${c.name}`,
             { id: c.id, service: c.service, name: c.name, url: c.url, keyHeader: c.keyHeader, ...(privateOrigin ? { privateOrigin } : {}) },

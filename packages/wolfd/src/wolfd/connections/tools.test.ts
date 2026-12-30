@@ -135,6 +135,7 @@ beforeEach(async () => {
   const origin = `http://svc.test:${await listen(serviceServer)}`;
   const store = createDenStore(den);
   store.open(() => {});
+  store.writeMarks({});
   store.save(
     {
       id: "cn-a",

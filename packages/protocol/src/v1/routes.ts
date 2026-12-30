@@ -39,6 +39,7 @@ import { KbSearchBodySchema, KbSearchResponseSchema } from "../schema/kb/kb-sear
 import { V1_ERROR_STATUS, type V1ErrorCode } from "./errors.js";
 import { isAuthExempt } from "./headers.js";
 import { keyRoutes } from "./key-routes.js";
+import { connectionRoutes } from "./connection-routes.js";
 import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
 import { messageRoutes } from "./message-routes.js";
@@ -435,6 +436,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     extra: [...machineErrs, ...idem],
   }),
   ...keyRoutes(r),
+  ...connectionRoutes(r),
 
   // Wolves
   r("GET", "/v1/wolves", {

@@ -21,6 +21,12 @@ const fixtures: Record<string, string> = {};
 fixtures["GET /v1/machines/:id"] = "h1";
 fixtures["GET /v1/machines/:id/keys"] = "h1";
 for (const r of [
+  "GET /v1/wolves/:name/connections",
+  "POST /v1/wolves/:name/connections",
+  "GET /v1/wolves/:name/connections/:id",
+  "PUT /v1/wolves/:name/connections/:id/key",
+  "DELETE /v1/wolves/:name/connections/:id",
+  "PUT /v1/wolves/:name/connections/:id/rules",
   "GET /v1/wolves/:name/memory/status",
   "GET /v1/wolves/:name/memory/topics",
   "PATCH /v1/wolves/:name",
@@ -205,5 +211,16 @@ const WOLFD_ONLY = new Set([
   "POST /v1/wolves/:name/messages/inbound",
   "POST /v1/wolves/:name/messages/decided",
 ]);
-runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`)) });
+const OWN_WOLF_ONLY = new Set([
+  "PUT /v1/wolves/:name/connection-key",
+  "GET /v1/wolves/:name/connection-changes",
+  "POST /v1/wolves/:name/connection-changes/:changeId/ack",
+  "PUT /v1/wolves/:name/connections/:id/status",
+  "PUT /v1/wolves/:name/connections/:id/catalogue",
+  "GET /v1/wolves/:name/connection-rules",
+]);
+for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
+const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));
+runConformanceSuite(() => url, { headers: operator, mode: "strict", fixtures, routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`)) });
+runConformanceSuite(() => url, { headers: wolf, mode: "strict", fixtures, routes: probed.filter((r) => OWN_WOLF_ONLY.has(`${r.method} ${r.path}`)) });
 runHubSuite(() => url, { operator, wolf, wolf2, domain: FIXTURE_DOMAIN, record: () => feature });

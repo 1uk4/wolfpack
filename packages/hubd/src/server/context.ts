@@ -62,6 +62,7 @@ export interface HubCtx {
   readonly readBody: (req: IncomingMessage) => Promise<unknown>;
   /** The hub clock (`opts.now`), read per call. */
   readonly now: () => number;
+  readonly connections: import("../services/connections/connection-store.js").ConnectionStore;
   /** The pack/machine/wolf route service (a reference). */
   readonly packRoutes: ReturnType<typeof createPackRoutes>;
   /** Tells revoke listeners a token id is gone (a reference). */

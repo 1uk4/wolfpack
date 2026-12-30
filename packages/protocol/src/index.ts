@@ -1,5 +1,6 @@
 export * from "./schema/index.js";
 export * from "./schema/cards/ask.js";
+export * from "./schema/connections/connections.js";
 export * from "./routes.js";
 export * from "./schema/common/paging.js";
 export * from "./schema/work/work-writes.js";

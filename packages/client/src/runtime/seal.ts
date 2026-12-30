@@ -22,6 +22,17 @@ export interface SealContext {
   slot: string;
 }
 
+export function connectionSealContext(c: {
+  wolf: string;
+  changeId: string;
+  connectionId: string;
+  url: string;
+  keyHeader: string;
+  privateOrigin?: string;
+}): SealContext {
+  return { hostId: c.wolf, cmdId: c.changeId, slot: JSON.stringify([c.connectionId, c.url, c.keyHeader, c.privateOrigin ?? null]) };
+}
+
 export function b64uEncode(b: Uint8Array): string {
   let s = "";
   for (const x of b) s += String.fromCharCode(x);

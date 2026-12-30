@@ -130,4 +130,4 @@ If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not
 | The wolf gets a 403 saying an API is not enabled | [Turn on the APIs](#turn-on-the-apis) in the same project. Wait a few minutes. |
 | The connection shows **Needs sign-in** | Sign in again. Google ends a sign-in if you revoke it, change your password (with Gmail), or do not use it for six months. See [Google's list](https://developers.google.com/identity/protocols/oauth2#expiration). |
 | The sign-in stops after 7 days | The project is External and in Testing. Make a new project in Personal mode. |
-| "This needs your OK, and asking is not built yet." | Do that action yourself in Google Calendar. |
+| "This needs the owner's OK, and asking first isn't available yet. Nothing was sent." | Do that action yourself in Google Calendar. |

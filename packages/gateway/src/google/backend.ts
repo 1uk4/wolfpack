@@ -37,7 +37,7 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
   });
 
   async function file(tool: Tool, args: unknown, asked: Ask): Promise<Outcome> {
-    if (!approvals) return refused("This needs your OK, and asking is not built yet.");
+    if (!approvals) return refused("This needs the owner's OK, and asking first isn't available yet. Nothing was sent.");
     let id;
     try {
       ({ id } = await approvals.file({ connectionId, tool: tool.listed.name, args, ...asked }));

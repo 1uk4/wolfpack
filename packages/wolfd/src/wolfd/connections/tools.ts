@@ -3,7 +3,7 @@ import { decide, GatewayError, type CallOutcome, type ListedTool, type ToolRule 
 import { ConnectionRulesResponseSchema, type ConnectionRulesResponse } from "@wolfpack/protocol";
 import type { ConnectionsHub } from "../ports/connections.js";
 import { isOwnerConversation } from "./caller.js";
-import type { ServiceAccess } from "./connections.js";
+import { ConnectionGone, type ServiceAccess } from "./connections.js";
 import { oneLine, outside } from "./output.js";
 import { createConversationDelivery, type Scope } from "./delivery.js";
 
@@ -28,7 +28,6 @@ type Verdict = { why: string; tool?: undefined } | { why?: undefined; tool: List
 const REFUSED_CONVERSATION = "Services are only for the owner's own threads in this version. Loop runs, and anything that started from one, cannot use them.";
 const NO_RULES = "Refused: the current service rules could not be read from the hub, so no service can be used.";
 const GONE = "the service was disconnected or its key changed";
-const gone = (e: unknown) => e instanceof GatewayError && (e.kind === "refused" || e.kind === "aborted");
 const OFF = (tool: string) => `Not sent: ${JSON.stringify(tool)} is not switched on: switched off by the owner.`;
 const BLOCKED = "blocked for the whole pack";
 const CHANGED = "changed since the owner allowed it, so it is off until the owner reviews it";
@@ -94,7 +93,7 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     try {
       return await d.services.tools(id, { ...(signal ? { signal } : {}) });
     } catch (e) {
-      if (gone(e) && !signal?.aborted) return GONE;
+      if (e instanceof ConnectionGone && !signal?.aborted) return GONE;
       return `its tool list could not be read (${e instanceof GatewayError ? oneLine(e.message) : "error"})`;
     }
   }
@@ -220,8 +219,12 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       return o.isError ? fail(text) : say(text);
     }
     if (o.status === "unknown") return fail(`UNKNOWN: it may have happened; don't repeat it blindly. Check the result first. (${oneLine(o.error.message)})`);
-    const why = o.refusal === "off" ? "switched off by the owner" : !o.refusal && gone(o.error) && !stopped ? GONE : oneLine(o.error.message);
-    return fail(`Not sent: ${why}.`);
+    const why = o.refusal === "off" ? "switched off by the owner" : o.error instanceof ConnectionGone && !stopped ? GONE : o.error.message;
+    // Only the first line of a reason is ours: the lines after it quote the service.
+    const [head = "", ...quoted] = why.split("\n");
+    const said = oneLine(head);
+    const stop = /[.!?:]$/.test(said) ? "" : ".";
+    return fail(`Not sent: ${said}${stop}${quoted.length ? `\n${outside(quoted.join("\n")).text}` : ""}`);
   }
 
   async function call(args: { service: string; tool: string; args: Record<string, unknown> }, c: ToolContext): Promise<[ToolResult, string]> {

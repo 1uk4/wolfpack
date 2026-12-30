@@ -59,8 +59,14 @@ export interface ConnectionsOptions {
 
 const replayed = (message: string): Failure => ({ reason: "replay", message });
 const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...failure });
-const notConnected = () => new GatewayError("refused", "this service is not connected on this wolf");
-const gone = () => new GatewayError("refused", "this service was disconnected or its key replaced");
+/** The only refusal that means the connection is no longer the one the call started with. */
+export class ConnectionGone extends GatewayError {
+  constructor(message: string) {
+    super("refused", message);
+  }
+}
+const notConnected = () => new ConnectionGone("this service is not connected on this wolf");
+const gone = () => new ConnectionGone("this service was disconnected or its key replaced");
 
 /** Rejects when `signal` aborts, so nothing waits on a hub that is not answering. */
 function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
@@ -504,7 +510,9 @@ export function createConnections(o: ConnectionsOptions): Connections {
     async tools(id, { fresh: force = false, signal } = {}) {
       const record = records?.get(id);
       if (!record) throw notConnected();
-      const { tools } = await fresh(record, force, withStop(signal));
+      const { tools } = await fresh(record, force, withStop(signal)).catch((e: unknown) => {
+        throw current(record) ? e : gone();
+      });
       if (!current(record)) throw gone();
       return tools;
     },
@@ -524,6 +532,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
           if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
           return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
         });
+        // Whatever stopped an unsent call of a retired connection, the retirement is why.
+        if (outcome.status === "not_sent" && !outcome.refusal && !current(record)) return { status: "not_sent", error: gone() };
         if (outcome.status === "done") signIns.worked(record.id);
         else {
           let error: unknown = outcome.error;

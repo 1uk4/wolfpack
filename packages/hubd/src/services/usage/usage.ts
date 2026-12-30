@@ -172,7 +172,13 @@ export function createUsageStore(opts: UsageStoreOptions, deps: { text?: TextFil
     async stats(q: UsageStatsQuery, workItems: WorkItemsOf): Promise<UsageStats> {
       const { by, ...f } = q;
       const matched = await rows(f);
-      const projects = by === "project" ? await resolveProjects(matched.map((r) => r.item ?? ""), workItems) : undefined;
+      const projects =
+        by === "project"
+          ? await resolveProjects(
+              matched.map((r) => r.item ?? ""),
+              workItems,
+            )
+          : undefined;
       const groups = new Map<string, Measures>();
       const total = zero();
       for (const r of matched) {

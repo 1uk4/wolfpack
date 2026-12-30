@@ -1,4 +1,4 @@
-export interface ProjectItem {
+interface ProjectItem {
   kind: string;
   title: string;
   partOf?: string | null;
@@ -11,7 +11,6 @@ export interface Project {
 
 const WORK_ID = /^work-([a-z0-9][a-z0-9-]*)-[A-Za-z0-9]+$/;
 
-/** Item id -> nearest ancestor-or-self of kind feature, else the top of its chain; an unknown item has no entry. */
 export async function resolveProjects(itemIds: Iterable<string>, itemsOf: WorkItemsOf): Promise<Map<string, Project>> {
   const domains = new Map<string, ReadonlyMap<string, ProjectItem>>();
   async function find(id: string): Promise<ProjectItem | undefined> {
@@ -38,7 +37,6 @@ export async function resolveProjects(itemIds: Iterable<string>, itemsOf: WorkIt
       id = item.partOf;
     }
     if (!project && id && chain.has(id)) {
-      // A cycle has no top: its smallest id stands for it, so every member lands in the same project.
       const ids = [...chain.keys()];
       project = ids.slice(ids.indexOf(id)).sort()[0];
     }

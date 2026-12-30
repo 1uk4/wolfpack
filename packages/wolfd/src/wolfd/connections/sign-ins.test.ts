@@ -442,6 +442,20 @@ describe("browser sign-in on the wolf", () => {
     expect(await call(again)).toMatchObject({ status: "done" });
   });
 
+  it("ends the access of a sign-in without the needed permissions, unless an older one works", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.granted = "other";
+    expect((await signIn(c)).ack).toMatchObject({ ok: false, reason: "wrong_permissions" });
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+    auth.granted = undefined;
+    expect((await signIn(c)).ack).toEqual({ ok: true });
+    auth.granted = "other";
+    expect((await signIn(c)).ack).toMatchObject({ ok: false, reason: "wrong_permissions" });
+    expect(auth.revoked).toHaveLength(2);
+    expect(await call(c)).toMatchObject({ status: "done" });
+  });
+
   it("keeps nothing and ends the access when a first sign-in cannot be saved", async () => {
     const c = wolfd();
     await c.sync();

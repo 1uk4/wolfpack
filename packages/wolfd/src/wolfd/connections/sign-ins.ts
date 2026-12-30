@@ -148,7 +148,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     reached();
     let signedIn: Awaited<ReturnType<OAuthPort["finishSignIn"]>>;
     try {
-      signedIn = await oauth.finishSignIn(live.attempt, pasted, { timeoutMs: STEP_MS, signal: stopping });
+      signedIn = await oauth.finishSignIn(live.attempt, pasted, { timeoutMs: STEP_MS, signal: stopping, revokeRefused: !old });
     } catch (e) {
       if (!(e instanceof GatewayError && e.kind === "wrong_address")) attempts.delete(id);
       return stopping.aborted ? undefined : failed(failureOf(e));

@@ -172,8 +172,28 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
       run(
         "console",
         "setpriv",
-        ["--pdeathsig", "KILL", "unshare", "--user", "--map-current-user", "--mount", "--pid", "--fork", "--kill-child", "--mount-proc", process.execPath, `${HERE}/../../preview/runtime-preview-shell.mjs`, "dev", String(consolePort), app, `${app}/node_modules/next/dist/bin/next`],
-        { cwd: ROOT, env: { PATH: process.env.PATH, HOME: cfg.home, WOLFPACK_HUB_URL: hubUrl, HUBD_PUBLIC_URL: hubUrl, WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_ } },
+        [
+          "--pdeathsig",
+          "KILL",
+          "unshare",
+          "--user",
+          "--map-current-user",
+          "--mount",
+          "--pid",
+          "--fork",
+          "--kill-child",
+          "--mount-proc",
+          process.execPath,
+          `${HERE}/../../preview/runtime-preview-shell.mjs`,
+          "dev",
+          String(consolePort),
+          app,
+          `${app}/node_modules/next/dist/bin/next`,
+        ],
+        {
+          cwd: ROOT,
+          env: { PATH: process.env.PATH, HOME: cfg.home, WOLFPACK_HUB_URL: hubUrl, HUBD_PUBLIC_URL: hubUrl, WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_ },
+        },
       );
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);
     }
@@ -185,7 +205,7 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
       stop,
       thread,
       wolfd,
-      pairUrl: console_ && `${console_}/pair#token=${owner.token}`,
+      pairUrl: console_ && `${console_}/#/pair?code=${tokens.mintPairingCode({ kind: "browser", isOwner: true }).code}`,
       console: console_,
       service: (change) => unixRequest(sockets.serviceControl, "POST", "/", change),
       requests: () =>

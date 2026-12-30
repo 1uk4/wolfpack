@@ -14,7 +14,7 @@ Read [the risk](#the-risk) before you connect real mail.
 
 ## What the wolf can and can't do
 
-You choose once for Gmail and once for Calendar.
+You choose once for Gmail and once for Calendar. Either can be **Off**, but not both.
 
 | Choice | The wolf can | The wolf can't |
 |---|---|---|
@@ -46,7 +46,7 @@ Do not use an **External** app in **Testing**. Google ends its sign-in after 7 d
 With a work or school account, your administrator may block some of these steps.
 
 1. In the console, open your wolf's **Connections**, choose **Add service**, then **Google**.
-2. Choose what the wolf may do, then **Continue**.
+2. Under **What may … do?**, choose for **Gmail** and **Calendar**, then **Continue**. If your project is already saved, you go straight to [Sign in](#sign-in).
 3. Choose **Open Google**. It opens [Google's Personal mode setup page](https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true). The link also turns on some Google services the wolf does not use. That gives the wolf no extra access: the permissions you allow at sign-in decide what it can reach.
 4. On Google's page:
    1. Choose **Create a new project**. Fill in the names it asks for. Any name will do.
@@ -57,9 +57,9 @@ With a work or school account, your administrator may block some of these steps.
 
 Google's pages change. If yours looks different, follow [Google's quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers) and pick a Desktop app.
 
-## Turn on the two APIs
+## Turn on the APIs
 
-Open each link, check that your new project is selected at the top, and choose **Enable**. If it already says the API is enabled, you are done.
+Turn on only the ones for what you chose. The console's project step links to them too. Open each link, check that your new project is selected at the top, and choose **Enable**. If it already says the API is enabled, you are done.
 
 - [Gmail API](https://console.cloud.google.com/apis/library/gmail.googleapis.com)
 - [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com)
@@ -69,9 +69,9 @@ See [Google's help on enabling APIs](https://developers.google.com/workspace/gui
 ## Give the console the ID and secret
 
 1. Back in the console, choose **I have them**.
-2. Paste the **Client ID** and the **Client Secret**, then **Continue**.
+2. Paste the **Client ID** and the **Client Secret** (or use the **Paste** buttons), then **Continue**.
 
-When you connect another wolf, the console skips the project steps. To use another project, choose **Use a different project**.
+When you connect another wolf, the console skips the project steps. To use another project, choose **Use a different project** on the first screen. Saving it replaces the saved project for wolves that sign in later.
 
 ## Sign in
 
@@ -127,7 +127,7 @@ If you think a sign-in has leaked, revoke at Google. Disconnecting alone may not
 |---|---|
 | Google says `client_user_mismatch` | Sign in with the account that owns the project. |
 | The console says the address is from an older sign-in | Choose **Sign in again** and paste the new address. |
-| The wolf gets a 403 saying an API is not enabled | [Turn on the two APIs](#turn-on-the-two-apis) in the same project. Wait a few minutes. |
+| The wolf gets a 403 saying an API is not enabled | [Turn on the APIs](#turn-on-the-apis) in the same project. Wait a few minutes. |
 | The connection shows **Needs sign-in** | Sign in again. Google ends a sign-in if you revoke it, change your password (with Gmail), or do not use it for six months. See [Google's list](https://developers.google.com/identity/protocols/oauth2#expiration). |
 | The sign-in stops after 7 days | The project is External and in Testing. Make a new project in Personal mode. |
 | "This needs your OK, and asking is not built yet." | Do that action yourself in Google Calendar. |

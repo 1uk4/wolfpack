@@ -356,6 +356,16 @@ describe("Sign-in connections", () => {
     await paste(f.host, PASTED);
     assert.ok(button(f.host, /^Sign in again$/));
     assert.doesNotMatch(text(f.host), /older sign-in/);
+    assert.match(text(f.host), /That sign-in is over, so nothing was sent\. This service is connected\./);
+  });
+
+  it("shows a newer sign-in after the hub refused an address for an older one", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    f.fail.onFinish = () => void Object.assign(f.connection, { signIn: offer({ attemptId: "at-newer" }) });
+    await paste(f.host, PASTED);
+    assert.ok(f.host.querySelector("#sign-in-address"));
+    assert.doesNotMatch(text(f.host), /older sign-in/);
   });
 
   it("says the old sign-in is still in use when a new one fails", async () => {
@@ -454,6 +464,26 @@ describe("Sign-in connections", () => {
       assert.ok(focused.some((t) => t.startsWith("That address is from an older sign-in.")));
     } finally {
       proto.focus = before;
+    }
+  });
+
+  it("leaves focus where the owner is typing when a failure arrives", async () => {
+    const proto = (window as unknown as { HTMLElement: { prototype: { focus: () => void } } }).HTMLElement.prototype;
+    const before = proto.focus;
+    const own = Object.getOwnPropertyDescriptor(document, "activeElement");
+    let focused = 0;
+    proto.focus = () => void focused++;
+    Object.defineProperty(document, "activeElement", { configurable: true, value: document.createElement("textarea") });
+    try {
+      for (const over of [{ failure: { reason: "stale_sign_in", at: AT } }, { signIn: offer(), failure: { reason: "wrong_address", at: AT } }]) {
+        await open(over);
+        await unmountView();
+      }
+      assert.equal(focused, 0);
+    } finally {
+      proto.focus = before;
+      if (own) Object.defineProperty(document, "activeElement", own);
+      else delete (document as unknown as Record<string, unknown>).activeElement;
     }
   });
 

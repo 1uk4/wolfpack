@@ -1,7 +1,7 @@
 "use client";
 import { seal, signInSealContext } from "@wolfpack/client/browser";
 import type { Connection, ConnectionSignIn } from "@wolfpack/protocol";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { useHashQuery } from "../../../../shared/shell/route-seam";
@@ -66,13 +66,9 @@ function Offer({
   const privateOrigin = signIn.privateOrigin ?? c.privateOrigin;
   const failed = c.failure !== undefined;
 
-  useEffect(() => {
-    if (failed) input.current?.focus();
-  }, [failed]);
-
   const fail = (message: string) => {
     setError(message);
-    input.current?.focus();
+    focusOnShow(input.current);
   };
 
   const submit = async (e?: FormEvent) => {
@@ -80,7 +76,10 @@ function Offer({
     const field = input.current;
     const pasted = field?.value.trim();
     if (!field || !pasted || busy || !writes || trust.state !== "ok") return;
-    if (!isReturnAddress(pasted)) return fail(`That is not the address the sign-in ends on. It starts with http://${RETURN_HOST}. Nothing was sent.`);
+    if (!isReturnAddress(pasted)) {
+      field.focus();
+      return setError(`That is not the address the sign-in ends on. It starts with http://${RETURN_HOST}. Nothing was sent.`);
+    }
     field.value = "";
     setFilled(false);
     setError(null);
@@ -186,7 +185,6 @@ export function SignIn({
   const [refused, setRefused] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { signIn, failure, signInPending } = c;
-  const attemptId = signIn?.attemptId;
   const connected = c.state === "connected";
 
   const start = async (approve?: string) => {
@@ -226,8 +224,8 @@ export function SignIn({
         {signInPending === "start" ? "Asking the service how to sign in…" : "Checking your sign-in…"}
       </p>
     );
-  const gone = refused !== null && attemptId !== refused;
-  const stale = connected ? gone && failure !== undefined && !signIn : gone || failure?.reason === "stale_sign_in";
+  const gone = refused !== null && !signIn;
+  const stale = connected ? gone && failure !== undefined : gone || failure?.reason === "stale_sign_in";
   if (stale)
     return (
       <>
@@ -256,7 +254,7 @@ export function SignIn({
     return (
       <>
         {failure ? (
-          <Alert id="sign-in-failure" title={failure.reason === "wrong_address" ? "Paste the address again" : "The sign-in failed."}>
+          <Alert id="sign-in-failure" title={failure.reason === "wrong_address" ? "Paste the address again" : "The sign-in failed."} focus>
             {connected ? <p>{STILL_IN_USE}</p> : null}
             <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>
           </Alert>
@@ -285,8 +283,15 @@ export function SignIn({
           <p>{SIGN_IN_FAILURE_TEXT[failure.reason]}</p>
           {button("Sign in again")}
         </Alert>
-      ) : c.state === "connected" ? (
-        button("Sign in again", false)
+      ) : connected ? (
+        <>
+          {gone ? (
+            <p role="alert" tabIndex={-1} ref={focusOnShow} className="text-sm">
+              That sign-in is over, so nothing was sent. This service is connected.
+            </p>
+          ) : null}
+          {button("Sign in again", false)}
+        </>
       ) : (
         button("Sign in")
       )}

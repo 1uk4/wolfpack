@@ -29,7 +29,10 @@ export function NotProtected({ signIn }: { signIn?: boolean }): ReactNode {
   );
 }
 
-export const focusOnShow = (el: HTMLElement | null): void => el?.focus();
+export const focusOnShow = (el: HTMLElement | null): void => {
+  const at = el?.ownerDocument.activeElement;
+  if (!at || at === el?.ownerDocument.body) el?.focus();
+};
 
 export function PrimaryButton({
   busy,

@@ -42,19 +42,24 @@ function otherTools(): ConnectionTool[] {
 }
 
 function posthogTools(): ConnectionTool[] {
-  const [first, second, third, fourth] = POSTHOG_ROWS;
+  const [dashboards, insights, flags, projects] = POSTHOG_ROWS;
   return POSTHOG_ROWS.flatMap((row) =>
     row.tools.flatMap((name, i) => {
-      if (row === first) return [tool(name, allowed)];
-      if (row === second) return [tool(name, { mode: "allow", status: "changed" })];
-      if (row === third) return i === 0 ? [tool(name, { status: "blocked" })] : i === 1 ? [] : [tool(name, allowed)];
-      return [tool(name, row === fourth ? { status: "blocked" } : {})];
+      if (row === dashboards) return [tool(name, allowed)];
+      if (row === insights) return [tool(name, { mode: "allow", status: "changed" })];
+      if (row === flags) return i === 0 ? [tool(name, { status: "blocked" })] : i === 1 ? [] : [tool(name, allowed)];
+      return [tool(name, row === projects ? { status: "blocked" } : {})];
     }),
   );
 }
 
+function changedPosthogTools(): ConnectionTool[] {
+  return POSTHOG_ROWS.flatMap((row) => row.tools.map((name, i) => tool(name, i < 2 ? { mode: "allow", status: "changed" } : allowed)));
+}
+
 const STATES: Connection[] = [
   connection("cn-posthog", "PostHog", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
+  connection("cn-changed", "PostHog, changed tools", { service: "posthog", url: "https://mcp.posthog.com/mcp?mode=tools" }),
   connection("cn-other", "tools.example.com"),
   connection("cn-waiting", "waiting.example.com", { state: "waiting", keyPending: true }),
   connection("cn-rejected", "rejected.example.com", { state: "key_failed", failure: failed("rejected_key") }),
@@ -70,11 +75,18 @@ export function demoConnections(scenario: string): ConnectionsApi {
   const existing = made.get(scenario);
   if (existing) return existing;
   let rows = scenario === "empty" || scenario === "nokey" ? [] : [...STATES];
-  const tools: Record<string, ConnectionTool[]> = { "cn-posthog": posthogTools(), "cn-other": otherTools(), "cn-replace": otherTools().slice(0, 3) };
+  const tools: Record<string, ConnectionTool[]> = {
+    "cn-posthog": posthogTools(),
+    "cn-changed": changedPosthogTools(),
+    "cn-other": otherTools(),
+    "cn-replace": otherTools().slice(0, 3),
+  };
+  let planted = false;
   const find = (id: string) => rows.find((c) => c.id === id)!;
   const api: ConnectionsApi = {
     list: async ({ path }) => {
-      if (scenario === "changed") window.localStorage.setItem(`wolfpack:connection-key:demo:changed:${path.name}`, "0000000000000000");
+      if (scenario === "changed" && !planted) window.localStorage.setItem(`wolfpack:connection-key:demo:changed:${path.name}`, "0000000000000000");
+      planted = true;
       const wolfKey = { publicKey: `CQ${"A".repeat(41)}`, fingerprint: "0000000000000000", registeredAt: AT };
       return { connections: rows, ...(scenario === "nokey" ? {} : { wolfKey }) };
     },

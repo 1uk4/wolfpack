@@ -27,13 +27,13 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-async function setup(route: string, tools: unknown[] = []) {
+async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = []) {
   const pair = await generateMachineKeyPair();
   const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
-    service: "other",
+    service,
     name: "tools.example.com",
     url: "https://tools.example.com/mcp",
     keyHeader: "Authorization",
@@ -47,7 +47,13 @@ async function setup(route: string, tools: unknown[] = []) {
         connections: [connection],
         wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: "2026-01-01T00:00:00.000Z" },
       }),
-      get: async () => ({ connection, tools, total: tools.length, next: null, capturedAt: "2026-01-01T00:00:00.000Z" }),
+      get: async (a: { query: { cursor?: string } }) => ({
+        connection,
+        tools: a.query.cursor ? secondPage : tools,
+        total: tools.length + secondPage.length,
+        next: secondPage.length && !a.query.cursor ? "2" : null,
+        capturedAt: "2026-01-01T00:00:00.000Z",
+      }),
       create: async (a: { body: Record<string, string> }) => {
         calls.create.push(a);
         return { connection };
@@ -135,5 +141,35 @@ describe("Connections screens", () => {
     assert.ok(text(f.host).includes(HOSTILE));
     assert.equal(f.host.querySelector("img"), null);
     assert.equal(f.host.querySelector('a[href*="evil.example"]'), null);
+  });
+
+  it("allows a PostHog row with a warning only after the warning is confirmed", async () => {
+    const f = await setup("connections=cn-1", [tool("query-trends")], "posthog");
+    const row = "Ask for charts and totals (can look up one person)";
+    assert.match(text(f.host), /A wolf can narrow these to a single person, and results can include emails\./);
+    await click(segment(f.host, row, "Allow"));
+    assert.equal(f.calls.rules.length, 0);
+    await click(button(f.host, /^Confirm: allow/));
+    assert.deepEqual(f.calls.rules[0]!.body, { rules: [{ tool: "query-trends", mode: "allow", hash: "sha256:query-trends00000000" }] });
+  });
+
+  it("sends a PostHog row's changed tools only after their review, from any page of the tool list", async () => {
+    const changed = tool("dashboard-templates-list", { mode: "allow", status: "changed" });
+    const f = await setup("connections=cn-1", [tool("dashboards-get-all")], "posthog", [changed]);
+    await click(segment(f.host, "Read dashboards", "Allow"));
+    assert.deepEqual(f.calls.rules[0]!.body, {
+      rules: [{ tool: "dashboards-get-all", mode: "allow", hash: "sha256:dashboards-get-all00" }],
+    });
+    await click(button(f.host, /^Review and allow/));
+    assert.equal(f.calls.rules.length, 1);
+    await click(button(f.host, /^Confirm: allow/));
+    assert.deepEqual(f.calls.rules[1]!.body, {
+      rules: [{ tool: "dashboard-templates-list", mode: "allow", hash: "sha256:dashboard-templates-list" }],
+    });
+  });
+
+  it("says how many of a PostHog row's tools are available", async () => {
+    const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
+    assert.match(text(f.host), /1 of 2 available/);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 import type { ConnectionKind, ConnectionTool, ToolRule, ToolStatus } from "@wolfpack/protocol";
 import { useState, type ReactNode } from "react";
-import { Chip } from "../../../../shared/ui/page";
+import { Button, Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
 import { TOOL_GROUPS, toolGroup } from "../../model/connections";
 import { POSTHOG_ROWS } from "../../model/posthog-rows";
@@ -56,53 +56,125 @@ const Item = ({ children }: { children: ReactNode }): ReactNode => (
   <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 border-t border-border px-3.5 py-2.5 text-sm first:border-t-0">{children}</div>
 );
 
+const memberText = (s: ToolStatus) => STATUS_CHIP[s]?.text ?? (s === "allowed" ? "Allowed" : "Off");
+
 function rowNote(row: ServiceRowView): string | null {
   const count = (s: ToolStatus) => row.members.filter((m) => m.status === s).length;
+  const blocked = count("blocked");
+  const missing = count("unavailable");
   const parts: string[] = [];
-  if (row.state === "changed") parts.push("Some tools changed since you allowed them. Check the names, then allow again.");
   if (row.state === "partly") parts.push("Only some of these tools are allowed.");
-  if (count("blocked")) parts.push(`${count("blocked")} blocked for the pack.`);
-  if (count("unavailable")) parts.push(`${count("unavailable")} not offered by the service now.`);
+  if (blocked || missing) {
+    const why = [blocked ? `${blocked} blocked for the pack` : "", missing ? `${missing} not offered by the service now` : ""].filter(Boolean);
+    parts.push(`${row.members.length - blocked - missing} of ${row.members.length} available (${why.join(", ")}).`);
+  }
   return parts.length ? parts.join(" ") : null;
+}
+
+function Confirm({
+  text,
+  names,
+  label,
+  onConfirm,
+  onCancel,
+}: {
+  text: string;
+  names: string[];
+  label: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}): ReactNode {
+  return (
+    <div role="alert" className="flex w-full flex-col items-start gap-2 rounded-xl border border-border px-3 py-2.5">
+      <p>{text}</p>
+      {names.length ? (
+        <ul className="text-xs">
+          {names.map((n) => (
+            <li key={n} className="[overflow-wrap:anywhere]">
+              <code>{n}</code>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <span className="flex flex-wrap gap-2">
+        <Button onClick={onConfirm}>{label}</Button>
+        <Button onClick={onCancel}>Cancel</Button>
+      </span>
+    </div>
+  );
+}
+
+function PostHogRow({ row, disabled, save }: { row: ServiceRowView; disabled: boolean; save: Save }): ReactNode {
+  const [asking, setAsking] = useState<"allow" | "review" | null>(null);
+  const chip = row.state === "partly" ? { tone: "warn" as const, text: "Partly allowed" } : STATUS_CHIP[row.state as ToolStatus];
+  const note = rowNote(row);
+  const changed = row.needsReview.map((r) => r.tool);
+  const rules = asking === "review" ? row.needsReview : row.allow;
+  const choose = (next: ToolRule[]) => {
+    if (row.warning && next[0]?.mode === "allow") return setAsking("allow");
+    setAsking(null);
+    save(next);
+  };
+  return (
+    <Item>
+      <span className="min-w-0 flex-[1_1_12rem]">
+        {row.label} {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
+        <span className={`block ${HINT}`}>{row.reads}</span>
+        {row.warning ? <span className="block text-xs font-medium">Warning: {row.warning}</span> : null}
+        {note ? <span className="block text-xs">{note}</span> : null}
+      </span>
+      <Choice
+        name={row.label}
+        pressed={row.state === "allowed" ? "allow" : row.state === "off" ? "off" : null}
+        allow={row.allow}
+        off={row.off}
+        disabled={disabled}
+        save={choose}
+      />
+      {changed.length ? (
+        <div className="flex w-full flex-col items-start gap-1 text-xs">
+          <span>
+            <Chip tone="warn">Changed, review</Chip> <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
+          </span>
+          <Button disabled={disabled} onClick={() => setAsking("review")}>
+            Review and allow
+          </Button>
+        </div>
+      ) : null}
+      {asking && rules.length ? (
+        <Confirm
+          text={[row.warning, asking === "review" ? "These tools are not the ones you allowed." : ""].filter(Boolean).join(" ")}
+          names={asking === "review" ? changed : []}
+          label={asking === "review" ? `Confirm: allow ${changed.length} changed` : `Confirm: allow ${row.label}`}
+          onCancel={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null);
+            save(rules);
+          }}
+        />
+      ) : null}
+      <details className="w-full">
+        <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground md:min-h-0">
+          Exact tool names ({row.members.length})
+        </summary>
+        <ul className="flex flex-col gap-1 py-1 text-xs">
+          {row.members.map((m) => (
+            <li key={m.name} className="[overflow-wrap:anywhere]">
+              <code>{m.name}</code>: {memberText(m.status)}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Item>
+  );
 }
 
 function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
   return (
     <SettingsGroup title="Read">
-      {expandServiceRows(POSTHOG_ROWS, tools).map((row) => {
-        const chip = row.state === "partly" ? { tone: "warn" as const, text: "Partly allowed" } : STATUS_CHIP[row.state as ToolStatus];
-        const note = rowNote(row);
-        return (
-          <Item key={row.id}>
-            <span className="min-w-0 flex-[1_1_12rem]">
-              {row.label} {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
-              <span className={`block ${HINT}`}>{row.reads}</span>
-              {note ? <span className="block text-xs">{note}</span> : null}
-            </span>
-            <Choice
-              name={row.label}
-              pressed={row.state === "allowed" ? "allow" : row.state === "off" ? "off" : null}
-              allow={row.allow}
-              off={row.off}
-              disabled={disabled}
-              save={save}
-            />
-            <details className="w-full">
-              <summary className="flex min-h-11 cursor-pointer items-center text-xs text-muted-foreground md:min-h-0">
-                Exact tool names ({row.members.length})
-              </summary>
-              <ul className="flex flex-col gap-1 py-1 text-xs">
-                {row.members.map((m) => (
-                  <li key={m.name} className="[overflow-wrap:anywhere]">
-                    <code>{m.name}</code>:{" "}
-                    {m.status === "changed" ? "Changed, review" : (STATUS_CHIP[m.status]?.text ?? (m.status === "allowed" ? "Allowed" : "Off"))}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </Item>
-        );
-      })}
+      {expandServiceRows(POSTHOG_ROWS, tools).map((row) => (
+        <PostHogRow key={row.id} row={row} disabled={disabled} save={save} />
+      ))}
     </SettingsGroup>
   );
 }

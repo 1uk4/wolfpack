@@ -11,7 +11,13 @@ export type FailureKind =
   | "timeout"
   | "aborted"
   | "refused"
-  | "server_error";
+  | "server_error"
+  | "stale_sign_in"
+  | "sign_in_refused"
+  | "wrong_address"
+  | "wrong_permissions"
+  | "no_registration"
+  | "needs_sign_in";
 
 /**
  * Never carries a cause or the library's error text: either could hold the key. The service's own words appear only
@@ -22,8 +28,10 @@ export class GatewayError extends Error {
   constructor(
     readonly kind: FailureKind,
     message: string,
-    /** Whether a tool call may have left for the service. */
+    /** Whether a tool call, or a guarded request, may have left for the service. */
     readonly sent = false,
+    /** With `wrong_permissions` after a sign-in: names only. `granted` is undefined when the service sent no list. */
+    readonly permissions?: { requested: string[]; granted: string[] | undefined },
   ) {
     super(message);
   }

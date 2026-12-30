@@ -246,6 +246,9 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "POST /v1/wolves/:name/connections": { name: "hubCreateConnection", hub: true },
   "GET /v1/wolves/:name/connections/:id": { name: "hubGetConnection", hub: true },
   "PUT /v1/wolves/:name/connections/:id/key": { name: "hubReplaceConnectionKey", hub: true },
+  "POST /v1/wolves/:name/connections/:id/sign-in": { name: "hubStartConnectionSignIn", hub: true },
+  "POST /v1/wolves/:name/connections/:id/sign-in/finish": { name: "hubFinishConnectionSignIn", hub: true },
+  "POST /v1/wolves/:name/connections/:id/sign-out": { name: "hubSignOutConnection", hub: true },
   "DELETE /v1/wolves/:name/connections/:id": { name: "hubDeleteConnection", hub: true },
   "PUT /v1/wolves/:name/connections/:id/rules": { name: "hubPutConnectionRules", hub: true },
   "PUT /v1/wolves/:name/connection-key": { name: "hubPutConnectionKey", hub: true },
@@ -254,6 +257,10 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "PUT /v1/wolves/:name/connections/:id/status": { name: "hubPutConnectionStatus", hub: true },
   "PUT /v1/wolves/:name/connections/:id/catalogue": { name: "hubPutConnectionCatalogue", hub: true },
   "GET /v1/wolves/:name/connection-rules": { name: "hubConnectionRules", hub: true },
+  "POST /v1/wolves/:name/tool-asks": { name: "hubFileToolAsk", hub: true },
+  "GET /v1/wolves/:name/tool-asks": { name: "hubListToolAsks", hub: true },
+  "POST /v1/wolves/:name/tool-asks/:id/claim": { name: "hubClaimToolAsk", hub: true },
+  "POST /v1/wolves/:name/tool-asks/:id/result": { name: "hubToolAskResult", hub: true },
   // The workspace instance registry (hub-held, sidecar file).
   "GET /v1/registry/instances": { name: "registryListInstances", hub: true },
 };

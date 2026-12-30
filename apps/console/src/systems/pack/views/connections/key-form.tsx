@@ -22,7 +22,24 @@ export interface KeyTarget {
 const CONFLICT =
   "Not saved. The wolf's key changed, or this change was already used, or the service is being disconnected. The page was reloaded: check it, then enter the key again.";
 
-export function TrustNotice({ wolf, trust }: { wolf: string; trust: KeyTrust }): ReactNode {
+export function TrustNotice({ wolf, trust, signIn }: { wolf: string; trust: KeyTrust; signIn?: boolean }): ReactNode {
+  if (signIn && trust.state === "none")
+    return (
+      <Alert title="The wolf is not ready yet">
+        <p>{wolf} must be online and updated before you can finish a sign-in.</p>
+      </Alert>
+    );
+  if (signIn && trust.state === "changed")
+    return (
+      <Alert title={`${wolf}'s fingerprint has changed`}>
+        <p>
+          This browser remembers a different fingerprint for {wolf}, so nothing is sent to it. The wolf may have been reinstalled. Or something is wrong:
+          something between you and the wolf may be trying to receive your sign-ins. New fingerprint: {trust.fingerprint}.
+        </p>
+        <p>Accept it only if you know why it changed.</p>
+        <ConfirmButton label="Trust the new fingerprint" confirmLabel="Confirm: trust the new fingerprint" onConfirm={trust.accept} />
+      </Alert>
+    );
   if (trust.state === "none")
     return (
       <Alert title="The wolf has not registered a key yet">
@@ -44,7 +61,7 @@ export function TrustNotice({ wolf, trust }: { wolf: string; trust: KeyTrust }):
 
 function ReplacedHint({ wolf, id }: { wolf: string; id: string }): ReactNode {
   const tools = useConnection(wolf, id, useDemo()).data?.tools;
-  return tools?.some((t) => t.mode === "allow") ? <p className={HINT}>Tools you already allowed stay allowed with the new key.</p> : null;
+  return tools?.some((t) => t.mode !== "off") ? <p className={HINT}>Tools you already switched on stay switched on with the new key.</p> : null;
 }
 
 export function KeyForm({

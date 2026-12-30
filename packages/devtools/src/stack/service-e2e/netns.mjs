@@ -14,7 +14,7 @@ const exitWith = (c) => {
 process.stdin.on("end", () => process.exit(1)).resume();
 
 ip("link", "set", "lo", "up");
-const service = exitWith(spawn("unshare", ["--net", process.execPath, here("./fake-mcp.mjs")], { stdio: "inherit" }));
+const service = exitWith(spawn("unshare", ["--net", process.execPath, cfg.service ?? here("./fake-mcp.mjs")], { stdio: "inherit" }));
 while (netOf(service.pid) === netOf("self")) await new Promise((r) => setTimeout(r, 20));
 ip("link", "add", "wolf0", "type", "veth", "peer", "name", "svc0");
 ip("link", "set", "svc0", "netns", String(service.pid));

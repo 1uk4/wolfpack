@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectionSealContext, seal as sealKey } from "@wolfpack/client/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeHub } from "./__fixtures__/hub.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { createConnections, type Connections } from "./connections.js";
@@ -31,73 +31,6 @@ vi.mock("node:fs", async (original) => {
 const OLD = "old-service-key-0001";
 const NEW = "new-service-key-0002";
 const BAD = "bad-service-key-0003";
-
-async function fakeHub() {
-  const hub = {
-    down: false,
-    stall: false,
-    stalled: 0,
-    refuseCatalogue: false,
-    cataloguePosts: 0,
-    heldCatalogue: undefined as Promise<void> | undefined,
-    loseAcks: false,
-    publicKeys: [] as string[],
-    changes: [] as Record<string, unknown>[],
-    rules: [] as { id: string; service: "other"; allow: never[] }[],
-    acks: [] as { changeId: string; body: unknown }[],
-    catalogues: [] as { tools: { name: string }[] }[],
-    statuses: [] as unknown[],
-    url: "",
-    close: async () => {},
-  };
-  const server = http.createServer(async (req, res) => {
-    let raw = "";
-    for await (const chunk of req) raw += chunk;
-    if (hub.down) return void req.socket.destroy();
-    const body = raw ? JSON.parse(raw) : {};
-    const path = req.url!.replace("/v1/wolves/w1/", "");
-    const reply = (value: unknown, status = 200) => {
-      res.writeHead(status, { "content-type": "application/json" });
-      res.end(JSON.stringify(value));
-    };
-    if (hub.stall && path === "connection-changes") {
-      hub.stalled++;
-      res.writeHead(200, { "content-type": "application/json" });
-      return void res.write("{");
-    }
-    if (path.endsWith("/catalogue")) {
-      hub.cataloguePosts++;
-      const held = hub.heldCatalogue;
-      hub.heldCatalogue = undefined;
-      await held;
-      if (hub.refuseCatalogue) return reply({ error: { code: "internal", message: "no" } }, 500);
-    }
-    if (path === "connection-key") {
-      hub.publicKeys.push(body.publicKey);
-      return reply({ fingerprint: "0123456789abcdef" });
-    }
-    if (path === "connection-changes") return reply({ changes: hub.changes });
-    if (path === "connection-rules") return reply({ connections: hub.rules, blocks: [] });
-    const ack = /^connection-changes\/(.+)\/ack$/.exec(path);
-    if (ack) {
-      if (hub.loseAcks) return void req.socket.destroy();
-      hub.acks.push({ changeId: ack[1]!, body });
-      hub.changes = hub.changes.filter((c) => c.changeId !== ack[1]);
-      return reply({ ok: true });
-    }
-    if (path.endsWith("/catalogue")) hub.catalogues.push(body);
-    if (path.endsWith("/status")) hub.statuses.push(body);
-    reply({ ok: true });
-  });
-  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  hub.url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  hub.close = () =>
-    new Promise((done) => {
-      server.closeAllConnections();
-      server.close(() => done());
-    });
-  return hub;
-}
 
 let den = "";
 let hub: Awaited<ReturnType<typeof fakeHub>>;
@@ -622,5 +555,93 @@ describe("service keys on the wolf", () => {
     await expect.poll(() => hub.publicKeys.length).toBeGreaterThan(before);
     hub.down = true;
     await expect.poll(outages).toBe(2);
+  });
+});
+
+describe("running an approved call", () => {
+  const approvedCall = { connectionId: "cn-a", tool: "read", args: {}, summary: "Read", emailGuests: false };
+  const signal = () => new AbortController().signal;
+
+  async function ready() {
+    const c = await connected();
+    const hash = (await c.toolHash("cn-a", "read", signal()))!;
+    const rule = { tool: "read", hash };
+    hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [rule] }];
+    return { c, rule, hash, generation: c.credential("cn-a")!.generation };
+  }
+
+  it("calls a tool set to ask or to allow, and nothing that is off, changed or blocked now", async () => {
+    const { c, rule, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done", text: "data" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "done" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "off" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [], ask: [{ ...rule, hash: "0".repeat(64) }] }];
+    expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "changed" });
+    hub.rules = [{ id: "cn-a", service: "other", allow: [rule] }];
+    for (const block of [{ service: service.origin, tool: "read" }, { service: service.origin }]) {
+      hub.blocks = [block];
+      expect(await c.runFor(hash)(approvedCall, signal())).toMatchObject({ status: "not_sent", refusal: "blocked" });
+    }
+    hub.blocks = [];
+    const guarded = { ...approvedCall, precondition: { eventId: "ev-1", etag: '"1"' } };
+    expect(await c.runFor(hash)(guarded, signal())).toMatchObject({ status: "not_sent" });
+    expect(service.state.calls).toBe(2);
+  });
+
+  it("lists the tools anew for each hash, and gives up when the signal aborts", async () => {
+    const { c, rule } = await ready();
+    const listed = service.state.listed;
+    expect(await c.toolHash("cn-a", "read", signal())).toBe(rule.hash);
+    expect(service.state.listed).toBe(listed + 1);
+    const release = hold("tools/list");
+    const stop = new AbortController();
+    const hash = c.toolHash("cn-a", "read", stop.signal);
+    stop.abort();
+    await expect(hash).rejects.toThrow("stopping");
+    release();
+  });
+
+  it("sends nothing for a signal already aborted", async () => {
+    const { c, hash } = await ready();
+    expect(await c.runFor(hash)(approvedCall, AbortSignal.abort())).toMatchObject({ status: "not_sent" });
+    expect(service.state.calls).toBe(0);
+  });
+
+  it.each([
+    ["a disconnect", "tools/list", "not_sent", 0],
+    ["a disconnect", "tools/call", "unknown", 1],
+    ["a key replacement", "tools/list", "not_sent", 0],
+    ["a key replacement", "tools/call", "unknown", 1],
+  ] as const)("acknowledges %s during %s only once the run has settled", async (what, method, status, calls) => {
+    const { c, generation, hash } = await ready();
+    const release = hold(method);
+    let settle = () => {};
+    const settled = new Promise<void>((done) => (settle = done));
+    let outcome: unknown;
+    const use = c.withConnection("cn-a", generation, async (stop) => {
+      outcome = await c.runFor(hash)(approvedCall, stop);
+      await settled;
+      return outcome;
+    });
+    await expect.poll(() => service.state.waiting).toContain(method);
+    service.state.hold[method] = undefined;
+    if (what === "a disconnect") hub.changes.push(disconnect("ch-off"));
+    else await keyChange("ch-2", NEW);
+    const acked = hub.acks.length;
+    const synced = c.sync();
+    await expect.poll(() => outcome).toMatchObject({ status });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(hub.acks).toHaveLength(acked);
+    let entered = false;
+    expect(await c.withConnection("cn-a", generation, async () => (entered = true))).toBeUndefined();
+    expect(entered).toBe(false);
+    settle();
+    await synced;
+    expect(lastAck()).toEqual({ ok: true });
+    release();
+    await use;
+    expect(service.state.calls).toBe(calls);
   });
 });

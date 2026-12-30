@@ -26,6 +26,14 @@ function reasonOf({ kind }: GatewayError): ConnectionFailureReason {
       return "private_network";
     case "refused_address":
       return "address_refused";
+    case "stale_sign_in":
+    case "sign_in_refused":
+    case "wrong_address":
+    case "wrong_permissions":
+    case "no_registration":
+      return kind;
+    case "needs_sign_in":
+      return "sign_in_refused";
     default:
       return "not_a_service";
   }

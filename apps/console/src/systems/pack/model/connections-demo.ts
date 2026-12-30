@@ -1,4 +1,4 @@
-import type { Connection, ConnectionTool } from "@wolfpack/protocol";
+import type { Connection, ConnectionSignIn, ConnectionTool } from "@wolfpack/protocol";
 import type { ConnectionsApi } from "../../../shared/query/connections-service";
 import { POSTHOG_ROWS } from "./posthog-rows";
 
@@ -9,6 +9,7 @@ const connection = (id: string, name: string, over: Partial<Connection> = {}): C
   service: "other",
   name,
   url: `https://${name}/mcp`,
+  auth: "key",
   keyHeader: "Authorization",
   state: "connected",
   keyPending: false,
@@ -34,6 +35,7 @@ function otherTools(): ConnectionTool[] {
   return [
     tool("read_notes", { hints: { readOnly: true }, ...allowed }),
     tool("search_notes", { hints: { readOnly: true }, mode: "allow", status: "changed" }),
+    tool("send_note", { mode: "ask", status: "ask" }),
     tool("delete_everything", { hints: { destructive: true }, status: "blocked" }),
     tool("old_export", { status: "unavailable", mode: "allow", description: undefined, hash: undefined, hints: undefined }),
     tool(`<img src=x onerror=alert(1)>_${"x".repeat(90)}`, { description: `<a href="https://example.com">click</a> \u202e${long}`.slice(0, 1000) }),
@@ -45,7 +47,7 @@ function posthogTools(): ConnectionTool[] {
   const [dashboards, insights, flags, projects] = POSTHOG_ROWS;
   return POSTHOG_ROWS.flatMap((row) =>
     row.tools.flatMap((name, i) => {
-      if (row === dashboards) return [tool(name, allowed)];
+      if (row === dashboards) return [tool(name, i ? { mode: "ask", status: "ask" } : allowed)];
       if (row === insights) return [tool(name, { mode: "allow", status: "changed" })];
       if (row === flags) return i === 0 ? [tool(name, { status: "blocked" })] : i === 1 ? [] : [tool(name, allowed)];
       return [tool(name, row === projects ? { status: "blocked" } : {})];
@@ -54,7 +56,12 @@ function posthogTools(): ConnectionTool[] {
 }
 
 function changedPosthogTools(): ConnectionTool[] {
-  return POSTHOG_ROWS.flatMap((row) => row.tools.map((name, i) => tool(name, i < 2 ? { mode: "allow", status: "changed" } : allowed)));
+  const [dashboards, , , , , charts] = POSTHOG_ROWS;
+  return POSTHOG_ROWS.flatMap((row) => {
+    const changed = { mode: row === dashboards ? "ask" : "allow", status: "changed" } as const;
+    const count = row === charts ? row.tools.length - 1 : 2;
+    return row.tools.map((name, i) => tool(name, i < count ? changed : allowed));
+  });
 }
 
 const states = (): Connection[] => [
@@ -71,12 +78,39 @@ const states = (): Connection[] => [
   connection("cn-leaving", "leaving.example.com", { state: "disconnecting" }),
 ];
 
+const later = () => new Date(Date.now() + 30 * 60_000).toISOString();
+const offer = (attemptId = "ch-demo", privateOrigin?: string): ConnectionSignIn => ({
+  attemptId,
+  authorizeUrl: "https://login.example.com/authorize?state=demo",
+  issuer: "https://login.example.com",
+  tokenOrigin: "https://token.example.com",
+  expiresAt: later(),
+  ...(privateOrigin ? { privateOrigin } : {}),
+});
+const signing = (id: string, over: Partial<Connection>) =>
+  connection(`cn-si-${id}`, `${id}.example.com`, { auth: "oauth", keyHeader: undefined, state: "needs_sign_in", ...over });
+
+const signInStates = (): Connection[] => [
+  signing("asking", { state: "waiting", signInPending: "start" }),
+  signing("ready", { signIn: offer() }),
+  signing("checking", { state: "waiting", signInPending: "finish" }),
+  signing("connected", { state: "connected" }),
+  signing("again", { state: "connected", signIn: offer() }),
+  signing("needs", {}),
+  signing("off", { state: "off" }),
+  signing("leaving", { state: "off", signOutPending: true }),
+  signing("stale", { failure: failed("stale_sign_in") }),
+  signing("wrong", { signIn: offer(), failure: failed("wrong_address") }),
+  signing("private", { url: "http://tools.internal.example/mcp", failure: failed("private_network") }),
+  signing("revoke", { state: "off", failure: failed("revoke_failed") }),
+];
+
 const made = new Map<string, ConnectionsApi>();
 
 export function demoConnections(scenario: string): ConnectionsApi {
   const existing = made.get(scenario);
   if (existing) return existing;
-  let rows = scenario === "empty" || scenario === "nokey" ? [] : states();
+  let rows = scenario === "empty" || scenario === "nokey" ? [] : [...states(), ...signInStates()];
   const tools: Record<string, ConnectionTool[]> = {
     "cn-posthog": posthogTools(),
     "cn-changed": changedPosthogTools(),
@@ -86,15 +120,39 @@ export function demoConnections(scenario: string): ConnectionsApi {
     "cn-header": otherTools().slice(0, 1),
   };
   let planted = false;
+  for (const id of ["cn-si-connected", "cn-si-again"]) tools[id] = [tool("read_notes", { hints: { readOnly: true }, ...allowed })];
   const find = (id: string) => rows.find((c) => c.id === id)!;
+  const change = (id: string, over: Partial<Connection>) => {
+    rows = rows.map((c) => (c.id === id ? { ...c, ...over } : c));
+    return { connection: find(id) };
+  };
+  const answers = new Map<string, { at: number; apply: () => void }>();
+  const answer = (id: string, apply: () => void) => answers.set(id, { at: Date.now() + 2000, apply });
+  const settle = () => {
+    for (const [id, a] of answers) {
+      if (a.at > Date.now()) continue;
+      answers.delete(id);
+      a.apply();
+    }
+  };
+  const start = (id: string, attemptId: string, privateOrigin?: string) =>
+    answer(id, () =>
+      change(id, {
+        signInPending: undefined,
+        signIn: offer(attemptId, privateOrigin),
+        ...(find(id).state === "connected" ? {} : { state: "needs_sign_in" }),
+      }),
+    );
   const api: ConnectionsApi = {
     list: async ({ path }) => {
       if (scenario === "changed" && !planted) window.localStorage.setItem(`wolfpack:connection-key:demo:changed:${path.name}`, "0000000000000000");
       planted = true;
+      settle();
       const wolfKey = { publicKey: `CQ${"A".repeat(41)}`, fingerprint: "0000000000000000", registeredAt: AT };
       return { connections: rows, ...(scenario === "nokey" ? {} : { wolfKey }) };
     },
     get: async ({ path }) => {
+      settle();
       const list = tools[path.id] ?? [];
       return {
         connection: find(path.id),
@@ -106,13 +164,44 @@ export function demoConnections(scenario: string): ConnectionsApi {
       };
     },
     create: async ({ body }) => {
-      const c = connection(body.id, body.name, { service: body.service, url: body.url, keyHeader: body.keyHeader, state: "waiting", keyPending: true });
+      if (body.auth === "oauth") {
+        const made = signing(body.id, { id: body.id, name: body.name, url: body.url, state: "waiting", signInPending: "start" });
+        rows = [...rows, made];
+        start(body.id, body.changeId, body.privateOrigin);
+        return { connection: made };
+      }
+      const c = connection(body.id, body.name, {
+        service: body.service,
+        url: body.url,
+        keyHeader: body.keyHeader,
+        state: "waiting",
+        keyPending: true,
+      });
       rows = [...rows, c];
       return { connection: c };
     },
     replaceKey: async ({ path }) => {
       rows = rows.map((c) => (c.id === path.id ? { ...c, state: "waiting", keyPending: true, failure: undefined } : c));
       return { connection: find(path.id) };
+    },
+    startSignIn: async ({ path, body }) => {
+      start(path.id, body.changeId, body.privateOrigin);
+      const state = find(path.id).state === "connected" ? "connected" : "waiting";
+      return change(path.id, { state, signInPending: "start", signIn: undefined, failure: undefined });
+    },
+    finishSignIn: async ({ path }) => {
+      answer(path.id, () => {
+        change(path.id, { state: "connected", signInPending: undefined, signIn: undefined });
+        tools[path.id] ??= [tool("read_notes", { hints: { readOnly: true } })];
+      });
+      const state = find(path.id).state === "connected" ? "connected" : "waiting";
+      return change(path.id, { state, signInPending: "finish", failure: undefined });
+    },
+    signOut: async ({ path }) => {
+      answers.delete(path.id);
+      delete tools[path.id];
+      answer(`${path.id}:out`, () => change(path.id, { signOutPending: undefined }));
+      return change(path.id, { state: "off", signOutPending: true, signInPending: undefined, signIn: undefined, failure: undefined });
     },
     disconnect: async ({ path }) => {
       rows = rows.map((c) => (c.id === path.id ? { ...c, state: "disconnecting" } : c));
@@ -121,7 +210,8 @@ export function demoConnections(scenario: string): ConnectionsApi {
     setRules: async ({ path, body }) => {
       tools[path.id] = (tools[path.id] ?? []).map((t) => {
         const rule = body.rules.find((r) => r.tool === t.name);
-        return !rule || t.status === "blocked" ? t : { ...t, mode: rule.mode, status: rule.mode === "allow" ? "allowed" : "off" };
+        const status = rule?.mode === "allow" ? "allowed" : rule?.mode;
+        return !rule || !status || t.status === "blocked" ? t : { ...t, mode: rule.mode, status };
       });
       return { ok: true };
     },

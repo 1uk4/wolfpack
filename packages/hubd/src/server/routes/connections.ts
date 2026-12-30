@@ -1,13 +1,19 @@
 import { keyFingerprint } from "@wolfpack/client/runtime";
 import {
   AckConnectionChangeBodySchema,
+  ClaimToolAskBodySchema,
+  FileToolAskBodySchema,
+  ToolAskResultBodySchema,
   ConnectionIdSchema,
+  ConnectionRulesQuerySchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
+  FinishSignInBodySchema,
   PageQuerySchema,
   PublishCatalogueBodySchema,
   PutToolRulesBodySchema,
   ReplaceConnectionKeyBodySchema,
+  StartSignInBodySchema,
   WolfConnectionKeySchema,
   type ServiceBlock,
 } from "@wolfpack/protocol";
@@ -23,6 +29,9 @@ export const CONNECTION_ROUTE_NAMES = [
   "hubCreateConnection",
   "hubGetConnection",
   "hubReplaceConnectionKey",
+  "hubStartConnectionSignIn",
+  "hubFinishConnectionSignIn",
+  "hubSignOutConnection",
   "hubDeleteConnection",
   "hubPutConnectionRules",
   "hubPutConnectionKey",
@@ -31,6 +40,10 @@ export const CONNECTION_ROUTE_NAMES = [
   "hubPutConnectionStatus",
   "hubPutConnectionCatalogue",
   "hubConnectionRules",
+  "hubFileToolAsk",
+  "hubListToolAsks",
+  "hubClaimToolAsk",
+  "hubToolAskResult",
 ] as const;
 type Name = (typeof CONNECTION_ROUTE_NAMES)[number];
 
@@ -50,7 +63,7 @@ function wolfFor(ctx: HubCtx, { req, identity, params }: RouteArgs): string {
 }
 const connectionId = (params: Record<string, string>) => parseBody(ConnectionIdSchema, params.id);
 
-async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
+export async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
   const pack = await readPack(ctx.dataDir).catch(() => undefined);
   if (!pack) throw new HubError("engine_error", "pack.yaml cannot be read, so the service blocks are unknown");
   return pack.serviceBlocks ?? [];
@@ -85,6 +98,18 @@ const handlers: Record<Name, Handler> = {
   hubReplaceConnectionKey: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, ReplaceConnectionKeyBodySchema);
     send(a.res, 200, { connection: ctx.connections.replaceKey(wolf, connectionId(a.params), b) });
+  },
+  hubStartConnectionSignIn: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, ownerFor, StartSignInBodySchema);
+    send(a.res, 200, { connection: ctx.connections.startSignIn(wolf, connectionId(a.params), b) });
+  },
+  hubFinishConnectionSignIn: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, ownerFor, FinishSignInBodySchema);
+    send(a.res, 200, { connection: ctx.connections.finishSignIn(wolf, connectionId(a.params), b) });
+  },
+  hubSignOutConnection: (ctx, a) => {
+    const wolf = ownerFor(ctx, a);
+    send(a.res, 200, { connection: ctx.connections.signOut(wolf, connectionId(a.params)) });
   },
   hubDeleteConnection: (ctx, a) => {
     const wolf = ownerFor(ctx, a);
@@ -127,7 +152,27 @@ const handlers: Record<Name, Handler> = {
   hubConnectionRules: async (ctx, a) => {
     const wolf = wolfFor(ctx, a);
     const blocks = await packBlocks(ctx);
-    send(a.res, 200, { connections: ctx.connections.rules(wolf), blocks });
+    const { include } = parseBody(ConnectionRulesQuerySchema, Object.fromEntries(a.url.searchParams));
+    send(a.res, 200, { connections: ctx.connections.rules(wolf, include === "ask"), blocks });
+  },
+  hubFileToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, FileToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.file(wolf, b, blocks) });
+  },
+  hubListToolAsks: async (ctx, a) => {
+    const wolf = wolfFor(ctx, a);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { asks: ctx.connections.asks.list(wolf, blocks) });
+  },
+  hubClaimToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ClaimToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.claim(wolf, a.params.id!, b, blocks) });
+  },
+  hubToolAskResult: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ToolAskResultBodySchema);
+    send(a.res, 200, { ask: ctx.connections.asks.result(wolf, a.params.id!, b) });
   },
 };
 

@@ -72,7 +72,13 @@ beforeEach(async () => {
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
   hubServer = http.createServer((req, res) => {
     if (hub.down) return void req.socket.destroy();
-    const path = req.url!.replace("/v1/wolves/w1/", "");
+    const { pathname, searchParams } = new URL(req.url!, "http://hub");
+    const path = pathname.replace("/v1/wolves/w1/", "");
+    const known = hub.answer as { connections: object[] } | undefined;
+    const answer =
+      searchParams.get("include") === "ask" || !known?.connections
+        ? known
+        : { ...known, connections: known.connections.map((c) => ({ ...c, ask: undefined })) };
     if (path === `/v1/work/${LOOP}`) {
       const loop = { repeat: "0 2 * * *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
       const item = { id: LOOP, kind: "task", title: "Nightly", stage: "in_build", domain: "demo", dependsOn: [], loop };
@@ -81,7 +87,7 @@ beforeEach(async () => {
     }
     const body =
       path === "connection-rules"
-        ? hub.answer
+        ? answer
         : path === "connection-changes"
           ? { changes: hub.changes }
           : path.endsWith("/ack")
@@ -387,6 +393,11 @@ describe("service tools", () => {
       "blocked for the whole pack",
     ],
     ["unreadable", () => (hub.down = true), "could not be read from the hub"],
+    [
+      "ask-first",
+      () => (hub.answer = { connections: [{ id: "cn-a", service: "other", allow: [], ask: [{ tool: "read", hash: definitionHash(read) }] }], blocks: [] }),
+      "now needs the owner's OK",
+    ],
   ])("sends no call when the rules turn %s while the service is being connected to", async (_name, change, said) => {
     await turn(home, schema);
     service.onDiscover = change;

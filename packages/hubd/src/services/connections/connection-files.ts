@@ -11,14 +11,22 @@ import {
 } from "@wolfpack/protocol";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { HubError } from "../../server/errors.js";
+import { parseToolAsks, type StoredToolAsk } from "./tool-asks.js";
 
-export type StoredConnection = Omit<Connection, "wolf" | "keyPending"> & {
+export type StoredConnection = Omit<Connection, "wolf" | "keyPending" | "signInPending"> & {
   hasKey: boolean;
   allow: { tool: string; hash: string }[];
+  /** Ask-first rules, never also in `allow`; written only when there are any, so a hub that predates them refuses the file and allows nothing. */
+  ask?: { tool: string; hash: string }[];
   capturedAt: string | null;
   omitted?: number;
-  pending?: { kind: "key" | "disconnect"; changeId: string; privateOrigin?: string; seq: number };
+  pending?: { kind: PendingKind; changeId: string; privateOrigin?: string; seq: number };
+  signingOut?: { changeId: string; seq: number };
 };
+
+const PENDING_KINDS = ["key", "disconnect", "sign_in_start", "sign_in_finish"] as const;
+type PendingKind = (typeof PENDING_KINDS)[number];
+export const isSealedKind = (kind: PendingKind) => kind === "key" || kind === "sign_in_finish";
 
 export type WolfState = { key?: WolfConnectionKey; usedChangeIds: string[]; seq: number; connections: StoredConnection[] };
 
@@ -31,13 +39,21 @@ function parseState(wolf: string, raw: unknown): WolfState {
   need(Array.isArray(s.usedChangeIds) && Number.isInteger(s.seq) && Array.isArray(s.connections));
   if (s.key) WolfConnectionKeySchema.parse(s.key);
   for (const id of s.usedChangeIds) ConnectionChangeIdSchema.parse(id);
-  for (const { hasKey, allow, capturedAt, omitted, pending, ...rest } of s.connections) {
+  for (const c of s.connections) {
+    c.auth ??= "key";
+    const { hasKey, allow, ask, capturedAt, omitted, pending, signingOut, ...rest } = c;
+    need(rest.auth === "oauth" || rest.keyHeader !== undefined);
+    if (signingOut) {
+      need(Number.isInteger(signingOut.seq));
+      ConnectionChangeIdSchema.parse(signingOut.changeId);
+    }
     ConnectionSchema.parse({ ...rest, wolf, keyPending: false });
     need(typeof hasKey === "boolean" && (capturedAt === null || typeof capturedAt === "string"));
     need(omitted === undefined || Number.isInteger(omitted));
     for (const r of allow) ToolRuleSchema.parse({ ...r, mode: "allow" });
+    for (const r of ask ?? []) ToolRuleSchema.parse({ ...r, mode: "ask" });
     if (pending) {
-      need((pending.kind === "key" || pending.kind === "disconnect") && Number.isInteger(pending.seq));
+      need(PENDING_KINDS.includes(pending.kind) && Number.isInteger(pending.seq));
       ConnectionChangeIdSchema.parse(pending.changeId);
     }
   }
@@ -81,6 +97,8 @@ export function createConnectionFiles(dataDir: string, fs: SyncFilePort = create
   };
   const toolsName = (id: string) => `tools-${id}.json`;
   return {
+    readAsks: () => read(join(root, "asks.json"), parseToolAsks) ?? [],
+    writeAsks: (asks: StoredToolAsk[]) => write(root, "asks.json", JSON.stringify({ asks })),
     wolves: (): string[] => (fs.exists(root) ? fs.listDirs(root) : []),
     readState: (wolf: string) => read(join(root, wolf, "state.json"), (raw) => parseState(wolf, raw)),
     writeState: (wolf: string, state: WolfState) => write(join(root, wolf), "state.json", JSON.stringify(state)),

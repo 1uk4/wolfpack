@@ -24,6 +24,7 @@ describe("addresses", () => {
     ["mapped loopback", "::ffff:127.0.0.1"],
     ["mapped metadata", "::ffff:a9fe:a9fe"],
     ["NAT64 loopback", "64:ff9b::7f00:1"],
+    ["mapped cloud metadata in the carrier range", "::ffff:100.100.100.200"],
     ["NAT64 metadata", "64:ff9b::a9fe:a9fe"],
   ])("refuses %s even for an approved private service", async (_, address) => {
     service = await fakeService();

@@ -12,7 +12,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 
 ## What it guarantees
 
-- Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused, and so is any address on this machine's own interfaces (a service on the same host cannot be reached).
+- Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused. So are addresses in the carrier range `100.64.0.0/10`, which some VPNs use: services there aren't supported yet. So is any address on this machine's own interfaces (a service on the same host cannot be reached).
 - No redirect is followed. Answers are size capped and every operation has a time limit.
 - A tool call is sent at most once. After a failure the outcome says `not_sent` or `unknown`; after `not_sent` it is never sent.
 - A listing drops a tool nested too deeply to hash and every tool whose name appears twice, and names them in `dropped`. Numbers are compared as JavaScript reads them, so a change below its precision is not seen; the caller never sees it either.

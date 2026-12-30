@@ -16,7 +16,7 @@ describe("addresses", () => {
     ["link-local IPv6", "fe80::1"],
     ["cloud metadata", "169.254.169.254"],
     ["cloud metadata in a private IPv6 range", "fd00:ec2::254"],
-    ["cloud metadata in the carrier range", "100.100.100.200"],
+    ["the carrier range", "100.64.0.1"],
     ["unspecified", "0.0.0.0"],
     ["unspecified IPv6", "::"],
     ["multicast", "224.0.0.1"],
@@ -31,7 +31,7 @@ describe("addresses", () => {
     expect(service.seen).toHaveLength(0);
   });
 
-  it.each(["10.1.2.3", "172.31.0.1", "192.168.0.9", "100.64.0.1", "fd12::1", "::ffff:10.0.0.1", "64:ff9b::a00:1"])(
+  it.each(["10.1.2.3", "172.31.0.1", "192.168.0.9", "fd12::1", "::ffff:10.0.0.1", "64:ff9b::a00:1"])(
     "refuses private %s unless this exact origin is approved",
     async (address) => {
       service = await fakeService();

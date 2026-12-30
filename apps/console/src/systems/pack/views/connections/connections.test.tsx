@@ -1,6 +1,6 @@
 import { button, mountView, text, tick, unmountView } from "../../../../testing/mount-view.tsx";
 
-import { generateMachineKeyPair, unseal } from "@wolfpack/client/browser";
+import { generateMachineKeyPair, unseal, V1ClientError } from "@wolfpack/client/browser";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { act } from "react";
@@ -30,9 +30,23 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
 // One wolf key for every test: the form remembers the first fingerprint it sees.
 const wolfKeys = generateMachineKeyPair();
 
-async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = [], omitted?: number) {
+async function setup(
+  route: string,
+  tools: unknown[] = [],
+  service = "other",
+  secondPage: unknown[] = [],
+  omitted?: number,
+  over: Record<string, unknown> = {},
+) {
   const pair = await wolfKeys;
-  const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
+  const calls = {
+    create: [] as { body: Record<string, string> }[],
+    rules: [] as { body: unknown }[],
+    start: [] as { body: Record<string, string> }[],
+    finish: [] as { body: Record<string, string> }[],
+    signOut: 0,
+  };
+  const fail = { finish: undefined as unknown };
   const connection = {
     id: "cn-1",
     wolf: "alpha",
@@ -43,6 +57,7 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
     state: "connected",
     keyPending: false,
     updatedAt: "2026-01-01T00:00:00.000Z",
+    ...over,
   };
   const api = {
     connections: {
@@ -62,6 +77,19 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
         calls.create.push(a);
         return { connection };
       },
+      startSignIn: async (a: { body: Record<string, string> }) => {
+        calls.start.push(a);
+        return { connection };
+      },
+      finishSignIn: async (a: { body: Record<string, string> }) => {
+        calls.finish.push(a);
+        if (fail.finish) throw fail.finish;
+        return { connection };
+      },
+      signOut: async () => {
+        calls.signOut++;
+        return { connection };
+      },
       setRules: async (a: { body: unknown }) => {
         calls.rules.push(a);
         return { ok: true };
@@ -69,7 +97,7 @@ async function setup(route: string, tools: unknown[] = [], service = "other", se
     },
   };
   const m = await mountView(<WolfPage name="alpha" embedded />, { hash: `#/settings?page=wolves&wolf=alpha&${route}`, api });
-  return { ...m, calls, pair };
+  return { ...m, calls, pair, fail };
 }
 
 const click = async (el: Element | null | undefined) => {
@@ -218,5 +246,122 @@ describe("Connections screens", () => {
   it("says how many of a PostHog row's tools are available", async () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);
+  });
+});
+
+const PASTED = "http://127.0.0.1:47814/?code=not-a-real-code-123&state=abc";
+const offer = (over: Record<string, unknown> = {}) => ({
+  attemptId: "ch-attempt",
+  authorizeUrl: "https://login.example.com/authorize?state=abc",
+  issuer: "https://login.example.com",
+  tokenOrigin: "https://token.example.com",
+  expiresAt: "2999-01-01T00:00:00.000Z",
+  ...over,
+});
+const signingIn = (over: Record<string, unknown> = {}) => ({ auth: "oauth", keyHeader: undefined, state: "needs_sign_in", ...over });
+const open = (over: Record<string, unknown>, route = "connections=cn-1") => setup(route, [], "other", [], undefined, signingIn(over));
+const paste = async (host: Element, value: string) => {
+  await type(host.querySelector("#sign-in-address") as HTMLInputElement, value);
+  await click(button(host, /^Finish$/));
+};
+
+describe("Sign-in connections", () => {
+  it("shows that a service needs a sign-in or is off", async () => {
+    const needs = await open({}, "connections=list");
+    assert.match(text(needs.host), /Needs sign-in/);
+    assert.doesNotMatch(text(needs.host), /Connected/);
+    await unmountView();
+    const off = await open({ state: "off" }, "connections=list");
+    assert.match(text(off.host), /Off/);
+    assert.doesNotMatch(text(off.host), /Connected/);
+  });
+
+  it("creates a sign-in connection without any key", async () => {
+    const f = await setup("connections=other");
+    await type(f.host.querySelector('input[type="url"]') as HTMLInputElement, "https://tools.example.com/mcp");
+    await click(button(f.host, /^With a sign-in$/));
+    const { id, changeId, ...body } = f.calls.create[0]!.body;
+    assert.match(id!, /^cn-/);
+    assert.match(changeId!, /^ch-/);
+    assert.deepEqual(body, { auth: "oauth", service: "other", name: "tools.example.com", url: "https://tools.example.com/mcp" });
+  });
+
+  it("sends the pasted address only sealed to this attempt", async () => {
+    const f = await open({ signIn: offer() });
+    const link = f.host.querySelector('a[target="_blank"]')!;
+    assert.equal(link.getAttribute("href"), "https://login.example.com/authorize?state=abc");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+    await paste(f.host, `  ${PASTED}  `);
+    const body = f.calls.finish[0]!.body;
+    assert.equal(body.attemptId, "ch-attempt");
+    assert.equal(JSON.stringify(f.calls.finish).includes("not-a-real-code"), false);
+    assert.equal(f.host.innerHTML.includes("not-a-real-code"), false);
+    assert.equal((f.host.querySelector("#sign-in-address") as HTMLInputElement | null)?.value ?? "", "");
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed!, {
+      hostId: "alpha",
+      cmdId: body.changeId!,
+      slot: JSON.stringify(["sign_in", "cn-1", "ch-attempt", "https://tools.example.com/mcp", null]),
+    });
+    assert.equal(opened.key, PASTED);
+  });
+
+  it("sends nothing for an address the sign-in does not end on", async () => {
+    const f = await open({ signIn: offer() });
+    await paste(f.host, "https://login.example.com/authorize?code=abc");
+    assert.match(text(f.host), /not the address/);
+    assert.equal(f.calls.finish.length, 0);
+  });
+
+  it("starts again when the hub says the sign-in is over", async () => {
+    const f = await open({ signIn: offer() });
+    f.fail.finish = new V1ClientError("conflict", "that sign-in is over; start again");
+    await paste(f.host, PASTED);
+    assert.match(text(f.host), /That address is from an older sign-in\./);
+    await click(button(f.host, /^Sign in again$/));
+    assert.match(f.calls.start[0]!.body.changeId!, /^ch-/);
+  });
+
+  it("gives no link to a sign-in page that is not https", async () => {
+    for (const authorizeUrl of ["http://login.example.com/authorize", "javascript:alert(1)"]) {
+      const f = await open({ signIn: offer({ authorizeUrl }) });
+      assert.match(text(f.host), /not a safe address/);
+      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      await unmountView();
+    }
+  });
+
+  it("takes no address while the wolf's fingerprint is changed", async () => {
+    stored.set("wolfpack:connection-key:alpha", "1111111111111111");
+    const f = await open({ signIn: offer() });
+    assert.match(text(f.host), /fingerprint/);
+    assert.notEqual(f.host.querySelector('a[target="_blank"]'), null);
+    assert.equal(f.host.querySelector("#sign-in-address"), null);
+  });
+
+  it("sends an approval of a private address again on a retry", async () => {
+    const at = "2026-01-01T00:00:00.000Z";
+    const over = { url: "http://tools.internal.example/mcp", failure: { reason: "private_network", at } as Record<string, string> };
+    const f = await open(over);
+    await click(button(f.host, /^Yes, allow it$/));
+    over.failure.reason = "unreachable";
+    await unmountView();
+    const again = await open(over);
+    await click(button(again.host, /^Sign in again$|^Sign in$/));
+    assert.equal(again.calls.start[0]!.body.privateOrigin, "http://tools.internal.example");
+  });
+
+  it("signs out only after asking", async () => {
+    const f = await open({ state: "connected" });
+    await click(button(f.host, /^Sign out$/));
+    assert.equal(f.calls.signOut, 0);
+    assert.match(text(f.host), /everything off/);
+    await click(button(f.host, /^Confirm: sign out/));
+    assert.equal(f.calls.signOut, 1);
+  });
+
+  it("leaves a key connection's actions as they were", async () => {
+    const f = await setup("connections=cn-1");
+    assert.match(text(f.host), /Replace key/);
+    assert.doesNotMatch(text(f.host), /Sign in|Sign out/);
   });
 });

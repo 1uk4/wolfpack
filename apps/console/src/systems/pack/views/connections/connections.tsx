@@ -2,12 +2,14 @@
 import { ServiceUrlSchema, type Connection, type ListConnectionsResponse } from "@wolfpack/protocol";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useWritesEnabled } from "../../../../shared/app/app";
+import { refusalText } from "../../../../shared/app/refusal";
 import { loadOf } from "../../../../shared/query/hooks";
 import { QueryView } from "../../../../shared/query/query-view";
 import { goTo, useHashPath, useHashQuery } from "../../../../shared/shell/route-seam";
 import { Chip } from "../../../../shared/ui/page";
 import { SettingsGroup } from "../../../../shared/ui/settings-rows";
-import { useConnections, useKeyTrust, usePoll } from "../../hooks";
+import { useConnections, useConnectionWrites, useKeyTrust, usePoll } from "../../hooks";
 import { connectionChip, connectionsHref, isPending, POSTHOG_URL } from "../../model/connections";
 import { SettingsActions } from "../settings-actions";
 import { KeyForm, TrustNotice, type KeyTarget } from "./key-form";
@@ -53,14 +55,33 @@ function List({ wolf, rows, href }: { wolf: string; rows: Connection[]; href: (i
   );
 }
 
-function OtherAddress({ back, next }: { back: string; next: (url: string) => void }): ReactNode {
+const CHOICE = "flex flex-col items-start gap-2 rounded-2xl border border-border bg-card p-4";
+const hostName = (url: string) => new URL(url).host.slice(0, 64);
+
+function OtherAddress({ wolf, back, withKey, done }: { wolf: string; back: string; withKey: (url: string) => void; done: (id: string) => string }): ReactNode {
+  const writes = useWritesEnabled();
+  const { create } = useConnectionWrites(wolf, useHashQuery().get("demo"));
   const [url, setUrl] = useState("");
   const [bad, setBad] = useState(false);
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
+  const [error, setError] = useState<string | null>(null);
+  const checked = () => {
     const parsed = ServiceUrlSchema.safeParse(url.trim());
     setBad(!parsed.success);
-    if (parsed.success) next(parsed.data);
+    return parsed.success ? parsed.data : null;
+  };
+  const withSignIn = async () => {
+    const address = checked();
+    if (address === null || create.busy) return;
+    setError(null);
+    const id = `cn-${globalThis.crypto.randomUUID()}`;
+    const changeId = `ch-${globalThis.crypto.randomUUID()}`;
+    const r = await create.run({ id, changeId, auth: "oauth", service: "other", name: hostName(address), url: address });
+    if (r.ok) return goTo(done(id));
+    setError(refusalText(r.error));
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    checked();
   };
   return (
     <form className="flex flex-col gap-3" onSubmit={submit} noValidate>
@@ -81,12 +102,36 @@ function OtherAddress({ back, next }: { back: string; next: (url: string) => voi
           Enter an http or https address, without a user name, password or # part.
         </p>
       ) : null}
-      <p className={HINT}>You copy a key from the service. Its help pages say where to find it.</p>
-      <div className="flex flex-wrap justify-between gap-2">
+      <p className="text-sm">How does it let {wolf} in? The service's help pages say which.</p>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-3">
+        <div className={CHOICE}>
+          <button
+            type="button"
+            onClick={() => {
+              const address = checked();
+              if (address !== null) withKey(address);
+            }}
+            disabled={!url.trim()}
+            className={PRIMARY}
+          >
+            With a key
+          </button>
+          <p className={HINT}>You copy a key from the service.</p>
+        </div>
+        <div className={CHOICE}>
+          <button type="button" onClick={() => void withSignIn()} disabled={!url.trim() || !writes || create.busy} className={PRIMARY}>
+            {create.busy ? "Connecting…" : "With a sign-in"}
+          </button>
+          <p className={HINT}>You sign in on the service's own page.</p>
+        </div>
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div>
         <LinkButton href={back}>Back</LinkButton>
-        <button type="button" onClick={() => submit()} disabled={!url.trim()} className={PRIMARY}>
-          With a key
-        </button>
       </div>
     </form>
   );
@@ -117,8 +162,10 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
       {cancel}
       <h3 className="text-base font-semibold">Other service</h3>
       <OtherAddress
+        wolf={wolf}
         back={add}
-        next={(url) => {
+        done={(id) => href({ connections: id, new: "1" })}
+        withKey={(url) => {
           setAddress(url);
           goTo(href({ connections: "key", service: "other" }));
         }}
@@ -162,7 +209,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
       );
     const url = address ?? (query.get("demo") ? "https://tools.example.com/mcp" : null);
     if (url === null) return otherScreen;
-    const host = new URL(url).host.slice(0, 64);
+    const host = hostName(url);
     return (
       <>
         {cancel}
@@ -182,7 +229,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
         </>
       );
     const replace = query.get("replace");
-    if (replace) {
+    if (replace && c.auth === "key") {
       const privateOrigin = replace === "private" ? new URL(c.url).origin : c.privateOrigin;
       const back = href({ connections: c.id });
       return (

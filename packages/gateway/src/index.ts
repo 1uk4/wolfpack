@@ -1,14 +1,30 @@
 import { connectServiceOn, type ServiceConnection, type ServiceOptions } from "./client.js";
 import { guardedRequesterOn, type Requester, type RequesterOptions } from "./guarded-fetch.js";
 import { systemNetwork } from "./network.js";
+import { finishSignInOn, startSignInOn, type SignInOptions, type SignInStart } from "./oauth/sign-in.js";
+import { refreshTokensOn, revokeTokenOn } from "./oauth/tokens.js";
+import type { Limits, OAuthSession, SignInAttempt, TokenSet } from "./oauth/types.js";
 
 export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions, ToolListing } from "./client.js";
 export { definitionHash } from "./definition-hash.js";
 export { GatewayError, type FailureKind } from "./errors.js";
 export type { GuardedRequest, GuardedResponse, Requester, RequesterOptions } from "./guarded-fetch.js";
 export { decide, type Decision, type DecisionInput, type Refusal, type ToolRule } from "./rules.js";
+export type { PremadeClient, Provider, SignInOptions, SignInStart } from "./oauth/sign-in.js";
+export type { Limits, OAuthClient, OAuthSession, SignInAttempt, TokenAuthMethod, TokenSet } from "./oauth/types.js";
 export type { KeyStore, RuleStore, ServiceRules } from "./stores.js";
 
 export const connectService = (options: ServiceOptions): Promise<ServiceConnection> => connectServiceOn(systemNetwork, options);
 
 export const guardedRequester = (options: RequesterOptions): Requester => guardedRequesterOn(systemNetwork, options);
+
+export const startSignIn = (options: SignInOptions): Promise<SignInStart> => startSignInOn(systemNetwork, options);
+
+export const finishSignIn = (attempt: SignInAttempt, pasted: string, limits: Limits): Promise<{ tokens: TokenSet; session: OAuthSession }> =>
+  finishSignInOn(systemNetwork, attempt, pasted, limits);
+
+export const refreshTokens = (session: OAuthSession, refreshToken: string, limits: Limits): Promise<TokenSet> =>
+  refreshTokensOn(systemNetwork, session, refreshToken, limits);
+
+export const revokeToken = (session: OAuthSession, token: string, hint: "access_token" | "refresh_token", limits: Limits): Promise<boolean> =>
+  revokeTokenOn(systemNetwork, session, token, hint, limits);

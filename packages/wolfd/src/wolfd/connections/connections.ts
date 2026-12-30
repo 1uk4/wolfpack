@@ -1,5 +1,6 @@
 import {
   connectService,
+  type ApprovalPort,
   GatewayError,
   type CallOutcome,
   type ListedTool,
@@ -24,7 +25,7 @@ import { catalogueBody } from "./catalogue.js";
 import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
 import { createGoogleSignIn } from "./google-sign-in.js";
-import { googleService } from "./google.js";
+import { googleService, type GoogleService } from "./google.js";
 import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
 import { systemServices } from "./system.js";
 import type { WithConnection } from "./tool-asks.js";
@@ -39,6 +40,8 @@ const FRESH_MS = 5 * 60_000;
 export const blocksFor = (blocks: ConnectionRulesResponse["blocks"], service: string | undefined, origin: string | undefined) =>
   (service === "google" ? googleBlocks(blocks) : blocks).filter((b) => b.service === service || b.service === origin);
 
+type CallCheck = { rule: ToolRule | undefined; blocked: readonly string[]; ask?: boolean };
+
 export interface ServiceAccess {
   omitted(id: string): number;
   connection(id: string): { origin: string } | undefined;
@@ -47,8 +50,8 @@ export interface ServiceAccess {
     id: string,
     tool: string,
     args: Record<string, unknown>,
-    check: { rule: ToolRule | undefined; blocked: readonly string[] },
-    options?: { signal?: AbortSignal; recheck?: () => Promise<{ rule: ToolRule | undefined; blocked: readonly string[] } | undefined> },
+    check: CallCheck,
+    options?: { signal?: AbortSignal; recheck?: () => Promise<CallCheck | undefined>; approvals?: ApprovalPort },
   ): Promise<CallOutcome>;
 }
 
@@ -184,11 +187,11 @@ export function createConnections(o: ConnectionsOptions): Connections {
     record: ConnectionRecord,
     signal: AbortSignal,
     work: (s: ServiceConnection, key: string) => Promise<T>,
-    key = record.key,
+    { key = record.key, approvals }: { key?: string | undefined; approvals?: ApprovalPort | undefined } = {},
   ): Promise<T> {
-    if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, token));
+    if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, { key: token, approvals }));
     const service = parseGoogleUrl(record.url)
-      ? googleService({ connectionId: record.id, accessToken: async () => key, requester, retired: retirement(record).signal, rules: () => hub.rules() })
+      ? googleService({ connectionId: record.id, accessToken: async () => key, requester, retired: retirement(record).signal, rules: () => hub.rules(), approvals })
       : await connect(serviceOptions(record, signal, key));
     try {
       return await work(service, key);
@@ -399,7 +402,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     host: {
       records: open,
       store,
-      probe: (record, token) => withService(record, stopping.signal, (s) => s.listTools({ signal: stopping.signal }), token),
+      probe: (record, token) => withService(record, stopping.signal, (s) => s.listTools({ signal: stopping.signal }), { key: token }),
       adopt,
       retire,
       log: logOnce,
@@ -560,7 +563,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       if (!current(record)) throw gone();
       return tools;
     },
-    async call(id, tool, args, check, { signal, recheck } = {}) {
+    async call(id, tool, args, check, { signal, recheck, approvals } = {}) {
       const record = records?.get(id);
       if (!record) return { status: "not_sent", error: notConnected() };
       const stop = withStop(signal);
@@ -575,7 +578,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
           if (!current(record)) return { status: "not_sent" as const, error: gone() };
           if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
           return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
-        });
+        }, { approvals });
         if (outcome.status === "not_sent" && !outcome.refusal && !current(record)) return { status: "not_sent", error: gone() };
         await called(record, outcome, token, stop);
         return outcome;
@@ -613,10 +616,12 @@ export function createConnections(o: ConnectionsOptions): Connections {
     ready: () => records !== undefined && !stopping.signal.aborted,
     runFor:
       (approved) =>
-      async ({ connectionId, tool, args, precondition }, signal) => {
+      async (request, signal) => {
+        const { connectionId, tool, args, precondition } = request;
         const record = records?.get(connectionId);
         if (!record) return notSent(notConnected());
-        if (precondition) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
+        const google = parseGoogleUrl(record.url);
+        if (precondition && !google) return notSent(new GatewayError("refused", "this service cannot check that the item is unchanged"));
         const stop = whileCurrent(record, withStop(signal));
         const stopped = () => notSent(current(record) ? new GatewayError("aborted", "the call was stopped before it was sent") : gone());
         try {
@@ -625,6 +630,11 @@ export function createConnections(o: ConnectionsOptions): Connections {
           let token = "";
           const outcome = await withService(record, stop, async (s, key) => {
             token = key;
+            if (google) {
+              if (!current(record) || stop.aborted) return stopped();
+              if (currentHash !== approved) return notSent(new GatewayError("refused", "the tool's definition changed since it was approved"));
+              return (s as GoogleService).runApproved(request, stop);
+            }
             // Read last, so a tool switched off or blocked meanwhile is not called.
             const rules = await unlessAborted(stop, hub.rules()).catch(() => undefined);
             if (!rules) return stop.aborted ? stopped() : notSent(new GatewayError("refused", "the current service rules could not be read"));

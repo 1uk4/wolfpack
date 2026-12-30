@@ -111,7 +111,7 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
       if ("refusal" in ready) return ready.refusal;
       const google = session(http, accessToken, { maxResponseBytes, timeoutMs }, signal);
       return outcome(google, async () => {
-        const result = await ready.tool.run(ready.args, google);
+        const result = await (check.ask ? ready.tool.hold(ready.args, google) : ready.tool.run(ready.args, google));
         if (typeof result === "string") return result;
         return file(ready.tool, ready.args, { ...result, summary: google.redact(result.summary) });
       });

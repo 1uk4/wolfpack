@@ -110,6 +110,18 @@ describe("a Google connection in the hub store", () => {
     expect(store.rules("w2", false, { google: true })[0]!.allow).toEqual([]);
   });
 
+  it("starts invite_people on ask first, and lets the owner switch that off and on", () => {
+    store.create("w1", google());
+    publish();
+    const asked = () => (store.rules("w1", true, { google: true })[0]!.ask ?? []).map((r) => r.tool);
+    expect(asked()).toEqual(["invite_people"]);
+    store.putRules("w1", "cn-g", [{ tool: "invite_people", mode: "off", hash: HASH }]);
+    publish();
+    expect(asked()).toEqual([]);
+    store.putRules("w1", "cn-g", [{ tool: "invite_people", mode: "ask", hash: HASH }]);
+    expect(asked()).toEqual(["invite_people"]);
+  });
+
   it("cannot allow invite_people", () => {
     store.create("w1", google());
     publish();

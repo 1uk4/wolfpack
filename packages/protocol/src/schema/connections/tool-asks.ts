@@ -16,7 +16,7 @@ export const TOOL_ASKS_FINISHED_KEPT = 100;
 export const TOOL_ASKS_LISTED_MS = 72 * 60 * 60_000;
 /** A `sending` ask with no result after this long shows as `unknown`; a late result may replace it. */
 export const TOOL_ASK_SENDING_UNKNOWN_MS = 10 * 60_000;
-export const TOOL_ASK_SUMMARY_MAX = 500;
+export const TOOL_ASK_SUMMARY_MAX = 20_000;
 export const TOOL_ASK_REASON_MAX = 400;
 
 function sortedJson(value: unknown): string {

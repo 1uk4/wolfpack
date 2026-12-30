@@ -128,6 +128,14 @@ const update = z
   .refine(({ eventId: _, ...changes }) => Object.values(changes).length > 0, "give something to change")
   .refine(timesFit, TIMES);
 
+const changeAsk = (eventId: string, event: StoredEvent, changes: Details, why: string[]) =>
+  ask(eventId, event, ["Change an event.", ...why, ...eventLines(eventId, event), ...detailLines("New ", changes)]);
+
+async function deletion({ eventId }: { eventId: string }, google: Session): Promise<Ask> {
+  const event = await readEvent(google, eventId);
+  return ask(eventId, event, ["Delete an event.", ...eventLines(eventId, event)]);
+}
+
 export const calendarTools: Tool[] = [
   tool(
     "list_events",
@@ -167,6 +175,7 @@ export const calendarTools: Tool[] = [
   tool("invite_people", "Add a new event with guests, or invite guests to an existing event. The owner is asked first.", invitation, invite, {
     approved: invited,
     invites: true,
+    hold: invite,
   }),
   tool(
     "update_event",
@@ -177,9 +186,10 @@ export const calendarTools: Tool[] = [
       const timeOnly = Object.keys(changes).every((key) => key === "start" || key === "end");
       const why = needsOk(event, { timeOnly });
       if (why.length === 0) return patch(google, eventId, event, eventBody(changes, true), "none");
-      return ask(eventId, event, ["Change an event.", `Asking because ${why.join("; ")}.`, ...eventLines(eventId, event), ...detailLines("New ", changes)]);
+      return changeAsk(eventId, event, changes, [`Asking because ${why.join("; ")}.`]);
     },
     {
+      hold: async ({ eventId, ...changes }, google) => changeAsk(eventId, await readEvent(google, eventId), changes, []),
       async approved({ eventId, ...changes }, google, { precondition }) {
         const event = await unchanged(google, eventId, precondition);
         return patch(google, eventId, event, eventBody(changes, true), "none");
@@ -190,11 +200,9 @@ export const calendarTools: Tool[] = [
     "delete_event",
     "Delete an event. The owner is always asked first.",
     z.strictObject({ eventId: id }),
-    async ({ eventId }, google) => {
-      const event = await readEvent(google, eventId);
-      return ask(eventId, event, ["Delete an event.", ...eventLines(eventId, event)]);
-    },
+    deletion,
     {
+      hold: deletion,
       async approved({ eventId }, google, { precondition }) {
         const event = await unchanged(google, eventId, precondition);
         await write(() => google.send("deleteEvent", { id: eventId, query: { sendUpdates: "none" }, ifMatch: event.etag }));

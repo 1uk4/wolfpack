@@ -246,11 +246,14 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     }
     const stopped: [ToolResult, string] = [fail("Not sent: the turn was stopped."), "stopped"];
     if (c.signal?.aborted) return stopped;
-    if (found.ask) return d.askFirst ? d.askFirst(s, found.tool, input, c) : [fail("Not sent: asking the owner is not available on this wolf."), "refused"];
+    const google = s.service === "google";
+    if (found.ask && !d.askFirst) return [fail("Not sent: asking the owner is not available on this wolf."), "refused"];
+    if (found.ask && !google) return d.askFirst!(s, found.tool, input, c);
     try {
-      await c.keepIfAborted?.(
-        "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
-      );
+      if (!found.ask)
+        await c.keepIfAborted?.(
+          "Sending. If no other answer follows, the call was cut off: it may have happened; don't repeat it blindly. Check the result first.",
+        );
     } catch (e) {
       if (c.signal?.aborted) return stopped;
       d.log(`connections: a call could not be noted as being sent: ${e instanceof Error ? e.message : String(e)}`);
@@ -265,14 +268,17 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
       else if (!latest) refused = [fail(NO_RULES), "no_rules"];
       else if (!still) refused = [fail(`Not sent: ${unknownService(latest)}`), "no_service"];
       else if (!still.tool) refused = [fail(still.why), "refused"];
-      else if (still.ask) refused = [fail(`Not sent: ${JSON.stringify(args.tool)} now ${NEEDS_OK}. Call it again to ask.`), "refused"];
-      else return { rule: still.rule, blocked: still.blocked };
+      else if (still.ask && !found.ask) refused = [fail(`Not sent: ${JSON.stringify(args.tool)} now ${NEEDS_OK}. Call it again to ask.`), "refused"];
+      else return { rule: still.rule, blocked: still.blocked, ask: found.ask };
       return undefined;
     };
     if (c.signal?.aborted) return stopped;
-    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}) };
-    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked }, options);
+    const filing = google ? d.askFirst?.filing(s, found.tool, c) : undefined;
+    const options = { recheck, ...(c.signal ? { signal: c.signal } : {}), ...(filing ? { approvals: filing } : {}) };
+    const o = await d.services.call(s.id, found.tool.name, input, { rule: found.rule, blocked: found.blocked, ask: found.ask }, options);
     if (refused) return refused;
+    const asked = filing?.answered();
+    if (asked) return asked;
     return [outcomeText(o, c.signal?.aborted === true), o.status];
   }
 

@@ -345,7 +345,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
       if (cur.state === "disconnecting") throw conflict("this connection is being disconnected");
       if (cur.state === "off") throw conflict("this connection is off; sign in first");
       if (cur.service === "google" && rules.some((r) => r.tool === "invite_people" && r.mode === "allow"))
-        throw conflict("invite_people cannot be allowed until the wolf can ask first");
+        throw conflict("invite_people can ask first or be off, never be allowed");
       const published = new Map(files.readTools(wolf, id).map((t) => [t.name, t.hash]));
       for (const r of rules)
         if (r.mode !== "off" && published.get(r.tool) !== r.hash) throw conflict("a tool has changed since it was shown; reload and review it again");
@@ -485,7 +485,11 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         const c = find(d, id);
         if (c.seedRules) {
           const starting: Record<string, string> = googleStartingRules(parseGoogleUrl(c.url)!);
-          c.allow = body.tools.filter((t) => starting[t.name] === "allow").map((t) => ({ tool: t.name, hash: t.hash }));
+          const seeded = body.tools.flatMap(({ name, hash }): [string, Rule][] => {
+            const mode = starting[name];
+            return mode === "allow" || mode === "ask" ? [[name, { mode, hash }]] : [];
+          });
+          setRules(c, new Map(seeded));
           delete c.seedRules;
         }
         c.capturedAt = body.capturedAt;

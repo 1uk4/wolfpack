@@ -24,7 +24,7 @@ export type GoogleService = ServiceConnection & { runApproved: RunApproved };
 
 function rulesFor({ connections, blocks }: ConnectionRulesResponse, connectionId: string): ServiceRules {
   const held = connections.find((c) => c.id === connectionId);
-  const tools = Object.fromEntries((held?.allow ?? []).map((r) => [r.tool, { allow: true, definitionHash: r.hash }]));
+  const tools = Object.fromEntries([...(held?.allow ?? []), ...(held?.ask ?? [])].map((r) => [r.tool, { allow: true, definitionHash: r.hash }]));
   const mine = googleBlocks(blocks).filter((b) => b.service === held?.service || b.service === GOOGLE_ORIGINS[1]);
   return { tools, blocked: mine.some((b) => b.tool === undefined) ? Object.keys(tools) : mine.map((b) => b.tool!) };
 }

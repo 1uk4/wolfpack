@@ -9,6 +9,7 @@ Connects to MCP services over HTTP with a key, decides whether a tool may be cal
 - `connectService(options)`: connect, list tools with their definition hashes, call a tool, close. `callTool` takes the tool's rule, the pack blocks and the current hash, runs `decide`, and sends nothing when refused (`not_sent` with `refusal`).
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
 - `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
+- `ApprovalRequest`, `ApprovalPort` and `RunApproved` (`src/approval.ts`, types only): what a call that needs the owner's OK is filed with, and how it runs after a yes. An ask can come from a service's own check (a calendar event with guests) even when the tool's rule is allow. `summary`, `precondition` and `emailGuests` are part of what the owner approves: a `RunApproved` uses exactly those values and never works out `emailGuests` again. It applies the blocks and the current rule again, re-reads the event, and refuses when its ETag has changed. `summary` is plain text built from the arguments, escaped, with any service text marked as such.
 
 ## What it guarantees
 

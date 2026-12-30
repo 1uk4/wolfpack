@@ -223,6 +223,22 @@ describe("change set and diff routes", () => {
     for (const path of ["den/Connections/cn-a.json", "den/connections/cn-a.json"])
       expect(await reason(workspaceDiff(deps, set.id, path))).toBe("forbidden:denied");
   });
+  it("leaves the den's service keys out of the base diff", async () => {
+    mkdirSync(join(root, "den/connections"), { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(root, "den/connections/cn-tracked.json"), "secret\n");
+    writeFileSync(join(root, "kept.txt"), "a\n");
+    git("add", ".");
+    git("commit", "-qm", "first");
+    writeFileSync(join(root, "den/connections/cn-tracked.json"), "secret2\n");
+    writeFileSync(join(root, "den/connections/cn-new.json"), "secret\n");
+    symlinkSync("den/connections/cn-new.json", join(root, "link.txt"));
+    writeFileSync(join(root, "kept.txt"), "b\n");
+    deps.den = join(root, "den");
+    const set = deps.changes!.openSet({ threadId: "w/home", root, baseRef: "main" });
+    expect((await workspaceBaseDiff(deps, set.id)).files.map((f) => f.path)).toEqual(["kept.txt"]);
+  });
   it("answers the base diff from a 2 s cache", async () => {
     const set = await seeded();
     let clock = 0;

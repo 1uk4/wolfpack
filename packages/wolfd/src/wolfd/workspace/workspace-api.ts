@@ -179,7 +179,11 @@ export function workspaceBaseDiff(deps: WorkspaceApiDeps, setId: string | null):
   const c = deps.state.baseDiffs.get(set.id);
   if (c && now - c.at < BASE_DIFF_TTL_MS) return c.value;
   for (const [k, v] of deps.state.baseDiffs) if (now - v.at >= BASE_DIFF_TTL_MS) deps.state.baseDiffs.delete(k);
-  const value = deps.changes!.baseDiff(set.id);
+  const value = deps.changes!.baseDiff(set.id).then(async (diff) => {
+    const files: BaseDiff["files"] = [];
+    for (const file of diff.files) if (!(await holdsServiceKeys(deps, join(set.root, file.path)))) files.push(file);
+    return { ...diff, files };
+  });
   deps.state.baseDiffs.set(set.id, { at: now, value });
   value.catch(() => {
     if (deps.state.baseDiffs.get(set.id)?.value === value) deps.state.baseDiffs.delete(set.id);

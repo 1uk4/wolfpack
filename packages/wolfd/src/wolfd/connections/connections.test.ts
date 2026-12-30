@@ -575,6 +575,25 @@ describe("service keys on the wolf", () => {
     expect(again.connection("cn-a")).toBeUndefined();
   });
 
+  it("stops recording made-up disconnects when full, takes no key then, and still records a real one", async () => {
+    const c = await connected();
+    const marks = () => JSON.parse(readFileSync(file("marks.json"), "utf8")) as Record<string, { disconnectedAt?: number }>;
+    const filler = Object.fromEntries(Array.from({ length: 999 }, (_, i) => [`cn-old-${i}`, { disconnectedAt: 1 }]));
+    writeFileSync(file("marks.json"), JSON.stringify({ ...marks(), ...filler }));
+    const held = await keyChange("ch-2", NEW, { id: "cn-never", held: true });
+    hub.changes.push({ kind: "disconnect", connectionId: "cn-never", changeId: "ch-off-never" });
+    await c.sync();
+    expect(Object.keys(marks())).toHaveLength(1000);
+    hub.changes.push(held);
+    await c.sync();
+    expect(lastAck()).toMatchObject({ ok: false, reason: "store_failed" });
+    expect(existsSync(file("cn-never.json"))).toBe(false);
+    hub.changes.push(disconnect("ch-off"));
+    await c.sync();
+    expect(marks()["cn-a"]).toEqual({ disconnectedAt: clock });
+    expect(marks()["cn-old-0"]).toEqual({ disconnectedAt: 1 });
+  });
+
   it("still retries a newer tool list after an older publish finishes late", async () => {
     const c = await connected();
     let release = () => {};

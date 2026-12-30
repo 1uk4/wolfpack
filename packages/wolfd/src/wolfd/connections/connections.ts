@@ -11,6 +11,8 @@ const REGISTER_MS = 60_000;
 const LIST_MS = 5 * 60_000;
 const REFRESH_AT_ONCE = 3;
 const FRESH_MS = 5 * 60_000;
+// A disconnect may name a connection whose key this wolf has not seen yet, so ids cannot be checked, only counted.
+const MARKS_MAX = 1000;
 
 export interface ServiceAccess {
   omitted(id: string): number;
@@ -214,6 +216,11 @@ export function createConnections(o: ConnectionsOptions): Connections {
     const all = open();
     const marks = store.marks();
     if (marks[change.connectionId]?.disconnectedAt !== undefined) return failed(replayed("this service was disconnected; add it again"));
+    // When full, a disconnect may have gone unrecorded, so no key is safe to take.
+    if (Object.keys(marks).length >= MARKS_MAX) {
+      logOnce(`marks.json holds ${MARKS_MAX} connections; no key is taken until old entries are removed from it`);
+      return failed({ reason: "store_failed", message: "the wolf has too many disconnected services to take a key; see its log" });
+    }
     const old = all.get(change.connectionId);
     if (old && (old.url !== change.url || old.keyHeader !== change.keyHeader))
       return failed({ reason: "address_refused", message: "the address and header of a connection never change; disconnect it and add it again" });
@@ -277,6 +284,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
   function disconnect({ connectionId: id, changeId }: ConnectionChange): void {
     const all = open();
     const held = all.get(id);
+    const known = held !== undefined;
     if (held) retirement(held).abort();
     all.delete(id);
     listings.delete(id);
@@ -285,6 +293,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
     try {
       const marks = store.marks();
       const first = marks[id]?.disconnectedAt === undefined;
+      if (!known && !marks[id] && Object.keys(marks).length >= MARKS_MAX) return;
       store.writeMarks({ ...marks, [id]: { disconnectedAt: now() } });
       // For as long as an older key change is still fresh, this shows that marks.json has something to lose.
       if (first) {

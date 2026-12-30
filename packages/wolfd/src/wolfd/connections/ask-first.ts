@@ -38,12 +38,13 @@ export function createAskFirst(d: AskFirstDeps): AskFirst {
       // A subagent's answer goes to the thread that owns it. No record: the home thread.
       const owner = String(own?.kind === "task" ? own.ownerConversationId : c.conversationId);
       const thread = loadThreads(d.den).find((t) => t.conversationId === owner)?.id;
+      const tokens = (await credential.tokens?.()) ?? [];
       const port = d.asks.port({
         service: s.service,
         origin: held.origin,
         definitionHash: tool.hash,
         credentialGeneration: credential.generation,
-        key: credential.key,
+        key: [credential.key, ...tokens],
         thread,
       });
       const request = { connectionId: s.id, tool: tool.name, args, summary: `Call ${tool.name} on ${s.service}`, emailGuests: false };

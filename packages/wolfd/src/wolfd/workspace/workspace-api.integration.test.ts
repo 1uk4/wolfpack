@@ -217,6 +217,19 @@ describe("change set and diff routes", () => {
     rmSync(join(keys, "cn-a.json"));
     expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
   });
+  it("never reads, lists or diffs the sign-in files of the den", async () => {
+    const tokens = join(root, "den/connections/tokens");
+    mkdirSync(tokens, { recursive: true });
+    for (const name of ["cn-a.json", "cn-a.lock"]) writeFileSync(join(tokens, name), "secret");
+    deps.den = join(root, "den");
+    const set = deps.changes!.openSet({ threadId: "w/home", root });
+    for (const name of ["cn-a.json", "cn-a.lock"]) {
+      const path = `den/connections/tokens/${name}`;
+      expect(await reason(workspaceFile(deps, root, path, null))).toBe("forbidden:denied");
+      expect(await reason(workspaceDiff(deps, set.id, path))).toBe("forbidden:denied");
+    }
+    expect(await reason(workspaceListing(deps, root, "den/connections/tokens"))).toBe("forbidden:denied");
+  });
   it("refuses the key folder under another spelling, and when the folder itself is gone", async () => {
     deps.den = den;
     const set = deps.changes!.openSet({ threadId: "w/home", root: base });

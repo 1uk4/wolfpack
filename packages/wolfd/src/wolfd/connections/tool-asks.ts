@@ -46,7 +46,7 @@ export interface ToolAskContext {
   origin: string;
   definitionHash: string;
   credentialGeneration: string;
-  key: string;
+  key: string | string[];
   thread?: string | undefined;
 }
 
@@ -81,10 +81,10 @@ const isAbsent = (e: unknown) => {
 };
 const nameOf = (e: unknown) => (e instanceof Error ? e.name : "error");
 
-function checkJson(value: unknown, key: string, depth: number): void {
+function checkJson(value: unknown, key: string | string[], depth: number): void {
   if (depth > MAX_DEPTH) throw new ToolAskRefused("the arguments are nested too deeply");
   const noKey = (text: string) => {
-    if (key && text.includes(key)) throw new ToolAskRefused("the arguments contain the service key");
+    if ([key].flat().some((k) => k && text.includes(k))) throw new ToolAskRefused("the arguments contain the service key");
   };
   if (value === null || typeof value === "boolean") return;
   if (typeof value === "string") return noKey(value);
@@ -135,6 +135,7 @@ function outcomeOf(o: CallOutcome): Ended {
     case "not_sent":
       if (o.refusal) return unsent(`the tool is ${o.refusal}`);
       // A refusal's message is our own text and says what changed; other errors can carry the service's. Console parser: thread-message.ts.
+      if (o.error.kind === "wrong_key") return unsent(`it was not done: ${o.error.message}`);
       return unsent(o.error.kind === "refused" ? `it was refused: ${o.error.message}` : `it could not be sent (${o.error.kind})`);
     default:
       return unknown(`no usable answer came back (${o.error.kind})`);

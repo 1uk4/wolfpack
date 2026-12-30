@@ -15,17 +15,37 @@ export const FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
   address_refused: "This address is never allowed. It points at the wolf's own computer or at a metadata address.",
   not_a_service: "The address did not answer like a tool service.",
   store_failed: "The wolf could not save the key file.",
+  stale_sign_in: "That address is from an older sign-in.",
+  sign_in_refused: "The service refused the sign-in.",
+  wrong_address: "That is not the address the sign-in ends on.",
+  wrong_permissions: "The service did not grant the permissions that are needed.",
+  no_registration: "This service does not let wolfpack register itself.",
+  revoke_failed: "The service did not confirm the sign-out. The wolf deleted its copy.",
+};
+
+export const SIGN_IN_NOT_PROTECTED = NOT_PROTECTED.replace("this key", "this sign-in");
+
+export const SIGN_IN_FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
+  ...FAILURE_TEXT,
+  bad_seal: "The wolf could not open the sealed address. Sign in again.",
+  replay:
+    "The wolf refused this sign-in as expired, already used or out of order. Sign in again while the wolf is online. If this keeps happening, check the clock on this computer and on the wolf's.",
+  rejected_key: "The service did not accept the sign-in.",
+  store_failed: "The wolf could not save the sign-in.",
 };
 
 export function connectionChip(c: Connection): { tone: "ok" | "warn" | "bad"; text: string } {
   if (c.state === "disconnecting") return { tone: "warn", text: "Disconnect pending" };
+  if (c.state === "off") return { tone: "warn", text: "Off" };
+  if (c.state === "needs_sign_in") return { tone: "warn", text: c.failure?.reason === "private_network" ? "Needs approval" : "Needs sign-in" };
   if (c.state === "waiting") return { tone: "warn", text: "Waiting for the wolf" };
   if (c.state === "key_failed") return { tone: "bad", text: c.failure?.reason === "private_network" ? "Needs approval" : "Key failed" };
   if (c.keyPending) return { tone: "warn", text: "Checking new key" };
-  return c.failure ? { tone: "warn", text: "New key failed" } : { tone: "ok", text: "Connected" };
+  return c.failure && c.auth === "key" ? { tone: "warn", text: "New key failed" } : { tone: "ok", text: "Connected" };
 }
 
-export const isPending = (c: Connection): boolean => c.keyPending || c.state === "waiting" || c.state === "disconnecting";
+export const isPending = (c: Connection): boolean =>
+  c.keyPending || c.signInPending !== undefined || c.signOutPending === true || c.state === "waiting" || c.state === "disconnecting";
 
 export const TOOL_GROUPS = ["Says it only reads", "Says it can delete or destroy", "Other or unsaid"] as const;
 

@@ -10,11 +10,13 @@ import {
   ConnectionRulesResponseSchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
+  FinishSignInBodySchema,
   ListConnectionChangesResponseSchema,
   ListConnectionsResponseSchema,
   PublishCatalogueBodySchema,
   PutToolRulesBodySchema,
   ReplaceConnectionKeyBodySchema,
+  StartSignInBodySchema,
   WolfKeyFingerprintSchema,
   WolfPublicKeySchema,
 } from "../schema/connections/connections.js";
@@ -50,6 +52,23 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     extra: ["conflict"],
     note: "Owner. 409 as for create, or while disconnecting. The old key stays until the wolf has checked the new one.",
   }),
+  r("POST", "/v1/wolves/:name/connections/:id/sign-in", {
+    body: StartSignInBodySchema,
+    response: ConnectionResponseSchema,
+    extra: ["conflict"],
+    note: "Owner. Starts a sign-in or signs in again, voiding the earlier attempt. 409: used change id, a key connection, or disconnecting.",
+  }),
+  r("POST", "/v1/wolves/:name/connections/:id/sign-in/finish", {
+    body: FinishSignInBodySchema,
+    response: ConnectionResponseSchema,
+    extra: ["conflict"],
+    note: "Owner. 409 as for start, a stale fingerprint, or an attempt that is not the current unexpired one with an address.",
+  }),
+  r("POST", "/v1/wolves/:name/connections/:id/sign-out", {
+    response: ConnectionResponseSchema,
+    extra: ["conflict"],
+    note: "Owner. Off at once and the rules are deleted; the connection stays. 409: a key connection, or disconnecting.",
+  }),
   r("DELETE", "/v1/wolves/:name/connections/:id", {
     response: ConnectionResponseSchema,
     note: "Owner. Off at once; the answer is `disconnecting` until the wolf acknowledges, then the connection is gone.",
@@ -72,7 +91,7 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
   r("POST", "/v1/wolves/:name/connection-changes/:changeId/ack", {
     body: AckConnectionChangeBodySchema,
     response: z.strictObject({ ok: z.literal(true) }),
-    note: "Wolf actor. The hub deletes the sealed key on either outcome.",
+    note: "Wolf actor. The hub deletes the sealed key or pasted address on either outcome.",
   }),
   r("PUT", "/v1/wolves/:name/connections/:id/status", {
     body: ConnectionStatusBodySchema,

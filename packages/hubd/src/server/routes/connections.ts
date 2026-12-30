@@ -8,10 +8,12 @@ import {
   ConnectionRulesQuerySchema,
   ConnectionStatusBodySchema,
   CreateConnectionBodySchema,
+  FinishSignInBodySchema,
   PageQuerySchema,
   PublishCatalogueBodySchema,
   PutToolRulesBodySchema,
   ReplaceConnectionKeyBodySchema,
+  StartSignInBodySchema,
   WolfConnectionKeySchema,
   type ServiceBlock,
 } from "@wolfpack/protocol";
@@ -27,6 +29,9 @@ export const CONNECTION_ROUTE_NAMES = [
   "hubCreateConnection",
   "hubGetConnection",
   "hubReplaceConnectionKey",
+  "hubStartConnectionSignIn",
+  "hubFinishConnectionSignIn",
+  "hubSignOutConnection",
   "hubDeleteConnection",
   "hubPutConnectionRules",
   "hubPutConnectionKey",
@@ -93,6 +98,18 @@ const handlers: Record<Name, Handler> = {
   hubReplaceConnectionKey: async (ctx, a) => {
     const { wolf, b } = await received(ctx, a, ownerFor, ReplaceConnectionKeyBodySchema);
     send(a.res, 200, { connection: ctx.connections.replaceKey(wolf, connectionId(a.params), b) });
+  },
+  hubStartConnectionSignIn: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, ownerFor, StartSignInBodySchema);
+    send(a.res, 200, { connection: ctx.connections.startSignIn(wolf, connectionId(a.params), b) });
+  },
+  hubFinishConnectionSignIn: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, ownerFor, FinishSignInBodySchema);
+    send(a.res, 200, { connection: ctx.connections.finishSignIn(wolf, connectionId(a.params), b) });
+  },
+  hubSignOutConnection: (ctx, a) => {
+    const wolf = ownerFor(ctx, a);
+    send(a.res, 200, { connection: ctx.connections.signOut(wolf, connectionId(a.params)) });
   },
   hubDeleteConnection: (ctx, a) => {
     const wolf = ownerFor(ctx, a);

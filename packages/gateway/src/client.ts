@@ -2,7 +2,7 @@ import { Client, ProtocolError, StreamableHTTPClientTransport } from "@modelcont
 import { z } from "zod";
 import { definitionHash } from "./definition-hash.js";
 import { GatewayError } from "./errors.js";
-import { guardedFetch } from "./guarded-fetch.js";
+import { guardedFetch, HEADER_NAME } from "./guarded-fetch.js";
 import type { Network } from "./network.js";
 import { current, Operation } from "./operation.js";
 import { redactor } from "./redact.js";
@@ -39,7 +39,7 @@ export interface ToolListing {
 export type CallOutcome =
   | { status: "done"; text: string; isError: boolean; truncated: boolean }
   /**
-   * `not_sent`: the call did not and will not reach the service. `unknown`: it may have run. Neither is retried.
+   * `not_sent`: the service did not and will not run the call. `unknown`: it may have run. Neither is retried.
    * `refusal` is set when the rules did not allow the call.
    */
   | { status: "not_sent" | "unknown"; error: GatewayError; refusal?: Refusal };
@@ -59,7 +59,6 @@ const toolResult = z.looseObject({
 });
 
 const MAX_ERROR_CHARS = 500;
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const RESERVED_HEADER = /^(host|content-length|content-type|accept|accept-encoding|connection|transfer-encoding|mcp-.*)$/i;
 const HEADER_VALUE = /^[\x20-\x7e]*$/;
 
@@ -108,7 +107,7 @@ export async function connectServiceOn(network: Network, options: ServiceOptions
       if (isCall && !op.callSent) throw new GatewayError("server_error", "the service answered a call that was not sent");
       return answer;
     } catch (error) {
-      if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent);
+      if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent && !op.callRefused);
       if (error instanceof GatewayError) throw error;
       if (error instanceof ProtocolError) {
         if (isCall) throw new ServiceReply(cap(redact.text(error.message), MAX_ERROR_CHARS), op.callSent);

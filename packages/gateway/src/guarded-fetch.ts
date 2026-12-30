@@ -5,8 +5,9 @@ import { Readable } from "node:stream";
 import { classifyAddress } from "./addresses.js";
 import { GatewayError } from "./errors.js";
 import type { Address, Network } from "./network.js";
-import { current, type Operation } from "./operation.js";
+import { current, Operation } from "./operation.js";
 
+export const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const CONNECT_TIMEOUT_MS = 10_000;
 /** Answers to requests the service makes of us; each one opens a connection. */
 const MAX_REPLIES = 3;
@@ -31,10 +32,9 @@ export interface FetchPolicy {
   retired?: AbortSignal | undefined;
 }
 
-async function checkedAddresses(op: Operation, policy: FetchPolicy, network: Network): Promise<Address[]> {
-  const { url } = policy;
+async function checkedAddresses(op: Operation, url: URL, approvedPrivateOrigin: string | undefined, network: Network): Promise<Address[]> {
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  const approved = policy.approvedPrivateOrigin === url.origin;
+  const approved = approvedPrivateOrigin === url.origin;
   const badScheme = () => op.fail("refused_address", "only https is allowed, or plain http to an approved private service");
   if (url.protocol !== "https:" && url.protocol !== "http:") throw badScheme();
   const literal = isIP(host);
@@ -125,22 +125,61 @@ function send(
   });
 }
 
-function cappedBody(op: Operation, response: http.IncomingMessage, max: number): ReadableStream<Uint8Array> {
-  let size = 0;
-  async function* read() {
-    try {
-      for await (const chunk of response as AsyncIterable<Buffer>) {
-        size += chunk.byteLength;
-        op.bytes += chunk.byteLength;
-        if (size > max || op.bytes > op.maxBytes) throw op.fail("too_large", "the service's answer is too large");
-        yield chunk;
-      }
-    } catch (error) {
-      if (error instanceof GatewayError) throw error;
-      throw op.fail("unreachable", "the connection broke while the service was answering");
-    }
+async function exchange(
+  op: Operation,
+  url: URL,
+  approvedPrivateOrigin: string | undefined,
+  network: Network,
+  init: RequestInit,
+  headers: Record<string, string>,
+  isCall: boolean,
+  retired?: AbortSignal,
+) {
+  let response: http.IncomingMessage | undefined;
+  for (const { address } of await checkedAddresses(op, url, approvedPrivateOrigin, network)) {
+    if (op.wire.aborted) break;
+    // No await between this check and the request.
+    if (retired?.aborted) throw op.fail("refused", "the key is no longer in use");
+    const attempt = await send(op, url, network.dial(address), network.ca, init, headers, isCall, retired);
+    response = attempt.response;
+    // Another address is only safe while nothing has been sent.
+    if (response || attempt.connected) break;
   }
-  return Readable.toWeb(Readable.from(read())) as ReadableStream<Uint8Array>;
+  if (!response) throw op.fail("unreachable", "the service could not be reached");
+
+  const answered = response;
+  const status = answered.statusCode ?? 0;
+  const refuse = (...failure: Parameters<Operation["fail"]>) => {
+    answered.destroy();
+    return op.fail(...failure);
+  };
+  if (status >= 300 && status < 400) throw refuse("redirect", "the service answered with a redirect, which is not followed");
+  return { response: answered, status, refuse };
+}
+
+function refuseCompressed({ response, refuse }: Awaited<ReturnType<typeof exchange>>): void {
+  if ((response.headers["content-encoding"] ?? "identity") !== "identity") throw refuse("server_error", "the service compressed its answer unasked");
+}
+
+function headersOf(response: http.IncomingMessage): Headers {
+  const headers = new Headers();
+  for (let i = 0; i < response.rawHeaders.length; i += 2) headers.append(response.rawHeaders[i] ?? "", response.rawHeaders[i + 1] ?? "");
+  return headers;
+}
+
+async function* cappedChunks(op: Operation, response: http.IncomingMessage, max: number) {
+  let size = 0;
+  try {
+    for await (const chunk of response as AsyncIterable<Buffer>) {
+      size += chunk.byteLength;
+      op.bytes += chunk.byteLength;
+      if (size > max || op.bytes > op.maxBytes) throw op.fail("too_large", "the service's answer is too large");
+      yield chunk;
+    }
+  } catch (error) {
+    if (error instanceof GatewayError) throw error;
+    throw op.fail("unreachable", "the connection broke while the service was answering");
+  }
 }
 
 function messagesIn(body: RequestInit["body"]): { method?: unknown; id?: unknown }[] {
@@ -166,39 +205,106 @@ export function guardedFetch(policy: FetchPolicy, network: Network) {
     const headers = Object.fromEntries(new Headers(init.headers));
     headers[policy.keyHeader.name.toLowerCase()] = policy.keyHeader.value;
 
-    let response: http.IncomingMessage | undefined;
-    for (const { address } of await checkedAddresses(op, policy, network)) {
-      if (op.wire.aborted) break;
-      // No await between this check and the request.
-      if (policy.retired?.aborted) throw op.fail("refused", "the key is no longer in use");
-      const attempt = await send(op, url, network.dial(address), network.ca, init, headers, isCall, policy.retired);
-      response = attempt.response;
-      // Another address is only safe while nothing has been sent.
-      if (response || attempt.connected) break;
+    const answer = await exchange(op, url, policy.approvedPrivateOrigin, network, init, headers, isCall, policy.retired);
+    const { response, status, refuse } = answer;
+    if (status === 401) {
+      if (isCall) op.callRefused = true;
+      throw refuse("wrong_key", isCall ? "the service rejected the key and did not run the call" : "the service rejected the key");
     }
-    if (!response) throw op.fail("unreachable", "the service could not be reached");
-
-    const status = response.statusCode ?? 0;
-    const refuse = (...failure: Parameters<Operation["fail"]>) => {
-      response.destroy();
-      return op.fail(...failure);
-    };
-    if (status >= 300 && status < 400) throw refuse("redirect", "the service answered with a redirect, which is not followed");
-    if (status === 401) throw refuse("wrong_key", "the service rejected the key");
     if (status === 403) throw refuse("forbidden", "the service does not allow this with this key");
     if (status === 404 && headers["mcp-session-id"]) throw refuse("session_lost", "the service no longer knows this session");
     if (status >= 500) throw refuse("server_error", `the service failed (HTTP ${status})`);
-    if ((response.headers["content-encoding"] ?? "identity") !== "identity") throw refuse("server_error", "the service compressed its answer unasked");
+    refuseCompressed(answer);
 
     // Nothing reads a body that answers no request, and waiting for one would hold the connection.
     const empty = status === 202 || status === 204 || status === 205 || (!awaitsAnswer && status < 300);
     if (empty) response.destroy();
     try {
-      const answer = new Headers();
-      for (let i = 0; i < response.rawHeaders.length; i += 2) answer.append(response.rawHeaders[i] ?? "", response.rawHeaders[i + 1] ?? "");
-      return new Response(empty ? null : cappedBody(op, response, policy.maxResponseBytes), { status, headers: answer });
+      const body = empty ? null : (Readable.toWeb(Readable.from(cappedChunks(op, response, policy.maxResponseBytes))) as ReadableStream<Uint8Array>);
+      return new Response(body, { status, headers: headersOf(response) });
     } catch {
       throw refuse("server_error", "the service's answer could not be used");
+    }
+  };
+}
+
+export interface RequesterOptions {
+  /** Exact origins that may be asked. Listing one does not allow it a private address. */
+  allowedOrigins: readonly string[];
+  approvedPrivateOrigin?: string | undefined;
+}
+
+export interface GuardedRequest {
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  url: string | URL;
+  headers?: Record<string, string>;
+  body?: string;
+  maxResponseBytes: number;
+  timeoutMs: number;
+  signal?: AbortSignal | undefined;
+}
+
+export interface GuardedResponse {
+  status: number;
+  headers: Headers;
+  body: string;
+}
+
+/** 4xx and 5xx are answers, not failures. */
+export type Requester = (request: GuardedRequest) => Promise<GuardedResponse>;
+
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
+const OWN_HEADERS = new Set(["host", "accept-encoding", "connection", "content-length", "transfer-encoding", "upgrade", "te", "trailer", "expect"]);
+const SENDABLE_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+function checkedRequest(request: GuardedRequest, allowed: ReadonlySet<string>) {
+  const invalid = (why: string) => new GatewayError("invalid_config", why);
+  const { method, body, maxResponseBytes, timeoutMs } = request;
+  if (!METHODS.has(method)) throw invalid("that method is not allowed");
+  if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 0) throw invalid("the size limit is not a whole number of bytes");
+  if (!(timeoutMs > 0 && timeoutMs < 2 ** 31)) throw invalid("the time limit is not usable");
+  if (!URL.canParse(request.url)) throw invalid("not a usable web address");
+  const url = new URL(request.url);
+  if (url.username || url.password) throw invalid("a web address may not carry credentials");
+  if (!allowed.has(url.origin)) throw new GatewayError("refused_address", "refused a request to an origin that is not allowed");
+  const headers: Record<string, string> = {};
+  for (const [given, value] of Object.entries(request.headers ?? {})) {
+    if (!HEADER_NAME.test(given)) throw invalid("a header name is not usable");
+    const name = given.toLowerCase();
+    if (OWN_HEADERS.has(name)) throw invalid(`the ${name} header cannot be set by the caller`);
+    if (Object.hasOwn(headers, name)) throw invalid("a header is given twice");
+    if (!SENDABLE_VALUE.test(value)) throw invalid("a header value has characters a header cannot hold");
+    headers[name] = value;
+  }
+  if (body !== undefined) headers["content-length"] = String(Buffer.byteLength(body));
+  return { url, headers };
+}
+
+export function guardedRequesterOn(network: Network, { allowedOrigins, approvedPrivateOrigin }: RequesterOptions): Requester {
+  const allowed = new Set(allowedOrigins);
+  if (approvedPrivateOrigin !== undefined) allowed.add(approvedPrivateOrigin);
+  for (const origin of allowed)
+    if (!/^https?:/.test(origin) || !URL.canParse(origin) || new URL(origin).origin !== origin)
+      throw new GatewayError("invalid_config", "an allowed origin is not written as an exact origin");
+  return async (request) => {
+    const { url, headers } = checkedRequest(request, allowed);
+    const { method, body, maxResponseBytes, timeoutMs, signal } = request;
+    const op = new Operation(timeoutMs, signal);
+    try {
+      const init = { method, ...(body === undefined ? {} : { body }) };
+      const answer = await exchange(op, url, approvedPrivateOrigin, network, init, headers, true);
+      refuseCompressed(answer);
+      const chunks: Buffer[] = [];
+      for await (const chunk of cappedChunks(op, answer.response, maxResponseBytes)) chunks.push(chunk);
+      // An abort can end the stream early without an error.
+      if (op.failure) throw new Error("failed");
+      return { status: answer.status, headers: headersOf(answer.response), body: Buffer.concat(chunks).toString("utf8") };
+    } catch (error) {
+      if (op.failure) throw new GatewayError(op.failure.kind, op.failure.message, op.callSent);
+      if (error instanceof GatewayError) throw error;
+      throw new GatewayError("server_error", "the service's answer could not be used", op.callSent);
+    } finally {
+      op.end();
     }
   };
 }

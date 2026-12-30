@@ -32,7 +32,7 @@ export async function eventually(check, what, timeoutMs = 30_000) {
   }
 }
 
-const freePort = () =>
+export const freePort = () =>
   new Promise((done) => {
     const s = net.createServer().listen(0, "127.0.0.1", () => {
       const { port } = s.address();
@@ -226,6 +226,16 @@ export async function startStack({
       stop,
       thread,
       wolfd,
+      async turn(wolf, steps) {
+        const home = `${wolf}/home`;
+        const replies = async () => (await thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
+        const before = (await replies()).length;
+        await wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input: `!calls ${JSON.stringify(steps)}`, whenBusy: "reject" });
+        return eventually(async () => {
+          const all = await replies();
+          return all.length > before && !(await thread(home)).busy && all.at(-1).text;
+        }, `${wolf} finishes its turn`);
+      },
       pairUrl: console_ && `${console_}/#/pair?code=${tokens.mintPairingCode({ kind: "browser", isOwner: true }).code}`,
       console: console_,
       service: (change) => unixRequest(sockets.serviceControl, "POST", "/", change),

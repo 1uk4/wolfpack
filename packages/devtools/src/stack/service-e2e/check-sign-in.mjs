@@ -26,18 +26,8 @@ export async function checkSignIn({ keep = false } = {}) {
   const changeId = () => `ch-${randomUUID()}`;
   const hubHolds = (text) => scan(`${s.dir}/hub`, text).length > 0;
 
-  async function turn(wolf, steps) {
-    const home = `${wolf}/home`;
-    const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
-    const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input: `!calls ${JSON.stringify(steps)}`, whenBusy: "reject" });
-    return eventually(async () => {
-      const all = await replies();
-      return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
-    }, `${wolf} finishes its turn`);
-  }
   const call = async (tool, wolf = "w1") => {
-    const text = await turn(wolf, [
+    const text = await s.turn(wolf, [
       ["service_tools", { service: id, tool }],
       ["service_call", { service: id, tool, args: {} }],
     ]);
@@ -224,7 +214,7 @@ export async function checkSignIn({ keep = false } = {}) {
       return `sign_in_refused, still ${after.state}, same token, call works`;
     });
     await step("h", "a second wolf has no access", async () => {
-      const list = await turn("w2", [["service_tools", {}]]);
+      const list = await s.turn("w2", [["service_tools", {}]]);
       need(/No service is connected/.test(list), list.slice(0, 200));
       const said = await refused("read_total", /No service with that id/, "w2");
       need(!fs.existsSync(`${s.dir}/wolves/w2/den/connections/tokens/${id}.json`), "w2 has a token file");
@@ -312,7 +302,7 @@ export async function checkSignIn({ keep = false } = {}) {
   return results.every((r) => r.ok) ? 0 : 1;
 }
 
-const forms = (value) => ({
+export const forms = (value) => ({
   plain: value,
   base64: Buffer.from(value).toString("base64"),
   base64url: Buffer.from(value).toString("base64url"),

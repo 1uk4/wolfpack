@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { changeId, forms, hash, need, scan, stepper, turns, wolfConnection } from "./check-kit.mjs";
+import { changeId, forms, hash, need, scan, stepper, wolfConnection } from "./check-kit.mjs";
 import { eventually, sleep, startStack, WOLVES } from "./stack.mjs";
 
 const CLIENT = { id: "123-e2e.apps.googleusercontent.com", secret: "fake-client-secret-for-the-e2e" };
@@ -43,7 +43,7 @@ function prepare(dir) {
   };
 }
 
-async function isolated(turn) {
+async function isolated(s) {
   const asked = {
     addresses: [
       ["10.77.0.2", 443],
@@ -54,7 +54,7 @@ async function isolated(turn) {
   };
   const seen = [];
   for (const wolf of WOLVES) {
-    const { direct, lookup, routes } = JSON.parse(await turn.ask(wolf, `!net ${JSON.stringify(asked)}`));
+    const { direct, lookup, routes } = JSON.parse(await s.say(`${wolf}/home`, `!net ${JSON.stringify(asked)}`));
     const [fake, ...outside] = direct;
     need(fake === "connected", `${wolf} cannot reach the fake: ${fake}`);
     need(!outside.includes("connected"), `${wolf} has a route to the internet: ${direct}`);
@@ -70,7 +70,6 @@ export async function checkGoogle({ keep = false } = {}) {
   const service = fileURLToPath(new URL("./fake-google.mjs", import.meta.url));
   const s = await startStack({ keys: [], service, prepare, received });
   const results = [];
-  const turn = turns(s);
   const requests = () => s.requests();
   const since = (from) => requests().slice(from);
   const revokes = () => requests().filter((r) => r.path === "/revoke").length;
@@ -112,7 +111,7 @@ export async function checkGoogle({ keep = false } = {}) {
         await eventually(async () => (await owner.detail()).tools.some((t) => t.status === "allowed"), "the tools are listed");
       },
       async call(tool, args) {
-        const text = await turn(wolf, [
+        const text = await s.turn(`${wolf}/home`, [
           ["service_tools", { service: id, tool }],
           ["service_call", { service: id, tool, args }],
         ]);
@@ -160,7 +159,7 @@ export async function checkGoogle({ keep = false } = {}) {
   let connected;
 
   try {
-    const proof = await isolated(turn);
+    const proof = await isolated(s);
     console.log(`only the fake is reachable:\n  ${proof}`);
 
     await step("a", "no saved Google project: the wolf says so, nothing goes to Google", async () => {

@@ -90,6 +90,12 @@ export function ServiceScreen({
     setNotice({ ok: false, text: `${name} was not signed out. ${refusalText(r.error)}` });
   };
 
+  const confirmSignIn = () => {
+    setNotice(null);
+    setChosen(false);
+    setFinished(true);
+  };
+
   return (
     <QueryView load={loadOf(q)} loadingText="Loading service…" onRetry={q.refresh}>
       {({ connection: c, tools, capturedAt, omitted }) => {
@@ -229,7 +235,7 @@ export function ServiceScreen({
               </Alert>
             ) : null}
             {oauth && !leaving ? (
-              <SignIn wolf={wolf} connection={c} trust={trust} onFinished={() => setFinished(true)} onDifferentProject={() => setChangingProject(true)} />
+              <SignIn wolf={wolf} connection={c} trust={trust} onFinished={confirmSignIn} onDifferentProject={() => setChangingProject(true)} />
             ) : null}
             {lastStep ? controls : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (

@@ -47,20 +47,6 @@ export function stepper(results, reset) {
   };
 }
 
-export const turns = (s) => {
-  const ask = async (wolf, input) => {
-    const home = `${wolf}/home`;
-    const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
-    const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input, whenBusy: "reject" });
-    return eventually(async () => {
-      const all = await replies();
-      return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
-    }, `${wolf} finishes its turn`);
-  };
-  return Object.assign((wolf, steps) => ask(wolf, `!calls ${JSON.stringify(steps)}`), { ask });
-};
-
 export function wolfConnection(s, { wolf, id, url, privateOrigin }) {
   const base = `/v1/wolves/${wolf}/connections`;
   const detail = () => s.api("GET", `${base}/${id}`);

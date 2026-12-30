@@ -118,6 +118,15 @@ function Confirm({
   );
 }
 
+function ReviewButtons({ askFirst, disabled, review }: { askFirst: boolean; disabled: boolean; review: (mode: "allow" | "ask") => void }): ReactNode {
+  const modes = askFirst ? (["ask", "allow"] as const) : (["allow", "ask"] as const);
+  return modes.map((mode) => (
+    <Button key={mode} disabled={disabled} onClick={() => review(mode)}>
+      {mode === "ask" ? "Review and ask first" : "Review and allow"}
+    </Button>
+  ));
+}
+
 function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
   const [confirming, setConfirming] = useState<{ review: boolean; mode: "allow" | "ask"; hashes: string } | null>(null);
   const partly = row.members.some((m) => m.status === "ask") ? "Mixed" : "Partly allowed";
@@ -125,15 +134,16 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
   const note = rowNote(row);
   const changed = row.needsReview.map((r) => r.tool);
   const rulesFor = (review: boolean, mode: "allow" | "ask"): ToolRule[] => {
-    if (!review) return mode === "ask" ? row.ask : row.allow;
-    return row.needsReview.map((r) => (mode === "ask" && r.mode !== "off" ? { ...r, mode } : r));
+    if (review) return mode === "ask" ? row.reviewAsk : row.needsReview;
+    return mode === "ask" ? row.ask : row.allow;
   };
   const reviewing = confirming?.review === true;
   const mode = confirming?.mode ?? "allow";
   const rules = rulesFor(reviewing, mode);
   const confirm = (review: boolean, next: "allow" | "ask") => setConfirming({ review, mode: next, hashes: JSON.stringify(rulesFor(review, next)) });
   const choose = (next: ToolRule[]) => {
-    if (row.warning && next[0] && next[0].mode !== "off") return confirm(false, next[0].mode);
+    const on = next.find((r) => r.mode !== "off");
+    if (row.warning && on) return confirm(false, on.mode === "ask" ? "ask" : "allow");
     setConfirming(null);
     save(next);
   };
@@ -158,13 +168,9 @@ function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools
       {changed.length ? (
         <div className="flex w-full flex-col items-start gap-1 text-xs">
           <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
+          {row.wasAsk.length ? <span className="[overflow-wrap:anywhere]">Was Ask first before: {row.wasAsk.join(", ")}</span> : null}
           <span className="flex flex-wrap gap-2">
-            <Button disabled={disabled} onClick={() => confirm(true, "allow")}>
-              Review and allow
-            </Button>
-            <Button disabled={disabled} onClick={() => confirm(true, "ask")}>
-              Review and ask first
-            </Button>
+            <ReviewButtons askFirst={row.wasAsk.length > 0} disabled={disabled} review={(m) => confirm(true, m)} />
           </span>
         </div>
       ) : null}
@@ -229,7 +235,11 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             {more ? "Show less" : "Show all"}
           </button>
         ) : null}
-        {changed ? <span className="block text-xs">This is not the tool you chose before. Read it, then choose again.</span> : null}
+        {changed ? (
+          <span className="block text-xs">
+            This is not the tool you chose before. {tool.mode === "ask" ? "It was Ask first before. " : ""}Read it, then choose again.
+          </span>
+        ) : null}
       </span>
       <Choice
         name={tool.name}
@@ -245,12 +255,7 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
       />
       {changed && allow.length ? (
         <div className="flex w-full flex-wrap gap-2">
-          <Button disabled={disabled} onClick={() => setReviewing({ hash: tool.hash!, mode: "allow" })}>
-            Review and allow
-          </Button>
-          <Button disabled={disabled} onClick={() => setReviewing({ hash: tool.hash!, mode: "ask" })}>
-            Review and ask first
-          </Button>
+          <ReviewButtons askFirst={tool.mode === "ask"} disabled={disabled} review={(mode) => setReviewing({ hash: tool.hash!, mode })} />
         </div>
       ) : null}
       {changed && reviewing !== null && reviewing.hash === tool.hash ? (

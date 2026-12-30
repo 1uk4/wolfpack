@@ -244,6 +244,7 @@ describe("Connections screens", () => {
       rules: [
         { tool: "query-trends", mode: "ask", hash: "sha256:query-trends00000000" },
         { tool: "query-funnel", mode: "ask", hash: "sha256:query-funnel00000000" },
+        ...["retention", "lifecycle", "stickiness", "web-overview", "web-stats", "web-vitals"].map((n) => ({ tool: `query-${n}`, mode: "off" })),
       ],
     });
   });
@@ -262,5 +263,12 @@ describe("Connections screens", () => {
     assert.match(text(f.host), /1 allowed, 1 ask first\./);
     assert.match(text(f.host), /insights-list: Ask first/);
     assert.doesNotMatch(text(f.host), /Partly allowed|not built/);
+  });
+
+  it("offers asking first again first for a changed tool that asked first before", async () => {
+    const f = await setup("connections=cn-1", [tool("send_note", { mode: "ask", status: "changed" })]);
+    assert.match(text(f.host), /It was Ask first before\./);
+    const review = [...f.host.querySelectorAll("button")].map((b) => b.textContent!).filter((t) => t.startsWith("Review"));
+    assert.deepEqual(review, ["Review and ask first", "Review and allow"]);
   });
 });

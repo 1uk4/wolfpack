@@ -66,3 +66,23 @@ test("a blocked member stays blocked", () => {
   );
   assert.equal(only([tool("a-list", "blocked"), tool("b-list", "blocked")]).state, "blocked");
 });
+
+test("asking first switches off every member it cannot ask about, so no old allow is left", () => {
+  const many = { ...row, tools: ["ok", "blocked", "gone", "missing", "nohash", "changed"] };
+  const out = only(
+    [tool("ok", "off"), tool("blocked", "blocked"), tool("gone", "unavailable"), { name: "nohash", status: "off", mode: "allow" }, tool("changed", "changed")],
+    many,
+  );
+  const off = ["blocked", "gone", "missing", "nohash"].map((name) => ({ tool: name, mode: "off" }));
+  assert.deepEqual(out.ask, [{ tool: "ok", mode: "ask", hash: "sha256:ok-hash-000000" }, ...off, { tool: "changed", mode: "off" }]);
+  assert.deepEqual(out.reviewAsk, [{ tool: "changed", mode: "ask", hash: "sha256:changed-hash-000000" }, ...off]);
+});
+
+test("asking first keeps the ask rule of a tool that is changed or blocked", () => {
+  const out = only([
+    { ...tool("a-list", "changed"), mode: "ask" },
+    { ...tool("b-list", "blocked"), mode: "ask" },
+  ]);
+  assert.deepEqual([out.ask, out.wasAsk], [[], ["a-list"]]);
+  assert.deepEqual(out.reviewAsk, [{ tool: "a-list", mode: "ask", hash: "sha256:a-list-hash-000000" }]);
+});

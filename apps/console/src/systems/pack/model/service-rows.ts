@@ -17,6 +17,8 @@ export interface ServiceRowView extends Pick<ServiceRow, "id" | "label" | "reads
   ask: ToolRule[];
   needsReview: ToolRule[];
   off: ToolRule[];
+  reviewAsk: ToolRule[];
+  wasAsk: string[];
 }
 
 function rowState(members: ServiceRowView["members"]): ServiceRowState {
@@ -37,20 +39,31 @@ export function expandServiceRows(rows: readonly ServiceRow[], tools: readonly C
   return rows.map(({ tools: names, ...row }) => {
     const members = names.map((name) => ({ name, status: byName.get(name)?.status ?? "unavailable" }));
     const allow: ToolRule[] = [];
-    const ask: ToolRule[] = [];
+    const askable: ToolRule[] = [];
     const needsReview: ToolRule[] = [];
     const off: ToolRule[] = [];
+    const shut: ToolRule[] = [];
+    const unreviewed: ToolRule[] = [];
+    const wasAsk: string[] = [];
     for (const name of names) {
       const tool = byName.get(name);
-      if (!tool) continue;
-      off.push({ tool: name, mode: "off" });
-      if (tool.status === "blocked" || tool.status === "unavailable" || !tool.hash) continue;
-      if (tool.status === "changed") needsReview.push({ tool: name, mode: "allow", hash: tool.hash });
-      else {
-        allow.push({ tool: name, mode: "allow", hash: tool.hash });
-        ask.push({ tool: name, mode: "ask", hash: tool.hash });
+      const stop: ToolRule = { tool: name, mode: "off" };
+      if (tool) off.push(stop);
+      const usable = tool && tool.status !== "blocked" && tool.status !== "unavailable" && tool.hash ? tool.hash : null;
+      if (usable === null) {
+        if (tool?.mode !== "ask") shut.push(stop);
+      } else if (tool?.status === "changed") {
+        needsReview.push({ tool: name, mode: "allow", hash: usable });
+        if (tool.mode === "ask") wasAsk.push(name);
+        else unreviewed.push(stop);
+      } else {
+        allow.push({ tool: name, mode: "allow", hash: usable });
+        askable.push({ tool: name, mode: "ask", hash: usable });
       }
     }
-    return { ...row, state: rowState(members), members, allow, ask, needsReview, off };
+    const ask = askable.length ? [...askable, ...shut, ...unreviewed] : [];
+    const reviewed = needsReview.map((r): ToolRule => (r.mode === "off" ? r : { ...r, mode: "ask" }));
+    const reviewAsk = reviewed.length ? [...reviewed, ...shut] : [];
+    return { ...row, state: rowState(members), members, allow, ask, needsReview, off, reviewAsk, wasAsk };
   });
 }

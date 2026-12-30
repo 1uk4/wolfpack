@@ -632,6 +632,19 @@ describe("service sign-in", () => {
     expect(await one("cn-s")).toMatchObject({ state: "off" });
   });
 
+  it("does not believe an old sign-in is connected while it is signed out and a new one is under way", async () => {
+    await signedIn();
+    await ok(owner, "POST", `${AT}/sign-out`);
+    const waiting = (await changes())[0].changeId;
+    expect((await start("ch-3")).status).toBe(200);
+    await status({ state: "connected" });
+    expect(await one("cn-s")).toMatchObject({ state: "waiting", signInPending: "start" });
+    await ack("ch-3", { ok: true, signIn: offer() });
+    await status({ state: "connected" });
+    expect(await one("cn-s")).toMatchObject({ state: "needs_sign_in" });
+    await ack(waiting);
+  });
+
   it("ends an attempt within the hour, whatever end the wolf names", async () => {
     await createSignIn();
     await ack("ch-1", { ok: true, signIn: offer({ expiresAt: "2999-01-01T00:00:00.000Z" }) });

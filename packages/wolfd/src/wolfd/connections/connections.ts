@@ -476,7 +476,8 @@ export function createConnections(o: ConnectionsOptions): Connections {
           if (!current(record)) return { status: "not_sent" as const, error: gone() };
           return s.callTool(tool, args, { ...check, currentHash }, { signal: stop });
         });
-        if (outcome.status !== "done") {
+        if (outcome.status === "done") signIns.worked(record.id);
+        else {
           let error: unknown = outcome.error;
           if (record.auth === "oauth" && outcome.error.kind === "wrong_key") await signIns.renew(record.id, token, stop).catch((e: unknown) => (error = e));
           await report(record, error);

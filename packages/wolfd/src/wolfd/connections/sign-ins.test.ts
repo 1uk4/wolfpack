@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seal as sealText, signInSealContext } from "@wolfpack/client/runtime";
@@ -321,6 +321,28 @@ describe("browser sign-in on the wolf", () => {
     await call(c);
     expect(auth.grants).toEqual(["authorization_code", "refresh_token"]);
     expect(hub.statuses.at(-1)).toMatchObject({ state: "needs_sign_in" });
+  });
+
+  it("renews again when a call is refused after others have worked", async () => {
+    const c = await signedIn();
+    for (const refuse of [true, false, true]) {
+      auth.refuseCalls = refuse;
+      await call(c);
+    }
+    expect(auth.grants).toEqual(["authorization_code", "refresh_token", "refresh_token"]);
+    expect(hub.statuses).toEqual([]);
+  });
+
+  it("does not claim a revoke the service has no way to make", async () => {
+    const c = await signedIn({ revokeToken: async () => false });
+    expect(await change(c, "sign_out")).toMatchObject({ ok: false, reason: "revoke_failed" });
+  });
+
+  it("does not claim a revoke when the tokens could not be read", async () => {
+    const c = await signedIn();
+    writeFileSync(tokenFile(), "{", { mode: 0o600 });
+    expect(await change(c, "sign_out")).toMatchObject({ ok: false, reason: "revoke_failed" });
+    expect(existsSync(tokenFile())).toBe(false);
   });
 
   it("revokes a first sign-in that cannot list the tools", async () => {

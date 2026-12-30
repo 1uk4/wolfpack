@@ -96,7 +96,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       ...(tokens.refreshToken === undefined ? [] : [oauth.revokeToken(session, tokens.refreshToken, "refresh_token", limits)]),
       oauth.revokeToken(session, tokens.accessToken, "access_token", limits),
     ]);
-    return answers.every((a) => a.status === "fulfilled");
+    return answers.every((a) => a.status === "fulfilled" && a.value);
   }
 
   function unfit(change: Change<"sign_in_start" | "sign_in_finish">): AckConnectionChangeBody | undefined {
@@ -205,8 +205,9 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     host.retire(id);
     host.store.remove(id);
     if (!resumed) mark();
+    const nothingHeld = !resumed && !hasTokens(id);
     const gone = await keeper().forget(id);
-    const revoked = gone === undefined ? !resumed : await revoke(gone);
+    const revoked = gone === undefined ? nothingHeld : await revoke(gone);
     mark(revoked);
     return answer(revoked);
   }
@@ -238,6 +239,8 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
         });
       }
     },
+
+    worked: (id: string) => void renewedAfterCall.delete(id),
 
     /** After a call was refused with `rejected`. A token that this made and that is refused too needs the owner. */
     async renew(id: string, rejected: string, signal: AbortSignal): Promise<void> {

@@ -105,6 +105,7 @@ for (const r of [
   "GET /v1/wolves/:name/system-maps",
   "GET /v1/wolves/:name/prompts/:id",
   "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/usage",
   "GET /v1/wolves/:name/cards",
   "GET /v1/wolves/:name/memory",
   "GET /v1/wolves/:name/frame-file",

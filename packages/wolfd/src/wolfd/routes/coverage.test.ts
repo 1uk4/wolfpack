@@ -35,6 +35,7 @@ const SERVED = [
   "POST /v1/threads/:id/compact",
   "POST /v1/threads/:id/archive",
   "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/usage",
   "DELETE /v1/threads/:id",
   "GET /v1/threads/:id/model",
   "PUT /v1/threads/:id/model",

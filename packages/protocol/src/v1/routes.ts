@@ -207,7 +207,7 @@ import {
 } from "../schema/work/work-writes.js";
 import { BatchPatchRequestSchema, BatchPatchResponseSchema } from "./batch.js";
 import { MemoryPlanSchema, MemorySettingsPatchSchema, MemorySettingsUpdateSchema, MemorySettingsViewSchema } from "./memory.js";
-import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
+import { UsagePageSchema, UsageQuerySchema, UsageStatsQuerySchema, WolfUsageQuerySchema, WolfUsageSchema, UsageStatsSchema, UsageSummaryAckSchema, UsageSummaryBodySchema } from "./usage.js";
 
 export type V1HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -334,8 +334,9 @@ const machineErrs = ["machine_offline", "machine_timeout"] as V1ErrorCode[];
  * F18 tightens each one when its handler moves to a strict schema. `hub`: hubd answers it itself (no machine errors);
  * `public`: no token needed.
  */
-function loose(method: V1HttpMethod, path: string, d: { body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
+function loose(method: V1HttpMethod, path: string, d: { query?: z.ZodObject; body?: z.ZodType; response: z.ZodType | null; sse?: true; hub?: true; public?: true }): V1Route {
   const route = r(method, path, {
+    ...(d.query ? { query: d.query } : {}),
     ...(d.body ? { body: d.body } : {}),
     response: d.response,
     ...(d.sse ? { stream: "sse" as const } : {}),
@@ -1052,6 +1053,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   loose("GET", "/v1/threads/:id/settings", { response: ThreadSettingsResponseSchema }),
   loose("POST", "/v1/threads/:id/archive", { response: ArchiveThreadResponseSchema }),
   loose("GET", "/v1/wolves/:name/session-sizes", { response: SessionSizesSchema }),
+  loose("GET", "/v1/wolves/:name/usage", { query: WolfUsageQuerySchema, response: WolfUsageSchema }),
   loose("GET", "/v1/wolves/:name/cards", { response: ListCardsResponseSchema }),
   loose("GET", "/v1/wolves/:name/events", { response: null, sse: true }),
   loose("GET", "/v1/wolves/:name/activity", { response: null, sse: true }),

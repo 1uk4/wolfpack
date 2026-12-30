@@ -12,6 +12,7 @@ import { skillsRoutes } from "./skills.js";
 import { streamsRoutes } from "./streams.js";
 import { threadMetaRoutes } from "./thread-meta.js";
 import { threadsRoutes } from "./threads.js";
+import { usageRoutes } from "./usage.js";
 import { wolvesRoutes } from "./wolves.js";
 import { workRoutes } from "./work.js";
 import { workspaceRoutes } from "./workspace.js";
@@ -38,6 +39,7 @@ export function allRouteDefs(o: { env?: NodeJS.ProcessEnv; keysFetch?: KeysRoute
     ...workspaceRoutes(),
     ...memoryRoutes(),
     ...workRoutes(),
+    ...usageRoutes(),
     ...loopsRoutes(),
     ...wolfMessageRoutes(),
     ...graduationRoutes(),

@@ -608,6 +608,7 @@ async function startConfigured(
     const activityPub = "activity" in activityBag ? activityBag.activity : undefined;
     const server = new WolfServer({
       threadCosts,
+      usageLedger: { dir: usageLedgerDir, ...(opts.usagePriceOverride ? { priceOverride: opts.usagePriceOverride } : {}) },
       ...(classifierModel ? { classifierModel } : {}),
       ...(loopDraft ? { loopDraft } : {}),
       ...(opts.beforeOpenerSave ? { beforeOpenerSave: opts.beforeOpenerSave } : {}),

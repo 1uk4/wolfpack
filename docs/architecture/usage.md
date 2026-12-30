@@ -61,9 +61,23 @@ wolfd (`packages/wolfd/src/wolfd/ports/usage.ts` (the ingester port)) is the onl
 
 ## Hub summaries
 
-`packages/usage/src/usage-poster.ts` runs once per machine with the machine token (ADR 0019). At start and every hour it summarises the whole machine ledger by UTC day with `summarizeMachineDays` (all wolves; rows stamped with this machine or unstamped) and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
+`packages/usage/src/usage-poster.ts` runs once per machine with the machine token (ADR 0019). 30 s after start and then every hour it builds each UTC day from the machine ledger (`summarizeMachineDays`: all wolves; rows stamped with this machine or unstamped) and each wolf's own answer (below), and posts each day with `usage.record`. A post replaces the machine's day. Today is re-posted every tick; a past day is posted once and again only if its summary changed. Posted days are remembered in `<workerd data dir>/usage-posted.json`. A failed post is logged and retried next tick. Each post and `stop()` are bounded by a 10 s timeout. The poster runs for the production entry only, or when enabled explicitly.
 
 Summary rows are grouped by day, machine, wolf, workspace, step, item and model, and carry `calls`, token counts, `apiUsd`, `notionalUsd`, `otherUsd` and `unpriced`. They are content-free: no session, thread or provider. `summarizeEvents` is shared with hubd.
+
+### Each wolf's totals
+
+A wolf that runs as its own system user writes a ledger the poster cannot read, so on every tick the poster asks each wolf workerd supervises: `GET /v1/wolves/:name/usage?machine=<hub host id>` on the wolfd's socket or port. wolfd answers `{machine, days: [{day, rows}]}` from the ledger it writes to, its own wolf only, rows as in the post body. Rows stamped with the wolfd's own machine id (the hostname when workerd did not spawn it) count as the asking machine. The ledger is streamed, so a long history does not hold wolfd's event loop. The whole history is sent: a late ingest can change any past day.
+
+Merge (`packages/usage/src/wolf-cache.ts`):
+
+- One source per wolf and day, never a sum: the wolf's answer or the poster's ledger rows, whichever has more calls (the ledger only grows); a tie goes to the wolf. A day one of them lacks comes from the other.
+- Each wolf's answers are kept in `<workerd data dir>/usage-wolves/<wolf>.json`, by the same rule per day. An offline, slow (10 s), failing or older wolfd (no route), or an invalid answer, leaves the kept days in use. A wolf that never answered is counted from the ledger rows only.
+- A removed wolf's file stays, so its days survive a re-post. Do not delete the workerd data dir's `usage-wolves` while the hub should keep them.
+- Rows for another wolf, and an answer for another machine, are dropped. Files written under another machine id are ignored.
+- Limit: if one day's calls of a wolf are split over two ledgers (it moved to its own user that day), only the larger part counts.
+
+A wolf no workerd supervises (its own unit beside a link-only workerd, or a wolfd started by hand) is not asked: it is counted only when it writes the poster's ledger.
 
 Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absent means on), where `<id>` is this machine's hub host id. The poster reads the pack (`GET /v1/pack`) on every tick, so a change applies within the hour without a restart. `false` sends nothing. If the pack cannot be read the switch stays on and one line is logged.
 

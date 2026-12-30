@@ -27,7 +27,7 @@ import type { MemoryActions } from "../memory/actions.js";
 import type { MemoryEventBus } from "../memory/events.js";
 import type { FocusStore } from "./ports/focus-store.js";
 import type { MemoryPort } from "./ports/memory.js";
-import type { UsagePort } from "./ports/usage.js";
+import type { PriceTable, UsagePort } from "./ports/usage.js";
 import type { GitInfo, WorkspacePort } from "./ports/workspace.js";
 import type { Children } from "./children/children.js";
 import type { ThreadCostSource } from "./threads/thread-cost.js";
@@ -58,6 +58,7 @@ interface WolfdRouteOptions {
   den?: string;
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
+  usageLedger?: { dir: string; priceOverride?: PriceTable };
   conversations?: { setTier?: unknown };
   capabilities?: { isolate?: boolean; status?: boolean };
   workspaceId?: string;

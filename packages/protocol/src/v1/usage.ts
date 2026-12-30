@@ -84,3 +84,9 @@ export const UsageStatsSchema = z
   .object({ by: z.enum(USAGE_GROUP_BYS), groups: z.array(UsageGroupSchema), total: z.object(UsageMeasuresShape).strict() })
   .strict();
 export type UsageStats = z.infer<typeof UsageStatsSchema>;
+
+/** GET /v1/wolves/:name/usage: the wolf's own rows by UTC day, for the machine's usage poster. */
+export const WolfUsageQuerySchema = z.object({ machine: Name }).strict();
+export const WolfUsageSchema = z
+  .object({ machine: Name, days: z.array(z.object({ day: Day, rows: z.array(UsageSummaryInputRowSchema).max(MAX_USAGE_POST_ROWS) }).strict()) })
+  .strict();

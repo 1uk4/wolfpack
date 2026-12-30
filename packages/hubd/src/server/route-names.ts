@@ -48,6 +48,7 @@ export const HUB_ROUTE_NAMES: V1RouteNameTable<{ name: string; hub: boolean; pub
   "GET /v1/threads/:id/focus": { name: "getThreadFocus", hub: false },
   "POST /v1/threads/:id/archive": { name: "archiveThread", hub: false },
   "GET /v1/wolves/:name/session-sizes": { name: "getSessionSizes", hub: false },
+  "GET /v1/wolves/:name/usage": { name: "getWolfUsage", hub: false },
   "PUT /v1/threads/:id/focus": { name: "putThreadFocus", hub: false },
   "DELETE /v1/threads/:id/focus": { name: "deleteThreadFocus", hub: false },
   "GET /v1/wolves/:name/cards": { name: "listCards", hub: false },

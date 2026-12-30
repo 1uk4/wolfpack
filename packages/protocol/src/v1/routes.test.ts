@@ -212,6 +212,7 @@ const EXPECTED = [
   "GET /v1/threads/:id/settings",
   "POST /v1/threads/:id/archive",
   "GET /v1/wolves/:name/session-sizes",
+  "GET /v1/wolves/:name/usage",
   "GET /v1/wolves/:name/cards",
   "GET /v1/wolves/:name/events",
   "GET /v1/wolves/:name/activity",

@@ -1,6 +1,7 @@
 /**
  * What a WolfServer is built from: the options wolfd passes it and how feature threads get their conversations.
  */
+import type { PriceTable } from "../ports/usage.js";
 import { type ThreadTier } from "@wolfpack/protocol";
 import { type EngineConversation } from "@wolfpack/engine/turn";
 import type { KbRoots } from "@wolfpack/kb-store/shared";
@@ -129,6 +130,7 @@ export interface WolfServerOptions {
   onTurnEnd?: (conversationId: string) => void;
   /** Per-thread usage totals for the cost route (thread-cost.ts). Unset: every thread reads as zero usage. */
   threadCosts?: ThreadCostSource;
+  usageLedger?: { dir: string; priceOverride?: PriceTable };
 }
 
 /** How feature threads get their engine conversations (new ones, and the persisted ones again after a restart). */

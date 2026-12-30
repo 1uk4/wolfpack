@@ -1,6 +1,6 @@
 import { constants, realpathSync } from "node:fs";
 import { open, realpath } from "node:fs/promises";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isDeniedWorkspacePath } from "@wolfpack/protocol";
 import { HttpError } from "../http-error.js";
 import { workspace } from "../adapters/workspace.js";
@@ -51,6 +51,14 @@ async function realOrUndefined(p: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** `p` with every part that exists resolved, so a deleted file is still found behind a symlink. */
+async function realNearest(p: string): Promise<string> {
+  const real = await realOrUndefined(p);
+  if (real) return real;
+  const parent = dirname(p);
+  return parent === p ? p : join(await realNearest(parent), basename(p));
 }
 
 /** The real path of `root` when it is (a symlink to) a registered root, else 403. */
@@ -142,7 +150,7 @@ export async function holdsServiceKeys(deps: WorkspaceApiDeps, path: string): Pr
   if (!deps.den) return false;
   const keys = await realOrUndefined(join(deps.den, "connections"));
   if (!keys) return false;
-  const real = (await realOrUndefined(path)) ?? path;
+  const real = await realNearest(path);
   return real === keys || real.startsWith(keys + sep);
 }
 

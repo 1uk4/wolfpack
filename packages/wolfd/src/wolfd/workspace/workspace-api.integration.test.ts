@@ -205,6 +205,18 @@ describe("change set and diff routes", () => {
     deps.ownsThread = () => true;
     expect(await reason(workspaceDiff(deps, set.id, ".env"))).toBe("forbidden:denied");
   });
+  it("refuses a diff of the den's service keys, also a deleted file reached through a symlinked root", async () => {
+    const keys = join(den, "connections");
+    mkdirSync(keys);
+    writeFileSync(join(keys, "cn-a.json"), "secret");
+    const link = join(base, "link");
+    symlinkSync(base, link);
+    deps.den = den;
+    const set = deps.changes!.openSet({ threadId: "w/home", root: link });
+    expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
+    rmSync(join(keys, "cn-a.json"));
+    expect(await reason(workspaceDiff(deps, set.id, "den/connections/cn-a.json"))).toBe("forbidden:denied");
+  });
   it("answers the base diff from a 2 s cache", async () => {
     const set = await seeded();
     let clock = 0;

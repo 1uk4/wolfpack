@@ -44,6 +44,7 @@
     "@wolfpack/hubd": "*",
     "@wolfpack/agents": "*",
     "@wolfpack/engine": "*",
+    "@wolfpack/gateway": "*",
     "@wolfpack/usage": "*",
     "@wolfpack/memory": "*",
     "@wolfpack/prompts": "*",

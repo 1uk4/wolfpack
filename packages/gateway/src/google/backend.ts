@@ -53,6 +53,9 @@ export function createGoogleBackend(options: GoogleBackendOptions): GoogleBacken
       const result = await work();
       return typeof result === "string" ? done(result, false) : result;
     } catch (error) {
+      if (error instanceof GoogleStatus && error.status === 401) {
+        return { status: "not_sent", error: new GatewayError("wrong_key", "Google did not accept the sign-in, so this was not done; try again") };
+      }
       if (error instanceof GoogleStatus && error.status >= 400 && error.status < 500 && error.status !== 408) return done(error.message, true);
       if (error instanceof GatewayError) {
         const said = cap(google.redact(error.message), maxResultChars).text;

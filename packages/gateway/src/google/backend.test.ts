@@ -215,3 +215,27 @@ describe("a stop while the access token is being fetched", () => {
     expect(fake.requests).toEqual([]);
   });
 });
+
+describe("a sign-in Google no longer accepts", () => {
+  const notDone = { status: "not_sent", error: { kind: "wrong_key", sent: false, message: expect.stringMatching(/not done.*try again/) } };
+
+  it.each([
+    ["GET", "list_events", {}],
+    ["POST", "add_event", { title: "t", ...times }],
+  ] as const)("says a %s was not done, and sends it once", async (method, tool, args) => {
+    const { fake, backend, current } = await setup();
+    fake.failNext(method, { status: 401, message: "expired" });
+    const rule = current.rules.tools[tool]!;
+    expect(await backend.callTool(tool, args, { rule, blocked: [], currentHash: rule.definitionHash })).toMatchObject(notDone);
+    expect(fake.requests).toHaveLength(1);
+  });
+
+  it("says an approved change was not done", async () => {
+    const { fake, backend, ask } = await setup();
+    fake.putEvent({ id: "e1" });
+    const request = await ask("delete_event", { eventId: "e1" });
+    fake.failNext("DELETE", { status: 401 });
+    expect(await backend.runApproved(request, live)).toMatchObject(notDone);
+    expect(fake.writes()).toHaveLength(1);
+  });
+});

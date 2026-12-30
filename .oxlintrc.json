@@ -23,6 +23,7 @@
     "wp/no-own-mock": "error",
     "wp/expected-error": "error",
     "wp/literal-check": "error",
+    "wp/no-element-equal": "error",
     "wp/no-skipped-test": "error",
     "jsx-a11y/alt-text": "error",
     "jsx-a11y/anchor-ambiguous-text": "error",

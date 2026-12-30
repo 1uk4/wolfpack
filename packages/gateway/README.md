@@ -16,6 +16,9 @@ Connects to MCP services over HTTP with a key, signs in to one through the brows
 - `describeSchema(definition, { path, maxBytes })`: a tool's description and input schema as text within a byte limit, whole or in parts named by path. `createDeliveryRecord()` notes which parts a connection was given, per definition hash, and `checkDelivered(parts, definition, args)` refuses a call that relies on one it was not.
 - `GatewayError`, and the `KeyStore`, `RuleStore` and `TokenStore` interfaces a host implements.
 - `createGoogleBackend(options)` and `LOCKED_TOOLS`: Gmail and Calendar tools over Google's REST API (see Google).
+- `googleProvider(client, choice)` and `googleScopes(choice)`: the fixed `provider` for a Google sign-in, and the permissions a choice of Gmail and Calendar asks for.
+- `googleScopesGranted(requested, granted)`: true only when `requested` is not empty and both are the same set; for `finishSignIn`'s `check`.
+- `gatewayOn(network)`: for tests only. The same `connectService`, `guardedRequester`, `startSignIn`, `finishSignIn`, `revokeToken` and `tokenKeeper` over a given name lookup, connection step and certificate authority, so fixed addresses can reach a fake. Address, https and redirect checks still apply to what the lookup returns; the other exports always use the real network, and no setting or environment variable changes that.
 - `ApprovalRequest`, `ApprovalPort` and `RunApproved` (`src/approval.ts`, types only): what a call that needs the owner's OK is filed with, and how it runs after a yes. An ask can come from a service's own check (a calendar event with guests) even when the tool's rule is allow. `summary`, `precondition` and `emailGuests` are part of what the owner approves: a `RunApproved` uses exactly those values and never works out `emailGuests` again. It applies the blocks and the current rule again, re-reads the event, and refuses when its ETag has changed. If `signal` is aborted before the write goes out, it sends nothing and answers `not_sent`: it checks after re-reading the event, right before the write, and passes the signal to the request. Once the write may have left, an abort answers `unknown`, and nothing is retried. `summary` is plain text built from the arguments, escaped, with any service text marked as such.
 
 ## What it guarantees
@@ -71,4 +74,4 @@ No other `@wolfpack/*` package (lint rule `gateway-standalone`).
 
 ## Tests
 
-`wolfpack run test -- run packages/gateway/src/<file>.test.ts`. Tests reach fake servers through `connectServiceOn` (`src/client.ts`) `guardedRequesterOn` (`src/guarded-fetch.ts`) and the `…On` functions in `src/oauth/`, none exported from the package, which take the name lookup and the last connection step as a parameter; the address checks still apply.
+`wolfpack run test -- run packages/gateway/src/<file>.test.ts`. Tests reach fake servers through `connectServiceOn` (`src/client.ts`) `guardedRequesterOn` (`src/guarded-fetch.ts`) and the `…On` functions in `src/oauth/` (or `gatewayOn` from the entry point), which take the name lookup and the last connection step as a parameter; the address checks still apply.

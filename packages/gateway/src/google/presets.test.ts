@@ -1,17 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkGrantedScopes, googleProvider, googleScopes, WrongPermissions, type CalendarChoice, type GmailChoice } from "./presets.js";
+import { checkGrantedScopes, googleProvider, googleScopes, googleScopesGranted, type CalendarChoice, type GmailChoice } from "./presets.js";
 
 const scope = (name: string) => `https://www.googleapis.com/auth/${name}`;
-
-function thrown(requested: string[], granted: string[] | undefined): WrongPermissions {
-  try {
-    checkGrantedScopes(requested, granted);
-  } catch (error) {
-    if (error instanceof WrongPermissions) return error;
-    throw error;
-  }
-  throw new Error("the grant was accepted");
-}
 
 describe("Google presets", () => {
   it("asks for exactly the scopes of each combination of choices", () => {
@@ -49,26 +39,21 @@ describe("Google presets", () => {
 describe("the granted permissions check", () => {
   const asked = [scope("gmail.readonly"), scope("calendar.events.owned")];
 
-  it("accepts the same set whatever the order or repeats", () => {
-    expect(() => checkGrantedScopes(asked, [asked[1]!, asked[0]!, asked[1]!])).not.toThrow();
+  it("passes only the exact set asked for, in any order or repeated", () => {
+    expect(googleScopesGranted(asked, asked)).toBe(true);
+    expect(googleScopesGranted(asked, [asked[1]!, asked[0]!])).toBe(true);
+    expect(googleScopesGranted(asked, [asked[1]!, asked[0]!, asked[1]!])).toBe(true);
+    expect(googleScopesGranted([...asked, asked[0]!], asked)).toBe(true);
   });
 
-  it("fails a missing list", () => {
-    expect(thrown(asked, undefined).message).toContain("did not say which permissions");
-    expect(() => checkGrantedScopes([], [])).toThrow(WrongPermissions);
-  });
-
-  it("names what is missing when fewer were granted", () => {
-    const error = thrown(asked, [asked[0]!]);
-    expect(error).toMatchObject({ missing: [asked[1]], extra: [] });
-    expect(error.message).toContain("calendar.events.owned");
-    expect(error.message).not.toContain("myaccount.google.com");
-  });
-
-  it("names what is extra and where to remove it when more were granted", () => {
-    const error = thrown(asked, [...asked, scope("gmail.send")]);
-    expect(error).toMatchObject({ missing: [], extra: [scope("gmail.send")] });
-    expect(error.message).toContain("gmail.send");
-    expect(error.message).toContain("https://myaccount.google.com/permissions");
+  it("fails a list that is missing, shorter, longer, different or empty", () => {
+    expect(googleScopesGranted(asked, undefined)).toBe(false);
+    expect(googleScopesGranted(asked, [asked[0]!])).toBe(false);
+    expect(googleScopesGranted(asked, [asked[0]!, asked[0]!])).toBe(false);
+    expect(googleScopesGranted(asked, [...asked, scope("gmail.send")])).toBe(false);
+    expect(googleScopesGranted(asked, [asked[0]!, scope("gmail.send")])).toBe(false);
+    expect(googleScopesGranted(asked, [])).toBe(false);
+    expect(googleScopesGranted([], [])).toBe(false);
+    expect(googleScopesGranted([], asked)).toBe(false);
   });
 });

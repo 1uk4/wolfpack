@@ -39,28 +39,7 @@ export function googleProvider(client: { id: string; secret: string }, choice: G
   };
 }
 
-export class WrongPermissions extends Error {
-  readonly reason = "wrong_permissions";
-
-  constructor(
-    message: string,
-    readonly missing: readonly string[] = [],
-    readonly extra: readonly string[] = [],
-  ) {
-    super(message);
-    this.name = "WrongPermissions";
-  }
-}
-
-export function checkGrantedScopes(requested: readonly string[], granted: readonly string[] | undefined): void {
-  if (!requested.length) throw new WrongPermissions("No permissions were asked for, so none can be checked.");
-  if (!granted) throw new WrongPermissions("Google did not say which permissions it granted.", requested);
-  const missing = [...new Set(requested)].filter((one) => !granted.includes(one));
-  const extra = [...new Set(granted)].filter((one) => !requested.includes(one));
-  if (!missing.length && !extra.length) return;
-  const parts = [
-    missing.length && `Google did not grant ${missing.join(", ")}. Sign in again and leave every box ticked.`,
-    extra.length && `Google granted more than was asked: ${extra.join(", ")}. Remove this app at https://myaccount.google.com/permissions, then sign in again.`,
-  ];
-  throw new WrongPermissions(parts.filter(Boolean).join(" "), missing, extra);
+export function googleScopesGranted(requested: readonly string[], granted: readonly string[] | undefined): boolean {
+  if (!requested.length || !granted) return false;
+  return requested.every((one) => granted.includes(one)) && granted.every((one) => requested.includes(one));
 }

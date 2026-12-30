@@ -79,7 +79,7 @@ function Confirm({
   onCancel,
 }: {
   text: ReactNode;
-  names: string[];
+  names: { name: string; description?: string }[];
   label: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -89,9 +89,14 @@ function Confirm({
       <p>{text}</p>
       {names.length ? (
         <ul className="text-xs">
-          {names.map((n) => (
-            <li key={n} className="[overflow-wrap:anywhere]">
-              <code>{n}</code>
+          {names.map(({ name, description }) => (
+            <li key={name} className="[overflow-wrap:anywhere]">
+              <code>{name}</code>
+              {description ? (
+                <span className="block max-h-40 overflow-y-auto whitespace-pre-wrap text-muted-foreground">
+                  <bdi>{description}</bdi>
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -104,14 +109,16 @@ function Confirm({
   );
 }
 
-function PostHogRow({ row, disabled, save }: { row: ServiceRowView; disabled: boolean; save: Save }): ReactNode {
-  const [asking, setAsking] = useState<"allow" | "review" | null>(null);
+function PostHogRow({ row, tools, disabled, save }: { row: ServiceRowView; tools: ConnectionTool[]; disabled: boolean; save: Save }): ReactNode {
+  const [asking, setAsking] = useState<{ what: "allow" | "review"; hashes: string } | null>(null);
   const chip = row.state === "partly" ? { tone: "warn" as const, text: "Partly allowed" } : STATUS_CHIP[row.state as ToolStatus];
   const note = rowNote(row);
   const changed = row.needsReview.map((r) => r.tool);
-  const rules = asking === "review" ? row.needsReview : row.allow;
+  const reviewing = asking?.what === "review";
+  const rules = reviewing ? row.needsReview : row.allow;
+  const ask = (what: "allow" | "review") => setAsking({ what, hashes: JSON.stringify(what === "review" ? row.needsReview : row.allow) });
   const choose = (next: ToolRule[]) => {
-    if (row.warning && next[0]?.mode === "allow") return setAsking("allow");
+    if (row.warning && next[0]?.mode === "allow") return ask("allow");
     setAsking(null);
     save(next);
   };
@@ -134,16 +141,16 @@ function PostHogRow({ row, disabled, save }: { row: ServiceRowView; disabled: bo
       {changed.length ? (
         <div className="flex w-full flex-col items-start gap-1 text-xs">
           <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
-          <Button disabled={disabled} onClick={() => setAsking("review")}>
+          <Button disabled={disabled} onClick={() => ask("review")}>
             Review and allow
           </Button>
         </div>
       ) : null}
-      {asking && rules.length ? (
+      {asking && rules.length && asking.hashes === JSON.stringify(rules) ? (
         <Confirm
-          text={[row.warning, asking === "review" ? "These tools are not the ones you allowed." : ""].filter(Boolean).join(" ")}
-          names={asking === "review" ? changed : []}
-          label={asking === "review" ? `Confirm: allow ${changed.length} changed` : `Confirm: allow ${row.label}`}
+          text={[row.warning, reviewing ? "These tools are not the ones you allowed." : ""].filter(Boolean).join(" ")}
+          names={reviewing ? tools.filter((t) => changed.includes(t.name)) : []}
+          label={reviewing ? `Confirm: allow ${changed.length} changed` : `Confirm: allow ${row.label}`}
           onCancel={() => setAsking(null)}
           onConfirm={() => {
             setAsking(null);
@@ -171,7 +178,7 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
   return (
     <SettingsGroup title="Read">
       {expandServiceRows(POSTHOG_ROWS, tools).map((row) => (
-        <PostHogRow key={row.id} row={row} disabled={disabled} save={save} />
+        <PostHogRow key={row.id} row={row} tools={tools} disabled={disabled} save={save} />
       ))}
     </SettingsGroup>
   );
@@ -226,7 +233,7 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
               <bdi>{description || "The service gives no description."}</bdi>
             </span>
           }
-          names={[tool.name]}
+          names={[{ name: tool.name }]}
           label={`Confirm: allow ${tool.name}`}
           onCancel={() => setReviewing(null)}
           onConfirm={() => {

@@ -203,6 +203,18 @@ describe("Connections screens", () => {
     });
   });
 
+  it("closes a PostHog row's review when the tool changes again meanwhile", async () => {
+    const name = "dashboard-templates-list";
+    const listed = [tool(name, { mode: "allow", status: "changed" }), tool("insights-list")];
+    const f = await setup("connections=cn-1", listed, "posthog");
+    await click(button(f.host, /^Review and allow/));
+    assert.ok([...f.host.querySelectorAll('[role="alert"]')].some((a) => text(a).includes(`Does ${name}`)));
+    listed[0] = tool(name, { mode: "allow", status: "changed", hash: "sha256:changed-once-more-0000" });
+    await click(segment(f.host, "Read insights", "Allow"));
+    assert.equal(Boolean(button(f.host, /^Confirm: allow/)), false);
+    assert.equal(f.calls.rules.length, 1);
+  });
+
   it("says how many of a PostHog row's tools are available", async () => {
     const f = await setup("connections=cn-1", [tool("dashboards-get-all", { mode: "allow", status: "allowed" })], "posthog");
     assert.match(text(f.host), /1 of 2 available/);

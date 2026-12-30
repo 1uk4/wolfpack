@@ -13,6 +13,7 @@ const LIST_MS = 5 * 60_000;
 const POSTHOG_ORIGIN = "https://mcp.posthog.com";
 
 export interface ServiceAccess {
+  omitted(id: string): number;
   connection(id: string): { service: ConnectionKind; origin: string } | undefined;
   tools(id: string, options?: { fresh?: boolean; signal?: AbortSignal }): Promise<ListedTool[]>;
   call(
@@ -277,6 +278,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       clearTimeout(timer);
       await running;
     },
+    omitted: (id) => listings.get(id)?.listing.dropped.length ?? 0,
     connection(id) {
       const r = records?.get(id);
       if (!r) return undefined;

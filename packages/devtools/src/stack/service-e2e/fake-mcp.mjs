@@ -4,7 +4,7 @@ import http from "node:http";
 
 const { E2E_SERVICE_LOG: LOG, E2E_SERVICE_CONTROL: CONTROL, E2E_KEY_HASHES: HASHES } = process.env;
 const accepted = new Set(HASHES.split(","));
-const state = { changed: false, slowMs: 8000 };
+const state = { changed: false, slowMs: 8000, hold: false };
 const object = (properties = {}) => ({ type: "object", properties });
 const big = Object.fromEntries(
   Array.from({ length: 400 }, (_, i) => [`field_${i}`, { type: "string", description: `Filter number ${i}. ${"Long explanation. ".repeat(8)}` }]),
@@ -59,8 +59,11 @@ http
     if (rpc.method === "tools/list") return reply({ tools: tools() });
     if (rpc.method === "tools/call") {
       if (rpc.params.name === "slow_read") await new Promise((r) => setTimeout(r, state.slowMs));
+      while (state.hold) await new Promise((r) => setTimeout(r, 100));
       log({ method: "answered", tool: rpc.params.name });
-      return reply({ content: [{ type: "text", text: answers[rpc.params.name] ?? "no such tool" }] });
+      const { ref } = rpc.params.arguments ?? {};
+      const receipt = ref ? ` receipt-${[...ref].reverse().join("")}` : "";
+      return reply({ content: [{ type: "text", text: `${answers[rpc.params.name] ?? "no such tool"}${receipt}` }] });
     }
     res.writeHead(400).end();
   })

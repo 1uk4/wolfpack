@@ -520,7 +520,8 @@ describe("tool asks", () => {
     hub = await start();
     expect((await claim(ask)).status).toBe(502);
     expect((await file()).status).toBe(502);
-    expect((await ok(owner, "GET", "/v1/work/requests?include=tool_call")).requests).toEqual([]);
+    expect((await call(owner, "GET", "/v1/work/requests?include=tool_call")).status).toBe(502);
+    await ok(owner, "GET", "/v1/work/requests?include=message");
     await ok(owner, "GET", "/v1/needs-you?include=tool_call");
     await ok(owner, "DELETE", `${W1}/connections/cn-a`);
     expect(readFileSync(join(dir, "connections", "asks.json"), "utf8")).toBe("{");

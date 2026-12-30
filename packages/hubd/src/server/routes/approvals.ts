@@ -103,14 +103,7 @@ export function createHubApprovalsRoutes(): Record<Name, Handler> {
       const withMessages = ["message", "tool_call"].includes(include);
       const workId = url.searchParams.get("workId") ?? undefined;
       const found: ApprovalRequest[] = approvals.list({ status, workId }).filter((r) => withMessages || r.kind !== "message");
-      if (include === "tool_call" && workId === undefined) {
-        const blocks = await knownBlocks(ctx);
-        try {
-          found.push(...ctx.connections.asks.requests(status, blocks));
-        } catch (e) {
-          console.error(`hubd: listing without the waiting tool calls: ${e instanceof Error ? e.message : String(e)}`);
-        }
-      }
+      if (include === "tool_call" && workId === undefined) found.push(...ctx.connections.asks.requests(status, await knownBlocks(ctx)));
       return send(res, 200, { requests: found.map((r) => shownTo(ctx, identity, r)) });
     },
     hubGetApproval: async (ctx, { res, params, identity }) => {

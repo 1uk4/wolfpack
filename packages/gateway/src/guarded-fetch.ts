@@ -214,7 +214,7 @@ export interface RequesterOptions {
 }
 
 export interface GuardedRequest {
-  method: "GET" | "POST" | "PATCH" | "DELETE";
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   url: string | URL;
   headers?: Record<string, string>;
   body?: string;
@@ -232,7 +232,7 @@ export interface GuardedResponse {
 /** 4xx and 5xx are answers, not failures. */
 export type Requester = (request: GuardedRequest) => Promise<GuardedResponse>;
 
-const METHODS = new Set(["GET", "POST", "PATCH", "DELETE"]);
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const OWN_HEADERS = new Set(["host", "accept-encoding", "connection", "content-length", "transfer-encoding"]);
 const SENDABLE_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
 

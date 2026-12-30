@@ -109,11 +109,11 @@ describe("guarded request", () => {
     expect(seen).toHaveLength(1);
   });
 
-  it("sends once and says it may have arrived when the answer is lost", async () => {
+  it.each(["POST", "PUT"] as const)("sends a %s once and says it may have arrived when the answer is lost", async (method) => {
     const { ask, seen } = await serve((req) => req.socket.destroy());
     const network = { ...fakeNetwork(), resolve: async () => ["10.0.0.5", "10.0.0.6"].map((address) => ({ address, family: 4 })) };
-    expect(await failure(ask({ method: "POST", body: "secret" }, network))).toEqual({ kind: "unreachable", sent: true });
-    expect(seen).toHaveLength(1);
+    expect(await failure(ask({ method, body: "secret" }, network))).toEqual({ kind: "unreachable", sent: true });
+    expect(seen).toMatchObject([{ method, body: "secret" }]);
   });
 
   it("tries the next address while nothing was sent", async () => {

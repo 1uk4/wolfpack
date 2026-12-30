@@ -80,7 +80,7 @@ function privateDir(dir: string): void {
 
 const busy = (e: unknown) => ((e as { errcode?: number }).errcode ?? 0) % 256 === 5;
 
-/** SQLite's write lock on an empty file per connection: the system frees it when the holder dies, and never while it lives. */
+/** SQLite's write lock on an empty file per connection: the system frees it when the holder dies, or if it opens and closes that file itself. */
 function takeLock(path: string): DatabaseSync | undefined {
   try {
     closeSync(openSync(path, "wx", 0o600));
@@ -91,12 +91,13 @@ function takeLock(path: string): DatabaseSync | undefined {
   const stat = lstatSync(path);
   if (!stat.isFile()) throw new StoreError(`${path} is not a file`);
   assertPrivate(path, stat);
-  const db = new DatabaseSync(path);
+  let db: DatabaseSync | undefined;
   try {
+    db = new DatabaseSync(path);
     db.exec("BEGIN IMMEDIATE");
     return db;
   } catch (e) {
-    db.close();
+    db?.close();
     if (busy(e)) return undefined;
     throw new StoreError(`${path} cannot be locked`);
   }

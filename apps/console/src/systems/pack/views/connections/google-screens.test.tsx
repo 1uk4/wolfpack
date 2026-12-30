@@ -110,3 +110,95 @@ describe("Google sign-in screen", () => {
     assert.doesNotMatch(text(f.host), /Google|Not granted/);
   });
 });
+
+const NAMES = [
+  "search_messages",
+  "read_message",
+  "read_thread",
+  "list_drafts",
+  "create_draft",
+  "update_draft",
+  "list_events",
+  "get_event",
+  "add_event",
+  "update_event",
+  "invite_people",
+  "delete_event",
+];
+const allow = (host: Element, label: string) =>
+  [...host.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find((b) => b.textContent === "Allow") as HTMLButtonElement | undefined;
+
+describe("Google service screen", () => {
+  it("summarises the chosen access and groups the tools under Gmail and Calendar", async () => {
+    const f = await setup({}, NAMES);
+    assert.match(text(f.host), /Gmail: read and draft\. Calendar: read\./);
+    assert.match(text(f.host), /To change this access, disconnect Google and connect it again\./);
+    const headings = [...f.host.querySelectorAll("h2, h3, h4")].map((h) => h.textContent);
+    assert.ok(headings.includes("Gmail") && headings.includes("Calendar"), headings.join());
+    await click(allow(f.host, "Search email"));
+    assert.equal(f.calls.rules.length, 1);
+  });
+
+  it("never offers to turn on sending, inviting or anything outside the chosen access", async () => {
+    const f = await setup({}, NAMES);
+    for (const row of ["Send email", "Reply to email", "Forward email"])
+      assert.match(text(f.host), new RegExp(`${row}.{0,40}Never possible with this connection`));
+    assert.equal(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]'), null);
+    assert.equal(allow(f.host, "Invite people to events")?.disabled, true);
+    assert.match(text(f.host), /asking you first isn't available yet/);
+    assert.equal(allow(f.host, "Add events")?.disabled, true);
+    assert.equal(allow(f.host, "Delete events")?.disabled, true);
+    assert.equal(allow(f.host, "Write email drafts")?.disabled, false);
+  });
+
+  it("lets deleting be allowed, off to start with, when events may be changed", async () => {
+    const f = await setup({ url: "https://www.googleapis.com/?gmail=off&calendar=move" }, NAMES);
+    assert.equal(allow(f.host, "Delete events")?.disabled, false);
+    assert.equal(allow(f.host, "Delete events")?.getAttribute("aria-pressed"), "false");
+    assert.equal(allow(f.host, "Search email")?.disabled, true);
+  });
+
+  const disconnect = async (over: Record<string, unknown>, tick_ = false) => {
+    const f = await setup(over);
+    await click(button(f.host, /^Disconnect$/));
+    const box = f.host.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    const before = text(f.host);
+    // linkedom does not toggle a checkbox on click; React reads the click to see the new value.
+    if (tick_ && box) {
+      box.checked = true;
+      await click(box);
+    }
+    const after = text(f.host);
+    await click(button(f.host, /^Confirm: disconnect/));
+    return { box, before, after, sent: f.calls.disconnect };
+  };
+
+  it("leaves the revoke box unticked when other wolves share Google, and keeps their access", async () => {
+    const r = await disconnect({ googleShared: true });
+    assert.ok(r.box);
+    assert.equal(Boolean(r.box.checked), false);
+    assert.match(r.before, /Also revoke \(signs out your other wolves\)/);
+    assert.match(r.before, /Access at Google stays\. You can remove it on Google's permissions page\./);
+    assert.equal(r.sent[0]!.query, undefined);
+  });
+
+  it("sends revokeAll when the box is ticked", async () => {
+    const r = await disconnect({ googleShared: true }, true);
+    assert.match(r.after, /The access is revoked at Google, and your other wolves are signed out\./);
+    assert.deepEqual(r.sent[0]!.query, { revokeAll: "1" });
+  });
+
+  it("says the access is revoked at Google when no other wolf shares it", async () => {
+    const r = await disconnect({});
+    assert.equal(r.box, null);
+    assert.match(r.before, /The access is revoked at Google\./);
+    assert.equal(r.sent[0]!.query, undefined);
+  });
+
+  it("disconnects another service as before", async () => {
+    const r = await disconnect({ service: "other", url: "https://tools.example.com/mcp", name: "tools.example.com" });
+    assert.equal(r.box, null);
+    assert.doesNotMatch(r.before, /Google/);
+    assert.match(r.before, /Ending the access at the service is the sure way\./);
+  });
+});

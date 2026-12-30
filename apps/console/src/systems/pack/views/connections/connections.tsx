@@ -19,7 +19,7 @@ import { ServiceScreen } from "./service";
 
 const TILE = "flex items-center gap-3 rounded-2xl border border-border bg-card p-4 text-left text-sm hover:bg-accent";
 const ICON = "grid size-8 shrink-0 place-items-center rounded-lg bg-accent font-semibold";
-const subtitle = (c: Connection) => (c.service === "posthog" ? "Product numbers" : "Other service");
+const SUBTITLES: Record<Connection["service"], string> = { posthog: "Product numbers", google: "Gmail and Calendar", other: "Other service" };
 
 function List({ wolf, rows, href }: { wolf: string; rows: Connection[]; href: (id: string) => string }): ReactNode {
   if (rows.length === 0)
@@ -44,7 +44,7 @@ function List({ wolf, rows, href }: { wolf: string; rows: Connection[]; href: (i
             </span>
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
               {c.name}
-              <span className={`block ${HINT}`}>{subtitle(c)}</span>
+              <span className={`block ${HINT}`}>{SUBTITLES[c.service]}</span>
             </span>
             <Chip tone={connectionChip(c).tone}>{connectionChip(c).text}</Chip>
             <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />

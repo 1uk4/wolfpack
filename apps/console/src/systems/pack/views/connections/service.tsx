@@ -12,6 +12,7 @@ import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections
 import { TrustNotice } from "./key-form";
 import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
+import { GoogleDisconnect, GoogleSignOut, GoogleSummary, GoogleTools } from "./google-service";
 import { SignIn } from "./sign-in";
 import { Tools } from "./tools";
 
@@ -48,6 +49,7 @@ export function ServiceScreen({
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
+  const [revokeAll, setRevokeAll] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [leavingSignIn, setLeavingSignIn] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -63,9 +65,9 @@ export function ServiceScreen({
     if (!r.ok) return setNotice({ ok: false, text: r.error.code === "conflict" ? STALE : refusalText(r.error) });
     setNotice({ ok: true, text: rules.every((x) => x.mode === "off") ? "Off. A call that is already running will finish." : "Allowed." });
   };
-  const drop = async (name: string) => {
+  const drop = async (name: string, shared: boolean) => {
     setNotice(null);
-    const r = await disconnect.run({ id });
+    const r = await disconnect.run({ id, revokeAll: shared && revokeAll });
     setAsking(false);
     if (r.ok) return goTo(listHref);
     setNotice({ ok: false, text: `${name} was not disconnected. ${refusalText(r.error)}` });
@@ -85,6 +87,7 @@ export function ServiceScreen({
         const chip = connectionChip(c);
         const leaving = c.state === "disconnecting";
         const oauth = c.auth === "oauth";
+        const google = c.service === "google";
         const replaceable = !oauth && !leaving && !c.keyPending && c.state !== "waiting";
         const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
         const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
@@ -93,10 +96,16 @@ export function ServiceScreen({
             <div role="status" className="flex flex-col items-center gap-3 px-4 py-12 text-center">
               <Chip tone="ok">Connected</Chip>
               <h3 className="text-xl font-semibold [overflow-wrap:anywhere]">{c.name} is connected</h3>
-              <p className={HINT}>
-                {tools.every((t) => t.mode === "off") ? "Everything is off." : "Your earlier choices were kept."} Choose what {wolf} may do.
-              </p>
-              <Button onClick={() => setChosen(true)}>Choose what {wolf} may do</Button>
+              {google ? (
+                <GoogleSummary url={c.url} />
+              ) : (
+                <p className={HINT}>
+                  {tools.every((t) => t.mode === "off") ? "Everything is off." : "Your earlier choices were kept."} Choose what {wolf} may do.
+                </p>
+              )}
+              <Button onClick={() => setChosen(true)}>
+                {google ? "See" : "Choose"} what {wolf} may do
+              </Button>
             </div>
           );
         return (
@@ -104,10 +113,13 @@ export function ServiceScreen({
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
               <Chip tone={chip.tone}>{chip.text}</Chip>
-              <span className={`w-full ${HINT} [overflow-wrap:anywhere]`}>
-                <bdi>{c.url}</bdi>
-              </span>
+              {google ? null : (
+                <span className={`w-full ${HINT} [overflow-wrap:anywhere]`}>
+                  <bdi>{c.url}</bdi>
+                </span>
+              )}
             </div>
+            {google ? <GoogleSummary url={c.url} /> : null}
             {!leaving && !asking && !leavingSignIn ? (
               <div className="flex flex-wrap items-center gap-2">
                 {replaceable && c.state === "connected" ? <LinkButton href={replaceHref(false)}>Replace key</LinkButton> : null}
@@ -123,23 +135,35 @@ export function ServiceScreen({
             ) : null}
             {asking ? (
               <Alert title={`${wolf} will lose access to ${c.name}.`}>
-                <p>
-                  {oauth
-                    ? "The wolf deletes its copy of the sign-in now, or when it returns. Ending the access at the service is the sure way."
-                    : "The key file is deleted now, or when the wolf returns. Revoking the key at the service is the sure way."}
-                </p>
+                {google ? (
+                  <GoogleDisconnect shared={c.googleShared === true} revokeAll={revokeAll} onRevokeAll={setRevokeAll} />
+                ) : (
+                  <p>
+                    {oauth
+                      ? "The wolf deletes its copy of the sign-in now, or when it returns. Ending the access at the service is the sure way."
+                      : "The key file is deleted now, or when the wolf returns. Revoking the key at the service is the sure way."}
+                  </p>
+                )}
                 <p>A call that is already running will finish.</p>
                 <span className="flex flex-wrap gap-2">
-                  <Button danger busy={disconnect.busy} disabled={!writes} onClick={() => void drop(c.name)}>
+                  <Button danger busy={disconnect.busy} disabled={!writes} onClick={() => void drop(c.name, c.googleShared === true)}>
                     Confirm: disconnect {c.name}
                   </Button>
-                  <Button onClick={() => setAsking(false)}>Cancel</Button>
+                  <Button
+                    onClick={() => {
+                      setAsking(false);
+                      setRevokeAll(false);
+                    }}
+                  >
+                    Cancel
+                  </Button>
                 </span>
               </Alert>
             ) : null}
             {leavingSignIn ? (
               <Alert title={`${wolf} will be signed out of ${c.name}.`}>
                 <p>Its tools and rules are removed. Signing in again starts with everything off.</p>
+                {google ? <GoogleSignOut shared={c.googleShared === true} /> : null}
                 <span className="flex flex-wrap gap-2">
                   <Button danger busy={signOut.busy} disabled={!writes} onClick={() => void leave(c.name)}>
                     Confirm: sign out of {c.name}
@@ -200,7 +224,11 @@ export function ServiceScreen({
                     {omitted} {omitted === 1 ? "tool was" : "tools were"} left out of this list. {wolf} can't use them.
                   </p>
                 ) : null}
-                <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+                {google ? (
+                  <GoogleTools url={c.url} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+                ) : (
+                  <Tools service={c.service} tools={tools} disabled={!writes || setRules.busy} save={(r) => void save(r)} />
+                )}
               </>
             )}
           </div>

@@ -184,18 +184,31 @@ function PostHogRows({ tools, disabled, save }: { tools: ConnectionTool[]; disab
   );
 }
 
-function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: boolean; save: Save }): ReactNode {
+/** `label` replaces the tool's own name and description; `locked` says why it can't be allowed. */
+export function ToolItem({
+  tool,
+  label,
+  locked,
+  disabled,
+  save,
+}: {
+  tool: ConnectionTool;
+  label?: string;
+  locked?: string;
+  disabled: boolean;
+  save: Save;
+}): ReactNode {
   const [more, setMore] = useState(false);
   const [reviewing, setReviewing] = useState<string | null>(null);
   const chip = STATUS_CHIP[tool.status];
-  const description = tool.description ?? "";
+  const description = locked ? "" : (tool.description ?? "");
   const allow: ToolRule[] =
-    tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode: "allow", hash: tool.hash }] : [];
+    !locked && tool.hash && tool.status !== "blocked" && tool.status !== "unavailable" ? [{ tool: tool.name, mode: "allow", hash: tool.hash }] : [];
   const changed = tool.status === "changed";
   return (
     <Item>
       <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
-        <bdi>{tool.name}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
+        <bdi>{label ?? tool.name}</bdi> {chip ? <Chip tone={chip.tone}>{chip.text}</Chip> : null}
         {description ? (
           <span className={`block whitespace-pre-wrap ${HINT} ${more ? "" : "line-clamp-2"}`}>
             <bdi>{description}</bdi>
@@ -206,10 +219,11 @@ function ToolItem({ tool, disabled, save }: { tool: ConnectionTool; disabled: bo
             {more ? "Show less" : "Show all"}
           </button>
         ) : null}
-        {changed ? <span className="block text-xs">This is not the tool you allowed. Read it, then allow it again.</span> : null}
+        {locked ? <span className="block text-xs">{locked}</span> : null}
+        {changed && !locked ? <span className="block text-xs">This is not the tool you allowed. Read it, then allow it again.</span> : null}
       </span>
       <Choice
-        name={tool.name}
+        name={label ?? tool.name}
         pressed={tool.status === "allowed" ? "allow" : "off"}
         allow={changed ? [] : allow}
         off={[{ tool: tool.name, mode: "off" }]}

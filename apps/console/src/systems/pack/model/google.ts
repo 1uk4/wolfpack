@@ -1,4 +1,4 @@
-import type { Permissions } from "@wolfpack/protocol";
+import { googleStartingRules, type GoogleChoice as WireChoice, type Permissions } from "@wolfpack/protocol";
 
 export const GMAIL_OPTIONS = [
   { value: "off", label: "Off", detail: "No email at all." },
@@ -40,4 +40,48 @@ export function permissionDifference({ requested, granted }: Permissions): { mis
     missing: requested.filter((s) => !granted.includes(s)).map(shortScope),
     extra: granted.filter((s) => !requested.includes(s)).map(shortScope),
   };
+}
+
+export const GOOGLE_NEVER_TOOLS = ["Send email", "Reply to email", "Forward email"] as const;
+
+export const GOOGLE_TOOL_GROUPS = [
+  {
+    service: "gmail",
+    title: "Gmail",
+    tools: {
+      search_messages: "Search email",
+      read_message: "Read a message",
+      read_thread: "Read a conversation",
+      list_drafts: "List drafts",
+      create_draft: "Write email drafts",
+      update_draft: "Change drafts",
+    },
+  },
+  {
+    service: "calendar",
+    title: "Calendar",
+    tools: {
+      list_events: "List events",
+      get_event: "Read an event",
+      add_event: "Add events",
+      update_event: "Move and change events",
+      invite_people: "Invite people to events",
+      delete_event: "Delete events",
+    },
+  },
+] as const;
+
+const INVITE_LOCK = "Can't be allowed: asking you first isn't available yet.";
+const OUTSIDE_LOCK = "Not part of the access you chose.";
+
+/** Why a tool can't be allowed, or `undefined`. Deleting stays open to the owner although it starts off. */
+export function googleLock(tool: string, choice: WireChoice): string | undefined {
+  if (tool === "invite_people") return INVITE_LOCK;
+  if (tool === "delete_event") return choice.calendar === "move" ? undefined : OUTSIDE_LOCK;
+  return googleStartingRules(choice)[tool] === "off" ? OUTSIDE_LOCK : undefined;
+}
+
+export function googleSummary({ gmail, calendar }: WireChoice): string {
+  const said = (options: readonly { value: string; label: string }[], value: string) => options.find((o) => o.value === value)!.label.toLowerCase();
+  return `Gmail: ${said(GMAIL_OPTIONS, gmail)}. Calendar: ${said(CALENDAR_OPTIONS, calendar)}.`;
 }

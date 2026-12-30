@@ -52,8 +52,8 @@ export const connectionMutations = {
     invalidate: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
     invalidateOnError: ({ id }) => [listKey(scope, wolf), detailKey(scope, wolf, id)],
   }),
-  disconnect: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string }, unknown> => ({
-    mutationFn: ({ id }) => api.disconnect({ path: { name: wolf, id } }),
+  disconnect: (api: ConnectionsApi, scope: string, wolf: string): MutationDef<{ id: string; revokeAll?: boolean }, unknown> => ({
+    mutationFn: ({ id, revokeAll }) => api.disconnect({ path: { name: wolf, id }, ...(revokeAll ? { query: { revokeAll: "1" as const } } : {}) }),
     invalidate: () => [listKey(scope, wolf)],
     invalidateOnError: () => [listKey(scope, wolf)],
   }),

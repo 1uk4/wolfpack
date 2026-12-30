@@ -11,6 +11,7 @@ import { connectionsHub, seal } from "../adapters/connections.js";
 import { GOOGLE_ISSUER, googleUrl, storedSignIn } from "./__fixtures__/google.js";
 import { fakeGoogleAuth } from "./__fixtures__/google-auth.js";
 import { fakeHub } from "./__fixtures__/hub.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections, type Connections } from "./connections.js";
 import type { OAuthPort } from "./sign-ins.js";
 
@@ -75,16 +76,17 @@ const oauth: OAuthPort = {
 };
 
 async function wolfd(): Promise<Connections> {
-  const c = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: (l) => logs.push(l),
-    connect: async () => Promise.reject(new Error("not an MCP service")),
-    oauth,
-    now: () => clock,
-  });
+  const c = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: (l) => logs.push(l),
+      oauth,
+      now: () => clock,
+    }),
+  );
   running.push(c);
   await c.sync();
   return c;

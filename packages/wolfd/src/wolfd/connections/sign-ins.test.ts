@@ -9,6 +9,7 @@ import { finishSignInOn, startSignInOn } from "../../../../gateway/dist/oauth/si
 import { revokeTokenOn } from "../../../../gateway/dist/oauth/tokens.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { fakeHub } from "./__fixtures__/hub.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { fakeService, signInAt, signInState, type SignInState } from "./__fixtures__/service.js";
 import { createConnections, type Connections } from "./connections.js";
 import type { OAuthPort } from "./sign-ins.js";
@@ -49,15 +50,17 @@ function wolfd(overrides: Partial<OAuthPort> = {}): Connections {
     tokenKeeper: (store) => tokenKeeperOn(network, store),
     ...overrides,
   };
-  const c = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: (l) => logs.push(l),
-    connect: service.connect,
-    oauth,
-  });
+  const c = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: (l) => logs.push(l),
+      connect: service.connect,
+      oauth,
+    }),
+  );
   running.push(c);
   return c;
 }

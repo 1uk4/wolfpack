@@ -6,6 +6,7 @@ import { createHubServer, createTokenStore } from "@wolfpack/hubd";
 import { afterEach, expect, it } from "vitest";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { fakeService } from "./__fixtures__/service.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections } from "./connections.js";
 
 const KEY = "round-trip-key-0123456789";
@@ -52,14 +53,16 @@ it("carries a key sealed in the browser through the real hub to the wolf, then r
   await call("POST", "/v1/wolves", { name: "w1", machine: "h1", roles: { wolfpack: "contributor" } });
   const worker = tokens.redeem(tokens.mintPairingCode({ kind: "worker", hostId: "h1" }).code, "h1", "worker", "h1").token;
 
-  const wolf = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: worker }, "w1"),
-    seal,
-    log: () => {},
-    connect: service.connect,
-  });
+  const wolf = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: worker }, "w1"),
+      seal,
+      log: () => {},
+      connect: service.connect,
+    }),
+  );
   await wolf.sync();
 
   const { wolfKey } = await call("GET", "/v1/wolves/w1/connections");

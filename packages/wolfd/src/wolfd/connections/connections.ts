@@ -1,7 +1,6 @@
 import {
-  connectService,
+  type connectService,
   GatewayError,
-  guardedRequester,
   type CallOutcome,
   type ListedTool,
   type Requester,
@@ -16,8 +15,8 @@ import { catalogueBody } from "./catalogue.js";
 import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
 import { createGoogleSignIn } from "./google-sign-in.js";
-import { GOOGLE_ORIGINS, googleService } from "./google.js";
-import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
+import { googleService } from "./google.js";
+import { createSignIns, type OAuthPort } from "./sign-ins.js";
 
 const POLL_MS = 5_000;
 const POLL_MAX_MS = 60_000;
@@ -51,9 +50,9 @@ export interface ConnectionsOptions {
   hub: ConnectionsHub;
   seal: SealPort;
   log: (line: string) => void;
-  connect?: typeof connectService;
-  oauth?: OAuthPort;
-  requester?: Requester;
+  connect: typeof connectService;
+  oauth: OAuthPort;
+  requester: Requester;
   now?: () => number;
   pollMs?: number;
 }
@@ -74,8 +73,7 @@ function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> 
 }
 
 export function createConnections(o: ConnectionsOptions): Connections {
-  const { seal, now = Date.now, connect = connectService, oauth = systemOAuth, pollMs = POLL_MS } = o;
-  const requester = o.requester ?? guardedRequester({ allowedOrigins: [...GOOGLE_ORIGINS] });
+  const { seal, now = Date.now, connect, oauth, requester, pollMs = POLL_MS } = o;
   const log = (line: string) => o.log(`connections: ${line}`);
   const store = createDenStore(o.den);
   const stopping = new AbortController();

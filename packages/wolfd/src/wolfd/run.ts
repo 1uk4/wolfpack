@@ -77,6 +77,7 @@ import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServe
 import { hub } from "./adapters/hub.js";
 import { connectionsHub, seal } from "./adapters/connections.js";
 import { createConnections } from "./connections/connections.js";
+import { systemServices } from "./connections/system.js";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
@@ -371,7 +372,9 @@ async function startConfigured(
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
   const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
-  const connections = serviceHub ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log }) : undefined;
+  const connections = serviceHub
+    ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log, ...systemServices() })
+    : undefined;
   let opened: { engine: WolfEngine; home?: string } | undefined;
   if (serviceHub && connections)
     extensions.push(

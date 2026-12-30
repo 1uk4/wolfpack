@@ -7,9 +7,9 @@ import { tokenKeeperOn } from "../../../../gateway/dist/oauth/renewal.js";
 import { connectionsHub, seal } from "../adapters/connections.js";
 import { fakeGoogleApi, googleUrl, storedSignIn, TOKEN } from "./__fixtures__/google.js";
 import { fakeHub } from "./__fixtures__/hub.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { fakeService, signInState, type SignInState } from "./__fixtures__/service.js";
 import { createConnections, type Connections } from "./connections.js";
-import { systemOAuth } from "./sign-ins.js";
 
 const ID = "cn-g";
 let den = "";
@@ -38,20 +38,21 @@ afterEach(async () => {
 
 async function wolfd(accessToken = TOKEN): Promise<Connections> {
   storedSignIn(den, ID, { url: googleUrl(), origin: service.origin, accessToken });
-  const c = createConnections({
-    den,
-    wolf: "w1",
-    hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
-    seal,
-    log: () => {},
-    connect: async () => Promise.reject(new Error("not an MCP service")),
-    oauth: { ...systemOAuth, tokenKeeper: (store) => tokenKeeperOn(service.network, store) },
-    requester: async (request) => {
-      const answer = await google.requester(request);
-      await during?.(request.method);
-      return answer;
-    },
-  });
+  const c = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      seal,
+      log: () => {},
+      oauth: { tokenKeeper: (store) => tokenKeeperOn(service.network, store) },
+      requester: async (request) => {
+        const answer = await google.requester(request);
+        await during?.(request.method);
+        return answer;
+      },
+    }),
+  );
   running.push(c);
   await c.sync();
   return c;

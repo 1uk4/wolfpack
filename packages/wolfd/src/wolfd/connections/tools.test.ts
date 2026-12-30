@@ -13,6 +13,7 @@ import { createScriptedModel, fauxAssistantMessage, fauxToolCall, type ScriptedM
 import { LoopThreads } from "../loops/loop-thread.js";
 import { startTestWolf } from "../testing/test-wolf.js";
 import { saveThread } from "../threads/threads.js";
+import { testOptions } from "./__fixtures__/options.js";
 import { createConnections, type Connections } from "./connections.js";
 import { createDenStore } from "./den-store.js";
 import { createServiceToolsExtension } from "./tools.js";
@@ -156,14 +157,16 @@ beforeEach(async () => {
     dial: () => "127.0.0.1",
     localAddresses: () => [],
   };
-  connections = createConnections({
-    den,
-    wolf: "w1",
-    hub: serviceHub,
-    seal,
-    log: (l) => logs.push(l),
-    connect: (o) => connectServiceOn(network, { ...o, timeoutMs: 3000 }),
-  });
+  connections = createConnections(
+    testOptions({
+      den,
+      wolf: "w1",
+      hub: serviceHub,
+      seal,
+      log: (l) => logs.push(l),
+      connect: (o) => connectServiceOn(network, { ...o, timeoutMs: 3000 }),
+    }),
+  );
   await connections.sync();
 
   scripted = createScriptedModel([]);

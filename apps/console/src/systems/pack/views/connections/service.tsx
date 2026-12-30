@@ -9,7 +9,7 @@ import { Button, Chip } from "../../../../shared/ui/page";
 import { useConnection, useConnectionWrites, usePoll, type KeyTrust, useConnectionsOnline } from "../../hooks";
 import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections";
 import { TrustNotice } from "./key-form";
-import { Alert, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
+import { Alert, focusOnShow, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
 import { GoogleConnect } from "./google-connect";
 import { GoogleDisconnect, GoogleSignOut, GoogleSummary, GoogleTools } from "./google-service";
@@ -114,8 +114,18 @@ export function ServiceScreen({
               </Button>
             </div>
           );
+        const lastStep = fresh && google && !leaving && c.state !== "connected";
         return (
           <div className="flex flex-col gap-4">
+            {lastStep ? (
+              <div className="flex flex-col items-start gap-2">
+                <LinkButton href={listHref}>Cancel</LinkButton>
+                <p className={HINT}>Step 4 of 4</p>
+                <h3 ref={focusOnShow} tabIndex={-1} className="text-base font-semibold">
+                  Sign in
+                </h3>
+              </div>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
               <Chip tone={chip.tone}>{chip.text}</Chip>

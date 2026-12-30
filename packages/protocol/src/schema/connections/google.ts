@@ -4,6 +4,8 @@ export interface GoogleChoice {
   calendar: "off" | "read" | "move";
 }
 
+export const GOOGLE_NO_PROJECT = "No Google project is saved on the hub";
+
 export type GoogleStartingRule = "off" | "allow" | "ask";
 
 export const googleConnectionUrl = ({ gmail, calendar }: GoogleChoice): string => `https://www.googleapis.com/?gmail=${gmail}&calendar=${calendar}`;

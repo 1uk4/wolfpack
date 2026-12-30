@@ -28,8 +28,6 @@ export const GOOGLE_APIS = [
 
 export const GOOGLE_PERMISSIONS_URL = "https://myaccount.google.com/permissions";
 
-export const GOOGLE_NO_PROJECT = "No Google project is saved on the hub";
-
 const shortScope = (s: string) => s.replace("https://www.googleapis.com/auth/", "");
 
 export function permissionDifference({ requested, granted }: Permissions): { missing: string[]; extra: string[] } | null {

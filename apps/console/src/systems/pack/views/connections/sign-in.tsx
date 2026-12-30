@@ -1,13 +1,12 @@
 "use client";
 import { seal, signInSealContext } from "@wolfpack/client/browser";
-import type { Connection, ConnectionSignIn } from "@wolfpack/protocol";
+import { GOOGLE_NO_PROJECT, type Connection, type ConnectionSignIn } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { refusalText } from "../../../../shared/app/refusal";
 import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust, useConnectionsOnline } from "../../hooks";
 import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
-import { GOOGLE_NO_PROJECT } from "../../model/google";
 import { PermissionsDiff } from "./google-permissions";
 import { TrustNotice } from "./key-form";
 import { useDemo } from "./demo";

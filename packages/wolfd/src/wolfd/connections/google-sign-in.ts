@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { GatewayError, googleProvider, googleScopesGranted, type SignInStart } from "@wolfpack/gateway";
 import {
+  GOOGLE_NO_PROJECT,
   parseGoogleUrl,
   type AckConnectionChangeBody,
   type ConnectionChange,
@@ -132,7 +133,7 @@ export function createGoogleSignIn({ den, wolf, seal, oauth: inner, now, store, 
     const choice = parseGoogleUrl(change.url)!;
     if ([...records().values()].some((r) => r.id !== change.connectionId && isGoogle(r.url)))
       return refused("address_refused", "this wolf already has a Google connection; disconnect it first");
-    if (change.client === undefined) return refused("address_refused", "No Google project is saved on the hub");
+    if (change.client === undefined) return refused("address_refused", GOOGLE_NO_PROJECT);
     let client: { id?: unknown; secret?: unknown };
     try {
       const context = seal.googleClientSealContext({ wolf, changeId: change.changeId, connectionId: change.connectionId, url: change.url });

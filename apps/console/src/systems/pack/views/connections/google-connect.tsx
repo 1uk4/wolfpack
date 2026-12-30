@@ -1,12 +1,12 @@
 "use client";
 import { googleConnectionUrl, type GoogleChoice } from "@wolfpack/protocol";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRuntime } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
 import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, useGoogleClient, useConnectionsOnline } from "../../hooks";
 import { useDemo } from "./demo";
-import { GoogleSetup } from "./google";
+import { GoogleSetup, type GoogleSetupProps } from "./google";
 import { Alert, LinkButton } from "./parts";
 
 export function CreateFailed({ title, error, retry, back }: { title: string; error: string; retry: () => void; back: ReactNode }): ReactNode {
@@ -27,19 +27,29 @@ export function GoogleConnect({
   backHref,
   done,
   existing,
+  at,
 }: {
   wolf: string;
   backHref: string;
   done: (id: string) => void;
   existing?: { id: string; choice: GoogleChoice; cancel: () => void };
+  at?: GoogleSetupProps["at"];
 }): ReactNode {
   const { auth } = useRuntime();
-  const hasHub = auth.get().local !== true;
+  const hasHub = useSyncExternalStore(auth.subscribe, auth.get, auth.get).local !== true;
   const writes = useConnectionsOnline();
   const client = useGoogleClient(hasHub);
   const { create, startSignIn } = useConnectionWrites(wolf, useDemo());
   const [connecting, setConnecting] = useState(false);
   const [failed, setFailed] = useState<{ choice: GoogleChoice; error: string } | null>(null);
+
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const connect = async (choice: GoogleChoice) => {
     setFailed(null);
@@ -49,6 +59,7 @@ export function GoogleConnect({
     const r = existing
       ? await startSignIn.run({ id, body: { changeId } })
       : await create.run({ id, changeId, auth: "oauth", service: "google", name: "Google", url: googleConnectionUrl(choice) });
+    if (!shown.current) return;
     setConnecting(false);
     if (r.ok) return done(id);
     setFailed({ choice, error: refusalText(r.error) });
@@ -80,6 +91,7 @@ export function GoogleConnect({
       onReady={(choice) => void connect(choice)}
       backHref={backHref}
       {...(existing ? { fixed: existing } : {})}
+      {...(at ? { at } : {})}
     />
   );
 }

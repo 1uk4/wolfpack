@@ -13,6 +13,8 @@ import { useConnections, useConnectionWrites, useKeyTrust, usePoll } from "../..
 import { connectionChip, connectionsHref, demoScenario, isPending, POSTHOG_URL } from "../../model/connections";
 import { SettingsActions } from "../settings-actions";
 import { useDemo } from "./demo";
+import { GoogleConnect } from "./google-connect";
+import type { GoogleStep } from "./google";
 import { KeyForm, TrustNotice, type KeyTarget } from "./key-form";
 import { HINT, INPUT, LinkButton, PRIMARY } from "./parts";
 import { ServiceScreen } from "./service";
@@ -138,6 +140,54 @@ function OtherAddress({ wolf, back, withKey, done }: { wolf: string; back: strin
   );
 }
 
+const SERVICE_NAME = "Gmail and Google Calendar";
+
+function GoogleTile({ existing, href }: { existing: Connection | undefined; href: string }): ReactNode {
+  return (
+    <a className={TILE} href={href}>
+      <span aria-hidden="true" className={ICON}>
+        G
+      </span>
+      <span>
+        {SERVICE_NAME}
+        <span className={`block ${HINT}`}>
+          {!existing
+            ? "Mail and events"
+            : existing.state === "disconnecting"
+              ? "Disconnecting. You can add it again when that is done."
+              : "Already added. Open it."}
+        </span>
+      </span>
+    </a>
+  );
+}
+
+function GoogleAdd({ wolf, existing, href }: { wolf: string; existing: Connection | undefined; href: (to: Record<string, string>) => string }): ReactNode {
+  const query = useHashQuery();
+  const [foundOnArrival] = useState(existing !== undefined);
+  const [chosenHere, setChosenHere] = useState(false);
+  if (foundOnArrival && existing)
+    return (
+      <>
+        <p className="text-sm">
+          {existing.state === "disconnecting"
+            ? `Google is still disconnecting from ${wolf}. You can add it again when that is done.`
+            : `${wolf} already has a Google connection.`}
+        </p>
+        <div>
+          <LinkButton href={href({ connections: existing.id })}>Open Google</LinkButton>
+        </div>
+      </>
+    );
+  const asked = query.get("step");
+  const step: GoogleStep = chosenHere && (asked === "project" || asked === "client") ? asked : "choose";
+  const go = (to: GoogleStep) => {
+    setChosenHere(true);
+    goTo(href({ connections: "google", ...(to === "choose" ? {} : { step: to }) }));
+  };
+  return <GoogleConnect wolf={wolf} backHref={href({ connections: "add" })} done={(id) => goTo(href({ connections: id, new: "1" }))} at={{ step, go }} />;
+}
+
 function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnectionsResponse; embedded: boolean }): ReactNode {
   const path = useHashPath();
   const query = useHashQuery();
@@ -174,6 +224,8 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
     </>
   );
 
+  const google = data.connections.find((c) => c.service === "google");
+
   if (screen === "add")
     return (
       <>
@@ -188,6 +240,7 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
               PostHog<span className={`block ${HINT}`}>Product numbers</span>
             </span>
           </a>
+          <GoogleTile existing={google} href={href(google ? { connections: google.id } : { connections: "google" })} />
           <a className={TILE} href={href({ connections: "other" })}>
             <span aria-hidden="true" className={ICON}>
               <Plus className="size-4" />
@@ -200,6 +253,14 @@ function Screens({ wolf, data, embedded }: { wolf: string; data: ListConnections
       </>
     );
   if (screen === "other") return otherScreen;
+  if (screen === "google")
+    return (
+      <>
+        {cancel}
+        <h3 className="text-base font-semibold">{SERVICE_NAME}</h3>
+        <GoogleAdd wolf={wolf} existing={google} href={href} />
+      </>
+    );
   if (screen === "key") {
     if (query.get("service") === "posthog")
       return (

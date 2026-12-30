@@ -1,11 +1,11 @@
 "use client";
-import type { Connection, ConnectionSignIn, ConnectionTool, Permissions } from "@wolfpack/protocol";
+import { GOOGLE_NO_PROJECT, type Connection, type ConnectionSignIn, type ConnectionTool, type Permissions } from "@wolfpack/protocol";
 import { useMemo, useState, type ReactNode } from "react";
 import { Select } from "../../../../shared/ui/form";
 import { Button } from "../../../../shared/ui/page";
 import { ConnectionsStandIn } from "../../hooks";
 import type { ConnectionsApi } from "../../../../shared/query/connections-service";
-import { GOOGLE_NO_PROJECT, GOOGLE_TOOL_GROUPS } from "../../model/google";
+import { GOOGLE_TOOL_GROUPS } from "../../model/google";
 import { CreateFailed } from "./google-connect";
 import { ServiceScreen } from "./service";
 

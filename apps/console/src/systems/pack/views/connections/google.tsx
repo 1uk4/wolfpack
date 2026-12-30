@@ -21,7 +21,10 @@ export interface GoogleSetupProps {
   onReady: (choice: GoogleChoice) => void;
   backHref: string;
   fixed?: { choice: GoogleChoice; cancel: () => void };
+  at?: { step: GoogleStep; go: (step: GoogleStep) => void };
 }
+
+export type GoogleStep = "choose" | "project" | "client";
 
 function Step({ n, title, focus, children }: { n: number; title: string; focus: boolean; children: ReactNode }): ReactNode {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -278,15 +281,16 @@ function Steps({
   onReady,
   backHref,
   fixed,
+  at,
 }: GoogleSetupProps & { status: GoogleClientStatus; saving: () => void }): ReactNode {
   const [choice, setChoice] = useState<GoogleChoice>(fixed?.choice ?? { gmail: "read", calendar: "read" });
   const valid = canContinue(choice);
-  const [step, setStep] = useState<"choose" | "project" | "client">(fixed ? "project" : "choose");
+  const [own, setOwn] = useState<GoogleStep>(fixed ? "project" : "choose");
+  const step = at?.step ?? own;
+  const go = at?.go ?? setOwn;
+  const first = useRef(step);
   const moved = useRef(false);
-  const go = (to: typeof step) => {
-    moved.current = true;
-    setStep(to);
-  };
+  if (step !== first.current) moved.current = true;
   const [replacing, setReplacing] = useState(fixed !== undefined);
   const skip = status.set && !replacing;
   const warning = replacing ? (

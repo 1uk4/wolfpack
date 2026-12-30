@@ -72,7 +72,7 @@ beforeEach(async () => {
   den = mkdtempSync(join(tmpdir(), "wolfd-svc-"));
   hubServer = http.createServer((req, res) => {
     if (hub.down) return void req.socket.destroy();
-    const path = req.url!.replace("/v1/wolves/w1/", "");
+    const path = req.url!.replace("/v1/wolves/w1/", "").split("?")[0]!;
     if (path === `/v1/work/${LOOP}`) {
       const loop = { repeat: "0 2 * * *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
       const item = { id: LOOP, kind: "task", title: "Nightly", stage: "in_build", domain: "demo", dependsOn: [], loop };

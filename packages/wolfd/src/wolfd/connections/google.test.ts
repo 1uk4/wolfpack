@@ -44,7 +44,6 @@ async function wolfd(accessToken = TOKEN): Promise<Connections> {
     hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
     seal,
     log: () => {},
-    // Nothing here may reach the real network.
     connect: async () => Promise.reject(new Error("not an MCP service")),
     oauth: { ...systemOAuth, tokenKeeper: (store) => tokenKeeperOn(service.network, store) },
     requester: async (request) => {

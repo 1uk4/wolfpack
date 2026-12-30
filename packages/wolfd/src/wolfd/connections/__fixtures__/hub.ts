@@ -10,6 +10,7 @@ export async function fakeHub() {
     heldCatalogue: undefined as Promise<void> | undefined,
     loseAcks: false,
     refuseOffers: false,
+    changeQueries: [] as string[],
     publicKeys: [] as string[],
     changes: [] as Record<string, unknown>[],
     rules: [] as { id: string; service: "other"; allow: never[] }[],
@@ -24,7 +25,8 @@ export async function fakeHub() {
     for await (const chunk of req) raw += chunk;
     if (hub.down) return void req.socket.destroy();
     const body = raw ? JSON.parse(raw) : {};
-    const path = req.url!.replace("/v1/wolves/w1/", "");
+    const [path = "", query = ""] = req.url!.replace("/v1/wolves/w1/", "").split("?");
+    if (path === "connection-changes") hub.changeQueries.push(query);
     const reply = (value: unknown, status = 200) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(value));

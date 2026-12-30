@@ -77,6 +77,7 @@ export const connectionRoutes = (r: RouteBuilder): V1Route[] => [
     note: "Wolf actor. Registers the wolf's public key; the same key again changes nothing.",
   }),
   r("GET", "/v1/wolves/:name/connection-changes", {
+    query: z.strictObject({ google: z.literal("1").optional() }),
     response: ListConnectionChangesResponseSchema,
     note: "Wolf actor. Unacknowledged changes, oldest first.",
   }),

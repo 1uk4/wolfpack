@@ -6,11 +6,9 @@ interface GoogleServiceOptions {
   connectionId: string;
   token: string;
   requester: Requester;
-  /** Aborted once the connection is disconnected, signed out or signed in again. */
   retired: AbortSignal;
 }
 
-/** Gmail and Calendar over Google's REST API, in the shape of a service connection. */
 export function googleService({ connectionId, token, requester, retired }: GoogleServiceOptions): ServiceConnection {
   const { listTools, callTool } = createGoogleBackend({
     connectionId,

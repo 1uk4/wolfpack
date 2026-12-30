@@ -350,7 +350,7 @@ export const ops = {
     signOut: op<{ path: WolfName & Id }, ConnectionReply>("POST", "/v1/wolves/:name/connections/:id/sign-out"),
     setRules: op<{ path: WolfName & Id; body: PutToolRulesBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/rules"),
     registerKey: op<{ path: WolfName; body: { publicKey: string } }, { fingerprint: string }>("PUT", "/v1/wolves/:name/connection-key"),
-    changes: op<{ path: WolfName }, ListConnectionChangesResponse>("GET", "/v1/wolves/:name/connection-changes"),
+    changes: op<{ path: WolfName; query?: { google?: "1" } }, ListConnectionChangesResponse>("GET", "/v1/wolves/:name/connection-changes"),
     ackChange: op<{ path: WolfName & { changeId: string }; body: AckConnectionChangeBody }, Ok>("POST", "/v1/wolves/:name/connection-changes/:changeId/ack"),
     reportStatus: op<{ path: WolfName & Id; body: ConnectionStatusBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/status"),
     publishCatalogue: op<{ path: WolfName & Id; body: PublishCatalogueBody }, Ok>("PUT", "/v1/wolves/:name/connections/:id/catalogue"),

@@ -4,7 +4,6 @@ import { join } from "node:path";
 export const GOOGLE_ISSUER = "https://accounts.google.com";
 export const googleUrl = (gmail = "draft", calendar = "move") => `https://www.googleapis.com/?gmail=${gmail}&calendar=${calendar}`;
 
-/** A den holding signed-in connections, as an earlier sign-in left them. */
 export function storedSignIn(den: string, id: string, options: { url: string; origin: string; issuer?: string; accessToken: string }): void {
   const dir = join(den, "connections");
   mkdirSync(join(dir, "tokens"), { recursive: true, mode: 0o700 });
@@ -31,7 +30,6 @@ interface Asked {
   url: URL;
 }
 
-/** Google's REST API as far as these tests go: one event, which any other request lists. Only `TOKEN` is accepted. */
 export function fakeGoogleApi() {
   const event = {
     id: "ev1",

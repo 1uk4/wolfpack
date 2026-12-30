@@ -15,6 +15,7 @@ import type { ConnectionsHub, SealPort } from "../ports/connections.js";
 import { catalogueBody } from "./catalogue.js";
 import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyPair, type Marks, type UsedChange } from "./den-store.js";
 import { failureOf, type Failure } from "./failures.js";
+import { createGoogleSignIn } from "./google-sign-in.js";
 import { GOOGLE_ORIGINS, googleService } from "./google.js";
 import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
 
@@ -52,7 +53,6 @@ export interface ConnectionsOptions {
   log: (line: string) => void;
   connect?: typeof connectService;
   oauth?: OAuthPort;
-  /** What a Google connection's requests go through. */
   requester?: Requester;
   now?: () => number;
   pollMs?: number;
@@ -251,6 +251,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       return failed({ reason: "store_failed", message: "the wolf has too many disconnected services to take a key; see its log" });
     }
     const old = all.get(change.connectionId);
+    if (parseGoogleUrl(change.url)) return failed({ reason: "address_refused", message: "a Google connection signs in; it takes no key" });
     if (old?.auth === "oauth") return failed({ reason: "address_refused", message: "this connection signs in; it takes no key" });
     if (old && (old.url !== change.url || old.keyHeader !== change.keyHeader))
       return failed({ reason: "address_refused", message: "the address and header of a connection never change; disconnect it and add it again" });
@@ -350,11 +351,12 @@ export function createConnections(o: ConnectionsOptions): Connections {
     }
   }
 
+  const google = createGoogleSignIn({ den: o.den, wolf: o.wolf, seal, oauth, now, store, records: open });
   const signIns = createSignIns({
     den: o.den,
     wolf: o.wolf,
     seal,
-    oauth,
+    oauth: google.oauth,
     now,
     stopping: stopping.signal,
     host: {
@@ -367,25 +369,30 @@ export function createConnections(o: ConnectionsOptions): Connections {
     },
   });
 
+  async function apply(change: ConnectionChange | SignInChange, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
+    const all = open();
+    if (change.kind === "disconnect") {
+      await signIns.disconnect(change.connectionId, () => disconnect(change));
+      return { ok: true };
+    }
+    if (change.kind === "sign_out") return signIns.signOut(change);
+    if (change.kind === "sign_in_start") return signIns.start(change, reached);
+    if (change.kind === "sign_in_finish") return signIns.finish(change, keys!.privateKey, reached);
+    // Saved already: only the acknowledgement was lost.
+    if (all.get(change.connectionId)?.changeId === change.changeId) return { ok: true };
+    const used = store.used();
+    const before = used.find((u) => u.id === change.changeId);
+    if (before) {
+      if (!before.result) return failed({ reason: "store_failed", message: "the wolf stopped while checking this key; enter it again" });
+      return before.result.ok ? failed(replayed("this key change was already used")) : before.result;
+    }
+    return take(change, used, reached);
+  }
+
   async function answer(change: ConnectionChange | SignInChange, reached: () => void): Promise<AckConnectionChangeBody | undefined> {
     try {
-      const all = open();
-      if (change.kind === "disconnect") {
-        await signIns.disconnect(change.connectionId, () => disconnect(change));
-        return { ok: true };
-      }
-      if (change.kind === "sign_out") return await signIns.signOut(change);
-      if (change.kind === "sign_in_start") return await signIns.start(change, reached);
-      if (change.kind === "sign_in_finish") return await signIns.finish(change, keys!.privateKey, reached);
-      // Saved already: only the acknowledgement was lost.
-      if (all.get(change.connectionId)?.changeId === change.changeId) return { ok: true };
-      const used = store.used();
-      const before = used.find((u) => u.id === change.changeId);
-      if (before) {
-        if (!before.result) return failed({ reason: "store_failed", message: "the wolf stopped while checking this key; enter it again" });
-        return before.result.ok ? failed(replayed("this key change was already used")) : before.result;
-      }
-      return await take(change, used, reached);
+      open();
+      return await google.answer(change, keys?.privateKey, () => apply(change, reached));
     } catch (e) {
       logOnce(problem(e));
       // The hub forgets a sign-out at any answer.
@@ -451,6 +458,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       await hub.registerKey(keys.publicKey);
       registeredAt = now();
     }
+    google.expire();
     const pending = await handleChanges(unusable);
     idle = pending === 0 && records?.size === 0;
     if (unusable !== undefined) return;

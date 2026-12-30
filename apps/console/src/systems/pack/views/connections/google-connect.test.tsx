@@ -145,7 +145,7 @@ describe("GoogleConnect", () => {
 });
 
 describe("a sign-in the wolf got no Google project for", () => {
-  it("offers to enter the project again, then signs in on the same connection", async () => {
+  async function failedSignIn(held?: Promise<void>) {
     const pair = await generateMachineKeyPair();
     const at = "2026-01-01T00:00:00.000Z";
     const connection = {
@@ -162,7 +162,13 @@ describe("a sign-in the wolf got no Google project for", () => {
     };
     const f = fakeApi();
     const api = {
-      googleClient: f.api.googleClient,
+      googleClient: {
+        ...f.api.googleClient,
+        save: async (a: unknown) => {
+          await held;
+          return f.api.googleClient.save(a);
+        },
+      },
       connections: {
         ...f.api.connections,
         list: async () => ({ connections: [connection], wolfKey: { publicKey: pair.publicKey, fingerprint: "0".repeat(16), registeredAt: at } }),
@@ -170,21 +176,52 @@ describe("a sign-in the wolf got no Google project for", () => {
       },
     };
     const m = await mountView(<WolfPage name="alpha" embedded />, { hash: "#/settings?page=wolves&wolf=alpha&connections=cn-1", api });
+    return { m, f };
+  }
+
+  async function saveAnother(host: Element) {
+    await click(button(host, /^Use a different project$/));
+    await click(button(host, /^I have them$/));
+    await type(host.querySelector('input[type="text"]'), ID);
+    await type(host.querySelector('input[type="password"]'), SECRET);
+    await act(async () => {
+      host.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+      await tick(15, { settle: false });
+    });
+  }
+
+  it("offers to enter the project again, then signs in on the same connection", async () => {
+    const { m, f } = await failedSignIn();
     assert.match(text(m.host), /The wolf got no Google project from the hub\./);
     assert.doesNotMatch(text(m.host), /never allowed/);
-    await click(button(m.host, /^Use a different project$/));
-    await click(button(m.host, /^I have them$/));
-    await type(m.host.querySelector('input[type="text"]'), ID);
-    await type(m.host.querySelector('input[type="password"]'), SECRET);
-    await act(async () => {
-      m.host.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
-      await tick();
-    });
+    await saveAnother(m.host);
+    await act(() => tick());
     assert.equal(f.calls.create.length, 0);
     assert.deepEqual(
       f.calls.start.map((s) => s.path),
       [{ name: "alpha", id: "cn-1" }],
     );
     assert.equal(button(m.host, /^I have them$/), undefined);
+  });
+
+  it("starts no sign-in when the owner cancels or leaves while the new project is being saved", async () => {
+    for (const cancel of [true, false]) {
+      let release = () => {};
+      const { m, f } = await failedSignIn(new Promise((r) => (release = r)));
+      await saveAnother(m.host);
+      if (cancel) await click(button(m.host, /^Cancel$/));
+      else
+        await act(async () => {
+          location.hash = "#/settings?page=appearance";
+          window.dispatchEvent(new window.Event("hashchange"));
+          await tick(15, { settle: false });
+        });
+      await act(async () => {
+        release();
+        await tick();
+      });
+      assert.equal(f.calls.start.length, 0, cancel ? "Cancel" : "left the page");
+      unmountView();
+    }
   });
 });

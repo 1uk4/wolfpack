@@ -11,6 +11,7 @@ import { connectionChip, FAILURE_TEXT, isPending } from "../../model/connections
 import { TrustNotice } from "./key-form";
 import { Alert, focusOnShow, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
+import { SettingsActions } from "../settings-actions";
 import { GoogleConnect } from "./google-connect";
 import { GoogleDisconnect, GoogleSignOut, GoogleSummary, GoogleTools } from "./google-service";
 import { SignIn } from "./sign-in";
@@ -36,6 +37,7 @@ export function ServiceScreen({
   fresh,
   listHref,
   replaceHref,
+  embedded = false,
 }: {
   wolf: string;
   id: string;
@@ -43,6 +45,7 @@ export function ServiceScreen({
   fresh: boolean;
   listHref: string;
   replaceHref: (approve: boolean) => string;
+  embedded?: boolean;
 }): ReactNode {
   const writes = useConnectionsOnline();
   const demo = useDemo();
@@ -94,7 +97,14 @@ export function ServiceScreen({
         const choice = google ? parseGoogleUrl(c.url) : undefined;
         if (changingProject && choice) {
           const back = () => setChangingProject(false);
-          return <GoogleConnect wolf={wolf} backHref={listHref} done={back} existing={{ id: c.id, choice, cancel: back }} />;
+          return (
+            <>
+              <SettingsActions embedded={embedded}>
+                <Button onClick={back}>Cancel</Button>
+              </SettingsActions>
+              <GoogleConnect wolf={wolf} backHref={listHref} done={back} existing={{ id: c.id, choice, cancel: back }} />
+            </>
+          );
         }
         const settled = c.state === "connected" && !c.keyPending && !c.failure && !c.signInPending && !c.signIn;
         if ((finished || (fresh && tools.every((t) => t.mode === "off"))) && !chosen && settled && capturedAt !== null)

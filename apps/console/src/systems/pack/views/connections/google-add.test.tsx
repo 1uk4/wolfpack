@@ -45,13 +45,14 @@ async function setup(route: string, o: Setup = {}) {
   const pair = await wolfKeys;
   const rows: Row[] = [...(o.rows ?? [])];
   const calls = { create: [] as { body: Record<string, string> }[], saved: [] as unknown[] };
-  const control = { fail: false, hold: undefined as Promise<void> | undefined };
+  const control = { fail: false, hold: undefined as Promise<void> | undefined, holdSave: undefined as Promise<void> | undefined };
   let set = o.saved ?? false;
   const api = {
     googleClient: {
       get: async () => (set ? { set, clientId: ID } : { set }),
       save: async (a: unknown) => {
         calls.saved.push(a);
+        await control.holdSave;
         set = true;
         return { set, clientId: ID };
       },
@@ -269,6 +270,35 @@ describe("adding Google from Connections", () => {
       await tick();
     });
     assert.match(location.hash, /connections=list$/);
+  });
+
+  it("connects nothing when the owner leaves while the project is being saved", async () => {
+    for (const leave of [`${BASE}&connections=add`, `${BASE}&connections=list`, `${BASE}&connections=google&step=project`, "#/settings?page=appearance"]) {
+      const f = await setup("connections=google");
+      let release = () => {};
+      f.control.holdSave = new Promise((r) => (release = r));
+      await f.press(/^Continue$/);
+      await f.press(/^I have them$/);
+      await f.fill('input[type="text"]', ID);
+      await f.fill('input[type="password"]', SECRET);
+      await act(async () => {
+        f.host.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+        await tick(15, { settle: false });
+      });
+      assert.match(text(f.host), /If you leave now, no sign-in starts\. Your project may still be saved\./);
+      await act(async () => {
+        location.hash = leave;
+        window.dispatchEvent(new window.Event("hashchange"));
+        await tick(15, { settle: false });
+      });
+      await act(async () => {
+        release();
+        await tick();
+      });
+      assert.equal(f.calls.create.length, 0, leave);
+      assert.equal(location.hash, leave);
+      unmountView();
+    }
   });
 
   it("leads to the Google connection the wolf already has", async () => {

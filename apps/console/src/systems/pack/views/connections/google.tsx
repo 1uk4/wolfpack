@@ -191,7 +191,7 @@ function ClientForm({
     e.preventDefault();
     if (!clientId.current || !secret.current || !filled || !writes || sending.current) return;
     const body = PutGoogleClientBodySchema.safeParse({ clientId: clientId.current.value.trim(), clientSecret: secret.current.value.trim() });
-    epoch.current++;
+    const sent = ++epoch.current;
     secret.current.value = "";
     setFilled(false);
     if (!body.success) {
@@ -209,6 +209,7 @@ function ClientForm({
     } catch {
       r = { ok: false, error: {} };
     }
+    if (epoch.current !== sent) return;
     sending.current = false;
     setBusy(false);
     if (!r.ok) return setError(saveError(r.error.code));
@@ -267,6 +268,7 @@ function ClientForm({
             {busy ? "Saving…" : "Continue"}
           </BusyButton>
         </div>
+        {busy ? <p className={HINT}>If you leave now, no sign-in starts. Your project may still be saved.</p> : null}
       </form>
     </Step>
   );

@@ -27,8 +27,11 @@ const tool = (name: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
+// One wolf key for every test: the form remembers the first fingerprint it sees.
+const wolfKeys = generateMachineKeyPair();
+
 async function setup(route: string, tools: unknown[] = [], service = "other", secondPage: unknown[] = []) {
-  const pair = await generateMachineKeyPair();
+  const pair = await wolfKeys;
   const calls = { create: [] as { body: Record<string, string> }[], rules: [] as { body: unknown }[] };
   const connection = {
     id: "cn-1",
@@ -102,6 +105,29 @@ describe("Connections screens", () => {
     });
     assert.equal(opened.key, "not-a-real-key-123");
     assert.equal(input.value, "");
+  });
+
+  it("sends and seals the header name the owner typed, and refuses a reserved one", async () => {
+    const f = await setup("connections=other");
+    await type(f.host.querySelector('input[type="url"]') as HTMLInputElement, "https://tools.example.com/mcp");
+    await click(button(f.host, /^With a key$/));
+    await act(async () => void (window.dispatchEvent(new window.Event("hashchange")), await tick()));
+    const header = f.host.querySelector("#service-key-header") as HTMLInputElement;
+    assert.match(text(f.host), /Sent as Authorization: Bearer <key>\./);
+    await type(f.host.querySelector('input[type="password"]') as HTMLInputElement, "not-a-real-key-123");
+    await type(header, "Cookie");
+    assert.equal((button(f.host, /^Connect$/) as HTMLButtonElement).disabled, true);
+    await type(header, "X-API-Key");
+    assert.match(text(f.host), /Sent as X-API-Key: <key>, with nothing added\./);
+    await click(button(f.host, /^Connect$/));
+    const body = f.calls.create[0]!.body;
+    assert.equal(body.keyHeader, "X-API-Key");
+    const opened = await unseal(f.pair.privateKeyPkcs8, body.sealed!, {
+      hostId: "alpha",
+      cmdId: body.changeId!,
+      slot: JSON.stringify([body.id, "https://tools.example.com/mcp", "X-API-Key", null]),
+    });
+    assert.equal(opened.key, "not-a-real-key-123");
   });
 
   it("stops saving a key when the wolf's key fingerprint changed, until it is accepted", async () => {

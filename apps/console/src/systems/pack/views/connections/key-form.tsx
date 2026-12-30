@@ -1,6 +1,6 @@
 "use client";
 import { connectionSealContext, seal } from "@wolfpack/client/browser";
-import type { ConnectionKind } from "@wolfpack/protocol";
+import { KeyHeaderSchema, type ConnectionKind } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../../shared/app/app";
 import { refusalText } from "../../../../shared/app/refusal";
@@ -60,20 +60,25 @@ export function KeyForm({
   const [filled, setFilled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
+  const [header, setHeader] = useState("");
+  const typed = header.trim();
+  const chosen = KeyHeaderSchema.safeParse(typed || target.keyHeader);
+  const keyHeader = chosen.success && chosen.data.toLowerCase() === "authorization" ? "Authorization" : chosen.data;
+  const editable = target.id === undefined && target.service === "other";
   const busy = sealing || create.busy || replaceKey.busy;
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     const field = input.current;
     const key = field?.value.trim();
-    if (!field || !key || busy || !writes || trust.state !== "ok") return;
+    if (!field || !key || !keyHeader || busy || !writes || trust.state !== "ok") return;
     field.value = "";
     setFilled(false);
     setError(null);
     setSealing(true);
     const id = target.id ?? `cn-${globalThis.crypto.randomUUID()}`;
     const changeId = `ch-${globalThis.crypto.randomUUID()}`;
-    const { url, keyHeader, privateOrigin } = target;
+    const { url, privateOrigin } = target;
     let sealed: string;
     try {
       const context = connectionSealContext({ wolf, changeId, connectionId: id, url, keyHeader, privateOrigin });
@@ -137,6 +142,34 @@ export function KeyForm({
           </Button>
         ) : null}
       </div>
+      {editable ? (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm">Advanced</summary>
+          <label className="flex flex-col gap-1.5 text-sm font-medium" htmlFor="service-key-header">
+            Header name (optional)
+            <input
+              id="service-key-header"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="Authorization"
+              value={header}
+              onInput={(e) => setHeader(e.currentTarget.value)}
+              className={`${INPUT} flex-none`}
+            />
+          </label>
+        </details>
+      ) : null}
+      {target.id ? <p className="text-sm [overflow-wrap:anywhere]">Header name: {target.keyHeader}</p> : null}
+      {keyHeader ? (
+        <p className={`${HINT} [overflow-wrap:anywhere]`}>
+          {keyHeader === "Authorization" ? "Sent as Authorization: Bearer <key>." : `Sent as ${keyHeader}: <key>, with nothing added.`}
+        </p>
+      ) : (
+        <p role="alert" className="text-sm text-destructive">
+          Use up to 64 letters, digits and hyphens. Some names, such as Host and Cookie, are reserved.
+        </p>
+      )}
       <p className={HINT}>Use a read-only or limited key. The key is hidden and will not be shown again. To change it, paste a new one.</p>
       <p className={HINT}>Everything starts off. You choose what {wolf} may do after it connects.</p>
       <NotProtected />
@@ -147,7 +180,7 @@ export function KeyForm({
       ) : null}
       <div className="flex flex-wrap justify-between gap-2">
         <LinkButton href={back}>Back</LinkButton>
-        <button type="button" onClick={() => void submit()} disabled={!filled || busy || !writes} className={PRIMARY}>
+        <button type="button" onClick={() => void submit()} disabled={!filled || !keyHeader || busy || !writes} className={PRIMARY}>
           {busy ? "Connecting…" : "Connect"}
         </button>
       </div>

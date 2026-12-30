@@ -73,7 +73,7 @@ function OtherAddress({ back, next }: { back: string; next: (url: string) => voi
         autoComplete="off"
         placeholder="https://tools.example.com/mcp"
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onInput={(e) => setUrl(e.currentTarget.value)}
         className={`${INPUT} flex-none`}
       />
       {bad ? (

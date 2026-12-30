@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { featureThreadButtons, featureThreadRunning, progressPanel } from "./threads.ts";
+import { featureThreadButtons, featureThreadRunning, progressPanel, threadButtonLabel } from "./threads.ts";
 
 const F = "work-a-Feat001";
 const feat = (o: Record<string, unknown> = {}) => ({ id: "t1", wolf: "w1", kind: "feature", boundWorkItem: F, status: "idle", ...o });
@@ -19,14 +19,41 @@ describe("featureThreadRunning", () => {
 
 describe("featureThreadButtons", () => {
   it("puts wolves with a live thread first, and offers reopen only for a thread the owner closed", () => {
-    const out = featureThreadButtons(F, ["a", "b", "c"], [feat({ wolf: "b" }), feat({ id: "t2", wolf: "c", closed: true, closedReason: "Closed by you" })]);
+    const out = featureThreadButtons(
+      F,
+      ["a", "b", "c"],
+      [feat({ wolf: "b" }), feat({ id: "t2", wolf: "c", closed: true, closedReason: "Closed by you" })],
+      null,
+    );
     assert.deepEqual(out, [
       { wolf: "b", state: "open", threadId: "t1" },
       { wolf: "a", state: "none" },
       { wolf: "c", state: "closed", threadId: "t2" },
     ]);
-    const grad = featureThreadButtons(F, ["a"], [feat({ wolf: "a", closed: true, closedReason: "graduated" })]);
+    const grad = featureThreadButtons(F, ["a"], [feat({ wolf: "a", closed: true, closedReason: "graduated" })], null);
     assert.equal(grad[0]!.state, "open");
+  });
+});
+
+describe("featureThreadButtons by assignee", () => {
+  const threads = [feat({ wolf: "b" }), feat({ id: "t2", wolf: "c", closed: true, closedReason: "Closed by you" })];
+  const rows = (assignee: string | null | undefined, t = threads) =>
+    featureThreadButtons(F, ["a", "b", "c", "d"], t, assignee).map((x) => `${x.wolf}:${x.state}`);
+  it("offers a new thread only on the assigned wolf, and keeps every existing thread", () => {
+    assert.deepEqual(rows("d"), ["b:open", "c:closed", "d:none"]);
+  });
+  it("offers a new thread on every wolf when unassigned", () => {
+    assert.deepEqual(rows(null), ["b:open", "a:none", "c:closed", "d:none"]);
+  });
+  it("offers no new thread when the assignee is not a listed wolf or is not loaded yet", () => {
+    assert.deepEqual(rows("gone"), ["b:open", "c:closed"]);
+    assert.deepEqual(rows(undefined), ["b:open", "c:closed"]);
+  });
+  it("names a lone button's wolf only when it is not the assignee", () => {
+    const only = { wolf: "b", state: "open" as const, threadId: "t1" };
+    assert.equal(threadButtonLabel(only, false, "a"), "Go to thread on b");
+    assert.equal(threadButtonLabel(only, false, "b"), "Go to thread");
+    assert.equal(threadButtonLabel(only, false, null), "Go to thread");
   });
 });
 

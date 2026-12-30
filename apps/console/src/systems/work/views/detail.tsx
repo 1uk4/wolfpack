@@ -93,7 +93,7 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
         {x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
       </header>
       <PendingApproval id={id} />
-      {it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} /> : null}
+      {it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} assignee={it.assignee || null} /> : null}
       <TasksSection d={d} />
       <Section title="Working document">
         {body ? <KbMarkdown text={body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}

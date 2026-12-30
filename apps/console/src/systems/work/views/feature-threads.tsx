@@ -13,12 +13,15 @@ import type { TaskGraphModel } from "../model/task-graph";
 const BTN = "inline-flex min-h-11 items-center gap-1 rounded-md border border-border/70 px-3 text-sm hover:bg-accent disabled:opacity-50 md:min-h-8";
 const ICON = "inline-flex size-11 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:text-foreground md:size-8";
 
-/** One button per wolf: open (creates the thread), go to it, or reopen one the owner closed. Wolves with a live thread come first. */
-export function FeatureThreadButtons({ featureId }: { featureId: string }): ReactNode {
+/** A feature's buttons: open (creates the thread), go to it, or reopen one the owner closed. Wolves with a live thread come first. */
+export function FeatureThreadButtons({ featureId, assignee }: { featureId: string; assignee: string | null }): ReactNode {
   const wolves = useWorkWolves();
   const threads = useFeatureThreads();
   const open = useOpenFeatureThread();
-  const buttons = useMemo(() => featureThreadButtons(featureId, wolves.data ?? [], threads.data ?? []), [featureId, wolves.data, threads.data]);
+  const buttons = useMemo(
+    () => featureThreadButtons(featureId, wolves.data ?? [], threads.data ?? [], assignee),
+    [featureId, wolves.data, threads.data, assignee],
+  );
   if (buttons.length === 0) return null;
   const go = (b: FeatureThreadButton): void => {
     if (b.state === "open" && b.threadId) {
@@ -42,7 +45,7 @@ export function FeatureThreadButtons({ featureId }: { featureId: string }): Reac
           className={BTN}
         >
           <MessageSquare aria-hidden="true" className="size-3.5" />
-          {threadButtonLabel(b, buttons.length > 1)}
+          {threadButtonLabel(b, buttons.length > 1, assignee)}
         </button>
       ))}
       {open.error ? (

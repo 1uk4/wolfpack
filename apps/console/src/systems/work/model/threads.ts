@@ -32,12 +32,17 @@ export interface FeatureThreadButton {
   threadId?: string;
 }
 
-/** One button per wolf: create (none), go to (open) or reopen (closed by the owner). A thread closed by graduation cannot be reopened, so it counts as open. Wolves with a live thread come first. */
-export function featureThreadButtons(featureId: string, wolves: readonly string[], threads: readonly ThreadFact[]): FeatureThreadButton[] {
-  const rows = wolves.map((wolf): FeatureThreadButton => {
+/** Go to (open) or reopen (closed by the owner) each wolf's thread; create (none) only on the assignee, or on any wolf when unassigned (`null`), never while unknown (`undefined`). A graduated thread cannot be reopened, so it counts as open. Live threads come first. */
+export function featureThreadButtons(
+  featureId: string,
+  wolves: readonly string[],
+  threads: readonly ThreadFact[],
+  assignee: string | null | undefined,
+): FeatureThreadButton[] {
+  const rows = wolves.flatMap((wolf): FeatureThreadButton[] => {
     const hit = threads.find((t) => t.wolf === wolf && t.kind === "feature" && boundTo(t) === featureId);
-    if (!hit) return { wolf, state: "none" };
-    return { wolf, state: hit.closed === true && hit.closedReason === "Closed by you" ? "closed" : "open", threadId: hit.id };
+    if (!hit) return assignee === null || assignee === wolf ? [{ wolf, state: "none" }] : [];
+    return [{ wolf, state: hit.closed === true && hit.closedReason === "Closed by you" ? "closed" : "open", threadId: hit.id }];
   });
   return rows
     .map((b, i) => ({ b, i }))
@@ -45,9 +50,9 @@ export function featureThreadButtons(featureId: string, wolves: readonly string[
     .map((x) => x.b);
 }
 
-export function threadButtonLabel(b: FeatureThreadButton, several: boolean): string {
+export function threadButtonLabel(b: FeatureThreadButton, several: boolean, assignee: string | null | undefined): string {
   const verb = b.state === "open" ? "Go to thread" : b.state === "closed" ? "Reopen thread" : "Open thread";
-  return several ? `${verb} on ${b.wolf}` : verb;
+  return several || (assignee && b.wolf !== assignee) ? `${verb} on ${b.wolf}` : verb;
 }
 
 export type StageTone = "plan" | "build" | "shipped" | "archived";

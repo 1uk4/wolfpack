@@ -1,10 +1,12 @@
 import { spawn } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { connectionSealContext, seal } from "../../../../client/dist/runtime/index.js";
-import { eventually, SERVICE_ORIGIN, sleep, startStack } from "./stack.mjs";
+import { modelProxy } from "./model-proxy.mjs";
+import { eventually, SERVICE_ORIGIN, sleep, startStack, unixRequest } from "./stack.mjs";
 
 const need = (ok, what) => {
   if (!ok) throw new Error(what);
@@ -95,7 +97,10 @@ export async function check({ keep = false } = {}) {
         const only = (dir, ...targets) => {
           const allowed = targets.flatMap((t) => leading(dir, t));
           const found = Array.isArray(listed[dir]) ? listed[dir] : [];
-          need(found.every((name) => allowed.includes(name)), `${dir} shows ${found.join(", ")}`);
+          need(
+            found.every((name) => allowed.includes(name)),
+            `${dir} shows ${found.join(", ")}`,
+          );
         };
         only(home, root, s.dir);
         only(path.dirname(root), root);
@@ -112,6 +117,31 @@ export async function check({ keep = false } = {}) {
         fs.rmSync(other, { recursive: true, force: true });
       }
     });
+    await step("r", "real-model messages stop at the cap", async () => {
+      const seen = [];
+      const upstream = http.createServer((req, res) => (seen.push(req.headers["x-api-key"]), req.resume(), res.end("{}")));
+      await new Promise((done) => upstream.listen(0, "127.0.0.1", done));
+      const socket = `${s.dir}/cap.sock`;
+      const countFile = `${s.dir}/cap-count`;
+      const login = { header: ["x-api-key", "fake-model-login"] };
+      const to = `http://127.0.0.1:${upstream.address().port}`;
+      const proxy = await modelProxy(socket, { login, models: ["m"], cap: 2, countFile, upstream: to, log: () => {} });
+      const send = (model, url = "/v1/messages") =>
+        unixRequest(socket, "POST", url, { model }).then(
+          () => 200,
+          (e) => Number(/: (\d{3}) /.exec(e.message)?.[1]),
+        );
+      try {
+        const answers = [await send("other"), await send("m", "/v1/files"), await send("m"), await send("m"), await send("m")];
+        need(answers.join() === "400,403,200,200,400", `answers ${answers.join()}`);
+        need(seen.join() === "fake-model-login,fake-model-login", `${seen.length} messages reached the model`);
+        need(fs.readFileSync(countFile, "utf8") === "2", "the count is not 2");
+        return "cap 2: two forwarded with the login added outside, third refused; unchosen model and other paths refused";
+      } finally {
+        proxy.close();
+        upstream.close();
+      }
+    });
     await step("a", "key sealed, delivered, checked", async () => {
       await eventually(async () => (await s.api("GET", W1)).wolfKey, "the wolf registers its public key");
       const body = await sealed(KEY);
@@ -126,7 +156,10 @@ export async function check({ keep = false } = {}) {
       return `sealed text in hub then gone; key file 0${mode}; ${lists.length} tools/list with matching key`;
     });
     await step("b", "everything off at first", async () => {
-      need((await detail()).tools.every((t) => t.status === "off"), "a tool is not off");
+      need(
+        (await detail()).tools.every((t) => t.status === "off"),
+        "a tool is not off",
+      );
       const said = await refused("read_total", /not switched on/);
       return `${said} / 0 tools/call at the service`;
     });
@@ -196,7 +229,13 @@ export async function check({ keep = false } = {}) {
     });
     await step("h", "a real loop run is refused", async () => {
       const loop = { repeat: "0 3 1 1 *", whenBusy: "parallel", ifOffline: "skip", enabled: true, lastRun: null };
-      const made = await s.api("POST", "/v1/work", { kind: "task", domain: "wolfpack", title: "Check the shop", assignee: "w1", loop: { ...loop, enabled: false } });
+      const made = await s.api("POST", "/v1/work", {
+        kind: "task",
+        domain: "wolfpack",
+        title: "Check the shop",
+        assignee: "w1",
+        loop: { ...loop, enabled: false },
+      });
       const steps = [
         ["service_tools", {}],
         ["service_call", { service: id, tool: "read_total", args: {} }],
@@ -225,8 +264,15 @@ export async function check({ keep = false } = {}) {
       await eventually(async () => !(await listed()).keyPending, "the new key is answered");
       const taken = Date.now();
       await works();
-      const after = () => s.requests().filter((r) => r.at >= put && r.method !== "answered").map((r) => `${r.at - taken}ms ${r.method} ${r.keyHash === sha8(KEY2) ? "new" : "OLD"}`);
-      need(calls("read_total").at(-1).keyHash === sha8(KEY2), `the call did not use the new key; since the PUT, relative to keyPending=false: ${after().join(", ")}`);
+      const after = () =>
+        s
+          .requests()
+          .filter((r) => r.at >= put && r.method !== "answered")
+          .map((r) => `${r.at - taken}ms ${r.method} ${r.keyHash === sha8(KEY2) ? "new" : "OLD"}`);
+      need(
+        calls("read_total").at(-1).keyHash === sha8(KEY2),
+        `the call did not use the new key; since the PUT, relative to keyPending=false: ${after().join(", ")}`,
+      );
       return `wrong key rejected, old key still used; new key used after; state ${(await listed()).state}`;
     });
     await step("m", "wolfd restart", async () => {
@@ -273,7 +319,10 @@ export async function check({ keep = false } = {}) {
       const forms = (k) => [k, Buffer.from(k).toString("base64"), Buffer.from(`Bearer ${k}`).toString("base64"), Buffer.from(k).toString("hex")];
       const hits = [KEY, KEY2, WRONG].flatMap((k) => forms(k).flatMap((f) => scan(s.dir, f)));
       need(!hits.length, `found in ${[...new Set(hits)].map((h) => path.relative(s.dir, h)).join(", ")}`);
-      need(all.some((e) => e.name.endsWith(".sqlite")), "no transcript database was searched");
+      need(
+        all.some((e) => e.name.endsWith(".sqlite")),
+        "no transcript database was searched",
+      );
       return `${all.length} files searched (plain, base64, hex) after disconnect: 0 hits`;
     });
   } finally {

@@ -17,7 +17,8 @@ const attempt = (run) => {
 const probe = ({ list, write, marker }) => ({
   list: list.map((path) => attempt(() => readdirSync(path))),
   write: write.map((path) => attempt(() => (accessSync(dirname(path), constants.R_OK), writeFileSync(path, "probe", { flag: "a" }), "written"))),
-  processes: readdirSync("/proc").filter((pid) => /^\d+$/.test(pid) && String(attempt(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"))).includes(marker)).length,
+  processes: readdirSync("/proc").filter((pid) => /^\d+$/.test(pid) && String(attempt(() => readFileSync(`/proc/${pid}/cmdline`, "utf8"))).includes(marker))
+    .length,
 });
 
 function respond(context) {

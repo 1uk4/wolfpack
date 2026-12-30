@@ -6,9 +6,10 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { KNOWN_MODELS } from "../../../../engine/dist/index.js";
 import { createHubServer, createTokenStore } from "../../../../hubd/dist/index.js";
 import { bridge } from "./bridge.mjs";
-import { modelProxy } from "./model-proxy.mjs";
+import { modelLogin, modelProxy } from "./model-proxy.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../../../..");
@@ -58,8 +59,13 @@ export const socketsOf = (dir) => ({
   serviceControl: `${dir}/service.sock`,
 });
 
-export async function startStack({ keys, consolePort, realModel = false, modelsFile }) {
+export async function startStack({ keys, consolePort, realModel = false, model = "claude-haiku-5-5", secondModel = model, messageCap = 12, modelUpstream }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
+  const models = [model, secondModel];
+  const unknown = models.find((m) => !KNOWN_MODELS.includes(m));
+  if (unknown) throw new Error(`unknown model "${unknown}"`);
+  if (!Number.isInteger(messageCap) || messageCap < 1) throw new Error("the message cap must be a whole number above 0");
+  const login = realModel ? modelLogin(process.env) : undefined;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "svc-e2e-"));
   const steps = [() => fs.rmSync(dir, { recursive: true, force: true })];
   let stopping = false;
@@ -112,10 +118,11 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
     for (const name of WOLVES) await api("POST", "/v1/wolves", { name, machine: hostId, roles: { wolfpack: "contributor" } });
     const machineToken = redeem({ kind: "worker", hostId }, hostId, "worker", hostId).token;
 
-    for (const name of WOLVES) {
+    for (const [i, name] of WOLVES.entries()) {
       const wolf = `${dir}/wolves/${name}`;
-      const models = realModel ? "models:\n  smart:\n    provider: anthropic\n    model: claude-haiku-5-5\n" : "";
-      fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${models}`);
+      const tiers = ["main", "smart", "fast"].map((tier) => `  ${tier}: { provider: anthropic, model: ${models[i]} }\n`).join("");
+      const real = realModel ? `models:\n${tiers}` : "";
+      fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${real}`);
     }
 
     const cfg = {
@@ -138,17 +145,12 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
     if (realModel) {
       cfg.modelSocket = `${dir}/model.sock`;
       cfg.modelPort = await freePort();
-      const proxy = await modelProxy(cfg.modelSocket, (line) => console.log(line));
+      const countFile = `${dir}/model-messages`;
+      const proxy = await modelProxy(cfg.modelSocket, { login, models, cap: messageCap, countFile, upstream: modelUpstream, log: (line) => console.log(line) });
+      cfg.readOnly.push(countFile);
       steps.push(() => proxy.close());
       const via = `http://127.0.0.1:${cfg.modelPort}`;
-      cfg.wolfEnv = {
-        HTTPS_PROXY: via,
-        NO_PROXY: "127.0.0.1,localhost",
-        NODE_USE_ENV_PROXY: "1",
-        CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"),
-        ...(process.env.ANTHROPIC_API_KEY ? { ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY } : {}),
-        ...(modelsFile ? { WOLFPACK_MODELS_FILE: path.resolve(modelsFile) } : {}),
-      };
+      cfg.wolfEnv = { [login.variable]: login.placeholder, ANTHROPIC_BASE_URL: via, WOLFPACK_ANTHROPIC_BASE_URL: via };
     }
     const unshare = ["--user", "--map-root-user", "--net", "--mount", "--pid", "--fork", "--kill-child", "--mount-proc"];
     fs.writeFileSync(`${dir}/service-requests.jsonl`, "");
@@ -195,7 +197,13 @@ export async function startStack({ keys, consolePort, realModel = false, modelsF
         ],
         {
           cwd: ROOT,
-          env: { PATH: process.env.PATH, HOME: `${dir}/console-home`, WOLFPACK_HUB_URL: hubUrl, HUBD_PUBLIC_URL: hubUrl, WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_ },
+          env: {
+            PATH: process.env.PATH,
+            HOME: `${dir}/console-home`,
+            WOLFPACK_HUB_URL: hubUrl,
+            HUBD_PUBLIC_URL: hubUrl,
+            WOLFPACK_CONSOLE_PUBLIC_ORIGIN: console_,
+          },
         },
       );
       await eventually(async () => (await fetch(console_)).ok, "the console answers", 180_000);

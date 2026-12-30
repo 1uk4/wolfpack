@@ -1,0 +1,152 @@
+import http from "node:http";
+import https from "node:https";
+import { isIP } from "node:net";
+import { Readable } from "node:stream";
+import { classifyAddress } from "./addresses.js";
+import { GatewayError } from "./errors.js";
+import type { Address, Network } from "./network.js";
+import { current, type Operation } from "./operation.js";
+
+const CONNECT_TIMEOUT_MS = 10_000;
+
+export interface FetchPolicy {
+  url: URL;
+  approvedPrivateOrigin: string | undefined;
+  keyHeader: { name: string; value: string };
+  maxResponseBytes: number;
+}
+
+async function checkedAddresses(op: Operation, policy: FetchPolicy, network: Network): Promise<Address[]> {
+  const { url } = policy;
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const approved = policy.approvedPrivateOrigin === url.origin;
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && approved))
+    throw op.fail("refused_address", "only https is allowed, or plain http to an approved private service");
+  const family = isIP(host);
+  const addresses = family
+    ? [{ address: host, family }]
+    : await abortable(op.signal, network.resolve(host)).catch(() => {
+        throw op.fail("unreachable", "the service's name could not be resolved");
+      });
+  if (addresses.length === 0) throw op.fail("unreachable", "the service's name has no address");
+  for (const { address } of addresses) {
+    const found = classifyAddress(address);
+    if (found === "forbidden") throw op.fail("refused_address", "the service's address is never allowed");
+    if (found === "private" && !approved) throw op.fail("refused_address", "the service is on a private network that was not approved");
+    if (found === "public" && url.protocol === "http:") throw op.fail("refused_address", "plain http would send the key over a public network");
+  }
+  return addresses;
+}
+
+function abortable<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    promise.then(resolve, reject);
+  });
+}
+
+interface Attempt {
+  response?: http.IncomingMessage;
+  connected: boolean;
+}
+
+function send(op: Operation, url: URL, address: string, init: RequestInit, headers: Record<string, string>, isCall: boolean): Promise<Attempt> {
+  return new Promise((resolve) => {
+    const secure = url.protocol === "https:";
+    const name = url.hostname.replace(/^\[|\]$/g, "");
+    const request = (secure ? https : http).request({
+      host: address,
+      port: url.port || (secure ? 443 : 80),
+      path: url.pathname + url.search,
+      method: init.method ?? "GET",
+      headers: { ...headers, host: url.host, "accept-encoding": "identity" },
+      // The certificate is checked against the service's name, not the address.
+      ...(secure && !isIP(name) ? { servername: name } : {}),
+      agent: false,
+      signal: op.signal,
+    });
+    let connected = false;
+    const connectTimer = setTimeout(() => request.destroy(new Error("connect timeout")), CONNECT_TIMEOUT_MS);
+    request.on("socket", (socket) =>
+      socket.once(secure ? "secureConnect" : "connect", () => {
+        clearTimeout(connectTimer);
+        connected = true;
+        if (isCall) op.callSent = true;
+      }),
+    );
+    request.on("response", (response) => resolve({ response, connected }));
+    request.on("error", () => {
+      clearTimeout(connectTimer);
+      resolve({ connected });
+    });
+    request.end(typeof init.body === "string" ? init.body : undefined);
+  });
+}
+
+function cappedBody(op: Operation, response: http.IncomingMessage, max: number): ReadableStream<Uint8Array> {
+  let size = 0;
+  async function* read() {
+    try {
+      for await (const chunk of response as AsyncIterable<Buffer>) {
+        size += chunk.byteLength;
+        if (size > max) throw op.fail("too_large", "the service's answer is too large");
+        yield chunk;
+      }
+    } catch (error) {
+      if (error instanceof GatewayError) throw error;
+      throw op.fail("unreachable", "the connection broke while the service was answering");
+    }
+  }
+  return Readable.toWeb(Readable.from(read())) as ReadableStream<Uint8Array>;
+}
+
+function isToolCall(body: RequestInit["body"]): boolean {
+  if (typeof body !== "string") return false;
+  const message = JSON.parse(body) as unknown;
+  return [message].flat().some((m) => (m as { method?: unknown } | null)?.method === "tools/call");
+}
+
+export function guardedFetch(policy: FetchPolicy, network: Network) {
+  return async (input: string | URL, init: RequestInit = {}): Promise<Response> => {
+    const op = current.getStore();
+    if (!op) throw new GatewayError("server_error", "a request was made outside any operation");
+    // No server-initiated stream: nothing here reads one, and it would outlive every limit.
+    if (init.method === "GET") return new Response(null, { status: 405 });
+    const url = new URL(input);
+    if (url.origin !== policy.url.origin) throw op.fail("refused_address", "refused a request to another origin");
+    const isCall = isToolCall(init.body);
+    if (isCall && op.callAttempts++ > 0) throw op.fail("server_error", "the service asked for the call to be sent again");
+
+    const headers = Object.fromEntries(new Headers(init.headers));
+    headers[policy.keyHeader.name.toLowerCase()] = policy.keyHeader.value;
+
+    let response: http.IncomingMessage | undefined;
+    for (const { address } of await checkedAddresses(op, policy, network)) {
+      if (op.signal.aborted) break;
+      const attempt = await send(op, url, network.dial(address), init, headers, isCall);
+      response = attempt.response;
+      // Another address is only safe while nothing has been sent.
+      if (response || attempt.connected) break;
+    }
+    if (!response) throw op.fail("unreachable", "the service could not be reached");
+
+    const status = response.statusCode ?? 0;
+    const refuse = (...failure: Parameters<Operation["fail"]>) => {
+      response.destroy();
+      return op.fail(...failure);
+    };
+    if (status >= 300 && status < 400) throw refuse("redirect", "the service answered with a redirect, which is not followed");
+    if (status === 401) throw refuse("wrong_key", "the service rejected the key");
+    if (status === 403) throw refuse("forbidden", "the service does not allow this with this key");
+    if (status === 404 && headers["mcp-session-id"]) throw refuse("session_lost", "the service no longer knows this session");
+    if (status >= 500) throw refuse("server_error", `the service failed (HTTP ${status})`);
+    if ((response.headers["content-encoding"] ?? "identity") !== "identity") throw refuse("server_error", "the service compressed its answer unasked");
+
+    const answer = new Headers();
+    for (let i = 0; i < response.rawHeaders.length; i += 2) answer.append(response.rawHeaders[i] ?? "", response.rawHeaders[i + 1] ?? "");
+    const empty = status === 204 || status === 205;
+    if (empty) response.resume();
+    return new Response(empty ? null : cappedBody(op, response, policy.maxResponseBytes), { status, headers: answer });
+  };
+}

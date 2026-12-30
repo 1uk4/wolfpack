@@ -39,7 +39,7 @@ How to add a lint rule or a repo check: `packages/lint-rules/README.md`.
 ## Packages
 - Every package has a README: what it is, its public entry points, what it may import.
 - Layers import downward only. Package order, lowest first:
-  work, usage, agents; protocol; kb-core, client, workspaces; engine; kb-store; kb-read; kb-curate; memory; the daemons hubd, harness (wolfd), workerd as peers that never import each other; cli; devtools.
+  work, usage, agents, gateway; protocol; kb-core, client, workspaces; engine; kb-store; kb-read; kb-curate; memory; the daemons hubd, harness (wolfd), workerd as peers that never import each other; cli; devtools.
 - Inside a daemon (wolfd, hubd): core, then the server router, then threads/subagents/cards/focus, then ports, then adapters. A lower layer never imports a higher one.
 - protocol is the wire contract only; client is the only SDK over it.
 - A cycle is a bug: move the shared piece down, don't import up.

@@ -1,0 +1,30 @@
+# @wolfpack/gateway
+
+Connects to MCP services over HTTP with a key, decides whether a tool may be called, and calls it. It knows nothing about Wolfpack, so a separate process can reuse it.
+
+## Entry points
+
+`.` (`src/index.ts`) only:
+
+- `connectService(options)`: connect, list tools with their definition hashes, call a tool, close.
+- `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
+- `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
+
+The caller runs `decide` before `callTool`; the connection does not check rules.
+
+## What it guarantees
+
+- Every address a name resolves to is checked, and the connection goes to a checked address. Public services use https. Private network addresses need the exact origin approved. Loopback, link-local, metadata, unspecified and multicast addresses are always refused.
+- No redirect is followed. Answers are size capped and every operation has a time limit.
+- A tool call is sent at most once. After a failure the outcome says `not_sent` or `unknown`.
+- The exact key is removed from results, tool definitions and error messages. A key the service returns encoded or in pieces is not recognised.
+- No server-initiated stream is opened, so list-change notices are not received.
+- Proxy environment variables are ignored.
+
+## Imports
+
+No other `@wolfpack/*` package (lint rule `gateway-standalone`).
+
+## Tests
+
+`wolfpack run test -- run packages/gateway/src/<file>.test.ts`. Tests reach fake servers through `connectServiceOn` (`src/client.ts`, not exported), which takes the name lookup and the last connection step as a parameter; the address checks still apply.

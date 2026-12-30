@@ -11,8 +11,9 @@ Connects to MCP services over HTTP with a key, signs in to one through the brows
 - `startSignIn(options)`: browser sign-in (OAuth with PKCE) for a `service`, discovered from the service itself (with a pre-made `client`, or by registering), or for a fixed `provider`. Returns the address for the browser, the sign-in server (`issuer`) and the origin that will receive the code (`tokenOrigin`) to show the owner, and an `attempt` the caller keeps. A pre-made client names its `issuer` and is refused anywhere else.
 - `finishSignIn(attempt, pastedAddress, limits)`: the whole `http://127.0.0.1:47814/?…` address the browser ended on; returns the tokens and the `session` renewal needs. The caller drops the attempt after one use.
 - `refreshTokens(session, refreshToken, limits)` and `revokeToken(session, token, hint, limits)`. A renewal fails with `needs_sign_in` only on `invalid_grant`; the returned refresh token replaces the old one. The host stores tokens.
+- `tokenKeeper(store)`: keeps each connection's sign-in in the host's `TokenStore` and hands out access tokens: `accessToken` renews one that is about to expire or was `rejected`, `keep` stores a new sign-in, `forget` deletes. Renewed tokens are saved before use; only `needs_sign_in` marks a sign-in dead.
 - `decide(input)` and `definitionHash(definition)`: whether a tool may be called.
-- `GatewayError`, and the `KeyStore` and `RuleStore` interfaces a host implements.
+- `GatewayError`, and the `KeyStore`, `RuleStore` and `TokenStore` interfaces a host implements.
 
 ## What it guarantees
 

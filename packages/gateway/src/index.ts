@@ -1,8 +1,10 @@
 import { connectServiceOn, type ServiceConnection, type ServiceOptions } from "./client.js";
 import { guardedRequesterOn, type Requester, type RequesterOptions } from "./guarded-fetch.js";
 import { systemNetwork } from "./network.js";
+import { tokenKeeperOn, type TokenKeeper } from "./oauth/renewal.js";
 import { finishSignInOn, startSignInOn, type SignInOptions, type SignInStart } from "./oauth/sign-in.js";
 import { refreshTokensOn, revokeTokenOn } from "./oauth/tokens.js";
+import type { TokenStore } from "./stores.js";
 import type { Limits, OAuthSession, SignInAttempt, TokenSet } from "./oauth/types.js";
 
 export type { CallOutcome, ListedTool, ServiceConnection, ServiceOptions, ToolListing } from "./client.js";
@@ -12,7 +14,8 @@ export type { GuardedRequest, GuardedResponse, Requester, RequesterOptions } fro
 export { decide, type Decision, type DecisionInput, type Refusal, type ToolRule } from "./rules.js";
 export type { PremadeClient, Provider, SignInOptions, SignInStart } from "./oauth/sign-in.js";
 export type { Limits, OAuthClient, OAuthSession, SignInAttempt, TokenAuthMethod, TokenSet } from "./oauth/types.js";
-export type { KeyStore, RuleStore, ServiceRules } from "./stores.js";
+export type { TokenKeeper } from "./oauth/renewal.js";
+export type { KeyStore, LockedSignIn, RuleStore, ServiceRules, StoredSignIn, TokenStore } from "./stores.js";
 
 export const connectService = (options: ServiceOptions): Promise<ServiceConnection> => connectServiceOn(systemNetwork, options);
 
@@ -28,3 +31,5 @@ export const refreshTokens = (session: OAuthSession, refreshToken: string, limit
 
 export const revokeToken = (session: OAuthSession, token: string, hint: "access_token" | "refresh_token", limits: Limits): Promise<boolean> =>
   revokeTokenOn(systemNetwork, session, token, hint, limits);
+
+export const tokenKeeper = (store: TokenStore): TokenKeeper => tokenKeeperOn(systemNetwork, store);

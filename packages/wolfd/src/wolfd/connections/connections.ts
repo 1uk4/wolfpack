@@ -1,5 +1,5 @@
 import {
-  connectService,
+  type connectService,
   type ApprovalPort,
   GatewayError,
   type CallOutcome,
@@ -26,8 +26,7 @@ import { createDenStore, MARKS_MAX, StoreError, type ConnectionRecord, type KeyP
 import { failureOf, type Failure } from "./failures.js";
 import { createGoogleSignIn } from "./google-sign-in.js";
 import { googleService, type GoogleService } from "./google.js";
-import { createSignIns, systemOAuth, type OAuthPort } from "./sign-ins.js";
-import { systemServices } from "./system.js";
+import { createSignIns, type OAuthPort } from "./sign-ins.js";
 import type { WithConnection } from "./tool-asks.js";
 
 const POLL_MS = 5_000;
@@ -75,9 +74,9 @@ export interface ConnectionsOptions {
   hub: ConnectionsHub;
   seal: SealPort;
   log: (line: string) => void;
-  connect?: typeof connectService;
-  oauth?: OAuthPort;
-  requester?: Requester;
+  connect: typeof connectService;
+  oauth: OAuthPort;
+  requester: Requester;
   now?: () => number;
   pollMs?: number;
 }
@@ -104,7 +103,7 @@ function unlessAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> 
 }
 
 export function createConnections(o: ConnectionsOptions): Connections {
-  const { seal, now = Date.now, connect = connectService, oauth = systemOAuth, requester = systemServices().requester!, pollMs = POLL_MS } = o;
+  const { seal, now = Date.now, connect, oauth, requester, pollMs = POLL_MS } = o;
   const log = (line: string) => o.log(`connections: ${line}`);
   const store = createDenStore(o.den);
   const stopping = new AbortController();

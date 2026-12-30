@@ -68,6 +68,8 @@ export async function startStack({
   messageCap = 12,
   modelUpstream,
   service,
+  prepare,
+  received,
 }) {
   if (LIVE_PORTS.has(consolePort)) throw new Error(`port ${consolePort} belongs to the live stack`);
   const models = [model, secondModel];
@@ -117,7 +119,12 @@ export async function startStack({
         headers: { ...auth, "content-type": "application/json", ...(etag ? { "if-match": etag } : {}) },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-      const answer = await res.json().catch(() => ({}));
+      const text = await res.text();
+      received?.push(`${JSON.stringify([...res.headers])}\n${text}`);
+      let answer = {};
+      try {
+        answer = JSON.parse(text);
+      } catch {}
       if (!res.ok) throw new Error(`${method} ${url}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
       return answer;
     };
@@ -134,11 +141,13 @@ export async function startStack({
       fs.writeFileSync(`${wolf}/wolf.yaml`, `name: ${name}\ncwd: ${wolf}/work\nserve:\n  socket: ${wolf}/wolfd.sock\n${real}`);
     }
 
+    const extra = prepare?.(dir) ?? {};
     const cfg = {
       dir,
       root: ROOT,
       service,
-      hidden: [`${dir}/hub`, `${dir}/console-home`],
+      hidden: [`${dir}/hub`, `${dir}/console-home`, ...(extra.hidden ?? [])],
+      wolfArgs: extra.wolfArgs,
       readOnly: [`${dir}/logs`, `${dir}/service-requests.jsonl`],
       ...sockets,
       uid: process.getuid(),
@@ -166,6 +175,7 @@ export async function startStack({
     fs.writeFileSync(`${dir}/service-requests.jsonl`, "");
     run("machine", "unshare", [...unshare, process.execPath, `${HERE}/netns.mjs`], {
       env: {
+        ...extra.serviceEnv,
         PATH: process.env.PATH,
         HOME: cfg.home,
         E2E_CFG: JSON.stringify(cfg),

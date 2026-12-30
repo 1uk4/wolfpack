@@ -1,14 +1,8 @@
-import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { seal, signInSealContext } from "../../../../client/dist/runtime/index.js";
+import { changeId, forms, hash, need, scan, stepper, turns, wolfConnection } from "./check-kit.mjs";
 import { eventually, SERVICE_ORIGIN, sleep, startStack } from "./stack.mjs";
-
-const need = (ok, what) => {
-  if (!ok) throw new Error(what);
-};
-const hash = (value) => createHash("sha256").update(value).digest("hex").slice(0, 12);
 
 export async function checkSignIn({ keep = false } = {}) {
   const s = await startStack({ keys: [], service: fileURLToPath(new URL("./fake-sign-in.mjs", import.meta.url)) });
@@ -20,22 +14,10 @@ export async function checkSignIn({ keep = false } = {}) {
   const tokens = () => JSON.parse(fs.readFileSync(tokenFile, "utf8")).tokens;
   const log = (method) => s.requests().filter((r) => r.method === method);
   const calls = () => log("tools/call");
-  const detail = () => s.api("GET", `${W1}/${id}`);
-  const listed = async () => (await s.api("GET", W1)).connections.find((c) => c.id === id);
+  const { detail, listed, offered, paste } = wolfConnection(s, { wolf: "w1", id, url, privateOrigin: SERVICE_ORIGIN });
   const statuses = async () => (await detail()).tools.map((t) => `${t.name}=${t.status}`).join(" ");
-  const changeId = () => `ch-${randomUUID()}`;
-  const hubHolds = (text) => scan(`${s.dir}/hub`, text).length > 0;
+  const turn = turns(s);
 
-  async function turn(wolf, steps) {
-    const home = `${wolf}/home`;
-    const replies = async () => (await s.thread(home)).messages.filter((m) => m.role === "assistant" && m.text);
-    const before = (await replies()).length;
-    await s.wolfd("POST", `/v1/threads/${encodeURIComponent(home)}/submit`, { input: `!calls ${JSON.stringify(steps)}`, whenBusy: "reject" });
-    return eventually(async () => {
-      const all = await replies();
-      return all.length > before && !(await s.thread(home)).busy && all.at(-1).text;
-    }, `${wolf} finishes its turn`);
-  }
   const call = async (tool, wolf = "w1") => {
     const text = await turn(wolf, [
       ["service_tools", { service: id, tool }],
@@ -61,32 +43,12 @@ export async function checkSignIn({ keep = false } = {}) {
     await s.api("PUT", `${W1}/${id}/rules`, { rules: [{ tool: tool.name, mode: "allow", hash: tool.hash }] });
   };
 
-  async function offered(attemptId) {
-    return eventually(async () => {
-      const c = await listed();
-      need(!c.failure || c.signInPending, `the start failed: ${JSON.stringify(c.failure)}`);
-      return c.signIn?.attemptId === attemptId && c.signIn;
-    }, "the wolf offers a sign-in address");
-  }
   async function start() {
     const attempt = changeId();
     await s.api("POST", `${W1}/${id}/sign-in`, { changeId: attempt, privateOrigin: SERVICE_ORIGIN });
     return offered(attempt);
   }
   const browse = async (offer) => (await s.service({ browse: offer.authorizeUrl })).location;
-  async function paste(offer, address) {
-    const { wolfKey } = await s.api("GET", W1);
-    const change = changeId();
-    const bound = { wolf: "w1", changeId: change, attemptId: offer.attemptId, connectionId: id, url, privateOrigin: SERVICE_ORIGIN };
-    const sealed = await seal(wolfKey.publicKey, { ...signInSealContext(bound), key: address, issuedAt: Date.now() });
-    await s.api("POST", `${W1}/${id}/sign-in/finish`, { attemptId: offer.attemptId, changeId: change, fingerprint: wolfKey.fingerprint, sealed });
-    const held = hubHolds(sealed);
-    const after = await eventually(async () => {
-      const c = await listed();
-      return !c.signInPending && c;
-    }, "the wolf answers the pasted address");
-    return { ...after, held, sealed };
-  }
   async function signIn() {
     const offer = await start();
     const after = await paste(offer, await browse(offer));
@@ -100,16 +62,7 @@ export async function checkSignIn({ keep = false } = {}) {
     }, "the wolf answers the sign-out");
   }
 
-  async function step(name, title, run) {
-    try {
-      results.push({ name, ok: true, evidence: await run() });
-    } catch (e) {
-      results.push({ name, ok: false, evidence: e.message.slice(0, 600) });
-    } finally {
-      await s.service({ life: 3600, refuseAccess: false, refuseRefresh: false, failRevoke: false, deny: false });
-    }
-    console.log(`${results.at(-1).ok ? "PASS" : "FAIL"} ${name}. ${title}: ${results.at(-1).evidence}`);
-  }
+  const step = stepper(results, () => s.service({ life: 3600, refuseAccess: false, refuseRefresh: false, failRevoke: false, deny: false }));
 
   const held = async () => {
     const secrets = await s.service({ read: true });
@@ -134,7 +87,7 @@ export async function checkSignIn({ keep = false } = {}) {
       first.wrong = await paste(offer, first.address.replace(":47814", ":47815"));
       const after = await paste(offer, first.address);
       need(after.state === "connected", `state ${after.state} ${JSON.stringify(after.failure)}`);
-      need(after.held && !hubHolds(after.sealed), "the sealed address was not held by the hub and then removed");
+      need(after.held && !scan(`${s.dir}/hub`, after.sealed).length, "the sealed address was not held by the hub and then removed");
       await eventually(async () => (await detail()).tools.length === 2, "the tools are listed");
       need(
         (await detail()).tools.every((t) => t.status === "off"),
@@ -310,28 +263,4 @@ export async function checkSignIn({ keep = false } = {}) {
   }
   console.log(`\n${results.map((r) => `${r.name} ${r.ok ? "pass" : "FAIL"}`).join(", ")}`);
   return results.every((r) => r.ok) ? 0 : 1;
-}
-
-const forms = (value) => ({
-  plain: value,
-  base64: Buffer.from(value).toString("base64"),
-  base64url: Buffer.from(value).toString("base64url"),
-  bearer: Buffer.from(`Bearer ${value}`).toString("base64"),
-  hex: Buffer.from(value).toString("hex"),
-});
-
-function scan(dir, text) {
-  const needle = Buffer.from(text);
-  return fs
-    .readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => path.join(e.parentPath, e.name))
-    .filter((f) => {
-      try {
-        return fs.readFileSync(f).includes(needle);
-      } catch (e) {
-        if (e.code === "ENOENT") return false;
-        throw e;
-      }
-    });
 }

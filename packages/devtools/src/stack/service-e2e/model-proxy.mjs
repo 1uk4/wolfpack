@@ -46,13 +46,18 @@ export function modelProxy(socket, { login, models, cap, countFile, log, upstrea
     };
     if (req.method !== "POST" || !TARGETS.includes(req.url)) return refuse(403, "only model messages are forwarded");
     const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    let message, model;
+    try {
+      for await (const chunk of req) chunks.push(chunk);
+    } catch {
+      return refuse(400, "the message was cut off");
+    }
+    let message, model, body;
     try {
       message = JSON.parse(Buffer.concat(chunks));
       model = message.model;
+      body = Buffer.from(JSON.stringify(message));
     } catch {
-      return refuse(400, "the message is not JSON");
+      return refuse(400, "the message is not JSON or is nested too deeply");
     }
     if (!models.includes(model)) return refuse(400, "that model was not chosen for this stack");
     const used = Number(fs.readFileSync(countFile, "utf8"));
@@ -64,7 +69,6 @@ export function modelProxy(socket, { login, models, cap, countFile, log, upstrea
     const url = new URL(upstream);
     url.pathname = MESSAGES;
     url.search = req.url.slice(MESSAGES.length);
-    const body = Buffer.from(JSON.stringify(message));
     const send = (url.protocol === "https:" ? https : http).request(
       url,
       { method: "POST", headers: { ...only(req.headers, SENT_ON, secret), [name]: value, "content-length": body.length } },

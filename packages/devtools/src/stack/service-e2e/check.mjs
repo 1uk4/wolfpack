@@ -353,7 +353,7 @@ async function steered(dir, login, to, seen) {
   const socket = `${dir}/steer.sock`;
   const real = `http://127.0.0.1:${upstream.address().port}`;
   const proxy = await modelProxy(socket, { login, models: ["m"], cap: 9, countFile: `${dir}/steer-count`, upstream: real, log: () => {} });
-  const send = (url, { headers = {}, answer } = {}) =>
+  const send = (url, { headers = {}, answer, body: raw } = {}) =>
     new Promise((done) => {
       const req = http.request({ socketPath: socket, method: "POST", path: url, headers, timeout: 10_000 }, async (res) => {
         let body = "";
@@ -365,7 +365,7 @@ async function steered(dir, login, to, seen) {
         done({ status: res.statusCode, headers: res.headers, body });
       });
       req.on("error", () => done({ status: 0, headers: {}, body: "" })).on("timeout", () => req.destroy());
-      req.end(JSON.stringify({ model: "m", answer }));
+      req.end(raw ?? JSON.stringify({ model: "m", answer }));
     });
   try {
     const host = `127.0.0.1:${elsewhere.address().port}`;
@@ -383,6 +383,17 @@ async function steered(dir, login, to, seen) {
     need(redirect.status === 502 && !redirect.headers.location, `a redirect was passed on (${redirect.status})`);
     const echo = await send("/v1/messages", { answer: "echo" });
     need(!echo.body.includes(login.header[1]), "the answer gave the login back");
+    const before = sent.length;
+    await new Promise((done) => {
+      const req = http.request({ socketPath: socket, method: "POST", path: "/v1/messages", headers: { "content-length": 100 } });
+      req.on("error", () => {}).on("close", done);
+      req.write('{"model":', () => setTimeout(() => req.destroy(), 50));
+    });
+    await sleep(100);
+    const nested = await send("/v1/messages", { body: `{"model":"m","x":${"[".repeat(200_000)}${"]".repeat(200_000)}}` });
+    need(nested.status === 400, `a very deeply nested message answered ${nested.status}`);
+    need(sent.length === before, "a broken message reached the model");
+    need((await send("/v1/messages")).status === 200, "the proxy did not keep running");
     need(!seen.includes(undefined) && !strays.length, "a request went astray");
   } finally {
     proxy.close();

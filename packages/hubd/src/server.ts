@@ -505,6 +505,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       announceMessageDecided,
     } = wireGraduation(opts, {
       roots,
+      connections: () => connections,
       kbSettings,
       workObservations,
       approvals,
@@ -539,7 +540,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     const { wolfActorFor } = gates;
     wolfActorLate = wolfActorFor;
 
-    const connections = createConnectionStore(opts.dataDir, opts.now);
+    const connections = createConnectionStore(opts.dataDir, opts.now, () => bus.needsYouChanged());
     const pruneConnections = () => {
       const wolves = registry.list("wolves") as { name: string; status?: string }[];
       try {

@@ -640,7 +640,7 @@ export const ops = {
   },
   needsYou: {
     /** What waits for the owner: pending cards, approvals and conflict cards, oldest first. `stale` lists wolves the hub could not read. */
-    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
+    list: op<{ query?: { limit?: number; cursor?: string; include?: "message" | "tool_call" } }, I<typeof NeedsYouSchema>>("GET", "/v1/needs-you"),
   },
   presence: {
     get: op<void, I<typeof PresenceResponseSchema>>("GET", "/v1/presence"),

@@ -11,6 +11,7 @@ import {
 } from "@wolfpack/protocol";
 import { createSyncFilePort, type SyncFilePort } from "../../ports/sync-files.js";
 import { HubError } from "../../server/errors.js";
+import { parseToolAsks, type StoredToolAsk } from "./tool-asks.js";
 
 export type StoredConnection = Omit<Connection, "wolf" | "keyPending"> & {
   hasKey: boolean;
@@ -84,6 +85,8 @@ export function createConnectionFiles(dataDir: string, fs: SyncFilePort = create
   };
   const toolsName = (id: string) => `tools-${id}.json`;
   return {
+    readAsks: () => read(join(root, "asks.json"), parseToolAsks) ?? [],
+    writeAsks: (asks: StoredToolAsk[]) => write(root, "asks.json", JSON.stringify({ asks })),
     wolves: (): string[] => (fs.exists(root) ? fs.listDirs(root) : []),
     readState: (wolf: string) => read(join(root, wolf, "state.json"), (raw) => parseState(wolf, raw)),
     writeState: (wolf: string, state: WolfState) => write(join(root, wolf), "state.json", JSON.stringify(state)),

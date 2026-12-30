@@ -11,7 +11,7 @@
     "packages/devtools": 1521,
     "packages/engine": 2030,
     "packages/gateway": 29,
-    "packages/hubd": 3950,
+    "packages/hubd": 3962,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
     "packages/kb-read": 200,
@@ -29,6 +29,11 @@
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "packages/hubd",
+      "lines": 12,
+      "reason": "work-wolfpack-fp6sbek: warnings on rollback safety, serialised writes, no second claim and hiding a tool call's content that the types cannot show"
+    },
     { "package": "packages/wolfd", "lines": 12, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show" },
     {
       "package": "packages/engine",

@@ -30,6 +30,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./definition-hash": {
+      "types": "./dist/definition-hash.d.ts",
+      "default": "./dist/definition-hash.js"
+    },
     "./package.json": "./package.json"
   }
 }

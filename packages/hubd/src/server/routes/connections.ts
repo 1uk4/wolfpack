@@ -58,7 +58,7 @@ function wolfFor(ctx: HubCtx, { req, identity, params }: RouteArgs): string {
 }
 const connectionId = (params: Record<string, string>) => parseBody(ConnectionIdSchema, params.id);
 
-async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
+export async function packBlocks(ctx: HubCtx): Promise<ServiceBlock[]> {
   const pack = await readPack(ctx.dataDir).catch(() => undefined);
   if (!pack) throw new HubError("engine_error", "pack.yaml cannot be read, so the service blocks are unknown");
   return pack.serviceBlocks ?? [];
@@ -78,14 +78,6 @@ async function received<T, U = T>(
   return { wolf: allowed(ctx, args), b };
 }
 const OK = { ok: true };
-
-const refuseToolAsk =
-  <T>(schema: Parameters<typeof parseBody<T>>[0]): Handler =>
-  async (ctx, a) => {
-    wolfFor(ctx, a);
-    parseBody(schema, await ctx.readBody(a.req));
-    throw new HubError("conflict", "ask first is not available on this hub yet");
-  };
 
 const handlers: Record<Name, Handler> = {
   hubListConnections: (ctx, a) => send(a.res, 200, ctx.connections.list(ownerFor(ctx, a))),
@@ -146,13 +138,25 @@ const handlers: Record<Name, Handler> = {
     const { include } = parseBody(ConnectionRulesQuerySchema, Object.fromEntries(a.url.searchParams));
     send(a.res, 200, { connections: ctx.connections.rules(wolf, include === "ask"), blocks });
   },
-  hubFileToolAsk: refuseToolAsk(FileToolAskBodySchema),
-  hubListToolAsks: (ctx, a) => {
-    wolfFor(ctx, a);
-    send(a.res, 200, { asks: [] });
+  hubFileToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, FileToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.file(wolf, b, blocks) });
   },
-  hubClaimToolAsk: refuseToolAsk(ClaimToolAskBodySchema),
-  hubToolAskResult: refuseToolAsk(ToolAskResultBodySchema),
+  hubListToolAsks: async (ctx, a) => {
+    const wolf = wolfFor(ctx, a);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { asks: ctx.connections.asks.list(wolf, blocks) });
+  },
+  hubClaimToolAsk: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ClaimToolAskBodySchema);
+    const blocks = await packBlocks(ctx);
+    send(a.res, 200, { ask: ctx.connections.asks.claim(wolf, a.params.id!, b, blocks) });
+  },
+  hubToolAskResult: async (ctx, a) => {
+    const { wolf, b } = await received(ctx, a, wolfFor, ToolAskResultBodySchema);
+    send(a.res, 200, { ask: ctx.connections.asks.result(wolf, a.params.id!, b) });
+  },
 };
 
 export const createHubConnectionRoutes = (): Record<Name, Handler> => handlers;

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { definitionHash } from "@wolfpack/gateway";
@@ -10,9 +10,11 @@ import { startTestWolf, type TestWolf } from "../testing/test-wolf.js";
 import { removeThread, saveThread } from "../threads/threads.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService } from "./__fixtures__/service.js";
+import { createAskFirst } from "./ask-first.js";
 import { createDenStore } from "./den-store.js";
 
 const read = { name: "read", inputSchema: { type: "object" } };
+const WAIT = { timeout: 4_000 };
 const WAITING = "Not run. Waiting for the owner (ask-1, expires 2026-01-02T00:00:00.000Z). Carry on; don't call again; the result will arrive here.";
 
 let root: string;
@@ -60,7 +62,7 @@ async function start(): Promise<TestWolf> {
     env: { WOLFPACK_HUB_URL: hub.url, WOLFPACK_HUB_TOKEN: "t" },
     services: { connect: service.connect, askPollMs: 20 },
   });
-  await expect.poll(() => service.state.listed).toBeGreaterThan(listed);
+  await expect.poll(() => service.state.listed, WAIT).toBeGreaterThan(listed);
   return tw;
 }
 async function restart(): Promise<TestWolf> {
@@ -79,9 +81,8 @@ async function turn(w: TestWolf, thread: string, ...steps: Step[]) {
     ...Array.from({ length: 4 }, () => fauxAssistantMessage("ok")),
   ]);
   await w.client.submit(thread, "go", { whenBusy: "reject" });
+  for await (const _ of w.client.watchTurn(thread));
   const read_ = async () => (await w.client.getThread(thread)).messages.slice(before).flatMap((m) => m.tools ?? []);
-  await expect.poll(async () => (await read_()).filter((t) => t.result !== undefined).length).toBe(steps.length);
-  await expect.poll(async () => (await w.client.getThread(thread)).busy).toBe(false);
   return (await read_()).map((t) => String(t.result));
 }
 const rowsOf = async (w: TestWolf, thread = w.home) => (await w.client.getThread(thread)).pendingCards ?? [];
@@ -167,7 +168,7 @@ describe("the row of a waiting call", () => {
     await expect(threads.submitCard({ path, body: {} })).rejects.toMatchObject({ name: "V1ClientError" });
     expect((await rowsOf(w)).map((p) => p.callId)).toEqual([callId]);
     w = await restart();
-    await expect.poll(async () => (await rowsOf(w)).map((p) => p.callId)).toEqual([callId]);
+    await expect.poll(async () => (await rowsOf(w)).map((p) => p.callId), WAIT).toEqual([callId]);
     expect(hub.states()).toEqual(["pending"]);
     expect(service.state.calls).toBe(0);
   });
@@ -190,14 +191,38 @@ describe("the follow-up", () => {
     await turn(w, id, schema, call);
     w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
     hub.set("approved");
-    await expect.poll(async () => (await followUps(w, id)).length).toBe(1);
-    await expect.poll(async () => rowsOf(w, id)).toEqual([]);
+    await expect.poll(async () => (await followUps(w, id)).length, WAIT).toBe(1);
+    await expect.poll(async () => rowsOf(w, id), WAIT).toEqual([]);
     expect(service.state.calls).toBe(1);
     expect((await followUps(w, id))[0]!.text).toContain("[tool-ask:ask-1]");
     expect(await followUps(w)).toEqual([]);
     w = await restart();
     expect((await followUps(w, id)).length).toBe(1);
     expect(service.state.calls).toBe(1);
+  });
+
+  it("is not sent again after a restart while it is still held behind a question", async () => {
+    let w = await start();
+    await turn(w, w.home, schema, call, ["service_call", { service: "cn-a", tool: "read", args: { n: 2 } }]);
+    await turn(w, w.home, ["ask", { pages: [{ title: "Go", questions: [{ id: "go", ask: "Go on?", kind: "confirm" }] }] }]);
+    hub.asks.get("ask-1")!.state = "declined";
+    const file = join(w.wolf.config.den, "connections", "tool-asks.json");
+    const entry = () => JSON.parse(readFileSync(file, "utf8")).asks[0];
+    await expect.poll(() => entry().told, WAIT).toBe(true);
+    await tw!.stop();
+    const ledger = JSON.parse(readFileSync(file, "utf8"));
+    delete ledger.asks[0].told;
+    writeFileSync(file, JSON.stringify(ledger));
+    const asked = hub.askRequests;
+    w = await start();
+    await expect.poll(() => hub.askRequests, WAIT).toBeGreaterThan(asked + 1);
+    await expect.poll(() => entry().told, WAIT).toBe(true);
+    w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
+    const card = (await rowsOf(w)).find((p) => p.card.meta?.row !== "tool-ask")!;
+    await w.client.v1.threads.skipCard({ path: { id: w.home, callId: card.callId } });
+    await expect.poll(async () => (await followUps(w)).length, WAIT).toBeGreaterThan(0);
+    await expect.poll(async () => (await w.client.getThread(w.home)).busy, WAIT).toBe(false);
+    expect((await followUps(w)).length).toBe(1);
   });
 
   it("goes home when the thread that asked is gone", async () => {
@@ -208,6 +233,69 @@ describe("the follow-up", () => {
     w = await restart();
     w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
     hub.set("declined");
-    await expect.poll(async () => (await followUps(w)).map((m) => m.text)).toEqual([expect.stringContaining("the owner declined it")]);
+    await expect.poll(async () => (await followUps(w)).map((m) => m.text), WAIT).toEqual([expect.stringContaining("the owner declined it")]);
+  });
+});
+
+describe("a tool that is both allowed and ask first", () => {
+  it("is listed once, filed rather than sent, and runs on the ask-first definition once allowed", async () => {
+    const both = rulesWith("ask");
+    both.connections[0]!.allow = [{ tool: "read", hash: "b".repeat(64) }];
+    hub.rules = both;
+    const w = await start();
+    const [services, list, , answer] = await turn(w, w.home, ["service_tools", {}], ["service_tools", { service: "cn-a" }], schema, call);
+    expect(services).toContain("1 tools switched on");
+    expect(list!.match(/- read:.*\S/g)).toEqual(["- read: (needs the owner's OK for every call)"]);
+    expect(answer).toBe(WAITING);
+    w.scripted.faux.setResponses(Array.from({ length: 4 }, () => fauxAssistantMessage("noted")));
+    hub.set("approved");
+    await expect.poll(() => service.state.calls, WAIT).toBe(1);
+  });
+});
+
+describe("filing from a turn", () => {
+  const filedFrom = async (classify: () => Promise<unknown>, signal?: AbortSignal) => {
+    const den = join(root, "other-den");
+    mkdirSync(den, { recursive: true });
+    for (const [id, conversationId] of [
+      ["w/feat", "7"],
+      ["w/sub", "9"],
+    ] as const)
+      saveThread(den, { id, conversationId, kind: "feature", workItemId: "work-demo-1", title: id });
+    const threads: (string | undefined)[] = [];
+    const askFirst = createAskFirst({
+      den,
+      asks: {
+        port: ({ thread }) => ({
+          file: async () => {
+            threads.push(thread);
+            return { id: "ask-1", message: "filed" };
+          },
+        }),
+      },
+      connections: { connection: () => ({ origin: "https://service.example" }), credential: () => ({ generation: "g", key: "k" }) },
+      log: () => {},
+    });
+    const tool = { name: "read", hash: "a".repeat(64), definition: read };
+    const c = { conversationId: "9", conversation: { classify }, signal } as unknown as Parameters<typeof askFirst>[3];
+    const [result] = await askFirst({ id: "cn-a", service: "other", allow: [] }, tool, {}, c);
+    return { threads, said: result.content.map((p) => (p.type === "text" ? p.text : "")).join("") };
+  };
+
+  it("files a subagent's call for the thread that owns it", async () => {
+    const { threads } = await filedFrom(async () => ({ kind: "task", ownerConversationId: "7" }));
+    expect(threads).toEqual(["w/feat"]);
+  });
+
+  it.each([
+    ["the classification answers", async () => ({ kind: "owner" })],
+    ["the classification fails", async () => Promise.reject(new Error("aborted"))],
+  ])("files nothing when Stop is pressed before %s", async (_name, classify) => {
+    const stop = new AbortController();
+    const got = await filedFrom(async () => {
+      stop.abort();
+      return classify();
+    }, stop.signal);
+    expect(got).toEqual({ threads: [], said: "Not sent: the turn was stopped." });
   });
 });

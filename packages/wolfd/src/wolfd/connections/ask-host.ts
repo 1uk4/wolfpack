@@ -17,7 +17,6 @@ export interface AskHostOptions {
   wolf: string;
   hub: ToolAsksHub;
   connections: Pick<Connections, "withConnection" | "toolHash" | "runFor" | "ready" | "stop">;
-  /** Undefined until the threads are attached. */
   threads: () => ReadonlyMap<string, AskThread> | undefined;
   log: (line: string) => void;
   pollMs?: number | undefined;
@@ -45,7 +44,7 @@ export function createAskHost(o: AskHostOptions) {
     withConnection: o.connections.withConnection,
     toolHash: o.connections.toolHash,
     runFor: o.connections.runFor,
-    ready: o.connections.ready,
+    ready: () => !stopping && o.connections.ready(),
     threads: {
       said: (id, start, end) => threadOf(id)?.hasSaid(start, end) ?? false,
       async tell(id, text) {
@@ -61,8 +60,10 @@ export function createAskHost(o: AskHostOptions) {
     try {
       const open = engine.open();
       for (const { id, thread } of open) {
-        const at = raised.has(id) ? undefined : threadOf(thread);
-        if (!at) continue;
+        const at = threadOf(thread);
+        const shown = raised.get(id);
+        if (!at || at === shown) continue;
+        shown?.closeClassifierCard(`${CALL_PREFIX}${id}`, "skipped");
         // A card needs a field. The console draws this row from the hub, and the card routes refuse an answer to it.
         const question = confirmCard({ tool: "service_call", title: "Needs your OK", question: "A service call is waiting for your OK." });
         const card: Card = { ...question, meta: { row: "tool-ask", askId: id } };

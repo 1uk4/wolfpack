@@ -332,21 +332,33 @@ export function createToolAsks(o: ToolAsksOptions) {
     ledger.update(e.id, { report: false });
   }
 
-  function say(id: string, threads: (string | undefined)[], text: string, told: () => void): void {
+  function say(id: string, threads: () => (string | undefined)[], text: string, told: () => void): void {
     if (telling.has(id)) return;
     telling.add(id);
     background(
       `${id} not told yet`,
       async () => {
-        for (const thread of threads) if (!o.threads.said(thread, SAID, markerOf(id))) await o.threads.tell(thread, text);
+        const done = new Set<string | undefined>();
+        for (let due = threads(); due.length; due = threads().filter((t) => !done.has(t))) {
+          for (const thread of due) {
+            if (!o.threads.said(thread, SAID, markerOf(id))) await o.threads.tell(thread, text);
+            done.add(thread);
+          }
+        }
         told();
       },
       () => telling.delete(id),
     );
   }
 
+  const askersOf = (e: LedgerEntry) => [e.thread, ...(e.also ?? []).map((t) => t || undefined)];
   const tell = (e: LedgerEntry) =>
-    say(e.id, [e.thread, ...(e.also ?? []).map((t) => t || undefined)], toldText(e), () => ledger.update(e.id, { told: true, result: undefined }));
+    say(
+      e.id,
+      () => askersOf(ledger.get(e.id) ?? e),
+      toldText(e),
+      () => ledger.update(e.id, { told: true, result: undefined }),
+    );
 
   async function deliver(id: string): Promise<void> {
     const e = ledger.get(id);
@@ -398,7 +410,12 @@ export function createToolAsks(o: ToolAsksOptions) {
     }
     const id = `filing-${intent.digest.slice(0, 16)}-${intent.at}`;
     const text = `${nameIn(intent)} may not have reached the owner: the hub lists no request for it, so it will not run from here. Check the service before doing anything else, then make the call again if it is still wanted.\n${markerOf(id)}`;
-    say(id, [intent.thread], text, () => stillOpen(intent) && forget(intent));
+    say(
+      id,
+      () => [intent.thread],
+      text,
+      () => stillOpen(intent) && forget(intent),
+    );
   }
 
   const attempted = (id: string, work: () => unknown) => {
@@ -420,6 +437,7 @@ export function createToolAsks(o: ToolAsksOptions) {
     if (open.length || intents.length) {
       try {
         const { asks } = await o.hub.list();
+        silenced = false;
         const byId = new Map(asks.map((a) => [a.id, a]));
         for (const { id } of open) {
           const e = ledger.get(id);

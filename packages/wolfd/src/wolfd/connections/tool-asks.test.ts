@@ -60,7 +60,7 @@ function world() {
     abort: new AbortController(),
     failReport: 0,
     failTell: 0,
-    onTell: undefined as (() => void) | undefined,
+    onTell: undefined as (() => void | Promise<void>) | undefined,
     set(state: ToolAskState, extra: Partial<ToolAsk> = {}) {
       for (const a of asks.values()) Object.assign(a, { state, ...extra });
     },
@@ -155,7 +155,7 @@ function world() {
           await die("tell:before");
           if (w.failTell-- > 0) throw new Error("busy");
           w.told.push({ thread, text });
-          w.onTell?.();
+          await w.onTell?.();
           await die("tell:after");
         },
       },
@@ -628,6 +628,29 @@ describe("filing the same call again", () => {
   });
 });
 
+describe("a thread that files while the others are being told", () => {
+  it("is told too, and nobody twice", async () => {
+    const { w, engine } = await approved();
+    w.failReport = 99;
+    let release = () => {};
+    w.onTell = () => {
+      w.onTell = undefined;
+      return new Promise<void>((resolve) => (release = resolve));
+    };
+    await engine.sync();
+    await expect.poll(() => w.told.length).toBe(1);
+    w.onFile = () => {
+      throw Object.assign(new Error("lost"), { status: 500 });
+    };
+    await expect(engine.port({ ...context, thread: "t-2" }).file(request)).rejects.toThrow("did not confirm");
+    await engine.sync();
+    release();
+    await sync(engine);
+    await sync(engine);
+    expect(w.told.map((m) => m.thread)).toEqual(["t-1", "t-2"]);
+  });
+});
+
 describe("a report the hub turns away", () => {
   it.each([401, 403, 429])("is not repeated at every poll after a %i", async (status) => {
     const { w, engine } = await approved();
@@ -784,5 +807,19 @@ describe("a hub that cannot be asked", () => {
     await sync(engine);
     await sync(engine);
     expect(w.logs.filter((l) => l.includes("does not list requests"))).toHaveLength(1);
+  });
+
+  it("logs it again when the hub loses the route a second time", async () => {
+    const w = world();
+    const engine = w.engine();
+    await engine.port(context).file(request);
+    const absent = () => {
+      throw Object.assign(new Error("not found"), { status: 404 });
+    };
+    for (const onList of [absent, undefined, absent]) {
+      w.onList = onList;
+      await sync(engine);
+    }
+    expect(w.logs.filter((l) => l.includes("does not list requests"))).toHaveLength(2);
   });
 });

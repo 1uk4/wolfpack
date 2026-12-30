@@ -9,7 +9,10 @@ type Service = ConnectionRulesResponse["connections"][number];
 
 export const NEEDS_OK = "needs the owner's OK for every call";
 
-export const rulesOf = (s: Service) => [...s.allow.map((r) => ({ ...r, ask: false })), ...(s.ask ?? []).map((r) => ({ ...r, ask: true }))];
+export const rulesOf = ({ allow, ask = [] }: Service) => [
+  ...allow.filter((r) => !ask.some((a) => a.tool === r.tool)).map((r) => ({ ...r, ask: false })),
+  ...ask.map((r) => ({ ...r, ask: true })),
+];
 
 export type AskFirst = (s: Service, tool: ListedTool, args: Record<string, unknown>, c: ToolContext) => Promise<[ToolResult, string]>;
 
@@ -27,8 +30,11 @@ export function createAskFirst(d: AskFirstDeps): AskFirst {
     const held = d.connections.connection(s.id);
     const credential = d.connections.credential(s.id);
     if (!held || !credential) return [answer("Not sent: the service was disconnected or its key changed.", true), "refused"];
+    const stopped = (): [ToolResult, string] => [answer("Not sent: the turn was stopped.", true), "stopped"];
+    let filing = false;
     try {
       const own = await c.conversation?.classify();
+      if (c.signal?.aborted) return stopped();
       // A subagent's answer goes to the thread that owns it. No record: the home thread.
       const owner = String(own?.kind === "task" ? own.ownerConversationId : c.conversationId);
       const thread = loadThreads(d.den).find((t) => t.conversationId === owner)?.id;
@@ -41,8 +47,10 @@ export function createAskFirst(d: AskFirstDeps): AskFirst {
         thread,
       });
       const request = { connectionId: s.id, tool: tool.name, args, summary: `Call ${tool.name} on ${s.service}`, emailGuests: false };
+      filing = true;
       return [answer((await port.file(request)).message, false), "asked"];
     } catch (e) {
+      if (!filing && c.signal?.aborted) return stopped();
       if (e instanceof ToolAskRefused) return [answer(e.message.startsWith("Not ") ? e.message : `Not run: ${e.message}.`, true), "not_filed"];
       // A status means the hub's own refusal, in its words; anything else may name a local path.
       if (typeof (e as { status?: unknown }).status === "number") return [answer(`Not run: the hub refused it: ${(e as Error).message}`, true), "not_filed"];

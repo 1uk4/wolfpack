@@ -488,7 +488,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
             // Read last, so a tool switched off or blocked meanwhile is not called.
             const rules = await unlessAborted(stop, hub.rules());
             const held = rules.connections.find((c) => c.id === connectionId);
-            const rule = [...(held?.allow ?? []), ...(held?.ask ?? [])].find((r) => r.tool === tool);
+            const rule = [...(held?.ask ?? []), ...(held?.allow ?? [])].find((r) => r.tool === tool);
             const origin = new URL(record.url).origin;
             const blocked = rules.blocks.some((b) => (b.service === held?.service || b.service === origin) && (b.tool === undefined || b.tool === tool));
             if (!current(record) || stop.aborted) return stopped();

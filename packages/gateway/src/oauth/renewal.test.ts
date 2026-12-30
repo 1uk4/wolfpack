@@ -14,7 +14,7 @@ afterEach(async () => {
 function memoryStore() {
   const signIns = new Map<string, string>();
   let tail: Promise<unknown> = Promise.resolve();
-  const state = { failWrites: false, locks: 0 };
+  const state = { writesLeft: Infinity, locks: 0 };
   const read = async (id: string) => {
     const text = signIns.get(id);
     return text === undefined ? undefined : (JSON.parse(text) as StoredSignIn);
@@ -27,7 +27,7 @@ function memoryStore() {
         run({
           read: () => read(id),
           write: async (signIn) => {
-            if (state.failWrites) throw new Error("disk full");
+            if (state.writesLeft-- <= 0) throw new Error("disk full");
             signIns.set(id, JSON.stringify(signIn));
           },
           delete: async () => void signIns.delete(id),
@@ -175,12 +175,30 @@ describe("a kept sign-in", () => {
 
   it("hands out nothing when the renewed tokens cannot be saved", async () => {
     const s = await setup();
-    s.state.failWrites = true;
+    s.state.writesLeft = 1;
     const error = await get(s).then(
       () => expect.unreachable("a token was handed out"),
       (e: Error) => e,
     );
     expect(error.message).toBe("the renewed sign-in could not be saved");
+  });
+
+  it("does not spend its refresh token when the store cannot save", async () => {
+    const s = await setup();
+    s.state.writesLeft = 0;
+    await expect(get(s)).rejects.toThrow("could not be saved");
+    expect(s.sent()).toEqual([]);
+  });
+
+  it("is tried once more, not once each, for callers whose joined renewal failed", async () => {
+    const s = await setup();
+    s.answers.push([503, {}], [503, {}], [503, {}], [503, {}]);
+    const release = s.hold();
+    const callers = [get(s), get(s, "access-0"), get(s, "access-0"), get(s, "access-0")].map(kind);
+    await arrived(s);
+    release();
+    expect(await Promise.all(callers)).toEqual(Array(4).fill("server_error"));
+    expect(s.sent()).toHaveLength(2);
   });
 
   it("is renewed for the others when one caller gives up", async () => {

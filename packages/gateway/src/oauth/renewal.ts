@@ -43,6 +43,12 @@ async function renew(network: Network, entry: LockedSignIn, rejected: string | u
     await dead();
     throw signInAgain();
   }
+  const save = (next: StoredSignIn, sent: boolean) =>
+    entry.write(next).catch(() => {
+      throw new GatewayError("server_error", "the renewed sign-in could not be saved", sent);
+    });
+  // A store that cannot save must fail before the refresh token is spent.
+  await save(signIn, false);
   let renewed: TokenSet;
   try {
     renewed = await refreshTokensOn(network, session, tokens.refreshToken, { timeoutMs: RENEWAL_TIMEOUT_MS });
@@ -51,9 +57,7 @@ async function renew(network: Network, entry: LockedSignIn, rejected: string | u
     throw error;
   }
   const scopes = renewed.scopes ?? tokens.scopes;
-  await entry.write({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }).catch(() => {
-    throw new GatewayError("server_error", "the renewed sign-in could not be saved", true);
-  });
+  await save({ session, tokens: { ...renewed, ...(scopes ? { scopes } : {}) }, savedAtMs: Date.now() }, true);
   return renewed.accessToken;
 }
 
@@ -70,15 +74,15 @@ function waitFor<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promi
 export function tokenKeeperOn(network: Network, store: TokenStore): TokenKeeper {
   const renewals = new Map<string, Promise<string>>();
 
-  function shared(connectionId: string, rejected: string | undefined): Promise<string> {
+  function shared(connectionId: string, rejected: string | undefined, again = false): Promise<string> {
     const running = renewals.get(connectionId);
     // A renewal already running may answer with the very token this caller saw rejected.
     if (running)
       return running.then(
-        (token) => (token === rejected ? shared(connectionId, rejected) : token),
+        (token) => (token === rejected ? shared(connectionId, rejected, again) : token),
         (error: unknown) => {
-          if (rejected === undefined || needsSignIn(error)) throw error;
-          return shared(connectionId, rejected);
+          if (again || rejected === undefined || needsSignIn(error)) throw error;
+          return shared(connectionId, rejected, true);
         },
       );
     const renewal = store

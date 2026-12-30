@@ -37,7 +37,7 @@
     },
     {
       "package": "packages/gateway",
-      "lines": 50,
+      "lines": 51,
       "reason": "work-wolfpack-mVBObHd: new package; each line is a warning about the address, resend or key guards that the code cannot show. work-wolfpack-xN2uAyf adds the retired-key send guard. work-wolfpack-uOrAN77: the guarded request's contract and framing, and why sign-in checks and token parsing are as they are, and the ordering and timing rules of token renewal."
     }
   ]

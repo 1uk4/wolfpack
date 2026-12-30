@@ -133,9 +133,7 @@ function PostHogRow({ row, disabled, save }: { row: ServiceRowView; disabled: bo
       />
       {changed.length ? (
         <div className="flex w-full flex-col items-start gap-1 text-xs">
-          <span>
-            <Chip tone="warn">Changed, review</Chip> <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
-          </span>
+          <span className="[overflow-wrap:anywhere]">{changed.join(", ")}</span>
           <Button disabled={disabled} onClick={() => setAsking("review")}>
             Review and allow
           </Button>

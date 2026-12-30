@@ -31,10 +31,9 @@ export interface ToolAsksOptions {
   withConnection: WithConnection;
   /** Lists the service's tools now, never from a cache, and gives up when the signal aborts. */
   toolHash(connectionId: string, tool: string, signal: AbortSignal): Promise<string | undefined>;
-  /** Runs a call only while the tool's definition is still the approved one. */
   runFor(definitionHash: string): RunApproved;
   /** False while nothing may be claimed: an approval claimed then is used up without running. */
-  ready?: () => boolean;
+  ready: () => boolean;
   threads: ToolAskThreads;
   log: (line: string) => void;
   now?: () => number;
@@ -78,7 +77,7 @@ const statusOf = (e: unknown): number | undefined => {
 const isFinal = (status: number | undefined) => status !== undefined && status >= 400 && status < 500 && ![401, 403, 408, 429].includes(status);
 const isAbsent = (e: unknown) => {
   const status = statusOf(e);
-  return status === 404 || status === 501 || (status === 409 && e instanceof Error && /not available/i.test(e.message));
+  return status === 404 || status === 501;
 };
 const nameOf = (e: unknown) => (e instanceof Error ? e.name : "error");
 
@@ -165,7 +164,7 @@ function toldText(e: LedgerEntry): string {
 }
 
 export function createToolAsks(o: ToolAsksOptions) {
-  const { now = Date.now, sendTimeoutMs = 120_000, graceMs = 5_000, ready = () => true } = o;
+  const { now = Date.now, sendTimeoutMs = 120_000, graceMs = 5_000, ready } = o;
   const ledger = createToolAskLedger(o.den);
   const attempts = new Set<string>();
   const inflight = new Set<string>();
@@ -174,6 +173,7 @@ export function createToolAsks(o: ToolAsksOptions) {
   const jobs = new Set<Promise<void>>();
   const later = new Map<string, { at: number; delay: number }>();
   let running: Promise<void> | undefined;
+  let silenced = false;
   const log = (line: string) => o.log(`tool asks: ${line}`);
 
   const due = (key: string) => now() >= (later.get(key)?.at ?? 0);
@@ -364,28 +364,41 @@ export function createToolAsks(o: ToolAsksOptions) {
     ...(thread ? { thread } : {}),
   });
 
+  const forget = (i: FilingIntent) => ledger.forget(i.digest, i.thread);
+
+  function alsoTell(known: LedgerEntry, thread: string | undefined): void {
+    const also = thread ?? "";
+    if (also === (known.thread ?? "") || known.also?.includes(also)) return;
+    ledger.update(known.id, { also: [...(known.also ?? []), also], ...(known.told ? { told: false } : {}) });
+  }
+
   /** False once a later filing of the same call is in flight or recorded: that one is not this one to forget. */
-  const stillOpen = ({ digest, at }: FilingIntent) => !filing.includes(digest) && ledger.intents().some((i) => i.digest === digest && i.at === at);
+  const stillOpen = ({ digest, thread, at }: FilingIntent) =>
+    !filing.includes(digest) && ledger.intents().some((i) => i.digest === digest && i.thread === thread && i.at === at);
 
   function adopt(intent: FilingIntent, asks: ToolAsk[]): void {
     if (!stillOpen(intent)) return;
-    const known = new Set(ledger.read().map((e) => e.id));
+    const known = new Map(ledger.read().map((e) => [e.id, e]));
     const same = asks.filter((a) => a.digest === intent.digest && digestOf(a.action) === intent.digest && a.action.wolf === o.wolf);
     const open = (a: ToolAsk) => ["pending", "approved", "sending"].includes(a.state);
     const rank = (a: ToolAsk) => (open(a) ? "1" : "0") + a.filedAt;
+    const held = same.find((a) => open(a) && known.has(a.id));
+    if (held) {
+      alsoTell(known.get(held.id)!, intent.thread);
+      return forget(intent);
+    }
     const [found] = same.filter((a) => !known.has(a.id)).sort((a, b) => rank(b).localeCompare(rank(a)));
     if (found) {
       log(`${found.id} taken up`);
       return ledger.add(entryOf(found, intent, intent.thread));
     }
-    if (same.some(open)) return ledger.forget(intent.digest);
     if (intent.answered) {
-      if (now() - intent.at >= ANSWERED_KEPT_MS) ledger.forget(intent.digest);
+      if (now() - intent.at >= ANSWERED_KEPT_MS) forget(intent);
       return;
     }
     const id = `filing-${intent.digest.slice(0, 16)}-${intent.at}`;
     const text = `${nameIn(intent)} may not have reached the owner: the hub lists no request for it, so it will not run from here. Check the service before doing anything else, then make the call again if it is still wanted.\n${markerOf(id)}`;
-    say(id, [intent.thread], text, () => stillOpen(intent) && ledger.forget(intent.digest));
+    say(id, [intent.thread], text, () => stillOpen(intent) && forget(intent));
   }
 
   const attempted = (id: string, work: () => unknown) => {
@@ -416,6 +429,10 @@ export function createToolAsks(o: ToolAsksOptions) {
       } catch (error) {
         // An older hub has no such route: nothing to hear from it, and nothing to say about that every few seconds.
         if (!isAbsent(error)) unlisted = { error };
+        else if (open.length && !silenced) {
+          log(`this hub does not list requests; ${open.length} still waiting here`);
+          silenced = true;
+        }
       }
     }
     for (const { id } of ledger.read().filter((e) => e.phase === "finished" && !isSettled(e) && !inflight.has(e.id))) {
@@ -434,13 +451,12 @@ export function createToolAsks(o: ToolAsksOptions) {
   function record(ask: ToolAsk, action: ToolAskAction, thread: string | undefined): LedgerEntry | undefined {
     const known = ledger.get(ask.id);
     if (known?.phase === "finished") {
-      ledger.forget(known.digest);
+      ledger.forget(known.digest, thread);
       const perhaps = known.outcome?.state === "unknown" ? ` UNKNOWN whether it ran. ${WARNING}` : "";
       throw new ToolAskRefused(`Not run again: ${ask.id} has already ended.${perhaps} Its result arrives in the thread that asked.`);
     }
     ledger.add(entryOf(ask, { id: ask.id, digest: ask.digest, connectionId: action.connectionId, tool: action.tool, phase: "filed" }, thread));
-    const also = thread ?? "";
-    if (known && also !== (known.thread ?? "") && !known.also?.includes(also)) ledger.update(ask.id, { also: [...(known.also ?? []), also] });
+    if (known) alsoTell(known, thread);
     return known;
   }
 
@@ -458,7 +474,7 @@ export function createToolAsks(o: ToolAsksOptions) {
       } catch (e) {
         const status = statusOf(e);
         const absent = isAbsent(e);
-        if (absent || isFinal(status)) ledger.forget(digest);
+        if (absent || isFinal(status)) ledger.forget(digest, thread);
         else ledger.intend({ ...intent, answered: true });
         if (absent) throw new ToolAskRefused("Not run: ask first is not available on this hub, so nothing was sent.");
         if (isFinal(status)) throw e;
@@ -466,7 +482,7 @@ export function createToolAsks(o: ToolAsksOptions) {
         throw new ToolAskRefused(`Not run: the hub ${what}. If it did take the request, the result arrives here. Making the same call again is safe.`);
       }
       if (ask.digest !== digest || digestOf(ask.action) !== digest) {
-        ledger.forget(digest);
+        ledger.forget(digest, thread);
         throw new ToolAskRefused("Not run: the hub answered with a different request.");
       }
       let known: LedgerEntry | undefined;
@@ -488,9 +504,7 @@ export function createToolAsks(o: ToolAsksOptions) {
 
   return {
     port: (context: ToolAskContext): ToolAskPort => ({ file: (request) => file(request, context) }),
-    /** The requests of this den that have not ended, with the thread that asked. */
     open: (): { id: string; thread?: string | undefined }[] => ledger.read().flatMap((e) => (e.phase === "finished" ? [] : [{ id: e.id, thread: e.thread }])),
-    /** Whether an ended request was never going to run. */
     refused: (id: string): boolean => UNSENT.has(ledger.get(id)?.outcome?.state ?? ""),
     sync(): Promise<void> {
       running ??= pass().finally(() => (running = undefined));

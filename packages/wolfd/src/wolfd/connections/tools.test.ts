@@ -62,7 +62,6 @@ beforeEach(async () => {
     if (hub.down) return void req.socket.destroy();
     const { pathname, searchParams } = new URL(req.url!, "http://hub");
     const path = pathname.replace("/v1/wolves/w1/", "");
-    // As the real hub: ask rules only for a reader that says it knows them.
     const known = hub.answer as { connections: object[] } | undefined;
     const answer =
       searchParams.get("include") === "ask" || !known?.connections

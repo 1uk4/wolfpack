@@ -40,7 +40,6 @@ interface ApprovedAccess {
   withConnection: WithConnection;
   toolHash(connectionId: string, tool: string, signal: AbortSignal): Promise<string | undefined>;
   runFor(definitionHash: string): RunApproved;
-  /** The stored connections are loaded and the wolf is not stopping. */
   ready(): boolean;
 }
 

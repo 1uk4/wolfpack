@@ -111,7 +111,8 @@ export function createToolAskLedger(den: string) {
   }
 
   const read = () => load().asks;
-  const without = (intents: FilingIntent[], digest: string) => intents.filter((i) => i.digest !== digest);
+  // One intent per call and thread: another thread filing the same call must not drop the first one's record.
+  const without = (intents: FilingIntent[], digest: string, thread: string | undefined) => intents.filter((i) => i.digest !== digest || i.thread !== thread);
 
   return {
     read,
@@ -119,15 +120,15 @@ export function createToolAskLedger(den: string) {
     intents: () => load().intents,
     intend(intent: FilingIntent): void {
       const { asks, intents } = load();
-      write({ asks, intents: [...without(intents, intent.digest), intent] });
+      write({ asks, intents: [...without(intents, intent.digest, intent.thread), intent] });
     },
-    forget(digest: string): void {
+    forget(digest: string, thread: string | undefined): void {
       const { asks, intents } = load();
-      write({ asks, intents: without(intents, digest) });
+      write({ asks, intents: without(intents, digest, thread) });
     },
     add(entry: LedgerEntry): void {
       const { asks, intents } = load();
-      write({ asks: asks.some((e) => e.id === entry.id) ? asks : [...asks, entry], intents: without(intents, entry.digest) });
+      write({ asks: asks.some((e) => e.id === entry.id) ? asks : [...asks, entry], intents: without(intents, entry.digest, entry.thread) });
     },
     update(id: string, patch: Partial<LedgerEntry>): LedgerEntry {
       const { asks, intents } = load();

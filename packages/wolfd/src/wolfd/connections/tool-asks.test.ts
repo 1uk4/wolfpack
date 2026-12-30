@@ -60,6 +60,7 @@ function world() {
     abort: new AbortController(),
     failReport: 0,
     failTell: 0,
+    onTell: undefined as (() => void) | undefined,
     set(state: ToolAskState, extra: Partial<ToolAsk> = {}) {
       for (const a of asks.values()) Object.assign(a, { state, ...extra });
     },
@@ -147,12 +148,14 @@ function world() {
         if (w.outcome instanceof Error) throw w.outcome;
         return w.outcome;
       },
+      ready: () => true,
       threads: {
         said: (thread, start, end) => w.told.some((m) => m.thread === thread && m.text.startsWith(start) && m.text.endsWith(end)),
         async tell(thread, text) {
           await die("tell:before");
           if (w.failTell-- > 0) throw new Error("busy");
           w.told.push({ thread, text });
+          w.onTell?.();
           await die("tell:after");
         },
       },
@@ -658,7 +661,6 @@ describe("a hub that does not answer a filing plainly", () => {
   it.each([
     [404, "not found"],
     [501, "no"],
-    [409, "asking first is not available"],
   ])("says ask first is not available after a %s, and stays quiet afterwards", async (status, message) => {
     const w = world();
     const engine = w.engine();
@@ -710,5 +712,77 @@ describe("a hub that does not answer a filing plainly", () => {
     answer({ status: "done", isError: false, text: "late item", truncated: false });
     await expect.poll(() => w.logs).toContain("tool asks: ask-1 answered after the deadline");
     expect(w.logs.join()).not.toContain("late item");
+  });
+});
+
+describe("two threads filing the same call", () => {
+  const inThread = (thread: string) => ({ ...context, thread });
+  const crashedFiling = async (w: ReturnType<typeof world>, at: "file:before" | "file:after") => {
+    w.crash = at;
+    void w.engine().port(inThread("t-a")).file(request);
+    await w.stopped;
+    w.crash = undefined;
+  };
+
+  it("tells the crashed one although the other filed before the next pass", async () => {
+    const w = world();
+    await crashedFiling(w, "file:before");
+    const engine = w.engine();
+    await engine.port(inThread("t-b")).file(request);
+    await sync(engine);
+    w.set("declined");
+    await sync(engine);
+    expect(w.told.map((m) => m.thread).sort()).toEqual(["t-a", "t-b"]);
+  });
+
+  it("adds the crashed one to the ask the other already holds", async () => {
+    const w = world();
+    await crashedFiling(w, "file:after");
+    const engine = w.engine();
+    await engine.port(inThread("t-b")).file(request);
+    await sync(engine);
+    w.set("declined");
+    await sync(engine);
+    expect(w.told.map((m) => m.thread).sort()).toEqual(["t-a", "t-b"]);
+    expect(w.told.every((m) => m.text.includes("the owner declined it"))).toBe(true);
+  });
+
+  it("keeps a filing made while the older one was being reported lost", async () => {
+    const w = world();
+    await crashedFiling(w, "file:before");
+    const engine = w.engine();
+    w.onTell = () => {
+      w.onTell = undefined;
+      w.time += 1;
+      w.crash = "file:before";
+      void engine.port(inThread("t-a")).file(request);
+    };
+    await sync(engine);
+    w.crash = undefined;
+    w.told.length = 0;
+    await sync(w.engine());
+    expect(w.told.map((m) => m.text)).toEqual([expect.stringContaining("may not have reached the owner")]);
+  });
+});
+
+describe("a hub that cannot be asked", () => {
+  it("says so for a filing with no answer at all", async () => {
+    const w = world();
+    w.onFile = () => {
+      throw new TypeError("fetch failed");
+    };
+    await expect(w.engine().port(context).file(request)).rejects.toThrow("the hub could not be reached. If it did take the request");
+  });
+
+  it("logs once that it cannot list requests still waiting here", async () => {
+    const w = world();
+    const engine = w.engine();
+    await engine.port(context).file(request);
+    w.onList = () => {
+      throw Object.assign(new Error("not found"), { status: 404 });
+    };
+    await sync(engine);
+    await sync(engine);
+    expect(w.logs.filter((l) => l.includes("does not list requests"))).toHaveLength(1);
   });
 });

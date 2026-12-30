@@ -1,4 +1,3 @@
-/** A hub over HTTP with the connection routes and the four ask routes, as far as a wolf can see them. */
 import http from "node:http";
 import type { ConnectionRulesResponse, ToolAsk, ToolAskState } from "@wolfpack/protocol";
 
@@ -10,7 +9,6 @@ export async function fakeAskHub() {
     changes: [] as Record<string, unknown>[],
     asks: new Map<string, ToolAsk>(),
     reports: [] as unknown[],
-    /** Answers every ask route with this instead: an older or failing hub. */
     askError: undefined as { status: number; message: string } | undefined,
     askRequests: 0,
     set(state: ToolAskState) {
@@ -24,7 +22,7 @@ export async function fakeAskHub() {
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : {};
     const { pathname, searchParams } = new URL(req.url!, "http://hub");
-    const path = pathname.replace("/v1/wolves/w1/", "");
+    const path = pathname.replace(/^\/v1\/wolves\/[^/]+\//, "");
     const reply = (value: unknown, status = 200) => {
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(value));

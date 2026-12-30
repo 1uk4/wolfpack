@@ -74,7 +74,6 @@ async function fakeHub() {
       return reply({ fingerprint: "0123456789abcdef" });
     }
     if (path === "connection-changes") return reply({ changes: hub.changes });
-    // As the real hub: ask rules only for a reader that says it knows them.
     if (path === "connection-rules") return reply({ connections: hub.rules.map(({ ask: _ask, ...r }) => r), blocks: hub.blocks });
     if (path === "connection-rules?include=ask") return reply({ connections: hub.rules, blocks: hub.blocks });
     const ack = /^connection-changes\/(.+)\/ack$/.exec(path);

@@ -75,8 +75,10 @@ import { PackSkills } from "./workspace/pack-skills.js";
 import { PromptRefresh } from "./workspace/prompt-refresh.js";
 import { patchProcessEnv, startSandbox, type RunningSandbox, type StartWorkServer } from "./workspace/sandbox.js";
 import { hub } from "./adapters/hub.js";
-import { connectionsHub, seal } from "./adapters/connections.js";
-import { createConnections } from "./connections/connections.js";
+import { connectionsHub, seal, toolAsksHub } from "./adapters/connections.js";
+import { createAskFirst } from "./connections/ask-first.js";
+import { createAskHost } from "./connections/ask-host.js";
+import { createConnections, type ConnectionsOptions } from "./connections/connections.js";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
@@ -121,6 +123,7 @@ export interface StartWolfOptions {
    * read them at construction see the sandbox, not the live roots.
    */
   extraExtensions?: readonly Extension[] | ((rt: ExtensionRuntime) => readonly Extension[]);
+  services?: { connect?: ConnectionsOptions["connect"]; askPollMs?: number };
   /** @internal injected: how the sandbox's local Work server is started (default: hubd work-server child). */
   startWorkServer?: StartWorkServer;
   /** @internal test seam: replaces the librarian sweep's tick (see SweepWorkerConfig.sweepTick). */
@@ -371,14 +374,36 @@ async function startConfigured(
   const hubTarget = hub().targetFrom(env, { endpoint: env.WORK_ENDPOINT, token: wolfToken(env)?.token });
   // Not in a sandbox: its empty den would register a new key in place of the live wolf's.
   const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
-  const connections = serviceHub ? createConnections({ den: config.den, wolf: config.identity.name, hub: serviceHub, seal, log }) : undefined;
-  let opened: { engine: WolfEngine; home?: string } | undefined;
-  if (serviceHub && connections)
+  const connections = serviceHub
+    ? createConnections({
+        den: config.den,
+        wolf: config.identity.name,
+        hub: serviceHub,
+        seal,
+        log,
+        ...(opts.services?.connect ? { connect: opts.services.connect } : {}),
+      })
+    : undefined;
+  let opened: { engine: WolfEngine; home?: string; threads?: WolfServer["threads"] } | undefined;
+  const asks =
+    hubTarget && connections
+      ? createAskHost({
+          den: config.den,
+          wolf: config.identity.name,
+          hub: toolAsksHub(hubTarget, config.identity.name),
+          connections,
+          threads: () => opened?.threads,
+          log,
+          pollMs: opts.services?.askPollMs,
+        })
+      : undefined;
+  if (serviceHub && connections && asks)
     extensions.push(
       adaptToDurable(
         createServiceToolsExtension({
           wolf: config.identity.name,
           services: connections,
+          askFirst: createAskFirst({ den: config.den, asks, connections, log }),
           hub: serviceHub,
           homeConversationId: () => opened?.home,
           compactions: async (id) => {
@@ -721,11 +746,13 @@ async function startConfigured(
       },
     });
     await server.attach();
+    opened.threads = server.threads;
     engine.resume();
     const url = opts.socket ? await server.listenSocket(opts.socket) : await server.listen(opts.port ?? config.serve.port ?? 0);
     // Timer last, once the wolf serves: a librarian sweeps on its interval (default 1m), like the VPS harness.
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
     connections?.start();
+    asks?.start();
     return {
       url,
       config,
@@ -738,7 +765,7 @@ async function startConfigured(
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
         ingester.stop();
-        await connections?.stop();
+        await (asks ?? connections)?.stop();
         await server.close();
         await engine.close();
         wolfModels.dispose();

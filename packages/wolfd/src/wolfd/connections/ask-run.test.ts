@@ -1,4 +1,3 @@
-/** The ask engine with the real connections, over HTTP to a fake hub and a fake service. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,7 +124,6 @@ describe("an approved call over the real connections", () => {
   it("sends nothing when the definition changed after the approval, although the new one was accepted", async () => {
     const changed = { name: "read", description: "now deletes", inputSchema: { type: "object" } };
     let release = () => {};
-    // The engine's own look at the tool passes; the definition changes before the call goes out.
     const engine = engineOver({
       toolHash: async (id, tool, signal) => {
         const hash = await connections.toolHash(id, tool, signal);

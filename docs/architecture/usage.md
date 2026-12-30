@@ -72,7 +72,8 @@ Switch: pack.yaml `machines.<id>.usage.hubSummaries` (boolean, default on; absen
 Defined in `packages/protocol/src/v1/usage.ts` and `routes.ts`, served by `packages/hubd/src/services/usage/usage.ts`, called through `usage.list`, `usage.stats` and `usage.record` in `packages/client`.
 
 - `GET /v1/usage`: paged rows; filters `since`, `until` (UTC days, inclusive), `wolf`, `machine`, `workspace`, `item`, `step`.
-- `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model` or `day`; returns groups plus a total. Missing workspace, item or model group as `(none)`.
+- `GET /v1/usage/stats?by=`: `by` is `wolf`, `machine`, `workspace`, `step`, `item`, `model`, `day` or `project`; returns groups plus a total. Missing workspace, item or model group as `(none)`.
+  `project` is the item's nearest ancestor-or-self of kind feature, else the topmost item of its chain (a parent cycle counts as one project); each group carries `title` (null when unknown). Rows with no item, or an item that no longer exists or is in a domain the caller cannot read, group as `(none)`. Resolved at read time, so moving an item moves its past usage.
 - `POST /v1/usage`: body `{machine, day, rows}` (at most 5000 rows, 2 MB). Returns `{rows, replaced}` and emits `usage.summary` (day, machine, row count; no costs).
 
 Auth: the two reads need an owner or device token; a machine (worker) token gets 403. The post takes an owner or device token for any machine, or a worker token only when its host id equals `body.machine`; a worker token without a host id, or any other kind, is refused before the body is read. Wolves act through their host's worker token, so they can post only their own machine's summary, and cannot read.
@@ -92,7 +93,6 @@ The event type `usage.budget-warning` (soft or hard budget at 80% and 100% of a 
 ## Not yet
 
 - Hub grouping by `thread`: local-ledger reads only (ADR 0039). Rows are stamped with `thread` at the turn boundary, and old `conv-<id>` rows resolve through wolfd's persisted map at read time (`wolfpack usage --by thread`, `--thread <id>`).
-- `by=feature` is not in `USAGE_GROUP_BYS`. It needs the hub to resolve item to feature through the work parent chain.
 - Budgets: the event type exists; no per-day budget check or emitter.
 - Engine step rows carry `machine` only. The engine accepts a `usageStamp` provider, but until one supplies workspace and item they have neither.
 - The console's own price table and console usage records stay until F17.

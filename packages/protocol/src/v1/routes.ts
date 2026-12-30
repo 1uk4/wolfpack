@@ -989,7 +989,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   r("GET", "/v1/usage/stats", {
     query: UsageStatsQuerySchema,
     response: UsageStatsSchema,
-    note: "Grouped totals; by=feature waits for the work parent chain (10-usage §4).",
+    note: "Grouped totals. by=project groups by the feature the work belongs to and titles each group.",
   }),
   r("POST", "/v1/usage", {
     body: UsageSummaryBodySchema,

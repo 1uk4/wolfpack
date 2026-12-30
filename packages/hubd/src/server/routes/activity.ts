@@ -2,6 +2,7 @@ import { HubError } from "../errors.js";
 import { USAGE_BODY_LIMIT, parseBody, readJson, send } from "../http.js";
 import { ACTIVITY_BODY_LIMIT } from "../../services/activity/ingest.js";
 import { ActivityHistoryQuerySchema, UsageQuerySchema, UsageStatsQuerySchema, UsageSummaryBodySchema } from "@wolfpack/protocol";
+import { loadMergedWorkStateAsync } from "../../services/work/work-reads.js";
 import type { Handler } from "../router.js";
 
 export const ACTIVITY_ROUTE_NAMES = [
@@ -34,10 +35,12 @@ export function createHubActivityRoutes(): Record<Name, Handler> {
       return send(res, 200, await usage.list(filters, limit, cursor));
     },
     hubUsageStats: async (ctx, { res, url, identity }) => {
-      const { usage } = ctx;
+      const { usage, roots, readableKbDomains } = ctx;
       const { deviceCaller } = ctx.gates;
       if (identity?.kind !== "worker") deviceCaller(identity);
-      return send(res, 200, await usage.stats(parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams))));
+      const q = parseBody(UsageStatsQuerySchema, Object.fromEntries(url.searchParams));
+      const readable = new Set(readableKbDomains(identity));
+      return send(res, 200, await usage.stats(q, async (domain) => (readable.has(domain) ? loadMergedWorkStateAsync(roots, domain) : new Map())));
     },
     hubUsagePost: async (ctx, { req, res, identity }) => {
       const { opts, usage, bus } = ctx;

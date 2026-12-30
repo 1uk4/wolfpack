@@ -13,6 +13,7 @@ export interface SignInState {
   revokeStatus: number;
   revoked: string[];
   codes: Map<string, string>;
+  granted: string | undefined;
 }
 
 export const signInState = (): SignInState => ({
@@ -25,6 +26,7 @@ export const signInState = (): SignInState => ({
   revokeStatus: 200,
   revoked: [],
   codes: new Map(),
+  granted: undefined,
 });
 
 export function signInAt(signIn: SignInState, address: string, issuer: string): string {
@@ -70,7 +72,7 @@ function authServer(s: SignInState, origin: string, path: string, body: string, 
   const life = s.life ?? 3600;
   s.life = undefined;
   s.valid.add(`access-secret-${n}`);
-  reply(200, { token_type: "Bearer", access_token: `access-secret-${n}`, refresh_token: `refresh-secret-${n}`, expires_in: life });
+  reply(200, { token_type: "Bearer", access_token: `access-secret-${n}`, refresh_token: `refresh-secret-${n}`, expires_in: life, scope: s.granted });
 }
 
 export async function fakeService() {
@@ -91,7 +93,7 @@ export async function fakeService() {
     const signIn = state.signIn;
     if (signIn && req.url !== "/mcp") return void authServer(signIn, origin, req.url ?? "", raw, res);
     const bearer = String(req.headers.authorization).replace("Bearer ", "");
-    if (signIn && !signIn.valid.has(bearer)) return void res.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${origin}/meta"` }).end();
+    if (signIn && !signIn.valid.has(bearer)) return void res.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${origin}/meta", scope="read"` }).end();
     if (req.method !== "POST") return void res.writeHead(200).end();
     if (state.rejected.has(bearer)) return void res.writeHead(401).end();
     const rpc = JSON.parse(raw) as { method: string; id?: number };

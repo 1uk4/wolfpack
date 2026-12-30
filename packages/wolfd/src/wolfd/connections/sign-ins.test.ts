@@ -437,12 +437,35 @@ describe("browser sign-in on the wolf", () => {
     expect(await change(c, "disconnect", "ch-d")).toEqual({ ok: true });
   });
 
+  it("logs that a disconnect could not end the access when the token file cannot be read", async () => {
+    const c = await signedIn();
+    writeFileSync(tokenFile(), "{", { mode: 0o600 });
+    expect(await change(c, "disconnect")).toEqual({ ok: true });
+    expect(existsSync(tokenFile())).toBe(false);
+    expect(auth.revoked).toEqual([]);
+    expect(logs.join("\n")).toContain("the service did not revoke the sign-in of cn-a");
+  });
+
   it("keeps a first sign-in across a restart", async () => {
     const c = await signedIn();
     await c.stop();
     const again = wolfd();
     await again.sync();
     expect(await call(again)).toMatchObject({ status: "done" });
+  });
+
+  it("ends the access of a sign-in without the needed permissions, unless an older one works", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.granted = "other";
+    expect((await signIn(c)).ack).toMatchObject({ ok: false, reason: "wrong_permissions" });
+    expect(auth.revoked.sort()).toEqual(["access-secret-1", "refresh-secret-1"]);
+    auth.granted = undefined;
+    expect((await signIn(c)).ack).toEqual({ ok: true });
+    auth.granted = "other";
+    expect((await signIn(c)).ack).toMatchObject({ ok: false, reason: "wrong_permissions" });
+    expect(auth.revoked).toHaveLength(2);
+    expect(await call(c)).toMatchObject({ status: "done" });
   });
 
   it("keeps nothing and ends the access when a first sign-in cannot be saved", async () => {

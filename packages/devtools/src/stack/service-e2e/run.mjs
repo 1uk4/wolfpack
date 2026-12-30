@@ -57,6 +57,9 @@ const rec = read();
 if (action === "check") {
   const { check } = await import("./check.mjs");
   process.exit(await check({ keep: values.keep }));
+} else if (action === "check-sign-in") {
+  const { checkSignIn } = await import("./check-sign-in.mjs");
+  process.exit(await checkSignIn({ keep: values.keep }));
 } else if (action === "serve") {
   if (running(rec)) throw new Error(`already running (pid ${rec.pid})`);
   const { startStack, SERVICE_ORIGIN } = await import("./stack.mjs");

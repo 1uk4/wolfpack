@@ -84,11 +84,13 @@ To change the address or the header, disconnect and add the service again.
 
 **Sign out** turns the service off, removes its tools and your choices, and deletes the wolf's copy of the sign-in now, or when it next comes online. The wolf also asks the service to end the access. If the service does not confirm, the screen says so: end the access on the service's own page.
 
+Signing in again replaces the wolf's copy, but the earlier access can stay open at the service. End it there if you want it gone.
+
 If several wolves are signed in to a service with the same account, signing one out or disconnecting it can end the access of the others too. That depends on the service. Those wolves then show **Needs sign-in**.
 
 ## Disconnect
 
-Choose **Disconnect**. The service is turned off at once. The wolf deletes its copy of the key or sign-in now, or when it next comes online; until then the screen shows the disconnect as pending.
+Choose **Disconnect**. The service is turned off at once. The wolf deletes its copy of the key or sign-in now, or when it next comes online; until then the screen shows the disconnect as pending. For a sign-in, the wolf also asks the service to end the access, if the service has a way to, but the screen does not say whether it did. To be sure, end the access on the service's own page.
 
 **The sure way to stop a key or a sign-in is to end it at the service.** Do that too.
 

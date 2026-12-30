@@ -3,9 +3,6 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode 
 import { GraphCanvasRenderer, type CanvasColors } from "./canvas/graph-canvas";
 import { GraphChrome } from "./graph-chrome";
 import { GraphPane } from "./graph-pane";
-import type { RouteNavModel } from "./graph-route-nav";
-import { rawWorkId, reconcileCursor, routeForNode, toRouteSelection } from "../model/dep-route-adapter";
-import type { RouteCursor } from "../model/work-route";
 import type { SearchRow } from "./graph-search";
 import { GRAPH_COLOR_TOKENS } from "../model/graph-style";
 import { firstTokenHex, tokenHex, watchTheme } from "./token-hex";
@@ -95,6 +92,12 @@ export function GraphView(props: GraphViewProps) {
     live.current.onSelect?.(id);
   };
 
+  const hadSelection = useRef(selected);
+  useEffect(() => {
+    if (hadSelection.current && !selected) rendererRef.current?.setSelectedNode(null);
+    hadSelection.current = selected;
+  }, [selected]);
+
   const liveTopics = settings.live.topics;
   const graph = useMemo(
     () =>
@@ -138,35 +141,12 @@ export function GraphView(props: GraphViewProps) {
     const on = new Set(graph.nodes.map((n) => n.id));
     return rawGraph.nodes.filter((n) => !on.has(n.id));
   }, [rawGraph, graph]);
-  // A selected work item's route and the cursor on it. A refetch recomputes the route but the cursor stays on its node; a new selection starts fresh.
-  const selectedRoute = useMemo(() => (selected ? routeForNode(rawGraph, selected) : null), [rawGraph, selected]);
-  const [cursorState, setCursorState] = useState<{ id: string; cursor: RouteCursor } | null>(null);
-  const cursor: RouteCursor | null = selectedRoute ? reconcileCursor(selectedRoute, cursorState?.id === selected ? cursorState.cursor : null) : null;
-  // The cursor is derived on every render (reconciled against the current route), so a refetch never shows a stale one; state holds only the owner's last move.
-  const routeSelection = useMemo(
-    () => (selectedRoute ? toRouteSelection(selectedRoute, cursor, rawGraph.nodes.find((n) => n.id === selected)?.domain) : null),
-    [rawGraph, selectedRoute, selected, cursor],
-  );
-  const cursorNodeId = cursor?.node ? `work:${cursor.node}` : null;
-  // The pane's card: built from the whole graph, so a node the Board switch hides still has one. It follows the route cursor's node.
-  const card = useMemo(
-    () => (selected ? (describeNode(rawGraph, cursorNodeId ?? selected) ?? describeNode(rawGraph, selected)) : null),
-    [rawGraph, selected, cursorNodeId],
-  );
-  const routeNav = useMemo<RouteNavModel | null>(() => {
-    if (!selectedRoute || !cursor || !selected) return null;
-    const byRaw = new Map(rawGraph.nodes.map((n) => [rawWorkId(n.id) ?? "", n] as const));
-    return {
-      route: selectedRoute,
-      cursor,
-      label: (id) => byRaw.get(id)?.label ?? id,
-      stage: (id) => byRaw.get(id)?.stage ?? "",
-      onCursor: (next) => setCursorState({ id: selected, cursor: next }),
-    };
-  }, [rawGraph, selectedRoute, cursor, selected]);
+  // The pane's card: built from the whole graph, so a node the Board switch hides still has one.
+  const card = useMemo(() => (selected ? describeNode(rawGraph, selected) : null), [rawGraph, selected]);
   // A hit on the map: the camera flies there; either way its card opens.
   const pick = (row: SearchRow) => {
     if (row.onGraph) rendererRef.current?.focusOn([row.id], 3, true);
+    rendererRef.current?.setSelectedNode(row.id);
     setSelected(row.id);
   };
   const focusIds = (ids: string[]) => {
@@ -194,9 +174,8 @@ export function GraphView(props: GraphViewProps) {
     const r = new GraphCanvasRenderer(
       el,
       {
-        onSelect: (id) => {
-          setSelected(id);
-        },
+        onSelect: setSelected,
+        onStageClick: () => r.setSelectedNode(null),
         onCameraMove: (c) => {
           last = c;
           if (timer) clearTimeout(timer);
@@ -255,16 +234,6 @@ export function GraphView(props: GraphViewProps) {
   }, [renderer, settings]);
 
   useEffect(() => {
-    renderer?.setSelectedNode(selected);
-  }, [renderer, selected]);
-  useEffect(() => {
-    renderer?.setRoute(routeSelection);
-  }, [renderer, routeSelection, canvas]);
-  useEffect(() => {
-    if (cursorNodeId) rendererRef.current?.panIntoView(cursorNodeId);
-  }, [cursorNodeId]);
-
-  useEffect(() => {
     renderer?.setHighlight(query.trim() ? matches : null);
   }, [renderer, matches, query]);
 
@@ -304,12 +273,12 @@ export function GraphView(props: GraphViewProps) {
         <GraphPane
           key={selected}
           card={card}
-          routeNav={routeNav}
           privateView={settings.privateView}
           onClose={() => setSelected(null)}
           onFocus={focusIds}
           onSelectNode={(id) => {
             rendererRef.current?.focusOn([id], 3, true);
+            rendererRef.current?.setSelectedNode(id);
             setSelected(id);
           }}
           onOpen={(href) => live.current.onOpen(href)}

@@ -23,6 +23,7 @@ const items = () => [
 function api(list: unknown[], requests: unknown[] = []) {
   return {
     workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
+    threads: { list: async () => ({ items: [], next: null }) },
     work: { list: async () => ({ items: list, next: null }), listRequests: async () => ({ requests }) },
   };
 }

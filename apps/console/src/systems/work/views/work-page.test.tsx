@@ -64,6 +64,7 @@ function fakeApi() {
   };
   const api = {
     workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
+    threads: { list: async () => ({ items: [], next: null }) },
     wolves: {
       list: async () => ({
         items: [

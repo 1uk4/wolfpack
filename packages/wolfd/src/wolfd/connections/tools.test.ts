@@ -7,7 +7,6 @@ import { adaptToDurable } from "@wolfpack/engine/providers/durable.js";
 import { conversationReaderFor, ENGINE_CONTEXT, openWolfEngine, type EngineConversation, type WolfEngine } from "@wolfpack/engine/turn";
 import { definitionHash } from "@wolfpack/gateway";
 import { connectServiceOn } from "@wolfpack/gateway/client";
-// The built gateway, so that its errors are the same class as the ones wolfd checks for.
 import { tokenKeeperOn } from "../../../../gateway/dist/oauth/renewal.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connectionsHub, seal } from "../adapters/connections.js";
@@ -594,7 +593,10 @@ describe("why a Google call was not sent", () => {
       message: {
         payload: {
           mimeType: "text/plain",
-          headers: [{ name: "To", value: "alice@example.com" }, { name: "Cc", value: "bob@example.com" }],
+          headers: [
+            { name: "To", value: "alice@example.com" },
+            { name: "Cc", value: "bob@example.com" },
+          ],
           body: { data: Buffer.from("Hi").toString("base64url") },
         },
       },

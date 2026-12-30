@@ -156,7 +156,10 @@ describe("Calendar tools", () => {
       ["delete_event", { eventId: "e1" }],
       ["invite_people", { guests: [guest.email], title: "t", ...times }],
     ] as const) {
-      expect(await call(backend, name, args)).toMatchObject({ status: "not_sent", said: "This needs the owner's OK, and asking first isn't available yet. Nothing was sent." });
+      expect(await call(backend, name, args)).toMatchObject({
+        status: "not_sent",
+        said: "This needs the owner's OK, and asking first isn't available yet. Nothing was sent.",
+      });
     }
     expect(fake.writes()).toEqual([]);
   });

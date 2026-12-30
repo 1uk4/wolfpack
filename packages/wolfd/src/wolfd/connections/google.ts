@@ -1,25 +1,45 @@
-import { createGoogleBackend, GatewayError, type Requester, type ServiceConnection } from "@wolfpack/gateway";
+import {
+  createGoogleBackend,
+  GatewayError,
+  type ApprovalPort,
+  type Requester,
+  type RunApproved,
+  type ServiceConnection,
+  type ServiceRules,
+} from "@wolfpack/gateway";
+import type { ConnectionRulesResponse } from "@wolfpack/protocol";
 
 export const GOOGLE_ORIGINS = ["https://gmail.googleapis.com", "https://www.googleapis.com"] as const;
 
 interface GoogleServiceOptions {
   connectionId: string;
-  token: string;
+  accessToken: () => Promise<string>;
   requester: Requester;
   retired: AbortSignal;
+  rules: () => Promise<ConnectionRulesResponse>;
+  approvals?: ApprovalPort | undefined;
 }
 
-export function googleService({ connectionId, token, requester, retired }: GoogleServiceOptions): ServiceConnection {
-  const { listTools, callTool } = createGoogleBackend({
+export type GoogleService = ServiceConnection & { runApproved: RunApproved };
+
+function rulesFor({ connections, blocks }: ConnectionRulesResponse, connectionId: string): ServiceRules {
+  const held = connections.find((c) => c.id === connectionId);
+  const tools = Object.fromEntries((held?.allow ?? []).map((r) => [r.tool, { allow: true, definitionHash: r.hash }]));
+  const mine = blocks.filter((b) => b.service === held?.service || b.service === GOOGLE_ORIGINS[1]);
+  return { tools, blocked: mine.some((b) => b.tool === undefined) ? Object.keys(tools) : mine.map((b) => b.tool!) };
+}
+
+export function googleService({ connectionId, accessToken, requester, retired, rules, approvals }: GoogleServiceOptions): GoogleService {
+  const { listTools, callTool, runApproved } = createGoogleBackend({
     connectionId,
-    // Only an approved request reads these, and without an approval port there is none.
-    rules: { read: () => Promise.reject(new Error("approvals are not built")) },
+    approvals,
+    rules: { read: async () => rulesFor(await rules(), connectionId) },
     // Asked before every request, so the second one of an update is refused too.
     http: async (request) => {
       if (retired.aborted) throw new GatewayError("refused", "this service was disconnected or its sign-in replaced");
       return requester(request);
     },
-    accessToken: async () => token,
+    accessToken,
   });
-  return { listTools, callTool, close: async () => {} };
+  return { listTools, callTool, runApproved, close: async () => {} };
 }

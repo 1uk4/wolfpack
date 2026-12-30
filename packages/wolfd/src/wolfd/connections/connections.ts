@@ -59,7 +59,6 @@ export interface ConnectionsOptions {
 
 const replayed = (message: string): Failure => ({ reason: "replay", message });
 const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...failure });
-/** The only refusal that means the connection is no longer the one the call started with. */
 export class ConnectionGone extends GatewayError {
   constructor(message: string) {
     super("refused", message);
@@ -165,7 +164,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
   ): Promise<T> {
     if (key === undefined) return signIns.use(record.id, signal, (token) => withService(record, signal, work, token));
     const service = parseGoogleUrl(record.url)
-      ? googleService({ connectionId: record.id, token: key, requester, retired: retirement(record).signal })
+      ? googleService({ connectionId: record.id, accessToken: async () => key, requester, retired: retirement(record).signal, rules: () => hub.rules() })
       : await connect(serviceOptions(record, signal, key));
     try {
       return await work(service, key);
@@ -511,7 +510,7 @@ export function createConnections(o: ConnectionsOptions): Connections {
       const record = records?.get(id);
       if (!record) throw notConnected();
       const { tools } = await fresh(record, force, withStop(signal)).catch((e: unknown) => {
-        throw current(record) ? e : gone();
+        throw current(record) || !(e instanceof GatewayError) ? e : new ConnectionGone(e.message);
       });
       if (!current(record)) throw gone();
       return tools;
@@ -532,7 +531,6 @@ export function createConnections(o: ConnectionsOptions): Connections {
           if (!latest) return { status: "not_sent" as const, error: new GatewayError("refused", "the service rules no longer allow this call") };
           return s.callTool(tool, args, { ...latest, currentHash }, { signal: stop });
         });
-        // Whatever stopped an unsent call of a retired connection, the retirement is why.
         if (outcome.status === "not_sent" && !outcome.refusal && !current(record)) return { status: "not_sent", error: gone() };
         if (outcome.status === "done") signIns.worked(record.id);
         else {

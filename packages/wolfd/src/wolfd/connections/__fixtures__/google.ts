@@ -51,7 +51,6 @@ export function fakeGoogleApi() {
     requests: [] as Asked[],
     events: new Map<string, Json>([[event.id, event]]),
     drafts: new Map<string, Json>(),
-    /** The next write reaches the service and its answer is lost. */
     loseWrite: false,
     writes: () => api.requests.filter((r) => r.method !== "GET"),
     putEvent(changes: Json & { id: string }): Json {

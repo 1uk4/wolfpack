@@ -220,7 +220,6 @@ export function createServiceToolsExtension(d: ServiceToolsDeps): Extension {
     }
     if (o.status === "unknown") return fail(`UNKNOWN: it may have happened; don't repeat it blindly. Check the result first. (${oneLine(o.error.message)})`);
     const why = o.refusal === "off" ? "switched off by the owner" : o.error instanceof ConnectionGone && !stopped ? GONE : o.error.message;
-    // Only the first line of a reason is ours: the lines after it quote the service.
     const [head = "", ...quoted] = why.split("\n");
     const said = oneLine(head);
     const stop = /[.!?:]$/.test(said) ? "" : ".";

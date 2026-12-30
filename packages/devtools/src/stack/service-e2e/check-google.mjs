@@ -211,19 +211,32 @@ export async function checkGoogle({ keep = false } = {}) {
       from = requests().length;
       const deleted = await w1.call("delete_event", { eventId: "ev1" });
       need(/not switched on/.test(deleted), deleted.slice(0, 300));
-      const invite = tools.find((t) => t.name === "invite_people");
-      const refusal = await s.api("PUT", `${w1.base}/${w1.id}/rules`, { rules: [{ tool: invite.name, mode: "allow", hash: invite.hash }] }).then(
-        () => "accepted",
-        (e) => e.message,
-      );
-      need(/: 409 .*cannot be allowed/.test(refusal), `allowing invite_people: ${refusal}`);
-      const invited = await w1.call("invite_people", { guests: ["bob@example.com"], title: "Sync", start: "2027-01-06", end: "2027-01-07" });
-      need(/not switched on/.test(invited), invited.slice(0, 300));
       need(requests().length === from, `refused calls sent ${JSON.stringify(since(from))}`);
       const added = await w1.call("add_event", { title: "Focus", start: "2027-01-06", end: "2027-01-07" });
       const moved = await w1.call("update_event", { eventId: "ev1", title: "Planning, moved" });
       need(added.startsWith("Done.") && moved.startsWith("Done."), `${added.slice(0, 200)} / ${moved.slice(0, 200)}`);
-      return `connected, ${on.length} tools on, delete_event and invite_people off; search 1 request, create_draft 1; delete_event 0; invite_people can't be allowed (409) and sends 0`;
+      return `connected, ${on.length} tools on, delete_event off; search 1 request, create_draft 1; delete_event 0`;
+    });
+
+    await step("invite", "an invitation can't be allowed, is refused and sends nothing", async () => {
+      const tool = (await w1.detail()).tools.find((t) => t.name === "invite_people");
+      need(tool.status !== "allowed", "invite_people is switched on");
+      const refusal = await s.api("PUT", `${w1.base}/${w1.id}/rules`, { rules: [{ tool: tool.name, mode: "allow", hash: tool.hash }] }).then(
+        () => "accepted",
+        (e) => e.message,
+      );
+      need(/: 409 .*cannot be allowed/.test(refusal), `allowing invite_people: ${refusal}`);
+      const from = requests().length;
+      const guests = ["bob@example.com", "carol@example.com"];
+      for (const args of [
+        { guests, title: "Sync", start: "2027-01-06", end: "2027-01-07" },
+        { guests, eventId: "ev1" },
+      ]) {
+        const said = await w1.call("invite_people", args);
+        need(/not switched on/.test(said), said.slice(0, 300));
+      }
+      need(requests().length === from, `refused invitations sent ${JSON.stringify(since(from))}`);
+      return "can't be allowed (409); a new and an existing event both refused; 0 requests";
     });
 
     await step("d", "a longer list over a working sign-in changes nothing", async () => {
@@ -343,5 +356,5 @@ export async function checkGoogle({ keep = false } = {}) {
     if (keep) console.log(`folder kept: ${s.dir}`);
   }
   console.log(`\n${results.map((r) => `${r.name} ${r.ok ? "pass" : "FAIL"}`).join(", ")}`);
-  return results.length === 9 && results.every((r) => r.ok) ? 0 : 1;
+  return results.length === 10 && results.every((r) => r.ok) ? 0 : 1;
 }

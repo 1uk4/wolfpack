@@ -9,6 +9,19 @@ const COMPACTION_TIMEOUT_MS = 600_000;
 /** Start of the error message the stall watchdog emits before it aborts a turn; the subagent manager matches on it. */
 export const STALL_ERROR_PREFIX = "Turn stalled";
 
+export class OwnerStops {
+  all = 0;
+  inTurn = 0;
+  turnId?: string;
+
+  record(turnId?: string): void {
+    this.all++;
+    if (!turnId) return;
+    this.inTurn++;
+    this.turnId = turnId;
+  }
+}
+
 export interface StallView {
   readonly threadId: string;
   readonly host: ThreadHost;
@@ -19,8 +32,8 @@ export interface StallView {
   longToolReported(): Map<string, number>;
   queuedNote(): string;
   compacting(): boolean;
-  stops(): number;
-  resume?(text: string): Promise<{ disposition: string }>;
+  readonly stops: OwnerStops;
+  resume?(text: string, unless: () => boolean): Promise<{ disposition: string }>;
   holdQueued(): (resumed: boolean) => void;
   emit(draft: ThreadEventDraft): void;
   abort(): Promise<void>;
@@ -64,9 +77,9 @@ export class StallWatchdog {
     const allowed = this.v.compacting() ? Math.max(limit, COMPACTION_TIMEOUT_MS) : limit;
     if (idle < allowed) return this.arm(Math.min(limit, allowed - idle));
     const again = this.resumedTurn === turn.turnId;
-    const resume = !again && this.v.resume;
+    const resume = !again && this.v.stops.turnId !== turn.turnId && this.v.resume;
     const queued = this.v.queuedNote();
-    let next = resume ? " Resuming it once." : "";
+    let next = resume ? " It is resumed once if the abort ends in time." : "";
     if (again) next = ` It stalled again after being resumed, so it is not resumed again.${queued ? "" : " Send a message to carry on."}`;
     this.v.emit({
       type: "error",
@@ -74,18 +87,19 @@ export class StallWatchdog {
       message: `${STALL_ERROR_PREFIX}: no activity for ${Math.round(idle / 1000)}s. Aborting it.${next}${queued}`,
     });
     const release = resume ? this.v.holdQueued() : undefined;
-    const stops = this.v.stops();
+    const seen = this.v.stops.all;
+    const stopped = () => this.v.stops.all !== seen;
     let resumed = false;
     void this.v
       .abort()
       .then(async () => {
-        if (!resume || this.v.stops() !== stops || this.v.running() || this.v.host.closing()) return;
-        resumed = (await resume(IDLE_RESUME_TEXT)).disposition === "started";
+        if (!resume || stopped() || this.v.running() || this.v.host.closing()) return;
+        resumed = (await resume(IDLE_RESUME_TEXT, stopped)).disposition === "started";
         if (resumed) this.resumedTurn = this.v.running()?.turnId;
       })
       .catch((e) => {
         this.v.host.onError(e);
-        if (resume)
+        if (resume && !this.v.running())
           this.v.emit({
             type: "error",
             message: "Could not resume the stalled turn: send a message to carry on.",

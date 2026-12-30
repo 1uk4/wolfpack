@@ -21,6 +21,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
     failSubmits: 0,
     attempts: 0,
     gate: undefined as Promise<void> | undefined,
+    abortGate: undefined as Promise<void> | undefined,
     stopped: false,
   };
   const push = (b: unknown[]) => {
@@ -58,6 +59,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
       };
     },
     async abort() {
+      await state.abortGate;
       const id = state.runId;
       state.runId = null;
       const out: unknown[] = [
@@ -117,7 +119,7 @@ function fakeEngine(snapshotExtra: Record<string, unknown> = {}) {
   return { conv, push, submitted, state };
 }
 
-async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string, kind?: "home") {
+async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknown> = {}, den?: string, kind?: "home", beforeTurn?: () => Promise<void>) {
   const eng = fakeEngine(snapshotExtra);
   const events: ThreadEvent[] = [];
   const errors: unknown[] = [];
@@ -135,6 +137,7 @@ async function rig(stallTimeoutMs?: number, snapshotExtra: Record<string, unknow
     den,
     focus: createFocusStore(den),
     settleMs: 200,
+    beforeTurn,
     closing: () => false,
     emitWolf: (e: { type: string }) => {
       wolfEvents.push(e as never);
@@ -309,15 +312,55 @@ describe("stall watchdog", () => {
     ]);
   });
 
-  it("an owner Stop on the resumed turn leaves it stopped", async () => {
+  it("never resumes a turn the owner stopped, even when the watchdog fires before the abort ends", async () => {
+    const { eng, rt, events } = await rig(100, {}, undefined, "home");
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    let release!: () => void;
+    eng.state.abortGate = new Promise<void>((r) => (release = r));
+    await tick(60);
+    const stop = rt.abort({ fromOwner: true });
+    await tick(100);
+    expect(stalled(events)).toHaveLength(1);
+    release();
+    await tick(10);
+    await stop;
+    expect(eng.submitted).toHaveLength(1);
+    expect((stalled(events)[0] as { message: string }).message).not.toContain("resumed");
+  });
+
+  it("does not resume when the owner presses Stop after the abort, before the resumed turn starts", async () => {
+    let gate: Promise<void> | undefined;
+    const { eng, rt } = await rig(100, {}, undefined, "home", async () => gate);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    let release!: () => void;
+    gate = new Promise<void>((r) => (release = r));
+    await tick(150);
+    expect(rt.isRunning).toBe(false);
+    await rt.abort({ fromOwner: true });
+    release();
+    await tick(10);
+    expect(eng.submitted).toHaveLength(1);
+  });
+
+  it("releases the owner's held messages, once and in order, when the resume fails", async () => {
     const { eng, rt } = await rig(100, {}, undefined, "home");
     await rt.submit("start", "steer", [], { origin: "owner" });
+    await rt.submit("first", "steer", [], { origin: "owner" });
+    await rt.submit("second", "steer", [], { origin: "owner" });
+    eng.state.failSubmits = 1;
     await tick(150);
-    expect(eng.submitted).toHaveLength(2);
-    await rt.abort({ fromOwner: true });
+    expect(eng.submitted.slice(3).map((s) => s.input)).toEqual(["first\n\nsecond"]);
+  });
+
+  it("restores the normal limit once a compaction has ended without a summary", async () => {
+    const { eng, rt, events } = await rig(100);
+    await rt.submit("start", "steer", [], { origin: "owner" });
+    eng.push([{ type: "compaction_start", taskId: 1 }]);
     await tick(1000);
-    expect(eng.submitted).toHaveLength(2);
-    expect(rt.isRunning).toBe(false);
+    expect(stalled(events)).toEqual([]);
+    eng.push([{ type: "compaction_end", taskId: 1 }]);
+    await tick(250);
+    expect(stalled(events)).toHaveLength(1);
   });
 
   it("does not promise queued messages when there are none", async () => {
@@ -476,10 +519,12 @@ describe("a compaction is not a stall", () => {
   });
   it("a blocking automatic compaction that outlasts the stall limit ends in a normal turn", async () => {
     let summaries = 0;
+    let written = 0;
     const step: FauxResponseStep = async (ctx) => {
       if (!JSON.stringify(ctx.messages).includes("context summarization assistant")) return fauxAssistantMessage("ok");
       summaries++;
       await new Promise((r) => setTimeout(r, 1500));
+      written++;
       return fauxAssistantMessage("the summary");
     };
     tw = await startTestWolf({
@@ -490,6 +535,7 @@ describe("a compaction is not a stall", () => {
     const events: Awaited<ReturnType<TestWolf["submit"]>> = [];
     for (let i = 0; i < 3 && summaries === 0; i++) events.push(...(await tw.submit("lamp ".repeat(1200))));
     expect(summaries).toBeGreaterThan(0);
+    expect(written).toBe(summaries);
     expect(events.filter((e) => e.type === "error")).toEqual([]);
     expect(events.at(-1)).toMatchObject({
       type: "turn-end",

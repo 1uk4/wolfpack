@@ -47,7 +47,7 @@ import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
-import { StallWatchdog } from "./stall-watchdog.js";
+import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
 import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
@@ -89,6 +89,7 @@ export interface SubmitOpts {
   viaManager?: boolean;
   /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
   typed?: readonly string[];
+  unless?: () => boolean;
 }
 
 export class ThreadRuntime {
@@ -110,6 +111,7 @@ export class ThreadRuntime {
   /** Args of top-level tools in flight, by call id, for the end observer. */
   private toolArgs = new Map<string, unknown>();
   private readonly watchdog: StallWatchdog;
+  private readonly stops = new OwnerStops();
   private seenEntries = new Set<EngineSnapshot["entries"][number]["id"]>();
   private readonly waiters = new Set<() => void>();
   /** Answers being submitted (see AnswerState); shared with the card side. */
@@ -162,9 +164,11 @@ export class ThreadRuntime {
       longToolReported: () => this.longToolReported,
       queuedNote: () => this.ownerQueue.note(),
       compacting: () => this.compaction.active,
-      stops: () => this.stops,
+      stops: this.stops,
       resume:
-        summary.kind === "home" || summary.kind === "feature" ? (text) => this.submit(text, "reject", [], { origin: "system", internal: true }) : undefined,
+        summary.kind === "home" || summary.kind === "feature"
+          ? (text, unless) => this.submit(text, "reject", [], { origin: "system", internal: true, unless })
+          : undefined,
       holdQueued: () => this.ownerQueue.hold(),
       emit: (d) => this.emit(d),
       abort: () => this.abort(),
@@ -332,17 +336,12 @@ export class ThreadRuntime {
     return this.compaction.compact(instructions, onDone);
   }
 
-  /** Owner Stops so far. */
-  private stops = 0;
-
   /** Abort the running turn and wait until the pump has seen it end (bounded by settleMs, which warns). */
   async abort(opts: { fromOwner?: boolean } = {}): Promise<void> {
     if (opts.fromOwner && this.isChild && this.host.childOwner) return this.host.childOwner.abort(this.summary.id);
     const was = this.running !== null;
-    if (was && opts.fromOwner) {
-      this.stops++;
-      this.host.holdDeliveries?.(this.summary.id); // before the turn can end
-    }
+    if (opts.fromOwner) this.stops.record(this.running?.turnId);
+    if (was && opts.fromOwner) this.host.holdDeliveries?.(this.summary.id); // before the turn can end
     await this.conv.abort(opts.fromOwner ? { stop: true } : undefined); // owner Stop: also the short "stopped while…" reply
     if (was) await this.waitFor(() => this.running === null, "the running turn to end");
   }
@@ -788,9 +787,9 @@ export class ThreadRuntime {
         ...(s.kind === "subagent" ? { subagent: s.agent ?? s.title } : {}),
       },
       async () => {
-        let stops = this.stops;
-        const r = await this.runChat.send(() => ((stops = this.stops), this.conv.submit(req)));
-        if (stops === this.stops) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
+        let stops = this.stops.inTurn;
+        const r = await this.runChat.send(() => ((stops = this.stops.inTurn), this.conv.submit(req)));
+        if (stops === this.stops.inTurn) this.host.releaseDeliveries?.(s.id); // not one that was on its way when a Stop hit
         return r;
       },
     );
@@ -884,6 +883,7 @@ export class ThreadRuntime {
         throw e;
       }
     }
+    if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
       r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }, fromOwner));

@@ -18,7 +18,7 @@ describe("gatewayOn", () => {
     await expect(gatewayOn(fakeNetwork()).startSignIn({ service, ...limits })).resolves.toMatchObject({ issuer: fake.origin });
 
     const loopback = gatewayOn(fakeNetwork("127.0.0.1")).guardedRequester({ allowedOrigins: ["https://www.googleapis.com"] });
-    await expect(loopback({ method: "GET", url: "https://www.googleapis.com/", headers: {}, maxBytes: 100, ...limits })).rejects.toMatchObject({
+    await expect(loopback({ method: "GET", url: "https://www.googleapis.com/", headers: {}, maxResponseBytes: 100, ...limits })).rejects.toMatchObject({
       kind: "refused_address",
       sent: false,
     });

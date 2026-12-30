@@ -2,6 +2,8 @@
 // A feature's thread buttons (WK-13) and the graph node's progress panel (WK-08.9), both on the work and thread hooks (work-wolfpack-PPGoE9B).
 import { ExternalLink, GitPullRequest, MessageSquare, PanelRightOpen, X } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
+import { refusalText } from "../../../shared/app/refusal";
+import { StateBlock } from "../../../shared/ui/page";
 import { Hint } from "../../../shared/ui/hint";
 import { goTo } from "../../../shared/shell/route-seam";
 import { hashRoute } from "../../../shared/manifest";
@@ -19,10 +21,11 @@ export function FeatureThreadButtons({ featureId, assignee, saving }: { featureI
   const threads = useFeatureThreads();
   const open = useOpenFeatureThread();
   const buttons = useMemo(
-    () => featureThreadButtons(featureId, wolves.data ?? [], threads.data ?? [], assignee),
+    () => featureThreadButtons(featureId, wolves.data ?? [], threads.data ?? [], threads.data ? assignee : undefined),
     [featureId, wolves.data, threads.data, assignee],
   );
-  if (buttons.length === 0) return null;
+  const failed = threads.data ? null : threads.error;
+  if (buttons.length === 0 && !failed) return null;
   const go = (b: FeatureThreadButton): void => {
     if (b.state === "open" && b.threadId) {
       goTo(hashRoute("/threads", { id: b.threadId }));
@@ -48,6 +51,7 @@ export function FeatureThreadButtons({ featureId, assignee, saving }: { featureI
           {threadButtonLabel(b, buttons.length > 1, assignee)}
         </button>
       ))}
+      {failed ? <StateBlock kind="error" text={refusalText(failed)} onRetry={() => void threads.refresh()} /> : null}
       {open.error ? (
         <span role="alert" className="text-xs text-destructive">
           {open.error.message}

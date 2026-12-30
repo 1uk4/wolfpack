@@ -27,7 +27,8 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
   const confirmM = useNoticed(useConfirmGraduation(), explainWorkError);
   // WK-11.20: a feature whose thread is still running is not graduated under it.
   const threads = useFeatureThreads();
-  const running = featureThreadRunning(threads.data ?? [], id);
+  const threadsUnknown = threads.data === undefined;
+  const running = threadsUnknown || featureThreadRunning(threads.data ?? [], id);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -86,7 +87,7 @@ export function GraduateButton({ id, testid, onDone }: { id: string; testid: str
             aria-haspopup="dialog"
             aria-expanded={open}
             disabled={!writes || state === "running" || busy || state === "graduated" || running}
-            title={running ? "A thread on this feature is still running" : undefined}
+            title={threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined}
             onClick={click}
             className={PILL}
           >

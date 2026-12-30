@@ -83,6 +83,60 @@ describe("Work and threads", () => {
     assert.equal(q(m.host, "feature-thread-wolf1")!.hasAttribute("disabled"), false);
   });
 
+  const existing = { id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status: "idle" };
+  const mountFeature = async (list: () => Promise<unknown>) => {
+    const { a } = api([]);
+    a.threads.list = list as typeof a.threads.list;
+    return mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a, settle: false });
+  };
+  const down = async (): Promise<never> => {
+    throw new Error("down");
+  };
+  const settle = () => act(async () => tick());
+
+  it("offers no new thread while the thread list is loading", async () => {
+    const m = await mountFeature(() => new Promise(() => {}));
+    await act(async () => tick(50, { settle: false }));
+    assert.ok(m.host.textContent!.includes("Ship the console"));
+    assert.equal(q(m.host, "feature-thread-wolf2") !== null, false);
+  });
+
+  it("a failed thread list shows a retry instead of a new-thread button", async () => {
+    let fail = true;
+    const m = await mountFeature(async () => (fail ? down() : { items: [], next: null }));
+    await settle();
+    assert.equal(q(m.host, "feature-thread-wolf2") !== null, false);
+    const retry = [...q(m.host, "open-feature-thread")!.querySelectorAll("button")].find((b) => b.textContent === "Retry")!;
+    fail = false;
+    await act(async () => (retry.click(), await tick()));
+    assert.equal(q(m.host, "feature-thread-wolf2")!.getAttribute("data-thread-state"), "none");
+  });
+
+  it("offers a new thread on each wolf once an empty thread list has loaded", async () => {
+    const m = await mountFeature(async () => ({ items: [], next: null }));
+    await settle();
+    assert.equal(q(m.host, "feature-thread-wolf1")!.getAttribute("data-thread-state"), "none");
+    assert.equal(q(m.host, "feature-thread-wolf2")!.getAttribute("data-thread-state"), "none");
+  });
+
+  it("keeps the buttons from earlier data when a refetch fails", async () => {
+    let fail = false;
+    const m = await mountFeature(async () => (fail ? down() : { items: [existing], next: null }));
+    await settle();
+    fail = true;
+    await act(async () => (await m.queryClient.invalidateQueries(), await tick()));
+    assert.equal(q(m.host, "feature-thread-wolf1")!.getAttribute("data-thread-state"), "open");
+    assert.equal(q(m.host, "feature-thread-wolf2")!.getAttribute("data-thread-state"), "none");
+  });
+
+  it("Graduate stays disabled when the thread list failed to load", async () => {
+    const { a } = api([]);
+    a.threads.list = down;
+    const m = await mountView(<WorkPage />, { hash: "#/work", api: a });
+    await act(async () => (q(m.host, `work-toggle-${INIT}`)!.click(), await tick()));
+    assert.equal(q(m.host, `work-graduate-${FEAT}`)!.hasAttribute("disabled"), true);
+  });
+
   it("Graduate is disabled while a thread on the feature is busy, and enabled when idle", async () => {
     const run = async (status: string) => {
       const { a } = api([{ id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status }]);

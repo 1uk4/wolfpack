@@ -64,6 +64,7 @@ export function WorkDetailView({ id, embedded = false }: { id: string; embedded?
 
 function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload: () => void; embedded: boolean }): ReactNode {
   const facts = useWorkFacts();
+  const [reassigning, setReassigning] = useState("");
   const x = itemFields(d.item);
   const it = d.item;
   const retired = isRetired({ archived: x.archived || undefined, graduated: x.graduated });
@@ -76,7 +77,14 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
   const refs = entryLink ? kbRefs(`${d.body ?? ""}\n${record}`) : [];
   return (
     <>
-      <Actions key={`${it.stage}.${it.assignee ?? ""}`} id={id} d={d} retired={retired} embedded={embedded} />
+      <Actions
+        key={`${it.stage}.${it.assignee ?? ""}`}
+        id={id}
+        d={d}
+        retired={retired}
+        embedded={embedded}
+        onReassign={(saving) => setReassigning(saving ? id : "")}
+      />
       <header className="px-4 pt-2">
         <h1 className="text-lg font-medium">{it.title}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
@@ -93,7 +101,9 @@ function Detail({ id, d, reload, embedded }: { id: string; d: WorkDetail; reload
         {x.successCriteria ? <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{x.successCriteria}</p> : null}
       </header>
       <PendingApproval id={id} />
-      {it.kind === "feature" && !x.container && !retired ? <FeatureThreadButtons featureId={id} assignee={it.assignee || null} /> : null}
+      {it.kind === "feature" && !x.container && !retired ? (
+        <FeatureThreadButtons featureId={id} assignee={it.assignee || null} saving={reassigning === id} />
+      ) : null}
       <TasksSection d={d} />
       <Section title="Working document">
         {body ? <KbMarkdown text={body} /> : <p className="text-sm text-muted-foreground">No working document yet.</p>}
@@ -308,7 +318,19 @@ function Dropdown({
 }
 
 /** The top row: back link on the left; Stage and Actions dropdowns on the right. The hub gates and refuses; an answer shows as a notice under the row. */
-function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; retired: boolean; embedded: boolean }): ReactNode {
+function Actions({
+  id,
+  d,
+  retired,
+  embedded,
+  onReassign,
+}: {
+  id: string;
+  d: WorkDetail;
+  retired: boolean;
+  embedded: boolean;
+  onReassign: (saving: boolean) => void;
+}): ReactNode {
   const writes = useWritesEnabled();
   const actionViews = useWorkActionSlots();
   const update = useNoticed(useUpdateWork(), explainWorkError);
@@ -391,8 +413,10 @@ function Actions({ id, d, retired, embedded }: { id: string; d: WorkDetail; reti
             <DropdownMenuRadioGroup
               value={it.assignee ?? ""}
               onValueChange={(n) => {
-                if (n !== it.assignee)
-                  track("wolf", <WolfFace name={n} hex={hexes.get(n)} />, update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`));
+                if (n === it.assignee) return;
+                onReassign(true);
+                const saved = update.run({ id, etag, body: { assignee: n } }, `Reassigned to ${n}.`).finally(() => onReassign(false));
+                track("wolf", <WolfFace name={n} hex={hexes.get(n)} />, saved);
               }}
             >
               {names.map((n) => (

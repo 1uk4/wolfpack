@@ -14,7 +14,7 @@ const BTN = "inline-flex min-h-11 items-center gap-1 rounded-md border border-bo
 const ICON = "inline-flex size-11 items-center justify-center rounded-md border border-border/70 text-muted-foreground hover:text-foreground md:size-8";
 
 /** A feature's buttons: open (creates the thread), go to it, or reopen one the owner closed. Wolves with a live thread come first. */
-export function FeatureThreadButtons({ featureId, assignee }: { featureId: string; assignee: string | null }): ReactNode {
+export function FeatureThreadButtons({ featureId, assignee, saving }: { featureId: string; assignee: string | null; saving: boolean }): ReactNode {
   const wolves = useWorkWolves();
   const threads = useFeatureThreads();
   const open = useOpenFeatureThread();
@@ -40,7 +40,7 @@ export function FeatureThreadButtons({ featureId, assignee }: { featureId: strin
           type="button"
           data-testid={`feature-thread-${b.wolf}`}
           data-thread-state={b.state}
-          disabled={open.busy}
+          disabled={open.busy || (saving && b.state === "none")}
           onClick={() => go(b)}
           className={BTN}
         >

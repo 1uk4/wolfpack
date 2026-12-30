@@ -17,7 +17,7 @@ const items = () => [
   row({ id: "work-alpha-Task001", title: "Write tests", kind: "task", stage: "shipped", partOf: FEAT }),
 ];
 
-function api(threads: unknown[]) {
+function api(threads: unknown[], patch: Record<string, unknown> = {}) {
   const created: unknown[] = [];
   const a = {
     workspaces: { list: async () => ({ items: [{ id: "alpha", name: "alpha", label: "Alpha" }], next: null }) },
@@ -40,7 +40,8 @@ function api(threads: unknown[]) {
     work: {
       list: async () => ({ items: items(), next: null }),
       listRequests: async () => ({ requests: [] }),
-      get: async () => ({ item: items()[1], body: "", etag: "1.1" }),
+      get: async () => ({ item: { ...items()[1], ...patch }, body: "", etag: "1.1" }),
+      update: () => new Promise(() => {}),
       getRecord: async () => {
         throw Object.assign(new Error("none"), { code: "not_found" });
       },
@@ -60,6 +61,26 @@ describe("Work and threads", () => {
       await tick();
     });
     assert.deepEqual(created, [{ body: { kind: "feature", workItemId: FEAT, wolf: "wolf2" } }]);
+  });
+
+  it("an assigned feature offers a new thread only on the assigned wolf", async () => {
+    const { a } = api([], { assignee: "wolf2" });
+    const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a });
+    assert.equal(q(m.host, "feature-thread-wolf1") !== null, false);
+    assert.equal(q(m.host, "feature-thread-wolf2")!.hasAttribute("disabled"), false);
+  });
+
+  it("while a reassignment is saving no new thread can be created, and an existing thread stays usable", async () => {
+    const { a } = api([{ id: "t1", wolf: "wolf1", kind: "feature", title: "f", boundWorkItem: FEAT, status: "idle" }], { assignee: "wolf2" });
+    const m = await mountView(<WorkPage />, { hash: `#/work?id=${FEAT}`, api: a });
+    const fire = (el: Element, e: Event) => act(async () => (el.dispatchEvent(e), await tick()));
+    const Ev = (globalThis as unknown as { window: { Event: typeof Event } }).window.Event;
+    const init = { bubbles: true, cancelable: true };
+    await fire(q(m.host, "work-wolf-trigger")!, Object.assign(new Ev("keydown", init), { key: "Enter" }));
+    const other = [...document.body.querySelectorAll('[role="menuitemradio"]')].find((e) => e.textContent?.trim() === "wolf1")!;
+    await fire(other, Object.assign(new Ev("click", init), { button: 0 }));
+    assert.equal(q(m.host, "feature-thread-wolf2")!.hasAttribute("disabled"), true);
+    assert.equal(q(m.host, "feature-thread-wolf1")!.hasAttribute("disabled"), false);
   });
 
   it("Graduate is disabled while a thread on the feature is busy, and enabled when idle", async () => {

@@ -54,7 +54,9 @@ The ledger is append-only month files, `<dir>/<YYYY-MM>.jsonl`. `defaultLedgerDi
 
 wolfd (`packages/wolfd/src/wolfd/ports/usage.ts` (the ingester port)) is the only process that ingests:
 
-- Per finished turn, debounced (5 s default), it ingests its own den only, applying the stamp.
+- At start, and per finished turn, debounced (5 s default), it ingests its own den only, applying the stamp.
+- Before it answers its own usage route (below) it ingests again, so calls logged after the last turn's ingest (memory steps) are counted.
+- That ingest, and the one at a start with no backfill source, copy memory steps (engine logs) only. Chat rows take their item and workspace from the turn-end snapshot and are never rewritten, so a copy made mid-turn would store them with none, or the previous turn's. They wait for the turn end. Memory step rows have no session, so no snapshot applies to them.
 - At start and then at most hourly, on a turn, it also runs the legacy readers (pi sessions, mirrored stores), filtered to its own wolf. This is the backfill. A mirrored host is a directory under the wolves root holding `<wolf>/den`; `local`, dot, `_`-prefixed and `*.archived*` directories are skipped.
 - The hourly launchd job (`com.wolfpack.usage-ingest`) is gone. At wolfd start, `removeLegacyUsageSchedule` boots it out and deletes its plist once, on macOS; it does nothing when the file is absent. Only the wolfd bin enables this cleanup and passes the shared ledger dir; a `startWolf` without them (tests) touches neither `$HOME` nor the shared ledger.
 - `wolfpack usage ingest` is removed and errors with a pointer to wolfd; the CLI report no longer ingests first.
@@ -67,7 +69,9 @@ Summary rows are grouped by day, machine, wolf, workspace, step, item and model,
 
 ### Each wolf's totals
 
-A wolf that runs as its own system user writes a ledger the poster cannot read, so on every tick the poster asks each wolf workerd supervises: `GET /v1/wolves/:name/usage?machine=<hub host id>` on the wolfd's socket or port. wolfd answers `{machine, days: [{day, rows}]}` from the ledger it writes to, its own wolf only, rows as in the post body. Rows stamped with the wolfd's own machine id (the hostname when workerd did not spawn it) count as the asking machine. The ledger is streamed, so a long history does not hold wolfd's event loop. The whole history is sent: a late ingest can change any past day.
+A wolf that runs as its own system user writes a ledger the poster cannot read, so on every tick the poster asks each wolf workerd supervises: `GET /v1/wolves/:name/usage?machine=<hub host id>` on the wolfd's socket or port. wolfd first ingests its own den, then answers `{machine, days: [{day, rows}]}` from the ledger it writes to, its own wolf only, rows as in the post body. Rows stamped with the wolfd's own machine id (the hostname when workerd did not spawn it) count as the asking machine. The ledger is streamed, so a long history does not hold wolfd's event loop. The whole history is sent: a late ingest can change any past day.
+
+The route waits for an ingest that began after the request (concurrent requests share one), for at most 10 s, and never for the hourly backfill. A held ledger lock is retried every 250 ms within that limit. On a timeout, a failed ingest or a running backfill it answers from the ledger as it is.
 
 Merge (`packages/usage/src/wolf-cache.ts`):
 

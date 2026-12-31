@@ -86,14 +86,14 @@ function days() {
   }));
 }
 
-const measures = (value: number) => {
-  const calls = Math.round(value * 25);
+const measures = (value: number, lean = 1) => {
+  const units = value * 25 * lean;
   return {
-    calls,
-    input: calls * 900,
-    output: calls * 300,
-    cacheRead: calls * 40_000,
-    cacheWrite: calls * 2000,
+    calls: Math.round(value * 25),
+    input: units * 900,
+    output: units * 300,
+    cacheRead: units * 40_000,
+    cacheWrite: units * 2000,
     apiUsd: value * 0.05,
     notionalUsd: value * 0.95,
     otherUsd: 0,
@@ -104,7 +104,11 @@ const measures = (value: number) => {
 function stats(by: string, since?: string) {
   const inRange = days().filter((d) => !since || d.key >= since);
   const total = inRange.reduce((a, d) => a + d.value, 0);
-  const share = (list: [string, number][]) => list.map(([key, pc]) => ({ key, ...measures((total * pc) / 100) }));
+  const share = (list: [string, number][]) => {
+    const lean = (i: number) => 1 + (i % 2) * 3;
+    const mean = list.reduce((a, [, pc], i) => a + pc * lean(i), 0) / 100;
+    return list.map(([key, pc], i) => ({ key, ...measures((total * pc) / 100, lean(i) / mean) }));
+  };
   const groups =
     by === "day"
       ? inRange.map((d) => ({ key: d.key, ...measures(d.value) }))

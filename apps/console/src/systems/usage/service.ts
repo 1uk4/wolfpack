@@ -1,5 +1,5 @@
 // Usage's service (decision 0105): GET /v1/usage/stats grouped by one field, GET /v1/limits, and the wolves for their colours. No events:
-// usage is read on demand; nothing is kept on the device.
+// usage is read on demand; the only thing kept on the device is the unit (hooks.ts).
 import type { QueryKey } from "@tanstack/react-query";
 import type { QueryDef } from "../../shared/query/hooks";
 import type { Api } from "../../shared/sdk";

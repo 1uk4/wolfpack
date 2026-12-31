@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useId, useState, type PointerEvent } from "react";
-import { usd, type allWeeks, type monthDays, type weekDays } from "../model/usage-model";
+import type { allWeeks, Measure, monthDays, weekDays } from "../model/usage-model";
 
 /** The drawn width in pixels, so the text in a chart is never scaled. */
 function useWidth() {
@@ -22,7 +22,9 @@ function scrub(index: (x: number) => number, select: (i: number) => void) {
   return { onPointerDown: go, onPointerMove: (e: PointerEvent<SVGSVGElement>) => (e.pointerType === "mouse" && !e.buttons ? undefined : go(e)) };
 }
 
-function Readout({ items, sel, select }: { items: { label: string; value: number | null; ghost?: number }[]; sel: number; select: (i: number) => void }) {
+type Picked = { items: { label: string; value: number | null; ghost?: number }[]; sel: number; select: (i: number) => void; measure: Measure };
+
+function Readout({ items, sel, select, measure }: Picked) {
   const item = items[sel]!;
   return (
     <div className="us-read">
@@ -30,10 +32,10 @@ function Readout({ items, sel, select }: { items: { label: string; value: number
         ‹
       </button>
       <p aria-live="polite">
-        <b>{item.value === null ? "—" : usd(item.value)}</b>
+        <b>{item.value === null ? "—" : measure.text(item.value)}</b>
         <span className="us-lab">
           {item.label}
-          {item.ghost === undefined ? "" : ` · last ${usd(item.ghost)}`}
+          {item.ghost === undefined ? "" : ` · last ${measure.text(item.ghost)}`}
         </span>
       </p>
       <button type="button" aria-label="Later" disabled={sel === items.length - 1} onClick={() => select(sel + 1)}>
@@ -49,7 +51,7 @@ function usePick(length: number, start: number) {
   return [clamp(picked ?? start), (i: number) => setPicked(clamp(i))] as const;
 }
 
-export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
+export function WeekChart({ days, measure }: { days: ReturnType<typeof weekDays>; measure: Measure }) {
   const todayAt = days.filter((d) => d.value !== null).length - 1;
   const [sel, select] = usePick(days.length, todayAt);
   const [ref, width] = useWidth();
@@ -62,13 +64,13 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
   const y = (v: number) => base - (v / max) * 148;
   return (
     <>
-      <Readout items={days} sel={sel} select={select} />
+      <Readout items={days} sel={sel} select={select} measure={measure} />
       <div ref={ref} className="us-chart">
         <svg
           height={height}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label="Value by day, this week against last week"
+          aria-label={`${measure.noun} by day, this week against last week`}
           {...scrub((x) => Math.floor(x / slot), select)}
         >
           <defs>
@@ -108,7 +110,7 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
       </div>
       <ul className="sr-only">
         {days.map((d) => (
-          <li key={d.label}>{`${d.label}: ${d.value === null ? "still to come" : usd(d.value)}, last week ${usd(d.ghost)}`}</li>
+          <li key={d.label}>{`${d.label}: ${d.value === null ? "still to come" : measure.text(d.value)}, last week ${measure.text(d.ghost)}`}</li>
         ))}
       </ul>
       <p className="us-scale" aria-hidden="true">
@@ -121,14 +123,14 @@ export function WeekChart({ days }: { days: ReturnType<typeof weekDays> }) {
   );
 }
 
-export function MonthChart({ month }: { month: ReturnType<typeof monthDays> }) {
+export function MonthChart({ month, measure }: { month: ReturnType<typeof monthDays>; measure: Measure }) {
   const { days, offset } = month;
   const [sel, select] = usePick(days.length, days.length - 1);
   const max = Math.max(0, ...days.map((d) => d.value));
   const level = (v: number) => (v === 0 ? 0 : Math.min(5, Math.floor((v / max) * 5) + 1));
   return (
     <>
-      <Readout items={days} sel={sel} select={select} />
+      <Readout items={days} sel={sel} select={select} measure={measure} />
       <div className="us-cal us-fade">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
           <span key={d} aria-hidden="true">
@@ -144,7 +146,7 @@ export function MonthChart({ month }: { month: ReturnType<typeof monthDays> }) {
             type="button"
             className={`us-l${level(d.value)}`}
             aria-pressed={i === sel}
-            aria-label={`${d.label}, ${d.value ? usd(d.value) : "nothing recorded"}`}
+            aria-label={`${d.label}, ${d.value ? measure.text(d.value) : "nothing recorded"}`}
             onClick={() => select(i)}
           >
             {i + 1}
@@ -152,17 +154,17 @@ export function MonthChart({ month }: { month: ReturnType<typeof monthDays> }) {
         ))}
       </div>
       <p className="us-scale">
-        $0
+        {measure.text(0)}
         {[1, 2, 3, 4, 5].map((l) => (
           <i key={l} className={`us-l${l}`} />
         ))}
-        {usd(max)}
+        {measure.text(max)}
       </p>
     </>
   );
 }
 
-export function AllChart({ weeks }: { weeks: ReturnType<typeof allWeeks> }) {
+export function AllChart({ weeks, measure }: { weeks: ReturnType<typeof allWeeks>; measure: Measure }) {
   const n = weeks.length;
   const [sel, select] = usePick(n, n - 1);
   const [ref, width] = useWidth();
@@ -181,13 +183,13 @@ export function AllChart({ weeks }: { weeks: ReturnType<typeof allWeeks> }) {
   const marks = [...new Set([0, Math.floor(n / 2), n - 1])];
   return (
     <>
-      <Readout items={weeks} sel={sel} select={select} />
+      <Readout items={weeks} sel={sel} select={select} measure={measure} />
       <div ref={ref} className="us-chart">
         <svg
           height={height}
           viewBox={`0 0 ${width} ${height}`}
           role="img"
-          aria-label={`Value by week since ${weeks[0]!.short}`}
+          aria-label={`${measure.noun} by week since ${weeks[0]!.short}`}
           {...scrub((px) => Math.round(((px - 8) / (width - 16)) * (n - 1)), select)}
         >
           {[0, 1, 2, 3].map((i) => (
@@ -197,7 +199,7 @@ export function AllChart({ weeks }: { weeks: ReturnType<typeof allWeeks> }) {
           <path className="us-line us-draw" pathLength={1} d={line(0, full)} />
           {full < n ? <path className="us-line us-part" d={line(n - 2, n)} /> : null}
           <text className="us-strong" x={Math.max(0, Math.min(width - 62, x(peak) - 28))} y={y(weeks[peak]!.value) - 10}>
-            {usd(weeks[peak]!.value)}
+            {measure.text(weeks[peak]!.value)}
           </text>
           {marks.map((i) => (
             <text key={i} x={i === 0 ? 0 : i === n - 1 ? width : x(i)} y={height - 6} textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}>
@@ -210,7 +212,7 @@ export function AllChart({ weeks }: { weeks: ReturnType<typeof allWeeks> }) {
       </div>
       <ul className="sr-only">
         {weeks.map((w) => (
-          <li key={w.label}>{`${w.label}: ${usd(w.value)}`}</li>
+          <li key={w.label}>{`${w.label}: ${measure.text(w.value)}`}</li>
         ))}
       </ul>
     </>

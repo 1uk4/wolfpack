@@ -37,7 +37,7 @@ function sweep(root: string): void {
   }
 }
 
-/** Refuses agent runs that bypass `wolfpack run test`; gives the run one temp folder, removed at teardown. */
+/** Refuses agent runs that bypass `wolfpack run test`; gives the run one temp folder, removed at teardown, or first thing on exit. */
 export default function setup(): (() => void) | undefined {
   const msg = queueGateError(process.env);
   if (msg) throw new Error(msg);
@@ -56,7 +56,10 @@ export default function setup(): (() => void) | undefined {
   }
   const before = TEMP_VARS.map((k) => [k, process.env[k]] as const);
   for (const k of TEMP_VARS) process.env[k] = own;
+  const onExit = () => remove(own);
+  process.prependOnceListener("exit", onExit);
   return () => {
+    process.off("exit", onExit);
     for (const [k, v] of before) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;

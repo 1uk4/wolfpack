@@ -19,7 +19,7 @@ let savedMarker: string | undefined;
 beforeEach(() => {
   savedMarker = process.env.WOLFPACK_AGENT_RUN;
   delete process.env.WOLFPACK_AGENT_RUN;
-  root = mkdtempSync(join(tmpdir(), "wolfd-boot-"));
+  root = mkdtempSync(join(tmpdir(), "wb-"));
   const tier = { model: "claude-haiku-5-5", modelSource: "default", provider: "anthropic", piModel: "anthropic/claude-haiku-5-5" };
   writeFileSync(
     join(root, "models.json"),

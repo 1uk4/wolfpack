@@ -78,6 +78,16 @@ describe("runTurbo: runs turbo through pnpm with the shared cache", () => {
       expect(f.calls[0]!.opts.env).toEqual(env);
     }
   });
+  it("sets no eviction limits on a folder the user set through --cache-dir", () => {
+    for (const args of [
+      ["run", "build", "--cache-dir", "/tmp/c"],
+      ["run", "build", "--cache-dir=/tmp/c"],
+    ]) {
+      const f = fake({ status: 0 });
+      run(args, f);
+      expect(f.calls[0]!.opts.env).toEqual({ PATH: "/bin" });
+    }
+  });
   it("returns the child's exit code", () => {
     expect(run(["run", "build"], fake({ status: 2 })).code).toBe(2);
   });

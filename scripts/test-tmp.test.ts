@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, lutimesSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import setup from "../vitest.global-setup";
 
 const DEAD = 999999999;
@@ -15,14 +15,37 @@ const make = (name: string, daysOld: number) => {
 };
 
 describe("test run temp folder", () => {
+  beforeEach(() => void mkdirSync(root, { recursive: true }));
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("removes its own folder when the process exits without teardown, before other exit listeners", () => {
+    for (const k of ["TMPDIR", "TMP", "TEMP"]) vi.stubEnv(k, root);
+    const others = process.listeners("exit");
+
+    const teardown = setup();
+    const own = tmpdir();
+    const [first, ...rest] = process.listeners("exit");
+    expect(rest).toEqual(others);
+    (first as () => void)();
+    expect(existsSync(own)).toBe(false);
+
+    teardown?.();
+    expect(process.listeners("exit")).toEqual(others);
+  });
+
   it("removes only old folders of dead runs, and its own at the end", () => {
     const dead = make(`wpt-${DEAD}-aaaaaa`, 2);
     const kept = [make(`wpt-${process.ppid}-bbbbbb`, 2), make(`wpt-${DEAD}-cccccc`, 0), make(`wpt-${DEAD}-cccccc-copy`, 2), make("someone-else", 2)];
+    const target = make("target", 2);
+    writeFileSync(join(target, "file"), "x");
+    utimesSync(target, new Date(0), new Date(0));
+    const link = join(root, `wpt-${DEAD}-dddddd`);
+    symlinkSync(target, link);
+    lutimesSync(link, new Date(0), new Date(0));
+    kept.push(link, join(target, "file"));
     vi.stubEnv("TMPDIR", root);
     vi.stubEnv("TMP", root);
     vi.stubEnv("TEMP", root);

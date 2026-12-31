@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, normalize, relative } from "node:path";
 
@@ -46,6 +46,7 @@ export interface Closure {
   unresolved: string[];
 }
 
+/** One snapshot of the tree: what it has looked up once it never looks up again, so open a new one to see later changes. */
 export interface Resolver {
   closure(entries: string[]): Closure;
   /** `./x`, symlinks and `..` folded into the root-relative real path. */
@@ -255,30 +256,40 @@ function readJsonc(p: string): any {
   }
 }
 
+const scanned = new Map<string, { text: string; scan: Scan }>();
+
+function once<T>(fn: (key: string) => T): (key: string) => T {
+  const seen = new Map<string, T>();
+  return (key) => {
+    if (!seen.has(key)) seen.set(key, fn(key));
+    return seen.get(key)!;
+  };
+}
+
 interface TsConf {
   base: string;
   paths: Record<string, string[]>;
 }
 
-export function openResolver(rootIn: string): Resolver {
+export function openResolver(rootIn: string, tick?: () => void): Resolver {
   let root = rootIn;
   try {
     root = realpathSync(rootIn);
   } catch {
     /* keep */
   }
-  const sigOf = (rel: string) => {
+  const statOf = once((rel) => {
     try {
-      const s = statSync(join(root, rel));
-      return s.isFile() ? `${s.mtimeMs}:${s.size}` : undefined;
+      // most lookups name nothing: without this each of those costs a thrown error
+      return statSync(join(root, rel), { throwIfNoEntry: false });
     } catch {
       return undefined;
     }
-  };
-  const isFile = (rel: string) => sigOf(rel) !== undefined;
+  });
+  const isFile = (rel: string) => statOf(rel)?.isFile() === true;
 
   /** The root-relative real path of `rel`, and whether it left the tree. */
-  const canonOf = (rel: string): { rel: string; outside: boolean } => {
+  const canonOf = once((rel): { rel: string; outside: boolean } => {
     const n = normalize(rel).replace(/^\.\//, "");
     try {
       const real = relative(root, realpathSync(join(root, n)));
@@ -287,33 +298,29 @@ export function openResolver(rootIn: string): Resolver {
     } catch {
       return { rel: n === "" ? "." : n, outside: false };
     }
-  };
+  });
 
-  // Scans are cached per file but revalidated by mtime and size, so one resolver can serve a whole run (the key is made
-  // before and after the run, and a file edited in between must be read again).
-  const scans = new Map<string, { sig: string; scan: Scan }>();
-  const scanOf = (rel: string): Scan | null => {
-    const sig = sigOf(rel);
-    if (sig === undefined) return null;
-    const hit = scans.get(rel);
-    if (hit?.sig === sig) return hit.scan;
+  const scanOf = once((rel): Scan | null => {
+    if (!isFile(rel)) return null;
     try {
       const text = readFileSync(join(root, rel), "utf8");
+      const id = join(root, rel);
+      const hit = scanned.get(id);
+      if (hit?.text === text) return hit.scan;
       const s = CODE.test(rel) ? scan(text, /(^|\/)vitest\.(?:config|setup|workspace)[^/]*$/.test(rel)) : { specs: [], setup: [], data: [], risks: [] };
-      scans.set(rel, { sig, scan: s });
+      scanned.set(id, { text, scan: s });
       return s;
     } catch {
       return null;
     }
-  };
+  });
 
-  const tsCache = new Map<string, { sig: string; conf: TsConf | null | "bad" }>();
+  const tsCache = new Map<string, TsConf | null | "bad">();
   /** The effective compilerOptions.paths of a tsconfig, through `extends`. null: none; "bad": unreadable. */
   const loadTs = (rel: string, depth = 0): TsConf | null | "bad" => {
-    const sig = sigOf(rel);
-    if (sig === undefined) return depth ? "bad" : null;
+    if (!isFile(rel)) return depth ? "bad" : null;
     const hit = tsCache.get(rel);
-    if (hit?.sig === sig) return hit.conf;
+    if (hit !== undefined) return hit;
     const j = readJsonc(join(root, rel));
     let conf: TsConf | null | "bad";
     if (!j || typeof j !== "object" || depth > 8) conf = "bad";
@@ -333,16 +340,16 @@ export function openResolver(rootIn: string): Resolver {
       else if (inherited && co?.baseUrl !== undefined) conf = { base: join(dirname(rel), co.baseUrl), paths: inherited.paths };
       else conf = inherited;
     }
-    tsCache.set(rel, { sig, conf });
+    tsCache.set(rel, conf);
     return conf;
   };
-  const pathsFor = (dir: string): TsConf | null | "bad" => {
+  const pathsFor = once((dir): TsConf | null | "bad" => {
     for (let d = dir; ; d = dirname(d)) {
       const v = loadTs(join(d, "tsconfig.json"));
       if (v) return v;
       if (d === "." || d === "" || d === "/") return null;
     }
-  };
+  });
 
   // Workspace packages: name → directory, from the globs of pnpm-workspace.yaml.
   let workspace: Map<string, string> | undefined;
@@ -402,13 +409,15 @@ export function openResolver(rootIn: string): Resolver {
   };
 
   type Res = { file: string } | { external: true; dist?: string[] } | { why: string };
-  const resolveSpec = (from: string, spec: string): Res => {
+  const resolveSpec = (from: string, spec: string): Res => specFrom(`${dirname(from)}\0${spec}`);
+  const specFrom = once((key): Res => {
+    const [dir, spec] = key.split("\0") as [string, string];
     if (spec.startsWith(".")) {
-      const f = tryFile(join(dirname(from), spec));
+      const f = tryFile(join(dir, spec));
       return f ? { file: f } : { why: `cannot resolve "${spec}"` };
     }
     if (spec.startsWith("node:") || builtinModules.includes(spec)) return { external: true };
-    const ts = pathsFor(dirname(from));
+    const ts = pathsFor(dir);
     if (ts === "bad") return { why: `cannot resolve "${spec}": a tsconfig cannot be read` };
     if (ts) {
       for (const [pat, targets] of Object.entries(ts.paths)) {
@@ -429,10 +438,10 @@ export function openResolver(rootIn: string): Resolver {
     if (pkgDir === undefined) return { external: true };
     const d = workspaceDist(pkgDir);
     return "why" in d ? { why: `"${spec}": ${d.why}` } : { external: true, dist: d.dist };
-  };
+  });
 
   /** Files under `dir` (root-relative), or undefined when there are too many or they are too big. */
-  const walk = (dir: string): string[] | undefined => {
+  const walk = once((dir): string[] | undefined => {
     const out: string[] = [];
     let bytes = 0;
     const seen = new Set<string>();
@@ -466,7 +475,82 @@ export function openResolver(rootIn: string): Resolver {
       return true;
     };
     return rec(dir) ? out : undefined;
+  });
+
+  const linksOf = once((f) => {
+    const out = { code: [] as string[], data: [] as string[], dist: [] as string[], unresolved: [] as string[] };
+    const s = scanOf(f)!;
+    for (const r of s.risks) out.unresolved.push(`${f}: ${r}`);
+    for (const spec of s.specs) {
+      const r = resolveSpec(f, spec);
+      if ("file" in r) (CODE.test(r.file) ? out.code : out.data).push(r.file);
+      else if ("why" in r) out.unresolved.push(`${f}: ${r.why}`);
+      else out.dist.push(...(r.dist ?? []));
+    }
+    for (const lit of s.setup)
+      for (const cand of [join(dirname(f), lit), lit])
+        if (!lit.startsWith("/")) {
+          const hit = tryFile(cand);
+          if (hit) {
+            out.code.push(hit);
+            break;
+          }
+        }
+    return out;
+  });
+
+  interface Named {
+    n: number;
+    lit: string;
+    cand: string;
+    dir: boolean;
+  }
+  const caseBlindNamesIn = once((dir) => {
+    try {
+      return new Set(readdirSync(join(root, dir)).map((n) => n.toLowerCase()));
+    } catch {
+      return undefined;
+    }
+  });
+  const literalsOf = once((f) =>
+    scanOf(f)!.data.map((lit) => ({ lit, head: normalize(lit) === lit && !lit.startsWith(".") ? lit.split("/", 1)[0]! : undefined })),
+  );
+  const namedByBase = new Map<string, Map<string, Named[]>>();
+  const namedFrom = (f: string, base: string): Named[] => {
+    let byFile = namedByBase.get(base);
+    if (!byFile) namedByBase.set(base, (byFile = new Map()));
+    let out = byFile.get(f);
+    if (out) return out;
+    out = [];
+    const under = base === "." ? "" : `${base}/`;
+    for (const [n, { lit, head }] of literalsOf(f).entries()) {
+      if (head !== undefined && /^[ -~]*$/.test(head) && caseBlindNamesIn(base)?.has(head.toLowerCase()) === false) continue;
+      const cand = head !== undefined ? under + lit : join(base, lit);
+      if (cand.startsWith("..")) continue;
+      const st = statOf(cand);
+      if (st?.isFile() || st?.isDirectory()) out.push({ n, lit, cand, dir: st.isDirectory() });
+    }
+    byFile.set(f, out);
+    return out;
   };
+
+  const dataDirs = once((d) => DATA_DIRS.map((sub) => join(d, sub)).filter((dir) => existsSync(join(root, dir))));
+
+  const entryFiles = once((dir) => {
+    let names: string[] = [];
+    try {
+      names = readdirSync(join(root, dir));
+    } catch {
+      /* gone */
+    }
+    const data = names.filter((n) => !CODE.test(n) && isFile(join(dir, n))).map((n) => join(dir, n));
+    const configs: string[] = [];
+    for (let d = dir; ; d = dirname(d)) {
+      for (const c of CONFIG_ENTRIES) if (isFile(join(d, c))) configs.push(join(d, c));
+      if (d === "." || d === "" || d === "/") break;
+    }
+    return { data, configs };
+  });
 
   return {
     canon: (rel) => canonOf(rel).rel,
@@ -481,21 +565,14 @@ export function openResolver(rootIn: string): Resolver {
       const seenLit = new Set<string>();
       // vitest runs with the repo root as cwd, the console's tsx run with apps/console: literals are read from either
       const cwds = entries.some((e) => e.startsWith("apps/console/")) ? ["apps/console"] : [];
-      for (const e of entries) {
-        let names: string[] = [];
-        try {
-          names = readdirSync(join(root, dirname(e)));
-        } catch {
-          /* gone */
-        }
-        for (const n of names) if (!CODE.test(n) && isFile(join(dirname(e), n))) data.add(join(dirname(e), n));
-        // vitest config and setup files above the entry
-        for (let d = dirname(e); ; d = dirname(d)) {
-          for (const c of CONFIG_ENTRIES) if (isFile(join(d, c))) stack.push(join(d, c));
-          if (d === "." || d === "" || d === "/") break;
-        }
+      const entryDirs = entries.map((e) => dirname(e));
+      for (const dir of entryDirs) {
+        const near = entryFiles(dir);
+        near.data.forEach((d) => data.add(d));
+        stack.push(...near.configs);
       }
       while (stack.length) {
+        tick?.();
         const raw = stack.pop()!;
         const c = canonOf(raw);
         if (c.outside) {
@@ -504,59 +581,36 @@ export function openResolver(rootIn: string): Resolver {
         }
         const f = c.rel;
         if (files.has(f)) continue;
-        const s = scanOf(f);
-        if (!s) {
+        if (!scanOf(f)) {
           unresolved.add(`${f}: cannot be read`);
           continue;
         }
         files.add(f);
         dirs.add(dirname(f));
-        for (const r of s.risks) unresolved.add(`${f}: ${r}`);
-        for (const spec of s.specs) {
-          const r = resolveSpec(f, spec);
-          if ("file" in r) {
-            if (CODE.test(r.file)) stack.push(r.file);
-            else data.add(r.file);
-          } else if ("why" in r) unresolved.add(`${f}: ${r.why}`);
-          else r.dist?.forEach((d) => dist.add(d));
-        }
-        for (const lit of s.setup)
-          for (const cand of [join(dirname(f), lit), lit])
-            if (!lit.startsWith("/")) {
-              const hit = tryFile(cand);
-              if (hit) {
-                stack.push(hit);
-                break;
-              }
-            }
-        for (const lit of s.data) {
-          for (const base of new Set([dirname(f), ...entries.map((e) => dirname(e)), ".", ...cwds])) {
-            const cand = normalize(join(base, lit));
-            if (cand.startsWith("..") || seenLit.has(cand)) continue;
-            seenLit.add(cand);
-            let st;
-            try {
-              st = statSync(join(root, cand));
-            } catch {
-              continue; // names nothing in the repo
-            }
-            if (st.isFile()) {
-              if (CODE.test(cand)) stack.push(cand); // a script named by a literal: follow its imports
-              else if (/\.(?:sh|bash|zsh|py|rb|pl|command)$/.test(cand))
-                unresolved.add(`${f}: "${lit}" names ${cand}, a script whose own reads cannot be followed`);
-              else data.add(cand);
-            } else if (st.isDirectory()) {
-              const list = walk(cand);
-              if (!list) unresolved.add(`${f}: "${lit}" names ${cand}, which holds more than ${MAX_DIR_FILES} files or ${MAX_DIR_BYTES >> 20} MB`);
-              else list.forEach((p) => data.add(p));
-            }
+        const links = linksOf(f);
+        for (const u of links.unresolved) unresolved.add(u);
+        for (const d of links.data) data.add(d);
+        for (const d of links.dist) dist.add(d);
+        for (const d of links.code) stack.push(d);
+        const bases = [...new Set([dirname(f), ...entryDirs, ".", ...cwds])];
+        const hits = bases.flatMap((b) => namedFrom(f, b)).sort((a, b) => a.n - b.n);
+        for (const { lit, cand, dir } of hits) {
+          if (seenLit.has(cand)) continue;
+          seenLit.add(cand);
+          if (!dir) {
+            if (CODE.test(cand)) stack.push(cand); // a script named by a literal: follow its imports
+            else if (/\.(?:sh|bash|zsh|py|rb|pl|command)$/.test(cand))
+              unresolved.add(`${f}: "${lit}" names ${cand}, a script whose own reads cannot be followed`);
+            else data.add(cand);
+          } else {
+            const list = walk(cand);
+            if (!list) unresolved.add(`${f}: "${lit}" names ${cand}, which holds more than ${MAX_DIR_FILES} files or ${MAX_DIR_BYTES >> 20} MB`);
+            else list.forEach((p) => data.add(p));
           }
         }
       }
       for (const d of dirs) {
-        for (const sub of DATA_DIRS) {
-          const dir = join(d, sub);
-          if (!existsSync(join(root, dir))) continue;
+        for (const dir of dataDirs(d)) {
           const list = walk(dir);
           if (!list) unresolved.add(`${dir}: more than ${MAX_DIR_FILES} files or ${MAX_DIR_BYTES >> 20} MB`);
           else list.forEach((p) => data.add(p));
@@ -567,29 +621,43 @@ export function openResolver(rootIn: string): Resolver {
   };
 }
 
-/** Content hash of root-relative files (missing ones count as "gone"). */
-export function hashFiles(root: string, files: string[]): string {
+/** A file's content, undefined when deleted; else throws (also a dangling symlink), so no stored pass can match. */
+export function readIfPresent(path: string): Buffer | undefined {
+  try {
+    return readFileSync(path);
+  } catch (err) {
+    if (!lstatSync(path, { throwIfNoEntry: false })) return undefined;
+    throw err;
+  }
+}
+
+/** The file names a git command lists. NUL-separated (`-z`): without it git quotes unusual names. Throws on a name that is not UTF-8 unless `strict` is off. */
+export function gitNames(root: string, args: string[], strict = true): string[] {
+  const out = execFileSync("git", [...args, "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
+  if (strict && out.includes("\uFFFD")) throw new Error("a file name is not UTF-8");
+  return out.split("\0").filter(Boolean);
+}
+
+/** Content hash of root-relative files (deleted ones count as "gone"). */
+export function hashFiles(root: string, files: string[], tick?: () => void): string {
   const h = createHash("sha256");
   for (const f of files) {
+    tick?.();
     h.update(`${f}\0`);
-    try {
-      h.update(readFileSync(join(root, f)));
-    } catch {
-      h.update("gone");
-    }
+    h.update(readIfPresent(join(root, f)) ?? "gone");
     h.update("\0");
   }
   return h.digest("hex");
 }
 
 /** Tracked and untracked (not ignored) files matching `re`, root-relative. */
-export function listFiles(root: string, re: RegExp): string[] {
-  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
-  return [...new Set(out.split("\n").filter((f) => f && re.test(f) && existsSync(join(root, f))))].sort();
+export function listFiles(root: string, re: RegExp, strict = true): string[] {
+  const names = gitNames(root, ["ls-files", "--cached", "--others", "--exclude-standard"], strict);
+  return [...new Set(names.filter((f) => re.test(f) && existsSync(join(root, f))))].sort();
 }
 
 /** The console's test files (apps/console/src and apps/console/scripts, next to their sources; run with tsx --test). */
-export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/);
+export const consoleTestFiles = (root: string, strict = true) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/, strict);
 
 /** The test files (among `candidates`) whose closure holds one of `files`, with the union of their closures. */
 export function relatedTests(root: string, files: string[], candidates: string[], r: Resolver = openResolver(root)): { tests: string[]; closure: Closure } {

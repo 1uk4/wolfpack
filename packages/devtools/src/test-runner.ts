@@ -4,7 +4,7 @@
  * the cache. Vitest is resolved from the repo and run with node, never through npx or a package manager, so it works
  * under npm and pnpm alike.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,7 +20,7 @@ export function configDefinesProjects(root: string): boolean {
   return false;
 }
 import { openCache, cacheKeyInfo } from "./test-cache.js";
-import { consoleTestFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
+import { consoleTestFiles, openResolver, relatedTests } from "./test-closure.js";
 import { type MemoryWatch, overLine, recordPeaks, watchMemory } from "./test-memory.js";
 import { formatWait, openQueue, QueueCancelled, QUEUE_TIMEOUT_MS, type Ticket } from "./test-queue.js";
 
@@ -165,9 +165,10 @@ type Plan =
 const MAX_AGENT_CONSOLE_FILES = 5;
 /** How long a finished test process's output pipe may keep draining before the group is killed and the pipe destroyed. */
 const DRAIN_MS = 500;
+const SAY_AFTER_MS = 2000;
 
 /** Which runner the (root-relative) arguments belong to. A console run with no named test file is a whole-suite run. */
-function planFor(args: string[], root: string, agent: boolean, resolver: Resolver): Plan {
+function planFor(args: string[], root: string, agent: boolean, tick: () => void): Plan {
   const paths: string[] = [];
   let namePattern: string | undefined;
   for (let i = 1; i < args.length; i++) {
@@ -179,7 +180,7 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   if (args[0] === "related") {
     // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
-    const tests = relatedTests(root, paths, consoleTestFiles(root), resolver).tests;
+    const tests = relatedTests(root, paths, consoleTestFiles(root, false), openResolver(root, tick)).tests;
     return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
   }
   for (const p of paths) {
@@ -193,6 +194,15 @@ function planFor(args: string[], root: string, agent: boolean, resolver: Resolve
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES)
     return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
+}
+
+function isCheckout(root: string): boolean {
+  try {
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: root, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** `related a.ts --flag` → `run <selected tests> --flag`: vitest runs exactly the files the cache key covers. */
@@ -251,8 +261,16 @@ export async function runTests(o: RunOptions): Promise<number> {
   const signals = o.signals ?? process;
   const now = o.now ?? Date.now;
   const grace = o.killGraceMs ?? KILL_GRACE_MS;
-  const resolver = openResolver(o.root);
-  const plan = planFor(o.args, o.root, isAgentRun(env), resolver);
+  const sayIfSlow = (doing: string) => {
+    const started = now();
+    let told = false;
+    return () => {
+      if (told || now() - started <= SAY_AFTER_MS) return;
+      told = true;
+      log(`wolfpack test: working out ${doing}`);
+    };
+  };
+  const plan = planFor(o.args, o.root, isAgentRun(env), sayIfSlow("which console tests to run"));
   if (plan.kind === "refused") {
     log(`wolfpack test: ${plan.why}`);
     return EXIT_REFUSED;
@@ -322,9 +340,15 @@ export async function runTests(o: RunOptions): Promise<number> {
   let said = false;
   let selected: string[] | undefined;
   const keyNow = (first = false) => {
+    const tick = sayIfSlow(`the cache key ${first ? "before the run (what these tests depend on)" : "again (did anything change during the run?)"}`);
     try {
-      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, resolver });
+      const info = cacheKeyInfo({ root: o.root, args: o.args, vitestVersion: resolved.version, env, tick });
       if (first) selected = info.tests;
+      // console tests are picked before the key is made: a key that lists others covers tests this run would not execute
+      if (plan.kind === "console" && o.args[0] === "related" && String(info.tests ?? info.conservativeTests) !== String(plan.files)) {
+        log("wolfpack test: the cache key lists other tests than this run picked; this run skips the cache");
+        return undefined;
+      }
       if (info.uncacheable) {
         if (first) log("wolfpack test: a test carries `// wolfpack-test: no-cache` (it reads repo files); this run skips the cache");
         return undefined;
@@ -334,8 +358,9 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);
       }
       return info.key;
-    } catch {
-      return undefined; // not a git checkout: no cache
+    } catch (e) {
+      if (isCheckout(o.root)) log(`wolfpack test: could not work out the cache key (${(e as Error).message.split("\n")[0]}); this run skips the cache`);
+      return undefined; // no key, no cache
     }
   };
   const key = cache ? keyNow(true) : undefined;
@@ -446,8 +471,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* gone */
       }
     };
-    // The console's output is piped (node then prints TAP) and passed on, so a file that hit the limit can be named.
-    // Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
+    // Piped console output is TAP: it names a file that hit the per-file limit (a top-level `not ok`
+    // followed by testTimeoutFailure).
     // testTimeoutFailure names a file that ran out of time.
     const timedOutFiles: string[] = [];
     const tapFailures: string[] = [];
@@ -474,8 +499,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: could not start the test runner: ${e.message}`);
         res(1);
       });
-      // Settle on the process's exit, not on its pipe closing: a grandchild that inherited the pipe would hold the run open.
-      // After a short drain the group is killed and the pipe destroyed.
+      // Exit, not pipe close: a grandchild that inherited the pipe would hold the run open.
       child.on("exit", (c, sig) => {
         const result = c ?? (sig ? 128 + (SIGNUM[sig] ?? 1) : 1);
         const out = child.stdout;
@@ -537,9 +561,11 @@ export async function runTests(o: RunOptions): Promise<number> {
 
     // 4. Remember a pass, together with the test files that actually ran, but only if the tree is exactly what it was
     // when the key was made (it may have been edited while we waited or ran).
-    if (cache && key && code === 0 && keyNow() === key && plan.kind === "console") {
+    // (a run stopped for memory is never stored: the limit is not part of the cache key)
+    const unchanged = cache && key && (code === 0 || !over.length) && keyNow() === key;
+    if (unchanged && code === 0 && plan.kind === "console") {
       if (consoleFiles.length) cache.store(key, { status: "pass", files: consoleFiles, args: o.args });
-    } else if (cache && key && code === 0 && keyNow() === key) {
+    } else if (unchanged && code === 0) {
       try {
         const files = reportedFiles(reportFile);
         if (files.length) cache.store(key, { status: "pass", files, args: o.args });
@@ -547,8 +573,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* nothing to remember */
       }
     }
-    // (a run stopped for memory is never stored: the limit is not part of the cache key)
-    if (cache && key && code !== 0 && !over.length && keyNow() === key) {
+    if (unchanged && code !== 0) {
       const files = plan.kind === "console" ? consoleFiles : readFailedFiles(reportFile);
       cache.store(key, {
         status: "fail",

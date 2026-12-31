@@ -20,7 +20,7 @@ export interface GoogleSetupProps {
   save: (body: PutGoogleClientBody) => Promise<{ ok: true } | { ok: false; error: { code?: string } }>;
   onReady: (choice: GoogleChoice) => void;
   backHref: string;
-  fixed?: { choice: GoogleChoice; cancel: () => void };
+  fixed?: { choice: GoogleChoice; cancel: () => void; start?: GoogleStep };
   at?: { step: GoogleStep; go: (step: GoogleStep) => void };
 }
 
@@ -287,7 +287,7 @@ function Steps({
 }: GoogleSetupProps & { status: GoogleClientStatus; saving: () => void }): ReactNode {
   const [choice, setChoice] = useState<GoogleChoice>(fixed?.choice ?? { gmail: "read", calendar: "read" });
   const valid = canContinue(choice);
-  const [own, setOwn] = useState<GoogleStep>(fixed ? "project" : "choose");
+  const [own, setOwn] = useState<GoogleStep>(fixed ? (fixed.start ?? "project") : "choose");
   const step = at?.step ?? own;
   const go = at?.go ?? setOwn;
   const first = useRef(step);

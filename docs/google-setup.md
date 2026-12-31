@@ -67,6 +67,8 @@ With a work or school account, your administrator may block some of these steps.
    4. Read the data policy, tick **I agree**, and choose **Continue**.
 5. Google shows a **Client ID** and a **Client Secret**. Keep this page open. Google may not show the secret again.
 
+Google can give several projects the same name (`my-project`), so tell them apart by the **project ID**. The Client ID and Client Secret must come from the same client, in the same project.
+
 Google's pages change. If yours looks different, follow [Google's quick setup for personal use](https://developers.google.com/workspace/guides/configure-mcp-servers) and pick a Desktop app.
 
 ## Turn on the APIs
@@ -175,7 +177,8 @@ The console has no button that only removes the saved secret. It is in `google-c
 |---|---|
 | The console says **Google needs a Wolfpack hub** | Set up a hub first. |
 | Google says `client_user_mismatch` | Sign in with the account that owns the project. |
-| The console says the address is from an older sign-in | Choose **Sign in again** and paste the new address. |
+| The console says Google did not accept the Client ID or Secret | Choose **Enter the Client ID and Secret again** and copy both from the same client. Check the project ID at the top of Google's page. |
+| The console says the sign-in code was used or has expired, or the address is from another or an older sign-in | Choose **Sign in again** and paste the new address. |
 | The wolf gets a 403 saying an API is not enabled | [Turn on the APIs](#turn-on-the-apis) in the same project. Wait a few minutes. |
 | The connection shows **Needs sign-in** | Sign in again. Google ends a sign-in if you revoke it, change your password (with Gmail), or do not use it for six months. See [Google's list](https://developers.google.com/identity/protocols/oauth2#expiration). |
 | The sign-in stops after 7 days | The project is External and in Testing. Make a new project in Personal mode. |

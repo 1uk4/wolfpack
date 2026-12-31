@@ -3,6 +3,7 @@ export * from "./schema/cards/ask.js";
 export * from "./schema/connections/connections.js";
 export * from "./schema/connections/google-client.js";
 export * from "./schema/connections/google.js";
+export * from "./schema/connections/sign-in-failure.js";
 export * from "./schema/connections/tool-asks.js";
 export * from "./routes.js";
 export * from "./schema/common/paging.js";

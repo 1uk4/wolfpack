@@ -358,6 +358,10 @@ describe("wolfpack test runner: a change during the run", () => {
       'fs.mkdirSync("apps/lib/dist", { recursive: true }); fs.writeFileSync("apps/lib/package.json", \'{"name":"@x/lib","main":"./dist/i.js"}\'); fs.writeFileSync("apps/lib/dist/i.js", "1");',
       drop("apps"),
     ));
+  it("reruns after a file named by a string, missing at the start, was created mid-run", () => {
+    w("src/t.test.ts", 'const l = "later.txt";\n');
+    return rerunsAfter('fs.writeFileSync("later.txt", "1");', drop("later.txt"));
+  });
   it("reruns after a file was added mid-run to a folder the test reads", () => rerunsAfter('fs.writeFileSync("data/two.txt", "2");', drop("data/two.txt")));
 });
 

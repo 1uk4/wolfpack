@@ -1,8 +1,3 @@
-/**
- * Send keys (work-wolfpack-ojSjYN3). `<dataDir>/send-keys/keys.json` holds the sha256 of each key, never the key; `last-used.json` holds the
- * last use, written debounced. Only the send route and the owner's management routes read this store: a send key is not a login.
- * The running hub is the only writer (it holds the data dir's writer lock), so the file is read once.
- */
 import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { createSecretFilesPort, type SecretFilesPort } from "../../ports/secret-files.js";
@@ -21,28 +16,51 @@ export interface StoredSendKey {
 const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
 export const sendKeysDir = (dataDir: string): string => join(dataDir, "send-keys");
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isKey = (k: unknown): k is StoredSendKey => isRecord(k) && ["id", "hash", "wolf", "label", "createdAt"].every((f) => typeof k[f] === "string");
+
 export function createSendKeyStore(dataDir: string, now: () => number = Date.now, files: SecretFilesPort = createSecretFilesPort()) {
   const file = join(sendKeysDir(dataDir), "keys.json");
   const usedFile = join(sendKeysDir(dataDir), "last-used.json");
-  const read = <T>(path: string, empty: T): T => {
+  const read = (path: string): unknown => {
     try {
-      return JSON.parse(files.read(path)) as T;
+      return JSON.parse(files.read(path));
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return empty;
-      // A parse error's message quotes the file: say which file only. Throwing keeps a damaged store from being read as empty and overwritten.
-      throw new Error(`hubd: cannot read ${path}`);
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      throw e;
     }
   };
-  let cache: StoredSendKey[] | undefined;
-  const keys = (): StoredSendKey[] => (cache ??= read<{ keys: StoredSendKey[] }>(file, { keys: [] }).keys);
+  const load = (): StoredSendKey[] | undefined => {
+    try {
+      const doc = read(file);
+      if (doc === undefined) return [];
+      if (isRecord(doc) && Array.isArray(doc.keys) && doc.keys.every(isKey)) return doc.keys;
+    } catch {
+      // never the error: a parse error quotes the file
+    }
+    console.error(`hubd: send keys are unavailable: cannot read ${file}`);
+    return undefined;
+  };
+  const loaded = load();
+  let cache = loaded ?? [];
+  const keys = (): StoredSendKey[] => cache;
   const save = (next: StoredSendKey[]): void => {
     files.ensureDir(sendKeysDir(dataDir), 0o700);
-    files.writeAtomic(file, JSON.stringify({ keys: next }) + "\n");
+    files.writeAtomic(file, JSON.stringify({ keys: next }) + "\n", { durable: true });
     cache = next;
   };
 
+  const loadUsed = (): [string, string][] => {
+    try {
+      const doc = read(usedFile);
+      if (isRecord(doc)) return Object.entries(doc).filter((e): e is [string, string] => typeof e[1] === "string");
+    } catch {
+      // only the "last used" column is lost
+    }
+    return [];
+  };
   let used: Map<string, string> | undefined;
-  const lastUsed = (): Map<string, string> => (used ??= new Map(Object.entries(read<Record<string, string>>(usedFile, {}))));
+  const lastUsed = (): Map<string, string> => (used ??= new Map(loadUsed()));
   let timer: NodeJS.Timeout | undefined;
   const flush = (): void => {
     if (!timer) return;
@@ -57,6 +75,7 @@ export function createSendKeyStore(dataDir: string, now: () => number = Date.now
   };
 
   return {
+    damaged: loaded === undefined,
     create(wolf: string, label: string): { record: StoredSendKey; key: string } {
       const key = SEND_KEY_PREFIX + randomBytes(32).toString("base64url");
       const record = { id: `sk-${randomBytes(8).toString("hex")}`, hash: sha256(key), wolf, label, createdAt: new Date(now()).toISOString() };
@@ -65,7 +84,7 @@ export function createSendKeyStore(dataDir: string, now: () => number = Date.now
     },
     verify(key: string): StoredSendKey | undefined {
       if (!key.startsWith(SEND_KEY_PREFIX)) return undefined;
-      const hash = sha256(key); // a lookup by hash: timing tells nothing about the key itself
+      const hash = sha256(key);
       return keys().find((k) => k.hash === hash);
     },
     has: (id: string): boolean => keys().some((k) => k.id === id),

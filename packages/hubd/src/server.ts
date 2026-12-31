@@ -504,11 +504,13 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const m = wolfMessages.get(id);
       for (const h of new Set([hostOf(m.to), hostOf(m.from)])) if (h) void delivery.deliver(h, { force: true });
     };
+    const sendOutbox = createSendOutbox(opts.dataDir, !sendKeys.damaged);
     const outgoing = createSendDelivery({
-      outbox: createSendOutbox(opts.dataDir),
+      outbox: sendOutbox,
       hostOf,
       run: (h, r) => commandHub.run(h, r),
       keyIsOn: sendKeys.has,
+      off: sendKeys.damaged || sendOutbox.damaged,
       now: () => (opts.now ?? Date.now)(),
       ...(opts.sendRetryMs !== undefined ? { retryMs: opts.sendRetryMs } : {}),
     });
@@ -577,18 +579,19 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     if (await registry.readPack().catch(() => undefined)) pruneConnections();
     registry.onChange(pruneConnections);
-    // A send key follows its wolf out of the pack, so a later wolf of the same name does not inherit it.
-    const pruneSendKeys = () => {
+    // A gone wolf's keys go off, so a namesake does not inherit them. Judged on the pack as read: a failed read switches nothing off.
+    const pruneSendKeys = async () => {
       try {
-        const wolves = registry.list("wolves") as { name: string; status?: string }[];
-        const here = new Set(wolves.filter((w) => w.status !== "retired").map((w) => w.name));
+        const pack = await registry.readPack();
+        if (!pack || outgoing.off) return;
+        const here = new Set(Object.entries(pack.wolves).flatMap(([name, w]) => (w.status === "retired" ? [] : [name])));
         if (sendKeys.removeWhere((k) => !here.has(k.wolf))) outgoing.prune();
       } catch {
         console.error("hubd: switching off a gone wolf's send keys failed");
       }
     };
-    if (await registry.readPack().catch(() => undefined)) pruneSendKeys();
-    registry.onChange(pruneSendKeys);
+    await pruneSendKeys();
+    registry.onChange(() => void pruneSendKeys());
     registry.onChange(() => {
       void registry
         .readPack()

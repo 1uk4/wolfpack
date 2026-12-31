@@ -158,7 +158,6 @@ async function probe(base: string, r: { method: string; path: string }, headers:
   }
 }
 
-/** The status the machine link upgrade is answered with. */
 function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = request(url, { headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" } });
@@ -214,7 +213,6 @@ describe("route table (behaviour)", () => {
       for (const [k, h] of Object.entries(kinds)) row[k] = await probe(hub.url, r, h);
       table[key(r)] = row;
     }
-    // A send key is a login nowhere: not on a route, not on a path no route owns, not on the machine link.
     const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send"]);
     expect(Object.keys(table).filter((k) => !open.has(k) && !table[k]!.sendKey!.startsWith("401"))).toEqual([]);
     expect(table["POST /v1/send"]!.sendKey).toBe("handler"); // past the key check: `{}` is a bad body

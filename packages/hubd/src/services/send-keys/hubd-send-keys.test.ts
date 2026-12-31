@@ -1,5 +1,5 @@
-/** Send keys on the hub (work-wolfpack-ojSjYN3): fake machines (playing workerd) record the `wolf.send` frames. */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,6 @@ async function eventually(cond: () => unknown, what: string): Promise<void> {
   }
 }
 
-/** How a fake machine answers `wolf.send`; "silent" never answers. */
 type Answer = "accepted" | "unavailable" | "refused" | "unsupported" | "silent";
 type Sent = { wolf: string; requestId: string; text: string };
 
@@ -93,10 +92,26 @@ async function setup(opts: Partial<HubOptions> = {}) {
     await servers.pop()!.close();
     hub = await start();
   };
-  return { dir, cast, req, createKey, retire, send, list, machine, restart, url: () => hub.url };
+  const stop = async () => void (await servers.pop()!.close());
+  const close = () => hub.close();
+  async function slowSend(key: string, id: string) {
+    const body = JSON.stringify({ id, text: "slow" });
+    const r = request(`${hub.url}/v1/send`, { method: "POST", headers: { ...bearer(key), "Content-Length": Buffer.byteLength(body) } });
+    const answer = new Promise<{ status: number; body: any }>((resolve, reject) => {
+      r.on("error", reject);
+      r.on("response", (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () => resolve({ status: res.statusCode!, body: JSON.parse(text) }));
+      });
+    });
+    r.write(body.slice(0, 5));
+    await sleep(100); // past the first key check
+    return { answer, finish: () => r.end(body.slice(5)) };
+  }
+  return { dir, cast, req, createKey, retire, send, list, machine, restart, stop, start: async () => void (hub = await start()), close, slowSend, url: () => hub.url };
 }
 
-/** Every file under `dir`, as text. */
 function disk(dir: string): string {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .map((f) => join(dir, f))
@@ -165,6 +180,42 @@ describe("sending with a send key", () => {
     const a = await t.createKey();
     expect(await t.retire("alpha")).toBe(200);
     await eventually(async () => (await t.send(a.key, "1")).status === 401, "key switched off");
+  });
+});
+
+describe("a key that stops working", () => {
+  it("delivers nothing when the key is switched off while the body is arriving", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    const alpha = await t.machine("alpha");
+    const slow = await t.slowSend(a.key, "1");
+    await t.req(t.cast.operator, "DELETE", `/v1/send-keys/${a.id}`);
+    slow.finish();
+    expect((await slow.answer).status).toBe(401);
+    expect(alpha.got).toEqual([]);
+  });
+
+  it("switches a wolf's keys off when the wolf is removed from the pack", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    const got = await fetch(`${t.url()}/v1/pack`, { headers: t.cast.operator });
+    const { pack } = (await got.json()) as any;
+    delete pack.wolves.alpha;
+    const put = await t.req({ ...t.cast.operator, "If-Match": got.headers.get("etag")! }, "PUT", "/v1/pack", { pack });
+    expect(put.status).toBe(200);
+    await eventually(async () => (await t.send(a.key, "1")).status === 401, "key switched off");
+  });
+
+  it("answers an unknown and a switched-off key alike", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    await t.req(t.cast.operator, "DELETE", `/v1/send-keys/${a.id}`);
+    const seen = async (key: string) => {
+      const r = await t.send(key, "1");
+      const { requestId: _id, ...error } = r.body.error;
+      return [r.status, { ...r.body, error }];
+    };
+    expect(await seen(a.key)).toEqual(await seen("wpsend_neverexisted"));
   });
 });
 
@@ -264,6 +315,35 @@ describe("waiting messages", () => {
     expect(texts(alpha)).toEqual(["for later"]);
   });
 
+  it("keeps a message it called waiting while the machine is too old to take it, also after a hub restart", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    expect((await t.send(a.key, "1", "rollout")).body).toEqual(HELD);
+    await t.restart();
+    const oldWorkerd = await t.machine("alpha", { commands: [] });
+    await sleep(100);
+    expect((await t.list())[0].waiting).toBe(1);
+    oldWorkerd.ws.terminate();
+    const oldWolfd = await t.machine("alpha", { answer: "unsupported" });
+    await eventually(() => oldWolfd.got.length === 1, "tried");
+    await sleep(50);
+    expect((await t.list())[0].waiting).toBe(1);
+    oldWolfd.ws.terminate();
+    const current = await t.machine("alpha");
+    await eventually(async () => (await t.list())[0].waiting === 0, "delivered");
+    expect(texts(current)).toEqual(["rollout"]);
+  });
+
+  it("answers waiting to a send whose body finishes while the hub stops", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    const slow = await t.slowSend(a.key, "1");
+    const closing = t.close();
+    slow.finish();
+    expect((await slow.answer).body).toEqual(HELD);
+    await closing;
+  }, 4000);
+
   it("retries after a timeout under the same id, and new messages queue behind in order", async () => {
     const t = await setup({ commandTimeoutMs: 100, sendRetryMs: 60 });
     const a = await t.createKey();
@@ -338,5 +418,73 @@ describe("waiting messages", () => {
     await t.send(b.key, "1", "other key");
     await eventually(() => texts(alpha).includes("other key"), "the queue moves on");
     expect(texts(alpha)).not.toContain("still queued");
+  });
+});
+
+describe("damaged files", () => {
+  const spyLog = () => {
+    const lines: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...a) => void lines.push(a.map(String).join(" ")));
+    return lines;
+  };
+  async function stopped() {
+    const t = await setup();
+    const a = await t.createKey();
+    await t.send(a.key, "1", "waiting words");
+    await t.stop();
+    return { t, a, root: join(t.dir, "send-keys") };
+  }
+
+  it.each([
+    ["keys.json that is not JSON", "keys.json", "secretjunk{"],
+    ["keys.json without a list", "keys.json", "{}"],
+    ["keys.json holding null", "keys.json", "null"],
+    ["keys.json with a broken row", "keys.json", `{"keys":[null]}`],
+    ["an outbox that cannot be listed", "outbox", "secretjunk"],
+  ])("starts with send keys unavailable and changes nothing: %s", async (_name, file, content) => {
+    const { t, a, root } = await stopped();
+    const path = join(root, file);
+    rmSync(path, { recursive: true });
+    writeFileSync(path, content);
+    const before = disk(root);
+    const lines = spyLog();
+    await t.start();
+    const alpha = await t.machine("alpha");
+    const answers = [
+      await t.send(a.key, "2"),
+      await t.req(t.cast.operator, "GET", "/v1/send-keys"),
+      await t.req(t.cast.operator, "POST", "/v1/send-keys", { wolf: "alpha", label: "x" }),
+      await t.req(t.cast.operator, "DELETE", `/v1/send-keys/${a.id}`),
+    ];
+    expect(answers.map((r) => [r.status, r.body.error.message])).toEqual(Array(4).fill([502, "send keys are unavailable on this hub; see its log"]));
+    await sleep(50);
+    expect(alpha.got).toEqual([]);
+    expect(disk(root)).toBe(before);
+    expect(lines.filter((l) => l.includes(path))).toHaveLength(1);
+    expect(lines.join("\n")).not.toContain("secretjunk");
+  });
+
+  it.each(["secretjunk{", "null", "{}"])("skips a damaged outbox file holding %s and delivers the others", async (content) => {
+    const { t, root } = await stopped();
+    const bad = join(root, "outbox", "bad.json");
+    writeFileSync(bad, content);
+    const lines = spyLog();
+    await t.start();
+    const alpha = await t.machine("alpha");
+    await eventually(async () => (await t.list())[0].waiting === 0, "delivered");
+    expect(texts(alpha)).toEqual(["waiting words"]);
+    expect(readFileSync(bad, "utf8")).toBe(content);
+    expect(lines.filter((l) => l.includes(bad))).toHaveLength(1);
+    expect(lines.join("\n")).not.toContain("secretjunk");
+  });
+
+  it.each(["junk{", "null", `{"x":1}`])("lists the keys with a last-used file holding %s", async (content) => {
+    const t = await setup();
+    const a = await t.createKey();
+    await t.stop();
+    mkdirSync(join(t.dir, "send-keys"), { recursive: true });
+    writeFileSync(join(t.dir, "send-keys", "last-used.json"), content);
+    await t.start();
+    expect(await t.list()).toMatchObject([{ id: a.id, lastUsedAt: null }]);
   });
 });

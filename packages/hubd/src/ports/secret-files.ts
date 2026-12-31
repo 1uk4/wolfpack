@@ -1,6 +1,6 @@
 /** Secret file port: the synchronous disk primitives behind auth's token store, its lock and the hub signing key (work-wolfpack-Xh0dUUm). Modes, tmp names and call order are the on-disk contract. No parsing, no error policy: callers decide what ENOENT means. */
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { chmodSync, closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
 export interface SecretFilesPort {
@@ -8,8 +8,8 @@ export interface SecretFilesPort {
   read(path: string): string;
   /** `mkdir -p`, with `mode` for the directories it creates when given. */
   ensureDir(dir: string, mode?: number): void;
-  /** mkdir -p of the parent, write `<file>.<pid>.<8 hex>.tmp` (mode 0600), rename onto `file`, chmod `file` 0600 (errors ignored). A failed rename leaves the tmp file behind. */
-  writeAtomic(file: string, text: string): void;
+  /** mkdir -p of the parent, write `<file>.<pid>.<8 hex>.tmp` (mode 0600), rename onto `file`, chmod `file` 0600 (errors ignored). A failed rename leaves the tmp file behind. `durable`: fsync the file before the rename and the directory after it. */
+  writeAtomic(file: string, text: string, opts?: { durable?: boolean }): void;
   /** Stamp of the file (mtime and ctime ns, size, inode) and its mtime in ms. Throws when it cannot be statted. */
   stat(path: string): { mtimeNs: bigint; ctimeNs: bigint; size: bigint; ino: bigint; mtimeMs: number };
   /** mtime in ms. Throws when it cannot be statted. */
@@ -30,6 +30,19 @@ export interface SecretFilesPort {
   createExclusive(file: string, text: string): void;
 }
 
+function syncDirectory(dir: string): void {
+  try {
+    const fd = openSync(dir, "r");
+    try {
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    /* not every platform can open or sync a directory */
+  }
+}
+
 export function createSecretFilesPort(): SecretFilesPort {
   const tmpName = (file: string) => `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   return {
@@ -37,11 +50,11 @@ export function createSecretFilesPort(): SecretFilesPort {
     ensureDir(dir, mode) {
       mkdirSync(dir, mode === undefined ? { recursive: true } : { recursive: true, mode });
     },
-    writeAtomic(file, text) {
+    writeAtomic(file, text, opts) {
       mkdirSync(dirname(file), { recursive: true });
       const tmp = tmpName(file);
       try {
-        writeFileSync(tmp, text, { mode: 0o600 });
+        writeFileSync(tmp, text, { mode: 0o600, flush: opts?.durable === true });
         renameSync(tmp, file);
       } catch (e) {
         try {
@@ -56,6 +69,7 @@ export function createSecretFilesPort(): SecretFilesPort {
       } catch {
         /* best effort */
       }
+      if (opts?.durable) syncDirectory(dirname(file));
     },
     stat(path) {
       const st = statSync(path, { bigint: true });

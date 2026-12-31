@@ -1,12 +1,10 @@
-/**
- * Send keys (work-wolfpack-ojSjYN3). `POST /v1/send` is `public` to dispatch, so it takes no login and makes no identity: the send key,
- * checked here, is all that opens it. The three management routes are the owner's.
- */
+// `POST /v1/send` is `public` to dispatch: the send key checked here is all that opens it, and it makes no identity.
 import { createHash } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { CreateSendKeyBodySchema, PageQuerySchema, SendBodySchema, type SendKey } from "@wolfpack/protocol";
 import { HubError } from "../errors.js";
 import { parseBody, readJson, send } from "../http.js";
+import type { HubCtx } from "../context.js";
 import type { Handler } from "../router.js";
 import type { StoredSendKey } from "../../services/send-keys/send-key-store.js";
 
@@ -19,7 +17,6 @@ export const SENDS_PER_MIN = 30;
 export const SEND_FAILS_PER_MIN = 10;
 const MAX_KEYS = 100;
 
-/** At most `max` hits per name in any minute; false = over. Only counted hits are stored, and the map is capped. */
 function perMinute(max: number) {
   const hits = new Map<string, number[]>();
   return (name: string, now: number): boolean => {
@@ -35,6 +32,10 @@ function perMinute(max: number) {
 
 const bearerOf = (req: IncomingMessage): string => /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "";
 
+function available(ctx: HubCtx): void {
+  if (ctx.sendDelivery.off) throw new HubError("engine_error", "send keys are unavailable on this hub; see its log");
+}
+
 export function createHubSendKeyRoutes(): Record<Name, Handler> {
   const sends = perMinute(SENDS_PER_MIN);
   // Keyed by the socket peer (a reverse proxy makes that one address for everyone), so it is asked only after the key has failed.
@@ -47,6 +48,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
         if (!failures(req.socket.remoteAddress ?? "", ctx.now())) throw new HubError("rate_limited", "too many failed attempts; retry in a minute");
         throw new HubError("unauthenticated", "missing or invalid send key");
       };
+      available(ctx);
       try {
         const key = check();
         if (!sends(key.id, ctx.now())) throw new HubError("rate_limited", "too many messages; retry in a minute");
@@ -58,7 +60,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
         const body = SendBodySchema.safeParse(raw);
         // Not the schema's own message: it repeats the sender's field names.
         if (!body.success) throw new HubError("invalid_request", "the body must be {id, text}");
-        check(); // switched off while the body was arriving
+        check();
         ctx.sendKeys.touch(key.id);
         // Hashed: the two joined can exceed the id limit, and two keys must not collide.
         const requestId = createHash("sha256").update(`${key.id}\n${body.data.id}`).digest("hex");
@@ -72,6 +74,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
     },
     hubListSendKeys: async (ctx, { res, url, identity }) => {
       ctx.gates.ownerCaller(identity);
+      available(ctx);
       const { limit, cursor } = parseBody(PageQuerySchema, Object.fromEntries(url.searchParams));
       const all = ctx.sendKeys.list();
       const from = cursor === undefined ? 0 : all.findIndex((k) => k.id === cursor) + 1;
@@ -81,6 +84,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
     },
     hubCreateSendKey: async (ctx, { req, res, identity }) => {
       ctx.gates.ownerCaller(identity);
+      available(ctx);
       const { wolf, label } = parseBody(CreateSendKeyBodySchema, await ctx.readBody(req));
       const wolves = ctx.registry.list("wolves") as { name: string; status?: string }[];
       if (!wolves.some((w) => w.name === wolf && w.status !== "retired")) throw new HubError("not_found", `unknown wolf ${wolf}`);
@@ -91,8 +95,9 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
     },
     hubDeleteSendKey: async (ctx, { res, params, identity }) => {
       ctx.gates.ownerCaller(identity);
+      available(ctx);
       if (!ctx.sendKeys.removeWhere((k) => k.id === params.id)) throw new HubError("not_found", "no such send key");
-      ctx.sendDelivery.prune(); // its waiting messages go with it
+      ctx.sendDelivery.prune();
       return send(res, 200, { ok: true });
     },
   };

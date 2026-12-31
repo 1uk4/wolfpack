@@ -240,7 +240,6 @@ const OWN_WOLF_ONLY = new Set([
 for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
 const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));
 const MACHINE_ONLY = new Set(["POST /v1/limits"]);
-// Takes a send key and no login, so it is probed with one.
 const SEND_KEY_ONLY = new Set(["POST /v1/send"]);
 runConformanceSuite(() => url, {
   headers: operator,

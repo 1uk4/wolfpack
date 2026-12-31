@@ -1,8 +1,4 @@
-/**
- * Hands a send key's message to the wolf's machine as `wolf.send` (work-wolfpack-ojSjYN3). Each message is stored first and leaves the
- * outbox only on an answer from the wolf, so whatever cannot be delivered waits up to 24 hours and is retried under the same requestId,
- * one at a time and in order per wolf. A message already handed to a machine cannot be recalled by switching its key off.
- */
+// A message already handed to a machine cannot be recalled by switching its key off.
 import { WolfSendResultSchema, type CommandResponse, type SendResponse, type WolfSendArgs, type WolfSendResult } from "@wolfpack/protocol";
 import type { SendOutbox, WaitingMessage } from "./send-outbox.js";
 
@@ -21,6 +17,7 @@ export interface SendDeliveryDeps {
   run: (host: string, req: { kind: "wolf.send"; args: WolfSendArgs }) => Promise<{ status: number; body: CommandResponse }>;
   keyIsOn: (keyId: string) => boolean;
   now: () => number;
+  off: boolean;
   retryMs?: number;
 }
 
@@ -38,6 +35,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
   };
 
   function prune(): void {
+    if (d.off) return;
     for (const m of d.outbox.list())
       if (d.now() - m.receivedAt >= SEND_KEEP_MS || !d.keyIsOn(m.keyId)) {
         d.outbox.remove(m.requestId);
@@ -61,6 +59,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
   }
 
   async function drain(wolf: string, why: Why): Promise<void> {
+    if (d.off) return;
     if (draining.has(wolf)) {
       // A connect during an attempt is worth one more try; the timer must not be, or a slow failure would never be answered.
       if (why === "online") again.add(wolf);
@@ -77,7 +76,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
         again.delete(wolf);
         const outcome = await attempt(head);
         if (closed) break;
-        if (outcome === "unavailable") {
+        if (outcome === "unavailable" || (outcome === "unsupported" && !answers.has(head.requestId))) {
           if (again.has(wolf)) continue; // the machine came back while we waited
           stalled.set(wolf, d.now());
           for (const m of d.outbox.list()) if (m.wolf === wolf) answer(m.requestId, WAITING);
@@ -96,7 +95,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
     void drain(wolf, why).catch((e) => console.error(`hubd: delivering sent messages failed (${(e as NodeJS.ErrnoException).code ?? "error"})`));
   const waitingWolves = (): string[] => [...new Set(d.outbox.list().map((m) => m.wolf))];
 
-  prune(); // what expired while the hub was off
+  prune();
   const timer = setInterval(() => {
     prune();
     for (const wolf of waitingWolves()) kickWolf(wolf, "tick");
@@ -104,6 +103,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
   timer.unref();
 
   return {
+    off: d.off,
     prune,
     waiting(keyId: string): number {
       prune();
@@ -118,7 +118,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
       if (d.outbox.list().filter((m) => m.keyId === keyId).length >= MAX_WAITING_PER_KEY) return DROPPED;
       if (!oldest(wolf)) stalled.delete(wolf);
       d.outbox.add({ requestId, keyId, wolf, text, receivedAt: d.now() });
-      if (stalled.has(wolf)) {
+      if (stalled.has(wolf) || closed) {
         kickWolf(wolf);
         return WAITING;
       }

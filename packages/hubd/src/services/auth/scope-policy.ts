@@ -74,7 +74,7 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubListMessages: OWNER, // wolf messages: the owner reads and decides them (handlers: ownerCaller)
   hubSendMessage: OWNER,
   hubDeclineMessage: OWNER,
-  hubListSendKeys: OWNER, // send keys (handlers: ownerCaller). POST /v1/send is public to dispatch and checks its own key
+  hubListSendKeys: OWNER,
   hubCreateSendKey: OWNER,
   hubDeleteSendKey: OWNER,
   hubPutPack: OWNER,

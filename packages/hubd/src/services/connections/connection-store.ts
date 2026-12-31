@@ -4,6 +4,7 @@ import {
   googleBlocks,
   googleStartingRules,
   parseGoogleUrl,
+  SIGN_IN_UNANSWERED,
   type AckConnectionChangeBody,
   type CatalogueTool,
   type Connection,
@@ -139,7 +140,7 @@ export function createConnectionStore(dataDir: string, now: () => number = Date.
         for (const c of d.connections.filter((x) => finishIsOver(x, now()))) {
           delete c.pending;
           ackSignIn.failed(c, "stale_sign_in");
-          c.failure = { reason: "stale_sign_in", message: "The wolf did not answer in time. Sign in again.", at: stamp() };
+          c.failure = { reason: "stale_sign_in", message: SIGN_IN_UNANSWERED, at: stamp() };
           c.updatedAt = stamp();
         }
       });

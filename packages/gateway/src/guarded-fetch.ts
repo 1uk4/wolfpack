@@ -14,9 +14,17 @@ const MAX_REPLIES = 3;
 
 const family = (address: string) => (isIP(address) === 4 ? "ipv4" : "ipv6");
 
-function ownAddresses(network: Network): BlockList {
+function listedAddresses(op: Operation, network: Network): string[] {
+  try {
+    return network.localAddresses();
+  } catch {
+    throw op.fail("unreachable", "nothing was sent: this machine's own network addresses could not be read, so the service's address could not be checked");
+  }
+}
+
+function ownAddresses(op: Operation, network: Network): BlockList {
   const own = new BlockList();
-  for (const entry of network.localAddresses()) {
+  for (const entry of listedAddresses(op, network)) {
     const address = entry.split("%")[0] ?? "";
     if (isIP(address)) own.addAddress(address, family(address));
   }
@@ -44,7 +52,7 @@ async function checkedAddresses(op: Operation, url: URL, approvedPrivateOrigin: 
         throw op.fail("unreachable", "the service's name could not be resolved");
       });
   if (addresses.length === 0) throw op.fail("unreachable", "the service's name has no address");
-  const own = ownAddresses(network);
+  const own = ownAddresses(op, network);
   const classes = addresses.map(({ address }) => {
     const found = classifyAddress(address);
     if (found === "forbidden") throw op.fail("refused_address", "the service's address is never allowed");

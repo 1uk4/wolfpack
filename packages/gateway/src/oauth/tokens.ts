@@ -26,12 +26,12 @@ export async function requestTokens(
   const resource: Record<string, string> = session.resource === undefined ? {} : { resource: session.resource };
   const { status, body } = await post(network, session, session.tokenEndpoint, { ...fields, ...resource }, limits);
   const answer = objectIn(body);
-  if (status !== 200 || !answer) {
+  if (status !== 200) {
     const code = knownCode(answer?.error);
     if (code === "invalid_grant") throw new GatewayError(deadGrant[0], deadGrant[1], true);
-    throw unusable(`the sign-in server refused the token request (${code ?? `HTTP ${status}`})`, true);
+    throw unusable(`the sign-in server refused the token request (${status < 500 && code ? code : `HTTP ${status}`})`, true);
   }
-  return tokensIn(answer);
+  return tokensIn(answer ?? {});
 }
 
 const ACCESS_TOKEN = /^[\x21-\x7e]+$/;

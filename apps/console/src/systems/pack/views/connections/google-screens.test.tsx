@@ -65,6 +65,15 @@ const EARLIER = /Your earlier sign-in still works and nothing changed\. Removing
 const permissionsLink = (host: Element) => host.querySelector('a[href="https://myaccount.google.com/permissions"]');
 
 describe("Google sign-in screen", () => {
+  it("offers to enter the Client ID and Secret again when Google did not accept them", async () => {
+    const message = "the sign-in server refused the token request (invalid_client)";
+    const f = await setup({ state: "needs_sign_in", failure: { reason: "sign_in_refused", message, at: AT } });
+    assert.match(text(f.host), /Google did not accept the Client ID or Secret\. Both must come from the same client/);
+    assert.ok(!button(f.host, /^Sign in again$/));
+    await act(async () => void (button(f.host, /^Enter the Client ID and Secret again$/)!.click(), await tick()));
+    assert.match(text(f.host), /Copy two things from Google/);
+  });
+
   it("names the permissions that were not granted and asks to leave every box ticked", async () => {
     const f = await setup(refused([scope("gmail.readonly")]));
     assert.match(text(f.host), /Not granted: gmail\.drafts/);

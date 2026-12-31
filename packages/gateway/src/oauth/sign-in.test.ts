@@ -207,9 +207,11 @@ describe("finishing refuses", () => {
     ["stale_sign_in", 400, "invalid_grant", "used or has expired"],
     ["server_error", 400, "invalid_client", "invalid_client"],
     ["server_error", 500, "server-words", "HTTP 500"],
+    ["server_error", 503, "temporarily_unavailable", "HTTP 503"],
+    ["server_error", 200, "not-json", "token answer cannot be used"],
   ])("with %s when the exchange gets %i %s, and sends it once", async (kind, status, error, message) => {
     const { f, pasted, refused } = await started({
-      token: (form, res) => void res.writeHead(status).end(JSON.stringify({ error, error_description: `server-words ${form}` })),
+      token: (form, res) => void res.writeHead(status).end(status === 200 ? error : JSON.stringify({ error, error_description: `server-words ${form}` })),
     });
     const found = await refused(pasted());
     expect(found).toMatchObject({ kind, sent: true });

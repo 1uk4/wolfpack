@@ -1,4 +1,4 @@
-import type { Connection, ConnectionFailureReason, ConnectionTool } from "@wolfpack/protocol";
+import { signInFailureCause, type Connection, type ConnectionFailureReason, type ConnectionTool, type SignInFailureCause } from "@wolfpack/protocol";
 import { hashRoute } from "../../../shared/manifest";
 
 export const POSTHOG_URL = "https://mcp.posthog.com/mcp?mode=tools";
@@ -31,8 +31,48 @@ export const SIGN_IN_FAILURE_TEXT: Record<ConnectionFailureReason, string> = {
   replay:
     "The wolf refused this sign-in as expired, already used or out of order. Sign in again while the wolf is online. If this keeps happening, check the clock on this computer and on the wolf's.",
   rejected_key: "The service did not accept the sign-in.",
+  not_a_service: "The sign-in with this service could not be completed. Sign in again. If it keeps failing, check the service and its sign-in settings.",
   store_failed: "The wolf could not save the sign-in.",
 };
+
+type Failed = NonNullable<Connection["failure"]>;
+
+const PASTE_AGAIN = "Sign in again, then paste the new address.";
+const STALE_SIGN_IN: Partial<Record<SignInFailureCause["kind"], { title: string; next: string }>> = {
+  other_address: { title: "That address is from another sign-in.", next: PASTE_AGAIN },
+  code_spent: { title: "That sign-in code was already used or has expired.", next: "Sign in again, then paste the new address right away." },
+  not_open: { title: "The wolf no longer has that sign-in open.", next: `It may have restarted, or the sign-in took too long. ${PASTE_AGAIN}` },
+  unanswered: { title: "The wolf did not answer in time.", next: "Check that it is online, then sign in again." },
+};
+
+export function staleSignIn(failure: Failed | undefined): { title: string; next: string } {
+  const cause = failure?.reason === "stale_sign_in" ? signInFailureCause(failure) : undefined;
+  return (cause && STALE_SIGN_IN[cause.kind]) ?? { title: SIGN_IN_FAILURE_TEXT.stale_sign_in, next: PASTE_AGAIN };
+}
+
+export function signInFailureText(failure: Failed, google: boolean): string {
+  const cause = signInFailureCause(failure);
+  if (failure.reason === "stale_sign_in") {
+    const { title, next } = staleSignIn(failure);
+    return `${title} ${next}`;
+  }
+  switch (cause?.kind) {
+    case "client_refused":
+      return google
+        ? "Google did not accept the Client ID or Secret. Both must come from the same client in your Google project."
+        : "The service did not accept wolfpack's registration. Sign in again to register anew. If that fails too, disconnect this service and add it with a key.";
+    case "refused":
+      return `The sign-in server refused the sign-in${cause.code ? ` (code: ${cause.code})` : ""}. Sign in again. If it keeps failing, check the sign-in settings at the service.`;
+    case "trouble":
+      return "The sign-in server is having trouble. Try again later.";
+    case "unusable":
+      return "The sign-in server's answer could not be used. Sign in again. If it keeps failing, this service may not work with wolfpack.";
+    case "not_set_up":
+      return "Wolfpack could not set up a sign-in with this service. Check the address and that the service offers sign-in, or use a key.";
+    default:
+      return SIGN_IN_FAILURE_TEXT[failure.reason];
+  }
+}
 
 export function connectionChip(c: Connection): { tone: "ok" | "warn" | "bad"; text: string } {
   if (c.state === "disconnecting") return { tone: "warn", text: "Disconnect pending" };

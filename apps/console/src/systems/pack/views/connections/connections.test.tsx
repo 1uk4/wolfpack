@@ -582,6 +582,31 @@ describe("Sign-in connections", () => {
     assert.match(text(f.host), /older sign-in/);
   });
 
+  it("says what went wrong with a sign-in, and what to do", async () => {
+    const answered = (code: string) => `the sign-in server refused the token request (${code})`;
+    const cases: [string, string, RegExp][] = [
+      ["sign_in_refused", answered("invalid_client"), /did not accept wolfpack's registration\. Sign in again to register anew/],
+      ["sign_in_refused", answered("invalid_scope"), /refused the sign-in \(code: invalid_scope\)/],
+      ["sign_in_refused", answered("HTTP 503"), /The sign-in server is having trouble\. Try again later\./],
+      ["sign_in_refused", "the sign-in server's token answer cannot be used", /The sign-in server's answer could not be used\./],
+      ["sign_in_refused", "the service's sign-in could not be set up", /could not set up a sign-in with this service/],
+      ["not_a_service", answered("invalid_request"), /refused the sign-in \(code: invalid_request\)/],
+      ["stale_sign_in", "that address is from another sign-in", /That address is from another sign-in\./],
+      ["stale_sign_in", "the sign-in code is used or has expired", /That sign-in code was already used or has expired\./],
+      ["stale_sign_in", "that sign-in is over; start again", /The wolf no longer has that sign-in open\./],
+      ["stale_sign_in", "The wolf did not answer in time. Sign in again.", /The wolf did not answer in time\./],
+      ["sign_in_refused", "server words", /The service refused the sign-in\./],
+      ["not_a_service", "the service's answer could not be used", /The sign-in with this service could not be completed\. Sign in again\./],
+    ];
+    for (const [reason, message, shown] of cases) {
+      const f = await open({ failure: { reason, message, at: AT } });
+      assert.match(text(f.host), shown);
+      assert.doesNotMatch(text(f.host), /tool service|server words/);
+      assert.ok(button(f.host, /^Sign in again$/));
+      await unmountView();
+    }
+  });
+
   it("shows only the host of each address the service named", async () => {
     const long = "a".repeat(3000);
     const f = await open({

@@ -446,7 +446,10 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
                   {h.label} {chevron(h.col)}
                 </button>
                 {h.col === "name" && sort.col === "created" ? (
-                  <span data-testid="work-sorted-created" className="ml-2 hidden items-center gap-1 whitespace-nowrap normal-case @max-[896px]:flex">
+                  <span
+                    data-testid="work-sorted-created"
+                    className={narrow ? "sr-only" : "ml-2 hidden items-center gap-1 whitespace-nowrap normal-case @max-[896px]:flex"}
+                  >
                     by created, {sort.dir === 1 ? "ascending" : "descending"}
                   </span>
                 ) : null}

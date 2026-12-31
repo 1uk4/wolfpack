@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { isFreshMachine, syncPackModels } from "../services/pack-models.js";
 import { startWakeMonitor, type WakeOptions } from "../services/wake.js";
 import { toLinkWolf } from "../adapters/link-wolf.js";
-import type { LinkWolf } from "@wolfpack/protocol";
+import type { LinkWolf, WolfSendArgs } from "@wolfpack/protocol";
 import { WorkerRelay } from "../router/relay.js";
 import { KbSync, type KbSyncOptions } from "@wolfpack/kb-store/sync";
 import { startWorkCopySync, type WorkCopySyncLoop } from "@wolfpack/work/node";
@@ -577,6 +577,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               deliver: (wolf: string, m: { id: string; from: string; text: string }) => supervisor.wolfMessage(wolf, "inbound", m),
               decided: (wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }) => supervisor.wolfMessage(wolf, "decided", m),
             },
+            send: (a: WolfSendArgs) => supervisor.wolfSend(a),
             loops: {
               run: (wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }) => supervisor.loopRun(wolf, a),
               draft: (wolf: string, a: { domain: string; description: string; current?: Record<string, unknown>; timezone?: string }) =>

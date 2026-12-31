@@ -64,8 +64,8 @@ export const VERSION = stampedVersion(
   { component: "workerd" },
 );
 
-/** wolfd's two routes that release a wolf message into a thread. */
-const MESSAGE_RELEASE_ROUTES = new Set(["POST /v1/wolves/:name/messages/inbound", "POST /v1/wolves/:name/messages/decided"]);
+/** wolfd's routes that put a hub-delivered message into a thread: wolf messages and send keys. */
+const MESSAGE_RELEASE_ROUTES = new Set(["POST /v1/wolves/:name/messages/inbound", "POST /v1/wolves/:name/messages/decided", "POST /v1/wolves/:name/send"]);
 
 /** Whether a card route's call id names a hand-off row (wolfd's `handoff-<workId>-<ms>`), however it is encoded. */
 function isHandoffCard(callId: string | undefined): boolean {
@@ -281,9 +281,9 @@ export class WorkerdServer {
       // A hand-off is the owner's to decide: no wolf or machine credential may write to its card.
       if ((s?.kind === "machine" || s?.kind === "wolf") && method !== "GET" && method !== "HEAD" && isHandoffCard(m.params.callId))
         return sendError(res, "forbidden", "only the owner can answer a hand-off");
-      // Only the hub releases a wolf message, over its link: none of these credentials may fake one here.
+      // Only the hub delivers these, over its link: none of these credentials may fake one here.
       if ((s?.kind === "machine" || s?.kind === "wolf") && MESSAGE_RELEASE_ROUTES.has(m.name))
-        return sendError(res, "forbidden", "only the hub delivers wolf messages");
+        return sendError(res, "forbidden", "only the hub delivers messages");
       only = wolfScopeOf(signedClaims);
     }
     if (m.name === "GET /v1/wolves") return this.listWolves(res, only);

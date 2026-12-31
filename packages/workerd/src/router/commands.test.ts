@@ -702,4 +702,22 @@ describe("wolf messages", () => {
     });
     expect(await down.handle({ t: "cmd", id: "c-62", kind: "message.deliver", args: deliver })).toMatchObject({ ok: false, code: "internal" });
   });
+
+  it("advertises wolf.send and answers with the outcome, never an error that could quote the text", async () => {
+    const lines: string[] = [];
+    const args = { wolf: "alpha", requestId: "r1", text: "sekret-words" };
+    const r = createCommandRunner({ send: async (a) => ({ outcome: a.text === "sekret-words" ? "accepted" : "refused" }), log: (l) => void lines.push(l) });
+    expect(r.supported()).toContain("wolf.send");
+    expect(createCommandRunner({}).supported()).not.toContain("wolf.send");
+    expect(await r.handle({ t: "cmd", id: "c-70", kind: "wolf.send", args })).toMatchObject({ ok: true, data: { outcome: "accepted" } });
+    const down = createCommandRunner({
+      send: async () => {
+        throw new Error("sekret-words");
+      },
+      log: (l) => void lines.push(l),
+    });
+    const failed = await down.handle({ t: "cmd", id: "c-71", kind: "wolf.send", args });
+    expect(failed).toMatchObject({ ok: true, data: { outcome: "unavailable" } });
+    expect(JSON.stringify(failed) + lines.join()).not.toContain("sekret-words");
+  });
 });

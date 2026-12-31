@@ -6,10 +6,11 @@ import type { Socket } from "node:net";
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import type { WolfConfig } from "@wolfpack/engine";
-import { SIGN_IN_PIPE_ENV, SIGN_IN_SAVED, SIGN_IN_SAVING, type LoopDraftResponse, type LoopRunReply } from "@wolfpack/protocol";
+import { SIGN_IN_PIPE_ENV, SIGN_IN_SAVED, SIGN_IN_SAVING, type LoopDraftResponse, type LoopRunReply, type WolfSendArgs, type WolfSendResult } from "@wolfpack/protocol";
 import { UNIX_PREFIX, getJson, postJson, probeSocket } from "../adapters/socket.js";
 import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
+import { sendToWolf } from "../adapters/send-wolf.js";
 import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";
 import { applyPack, type ApplyOptions, type ApplyReport } from "./pack-apply.js";
 import type { RunningWork } from "./updater/updater.js";
@@ -546,6 +547,11 @@ export class Supervisor implements WolfRegistry {
     const url = this.children.get(name)?.url;
     if (!url) throw new Error(`wolf ${name} is not online`);
     return (await postJson(url, `/v1/wolves/${encodeURIComponent(name)}/messages/${route}`, body, 12_000)) as { status: string };
+  }
+
+  /** Hand a send key's message to this wolf's wolfd. */
+  wolfSend(a: WolfSendArgs): Promise<WolfSendResult> {
+    return sendToWolf(this.children.get(a.wolf)?.url ?? undefined, a);
   }
 
   /** work-wolfpack-uQZeXFE: ask this wolf's wolfd to start one loop run (its loopRun route). Rejects when the wolf is not online. */

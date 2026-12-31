@@ -102,6 +102,8 @@ export interface SubmitOptions {
   cardAnswers?: CardAnswerData;
   /** Owner Steer: with whenBusy steer, cut the running tools at once instead of waiting for the tool round. Other steers (handoffs, subagent briefs) keep waiting. */
   interrupt?: boolean;
+  /** Deduplication key, saved in the same commit as the submission: a repeat returns the first one and adds nothing. */
+  requestId?: string;
 }
 
 export interface SubmitResult {
@@ -121,6 +123,8 @@ export interface EngineWatch {
 export interface EngineConversation {
   readonly id: string;
   submit(opts: SubmitOptions): Promise<SubmitResult>;
+  /** Has a submission with this requestId been admitted? */
+  hasRequest(requestId: string): Promise<boolean>;
   /**
    * Remove a submission that is still queued (pi-durable `Submission.abort`: its inbox item goes and it settles unanswered, so
    * it is never placed, also not after a restart). "taken": already placed into a turn or settled. "unknown": no such submission.
@@ -349,13 +353,18 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
         };
       },
 
-      async submit({ input, whenBusy, cardAnswers, interrupt }) {
+      async hasRequest(requestId) {
+        return (await harness.commit((tx) => tx.submissionByRequest(conv.id, requestId), ctx)) !== undefined;
+      },
+
+      async submit({ input, whenBusy, cardAnswers, interrupt, requestId }) {
         const inStopFinal = stopFinal !== undefined;
         await endStopFinal(); // tools back on before any owner input starts a turn
         const send = async (busy: WhenBusy) => {
           let sub;
           try {
-            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}) }, ctx);
+            const extra = { ...(cardAnswers ? { entry: cardAnswerEntry(cardAnswers) } : {}), ...(requestId !== undefined ? { requestId } : {}) };
+            sub = await conv.submit({ type: "input", content: input, whenBusy: busy, ...extra }, ctx);
           } catch (err) {
             if (err instanceof ConversationBusy) throw new EngineBusyError();
             throw err;

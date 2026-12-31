@@ -90,6 +90,10 @@ export interface SubmitOpts {
   /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
   typed?: readonly string[];
   unless?: () => boolean;
+  /** Deduplication key for the engine (see hasRequest). */
+  requestId?: string;
+  /** Resolve once the engine accepted the message, without waiting for its turn to start. */
+  ackOnAccept?: boolean;
 }
 
 export class ThreadRuntime {
@@ -833,6 +837,11 @@ export class ThreadRuntime {
     return fromOwner ? this.runChat.arrive(() => this.deliver(text, whenBusy, refs, opts)) : this.deliver(text, whenBusy, refs, opts);
   }
 
+  /** Was a message with this requestId already taken? Ask before submit, which supersedes the open cards. */
+  hasRequest(requestId: string): Promise<boolean> {
+    return this.conv.hasRequest(requestId);
+  }
+
   private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
     await this.configuring;
@@ -886,7 +895,7 @@ export class ThreadRuntime {
     if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
-      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }, fromOwner));
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut, ...(opts.requestId ? { requestId: opts.requestId } : {}) }, fromOwner));
     } catch (e) {
       if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
@@ -900,7 +909,7 @@ export class ThreadRuntime {
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) recordSubmissionQuietly(this.host.den, this.summary.id, r.messageId, refs);
-    if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
+    if (r.disposition === "started" && !opts.ackOnAccept) await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
     this.runChat.sayNotSent(); // once the turn is under way: the stream drops what was said before it
     return { messageId: r.messageId, disposition: r.disposition };
   }

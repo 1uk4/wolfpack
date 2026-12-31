@@ -44,13 +44,13 @@ describe("settings prompts", () => {
         return { ...prompts[0], text: "Be very brief.", source: "override", etag: "h3" };
       }),
     });
-    await click(btn(m.host, /Persona/));
-    assert.equal(m.host.querySelectorAll("textarea").length, 0, "prompt opens read-only");
-    await click(btn(m.host, /^Edit$/));
-    assert.equal(m.host.querySelectorAll("textarea").length, 1, "Edit shows the editor");
-    const area = m.host.querySelector("textarea") as HTMLTextAreaElement;
+    await click(btn(document.body, /Persona/));
+    assert.equal(document.body.querySelectorAll("textarea").length, 0, "prompt opens read-only");
+    await click(btn(document.body, /^Edit$/));
+    assert.equal(document.body.querySelectorAll("textarea").length, 1, "Edit shows the editor");
+    const area = document.body.querySelector("textarea") as HTMLTextAreaElement;
     await type(area, "Be very brief.");
-    await click(btn(m.host, /Save Persona/));
+    await click(btn(document.body, /Save Persona/));
     assert.deepEqual(calls, [[{ path: { name: "alpha", id: "persona" }, body: { text: "Be very brief." } }, { ifMatch: "h1" }]]);
   });
 
@@ -69,11 +69,11 @@ describe("settings prompts", () => {
         throw new V1ClientError("conflict", "etag", undefined, undefined, 409);
       }),
     });
-    await click(btn(m.host, /Persona/));
-    await click(btn(m.host, /^Edit$/));
-    await type(m.host.querySelector("textarea") as HTMLTextAreaElement, "x");
-    await click(btn(m.host, /Save Persona/));
-    assert.match(text(m.host), /Couldn.t save. Reopen the prompt/);
+    await click(btn(document.body, /Persona/));
+    await click(btn(document.body, /^Edit$/));
+    await type(document.body.querySelector("textarea") as HTMLTextAreaElement, "x");
+    await click(btn(document.body, /Save Persona/));
+    assert.match(text(document.body), /Couldn.t save. Reopen the prompt/);
   });
 });
 

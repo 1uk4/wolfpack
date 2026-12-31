@@ -5,6 +5,7 @@
 import type { PromptView, SystemMap } from "@wolfpack/protocol";
 import { Copy, Info, X } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
@@ -128,7 +129,7 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 }
 
 function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): void }): ReactNode {
-  return (
+  return createPortal(
     <div data-safe-backdrop="" className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works">
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />
       <aside className="relative flex h-full w-full flex-col overflow-hidden bg-background pb-safe shadow-xl md:w-[420px]">
@@ -153,7 +154,8 @@ function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): v
           </a>
         </div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -358,7 +360,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
   const info = sel !== null ? edges[sel] : null;
   return (
     <>
-      <div className="relative hidden md:block">
+      <div className="relative hidden @xl:block">
         <div ref={box} className="overflow-x-auto" data-testid="flow">
           {lay ? (
             <div style={{ width: full * scale, height: (lay.height + 8) * scale }}>
@@ -435,7 +437,7 @@ export function Flow({ map, ids, onOpen }: { map: SystemMap; ids: readonly strin
         </p>
       ) : null}
       {/* Phone: lanes stack, edges are a list. */}
-      <div className="flex flex-col gap-4 md:hidden">
+      <div className="flex flex-col gap-4 @xl:hidden">
         {lanes.map((l) => (
           <div key={l.title} className="flex flex-col gap-2">
             <div className="text-xs uppercase tracking-wide text-muted-foreground">{l.title}</div>
@@ -477,7 +479,7 @@ function Roster({ map, ids, onPick }: { map: SystemMap; ids: readonly string[] |
               <span className="shrink-0 text-muted-foreground">
                 {c.tier ? modelName(c.tier, tiers) : ""} · {c.pane ? "pane" : "background"}
               </span>
-              <span className="hidden shrink-0 text-xs text-muted-foreground lg:block lg:w-64 lg:truncate">{c.tools?.join(", ")}</span>
+              <span className="hidden shrink-0 text-xs text-muted-foreground @3xl:block @3xl:w-64 @3xl:truncate">{c.tools?.join(", ")}</span>
             </>
           );
           const row = "flex min-h-11 w-full flex-wrap items-baseline gap-x-3 gap-y-0.5 border-t border-border py-2 text-left text-sm md:min-h-9";

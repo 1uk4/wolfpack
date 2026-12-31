@@ -195,16 +195,16 @@ describe("Pack wolf page", () => {
       await tick();
     });
     await act(async () => {
-      button(m.host, /^edit$/i)!.click();
+      button(document.body, /^edit$/i)!.click();
       await tick();
     });
-    const ta = m.host.querySelector("textarea") as HTMLTextAreaElement;
+    const ta = document.body.querySelector("textarea") as HTMLTextAreaElement;
     await act(async () => {
       typeInto(ta, "Hi");
       await tick();
     });
     await act(async () => {
-      button(m.host, /^save$/i)!.click();
+      button(document.body, /^save$/i)!.click();
       await tick();
     });
     assert.deepEqual(f.calls.put[0], [{ path: { name: "alpha", id: "wolf.greeting" }, body: { text: "Hi" } }, { ifMatch: "p1" }]);

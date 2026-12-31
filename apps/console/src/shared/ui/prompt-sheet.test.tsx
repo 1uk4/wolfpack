@@ -11,7 +11,7 @@ const Ev = () => (globalThis.window as unknown as { Event: typeof Event }).Event
 describe("prompt modal", () => {
   it("closes on Escape and on a backdrop click, but not on a click inside the card", async () => {
     let closed = 0;
-    const { host } = await mountView(
+    await mountView(
       <PromptSheet
         title="T"
         label="Prompt T"
@@ -23,6 +23,7 @@ describe("prompt modal", () => {
       </PromptSheet>,
       { hash: "#/settings", api: {} as never },
     );
+    const host = document.body;
     const dialog = host.querySelector("[role=dialog]")!;
     assert.equal(dialog.getAttribute("aria-label"), "Prompt T");
     await act(async () => {
@@ -43,12 +44,13 @@ describe("prompt modal", () => {
   });
 
   it("keeps the title and Close below the status bar and clear of the sides and home indicator", async () => {
-    const { host } = await mountView(
+    await mountView(
       <PromptSheet title="T" label="Prompt T" onClose={() => {}}>
         <p>body</p>
       </PromptSheet>,
       { hash: "#/settings", api: {} as never },
     );
+    const host = document.body;
     const header = host.querySelector("header")!;
     assert.match(header.className, /\bpt-safe\b/);
     assert.match(header.className, /pl-\[max\(1rem,var\(--safe-left\)\)\]/);

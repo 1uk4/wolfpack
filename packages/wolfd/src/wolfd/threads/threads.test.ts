@@ -426,3 +426,37 @@ describe("autonomy level persistence", () => {
     }
   });
 });
+
+describe("what a busy wolf runs", () => {
+  it("names a running sub-agent while the home thread is quiet", async () => {
+    const { fauxToolCall } = await import("../testing/scripted-model.js");
+    const child = gated("child done");
+    const step: FauxResponseStep = async (ctx, ...rest) => {
+      const system = JSON.stringify(ctx.messages.filter((m) => m.role === "system"));
+      if (system.includes("You are the sub-agent")) return (child.step as (...a: unknown[]) => ReturnType<typeof fauxAssistantMessage>)(ctx, ...rest);
+      if (ctx.messages[ctx.messages.length - 1].role === "toolResult") return fauxAssistantMessage("ok");
+      return fauxAssistantMessage(fauxToolCall("subagent", { agent: "tester", task: "do it", name: "build-check" }), { stopReason: "toolUse" });
+    };
+    const slots = mkdtempSync(join(tmpdir(), "threads-slots-"));
+    tw = await startTestWolf({
+      script: Array.from({ length: 10 }, () => step),
+      env: { WOLFPACK_SUBAGENT_SLOT_POLL_MS: "50", WOLFPACK_SUBAGENT_SLOTS: slots },
+    });
+    mkdirSync(join(tw.root, "agent", "agents"), { recursive: true });
+    writeFileSync(
+      join(tw.root, "agent", "agents", "tester.md"),
+      "---\nname: tester\ndescription: A scripted test agent\nmodel: fast\ntools: read, grep\n---\n\nYou are a test agent.\n",
+    );
+    await tw.client.submit(tw.home, "spawn it", { whenBusy: "reject" });
+    await drain(tw, tw.home);
+    const url = tw.url;
+    await vi.waitFor(
+      async () =>
+        expect(((await (await fetch(`${url}/v1/wolves`, { headers: { "x-wolfpack-running": "1" } })).json()) as { running: unknown }).running).toEqual([
+          { title: "build-check", subagent: true },
+        ]),
+      { timeout: 8000 },
+    );
+    child.open();
+  }, 20000);
+});

@@ -145,6 +145,7 @@ export interface WolfdContext {
   settingsStore(): WolfSettingsStore | undefined;
   subagentCaps(): { perWolf: number; perHost: number } | undefined;
   wolfSummary(): WolfSummary;
+  runningThreads(): { title: string; subagent?: true }[];
   /** Pending cards across every thread of this wolf. */
   pendingCards(): unknown[];
   checkThread(id: string): ThreadRuntime;

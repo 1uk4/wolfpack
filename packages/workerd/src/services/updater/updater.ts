@@ -24,7 +24,7 @@ import {
   versionDir,
   versionsDir,
 } from "./layout.js";
-import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger } from "./status.js";
+import { WATCHDOG_STALE_MS, acquireLock, readStatus, updateDir, writeStatus, type UpdateStatus, type UpdateTrigger, type WaitingOn } from "./status.js";
 import { writeWatchdog, type WatchdogConfig } from "./watchdog.js";
 
 export type Channel = "stable" | "main";
@@ -32,6 +32,15 @@ export interface Subscription {
   channel: Channel;
   mode: "off" | "button" | "auto";
   runtime: "source" | "bundle";
+}
+
+export interface RunningWork {
+  title: string;
+  subagent?: boolean;
+}
+export interface Wolves {
+  names(): string[];
+  busy(name: string): Promise<boolean | RunningWork[]>;
 }
 
 export interface UpdaterDeps {
@@ -46,7 +55,7 @@ export interface UpdaterDeps {
   /** Name used for the converted first-run version when the plain dir carries no stamp. */
   fallbackVersion?: string;
   /** Supervised wolves, for the restart policy. Absent (link-only workerd) = nothing to wait for. */
-  wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
+  wolves?: Wolves;
   fetch?: Fetch;
   digest?: (url: string) => Promise<string | undefined>;
   /** Starts the restart+watchdog outside this process. Default: the adapter's launchOutside (transient systemd unit / one-shot launchd job). */
@@ -175,11 +184,23 @@ export function createUpdater(d: UpdaterDeps): Updater {
     return currentVersion(d.root);
   }
 
-  async function allIdle(): Promise<boolean> {
-    if (!d.wolves) return true;
-    const names = d.wolves.names();
-    return !(await Promise.all(names.map((n) => d.wolves!.busy(n).catch(() => false)))).some(Boolean);
+  async function busyNow(): Promise<WaitingOn[]> {
+    if (!d.wolves) return [];
+    const each = await Promise.all(
+      d.wolves.names().map(async (wolf) => {
+        const r = await d.wolves!.busy(wolf).catch(() => false as const);
+        if (r === false) return [];
+        if (r === true || r.length === 0) return [{ wolf }];
+        return r.map((w) => ({ wolf, what: Array.from(w.title).slice(0, 60).join(""), ...(w.subagent ? { subagent: true } : {}) }));
+      }),
+    );
+    return each.flat();
   }
+
+  const listed = (on: WaitingOn[]) => ({ waitingOn: on.slice(0, 3), waitingMore: Math.max(0, on.length - 3) });
+  const waiting = (on: WaitingOn[], blocked: UpdateStatus["blocked"] = null) =>
+    set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle", blocked, ...listed(on) });
+  const giveUp = (on: WaitingOn[]) => waiting(on, d.subscription().mode === "off" ? "stays" : "retries");
 
   /** The restart commands, resolved BEFORE anything is switched. A stub or unknown adapter throws here. */
   function restartCmds(): Cmd[] {
@@ -271,13 +292,18 @@ export function createUpdater(d: UpdaterDeps): Updater {
   }
 
   async function waitIdle(force: boolean): Promise<{ ready: boolean; waited: boolean }> {
-    if (force || (await allIdle())) return { ready: true, waited: false };
-    set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
+    let on = force ? [] : await busyNow();
+    if (on.length === 0) return { ready: true, waited: false };
+    waiting(on);
     const until = now() + idleTimeout;
     while (now() < until) {
       await sleep(idlePoll);
-      if (await allIdle()) return { ready: true, waited: true };
+      const next = await busyNow();
+      if (next.length === 0) return { ready: true, waited: true };
+      if (JSON.stringify(next) !== JSON.stringify(on)) waiting(next);
+      on = next;
     }
+    giveUp(on);
     return { ready: false, waited: true };
   }
 
@@ -355,9 +381,10 @@ export function createUpdater(d: UpdaterDeps): Updater {
             continue;
           }
         }
-        if (a.force !== true && !(await allIdle())) {
-          // Busy again at the last moment: keep waiting rather than restart under a running wolf.
-          set({ state: "waiting-idle", pendingIdle: true, step: "waiting for every wolf to be idle" });
+        const late = a.force === true ? [] : await busyNow();
+        if (late.length > 0) {
+          // Busy again at the last moment: never restart under a running wolf.
+          giveUp(late);
           return;
         }
         await switchAndRestart(entry.version, from, restart, trigger, startedAt);

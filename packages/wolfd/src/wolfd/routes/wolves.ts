@@ -5,9 +5,10 @@ export function wolvesRoutes(): RouteDef[] {
     {
       key: "GET /v1/wolves",
       handler: (c) => {
-        // The v1 page (rows carry `state`); `wolves` stays for the probes that read it (workerd proxy and supervisor, socket checks).
         const s = c.svc.wolfSummary();
-        c.json(200, { items: [{ ...s, state: s.status }], next: null, wolves: [s] });
+        // `wolves` is for workerd and socket probes. `running` is asked by header: the /v1 schema is strict.
+        const running = c.req.headers["x-wolfpack-running"] ? { running: c.svc.runningThreads() } : {};
+        c.json(200, { items: [{ ...s, state: s.status }], next: null, wolves: [s], ...running });
       },
     },
   ];

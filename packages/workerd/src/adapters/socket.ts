@@ -57,11 +57,11 @@ export function postJson(upstream: string, path: string, body: unknown, timeoutM
 }
 
 /** GET <path> on an upstream (TCP or unix) and parse the JSON body. A status of 400 or more, or a body over `maxBytes`, rejects. */
-export function getJson(upstream: string, path: string, timeoutMs: number, maxBytes = Infinity): Promise<unknown> {
+export function getJson(upstream: string, path: string, timeoutMs: number, maxBytes = Infinity, headers: Record<string, string> = {}): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const sock = socketOf(upstream);
     const target = sock ? { socketPath: sock } : { hostname: new URL(upstream).hostname, port: new URL(upstream).port };
-    const req = request({ ...target, path, method: "GET", timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) }, (res) => {
+    const req = request({ ...target, path, headers, method: "GET", timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) }, (res) => {
       let buf = "";
       res.setEncoding("utf8");
       res.on("data", (d) => {

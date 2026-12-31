@@ -37,6 +37,12 @@ export const InventoryUpdateStateSchema = z.object({
   error: z.object({ code: z.string().max(64), message: z.string().max(400), retryable: z.boolean(), quiet: z.boolean().optional() }).optional(),
   phase: z.enum(["waiting-idle", "restarting", "checking-health"]).optional(),
   pendingIdle: z.boolean().optional(),
+  waitingOn: z
+    .array(z.object({ wolf: z.string().max(64), what: z.string().max(120).optional(), subagent: z.boolean().optional() }))
+    .max(3)
+    .optional(),
+  waitingMore: z.number().int().nonnegative().optional(),
+  blocked: z.enum(["retries", "stays"]).optional(),
   previous: z.string().max(64).nullable().optional(),
 });
 

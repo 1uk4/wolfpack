@@ -49,6 +49,9 @@ export function MachineUpdateArea({
       Updating…
     </Button>
   );
+  const restartNow = (
+    <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `Restart now sent to ${machine}.`)} />
+  );
   return (
     <div id={`machine-update-${machine}`} data-testid={`machine-update-${machine}`} className={focused ? "ring-2 ring-primary" : undefined}>
       {area.kind === "unsupported" ? (
@@ -78,8 +81,27 @@ export function MachineUpdateArea({
       ) : area.kind === "waiting" ? (
         <div role="status" className={line}>
           <Loader2 data-spinner className="size-3 animate-spin" aria-hidden="true" />
-          <span>{area.wolves > 0 ? `Waiting for ${area.wolves} wolf${area.wolves === 1 ? "" : "es"} to go idle` : "Waiting for wolves to go idle"}</span>
-          <ConfirmButton label="Restart now" disabled={off || run.busy} onConfirm={() => send({ force: true }, `Restart now sent to ${machine}.`)} />
+          <span className="min-w-0 break-words">
+            {area.on
+              ? `Waiting for ${area.on}. The update starts by itself when they finish.`
+              : area.wolves > 0
+                ? `Waiting for ${area.wolves} wolf${area.wolves === 1 ? "" : "es"} to go idle`
+                : "Waiting for wolves to go idle"}
+          </span>
+          {restartNow}
+        </div>
+      ) : area.kind === "blocked" ? (
+        <div role="status" className={line}>
+          <span className="min-w-0 break-words">
+            {`Not updated yet. ${area.on ? `Still busy: ${area.on}.` : "Wolves stayed busy."} `}
+            {area.retries ? "It retries by itself within 30 minutes." : "Press Update when they finish."}
+          </span>
+          {area.retries ? null : locked ? (
+            updating
+          ) : (
+            <ConfirmButton label="Update" disabled={off} onConfirm={() => send({}, `Update started on ${machine}.`)} />
+          )}
+          {restartNow}
         </div>
       ) : area.kind === "failed" ? (
         <div className={line}>

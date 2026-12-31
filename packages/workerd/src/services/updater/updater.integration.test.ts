@@ -436,3 +436,56 @@ describe("bundle safety", () => {
     expect(u.previous()).toBeNull();
   });
 });
+
+describe("updater waiting for busy wolves", () => {
+  it("lists what each busy wolf runs, follows it while it waits, and caps the count and the title", async () => {
+    publish("1.1.0");
+    const seen: unknown[] = [];
+    let look = 0;
+    const many = [1, 2, 3, 4].map((n) => ({ title: `job-${n}` }));
+    const wolves = {
+      names: () => ["wolfa", "wolfb"],
+      busy: async (n: string) => {
+        if (n === "wolfa") return look === 0 ? [{ title: "x".repeat(200), subagent: true }] : look === 1 ? many : false;
+        return look === 0 ? [] : false; // an older wolfd: busy, nothing named
+      },
+    };
+    const { u, root } = mk({
+      wolves,
+      sleep: async () => {
+        const s = readStatus(root)!;
+        seen.push([s.waitingOn, s.waitingMore]);
+        look++;
+      },
+    });
+    u.run();
+    await u.done();
+    expect(seen).toEqual([
+      [[{ wolf: "wolfa", what: "x".repeat(60), subagent: true }, { wolf: "wolfb" }], 0],
+      [
+        [
+          { wolf: "wolfa", what: "job-1" },
+          { wolf: "wolfa", what: "job-2" },
+          { wolf: "wolfa", what: "job-3" },
+        ],
+        1,
+      ],
+    ]);
+    expect(launched).toHaveLength(1);
+  });
+
+  it.each([
+    ["button", "retries"],
+    ["off", "stays"],
+  ] as const)("marks the update blocked at the time limit (mode %s: %s)", async (mode, blocked) => {
+    publish("1.1.0");
+    const { u, root } = mk({
+      wolves: { names: () => ["wolfa"], busy: async () => [{ title: "build-check" }] },
+      subscription: () => ({ channel: "stable", mode, runtime: "bundle" }),
+      idleTimeoutMs: 0,
+    });
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked, waitingOn: [{ wolf: "wolfa", what: "build-check" }] });
+  });
+});

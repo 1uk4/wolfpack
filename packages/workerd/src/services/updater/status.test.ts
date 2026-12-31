@@ -49,3 +49,12 @@ describe("toUpdateState", () => {
     expect(toUpdateState(idleStatus(0), ctx)?.previous).toBeNull();
   });
 });
+
+describe("toUpdateState for a blocked update", () => {
+  const ctx = { host: "h", current: "1.0.0", channel: "stable" as const, auto: false };
+  it("reads as not started, with what was busy, so an older console offers Update instead of spinning", () => {
+    const s = toUpdateState({ ...idleStatus(0), state: "waiting-idle", pendingIdle: true, blocked: "retries", waitingOn: [{ wolf: "wolfa" }] }, ctx)!;
+    expect(s).toMatchObject({ state: "available", blocked: "retries", waitingOn: [{ wolf: "wolfa" }] });
+    expect([s.phase, s.pendingIdle]).toEqual([undefined, undefined]);
+  });
+});

@@ -435,6 +435,27 @@ describe("Pack machine cards", () => {
     assert.deepEqual(g.calls.commands, [{ path: { id: "acme" }, body: { kind: "update.rollback", args: {} } }]);
   });
 
+  it("an update that stopped waiting says what was busy and that it retries, with no spinner", async () => {
+    const updateState = {
+      target: "pack",
+      host: "acme",
+      state: "available",
+      blocked: "retries",
+      waitingOn: [{ wolf: "wolfa", what: "build-check", subagent: true }],
+      current: "0.1.5",
+      latest: "0.1.6",
+      progress: null,
+      lastCheck: null,
+      channel: "stable",
+      auto: "off",
+    };
+    const m = await mountView(<PackPage />, { hash: "#/pack", api: fakeApi({ commands: ["update.run"], updateState }).api });
+    await openAcme(m.host);
+    const area = m.host.querySelector("[data-testid='machine-update-acme']")!;
+    assert.match(area.textContent ?? "", /Not updated yet\. Still busy: wolfa: build-check \(sub-agent\)\. It retries by itself within 30 minutes\./);
+    assert.equal(area.querySelector("[data-spinner]"), null);
+  });
+
   it("switching a machine from main to stable warns about the downgrade before it sends update.run {channel}", async () => {
     const f = fakeApi({
       commands: ["update.run", "subscription.get", "subscription.set"],

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { DEFAULT_MAIN_MANIFEST_URL, DEFAULT_MANIFEST_URL } from "@wolfpack/client/runtime";
 import { workerdPort } from "@wolfpack/client/node";
 import { writeSubscriptionFile } from "../subscription.js";
-import { createUpdater, type Channel, type Subscription, type Updater } from "./updater.js";
+import { createUpdater, type Channel, type Subscription, type Updater, type Wolves } from "./updater.js";
 import { installRoot, pickAdapter, type ServiceAdapter } from "./adapters.js";
 import { allowedManifestOverride, type Fetch } from "./bundle.js";
 
@@ -46,7 +46,7 @@ export function createMachineUpdater(o: {
   /** The port workerd listens on (the health check target); default WORKERD_PORT or 7141. */
   port?: number;
   ownDir: string;
-  wolves?: { names(): string[]; busy(name: string): Promise<boolean> };
+  wolves?: Wolves;
   log?: (m: string) => void;
   /** Test seams: the service adapter and fetch (default: picked from the environment, global fetch). */
   adapter?: ServiceAdapter;

@@ -11,6 +11,7 @@ import { readKeyFileEnv } from "./key-store.js";
 import { wolfTransport } from "../adapters/wolf-transport.js";
 import type { WolfEntry, WolfRegistry } from "../adapters/registry.js";
 import { applyPack, type ApplyOptions, type ApplyReport } from "./pack-apply.js";
+import type { RunningWork } from "./updater/updater.js";
 
 export type ChildState = "starting" | "online" | "restarting" | "failed" | "stopped";
 
@@ -461,13 +462,20 @@ export class Supervisor implements WolfRegistry {
     });
   }
 
-  /** Whether a turn is running in this wolf's wolfd (its /v1/wolves status is busy). False when it cannot be read. */
   async wolfBusy(name: string): Promise<boolean> {
+    return (await this.wolfRunning(name)) !== false;
+  }
+
+  async wolfRunning(name: string): Promise<false | RunningWork[]> {
     const url = this.children.get(name)?.url;
     if (!url) return false;
     try {
-      const b = (await getJson(url, "/v1/wolves", 2000)) as { wolves?: { name?: string; status?: string }[] };
-      return (b.wolves ?? []).some((w) => w.name === name && w.status === "busy");
+      const b = (await getJson(url, "/v1/wolves", 2000, Infinity, { "x-wolfpack-running": "1" })) as {
+        wolves?: { name?: string; status?: string }[];
+        running?: RunningWork[];
+      };
+      if (!(b.wolves ?? []).some((w) => w.name === name && w.status === "busy")) return false;
+      return (b.running ?? []).map((r) => ({ title: r.title, ...(r.subagent ? { subagent: true } : {}) }));
     } catch {
       return false;
     }

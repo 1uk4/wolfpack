@@ -422,7 +422,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // The watchdog health-checks the port workerd really listens on (`--port` from a join unit, not only WORKERD_PORT).
       port: opts.port ?? workerdPort(env),
       ownDir: dirname(fileURLToPath(import.meta.url)),
-      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfBusy(n) } }),
+      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfRunning(n) } }),
       log,
     });
     // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.

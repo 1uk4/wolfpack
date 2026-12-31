@@ -23,6 +23,8 @@ const UPDATE_STATES = [
 type UpdaterState = (typeof UPDATE_STATES)[number];
 export type UpdateTrigger = "button" | "auto" | "channel" | "rollback";
 
+export type WaitingOn = NonNullable<UpdateState["waitingOn"]>[number];
+
 export interface UpdateStatus {
   schema: 1;
   state: UpdaterState;
@@ -38,6 +40,9 @@ export interface UpdateStatus {
   /** The watchdog launch that owns this restart (see WatchdogConfig.job). */
   job?: string | null;
   pendingIdle: boolean;
+  waitingOn?: WaitingOn[];
+  waitingMore?: number;
+  blocked?: UpdateState["blocked"] | null;
   startedAt: string | null;
   updatedAt: string;
 }
@@ -157,8 +162,11 @@ export function toUpdateState(
   ctx: { host: string; current: string | null; channel: "stable" | "main" | null; auto: boolean; previous?: string | null },
 ): UpdateState | undefined {
   if (!s) return undefined;
-  const stage =
-    s.state === "idle"
+  const waits = s.state === "waiting-idle";
+  const blocked = waits ? s.blocked : null;
+  const stage = blocked
+    ? "available"
+    : s.state === "idle"
       ? "idle"
       : s.state === "checking"
         ? "checking"
@@ -169,7 +177,7 @@ export function toUpdateState(
             : s.state === "failed" || s.state === "rolled-back"
               ? "failed"
               : "installing";
-  const phase = s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health" ? s.state : undefined;
+  const phase = !blocked && (s.state === "waiting-idle" || s.state === "restarting" || s.state === "checking-health") ? s.state : undefined;
   const code = s.errorCode ?? s.state;
   return {
     target: "pack",
@@ -182,7 +190,9 @@ export function toUpdateState(
     channel: ctx.channel,
     auto: ctx.auto ? "on" : "off",
     ...(phase ? { phase } : {}),
-    ...(s.pendingIdle ? { pendingIdle: true } : {}),
+    ...(s.pendingIdle && !blocked ? { pendingIdle: true } : {}),
+    ...(blocked ? { blocked } : {}),
+    ...(waits && s.waitingOn?.length ? { waitingOn: s.waitingOn, ...(s.waitingMore ? { waitingMore: s.waitingMore } : {}) } : {}),
     previous: ctx.previous ?? null,
     ...(stage === "failed"
       ? {

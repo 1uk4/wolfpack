@@ -25,24 +25,32 @@ export type UpdateArea =
   | { kind: "unsupported"; why: string }
   | { kind: "available"; from: string | null; to: string | null; legacy: boolean }
   | { kind: "progress"; label: string; phase: "downloading" | "switching" | "restarting" | "checking" | "healthy" }
-  | { kind: "waiting"; wolves: number }
+  | { kind: "waiting"; wolves: number; on?: string }
+  | { kind: "blocked"; on?: string; retries: boolean }
   | { kind: "failed"; code: string; message: string; rolledBack: boolean; retryable: boolean };
 
 const SOURCE_WHY = "No bundle updater here (a source install or an older worker). Update it from that machine.";
+
+function waitingFor(s: UpdateState): string | undefined {
+  const list = (s.waitingOn ?? []).map((w) => (w.what ? `${w.wolf}: ${w.what}${w.subagent ? " (sub-agent)" : ""}` : w.wolf)).join("; ");
+  return list ? `${list}${s.waitingMore ? ` and ${s.waitingMore} more` : ""}` : undefined;
+}
 
 export function updateArea(i: MachineUpdateInput): UpdateArea {
   const can = i.commands.includes("update.run");
   const s = i.state;
   // No update.run: nothing can be sent, whatever state the machine reported.
   if (!can) return { kind: "unsupported", why: i.online ? SOURCE_WHY : "Offline." };
-  if (i.pending && (s?.state === "failed" || !s || s.state === "idle" || s.state === "updated"))
+  if (i.pending && (s?.state === "failed" || !s || s.state === "idle" || s.state === "updated" || s.blocked))
     return { kind: "progress", label: "Starting the update", phase: "switching" };
   if (s?.state === "failed" || (s?.state === "idle" && s.error)) {
     const code = s.error?.code ?? "failed";
     // "unhealthy" is the watchdog's went-back-to-the-previous-version code; "rollback-unhealthy" means the previous one failed too.
     return { kind: "failed", code, message: s.error?.message ?? "The update failed.", rolledBack: code === "unhealthy", retryable: s.error?.retryable ?? true };
   }
-  if (s?.state === "installing" && (s.pendingIdle || s.phase === "waiting-idle")) return { kind: "waiting", wolves: i.busyWolves };
+  const on = s ? waitingFor(s) : undefined;
+  if (s?.blocked) return { kind: "blocked", retries: s.blocked === "retries", ...(on ? { on } : {}) };
+  if (s?.state === "installing" && (s.pendingIdle || s.phase === "waiting-idle")) return { kind: "waiting", wolves: i.busyWolves, ...(on ? { on } : {}) };
   if (s?.state === "downloading") return { kind: "progress", label: "Downloading and verifying", phase: "downloading" };
   if (s?.state === "installing")
     return s.phase === "restarting"

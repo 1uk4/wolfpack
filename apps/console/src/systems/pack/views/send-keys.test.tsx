@@ -18,7 +18,7 @@ const click = (el: Element) =>
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "")) as HTMLButtonElement;
 const row = (over: object) => ({ id: "k1", wolf: "scout", label: "Phone", createdAt: "2026-01-02T10:00:00.000Z", lastUsedAt: null, waiting: 0, ...over });
 
-async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathname?: string; origin?: string; wolves?: string[] } = {}) {
+async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathname?: string; origin?: string; wolves?: string[]; createFail?: Error } = {}) {
   Object.assign(location, { pathname: over.pathname ?? "/", origin: over.origin ?? "https://hub.example" });
   let rows = over.rows ?? [];
   const revoked: string[] = [];
@@ -29,6 +29,7 @@ async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathn
         return { items: rows, next: null };
       },
       create: async ({ body }: { body: { wolf: string; label: string } }) => {
+        if (over.createFail) throw over.createFail;
         const made = row({ id: "new", ...body });
         rows = [...rows, made];
         return { ...made, key: SECRET };
@@ -121,6 +122,17 @@ describe("Send keys", () => {
     await click(btn(m.host, /^Confirm: switch off/));
     assert.deepEqual(m.revoked, ["k1"]);
     assert.match(text(m.host), /No send keys yet/);
+  });
+
+  it("shows why a key was not created, even after one was switched off", async () => {
+    const m = await open({ rows: [row({})], createFail: new V1ClientError("invalid_request", "too many send keys", undefined, undefined, 400) });
+    await click(btn(m.host, /^Switch off$/));
+    await act(async () => {
+      await tick(600);
+    });
+    await click(btn(m.host, /^Confirm: switch off/));
+    await create(m.host);
+    assert.match(m.host.querySelector("[role=alert]")?.textContent ?? "", /too many send keys/i);
   });
 
   it("tells a device that is not the owner's so, with no form", async () => {

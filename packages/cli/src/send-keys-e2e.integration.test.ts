@@ -219,8 +219,11 @@ describe("sending into a wolf's chat with a send key", { timeout: 90_000 }, () =
     writeFileSync(join(s.wolfDir, "die-on-send"), "");
     expect(await s.send(key, "a", "exactly once")).toEqual(WAITING);
     expect(existsSync(join(s.wolfDir, "die-on-send"))).toBe(false);
-    await eventually(() => expect(s.pid()).toEqual(expect.any(Number)));
-    expect(s.pid()).not.toBe(before);
+    await eventually(() => {
+      const pid = s.pid();
+      expect(pid).toEqual(expect.any(Number));
+      expect(pid).not.toBe(before);
+    });
     await eventually(async () => expect((await s.keys())[0]!.waiting).toBe(0));
     expect(await s.send(key, "b", "next")).toEqual(DONE);
     await s.settled(["exactly once", "next"]);

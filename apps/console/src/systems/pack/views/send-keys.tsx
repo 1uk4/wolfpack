@@ -56,7 +56,8 @@ function HubSendKeys({ demo }: { demo: string | null }): ReactNode {
               onCreate={(wolf, label) => createNote.run({ wolf, label, onKey: (key) => setMade({ wolf, label, key }) }, "Send key created.")}
             />
           )}
-          <NoticeLine notice={revokeNote.notice ?? (createNote.notice?.ok ? null : createNote.notice)} />
+          <NoticeLine notice={createNote.notice?.ok ? null : createNote.notice} />
+          <NoticeLine notice={revokeNote.notice} />
           {rows.length === 0 ? (
             <StateBlock kind="empty" text="No send keys yet." />
           ) : (

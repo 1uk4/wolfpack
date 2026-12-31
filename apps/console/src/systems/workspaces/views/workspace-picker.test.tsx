@@ -55,7 +55,7 @@ describe("workspace dropdown visibility", () => {
   });
   it("renders nothing for a single plain instance", async () => {
     const m = await mountView(<InstanceSelect instances={[A]} current="w:alpha" onPick={() => undefined} />, { hash: "#/workspaces", api: {} });
-    assert.equal(m.host.querySelector('button[aria-label="Workspace"]'), null);
+    assert.ok(m.host.querySelector('button[aria-label="Workspace"]') === null);
   });
 });
 

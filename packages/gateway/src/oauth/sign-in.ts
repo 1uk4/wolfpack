@@ -1,6 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { GatewayError } from "../errors.js";
 import type { Network } from "../network.js";
+import { redactor } from "../redact.js";
 import { discover } from "./discovery.js";
 import { ask, browserAddress, knownCode, objectIn, safeAddress, unusable, type Ask } from "./http.js";
 import { requestTokens, revokeTokenOn } from "./tokens.js";
@@ -221,6 +222,7 @@ export async function finishSignInOn(
       revokeTokenOn(network, session, accessToken, "access_token", limits),
     ]);
   const secrets = [accessToken, ...(refreshToken === undefined ? [] : [refreshToken])];
-  const granted = grantedScopes?.filter((scope) => !secrets.some((secret) => scope.includes(secret)));
+  const hidden = secrets.map(redactor);
+  const granted = grantedScopes?.filter((scope) => hidden.every(({ text }) => text(scope) === scope));
   throw new GatewayError("wrong_permissions", "the sign-in did not give every permission asked for", true, { requested: [...required], granted });
 }

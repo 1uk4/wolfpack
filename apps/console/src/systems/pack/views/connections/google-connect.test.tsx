@@ -104,7 +104,7 @@ describe("GoogleConnect", () => {
     f.fail.create = true;
     await toSecret(f.host);
     assert.match(text(f.host), /Google was not connected\./);
-    assert.equal(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') === null);
     f.fail.create = false;
     await click(button(f.host, /^Try again$/));
     assert.equal(f.calls.saved.length, 1);

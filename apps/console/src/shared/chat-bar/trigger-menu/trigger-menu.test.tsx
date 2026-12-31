@@ -218,7 +218,7 @@ describe("trigger menu", () => {
     await m.press("Enter");
     assert.deepEqual(m.fell, ["Enter"]);
     await m.press("Escape");
-    assert.equal(m.doc.querySelector('a[href="#/settings"]'), null);
+    assert.ok(m.doc.querySelector('a[href="#/settings"]') === null);
   });
 
   it("keeps the highlight on its item when items arrive or reorder while open", async () => {
@@ -278,7 +278,7 @@ describe("trigger menu", () => {
     const region = m.doc.querySelector('[role="status"]');
     assert.equal(region?.textContent, "");
     await m.type("/zz");
-    assert.equal(m.doc.querySelector('[role="status"]'), region);
+    assert.ok(m.doc.querySelector('[role="status"]') === region);
     assert.equal(m.doc.querySelector('[role="status"]')?.textContent, "Add a skill");
   });
 });

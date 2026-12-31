@@ -1,12 +1,12 @@
 "use client";
 import { seal, signInSealContext } from "@wolfpack/client/browser";
-import { GOOGLE_NO_PROJECT, type Connection, type ConnectionSignIn } from "@wolfpack/protocol";
+import { GOOGLE_NO_PROJECT, signInFailureCause, type Connection, type ConnectionSignIn } from "@wolfpack/protocol";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { refusalText } from "../../../../shared/app/refusal";
 import { useHashQuery } from "../../../../shared/shell/route-seam";
 import { Button } from "../../../../shared/ui/page";
 import { useConnectionWrites, type KeyTrust, useConnectionsOnline } from "../../hooks";
-import { SIGN_IN_FAILURE_TEXT } from "../../model/connections";
+import { SIGN_IN_FAILURE_TEXT, signInFailureText, staleSignIn } from "../../model/connections";
 import { PermissionsDiff } from "./google-permissions";
 import { TrustNotice } from "./key-form";
 import { useDemo } from "./demo";
@@ -195,12 +195,14 @@ export function SignIn({
   trust,
   onFinished,
   onDifferentProject,
+  onEnterClient,
 }: {
   wolf: string;
   connection: Connection;
   trust: KeyTrust;
   onFinished: () => void;
   onDifferentProject: () => void;
+  onEnterClient: () => void;
 }): ReactNode {
   const writes = useConnectionsOnline();
   const { startSignIn } = useConnectionWrites(wolf, useDemo());
@@ -236,7 +238,13 @@ export function SignIn({
     );
   const permissions = c.service === "google" && failure?.reason === "wrong_permissions" ? failure.permissions : undefined;
   const noProject = c.service === "google" && failure?.reason === "address_refused" && failure.message === GOOGLE_NO_PROJECT;
-  const reason = failure && (noProject ? "The wolf got no Google project from the hub." : SIGN_IN_FAILURE_TEXT[failure.reason]);
+  const wrongClient = c.service === "google" && failure !== undefined && signInFailureCause(failure)?.kind === "client_refused";
+  const reason = failure && (noProject ? "The wolf got no Google project from the hub." : signInFailureText(failure, c.service === "google"));
+  const enterClient = wrongClient ? (
+    <Button disabled={!writes} onClick={onEnterClient}>
+      Enter the Client ID and Secret again
+    </Button>
+  ) : null;
   const explained = failure ? (
     <>
       {connected ? <p>{permissions ? EARLIER_STILL_WORKS : STILL_IN_USE}</p> : null}
@@ -246,6 +254,7 @@ export function SignIn({
           Use a different project
         </Button>
       ) : null}
+      {enterClient}
     </>
   ) : null;
   const startError = error ? (
@@ -262,17 +271,19 @@ export function SignIn({
     );
   const gone = refused !== null && !signIn;
   const stale = connected ? gone && failure !== undefined : gone || failure?.reason === "stale_sign_in";
-  if (stale)
+  if (stale) {
+    const said = staleSignIn(failure);
     return (
       <>
-        <Alert title="That address is from an older sign-in." focus>
+        <Alert title={said.title} focus>
           {connected ? <p>{STILL_IN_USE}</p> : null}
-          <p>Sign in again, then paste the new address.</p>
+          <p>{said.next}</p>
           {button("Sign in again")}
         </Alert>
         {startError}
       </>
     );
+  }
   if (failure?.reason === "private_network") {
     const origin = new URL(c.url).origin;
     return (
@@ -316,7 +327,8 @@ export function SignIn({
       {failure && !revokeFailed ? (
         <Alert title={connected ? `The new sign-in did not work.${permissions ? "" : " The old one is still in use."}` : "The sign-in failed."} focus>
           {permissions || noProject ? explained : <p>{reason}</p>}
-          {button("Sign in again")}
+          {permissions || noProject ? null : enterClient}
+          {wrongClient ? null : button("Sign in again")}
         </Alert>
       ) : connected ? (
         <>

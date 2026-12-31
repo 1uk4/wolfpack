@@ -34,7 +34,7 @@ describe("Knowledge dock", () => {
       hash: "#/kb?tab=memory",
       api: {} as never,
     });
-    assert.equal(m.host.querySelector("h2"), null);
+    assert.ok(m.host.querySelector("h2") === null);
     assert.deepEqual(
       [...m.host.querySelectorAll("[role=tab]")].map((t) => t.textContent),
       ["Knowledge", "Memory"],
@@ -105,7 +105,7 @@ describe("Knowledge dock on a phone", () => {
       hash: "#/kb",
       api: {} as never,
     });
-    assert.equal(document.querySelector("[role=dialog]"), null);
+    assert.ok(document.querySelector("[role=dialog]") === null);
     unmountView();
     await mountView(<KnowledgeDock views={views} open onClose={() => {}} focusNode="ent:kb-a-1" onFocusNode={() => {}} />, { hash: "#/kb", api: {} as never });
     const dlg = document.querySelector("[role=dialog][data-layout=bottom]");
@@ -113,10 +113,10 @@ describe("Knowledge dock on a phone", () => {
     assert.equal(dlg?.querySelectorAll("[role=tab]").length, 2);
     assert.match(dlg?.textContent ?? "", /kb body/);
     // The tab row is the header: no separate title, but the sheet keeps its name.
-    assert.equal(dlg?.querySelector("h2"), null);
+    assert.ok(dlg?.querySelector("h2") === null);
     assert.equal(dlg?.getAttribute("aria-label"), "Knowledge");
     assert.equal(dlg?.querySelectorAll("button[aria-label=Close]").length, 1);
     // The tabs stay put at the top of the sheet; only the body scrolls.
-    assert.equal(dlg?.querySelector("[role=tablist]")?.closest(".overflow-y-auto"), null);
+    assert.ok(dlg?.querySelector("[role=tablist]")?.closest(".overflow-y-auto") === null);
   });
 });

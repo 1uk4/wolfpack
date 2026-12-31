@@ -57,7 +57,7 @@ describe("wolf message rows", () => {
     assert.equal(open.getAttribute("aria-expanded"), "true");
     const full = host.querySelector(`[id="${open.getAttribute("aria-controls")}"]`)!;
     assert.equal(full.textContent, body);
-    assert.equal(full.querySelector("b"), null);
+    assert.ok(full.querySelector("b") === null);
   });
 
   it("sends once through the hub, shows the pending state and then drops the row without waiting for wolfd", async () => {
@@ -75,7 +75,7 @@ describe("wolf message rows", () => {
     try {
       await act(async () => done({ message: { status: "sent" } }));
       // The same element as before the press, so a screen reader announces its new text.
-      assert.equal(host.querySelector('[role="status"]'), status);
+      assert.ok(host.querySelector('[role="status"]') === status);
       assert.equal(status?.textContent, "Sent");
       assert.equal(named(host, "Send message to beta"), undefined);
       await act(async () => mock.timers.tick(1500));
@@ -83,7 +83,7 @@ describe("wolf message rows", () => {
       mock.timers.reset();
     }
     assert.equal(rows(host).length, 0);
-    assert.equal(host.querySelector('[data-testid="queued-stack"]'), null);
+    assert.ok(host.querySelector('[data-testid="queued-stack"]') === null);
     assert.equal(host.querySelector('[data-testid="count"]')!.textContent, "0");
   });
 
@@ -109,7 +109,7 @@ describe("wolf message rows", () => {
     await click(named(host, "Decline message to beta"));
     assert.equal(host.querySelector('[role="alert"]')!.textContent, "the hub is away");
     await click(named(host, "Decline message to beta"));
-    assert.equal(host.querySelector('[role="alert"]'), null);
+    assert.ok(host.querySelector('[role="alert"]') === null);
     assert.match(text(rows(host)[0]!), /Declined/);
   });
 

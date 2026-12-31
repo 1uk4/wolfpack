@@ -45,7 +45,7 @@ describe("thread panel", () => {
     wide = false;
     setPanelOpen(true);
     const m = await mount();
-    assert.equal(m.host.querySelector("[data-testid=activity]"), null);
+    assert.ok(m.host.querySelector("[data-testid=activity]") === null);
     await act(async () => {
       (m.host.querySelector("button[aria-label='Open panel']") as HTMLElement).click();
     });
@@ -56,7 +56,7 @@ describe("thread panel", () => {
     setPanelOpen(true);
     const m = await mount();
     assert.ok(m.host.querySelector("[data-testid=activity]"));
-    assert.equal(m.host.querySelector("details"), null);
+    assert.ok(m.host.querySelector("details") === null);
     assert.doesNotMatch(text(m.host), /This thread/);
   });
 });

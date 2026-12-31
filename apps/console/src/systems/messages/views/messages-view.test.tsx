@@ -48,14 +48,14 @@ describe("Messages page", () => {
     const m = await mountView(<MessagesPage />, { hash: "#/messages", api: api(() => ({ messages: sample })) });
     const toggle = [...m.host.querySelectorAll("li button")];
     assert.equal(toggle[0]!.getAttribute("aria-expanded"), "false");
-    assert.equal(m.host.querySelector("pre"), null);
+    assert.ok(m.host.querySelector("pre") === null);
     await act(async () => {
       (toggle[0] as HTMLButtonElement).click();
       (toggle[4] as HTMLButtonElement).click();
     });
     assert.equal(toggle[0]!.getAttribute("aria-expanded"), "true");
     assert.equal(m.host.querySelector("pre")!.textContent, "first line\nsecond <b>line</b>");
-    assert.equal(m.host.querySelector("b"), null);
+    assert.ok(m.host.querySelector("b") === null);
     assert.match(rows(m.host)[4]!, /Reason: not today/);
   });
 

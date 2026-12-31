@@ -294,7 +294,7 @@ describe("ChatBarComposer", () => {
     const png = new (dom.window as unknown as { File: typeof File }).File([new Uint8Array([1])], "a.png", { type: "image/png" });
     await act(async () => void field().dispatchEvent(Object.assign(new dom.window.Event("paste", { bubbles: true }), { clipboardData: { files: [png] } })));
     assert.equal(files.items().length, 1);
-    assert.equal(host.querySelector("[data-testid=chip], [data-testid=attachment-chip]"), null);
+    assert.ok(host.querySelector("[data-testid=chip], [data-testid=attachment-chip]") === null);
   });
 
   it("sends the draft when the Space-hold autosend names its own thread, and ignores another thread's", async () => {
@@ -327,7 +327,7 @@ describe("ChatBarComposer", () => {
     await act(async () => void send.click());
     assert.equal(pressed, 1);
     assert.equal(Array.from(host.querySelectorAll("button")).filter((b) => b.textContent === "Next").length, 1);
-    assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+    assert.ok(host.querySelector("[data-testid=replace-hint]") === null);
   });
 
   it("in note mode a busy ask action shows a spinner beside its label and the button is disabled", async () => {
@@ -372,8 +372,8 @@ describe("ChatBarComposer", () => {
     const field = () => host.querySelector("[data-testid=chat-bar-field]") as HTMLElement;
     const order = Array.from(host.querySelectorAll("[data-testid=dictation-toggle], [data-testid=chat-bar-field]")).map((e) => e.getAttribute("data-testid"));
     assert.deepEqual(order, ["dictation-toggle", "chat-bar-field"]);
-    assert.equal(host.querySelector("[data-testid=dictation-slot]"), null);
-    assert.equal(host.querySelector("[data-testid=dictation-waveform]"), null);
+    assert.ok(host.querySelector("[data-testid=dictation-slot]") === null);
+    assert.ok(host.querySelector("[data-testid=dictation-waveform]") === null);
     await act(async () => root!.unmount());
     root = null;
     await mount({ dictation: idle({ phase: "recording", active: true, level: 0.5 }) });
@@ -386,7 +386,7 @@ describe("ChatBarComposer", () => {
     assert.match((host.querySelector("[data-testid=chat-bar-field]") as HTMLElement).className, /\bhidden\b/);
     assert.equal(host.querySelector("[data-testid=dictation-elapsed]")!.textContent, "0:00");
     assert.equal(host.querySelector("[data-testid=dictation-toggle]")!.getAttribute("aria-label"), "Stop dictation");
-    assert.equal(host.querySelector("[data-testid=attach-button]"), null);
+    assert.ok(host.querySelector("[data-testid=attach-button]") === null);
   });
 
   it("says that a message replaces the open questions, or cancels a confirmation, while cards wait", async () => {
@@ -402,7 +402,7 @@ describe("ChatBarComposer", () => {
   });
   it("shows no replace hint without cards", async () => {
     await mount();
-    assert.equal(host.querySelector("[data-testid=replace-hint]"), null);
+    assert.ok(host.querySelector("[data-testid=replace-hint]") === null);
   });
   it("shows the session's refusal text, and gives a refused message back to the field", async () => {
     await mount({ sendError: "A turn is already running — try again in a moment.", refuse: true });

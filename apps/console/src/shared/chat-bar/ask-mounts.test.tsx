@@ -97,7 +97,7 @@ it("focusing a composer folds the open ask to the reopen strip (TH-14.24)", asyn
     field.dispatchEvent(new window.Event("focusin", { bubbles: true }));
   });
   assert.equal(document.querySelector('textarea[aria-label="Add a note to your answers…"]') === null, true);
-  assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null, "no strip");
+  assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null, "no strip");
   assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
 });
 
@@ -115,8 +115,8 @@ it("on a phone a waiting questionnaire opens no modal and no strip by itself", a
       </RuntimeContext.Provider>,
     ),
   );
-  assert.equal(document.querySelector('[data-testid="ask-sheet-modal"]'), null);
-  assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
+  assert.ok(document.querySelector('[data-testid="ask-sheet-modal"]') === null);
+  assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
   assert.ok(!(document.body.textContent ?? "").includes("Questions waiting"));
 });
 
@@ -189,8 +189,8 @@ it("a message the owner sent while the questions were put away closes them: noth
   await renderSheet([{ ...pending, callId: "c9" }]);
   assert.ok(document.querySelector('[data-testid="ask-sheet"]'));
   await act(async () => supersedeAsks(["c9"]));
-  assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null);
-  assert.equal(document.querySelector('[data-testid="ask-reopen"]'), null);
+  assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null);
+  assert.ok(document.querySelector('[data-testid="ask-reopen"]') === null);
 });
 
 /** The dev fixture: localStorage wolfpack.dev.askDemo=1 puts a sample questionnaire at the source the sheet reads (Sheet's cards), never at the hub. */
@@ -223,7 +223,7 @@ it("with the dev demo flag the sheet renders 'Sample questions' once the badge o
       </RuntimeContext.Provider>,
     ),
   );
-  assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "closed until the badge opens it");
+  assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null, "closed until the badge opens it");
   await act(async () => setAskOpened("t9", true)); // the badge's "Open questions" press
   assert.match(document.body.textContent ?? "", /Sample questions/);
   const submit = () => Array.from(document.querySelectorAll("button")).find((b) => /^Submit$/.test(b.textContent ?? ""))!;
@@ -235,7 +235,7 @@ it("with the dev demo flag the sheet renders 'Sample questions' once the badge o
   await act(async () => {
     await new Promise((r) => setTimeout(r, 1500));
   });
-  assert.equal(document.querySelector('[data-testid="ask-sheet"]'), null, "the demo card is cleared");
+  assert.ok(document.querySelector('[data-testid="ask-sheet"]') === null, "the demo card is cleared");
   assert.deepEqual(hubCalls, []);
   delete (globalThis as Record<string, unknown>).localStorage;
   resetAskDemo();

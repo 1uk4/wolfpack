@@ -131,7 +131,7 @@ const typeInto = (input: HTMLInputElement, value: string) =>
 describe("find in a thread", () => {
   it("⌘F opens the bar, shows the position of the match, wraps with Enter, and Esc closes it", async () => {
     await show("#/threads?id=howler%2Ff1");
-    assert.equal(document.querySelector("[data-testid=find-bar]"), null);
+    assert.ok(document.querySelector("[data-testid=find-bar]") === null);
     await key({ key: "f", metaKey: true });
     const bar = document.querySelector("[data-testid=find-bar]");
     assert.ok(bar, "the bar opens");
@@ -148,7 +148,7 @@ describe("find in a thread", () => {
     await enter(false);
     assert.equal(count(), "1 of 3");
     await key({ key: "Escape" });
-    assert.equal(document.querySelector("[data-testid=find-bar]"), null);
+    assert.ok(document.querySelector("[data-testid=find-bar]") === null);
   });
 });
 
@@ -191,7 +191,7 @@ describe("find in a delivery block", () => {
     await search(DELIVERIES["wolf message"], "owner");
     assert.equal(marked("thread-find").length + marked("thread-find-active").length, 0);
     // Left out of find only: a screen reader still hears the header.
-    assert.equal(document.querySelector("[data-testid=thread-message] [aria-hidden=true]:not(svg)"), null);
+    assert.ok(document.querySelector("[data-testid=thread-message] [aria-hidden=true]:not(svg)") === null);
   });
 });
 
@@ -250,6 +250,6 @@ describe("message anchors", () => {
   it("an anchor that does not exist shows a quiet notice", async () => {
     const host = await show("#/threads?id=howler%2Ff1&at=message-gone");
     assert.match(host.textContent ?? "", /no longer in this thread/);
-    assert.equal(host.querySelector("[role=alert]"), null);
+    assert.ok(host.querySelector("[role=alert]") === null);
   });
 });

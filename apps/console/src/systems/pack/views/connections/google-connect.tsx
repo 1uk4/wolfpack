@@ -32,7 +32,7 @@ export function GoogleConnect({
   wolf: string;
   backHref: string;
   done: (id: string) => void;
-  existing?: { id: string; choice: GoogleChoice; cancel: () => void };
+  existing?: GoogleSetupProps["fixed"] & { id: string };
   at?: GoogleSetupProps["at"];
 }): ReactNode {
   const { auth } = useRuntime();

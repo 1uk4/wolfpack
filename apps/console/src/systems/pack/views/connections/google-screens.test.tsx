@@ -65,6 +65,15 @@ const EARLIER = /Your earlier sign-in still works and nothing changed\. Removing
 const permissionsLink = (host: Element) => host.querySelector('a[href="https://myaccount.google.com/permissions"]');
 
 describe("Google sign-in screen", () => {
+  it("offers to enter the Client ID and Secret again when Google did not accept them", async () => {
+    const message = "the sign-in server refused the token request (invalid_client)";
+    const f = await setup({ state: "needs_sign_in", failure: { reason: "sign_in_refused", message, at: AT } });
+    assert.match(text(f.host), /Google did not accept the Client ID or Secret\. Both must come from the same client/);
+    assert.ok(!button(f.host, /^Sign in again$/));
+    await act(async () => void (button(f.host, /^Enter the Client ID and Secret again$/)!.click(), await tick()));
+    assert.match(text(f.host), /Copy two things from Google/);
+  });
+
   it("names the permissions that were not granted and asks to leave every box ticked", async () => {
     const f = await setup(refused([scope("gmail.readonly")]));
     assert.match(text(f.host), /Not granted: gmail\.drafts/);
@@ -78,7 +87,7 @@ describe("Google sign-in screen", () => {
     const f = await setup(refused([...ASKED, "https://evil.example/<a href=x>"]));
     assert.match(text(f.host), /Granted but not asked for: https:\/\/evil\.example\/<a href=x>/);
     assert.doesNotMatch(text(f.host), /Not granted:/);
-    assert.equal(f.host.querySelector('a[href="x"], a[href^="https://evil"]'), null);
+    assert.ok(f.host.querySelector('a[href="x"], a[href^="https://evil"]') === null);
     assert.ok(permissionsLink(f.host));
     assert.match(text(f.host), /Removing the access there also signs out this wolf and other wolves that use the same Google project\./);
   });
@@ -165,7 +174,7 @@ describe("Google service screen", () => {
     const f = await setup({}, NAMES);
     for (const row of ["Send email", "Reply to email", "Forward email"])
       assert.match(text(f.host), new RegExp(`${row}.{0,40}Never possible with this connection`));
-    assert.equal(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]'), null);
+    assert.ok(f.host.querySelector('[aria-label="Send email"], [aria-label="Reply to email"], [aria-label="Forward email"]') === null);
     assert.equal(allow(f.host, "Invite people to events")?.disabled, true);
     assert.equal(askFirst(f.host, "Invite people to events")?.disabled, true);
     assert.equal(allow(f.host, "Add events")?.disabled, true);

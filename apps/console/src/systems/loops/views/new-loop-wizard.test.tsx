@@ -94,7 +94,7 @@ describe("New loop wizard", () => {
       document.dispatchEvent(Object.assign(new Ev("keydown", { bubbles: true }), { key: "Escape" }));
       await tick(15);
     });
-    assert.equal(doc.querySelector("[role=dialog]"), null, "Escape closes the sheet");
+    assert.ok(doc.querySelector("[role=dialog]") === null, "Escape closes the sheet");
     await act(async () => {
       [...m.host.querySelectorAll("button")].find((b) => b.textContent === "reopen")!.click();
       await tick(15);

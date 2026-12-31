@@ -31,7 +31,7 @@ Some services let you sign in on their own page instead of giving you a key. Hav
 4. Your browser ends on a page that says it cannot connect. That is expected. Copy the whole address at the top of that page.
 5. Back in the console, paste it under **Address of that page** and choose **Finish**.
 
-You have about ten minutes, and each address works once. If you see "That address is from an older sign-in", choose **Sign in again**. Never paste that address anywhere else: until it is used, it can give access.
+You have about ten minutes, and each address works once. If the console says the address or its code can no longer be used, choose **Sign in again** and paste the new address. If a sign-in fails for another reason, the console says why and what to do. Never paste that address anywhere else: until it is used, it can give access.
 
 Each wolf signs in separately. The wolf renews its access by itself. When the service no longer accepts that, the service shows **Needs sign-in**: open it and sign in again. Your tool choices are kept.
 

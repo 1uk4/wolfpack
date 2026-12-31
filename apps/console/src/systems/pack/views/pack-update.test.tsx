@@ -214,7 +214,7 @@ describe("pack update", () => {
       { hash: "#/", api: withPresence(h) },
     );
     await settle();
-    assert.equal(host.querySelector("[data-testid=pack-update-line]"), null, "closed Pack has no line");
+    assert.ok(host.querySelector("[data-testid=pack-update-line]") === null, "closed Pack has no line");
     await act(async () => {
       fold(host).click();
       await tick();
@@ -364,7 +364,7 @@ describe("pack update", () => {
         api: empty,
       },
     );
-    assert.equal(quiet.host.querySelector("[data-testid=app-update-row]"), null);
+    assert.ok(quiet.host.querySelector("[data-testid=app-update-row]") === null);
     unmountView();
     const loud = await mountView(withBridge(bridge({ type: "error", message: "boom" }, { checkForUpdates: async () => ({ ok: true }) })), {
       hash: "#/",

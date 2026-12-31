@@ -14,7 +14,7 @@ import {
 import { SignInOfferSchema, type AckConnectionChangeBody, type SignInChange, type SignInOffer } from "@wolfpack/protocol";
 import type { SealPort } from "../ports/connections.js";
 import { MARKS_MAX, type ConnectionRecord, type createDenStore } from "./den-store.js";
-import { failureOf, type Failure } from "./failures.js";
+import { failureOf, signInFailureOf, signInNotOpen, type Failure } from "./failures.js";
 import { createSignInStore } from "./token-store.js";
 
 const ATTEMPT_MS = 10 * 60_000;
@@ -63,7 +63,7 @@ interface Attempt {
 
 const failed = (failure: Failure): AckConnectionChangeBody => ({ ok: false, ...failure });
 const refused = (reason: Failure["reason"], message: string) => failed({ reason, message });
-const stale = () => refused("stale_sign_in", "that sign-in is over; start again");
+const stale = () => failed(signInNotOpen);
 const usesKey = () => refused("address_refused", "this connection uses a key, or another address; disconnect it and add it again");
 const refusedAgain = () => new GatewayError("needs_sign_in", "the service refused a renewed sign-in; sign in again");
 const wrongKey = (e: unknown) => e instanceof GatewayError && e.kind === "wrong_key";
@@ -80,10 +80,14 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
   const attempts = new Map<string, Attempt>();
   const renewedAfterCall = new Map<string, string>();
   let held: TokenKeeper | undefined;
+  let quitting = false;
 
   function keeper(): TokenKeeper {
     host.records();
-    return (held ??= oauth.tokenKeeper(createSignInStore(den)));
+    if (held) return held;
+    held = oauth.tokenKeeper(createSignInStore(den));
+    if (quitting) void held.stop();
+    return held;
   }
 
   const hasTokens = (id: string) => existsSync(join(den, "connections", "tokens", `${id}.json`));
@@ -122,7 +126,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       const service = { url: change.url, approvedPrivateOrigin: change.privateOrigin };
       made = await oauth.startSignIn({ service, timeoutMs: STEP_MS, signal: AbortSignal.any([stopping, AbortSignal.timeout(START_MS)]) });
     } catch (e) {
-      return stopping.aborted ? undefined : failed(failureOf(e));
+      return stopping.aborted ? undefined : failed(signInFailureOf("start", e));
     }
     const { authorizeUrl, issuer, tokenOrigin, attempt } = made;
     const offer: SignInOffer = { authorizeUrl, issuer, tokenOrigin, expiresAt: new Date(now() + ATTEMPT_MS).toISOString() };
@@ -151,7 +155,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
       signedIn = await oauth.finishSignIn(live.attempt, pasted, { timeoutMs: STEP_MS, signal: stopping, revokeRefused: !old });
     } catch (e) {
       if (!(e instanceof GatewayError && e.kind === "wrong_address")) attempts.delete(id);
-      return stopping.aborted ? undefined : failed(failureOf(e));
+      return stopping.aborted ? undefined : failed(signInFailureOf("finish", e));
     }
     attempts.delete(id);
     const next: SignInRecord = {
@@ -234,6 +238,11 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     start,
     finish,
     signOut,
+    renewing: () => held?.renewing() ?? false,
+    stop(): Promise<void> {
+      quitting = true;
+      return held?.stop() ?? Promise.resolve();
+    },
 
     /** `remove` takes the connection's own record; it runs first, so nothing more is sent. */
     async disconnect(id: string, remove: () => void): Promise<void> {

@@ -137,7 +137,7 @@ describe("remove", () => {
     assert.equal(calls.remove, 0, "nothing is removed before the confirm");
     assert.match(document.querySelector("[role='dialog']")?.textContent ?? "", /Remove this thread\?/);
     await press(dialogButton("Cancel"));
-    assert.equal(document.querySelector("[role='dialog']"), null);
+    assert.ok(document.querySelector("[role='dialog']") === null);
     assert.equal(calls.remove, 0);
     await press(byLabel(host, "Thread actions"));
     await press(menuItem(host, "Remove…"));

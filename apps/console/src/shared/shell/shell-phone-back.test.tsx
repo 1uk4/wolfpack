@@ -133,7 +133,7 @@ describe("the phone bar", () => {
       [...bar.querySelectorAll("a")].map((a) => a.textContent),
       ["Threads", "Work"],
     );
-    assert.equal(bar.querySelector("button[aria-label=More]"), null);
+    assert.ok(bar.querySelector("button[aria-label=More]") === null);
   });
 });
 
@@ -162,7 +162,7 @@ describe("needs-you notifications", () => {
       { hash: "#/", api: nApi, prefs },
     );
     await settle();
-    assert.equal(document.querySelector("[data-testid=sidebar]"), null);
+    assert.ok(document.querySelector("[data-testid=sidebar]") === null);
     state.items = [card];
     await act(async () => {
       m.hub.emit("needs-you", "needs-you.changed");

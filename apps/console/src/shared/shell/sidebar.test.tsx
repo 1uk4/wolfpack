@@ -378,7 +378,7 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     const shown = (id: string) =>
       m.host.querySelector(`[data-testid=${id}]`) !== null && m.host.querySelector("#session-list")?.className.includes("hidden") === false;
     assert.equal(shown("session-search"), true, "closed by default: sessions show");
-    assert.equal(m.host.querySelector("[data-testid=pack-panel-body]"), null);
+    assert.ok(m.host.querySelector("[data-testid=pack-panel-body]") === null);
     const toggle = () => m.host.querySelector("[data-testid=pack-panel] button[aria-expanded]") as HTMLElement;
     await act(async () => {
       toggle().click();
@@ -607,7 +607,7 @@ describe("sidebar: the wolf row is its home thread", () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const by = (n: string) => [...m.host.querySelectorAll("[data-testid=session-row]")].find((a) => text(a).includes(n))!;
     assert.ok(by("Run it").querySelector("[data-testid=subagent-glyph] [data-ws-sweep]"));
-    assert.equal(by("Done it").querySelector("[data-ws-sweep]"), null);
+    assert.ok(by("Done it").querySelector("[data-ws-sweep]") === null);
     assert.ok(by("Done it").querySelector("[data-testid=subagent-glyph]"));
   });
 });
@@ -629,7 +629,7 @@ describe("sidebar: working shimmer", () => {
     const shimmer = (row.querySelector("[data-testid=thread-wolf-mark] [data-working]") as HTMLElement).style.color;
     assert.ok(wolfMark, "the luna header mark has a colour");
     assert.equal(shimmer, wolfMark);
-    assert.equal(row.querySelector("[data-testid=thread-color-dot]"), null, "no colour dot: the wolf mark is the row's one icon");
+    assert.ok(row.querySelector("[data-testid=thread-color-dot]") === null, "no colour dot: the wolf mark is the row's one icon");
     assert.equal(row.querySelectorAll("svg").length, 1, "one wolf icon per row: the subtitle is plain text");
   });
 });
@@ -784,8 +784,8 @@ describe("sidebar: updates", () => {
     await act(async () => {
       await tick();
     });
-    assert.equal(m.host.querySelector("[data-testid=update-card]"), null);
-    assert.equal(m.host.querySelector("[data-testid=reload-prompt]"), null);
+    assert.ok(m.host.querySelector("[data-testid=update-card]") === null);
+    assert.ok(m.host.querySelector("[data-testid=reload-prompt]") === null);
   });
 });
 
@@ -862,7 +862,7 @@ describe("sidebar thread cues", () => {
     const bound = all.find((a) => /Fix the relay/.test(text(a)))!;
     const loose = all.find((a) => /Loose/.test(text(a)))!;
     assert.ok(bound.querySelector('[role=group][aria-label="2 of 3 tasks done"]'));
-    assert.equal(loose.querySelector('[aria-label$="tasks done"]'), null);
+    assert.ok(loose.querySelector('[aria-label$="tasks done"]') === null);
   });
   it("a working thread row shimmers and an idle one shows no sweep", async () => {
     rows = [
@@ -873,7 +873,7 @@ describe("sidebar thread cues", () => {
     const m = await mountView(view, { hash: "#/", api });
     const all = [...m.host.querySelectorAll("[data-testid=session-row]")];
     assert.ok(all.find((a) => /Busy one/.test(text(a)))!.querySelector("[data-ws-sweep]"));
-    assert.equal(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]"), null);
+    assert.ok(all.find((a) => /Calm one/.test(text(a)))!.querySelector("[data-ws-sweep]") === null);
   });
 });
 
@@ -905,7 +905,7 @@ describe("sidebar nav groups and Needs you", () => {
     const m = await mountView(view, { hash: "#/work", api });
     const links = [...m.host.querySelectorAll("nav[aria-label=Sections] a"), m.host.querySelector('a[href="#/settings"]')!].map((a) => text(a).trim());
     assert.equal(links.join("|"), "Threads|Work|Knowledge|Settings");
-    assert.equal(m.host.querySelector("[data-testid=needs-you-section]"), null);
+    assert.ok(m.host.querySelector("[data-testid=needs-you-section]") === null);
   });
 
   it("lights Knowledge on /kb/entry and Settings on a settings tab", async () => {
@@ -918,7 +918,7 @@ describe("sidebar nav groups and Needs you", () => {
 
   it("shows a pinned Needs you section with its count above the wolves, and hides it when nothing waits", async () => {
     const none = await mountView(view, { hash: "#/threads", api });
-    assert.equal(none.host.querySelector("[data-testid=needs-you-section]"), null);
+    assert.ok(none.host.querySelector("[data-testid=needs-you-section]") === null);
     unmountView();
     const m = await mountView(view, { hash: "#/threads", api: { ...api, needsYou: { list: async () => waiting } } });
     const sec = m.host.querySelector("[data-testid=needs-you-section]")!;

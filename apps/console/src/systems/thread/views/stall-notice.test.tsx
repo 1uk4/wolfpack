@@ -92,7 +92,7 @@ describe("stall-notice", () => {
     await act(async () => {
       mock.timers.tick(5_000);
     });
-    assert.equal(host.querySelector('[data-testid="stall-notice"]'), null);
+    assert.ok(host.querySelector('[data-testid="stall-notice"]') === null);
   });
 
   it("ignores an open tool part in an older message", async () => {

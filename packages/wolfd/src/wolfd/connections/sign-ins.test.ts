@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seal as sealText, signInSealContext } from "@wolfpack/client/runtime";
+import { signInFailureCause, type ConnectionFailureReason } from "@wolfpack/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 // The built gateway, so that its errors are the same class as the ones wolfd checks for.
 import { tokenKeeperOn } from "../../../../gateway/dist/oauth/renewal.js";
@@ -155,6 +156,63 @@ describe("browser sign-in on the wolf", () => {
     expect(await finish(c, next.attemptId, signInAt(auth, next.offer.authorizeUrl, service.origin))).toEqual({ ok: true });
   });
 
+  const code = (error: string) => JSON.stringify({ error, error_description: "server-words" });
+  it.each([
+    [401, code("invalid_client"), { kind: "client_refused" }],
+    [400, code("unauthorized_client"), { kind: "client_refused" }],
+    [400, code("invalid_scope"), { kind: "refused", code: "invalid_scope" }],
+    [403, code("server-words"), { kind: "refused", code: "HTTP 403" }],
+    [503, code("temporarily_unavailable"), { kind: "trouble" }],
+    [200, "server-words", { kind: "unusable" }],
+    [302, "", { kind: "unusable" }],
+    [429, "", { kind: "trouble" }],
+  ])("says what went wrong when the token request gets %i %s", async (status, body, cause) => {
+    const c = wolfd();
+    await c.sync();
+    auth.tokenAnswer = { status, body };
+    const ack = (await signIn(c)).ack as { ok: boolean; reason: ConnectionFailureReason; message: string };
+    expect(ack.reason).toBe("sign_in_refused");
+    expect(signInFailureCause(ack)).toEqual(cause);
+    expect(JSON.stringify(ack)).not.toContain("server-words");
+  });
+
+  it("does not call a compressed token answer a refusal", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.tokenAnswer = { status: 200, body: "", headers: { "content-encoding": "gzip" } };
+    const ack = (await signIn(c)).ack as { ok: boolean; reason: ConnectionFailureReason; message: string };
+    expect(signInFailureCause(ack)).toEqual({ kind: "unusable" });
+  });
+
+  it.each([
+    [503, { kind: "trouble" }],
+    [201, { kind: "not_set_up" }],
+  ])("says why a sign-in could not start when registering gets %i", async (status, cause) => {
+    const c = wolfd();
+    await c.sync();
+    auth.registerStatus = status;
+    await start(c);
+    const ack = lastAck() as unknown as { reason: ConnectionFailureReason; message: string };
+    expect(ack.reason).toBe("sign_in_refused");
+    expect(signInFailureCause(ack)).toEqual(cause);
+  });
+
+  it("tells apart an address from another sign-in, a spent code and a sign-in that is no longer open", async () => {
+    const c = wolfd();
+    await c.sync();
+    const cause = () => signInFailureCause(lastAck() as unknown as { reason: ConnectionFailureReason; message: string })?.kind;
+    const old = await start(c);
+    const next = await start(c);
+    await finish(c, old.attemptId, signInAt(auth, old.offer.authorizeUrl, service.origin));
+    expect(cause()).toBe("not_open");
+    await finish(c, next.attemptId, signInAt(auth, old.offer.authorizeUrl, service.origin));
+    expect(cause()).toBe("other_address");
+    const last = await start(c);
+    auth.tokenAnswer = { status: 400, body: code("invalid_grant") };
+    await finish(c, last.attemptId, signInAt(auth, last.offer.authorizeUrl, service.origin));
+    expect(cause()).toBe("code_spent");
+  });
+
   it("asks to start again after a restart between start and finish", async () => {
     const c = wolfd();
     await c.sync();
@@ -181,6 +239,25 @@ describe("browser sign-in on the wolf", () => {
     await signIn(c);
     expect(await call(c)).toMatchObject({ status: "done" });
     expect(auth.grants).toEqual(["authorization_code", "refresh_token"]);
+  });
+
+  it("does not finish stopping until a renewal that was sent is saved", async () => {
+    const c = wolfd();
+    await c.sync();
+    auth.life = 0.001;
+    await signIn(c);
+    let release = () => {};
+    auth.holdRefresh = new Promise((done) => (release = done));
+    const calling = call(c);
+    while (!auth.grants.includes("refresh_token")) await new Promise((done) => setTimeout(done, 5));
+    let stopped = false;
+    const stopping = c.stop().then(() => (stopped = true));
+    expect(await calling).toMatchObject({ status: "not_sent" });
+    await new Promise((done) => setTimeout(done, 100));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(stored()).toBe("access-secret-2");
   });
 
   it("renews and lists again after a 401", async () => {

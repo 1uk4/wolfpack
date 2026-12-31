@@ -70,8 +70,8 @@ describe("Knowledge entry in a pane header", () => {
     assert.equal(header.querySelector("h1")?.textContent, "How releases work");
     assert.equal(header.querySelector('[data-slot="actions"] a')?.getAttribute("href"), "#/kb?focus=ent:kb-alpha-Entry001");
     const page = m.host.querySelector('[data-testid="entry-page"]')!;
-    assert.equal(page.querySelector("h1"), null);
-    assert.equal(page.querySelector('a[href="#/kb?focus=ent:kb-alpha-Entry001"]'), null);
+    assert.ok(page.querySelector("h1") === null);
+    assert.ok(page.querySelector('a[href="#/kb?focus=ent:kb-alpha-Entry001"]') === null);
     assert.match(page.textContent ?? "", /Body text\./);
   });
 });

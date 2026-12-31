@@ -309,14 +309,14 @@ describe("graph page slots", () => {
   it("draws no Activity toolbar button or feed box on the Knowledge page (the panel's Activity tab replaces them)", async () => {
     const { hub } = await mountGraph([]);
     assert.ok(document.querySelector("canvas"), "the map is drawn");
-    assert.equal(document.querySelector('button[aria-label="Activity"]'), null);
+    assert.ok(document.querySelector('button[aria-label="Activity"]') === null);
     hub.close();
   });
 
   it("with Activity switched off the graph still renders and its live overlay still receives events", async () => {
     const { opens, hub } = await mountGraph(["activity"]);
     assert.ok(document.querySelector("canvas"), "the map is drawn");
-    assert.equal(document.querySelector('button[aria-label="Activity"]'), null);
+    assert.ok(document.querySelector('button[aria-label="Activity"]') === null);
     assert.equal(opens.at(-1)?.activity, true, "the overlay still asks for activity frames");
     assert.equal(hub.activeTopics().includes("pack.activity"), true);
     hub.close();
@@ -339,7 +339,7 @@ describe("graph page focus link and the panel", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 200));
     });
-    assert.equal(document.body.querySelector("[data-testid=panel-seen]"), null);
+    assert.ok(document.body.querySelector("[data-testid=panel-seen]") === null);
     hub.close();
   });
   it("#/kb?focus=ent:x also selects the entry: the Knowledge tab receives it as its node", async () => {

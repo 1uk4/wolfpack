@@ -78,7 +78,7 @@ describe("workspaces base scope", () => {
     assert.deepEqual(names, ["apps", "docs", "README.md"]);
     const t = tree.textContent ?? "";
     for (const bad of ["feat", "proj", "main-checkout", "wolf/", "dirty", "unmerged", "live", "unknown"]) assert.ok(!t.includes(bad), `tree shows ${bad}`);
-    assert.equal(m.host.querySelector('select[aria-label="Repo"]'), null);
+    assert.ok(m.host.querySelector('select[aria-label="Repo"]') === null);
     assert.deepEqual([...new Set(listed)], ["/srv/proj/main-checkout"]);
     assert.match(m.host.querySelector('[data-testid="ws-stats"]')?.textContent ?? "", /\/srv\/proj\/main-checkout.*9 files · 900 lines · test 10%/);
   });

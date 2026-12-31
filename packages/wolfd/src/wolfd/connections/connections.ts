@@ -66,6 +66,8 @@ export interface Connections extends ServiceAccess, ApprovedAccess {
   start(): void;
   sync(): Promise<void>;
   stop(): Promise<void>;
+  stopRenewals(): Promise<void>;
+  renewing(): boolean;
 }
 
 export interface ConnectionsOptions {
@@ -547,12 +549,16 @@ export function createConnections(o: ConnectionsOptions): Connections {
   return {
     sync,
     start: () => schedule(0),
+    stopRenewals: () => signIns.stop(),
+    renewing: () => signIns.renewing(),
     async stop() {
+      void signIns.stop();
       stopping.abort();
       clearTimeout(timer);
       await running;
       await refreshing;
       await drained();
+      await signIns.stop();
     },
     omitted: (id) => listings.get(id)?.listing.dropped.length ?? 0,
     connection(id) {

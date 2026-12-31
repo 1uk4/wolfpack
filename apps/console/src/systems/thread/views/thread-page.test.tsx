@@ -101,7 +101,7 @@ describe("thread-page", () => {
       release(detail);
       await tick();
     });
-    assert.equal(host.querySelector("[data-testid='thread-skeleton']"), null);
+    assert.ok(host.querySelector("[data-testid='thread-skeleton']") === null);
     assert.match(host.textContent ?? "", /Fix the lamp/);
     assert.match(host.textContent ?? "", /please fix it/);
   });
@@ -153,7 +153,7 @@ describe("thread-page", () => {
     assert.deepEqual(asked.slice(0, 2), [{ limit: 25 }, { limit: 25, before: "m2" }]);
     assert.match(host.querySelector("[data-testid='compaction-divider']")?.textContent ?? "", /Earlier conversation was summarised \(context full\)/);
     assert.match(host.textContent ?? "", /hello/);
-    assert.equal(host.querySelector("[data-testid='load-earlier']"), null); // nothing more
+    assert.ok(host.querySelector("[data-testid='load-earlier']") === null); // nothing more
   });
 
   it("follows the page's top offset when a shell banner above it appears and goes away", async () => {

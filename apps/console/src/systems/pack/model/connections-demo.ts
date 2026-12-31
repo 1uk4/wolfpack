@@ -1,4 +1,13 @@
-import type { Connection, ConnectionSignIn, ConnectionTool } from "@wolfpack/protocol";
+import {
+  googleConnectionUrl,
+  SIGN_IN_ANSWER_UNUSABLE,
+  SIGN_IN_NOT_OPEN,
+  SIGN_IN_NOT_SET_UP,
+  SIGN_IN_UNANSWERED,
+  type Connection,
+  type ConnectionSignIn,
+  type ConnectionTool,
+} from "@wolfpack/protocol";
 import type { ConnectionsApi } from "../../../shared/query/connections-service";
 import { POSTHOG_ROWS } from "./posthog-rows";
 
@@ -90,6 +99,27 @@ const offer = (attemptId = "ch-demo", privateOrigin?: string): ConnectionSignIn 
 const signing = (id: string, over: Partial<Connection>) =>
   connection(`cn-si-${id}`, `${id}.example.com`, { auth: "oauth", keyHeader: undefined, state: "needs_sign_in", ...over });
 
+const answered = (code: string) => `the sign-in server refused the token request (${code})`;
+const failedWith = (id: string, message: string, reason: "sign_in_refused" | "stale_sign_in" = "sign_in_refused") =>
+  signing(id, { failure: { reason, message, at: AT } });
+const causeStates = (): Connection[] => [
+  {
+    ...failedWith("google-client", answered("invalid_client")),
+    name: "Google, wrong client",
+    service: "google",
+    url: googleConnectionUrl({ gmail: "read", calendar: "read" }),
+  },
+  failedWith("client", answered("invalid_client")),
+  failedWith("refused", answered("invalid_scope")),
+  failedWith("trouble", answered("HTTP 503")),
+  failedWith("unusable", SIGN_IN_ANSWER_UNUSABLE),
+  failedWith("not-set-up", SIGN_IN_NOT_SET_UP),
+  failedWith("other-address", "that address is from another sign-in", "stale_sign_in"),
+  failedWith("code-spent", "the sign-in code is used or has expired", "stale_sign_in"),
+  failedWith("closed", SIGN_IN_NOT_OPEN, "stale_sign_in"),
+  failedWith("silent", SIGN_IN_UNANSWERED, "stale_sign_in"),
+];
+
 const signInStates = (): Connection[] => [
   signing("asking", { state: "waiting", signInPending: "start" }),
   signing("ready", { signIn: offer() }),
@@ -110,7 +140,7 @@ const made = new Map<string, ConnectionsApi>();
 export function demoConnections(scenario: string): ConnectionsApi {
   const existing = made.get(scenario);
   if (existing) return existing;
-  let rows = scenario === "empty" || scenario === "nokey" ? [] : [...states(), ...signInStates()];
+  let rows = scenario === "empty" || scenario === "nokey" ? [] : [...states(), ...signInStates(), ...causeStates()];
   const tools: Record<string, ConnectionTool[]> = {
     "cn-posthog": posthogTools(),
     "cn-changed": changedPosthogTools(),

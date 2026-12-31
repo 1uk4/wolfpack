@@ -185,11 +185,11 @@ describe("Connections screens", () => {
     stored.set("wolfpack:connection-key:alpha", "1111111111111111");
     const f = await setup("connections=key&service=posthog");
     assert.match(text(f.host), /key has changed/);
-    assert.equal(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') === null);
     await click(button(f.host, /^Trust the new key$/));
     await act(async () => void (await tick(500)));
     await click(button(f.host, /^Confirm: trust the new key$/));
-    assert.notEqual(f.host.querySelector('input[type="password"]'), null);
+    assert.ok(f.host.querySelector('input[type="password"]') !== null);
   });
 
   it("ignores ?demo in production, so a changed fingerprint still stops saving a key", async () => {
@@ -336,8 +336,8 @@ describe("Connections screens", () => {
   it("shows a service's tool names and descriptions as plain text", async () => {
     const f = await setup("connections=cn-1", [tool(HOSTILE, { description: HOSTILE })]);
     assert.ok(text(f.host).includes(HOSTILE));
-    assert.equal(f.host.querySelector("img"), null);
-    assert.equal(f.host.querySelector('a[href*="evil.example"]'), null);
+    assert.ok(f.host.querySelector("img") === null);
+    assert.ok(f.host.querySelector('a[href*="evil.example"]') === null);
   });
 
   it("allows a PostHog row with a warning only after the warning is confirmed", async () => {
@@ -582,6 +582,31 @@ describe("Sign-in connections", () => {
     assert.match(text(f.host), /older sign-in/);
   });
 
+  it("says what went wrong with a sign-in, and what to do", async () => {
+    const answered = (code: string) => `the sign-in server refused the token request (${code})`;
+    const cases: [string, string, RegExp][] = [
+      ["sign_in_refused", answered("invalid_client"), /did not accept wolfpack's registration\. Sign in again to register anew/],
+      ["sign_in_refused", answered("invalid_scope"), /refused the sign-in \(code: invalid_scope\)/],
+      ["sign_in_refused", answered("HTTP 503"), /The sign-in server is having trouble\. Try again later\./],
+      ["sign_in_refused", "the sign-in server's token answer cannot be used", /The sign-in server's answer could not be used\./],
+      ["sign_in_refused", "the service's sign-in could not be set up", /could not set up a sign-in with this service/],
+      ["not_a_service", answered("invalid_request"), /refused the sign-in \(code: invalid_request\)/],
+      ["stale_sign_in", "that address is from another sign-in", /That address is from another sign-in\./],
+      ["stale_sign_in", "the sign-in code is used or has expired", /That sign-in code was already used or has expired\./],
+      ["stale_sign_in", "that sign-in is over; start again", /The wolf no longer has that sign-in open\./],
+      ["stale_sign_in", "The wolf did not answer in time. Sign in again.", /The wolf did not answer in time\./],
+      ["sign_in_refused", "server words", /The service refused the sign-in\./],
+      ["not_a_service", "the service's answer could not be used", /The sign-in with this service could not be completed\. Sign in again\./],
+    ];
+    for (const [reason, message, shown] of cases) {
+      const f = await open({ failure: { reason, message, at: AT } });
+      assert.match(text(f.host), shown);
+      assert.doesNotMatch(text(f.host), /tool service|server words/);
+      assert.ok(button(f.host, /^Sign in again$/));
+      await unmountView();
+    }
+  });
+
   it("shows only the host of each address the service named", async () => {
     const long = "a".repeat(3000);
     const f = await open({
@@ -602,7 +627,7 @@ describe("Sign-in connections", () => {
     for (const issuer of ["not an address", "https://exa\u202Emple.com"]) {
       const f = await open({ signIn: offer({ issuer }) });
       assert.match(text(f.host), /cannot be read/);
-      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.ok(f.host.querySelector('a[target="_blank"]') === null);
       assert.equal(text(f.host).includes(issuer), false);
       await unmountView();
     }
@@ -712,7 +737,7 @@ describe("Sign-in connections", () => {
     for (const authorizeUrl of ["http://login.example.com/authorize", "javascript:alert(1)"]) {
       const f = await open({ signIn: offer({ authorizeUrl }) });
       assert.match(text(f.host), /not a safe address/);
-      assert.equal(f.host.querySelector('a[target="_blank"]'), null);
+      assert.ok(f.host.querySelector('a[target="_blank"]') === null);
       await unmountView();
     }
   });
@@ -721,8 +746,8 @@ describe("Sign-in connections", () => {
     stored.set("wolfpack:connection-key:alpha", "1111111111111111");
     const f = await open({ signIn: offer() });
     assert.match(text(f.host), /fingerprint/);
-    assert.notEqual(f.host.querySelector('a[target="_blank"]'), null);
-    assert.equal(f.host.querySelector("#sign-in-address"), null);
+    assert.ok(f.host.querySelector('a[target="_blank"]') !== null);
+    assert.ok(f.host.querySelector("#sign-in-address") === null);
   });
 
   it("sends an approval of a private address again on a retry", async () => {

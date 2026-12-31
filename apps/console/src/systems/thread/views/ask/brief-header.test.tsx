@@ -42,7 +42,7 @@ describe("BriefHeader", () => {
       ["•one", "•two"],
     );
     act(() => root!.unmount());
-    assert.equal(show({ brief: { headline: "H", context: [] } }).querySelector("ul"), null);
+    assert.ok(show({ brief: { headline: "H", context: [] } }).querySelector("ul") === null);
   });
   it("clamps a 161-character bullet behind more/less, not a 160-character one, each on its own", () => {
     const host = show({ brief: { headline: "H", context: ["a".repeat(160), "b".repeat(161), "c".repeat(161)] } });

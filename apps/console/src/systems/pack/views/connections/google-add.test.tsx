@@ -306,6 +306,7 @@ describe("adding Google from Connections", () => {
   it("has Cancel in the header at step 4, and the sign-in above Disconnect", async () => {
     const slot = document.body.appendChild(document.createElement("div"));
     slot.dataset.slot = "settings-actions";
+    document.body.dataset.settingsPage = "";
     try {
       const f = await setup("connections=cn-g&new=1", { rows: [google()] });
       assert.match(text(f.host), /Step 4 of 4/);
@@ -318,6 +319,7 @@ describe("adding Google from Connections", () => {
       assert.deepEqual(order(later.host), ["Disconnect", "Sign in"]);
     } finally {
       slot.remove();
+      delete document.body.dataset.settingsPage;
     }
   });
 

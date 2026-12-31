@@ -216,7 +216,7 @@ export function SettingsPage(): ReactNode {
   const phoneOnList = !open && !asked && !sub;
   const hasPrefs = group("prefs").length + extraRows.length > 0;
   return (
-    <section className="@container flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden md:h-full">
+    <section data-settings-page="" className="@container flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden md:h-full">
       <div className="flex min-h-0 flex-1 flex-col @2xl:flex-row">
         <nav
           aria-label="Settings sections"

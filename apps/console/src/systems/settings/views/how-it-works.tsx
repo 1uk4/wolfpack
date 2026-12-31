@@ -11,6 +11,7 @@ import { hashRoute } from "../../../shared/manifest";
 import { loadOf, unwrap } from "../../../shared/query/hooks";
 import { goTo, useHashQuery } from "../../../shared/shell/route-seam";
 import { friendlyLoadError } from "../../../shared/friendly-error";
+import { pushEscLayer } from "../../../shared/ui/dismiss";
 import { Button, StateBlock } from "../../../shared/ui/page";
 import { useHubSettings, useResetPrompt, useSavePrompt, useSystemMaps, useWolfNames, useWolfPrompts, useWolfTiers } from "../hooks";
 import { layoutMap, type FlowLayout } from "../model/flow-layout";
@@ -129,6 +130,7 @@ export function HowItWorks({ promptsHref }: { promptsHref: string }): ReactNode 
 }
 
 function InfoSheet({ promptsHref, onClose }: { promptsHref: string; onClose(): void }): ReactNode {
+  useEffect(() => pushEscLayer(onClose), [onClose]);
   return createPortal(
     <div data-safe-backdrop="" className="fixed inset-0 z-45 flex justify-end bg-black/40" role="dialog" aria-label="About How it works">
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />

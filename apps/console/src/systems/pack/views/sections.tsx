@@ -193,12 +193,16 @@ function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updat
     window.dispatchEvent(new window.Event("hashchange"));
   }, [arrival]);
   const focus = useHashQuery().get("machine");
+  const anchor = useRef<HTMLSpanElement | null>(null);
   useEffect(() => {
-    if (focus) (document.getElementById(`machine-update-${focus}`) ?? document.getElementById(`machine-${focus}`))?.scrollIntoView?.({ block: "center" });
+    if (!focus) return;
+    const page = anchor.current?.closest("[data-settings-page]") ?? document;
+    (page.querySelector(`[id="machine-update-${focus}"]`) ?? page.querySelector(`[id="machine-${focus}"]`))?.scrollIntoView?.({ block: "center" });
   }, [focus, machines]);
   if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
   return (
     <>
+      <span ref={anchor} hidden />
       <MachineCards
         pollMs={updatePollMs}
         machines={machines}
@@ -388,7 +392,7 @@ export function DomainsSection(): ReactNode {
             <List label="Domains">
               {rows.map((w) => (
                 <Fragment key={w.id}>
-                  <Row title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
+                  <Row keepText title={w.label ?? w.name} detail={w.label ? w.name : w.description}>
                     {editing === w.id ? (
                       <>
                         <input aria-label={`${w.name} label`} defaultValue={w.label ?? ""} className={field} ref={label} />

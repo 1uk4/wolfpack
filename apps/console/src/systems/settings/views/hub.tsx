@@ -41,7 +41,7 @@ export function HubSection(): ReactNode {
         </SettingsRow>
         {configRows(s.config).map((r) => (
           <SettingsRow key={r.path} label={r.path}>
-            <span className="text-sm">{r.value}</span>
+            <span className="block max-w-[50cqw] text-right text-sm [overflow-wrap:anywhere]">{r.value}</span>
           </SettingsRow>
         ))}
       </SettingsGroup>

@@ -1,9 +1,21 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeService } from "./__fixtures__/fake-service.js";
 import { connect, fakeNetwork } from "./__fixtures__/connect.js";
+import { systemNetwork } from "./network.js";
+
+vi.mock("node:os", async (importOriginal) => {
+  const os = await importOriginal<typeof import("node:os")>();
+  return { ...os, networkInterfaces: vi.fn(os.networkInterfaces) };
+});
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  return { ...fs, readFileSync: vi.fn(fs.readFileSync) };
+});
 
 let service: Awaited<ReturnType<typeof fakeService>>;
-afterEach(() => service.close());
+afterEach(() => service?.close());
 
 const refused = { kind: "refused_address", sent: false };
 const needsApproval = { kind: "private_network", sent: false };
@@ -68,6 +80,23 @@ describe("addresses", () => {
     expect(service.seen).toHaveLength(0);
   });
 
+  it("sends nothing, and says why, when this machine's own addresses cannot be read", async () => {
+    service = await fakeService();
+    const network = {
+      ...fakeNetwork(),
+      localAddresses: (): string[] => {
+        throw new Error("uv_interface_addresses");
+      },
+    };
+    await expect(connect(service, {}, network)).rejects.toMatchObject({
+      name: "GatewayError",
+      kind: "unreachable",
+      message: "nothing was sent: this machine's own network addresses could not be read, so the service's address could not be checked",
+      sent: false,
+    });
+    expect(service.seen).toHaveLength(0);
+  });
+
   it("requires https for public services, and private addresses for approved plain http", async () => {
     service = await fakeService();
     await expect(connect(service, { approvedPrivateOrigin: undefined }, fakeNetwork("93.184.216.34"))).rejects.toMatchObject(refused);
@@ -105,5 +134,19 @@ describe("addresses", () => {
     );
     await expect(connection.listTools()).rejects.toMatchObject(refused);
     expect(dialled).toEqual(["10.0.0.5"]);
+  });
+
+  it("takes this machine's addresses from /proc when the interface list comes back empty", () => {
+    const real = vi.mocked(readFileSync).getMockImplementation();
+    vi.mocked(networkInterfaces).mockReturnValueOnce({});
+    vi.mocked(readFileSync).mockImplementation(((path: string) =>
+      path.endsWith("fib_trie")
+        ? "Local:\n     |-- 127.0.0.1\n        /32 host LOCAL\n     |-- 192.0.2.7\n        /32 host LOCAL\n"
+        : "") as typeof readFileSync);
+    try {
+      expect(systemNetwork.localAddresses()).toEqual(["127.0.0.1", "192.0.2.7"]);
+    } finally {
+      vi.mocked(readFileSync).mockImplementation(real!);
+    }
   });
 });

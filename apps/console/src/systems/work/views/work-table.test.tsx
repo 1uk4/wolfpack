@@ -131,8 +131,8 @@ describe("Work table in a narrow pane", () => {
     const loops = row({ id: "work-alpha-Loops01", title: "Loops", kind: "initiative", stage: "plan" });
     const m = await mountView(<WorkPage />, { hash: "#/work", api: api([...items(), loops]) });
     await press(q(m.host, `work-toggle-${INIT}`)!);
-    assert.equal(q(m.host, `work-row-${FEAT}`)!.style.height, "48px");
-    assert.equal(q(m.host, `work-lanes-${INIT}`)!.getAttribute("height"), "144");
+    assert.equal(q(m.host, `work-row-${FEAT}`)!.style.height, "60px");
+    assert.equal(q(m.host, `work-lanes-${INIT}`)!.getAttribute("height"), "180");
     assert.ok(q(m.host, "work-sort-stage"), "Status can still be sorted");
     assert.ok(q(m.host, "work-row-work-alpha-Loops01")!.querySelector('a[href="#/loops"]'));
   });

@@ -13,7 +13,7 @@ import { isCompleteStage } from "./index";
 import type { TableRow } from "./work-table";
 
 export const WORK_ROW_H = 32;
-export const WORK_ROW_H_NARROW = 48;
+export const WORK_ROW_H_NARROW = 60;
 export const LANE_W = 5;
 export const GUTTER_PAD = 3;
 /** Space right of the last lane for the elbow's arrow. */

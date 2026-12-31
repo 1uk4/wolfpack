@@ -6,7 +6,7 @@
 // GAPS (F17f): no assignee-wolf check (the hub job has no wolf), no 6 h token or
 // approve-as-owner fallback (the hub confirm answers for itself).
 import { Popover, PopoverAnchor, PopoverContent } from "../../../shared/ui/popover";
-import { GraduationCap, Hourglass } from "lucide-react";
+import { Eye, GraduationCap, Hourglass, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
 import { loadOf, useNoticed } from "../../../shared/query/hooks";
@@ -16,7 +16,12 @@ import { workLinks } from "../links";
 import { useGraduationPoll } from "./graduation-poll";
 
 const PILL =
-  "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
+  "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] disabled:opacity-50 md:min-h-8";
+const TONE = {
+  go: "border-emerald-500/50 text-emerald-500 hover:bg-emerald-500/10",
+  review: "border-sky-500/60 text-sky-500 hover:bg-sky-500/10",
+  retry: "border-destructive/60 text-destructive hover:bg-destructive/10",
+};
 
 export function GraduateButton({
   id,
@@ -71,6 +76,8 @@ export function GraduateButton({
             : state === "error"
               ? "Retry"
               : "Graduate";
+  const look = !compact ? "go" : checkFailed || state === "error" ? "retry" : state === "preview_ready" ? "review" : "go";
+  const Icon = state === "running" || busy ? Hourglass : look === "retry" ? RotateCcw : look === "review" ? Eye : GraduationCap;
   const click = (): void => {
     if (checkFailed) {
       void threads.refresh();
@@ -111,9 +118,9 @@ export function GraduateButton({
             aria-label={failedText}
             title={failedText ?? (threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined)}
             onClick={click}
-            className={compact ? `${PILL} min-w-11` : PILL}
+            className={`${PILL} ${TONE[look]} ${compact ? "min-w-11" : ""}`}
           >
-            {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : <GraduationCap aria-hidden="true" className="size-3.5" />}
+            <Icon aria-hidden="true" className={Icon === Hourglass ? "size-3" : "size-3.5"} />
             <span className={compact ? "sr-only" : undefined}>{label}</span>
           </button>
         </PopoverAnchor>

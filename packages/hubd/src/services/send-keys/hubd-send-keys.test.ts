@@ -262,6 +262,16 @@ describe("who may do what", () => {
 });
 
 describe("limits", () => {
+  it("refuses a 101st key and says to switch one off, until one is", async () => {
+    const t = await setup();
+    const first = await t.createKey();
+    for (let i = 1; i < 100; i++) await t.createKey();
+    const add = () => t.req(t.cast.operator, "POST", "/v1/send-keys", { wolf: "alpha", label: "phone" });
+    expect(await add()).toMatchObject({ status: 400, body: { error: { code: "invalid_request", message: expect.stringContaining("switch one off first") } } });
+    expect((await t.req(t.cast.operator, "DELETE", `/v1/send-keys/${first.id}`)).status).toBe(200);
+    expect((await add()).status).toBe(200);
+  });
+
   it("takes 32,000 multi-byte characters and refuses a body over the size limit", async () => {
     const t = await setup();
     const a = await t.createKey();

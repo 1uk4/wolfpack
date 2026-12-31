@@ -88,7 +88,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
       const { wolf, label } = parseBody(CreateSendKeyBodySchema, await ctx.readBody(req));
       const wolves = ctx.registry.list("wolves") as { name: string; status?: string }[];
       if (!wolves.some((w) => w.name === wolf && w.status !== "retired")) throw new HubError("not_found", `unknown wolf ${wolf}`);
-      if (ctx.sendKeys.list().length >= MAX_KEYS) throw new HubError("conflict", `there are already ${MAX_KEYS} send keys; switch one off first`);
+      if (ctx.sendKeys.list().length >= MAX_KEYS) throw new HubError("invalid_request", `there are already ${MAX_KEYS} send keys; switch one off first`);
       const { record, key } = ctx.sendKeys.create(wolf, label);
       const { hash: _hash, ...shown } = record;
       return send(res, 200, { ...shown, lastUsedAt: null, waiting: 0, key });

@@ -537,14 +537,11 @@ export const updateMutations = {
   }),
 };
 
-// --- Send keys (work-wolfpack-qg1zv3l)
-
 export type SendKeysApi = Pick<Api, "sendKeys">;
 /** `scope`: the demo scenario, so sample rows never share a cache entry with real ones. */
 const sendKeysKey = (scope: string): QueryKey => ["pack", "send-keys", scope];
 
 export const sendKeyQueries = {
-  /** The owner's send keys, without their secrets. Never kept on the device. */
   sendKeys: (api: SendKeysApi, scope: string): QueryDef<SendKey[]> => ({
     queryKey: sendKeysKey(scope),
     queryFn: async () => (await api.sendKeys.list()).items,

@@ -21,7 +21,6 @@ const tmp = () => (dirs.push(mkdtempSync(join(tmpdir(), "send-"))), dirs.at(-1)!
 const toolUse = (name: string, args: object = {}) => fauxAssistantMessage([fauxToolCall(name, args as never)], { stopReason: "toolUse" });
 const askStep = () => fauxAssistantMessage([plainCall({ question: "Q" })], { stopReason: "toolUse" });
 
-/** A tool that holds the turn open until released (or cut by a steer). */
 function gate(name = "gate") {
   let release!: () => void;
   const open = new Promise<void>((r) => (release = r));
@@ -96,7 +95,6 @@ describe("a sent message", () => {
     g.release();
     await settled(steer === false ? 3 : 2);
     const seen = (await thread()).messages.map((m) => m.text);
-    // steer: the model's next reply comes after the message; follow-up: the running turn replies first
     expect(seen.indexOf("extra") < seen.indexOf("first")).toBe(steer !== false);
   });
 
@@ -150,10 +148,10 @@ describe("a sent message", () => {
     await tw!.client.submit(tw!.home, "go", { whenBusy: "reject" });
     await g.started();
     expect(await send("a", "extra")).toEqual(accepted);
-    expect(await send("a", "extra")).toEqual(accepted); // queued
+    expect(await send("a", "extra")).toEqual(accepted);
     g.release();
     await settled(3);
-    expect(await send("a", "extra")).toEqual(accepted); // done
+    expect(await send("a", "extra")).toEqual(accepted);
     await tw!.submit("ask me");
     expect((await thread()).pendingCards).toHaveLength(1);
     expect(await send("a", "extra")).toEqual(accepted);
@@ -238,7 +236,7 @@ describe("a sent message", () => {
 
   it("arrives whole at the largest size, multi-byte characters included", async () => {
     await start([fauxAssistantMessage("pong")]);
-    const text = "é漢😀".repeat(8000); // 32,000 UTF-16 units, 72,000 bytes
+    const text = "é漢😀".repeat(8000);
     expect(await send("a", text)).toEqual(accepted);
     await settled(1);
     expect(await userTexts()).toEqual([text]);

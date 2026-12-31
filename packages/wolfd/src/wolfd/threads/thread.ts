@@ -45,7 +45,7 @@ import {
 import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
-import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
+import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
@@ -81,20 +81,6 @@ const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
-
-export interface SubmitOpts {
-  origin: SubmitOrigin;
-  internal?: boolean;
-  resubmit?: boolean;
-  viaManager?: boolean;
-  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
-  typed?: readonly string[];
-  unless?: () => boolean;
-  /** Deduplication key for the engine (see hasRequest). */
-  requestId?: string;
-  /** Resolve once the engine accepted the message, without waiting for its turn to start. */
-  ackOnAccept?: boolean;
-}
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -895,7 +881,9 @@ export class ThreadRuntime {
     if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
-      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut, ...(opts.requestId ? { requestId: opts.requestId } : {}) }, fromOwner));
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) =>
+        this.submitTurn({ input, whenBusy, ...cut, ...(opts.requestId ? { requestId: opts.requestId } : {}) }, fromOwner),
+      );
     } catch (e) {
       if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);

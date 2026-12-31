@@ -2,9 +2,9 @@
 import { WolfSendResultSchema, type CommandResponse, type SendResponse, type WolfSendArgs, type WolfSendResult } from "@wolfpack/protocol";
 import type { SendOutbox, WaitingMessage } from "./send-outbox.js";
 
-export const SEND_KEEP_MS = 24 * 60 * 60_000;
-export const MAX_WAITING_PER_KEY = 20;
-export const SEND_RETRY_MS = 30_000;
+const SEND_KEEP_MS = 24 * 60 * 60_000;
+const MAX_WAITING_PER_KEY = 20;
+const SEND_RETRY_MS = 30_000;
 
 const WAITING: SendResponse = { accepted: true, waiting: true };
 const DROPPED: SendResponse = { accepted: false, waiting: false };
@@ -77,7 +77,7 @@ export function createSendDelivery(d: SendDeliveryDeps) {
         const outcome = await attempt(head);
         if (closed) break;
         if (outcome === "unavailable" || (outcome === "unsupported" && !answers.has(head.requestId))) {
-          if (again.has(wolf)) continue; // the machine came back while we waited
+          if (again.has(wolf)) continue;
           stalled.set(wolf, d.now());
           for (const m of d.outbox.list()) if (m.wolf === wolf) answer(m.requestId, WAITING);
           break;

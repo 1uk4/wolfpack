@@ -1,4 +1,3 @@
-// Sample send keys for a preview, opened with `?demo=keys` (`empty`, `old` and `notowner` show those states). Kept in memory; development only.
 import { V1ClientError } from "@wolfpack/client/browser";
 import type { SendKey } from "@wolfpack/protocol";
 import type { SendKeysApi } from "../service";

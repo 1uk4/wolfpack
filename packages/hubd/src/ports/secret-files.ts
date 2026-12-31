@@ -1,6 +1,19 @@
 /** Secret file port: the synchronous disk primitives behind auth's token store, its lock and the hub signing key (work-wolfpack-Xh0dUUm). Modes, tmp names and call order are the on-disk contract. No parsing, no error policy: callers decide what ENOENT means. */
 import { randomBytes } from "node:crypto";
-import { chmodSync, closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 export interface SecretFilesPort {

@@ -14,7 +14,11 @@ export interface WaitingMessage {
 
 function isMessage(v: unknown, name: string): v is WaitingMessage {
   const m = (v ?? {}) as Record<string, unknown>;
-  return name === `${String(m.requestId)}.json` && ["keyId", "wolf", "text"].every((f) => typeof m[f] === "string") && ["receivedAt", "seq"].every((f) => Number.isFinite(m[f]));
+  return (
+    name === `${String(m.requestId)}.json` &&
+    ["keyId", "wolf", "text"].every((f) => typeof m[f] === "string") &&
+    ["receivedAt", "seq"].every((f) => Number.isFinite(m[f]))
+  );
 }
 
 export function createSendOutbox(dataDir: string, tidy = true, files: SecretFilesPort = createSecretFilesPort(), dirs: SyncFilePort = createSyncFilePort()) {

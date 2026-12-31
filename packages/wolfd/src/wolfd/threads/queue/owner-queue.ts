@@ -7,7 +7,19 @@ import type { ThreadHost } from "../thread-host.js";
 import { QueuedInputs, type QueuedOwner } from "./held-store.js";
 
 /** Who sent a message: see Thread.submit. */
-export type SubmitOrigin = "owner" | "agent" | "system";
+type SubmitOrigin = "owner" | "agent" | "system";
+
+export interface SubmitOpts {
+  origin: SubmitOrigin;
+  internal?: boolean;
+  resubmit?: boolean;
+  viaManager?: boolean;
+  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
+  typed?: readonly string[];
+  unless?: () => boolean;
+  requestId?: string;
+  ackOnAccept?: boolean;
+}
 
 /** What the queue needs from its thread. */
 interface OwnerQueueDeps {

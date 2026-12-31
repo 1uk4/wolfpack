@@ -143,7 +143,6 @@ export interface CommandRunnerOptions {
     deliver(wolf: string, m: { id: string; from: string; text: string }): Promise<{ status: string }>;
     decided(wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }): Promise<{ status: string }>;
   };
-  /** Enables wolf.send: hand a send key's message to the named wolf's wolfd. The outcome says why when it was not taken. */
   send?(a: WolfSendArgs): Promise<WolfSendResult>;
   /** Enables loop.run (work-wolfpack-uQZeXFE): ask the named wolf's wolfd to start one loop run in its own thread. Rejects when the wolf cannot answer. */
   loops?: {

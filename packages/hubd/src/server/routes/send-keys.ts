@@ -13,8 +13,8 @@ type Name = (typeof SEND_KEY_ROUTE_NAMES)[number];
 
 /** 32,000 characters, each at most 6 bytes as a JSON `\uXXXX` escape, plus the id and braces. */
 const SEND_BODY_LIMIT = 200_000;
-export const SENDS_PER_MIN = 30;
-export const SEND_FAILS_PER_MIN = 10;
+const SENDS_PER_MIN = 30;
+const SEND_FAILS_PER_MIN = 10;
 const MAX_KEYS = 100;
 
 function perMinute(max: number) {

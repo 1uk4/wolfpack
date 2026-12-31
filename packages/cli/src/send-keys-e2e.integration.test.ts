@@ -245,7 +245,7 @@ describe("sending into a wolf's chat with a send key", { timeout: 90_000 }, () =
     const s = await startStack();
     const { key } = await s.createKey();
     const wide = "漢é😀".repeat(8_000);
-    const escaped = `x${"\u0001".repeat(31_998)}x`; // 6 bytes each in JSON
+    const escaped = `x${"\u0001".repeat(31_998)}x`;
     expect([wide.length, escaped.length]).toEqual([32_000, 32_000]);
     expect(await s.send(key, "a", wide)).toEqual(DONE);
     await s.settled([wide]);

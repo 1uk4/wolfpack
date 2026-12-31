@@ -245,9 +245,17 @@ runConformanceSuite(() => url, {
   headers: operator,
   mode: "strict",
   fixtures,
-  routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`) && !SEND_KEY_ONLY.has(`${r.method} ${r.path}`)),
+  routes: probed.filter(
+    (r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`) && !SEND_KEY_ONLY.has(`${r.method} ${r.path}`),
+  ),
 });
-runConformanceSuite(() => url, { headers: sender, mode: "strict", fixtures, undeclaredProbes: [], routes: probed.filter((r) => SEND_KEY_ONLY.has(`${r.method} ${r.path}`)) });
+runConformanceSuite(() => url, {
+  headers: sender,
+  mode: "strict",
+  fixtures,
+  undeclaredProbes: [],
+  routes: probed.filter((r) => SEND_KEY_ONLY.has(`${r.method} ${r.path}`)),
+});
 runConformanceSuite(() => url, {
   headers: bearer(workerTokenFor("h1")),
   mode: "strict",

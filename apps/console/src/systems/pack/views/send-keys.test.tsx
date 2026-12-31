@@ -1,4 +1,3 @@
-/** Seam: the Send keys settings section on a fake SDK: the key shown once, last use and waiting, switch off, non-owner, old hub, the send address. */
 import { location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
 
 import assert from "node:assert/strict";

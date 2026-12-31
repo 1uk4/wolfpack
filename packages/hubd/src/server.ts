@@ -192,7 +192,6 @@ export interface HubOptions {
   pendingPromoteRetryMs?: number;
   /** @internal TEST-ONLY: the gap after a failed wolf message command. */
   messageRetryMs?: number;
-  /** How often waiting send-key messages are retried (tests). */
   sendRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;

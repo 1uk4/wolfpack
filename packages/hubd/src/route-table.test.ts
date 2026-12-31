@@ -160,7 +160,9 @@ async function probe(base: string, r: { method: string; path: string }, headers:
 
 function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
   return new Promise((resolve, reject) => {
-    const req = request(url, { headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" } });
+    const req = request(url, {
+      headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" },
+    });
     req.on("response", (res) => (res.resume(), resolve(res.statusCode!)));
     req.on("upgrade", (_res, socket) => (socket.destroy(), resolve(101)));
     req.on("error", reject);
@@ -215,8 +217,9 @@ describe("route table (behaviour)", () => {
     }
     const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send"]);
     expect(Object.keys(table).filter((k) => !open.has(k) && !table[k]!.sendKey!.startsWith("401"))).toEqual([]);
-    expect(table["POST /v1/send"]!.sendKey).toBe("handler"); // past the key check: `{}` is a bad body
-    for (const path of ["/", "/v1/nope", "/v1/send/", "/v1/send-keys/x/y"]) expect(await probe(hub.url, { method: "GET", path }, sendKey)).toBe("401 unauthenticated");
+    expect(table["POST /v1/send"]!.sendKey).toBe("handler");
+    for (const path of ["/", "/v1/nope", "/v1/send/", "/v1/send-keys/x/y"])
+      expect(await probe(hub.url, { method: "GET", path }, sendKey)).toBe("401 unauthenticated");
     expect(await upgradeStatus(hub.url + "/v1/link", sendKey)).toBe(401);
     if (process.env.UPDATE_ROUTE_TABLE) writeFileSync(SNAPSHOT, JSON.stringify(table, null, 2) + "\n");
     expect(table).toEqual(JSON.parse(readFileSync(SNAPSHOT, "utf8")));

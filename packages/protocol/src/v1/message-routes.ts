@@ -1,5 +1,5 @@
 /**
- * The message rows: wolf to wolf (work-wolfpack-5lTvLWP) and send keys (work-wolfpack-ojSjYN3). Split out of routes.ts, which spreads them back in; `r` is the route builder passed from there.
+ * The message rows: wolf to wolf (work-wolfpack-5lTvLWP) and send keys (work-wolfpack-ojSjYN3).
  */
 import { z } from "zod";
 import { CreateSendKeyBodySchema, CreatedSendKeySchema, SendBodySchema, SendKeySchema, SendResponseSchema } from "../schema/work/send-keys.js";

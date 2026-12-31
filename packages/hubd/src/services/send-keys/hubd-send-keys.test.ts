@@ -106,10 +106,25 @@ async function setup(opts: Partial<HubOptions> = {}) {
       });
     });
     r.write(body.slice(0, 5));
-    await sleep(100); // past the first key check
+    await sleep(100);
     return { answer, finish: () => r.end(body.slice(5)) };
   }
-  return { dir, cast, req, createKey, retire, send, list, machine, restart, stop, start: async () => void (hub = await start()), close, slowSend, url: () => hub.url };
+  return {
+    dir,
+    cast,
+    req,
+    createKey,
+    retire,
+    send,
+    list,
+    machine,
+    restart,
+    stop,
+    start: async () => void (hub = await start()),
+    close,
+    slowSend,
+    url: () => hub.url,
+  };
 }
 
 function disk(dir: string): string {

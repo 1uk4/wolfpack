@@ -123,7 +123,6 @@ export interface EngineWatch {
 export interface EngineConversation {
   readonly id: string;
   submit(opts: SubmitOptions): Promise<SubmitResult>;
-  /** Has a submission with this requestId been admitted? */
   hasRequest(requestId: string): Promise<boolean>;
   /**
    * Remove a submission that is still queued (pi-durable `Submission.abort`: its inbox item goes and it settles unanswered, so

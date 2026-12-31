@@ -1,5 +1,4 @@
 "use client";
-// Send keys (work-wolfpack-qg1zv3l): create a send-only key for one wolf, see it once, see last use and waiting messages, switch it off.
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
@@ -22,7 +21,7 @@ interface Made {
 
 export function SendKeysSection(): ReactNode {
   const demo = demoScenario(useHashQuery());
-  const local = useLocalKeys().data; // a pack started by `wolfpack up` has no hub, so nothing can receive a sent message
+  const local = useLocalKeys().data;
   return (
     <div data-testid="pack-send-keys" className="flex flex-col">
       <h3 className="mx-1 mb-1 text-sm font-semibold">Send keys</h3>

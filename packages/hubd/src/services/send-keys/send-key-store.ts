@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { createSecretFilesPort, type SecretFilesPort } from "../../ports/secret-files.js";
 
-export const SEND_KEY_PREFIX = "wpsend_";
+const SEND_KEY_PREFIX = "wpsend_";
 const LAST_USED_FLUSH_MS = 5_000;
 
 export interface StoredSendKey {

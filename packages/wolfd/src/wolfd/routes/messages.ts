@@ -12,7 +12,8 @@ import {
 import { diagramPath } from "../../diagrams.js";
 import { AttachmentError, loadAttachment, storeAttachment } from "../threads/attachments.js";
 import { HttpError } from "../http-error.js";
-import type { SubmitOpts, ThreadRuntime } from "../threads/thread.js";
+import type { SubmitOpts } from "../threads/queue/owner-queue.js";
+import type { ThreadRuntime } from "../threads/thread.js";
 import { loadHomeSettings } from "../threads/threads.js";
 import type { WolfdContext } from "../wolfd-context.js";
 import type { RouteDef } from "./router.js";
@@ -44,7 +45,7 @@ function readBytes(req: IncomingMessage, max: number): Promise<Buffer> {
     req.on("error", onError);
   });
 }
-/** A message the owner typed, or sent with a send key: the same for the thread either way. */
+
 async function submitAsOwner(
   svc: WolfdContext,
   t: ThreadRuntime,
@@ -69,10 +70,7 @@ async function submitAsOwner(
   return ack;
 }
 
-/**
- * The home thread takes a sent message once per key: the engine saves the key with the submission.
- * Accepted gap: a lost acknowledgement plus a replaced session.sqlite within 24 hours can deliver twice.
- */
+/** Accepted gap: a lost acknowledgement plus a replaced session.sqlite within 24 hours can deliver a message twice. */
 async function takeSend(svc: WolfdContext, key: string, text: string): Promise<WolfSendResult> {
   try {
     const home = svc.threads.home();

@@ -544,7 +544,6 @@ export function openResolver(rootIn: string, tick?: () => void): Resolver {
       /* gone */
     }
     const data = names.filter((n) => !CODE.test(n) && isFile(join(dir, n))).map((n) => join(dir, n));
-    // vitest config and setup files above the entry
     const configs: string[] = [];
     for (let d = dir; ; d = dirname(d)) {
       for (const c of CONFIG_ENTRIES) if (isFile(join(d, c))) configs.push(join(d, c));
@@ -632,10 +631,10 @@ export function readIfPresent(path: string): Buffer | undefined {
   }
 }
 
-/** The file names a git command lists. NUL-separated (`-z`): without it git quotes unusual names. Throws on a name that is not UTF-8. */
-export function gitNames(root: string, args: string[]): string[] {
+/** The file names a git command lists. NUL-separated (`-z`): without it git quotes unusual names. Throws on a name that is not UTF-8 unless `strict` is off. */
+export function gitNames(root: string, args: string[], strict = true): string[] {
   const out = execFileSync("git", [...args, "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
-  if (out.includes("\uFFFD")) throw new Error("a file name is not UTF-8");
+  if (strict && out.includes("\uFFFD")) throw new Error("a file name is not UTF-8");
   return out.split("\0").filter(Boolean);
 }
 
@@ -652,13 +651,13 @@ export function hashFiles(root: string, files: string[], tick?: () => void): str
 }
 
 /** Tracked and untracked (not ignored) files matching `re`, root-relative. */
-export function listFiles(root: string, re: RegExp): string[] {
-  const names = gitNames(root, ["ls-files", "--cached", "--others", "--exclude-standard"]);
+export function listFiles(root: string, re: RegExp, strict = true): string[] {
+  const names = gitNames(root, ["ls-files", "--cached", "--others", "--exclude-standard"], strict);
   return [...new Set(names.filter((f) => re.test(f) && existsSync(join(root, f))))].sort();
 }
 
 /** The console's test files (apps/console/src and apps/console/scripts, next to their sources; run with tsx --test). */
-export const consoleTestFiles = (root: string) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/);
+export const consoleTestFiles = (root: string, strict = true) => listFiles(root, /^apps\/console\/(src|scripts)\/.+\.test\.[cm]?[jt]sx?$/, strict);
 
 /** The test files (among `candidates`) whose closure holds one of `files`, with the union of their closures. */
 export function relatedTests(root: string, files: string[], candidates: string[], r: Resolver = openResolver(root)): { tests: string[]; closure: Closure } {

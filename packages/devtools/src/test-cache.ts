@@ -10,7 +10,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Closure, consoleTestFiles, gitNames, hashFiles, listFiles, openResolver, readIfPresent, relatedTests, type Resolver } from "./test-closure.js";
@@ -66,8 +66,9 @@ function treeHash(h: ReturnType<typeof createHash>, dir: string, rel: string, ti
     if (seen.has(real)) return;
     seen.add(real);
     names = readdirSync(dir).sort();
-  } catch {
-    return;
+  } catch (err) {
+    if (["ENOENT", "ENOTDIR"].includes((err as NodeJS.ErrnoException).code ?? "")) return;
+    throw err;
   }
   for (const name of names) {
     tick?.();
@@ -252,7 +253,8 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
     try {
       if (statSync(join(root, d)).isDirectory()) treeHash(built, join(root, d), d, i.tick, true);
       else built.update(`${d}\0`).update(readFileSync(join(root, d)));
-    } catch {
+    } catch (err) {
+      if (lstatSync(join(root, d), { throwIfNoEntry: false })) throw err;
       built.update(`${d}:gone`);
     }
   }

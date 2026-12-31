@@ -4,7 +4,7 @@
  * the cache. Vitest is resolved from the repo and run with node, never through npx or a package manager, so it works
  * under npm and pnpm alike.
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -180,7 +180,7 @@ function planFor(args: string[], root: string, agent: boolean, tick: () => void)
   if (!paths.every(isConsolePath)) return { kind: "mixed" };
   if (args[0] === "related") {
     // the console tests whose import closure holds one of the files, run in one queued run (no per-agent file limit)
-    const tests = relatedTests(root, paths, consoleTestFiles(root), openResolver(root, tick)).tests;
+    const tests = relatedTests(root, paths, consoleTestFiles(root, false), openResolver(root, tick)).tests;
     return tests.length ? { kind: "console", files: tests, whole: false } : { kind: "none" };
   }
   for (const p of paths) {
@@ -194,6 +194,15 @@ function planFor(args: string[], root: string, agent: boolean, tick: () => void)
   if (agent && files.length > MAX_AGENT_CONSOLE_FILES)
     return { kind: "refused", why: `at most ${MAX_AGENT_CONSOLE_FILES} console test files per agent run; run fewer files or let CI run them` };
   return { kind: "console", files, whole: files.length === 0, ...(namePattern !== undefined ? { namePattern } : {}) };
+}
+
+function isCheckout(root: string): boolean {
+  try {
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: root, stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** `related a.ts --flag` → `run <selected tests> --flag`: vitest runs exactly the files the cache key covers. */
@@ -349,8 +358,9 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: cache key covers the whole git state, not just these tests (${info.conservative})`);
       }
       return info.key;
-    } catch {
-      return undefined; // not a git checkout: no cache
+    } catch (e) {
+      if (isCheckout(o.root)) log(`wolfpack test: could not work out the cache key (${(e as Error).message.split("\n")[0]}); this run skips the cache`);
+      return undefined; // no key, no cache
     }
   };
   const key = cache ? keyNow(true) : undefined;
@@ -461,7 +471,8 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* gone */
       }
     };
-    // The console's output is piped (node then prints TAP) and passed on, so a file that hit the limit can be named. Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
+    // Piped console output is TAP: it names a file that hit the per-file limit (a top-level `not ok`
+    // followed by testTimeoutFailure).
     // testTimeoutFailure names a file that ran out of time.
     const timedOutFiles: string[] = [];
     const tapFailures: string[] = [];
@@ -488,7 +499,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: could not start the test runner: ${e.message}`);
         res(1);
       });
-      // Settle on the process's exit, not on its pipe closing: a grandchild that inherited the pipe would hold the run open. After a short drain the group is killed and the pipe destroyed.
+      // Exit, not pipe close: a grandchild that inherited the pipe would hold the run open.
       child.on("exit", (c, sig) => {
         const result = c ?? (sig ? 128 + (SIGNUM[sig] ?? 1) : 1);
         const out = child.stdout;

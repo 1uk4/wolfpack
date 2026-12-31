@@ -164,6 +164,18 @@ describe("test cache key and built output", () => {
   });
 });
 
+describe("test cache key and built output that cannot be read", () => {
+  it("gives no key for an imported package whose built file is there but unreadable", () => {
+    mkdirSync(join(repo, "apps", "q", "dist"), { recursive: true });
+    writeFileSync(join(repo, ".gitignore"), "dist/\n");
+    writeFileSync(join(repo, "pnpm-workspace.yaml"), 'packages:\n  - "apps/*"\n');
+    writeFileSync(join(repo, "apps", "q", "package.json"), '{ "name": "@a/q", "main": "dist/index.js" }\n');
+    writeFileSync(join(repo, "apps", "q", "dist", "index.js"), "1", { mode: 0o000 });
+    writeFileSync(join(repo, "a.test.ts"), 'import "@a/q";\n');
+    expect(() => key()).toThrow("EACCES");
+  });
+});
+
 describe("test cache key and the home config", () => {
   // Blind spot, kept on purpose: only the config files named in HOME_CONFIG_FILES are in the key. A test that reads some
   // other file under the home directory is not covered by it (such tests belong in HOME_CONFIG_TESTS).

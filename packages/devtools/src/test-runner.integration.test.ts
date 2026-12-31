@@ -466,6 +466,24 @@ describe("wolfpack test runner: console tests", () => {
       expect(logs.join("\n")).toMatch(/no console test imports/);
     });
 
+    const badName = () => writeFileSync(Buffer.concat([Buffer.from(`${repo}/`), Buffer.from([0xff])]), "");
+
+    it("still picks and runs the console tests beside a file name that is not UTF-8", async () => {
+      badName();
+      expect(await runTests({ ...rel(), noCache: true })).toBe(0);
+      expect(calls()[0]!.args.slice(-1)).toEqual(["src/a.test.ts"]);
+    });
+
+    it("says why the cache is skipped, but nothing in a folder that is not a git checkout", async () => {
+      badName();
+      expect(await runTests(rel())).toBe(0);
+      expect(logs.filter((l) => l.includes("skips the cache"))).toEqual([expect.stringContaining("a file name is not UTF-8")]);
+      rmSync(join(repo, ".git"), { recursive: true });
+      logs.length = 0;
+      expect(await runTests({ ...consoleBase(), args: ["run", "apps/console/src/a.test.ts"], env: env() })).toBe(0);
+      expect(logs.join("\n")).not.toContain("skips the cache");
+    });
+
     it("says it is picking the console tests while that takes long", async () => {
       let t = 1_000_000;
       await runTests({ ...consoleBase(), args: ["related", "apps/console/src/a.test.ts", "--run"], env: env(), noCache: true, now: () => (t += 3000) });

@@ -52,6 +52,8 @@
       // system binaries: bwrap, ip, nsenter and unshare isolate the service end-to-end stack; openssl makes its test certificate
       "ignoreBinaries": ["bwrap", "iconutil", "ip", "nsenter", "openssl", "unshare"],
     },
+    // spawned by path in guarded-fetch-unit-limits.integration.test.ts
+    "packages/gateway": { "entry": ["src/__fixtures__/restricted-child.ts", "src/__fixtures__/source-loader.mjs"] },
     // resolved at runtime through createRequire
     "packages/prompts": { "ignoreDependencies": ["@earendil-works/pi-durable"] },
     // system binary

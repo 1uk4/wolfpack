@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { networkInterfaces } from "node:os";
+import { linuxAddresses } from "./own-addresses.js";
 
 export interface Address {
   address: string;
@@ -17,8 +18,13 @@ export interface Network {
 export const systemNetwork: Network = {
   resolve: (hostname) => lookup(hostname, { all: true }),
   dial: (address) => address,
-  localAddresses: () =>
-    Object.values(networkInterfaces())
-      .flat()
-      .flatMap((entry) => (entry ? [entry.address] : [])),
+  localAddresses: () => {
+    let found: string[] = [];
+    try {
+      found = Object.values(networkInterfaces()).flatMap((entries) => (entries ?? []).map((entry) => entry.address));
+    } catch {
+      found = [];
+    }
+    return found.length > 0 ? found : linuxAddresses();
+  },
 };

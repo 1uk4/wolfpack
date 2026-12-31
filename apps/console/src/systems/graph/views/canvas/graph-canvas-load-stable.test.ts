@@ -140,7 +140,7 @@ describe("loading a settled layout", () => {
     assert.equal(r.transform.k, fitted, "later growth does not yank the camera");
   });
 
-  it("keeps Planets framed while the first load still grows, unless a camera was stored or the user took it", async () => {
+  it("keeps Planets framed while a visit still loads, stored camera or not, until the user takes the camera", async () => {
     const grown = async (camera: { k: number; x: number; y: number } | null, touch = false) => {
       const r = await renderer(camera, []);
       r.setData({ ...dataOf(ring(3, 0, 0, 50)), planets: [] });
@@ -151,7 +151,7 @@ describe("loading a settled layout", () => {
       return r.transform.k / before;
     };
     assert.ok((await grown(null)) < 0.1);
-    assert.equal(await grown({ k: 1, x: 400, y: 300 }), 1);
+    assert.ok((await grown({ k: 1, x: 400, y: 300 })) < 0.1);
     assert.equal(await grown(null, true), 1);
   });
 });

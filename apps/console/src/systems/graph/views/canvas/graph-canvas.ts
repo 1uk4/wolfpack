@@ -118,8 +118,8 @@ class GraphCanvasRenderer {
   private restoredCamera: { x: number; y: number; k: number } | null = null;
 
   private fitAtRest = false;
-  /** No camera was stored: Planets stays framed, through late data and settling, until the user takes the camera. */
-  private framing: boolean;
+  /** Planets stays framed on every visit, through late data and settling, until the user takes the camera. */
+  private framing = true;
   private readonly camera: CameraState;
   private readonly simState: SimState;
   private readonly hover: HoverState<PinNode> = createHover<PinNode>();
@@ -194,7 +194,6 @@ class GraphCanvasRenderer {
     const context2d = canvas.getContext("2d");
     if (!context2d) throw new Error("graph canvas: no 2d context");
     this.ctx = context2d;
-    this.framing = !initialCamera;
     this.callbacks = hooks;
     this.camera = createCameraState({ onCameraMove: (c) => this.callbacks.onCameraMove?.(c), markDirty: () => this.markDirty() });
     this.simState = createSimState({ onCommit: (positions) => this.callbacks.onCommit(positions) });

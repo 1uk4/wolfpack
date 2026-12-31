@@ -6,6 +6,7 @@ import type { WolfConnectionKey, PutGoogleClientBody } from "@wolfpack/protocol"
 import { connectionMutations, connectionQueries, googleClientQuery, type ConnectionsApi } from "../../shared/query/connections-service";
 import { recall, remember } from "./model/connections";
 import { demoConnections } from "./model/connections-demo";
+import { demoSendKeys } from "./model/send-keys-demo";
 import type { KeyMachine } from "./model/keys";
 import { useRuntime, useWritesEnabled } from "../../shared/app/app";
 import { useTopic } from "../../shared/events/use-topic";
@@ -20,6 +21,9 @@ import { getHistory, recordHistory, recordLive, subscribeHistory, type LoadHisto
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
+  sendKeyMutations,
+  sendKeyQueries,
+  type SendKeysApi,
   keyUsesMutations,
   keyUsesQueries,
   keyQueries,
@@ -449,4 +453,18 @@ export function useKeyTrust(wolf: string, key: WolfConnectionKey | undefined, de
       setAccepted((n) => n + 1);
     },
   };
+}
+
+function useSendKeysApi(demo: string | null): { api: SendKeysApi; scope: string } {
+  const api = useApi();
+  if (process.env.NODE_ENV !== "production" && demo) return { api: demoSendKeys(demo), scope: demo };
+  return { api, scope: "" };
+}
+export function useSendKeys(demo: string | null) {
+  const { api, scope } = useSendKeysApi(demo);
+  return useServiceQuery(sendKeyQueries.sendKeys(api, scope));
+}
+export function useSendKeyWrites(demo: string | null) {
+  const { api, scope } = useSendKeysApi(demo);
+  return { create: useServiceMutation(sendKeyMutations.create(api, scope)), revoke: useServiceMutation(sendKeyMutations.revoke(api, scope)) };
 }

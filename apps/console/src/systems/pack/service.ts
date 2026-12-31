@@ -6,7 +6,7 @@ import { resetWatchState, watchState } from "./watch-state";
 import { V1ClientError, isHubUnreachable } from "@wolfpack/client/browser";
 import { setTypeSupported, typeSupported } from "../../shared/events/capabilities";
 import { markPendingUpdate } from "./pending-update";
-import type { ActivityHistoryQuery, ActivityHistoryRowWire } from "@wolfpack/protocol";
+import type { ActivityHistoryQuery, ActivityHistoryRowWire, SendKey } from "@wolfpack/protocol";
 import type { QueryKey } from "@tanstack/react-query";
 import { keys as frameKeys, type WorkspaceRow, queries as frameQueries, mutations as frameMutations } from "../../shared/query/frame-service";
 import type { ServiceEvents } from "../../shared/query/event-bridge";
@@ -534,5 +534,31 @@ export const updateMutations = {
       return r;
     },
     invalidate: refreshAfterUpdate,
+  }),
+};
+
+// --- Send keys (work-wolfpack-qg1zv3l)
+
+export type SendKeysApi = Pick<Api, "sendKeys">;
+/** `scope`: the demo scenario, so sample rows never share a cache entry with real ones. */
+const sendKeysKey = (scope: string): QueryKey => ["pack", "send-keys", scope];
+
+export const sendKeyQueries = {
+  /** The owner's send keys, without their secrets. Never kept on the device. */
+  sendKeys: (api: SendKeysApi, scope: string): QueryDef<SendKey[]> => ({
+    queryKey: sendKeysKey(scope),
+    queryFn: async () => (await api.sendKeys.list()).items,
+  }),
+};
+
+export const sendKeyMutations = {
+  /** The secret goes only to `onKey`: a mutation's result stays in the query cache, so this one has none. */
+  create: (api: SendKeysApi, scope: string): MutationDef<{ wolf: string; label: string; onKey: (key: string) => void }, void> => ({
+    mutationFn: async ({ onKey, ...body }) => onKey((await api.sendKeys.create({ body })).key),
+    invalidate: () => [sendKeysKey(scope)],
+  }),
+  revoke: (api: SendKeysApi, scope: string): MutationDef<{ id: string }, unknown> => ({
+    mutationFn: (v) => api.sendKeys.revoke({ path: { id: v.id } }),
+    invalidate: () => [sendKeysKey(scope)],
   }),
 };

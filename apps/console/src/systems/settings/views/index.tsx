@@ -171,6 +171,7 @@ export function SettingsPage(): ReactNode {
             <>
               {embed("pack-keys")}
               {embed("pack-devices")}
+              {embed("pack-send-keys")}
             </>
           ),
         };

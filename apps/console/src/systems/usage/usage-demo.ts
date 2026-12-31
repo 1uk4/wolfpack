@@ -86,14 +86,14 @@ function days() {
   }));
 }
 
-const measures = (value: number) => {
+const measures = (value: number, lean = 1) => {
   const calls = Math.round(value * 25);
   return {
     calls,
-    input: calls * 900,
-    output: calls * 300,
-    cacheRead: calls * 40_000,
-    cacheWrite: calls * 2000,
+    input: calls * 900 * lean,
+    output: calls * 300 * lean,
+    cacheRead: calls * 40_000 * lean,
+    cacheWrite: calls * 2000 * lean,
     apiUsd: value * 0.05,
     notionalUsd: value * 0.95,
     otherUsd: 0,
@@ -104,10 +104,10 @@ const measures = (value: number) => {
 function stats(by: string, since?: string) {
   const inRange = days().filter((d) => !since || d.key >= since);
   const total = inRange.reduce((a, d) => a + d.value, 0);
-  const share = (list: [string, number][]) => list.map(([key, pc]) => ({ key, ...measures((total * pc) / 100) }));
+  const share = (list: [string, number][]) => list.map(([key, pc], i) => ({ key, ...measures((total * pc) / 100, 1 + (i % 2) * 3) }));
   const groups =
     by === "day"
-      ? inRange.map((d) => ({ key: d.key, ...measures(d.value) }))
+      ? inRange.map((d, i) => ({ key: d.key, ...measures(d.value, 1 + (i % 3)) }))
       : by === "project"
         ? share(PROJECTS).map((g, i) => ({ ...g, key: g.key === "(none)" ? g.key : `project-${i}`, title: g.key || null }))
         : share(by === "wolf" ? WOLVES : by === "step" ? STEPS : MODELS);

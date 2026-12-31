@@ -2,14 +2,14 @@
 import type { UsageStats } from "@wolfpack/client";
 import type { CSSProperties } from "react";
 import { effectiveWolfColor, wolfColorStyle } from "../../../shared/wolf-color";
-import { count, distinctColors, modelRows, projectRows, threadGroups, tokensOf, tokenText, usd, valueOf, wolfRows } from "../model/usage-model";
+import { count, distinctColors, modelRows, projectRows, threadGroups, tokensOf, tokenText, valueOf, wolfRows, type Measure } from "../model/usage-model";
 import { Empty } from "./section";
 
 type Groups = UsageStats["groups"];
 
-export function Wolves({ groups, colors }: { groups: Groups; colors: { name: string; color?: string | null }[] }) {
+export function Wolves({ groups, colors, measure }: { groups: Groups; colors: { name: string; color?: string | null }[]; measure: Measure }) {
   if (groups.length === 0) return <Empty />;
-  const wolves = wolfRows(groups);
+  const wolves = wolfRows(groups, measure.of);
   const own = wolves.filter((w) => !w.others).map((w) => effectiveWolfColor(colors.find((c) => c.name === w.key) ?? { name: w.key }));
   const picked = distinctColors(own);
   // Others is always last, so a wolf's index is its colour's.
@@ -45,7 +45,7 @@ export function Wolves({ groups, colors }: { groups: Groups; colors: { name: str
           })}
         </svg>
         <div className="us-centre">
-          <b>{usd(total)}</b>
+          <b>{measure.text(total)}</b>
           <span className="us-lab">total</span>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function Wolves({ groups, colors }: { groups: Groups; colors: { name: str
           <li key={r.name}>
             <i style={r.style} />
             <span>{r.name}</span>
-            <b>{usd(r.value)}</b>
+            <b>{measure.text(r.value)}</b>
           </li>
         ))}
       </ul>
@@ -64,9 +64,9 @@ export function Wolves({ groups, colors }: { groups: Groups; colors: { name: str
 
 const CELLS = 20;
 
-export function Threads({ groups }: { groups: Groups }) {
+export function Threads({ groups, measure }: { groups: Groups; measure: Measure }) {
   if (groups.length === 0) return <Empty />;
-  const rows = threadGroups(groups);
+  const rows = threadGroups(groups, measure.of);
   return (
     <div className="us-meters" style={{ "--us-cols": rows.length } as CSSProperties}>
       {rows.map((t) => (
@@ -78,7 +78,7 @@ export function Threads({ groups }: { groups: Groups }) {
               return <i key={i}>{fill > 0 ? <b className="us-fade" style={{ width: `${fill * 100}%`, animationDelay: `${i * 35}ms` }} /> : null}</i>;
             })}
           </div>
-          <b>{usd(t.value)}</b>
+          <b>{measure.text(t.value)}</b>
           <span className="us-lab">{t.label}</span>
         </div>
       ))}
@@ -86,14 +86,14 @@ export function Threads({ groups }: { groups: Groups }) {
   );
 }
 
-export function Projects({ groups }: { groups: Groups }) {
+export function Projects({ groups, measure }: { groups: Groups; measure: Measure }) {
   if (groups.length === 0) return <Empty />;
-  const { rows, scale } = projectRows(groups);
+  const { rows, scale } = projectRows(groups, measure.of);
   return rows.map((r) => (
     <div className={`us-proj${r.kind === "rest" ? " us-rest" : ""}`} key={r.key}>
       <p>
         <span>{r.name}</span>
-        <b>{usd(r.value)}</b>
+        <b>{measure.text(r.value)}</b>
       </p>
       <span className={`us-track${r.value > scale ? " us-cut" : ""}`} aria-hidden="true">
         <i style={{ width: `${scale > 0 ? Math.min(100, (r.value / scale) * 100) : 100}%` }} />
@@ -127,9 +127,10 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   );
 }
 
-export function Models({ groups }: { groups: Groups }) {
+export function Models({ groups, measure }: { groups: Groups; measure: Measure }) {
   if (groups.length === 0) return <Empty />;
-  return <Table head={["Model", "Calls", "Value"]} rows={modelRows(groups).map((m) => [m.name, count(m.calls), usd(m.value)])} />;
+  const rows = modelRows(groups, measure.of).map((m) => [m.name, count(m.calls), measure.text(m.value)]);
+  return <Table head={["Model", "Calls", measure.noun]} rows={rows} />;
 }
 
 export function WolfTokens({ groups }: { groups: Groups }) {

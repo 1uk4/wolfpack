@@ -108,3 +108,72 @@ describe("usage page", () => {
     assert.match(host.textContent!, /atlas/);
   });
 });
+
+describe("usage unit", () => {
+  const kept = new Map<string, string>();
+  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const use = (value: unknown) => Object.defineProperty(window, "localStorage", { value, configurable: true });
+  afterEach(async () => {
+    await unmountView();
+    kept.clear();
+    use(undefined);
+  });
+
+  const press = (host: Element, name: string) =>
+    act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find((b) => b.textContent === name)!.click());
+  const said = (host: Element) => {
+    const page = host.querySelector(".us-grid-page")!.cloneNode(true) as Element;
+    page.querySelector('[aria-label="Plan limits"]')?.remove();
+    return [page.textContent, ...[...page.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join(" ");
+  };
+  const limits = {
+    entries: [
+      {
+        key: "a",
+        provider: "acme",
+        providerLabel: "Acme",
+        plan: null,
+        status: "ok",
+        readAt: "2030-01-06T23:00:00Z",
+        limits: [{ id: "week", label: "Week", usedPercent: 40, startsAt: null, resetsAt: null }],
+      },
+    ],
+  };
+  const big = (host: Element) => host.querySelector(".us-big")!.textContent;
+
+  it("starts in cost, then shows tokens and no dollars in every period, and remembers it", async () => {
+    use(storage);
+    kept.set("wolfpack:usage-unit", "nonsense");
+    let host = await mount(async () => limits);
+    assert.equal(big(host), "$42");
+    await press(host, "Tokens");
+    for (const period of ["Week", "Month", "All time"]) {
+      await press(host, period);
+      await tick();
+      assert.doesNotMatch(said(host), /\$|est\.|Paid|unpriced/, period);
+      assert.equal(big(host), "2");
+    }
+    assert.match(host.querySelector('[aria-label="Plan limits"]')!.textContent!, /40%/);
+    assert.match(said(host), /Input1.*Output1.*Cache read0.*Cache write0/);
+    await unmountView();
+    host = await mount(async () => limits);
+    assert.equal(big(host), "2");
+    await press(host, "Cost");
+    assert.equal(big(host), "$42");
+  });
+
+  it("keeps the selected day when the unit changes, also when storage fails", async () => {
+    const fail = () => {
+      throw new Error("blocked");
+    };
+    use({ getItem: fail, setItem: fail });
+    const host = await mount(async () => limits);
+    await press(host, "Month");
+    await tick();
+    const day = () => host.querySelector('.us-cal button[aria-pressed="true"]')!.textContent;
+    await act(async () => host.querySelector<HTMLButtonElement>(".us-cal button")!.click());
+    await press(host, "Tokens");
+    assert.equal(day(), "1");
+    assert.equal(big(host), "2");
+  });
+});

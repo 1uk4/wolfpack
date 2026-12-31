@@ -6,7 +6,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { allWeeks, distinctColors, limitProviders, monthDays, projectRows, rangeOf, resetText, threadGroups, weekDays, wolfRows } from "./model/usage-model.ts";
+import {
+  allWeeks,
+  distinctColors,
+  limitProviders,
+  modelRows,
+  monthDays,
+  projectRows,
+  rangeOf,
+  resetText,
+  threadGroups,
+  tokenSplit,
+  tokensOf,
+  tokenText,
+  weekDays,
+  wolfRows,
+} from "./model/usage-model.ts";
 
 const m = { calls: 1, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, apiUsd: 0, notionalUsd: 0, otherUsd: 0, unpriced: 0 };
 const g = (key: string, apiUsd: number, more: Partial<typeof m> & { title?: string | null } = {}) => ({ ...m, key, apiUsd, ...more });
@@ -107,6 +122,74 @@ describe("usage breakdowns", () => {
         ["d", 4],
         ["e", 3],
         ["Others", 3],
+      ],
+    );
+  });
+});
+
+describe("usage in tokens", () => {
+  it("shortens to k, M and B without ever printing a thousand of the smaller unit", () => {
+    assert.deepEqual([999, 999_949, 999_950, 1e6, 999.95e6, 1e9, 9730.4e6, 999.6].map(tokenText), [
+      "999",
+      "999.9k",
+      "1.0M",
+      "1.0M",
+      "1.0B",
+      "1.0B",
+      "9.7B",
+      "1.0k",
+    ]);
+  });
+
+  const dear = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
+  const lean = { input: 10, output: 20, cacheRead: 300, cacheWrite: 40 };
+  const pair = [g("dear", 9, dear), g("lean", 1, lean)];
+
+  it("ranks wolves, projects and models by tokens, which cost ranks the other way", () => {
+    assert.deepEqual(
+      wolfRows(pair, tokensOf).map((r) => [r.name, r.value]),
+      [
+        ["lean", 370],
+        ["dear", 10],
+      ],
+    );
+    assert.equal(wolfRows(pair)[0]!.name, "dear");
+    assert.deepEqual(
+      projectRows(pair, tokensOf).rows.map((r) => r.key),
+      ["lean", "dear"],
+    );
+    assert.equal(projectRows(pair, tokensOf).scale, 462.5);
+    assert.deepEqual(
+      modelRows(pair, tokensOf).map((r) => r.name),
+      ["lean", "dear"],
+    );
+  });
+
+  it("shares threads by tokens", () => {
+    assert.deepEqual(
+      threadGroups([g("chat", 9, dear), g("subagent", 1, { ...dear, cacheRead: 23 })], tokensOf).map((t) => [t.id, t.value, t.share]),
+      [
+        ["main", 10, 0.25],
+        ["sub", 30, 0.75],
+        ["memory", 0, 0],
+      ],
+    );
+  });
+
+  it("totals days, weeks and ranges as input, output, cache read and cache write, split into those four", () => {
+    const days = [g("2026-12-01", 1, dear), g("2026-12-28", 1, dear), g("2026-12-30", 1, lean)];
+    assert.equal(rangeOf("week", days, NOW, tokensOf).value, 380);
+    assert.equal(rangeOf("month", days, NOW, tokensOf).value, 390);
+    assert.equal(weekDays(days, NOW, tokensOf)[0]!.value, 10);
+    assert.equal(monthDays(days, NOW, tokensOf).days[29]!.value, 370);
+    assert.equal(allWeeks(days, NOW, tokensOf).at(-1)!.value, 380);
+    assert.deepEqual(
+      tokenSplit("week", days, NOW).map((p) => [p.label, p.value]),
+      [
+        ["Input", 11],
+        ["Output", 22],
+        ["Cache read", 303],
+        ["Cache write", 44],
       ],
     );
   });

@@ -16,8 +16,21 @@ const sum = <T>(list: readonly T[], f: (x: T) => number) => list.reduce((a, x) =
 export const usd = (v: number) => (v > 0 && v < 1 ? "<$1" : `$${Math.round(v).toLocaleString("en-US")}`);
 export const count = (n: number) => n.toLocaleString("en-US");
 const one = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-export const tokenText = (n: number) => (n >= 1e6 ? `${one(n / 1e6)}M` : n >= 1e3 ? `${one(n / 1e3)}k` : String(n));
+export function tokenText(n: number): string {
+  const v = Math.round(n);
+  if (v >= 999.95e6) return `${one(v / 1e9)}B`;
+  if (v >= 999_950) return `${one(v / 1e6)}M`;
+  return v >= 1e3 ? `${one(v / 1e3)}k` : String(v);
+}
 export const tokensOf = (g: Group) => g.input + g.output + g.cacheRead + g.cacheWrite;
+
+export type Unit = "cost" | "tokens";
+export const MEASURES = {
+  cost: { unit: "cost", noun: "Value", of: valueOf, text: usd },
+  tokens: { unit: "tokens", noun: "Tokens", of: tokensOf, text: tokenText },
+} as const;
+export type Measure = (typeof MEASURES)[Unit];
+type Of = Measure["of"];
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -29,40 +42,56 @@ export const monthName = (now: Date) => now.toLocaleDateString("en-GB", { month:
 
 const today = (now: Date) => at(iso(now.getTime()));
 const firstDay = (days: readonly Group[], now: Date) => days.reduce((min, d) => Math.min(min, at(d.key)), today(now));
-const byDay = (days: readonly Group[]) => new Map(days.map((d) => [d.key, valueOf(d)]));
+const byDay = (days: readonly Group[], of: Of) => new Map(days.map((d) => [d.key, of(d)]));
 
 export function sinceOf(period: Period, now: Date): string | undefined {
   if (period === "all") return undefined;
   return iso(period === "week" ? monday(today(now)) : at(`${iso(now.getTime()).slice(0, 8)}01`));
 }
 
-export function rangeOf(period: Period, days: readonly Group[], now: Date) {
+function inRange(period: Period, days: readonly Group[], now: Date) {
   const since = sinceOf(period, now);
   const start = since ? at(since) : firstDay(days, now);
   const end = today(now);
-  const inside = days.filter((d) => at(d.key) >= start && at(d.key) <= end);
+  return { since, start, end, inside: days.filter((d) => at(d.key) >= start && at(d.key) <= end) };
+}
+
+export function rangeOf(period: Period, days: readonly Group[], now: Date, of: Of = valueOf) {
+  const { since, start, end, inside } = inRange(period, days, now);
   const sameMonth = new Date(start).getUTCMonth() === new Date(end).getUTCMonth() && end - start < 32 * DAY;
   const from = sameMonth ? String(new Date(start).getUTCDate()) : shortDay(start);
   return {
     since,
     when: start === end ? shortDay(end) : `${from}${sameMonth ? "–" : " – "}${shortDay(end)}`,
-    value: sum(inside, valueOf),
+    value: sum(inside, of),
     paid: sum(inside, (d) => d.apiUsd),
     unpriced: sum(inside, (d) => d.unpriced),
   };
 }
 
+const KINDS = [
+  ["input", "Input"],
+  ["output", "Output"],
+  ["cacheRead", "Cache read"],
+  ["cacheWrite", "Cache write"],
+] as const;
+
+export function tokenSplit(period: Period, days: readonly Group[], now: Date) {
+  const { inside } = inRange(period, days, now);
+  return KINDS.map(([id, label]) => ({ id, label, value: sum(inside, (d) => d[id]) }));
+}
+
 /** Monday to Sunday of this week: `value` is null for a day still to come, `ghost` is the same weekday last week. */
-export function weekDays(days: readonly Group[], now: Date) {
-  const values = byDay(days);
+export function weekDays(days: readonly Group[], now: Date, of: Of = valueOf) {
+  const values = byDay(days, of);
   return WEEKDAYS.map((short, i) => {
     const t = monday(today(now)) + i * DAY;
     return { label: dayName(t), short, value: t > today(now) ? null : (values.get(iso(t)) ?? 0), ghost: values.get(iso(t - 7 * DAY)) ?? 0 };
   });
 }
 
-export function monthDays(days: readonly Group[], now: Date) {
-  const values = byDay(days);
+export function monthDays(days: readonly Group[], now: Date, of: Of = valueOf) {
+  const values = byDay(days, of);
   const first = at(sinceOf("month", now)!);
   return {
     offset: weekday(first),
@@ -70,14 +99,14 @@ export function monthDays(days: readonly Group[], now: Date) {
   };
 }
 
-export function allWeeks(days: readonly Group[], now: Date) {
+export function allWeeks(days: readonly Group[], now: Date, of: Of = valueOf) {
   const end = today(now);
   const weeks: { label: string; short: string; value: number; days: number }[] = [];
   for (let t = monday(firstDay(days, now)); t <= end; t += 7 * DAY) {
     const length = Math.min(7, (end - t) / DAY + 1);
     const value = sum(
       days.filter((d) => at(d.key) >= t && at(d.key) < t + 7 * DAY),
-      valueOf,
+      of,
     );
     weeks.push({ label: `Week ${shortDay(t)}${length < 7 ? ` · ${length} ${length === 1 ? "day" : "days"}` : ""}`, short: shortDay(t), value, days: length });
   }
@@ -93,26 +122,26 @@ const THREADS = [
 ] as const;
 const threadOf = (step: string) => (step === "chat" ? "main" : step === "subagent" ? "sub" : MEMORY_STEPS.has(step) ? "memory" : "other");
 
-export function threadGroups(steps: readonly Group[]) {
-  const total = sum(steps, valueOf);
+export function threadGroups(steps: readonly Group[], of: Of = valueOf) {
+  const total = sum(steps, of);
   return THREADS.map(({ id, label }) => {
     const value = sum(
       steps.filter((s) => threadOf(s.key) === id),
-      valueOf,
+      of,
     );
     return { id, label, value, share: total > 0 ? value / total : 0 };
   }).filter((t) => t.id !== "other" || t.value > 0);
 }
 
-const biggest = (groups: readonly Group[]) => [...groups].sort((a, b) => valueOf(b) - valueOf(a) || a.key.localeCompare(b.key));
+const biggest = (groups: readonly Group[], of: Of) => [...groups].sort((a, b) => of(b) - of(a) || a.key.localeCompare(b.key));
 const nameOf = (key: string) => (key === "(none)" ? "Unknown" : key);
 
 /** The four biggest wolves; two or more beyond them become Others. */
-export function wolfRows(wolves: readonly Group[]) {
-  const sorted = biggest(wolves);
+export function wolfRows(wolves: readonly Group[], of: Of = valueOf) {
+  const sorted = biggest(wolves, of);
   const shown = sorted.length > 5 ? sorted.slice(0, 4) : sorted;
-  const rows = shown.map((w) => ({ key: w.key, name: nameOf(w.key), value: valueOf(w), others: false }));
-  if (sorted.length > shown.length) rows.push({ key: "", name: "Others", value: sum(sorted.slice(4), valueOf), others: true });
+  const rows = shown.map((w) => ({ key: w.key, name: nameOf(w.key), value: of(w), others: false }));
+  if (sorted.length > shown.length) rows.push({ key: "", name: "Others", value: sum(sorted.slice(4), of), others: true });
   return rows;
 }
 
@@ -130,26 +159,29 @@ export function distinctColors(own: readonly ThreadColor[]): ThreadColor[] {
 }
 
 /** Top five projects, the rest as Other, work outside any project as No project. `scale` is the full width of a bar. */
-export function projectRows(groups: readonly Group[]) {
-  const named = biggest(groups.filter((g) => g.key !== "(none)"));
+export function projectRows(groups: readonly Group[], of: Of = valueOf) {
+  const named = biggest(
+    groups.filter((g) => g.key !== "(none)"),
+    of,
+  );
   let untitled = 0;
   const rows: { key: string; name: string; value: number; kind: "project" | "rest" }[] = named.slice(0, 5).map((g) => {
     const name = g.title?.trim() || (++untitled === 1 ? "Untitled project" : `Untitled project ${untitled}`);
-    return { key: g.key, name, value: valueOf(g), kind: "project" };
+    return { key: g.key, name, value: of(g), kind: "project" };
   });
   const scale = (rows[0]?.value ?? 0) * 1.25;
-  if (named.length > 5) rows.push({ key: "other", name: "Other", value: sum(named.slice(5), valueOf), kind: "rest" });
+  if (named.length > 5) rows.push({ key: "other", name: "Other", value: sum(named.slice(5), of), kind: "rest" });
   const none = groups.find((g) => g.key === "(none)");
-  if (none) rows.push({ key: "(none)", name: "No project", value: valueOf(none), kind: "rest" });
+  if (none) rows.push({ key: "(none)", name: "No project", value: of(none), kind: "rest" });
   return { rows, scale };
 }
 
 const MODEL_ROWS = 9;
-export function modelRows(models: readonly Group[]) {
-  const sorted = biggest(models);
-  const rows = sorted.slice(0, MODEL_ROWS).map((g) => ({ name: nameOf(g.key).replace(/^claude-/, ""), calls: g.calls, value: valueOf(g) }));
+export function modelRows(models: readonly Group[], of: Of = valueOf) {
+  const sorted = biggest(models, of);
+  const rows = sorted.slice(0, MODEL_ROWS).map((g) => ({ name: nameOf(g.key).replace(/^claude-/, ""), calls: g.calls, value: of(g) }));
   const rest = sorted.slice(MODEL_ROWS);
-  if (rest.length > 0) rows.push({ name: "Other", calls: sum(rest, (g) => g.calls), value: sum(rest, valueOf) });
+  if (rest.length > 0) rows.push({ name: "Other", calls: sum(rest, (g) => g.calls), value: sum(rest, of) });
   return rows;
 }
 

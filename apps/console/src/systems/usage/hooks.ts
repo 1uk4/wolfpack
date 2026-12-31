@@ -4,8 +4,27 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRuntime } from "../../shared/app/app";
 import { useServiceQuery } from "../../shared/query/hooks";
-import type { Period } from "./model";
+import type { Period, Unit } from "./model";
 import { keys, queries } from "./service";
+
+const UNIT_KEY = "wolfpack:usage-unit";
+
+export function useUnit(): [Unit, (unit: Unit) => void] {
+  const [unit, setUnit] = useState<Unit>(() => {
+    try {
+      return window.localStorage.getItem(UNIT_KEY) === "tokens" ? "tokens" : "cost";
+    } catch {
+      return "cost";
+    }
+  });
+  const pick = useCallback((next: Unit) => {
+    setUnit(next);
+    try {
+      window.localStorage.setItem(UNIT_KEY, next);
+    } catch {}
+  }, []);
+  return [unit, pick];
+}
 
 export function useUsageDays() {
   return useServiceQuery(queries.stats(useRuntime().client.api, "day"));

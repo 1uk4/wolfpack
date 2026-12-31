@@ -11,6 +11,7 @@ export * from "./schema/work/work-writes.js";
 export * from "./schema/work/record-fold.js";
 export * from "./schema/work/work-approvals.js";
 export * from "./schema/work/wolf-messages.js";
+export * from "./schema/work/send-keys.js";
 export * from "./schema/work/work-observations.js";
 export * from "./schema/work/loop-run.js";
 export * from "./schema/work/loop-draft.js";

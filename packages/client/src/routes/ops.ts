@@ -19,7 +19,10 @@ import type {
   DeviceSchema,
   CreateWorkRequestSchema,
   DeleteWorkResponseSchema,
+  CreateSendKeyBodySchema,
+  CreatedSendKeySchema,
   CreateWolfMessageBodySchema,
+  SendKeySchema,
   DeclineWolfMessageBodySchema,
   PromoteWolfMessageResponseSchema,
   WolfMessageListResponseSchema,
@@ -327,6 +330,11 @@ export const ops = {
     listTokens: op<{ query?: PQ } | void, Page<I<typeof DeviceSchema>>>("GET", "/v1/tokens"),
     revokeToken: op<{ path: Id }, I<typeof RevokeDeviceResponseSchema>>("DELETE", "/v1/tokens/:id"),
     mintPairingCode: op<{ body: I<typeof MintPairingCodeRequestSchema> }, I<typeof MintPairingCodeResponseSchema>>("POST", "/v1/tokens/pairing-codes"),
+  },
+  sendKeys: {
+    list: op<{ query?: PQ } | void, Page<I<typeof SendKeySchema>>>("GET", "/v1/send-keys"),
+    create: op<{ body: I<typeof CreateSendKeyBodySchema> }, I<typeof CreatedSendKeySchema>>("POST", "/v1/send-keys"),
+    revoke: op<{ path: Id }, { ok: true }>("DELETE", "/v1/send-keys/:id"),
   },
   /** Local keys: served only by a wolfd started with `wolfpack up` (no hub). The UI half calls `localKeys.list()` then `localKeys.set({ path: { slot }, body: { key } })`. */
   localKeys: {

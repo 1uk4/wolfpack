@@ -44,6 +44,7 @@ import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
 import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
+import { sendRoutes } from "./send-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
@@ -216,6 +217,8 @@ export interface V1Route {
   method: V1HttpMethod;
   path: string;
   authExempt: boolean;
+  /** Set when the route takes its own credential in place of a login or token scope. A server must not open it to any scope. */
+  credential?: "send-key";
   /** Permission ref for work routes, from WORK_ROUTE_PERMISSIONS (permissions.ts). */
   permission?: WorkPermission;
   params: z.ZodType;
@@ -294,6 +297,7 @@ export interface Def {
   body?: z.ZodType;
   response?: z.ZodType | null;
   stream?: "sse";
+  credential?: "send-key";
   extra?: V1ErrorCode[];
   minimal?: boolean;
   note?: string;
@@ -302,7 +306,8 @@ export interface Def {
 function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
   const authExempt = isAuthExempt(path);
   const errors = new Set<V1ErrorCode>(["version_mismatch", "rate_limited"]);
-  if (!authExempt) errors.add("unauthenticated").add("forbidden");
+  if (!authExempt) errors.add("unauthenticated");
+  if (!authExempt && !d.credential) errors.add("forbidden");
   if (d.body || d.query) errors.add("invalid_request");
   if (path.includes(":")) errors.add("not_found");
   if (method !== "GET" && path.startsWith("/v1/work")) errors.add("precondition_failed");
@@ -313,6 +318,7 @@ function r(method: V1HttpMethod, path: string, d: Def = {}): V1Route {
     method,
     path,
     authExempt,
+    ...(d.credential ? { credential: d.credential } : {}),
     ...(perm ? { permission: perm } : {}),
     params: paramsOf(path),
     ...(d.query ? { query: strict(d.query) } : {}),
@@ -710,6 +716,7 @@ export const V1_ROUTES: readonly V1Route[] = [
   }),
 
   ...messageRoutes(r),
+  ...sendRoutes(r),
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {
@@ -1142,7 +1149,7 @@ export const V1_ROUTES: readonly V1Route[] = [
 ];
 
 /**
- * `METHOD /path` of the loose routes the SDK has no op for: only OLD clients and the wolf hosts' own callers use them.
+ * `METHOD /path` of the loose routes the SDK has no op for: only OLD clients, the wolf hosts' own callers and send-key senders use them.
  * F18 deletes or re-specs them; the SDK coverage test (client v1/client.test.ts) skips them.
  */
 export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
@@ -1151,6 +1158,7 @@ export const NO_SDK_OP_ROUTE_KEYS: ReadonlySet<string> = new Set([
   "GET /v1/threads/:id/diagrams/:diagramId",
   "GET /v1/wolves/:name/prompts/:id",
   ...WOLFD_COMMAND_ROUTES.map((x) => `POST ${x.path}`),
+  "POST /v1/send",
   "GET /v1/wolves/:name/frame-file",
   "GET /v1/wolves/:name/usage",
   "GET /v1/wolves/:name/limits",

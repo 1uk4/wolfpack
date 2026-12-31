@@ -809,16 +809,9 @@ export function Sidebar({
           <PackPanel state={packState} fill />
           {settings && !phone ? (
             <Hint label="Settings" side="right" block>
-              <a
-                href={`#${settings.path}`}
-                onClick={(e) => go(settings.path, e)}
-                aria-current={isActive(activeGroup, "settings")}
-                className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
-              >
-                <Settings className="size-3" aria-hidden="true" />
-                {settings.label}
+              <SectionLink path={settings.path} label={settings.label} icon={Settings} current={isActive(activeGroup, "settings")} go={go}>
                 <PackHealthBadge />
-              </a>
+              </SectionLink>
             </Hint>
           ) : null}
         </div>

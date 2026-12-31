@@ -110,7 +110,7 @@ function RestartBar({ name, embedded }: { name: string; embedded: boolean }): Re
 function FieldRow({ label, children }: { label: ReactNode; children: ReactNode }): ReactNode {
   return (
     <div className="flex min-h-[42px] items-center gap-3 border-t border-border px-3.5 py-2 text-sm first:border-t-0">
-      <span className="min-w-0 flex-1">{label}</span>
+      <span className="flex-1">{label}</span>
       <span className="flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</span>
     </div>
   );
@@ -127,7 +127,6 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
     threads.status === "ready" ? threads.data.filter((t) => t.wolf === name) : undefined,
   );
   const pick = (key: string) => void update.run({ name, etag, body: colourPatch(persona, key) }, "Colour saved.");
-  const phone = !useIsWide();
   const swatches = (
     <span role="radiogroup" aria-label="Colour" className="flex flex-wrap justify-end gap-1.5">
       {colourSwatches().map((s) => (
@@ -155,10 +154,8 @@ function EntryPanel({ name, etag, wolf, embedded }: { name: string; etag: string
         <span style={{ ...wolfColorStyle(current), color: "var(--wolf-accent)" }} className="inline-flex" aria-hidden="true">
           <WolfpackMark className="size-4" />
         </span>
-        {phone ? null : swatches}
+        {swatches}
       </FieldRow>
-      {/* On a phone the dots are too wide for the value column and cover the label, so they go under the row. */}
-      {phone ? <div className="flex justify-end px-3.5 pb-3">{swatches}</div> : null}
       <Notice notice={update.notice} />
     </Card>
   );

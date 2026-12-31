@@ -205,7 +205,7 @@ function Controls({ count, onSwitch }: { count: number; onSwitch: () => void }):
 const ACTIONS_INLINE_MIN = 520;
 
 /** Width of the element, tracked with a ResizeObserver; null until measured or when unsupported. */
-function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
+export function useWidth(ref: React.RefObject<HTMLElement | null>): number | null {
   const [w, setW] = useState<number | null>(null);
   useEffect(() => {
     const el = ref.current;

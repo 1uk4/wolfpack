@@ -4,11 +4,12 @@
 // note on the row. Rows have a fixed height so the lanes line up. Columns: Name, Assignee, Status (stage + progress), Created, Open.
 // Ported from components/work/work-view.tsx (class c: imports changed). Data comes from the work service's list query, not a loader of its own.
 import { ChevronDown, ChevronRight, ChevronUp, Clock, PanelRightOpen, Repeat, Search } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWidth } from "../../../shared/panes/pane-header";
 import { QueryView } from "../../../shared/query/query-view";
 import { loadOf } from "../../../shared/query/hooks";
 import { AssignError, AssigneeCell, MoveMessage, useWorkWrites, type MoveCtx } from "./assign-move";
-import { LANE_COLOR, NOTE_H, WORK_ROW_H, groupConnectors, laneKey, lanePath, laneState, rowHeight, rowTops } from "../model/work-connectors";
+import { LANE_COLOR, NOTE_H, WORK_ROW_H, WORK_ROW_H_NARROW, groupConnectors, laneKey, lanePath, laneState, rowHeight, rowTops } from "../model/work-connectors";
 import { DEFAULT_WORK_SORT, INBOX_KEY, buildWorkTable, nextWorkSort, type Chip, type TableRow, type WorkSort, type WorkSortCol } from "../model/work-table";
 import { useApprovals, useWorkList } from "../api";
 import { goTo } from "../../../shared/shell/route-seam";
@@ -25,17 +26,20 @@ const CHIP_CLASS: Record<Chip["state"], string> = {
   plain: "border-border/70",
 };
 
+// The 896px in these classes is WIDE; NARROW is read in script, because it changes the row height the lanes are drawn from.
+const NARROW = 720;
 const COLS = {
-  assignee: "w-24 shrink-0 md:w-32",
-  status: "w-24 shrink-0 md:w-56",
-  created: "w-24 shrink-0 max-md:hidden",
-  open: "flex w-11 shrink-0 justify-end md:w-20",
+  assignee: "w-24 shrink-0 @min-[720px]:w-32",
+  status: "w-48 shrink-0 @min-[896px]:w-56",
+  created: "w-24 shrink-0 @max-[896px]:hidden",
+  open: "flex w-11 shrink-0 justify-end @min-[896px]:w-20",
 };
 const INDENT_PX = [8, 20, 32] as const;
 
 interface RowCtx {
   expanded: ReadonlySet<string>;
   onToggle: (key: string) => void;
+  narrow: boolean;
   /** The group's gutter width (px), added to the indent of the rows below the group row. */
   gutter: number;
   /** Work ids with a request waiting for the owner: they show an "awaiting approval" button. */
@@ -47,21 +51,27 @@ interface RowCtx {
 /** A row shows its children when it has some and is open (by hand or by search). */
 const isOpenRow = (row: TableRow, ctx: Pick<RowCtx, "expanded">): boolean => row.children.length > 0 && (row.autoExpand || ctx.expanded.has(row.key));
 
-function RowTitle({ row }: { row: TableRow }): ReactNode {
+function RowTitle({ row, narrow, messaged }: { row: TableRow; narrow: boolean; messaged: boolean }): ReactNode {
   const chip = row.self!;
   return (
-    <span className="block min-w-0 truncate text-[13px] leading-tight">
-      <span data-testid={`work-chip-${row.id}`} data-chip-state={chip.state} className={`rounded border bg-muted/30 px-1.5 py-0.5 ${CHIP_CLASS[chip.state]}`}>
-        {chip.title}
+    <span className={`block min-w-0 text-[13px] leading-tight ${narrow ? "" : "truncate"}`}>
+      <span
+        data-testid={`work-chip-${row.id}`}
+        data-chip-state={chip.state}
+        className={`${narrow ? "block w-fit max-w-full" : "box-decoration-clone"} rounded border bg-muted/30 px-1.5 py-0.5 ${CHIP_CLASS[chip.state]}`}
+      >
+        {narrow ? <span className={`break-words ${row.loop || messaged ? "line-clamp-1" : "line-clamp-2"}`}>{chip.title}</span> : chip.title}
       </span>
-      {row.loop ? (
+      {row.loop && !(narrow && messaged) ? (
         <span
           data-testid={`work-loop-${row.id}`}
-          className={`ml-2 inline-flex items-center gap-1 text-xs text-muted-foreground ${row.loop.enabled ? "" : "opacity-60"}`}
+          className={`${narrow ? "flex" : "ml-2 inline-flex"} items-center gap-1 text-xs text-muted-foreground ${row.loop.enabled ? "" : "opacity-60"}`}
         >
-          <Repeat aria-hidden="true" className="size-3" />
-          {row.loop.when}
-          {row.loop.enabled ? "" : " · paused"}
+          <Repeat aria-hidden="true" className="size-3 shrink-0" />
+          <span className={narrow ? "truncate" : undefined}>
+            {row.loop.when}
+            {row.loop.enabled ? "" : " · paused"}
+          </span>
         </span>
       ) : null}
     </span>
@@ -75,11 +85,51 @@ function dropOption(row: TableRow, mv: MoveCtx | undefined): { to: string | null
   return (row.key === INBOX_KEY ? opts.find((o) => o.inbox) : opts.find((o) => !o.inbox && o.to === row.id)) ?? null;
 }
 
+function StatusCell({ row, narrow }: { row: TableRow; narrow: boolean }): ReactNode {
+  return (
+    <span className={`flex min-w-0 items-center ${narrow ? "gap-1" : `${COLS.status} gap-2`}`}>
+      <span
+        data-testid={`work-stage-${row.key}`}
+        title={row.graduate.show && !row.graduate.ready ? `${row.stageLabel} (not ready to graduate: ${row.graduate.reason})` : row.stageLabel}
+        className="truncate text-xs text-muted-foreground"
+      >
+        {row.stageLabel}
+      </span>
+      {row.progress ? (
+        <span data-testid={`work-progress-${row.key}`} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
+          {narrow && row.stageLabel ? "· " : ""}
+          {row.progress.label}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function LoopsExtra({ group }: { group: NonNullable<TableRow["loopsGroup"]> }): ReactNode {
+  return (
+    <>
+      <span data-testid="work-loops-count" className="min-w-0 truncate text-xs font-normal text-muted-foreground">
+        {group.count} {group.count === 1 ? "loop" : "loops"}
+      </span>
+      <a
+        href="#/loops"
+        onClick={(e) => e.stopPropagation()}
+        className="hit-area-row shrink-0 text-xs font-normal [--hit-h:2rem] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+      >
+        Open in Loops
+      </a>
+    </>
+  );
+}
+
 function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
   const hasKids = row.children.length > 0;
   const open = isOpenRow(row, ctx);
   const mv = ctx.mv;
   const target = dropOption(row, mv);
+  const line = ctx.narrow ? WORK_ROW_H_NARROW : WORK_ROW_H;
+  const messaged = !!mv && (mv.messages.has(row.id) || mv.assignErrors.has(row.id));
+  const crowded = !!mv && mv.messages.has(row.id) && mv.assignErrors.has(row.id);
   const draggable = !!mv && !!row.id && !mv.moveBusy.has(row.id) && mv.options(row.id).length > 0;
   /** A tap on a row with children expands or collapses it; a row without children opens the item. */
   const activate = (): void => {
@@ -132,10 +182,10 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- focusable only while it acts as a button
         tabIndex={hasKids || row.id ? 0 : undefined}
         aria-expanded={hasKids ? open : undefined}
-        style={{ height: rowHeight(row), paddingLeft: INDENT_PX[row.depth]! + (row.depth > 0 ? ctx.gutter : 0) }}
-        className={`flex flex-col pr-2 md:pr-3 ${target ? "bg-primary/10 outline outline-1 outline-primary" : ""} ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-accent/40" : ""}`}
+        style={{ height: rowHeight(row, line), paddingLeft: INDENT_PX[row.depth]! + (row.depth > 0 ? ctx.gutter : 0) }}
+        className={`flex flex-col pr-2 @min-[896px]:pr-3 ${target ? "bg-primary/10 outline outline-1 outline-primary" : ""} ${row.graduated ? "opacity-50" : ""} ${row.id ? "cursor-pointer hover:bg-accent/40" : ""}`}
       >
-        <div style={{ height: WORK_ROW_H }} className="flex shrink-0 items-center gap-1">
+        <div style={{ height: line }} className="flex shrink-0 items-center gap-1">
           {hasKids ? (
             <button
               type="button"
@@ -157,29 +207,24 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
             <AssignError row={row} ctx={mv} />
             <MoveMessage row={row} ctx={mv} />
             {row.kind === "initiative" ? (
-              <span className={`flex min-w-0 items-center gap-x-2 text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
-                <span data-testid="work-initiative-title" className="min-w-0 max-w-full truncate">
+              <span className={`flex min-w-0 items-center gap-x-2 overflow-hidden text-sm font-medium ${row.id ? "" : "text-muted-foreground"}`}>
+                <span
+                  data-testid="work-initiative-title"
+                  className={`min-w-0 max-w-full ${!ctx.narrow || messaged ? "truncate" : "line-clamp-2 break-words"} ${ctx.narrow ? "leading-tight" : ""}`}
+                >
                   {row.title}
                 </span>
-                {row.loopsGroup ? (
-                  <>
-                    <span data-testid="work-loops-count" className="shrink-0 text-xs font-normal text-muted-foreground">
-                      {row.loopsGroup.count} {row.loopsGroup.count === 1 ? "loop" : "loops"}
-                    </span>
-                    <a
-                      href="#/loops"
-                      onClick={(e) => e.stopPropagation()}
-                      // Phone: the row keeps one line (rows have a fixed height); the Loops tab is in the bottom bar.
-                      className="hidden shrink-0 items-center text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline md:flex"
-                    >
-                      Open in Loops
-                    </a>
-                  </>
-                ) : null}
+                {row.loopsGroup && !ctx.narrow ? <LoopsExtra group={row.loopsGroup} /> : null}
               </span>
             ) : (
-              <RowTitle row={row} />
+              <RowTitle row={row} narrow={ctx.narrow} messaged={messaged} />
             )}
+            {ctx.narrow && !crowded ? (
+              <span className="mt-0.5 flex min-w-0 items-center gap-x-2 leading-tight">
+                {row.loopsGroup ? <LoopsExtra group={row.loopsGroup} /> : null}
+                <StatusCell row={row} narrow />
+              </span>
+            ) : null}
           </span>
           {row.id && ctx.pending.has(row.id) ? (
             <a
@@ -188,31 +233,18 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
               onClick={(e) => e.stopPropagation()}
               title="A graduate/archive/reassign request is pending; approve it on the item page or in Needs-you"
               aria-label="Awaiting approval"
-              className="flex size-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border/70 px-1 text-[11px] text-muted-foreground hover:text-foreground md:h-8 md:w-auto md:px-1.5"
+              className="flex size-11 shrink-0 items-center justify-center whitespace-nowrap rounded-md border border-border/70 px-1 text-[11px] text-muted-foreground hover:text-foreground @min-[896px]:h-8 @min-[896px]:w-auto @min-[896px]:px-1.5"
             >
-              <Clock aria-hidden="true" className="size-3 md:hidden" />
-              <span className="hidden md:inline">awaiting approval</span>
+              <Clock aria-hidden="true" className="size-3 @min-[896px]:hidden" />
+              <span className="hidden @min-[896px]:inline">awaiting approval</span>
             </a>
           ) : row.id && row.graduate.show && row.graduate.ready ? (
             <span role="presentation" className="inline-flex shrink-0" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <GraduateButton id={row.id} kind={row.kind} testid={`work-graduate-${row.key}`} />
+              <GraduateButton id={row.id} kind={row.kind} testid={`work-graduate-${row.key}`} compact={ctx.narrow} />
             </span>
           ) : null}
           <AssigneeCell row={row} ctx={mv} cls={COLS.assignee} locked={!!row.id && ctx.pending.has(row.id)} />
-          <span className={`${COLS.status} flex min-w-0 flex-col md:flex-row md:items-center md:gap-2`}>
-            <span
-              data-testid={`work-stage-${row.key}`}
-              title={row.graduate.show && !row.graduate.ready ? `${row.stageLabel} (not ready to graduate: ${row.graduate.reason})` : row.stageLabel}
-              className="truncate text-xs text-muted-foreground"
-            >
-              {row.stageLabel}
-            </span>
-            {row.progress ? (
-              <span data-testid={`work-progress-${row.key}`} className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
-                {row.progress.label}
-              </span>
-            ) : null}
-          </span>
+          {ctx.narrow ? null : <StatusCell row={row} narrow={false} />}
           <span className={`${COLS.created} text-right text-xs tabular-nums text-muted-foreground`}>{row.created}</span>
           <span className={COLS.open}>
             {row.id ? (
@@ -255,7 +287,8 @@ function RowView({ row, ctx }: { row: TableRow; ctx: RowCtx }): ReactNode {
 /** One group: its rows plus the gutter SVG with the group's dependency lanes (none while the group is collapsed). */
 function GroupView({ group, ctx }: { group: TableRow; ctx: RowCtx }): ReactNode {
   const gc = groupConnectors(group, (r) => isOpenRow(r, ctx));
-  const tops = rowTops(gc.rows);
+  const line = ctx.narrow ? WORK_ROW_H_NARROW : WORK_ROW_H;
+  const tops = rowTops(gc.rows, line);
   const states = gc.edges.map((e) => laneState(e));
   // Muted lanes first, so a faint lane is never painted under a shared trunk.
   const order = gc.edges.map((_, i) => i).sort((a, b) => ["done", "plain"].indexOf(states[a]!) - ["done", "plain"].indexOf(states[b]!));
@@ -266,14 +299,14 @@ function GroupView({ group, ctx }: { group: TableRow; ctx: RowCtx }): ReactNode 
           data-testid={`work-lanes-${group.key}`}
           data-lanes={gc.lanes}
           width={gc.width}
-          height={tops[tops.length - 1]! + rowHeight(gc.rows[gc.rows.length - 1]!)}
+          height={tops[tops.length - 1]! + rowHeight(gc.rows[gc.rows.length - 1]!, line)}
           aria-hidden="true"
           className="pointer-events-none absolute left-0 top-0"
         >
           {order.map((i) => {
             const e = gc.edges[i]!;
             const st = states[i]!;
-            const p = lanePath(e, gc.lanes, tops);
+            const p = lanePath(e, gc.lanes, tops, line);
             const color = LANE_COLOR[st];
             return (
               <g
@@ -302,6 +335,8 @@ const HEADERS: { col: WorkSortCol; label: string; cls: string }[] = [
   { col: "stage", label: "Status", cls: COLS.status },
   { col: "created", label: "Created", cls: `${COLS.created} justify-end` },
 ];
+
+const NARROW_HEADER: Partial<Record<WorkSortCol, string>> = { name: "pl-[1.625rem]", stage: "min-w-0 flex-1 pl-3" };
 
 const SELECT = "h-11 rounded-lg border border-border/70 bg-transparent px-2 text-xs md:h-8";
 
@@ -334,6 +369,11 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
       return false;
     }
   });
+  const scroller = useRef<HTMLDivElement>(null);
+  const [firstWidth, setFirstWidth] = useState<number | null>(null);
+  useLayoutEffect(() => setFirstWidth(scroller.current?.clientWidth || null), []);
+  const width = useWidth(scroller) ?? firstWidth;
+  const narrow = width !== null && width < NARROW;
   const count = table ? table.count : null;
   useEffect(() => onCount?.(count), [count, onCount]);
   const toggle = (key: string): void =>
@@ -385,19 +425,18 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
         </div>
         <NeedsYouSection className="w-full md:ml-auto md:w-44 md:shrink-0" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={scroller} className="@container min-h-0 flex-1 overflow-y-auto">
         <div
           role="row"
-          className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 px-3 py-1.5 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur"
+          className="sticky top-0 z-10 flex items-center gap-1 border-b border-border/60 bg-background/80 py-1.5 pl-3 pr-2 @min-[896px]:pr-3 text-[11px] uppercase tracking-widest text-muted-foreground backdrop-blur"
         >
           {HEADERS.map((h) => (
             <Fragment key={h.col}>
-              {h.col === "stage" ? (
-                <span role="columnheader" data-testid="work-header-assignee" className={`${COLS.assignee} normal-case`}>
-                  Assignee
-                </span>
-              ) : null}
-              <div role="columnheader" aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"} className={`flex ${h.cls}`}>
+              <div
+                role="columnheader"
+                aria-sort={sort.col === h.col ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+                className={`flex ${narrow ? (NARROW_HEADER[h.col] ?? h.cls) : h.cls}`}
+              >
                 <button
                   type="button"
                   data-testid={`work-sort-${h.col}`}
@@ -406,7 +445,20 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
                 >
                   {h.label} {chevron(h.col)}
                 </button>
+                {h.col === "name" && sort.col === "created" ? (
+                  <span
+                    data-testid="work-sorted-created"
+                    className={narrow ? "sr-only" : "ml-2 hidden items-center gap-1 whitespace-nowrap normal-case @max-[896px]:flex"}
+                  >
+                    by created, {sort.dir === 1 ? "ascending" : "descending"}
+                  </span>
+                ) : null}
               </div>
+              {h.col === (narrow ? "stage" : "name") ? (
+                <span role="columnheader" data-testid="work-header-assignee" className={`${COLS.assignee} normal-case`}>
+                  Assignee
+                </span>
+              ) : null}
             </Fragment>
           ))}
           <span aria-hidden="true" className={COLS.open} />
@@ -420,7 +472,7 @@ export function WorkTable({ workspace, options, onWorkspace, onCount }: WorkTabl
             ) : (
               <>
                 {table?.groups.map((g) => (
-                  <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, pending, ...(items ? { mv } : {}) }} />
+                  <GroupView key={g.key} group={g} ctx={{ expanded, onToggle: toggle, gutter: 0, narrow, pending, ...(items ? { mv } : {}) }} />
                 ))}
               </>
             )

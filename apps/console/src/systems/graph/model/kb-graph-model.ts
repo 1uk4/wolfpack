@@ -392,7 +392,6 @@ export interface KbCanvasData {
   groups: KbCanvasGroup[];
   /** Work node id -> completed share of its child work items (see feature-progress.ts); the live layer draws the feature wolf's green ring from it. */
   featureProgress: Map<string, FeatureProgress>;
-  /** One gravity circle per domain; absent in the one-circle layout. */
   planets?: Planet[] | undefined;
   /** Workspace glyphs (work-wolfpack-LRhR3IS), added by withBranchTrees: git-branch on a git workspace's Workspace node, folder on a folder workspace's dom: node. */
   glyphs?: KbCanvasGlyph[];

@@ -9,6 +9,7 @@ import {
   type LayoutEdge,
   type LayoutNode,
 } from "./layout-constants.ts";
+import { arrangePlanets } from "./planets.ts";
 import { seededRandom } from "./seeded-random.ts";
 
 type Members = ReadonlyArray<{ members: ReadonlyArray<string> }>;
@@ -192,6 +193,7 @@ export function incrementalLayout(
       if (!(byDepth && depthMode === "vertical")) n.y = blend(home.y, cy);
     }
   }
+  if (options.planets && !hasCore) arrangePlanets(bodies, options.planets);
   const result = new Map<string, Position>();
   for (const n of bodies) result.set(n.id, { x: n.x ?? 0, y: n.y ?? 0 });
   return result;

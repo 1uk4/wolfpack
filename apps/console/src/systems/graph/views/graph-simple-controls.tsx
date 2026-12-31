@@ -1,5 +1,20 @@
 "use client";
 
+/**
+ * The up-front part of the graph settings panel (work-wolfpack-p3u1m0T), in this order:
+ *   Show          the Layout switch, Group by + Domains on one row, then the Board / Labels / Live switches.
+ *   Layout        Spread and Soft regions (value on the right).
+ *   Live activity Fade-out, Trails, Intensity, Motion; rendered only while Live is on.
+ * The Groups editor and the Advanced section follow as `children`. All state lives in the same GraphRenderSettings the Advanced
+ * section edits; the mappings are pure (model/simple-settings.ts), so an Advanced edit moves these sliders.
+ *
+ * Mac-style: translucent controls, hairline borders, switch thumbs on a short spring (a CSS cubic-bezier with overshoot, switched
+ * off under prefers-reduced-motion), lucide icons, theme variables only. No tooltips in the panel: they covered the labels, so
+ * every control carries its name as a visible label and an aria-label. Phone (below md): rows are at least 44 px high.
+ *
+ * Archived work and den topics are always hidden (no switch). Open work is `layers.work`; `layers.workspaces` hides Workspace nodes and branch trees.
+ */
+
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
@@ -257,6 +272,7 @@ export function SimpleControls({
 }) {
   const wolfNames = wolves;
   const setLive = (patch: Partial<GraphRenderSettings["live"]>) => changeSettings((cur) => ({ ...cur, live: { ...cur.live, ...patch } }));
+  const planets = settings.layoutMode === "planets";
   return (
     <div className="flex flex-col gap-2">
       <Section title="Show">
@@ -391,11 +407,13 @@ export function SimpleControls({
           value={spreadFromPhysics(settings.physics)}
           onChange={(n) => changeSettings((cur) => ({ ...cur, physics: spreadToPhysics(n, cur.physics) }))}
         />
+        {planets && <p className="text-[10px] text-muted-foreground">Depth settings apply to One circle only.</p>}
         <label className="flex min-h-11 items-center justify-between gap-2 text-[11px] text-muted-foreground md:min-h-7">
           Depth anchor
           <select
             aria-label="Depth anchor"
-            className="rounded border bg-background px-1 py-0.5 text-xs text-foreground"
+            disabled={planets}
+            className="rounded border bg-background px-1 py-0.5 text-xs text-foreground disabled:opacity-50"
             value={settings.physics.depthMode}
             onChange={(e) =>
               changeSettings((cur) => ({ ...cur, physics: { ...cur.physics, depthMode: e.target.value as GraphRenderSettings["physics"]["depthMode"] } }))
@@ -408,7 +426,7 @@ export function SimpleControls({
         </label>
         <SettingSlider
           label="Depth strength"
-          disabled={settings.physics.depthMode === "off"}
+          disabled={planets || settings.physics.depthMode === "off"}
           min={0}
           max={100}
           step={5}
@@ -423,7 +441,7 @@ export function SimpleControls({
         />
         <SettingSlider
           label="Depth spacing"
-          disabled={settings.physics.depthMode === "off"}
+          disabled={planets || settings.physics.depthMode === "off"}
           min={0}
           max={100}
           step={5}
@@ -438,7 +456,7 @@ export function SimpleControls({
         />
         <SettingSlider
           label="Base ring radius"
-          disabled={settings.physics.depthMode !== "radial"}
+          disabled={planets || settings.physics.depthMode !== "radial"}
           min={0}
           max={100}
           step={5}

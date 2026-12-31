@@ -5,7 +5,6 @@ import { seededRandom } from "./seeded-random.ts";
 
 export interface Planet {
   members: string[];
-  /** 1 or more: the domain's knowledge entries. */
   weight: number;
   group?: string | undefined;
 }
@@ -20,11 +19,11 @@ interface Disc {
 const RIM = 20;
 const GAP = 60;
 const GROUP_GAP = 16;
-/** Share of an overlap closed per tick; not scaled by alpha, so planets at rest never overlap. */
 const APART = 0.3;
-const ATTRACT = 0.05;
-const GROUP_ATTRACT = 4;
-const CENTRE = 0.03;
+const REJOIN_ALPHA = 0.02;
+const ATTRACT = 0.08;
+const GROUP_ATTRACT = 2;
+const HOME = 0.04;
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
 
 export function planetsOf(
@@ -78,15 +77,16 @@ function discOf(points: ReadonlyArray<{ x?: number | undefined; y?: number | und
   return { x, y, r: r + RIM };
 }
 
+const overlaps = (a: Disc, b: Disc) => Math.hypot(b.x - a.x, b.y - a.y) < a.r + b.r;
+
 export function planetsOverlap(planets: ReadonlyArray<Planet>, positions: Points): boolean {
   const discs = planets.flatMap((p) => {
     const points = p.members.flatMap((id) => positions.get(id) ?? []);
     return points.length ? [discOf(points)] : [];
   });
-  return discs.some((a, i) => discs.slice(i + 1).some((b) => Math.hypot(b.x - a.x, b.y - a.y) < a.r + b.r));
+  return discs.some((a, i) => discs.slice(i + 1).some((b) => overlaps(a, b)));
 }
 
-/** Members of each planet among the simulation's nodes, and the nodes in none. */
 export function splitByPlanet(nodes: ReadonlyArray<LayoutNode>, planets: ReadonlyArray<Planet>) {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const bodies = planets.map((p) => ({ ...p, nodes: p.members.flatMap((id) => byId.get(id) ?? []) })).filter((p) => p.nodes.length > 0);
@@ -94,7 +94,6 @@ export function splitByPlanet(nodes: ReadonlyArray<LayoutNode>, planets: Readonl
   return { bodies, loose: nodes.filter((n) => !owned.has(n)) };
 }
 
-/** Charge only among the nodes of one planet (and among the loose ones), so no domain bends another's tree. */
 export function planetCharge(split: ReturnType<typeof splitByPlanet>, strength: number): (alpha: number) => void {
   const random = seededRandom("planet-charge");
   const charges: ForceManyBody<LayoutNode>[] = [...split.bodies.map((p) => p.nodes), split.loose].map((set) => {
@@ -105,18 +104,67 @@ export function planetCharge(split: ReturnType<typeof splitByPlanet>, strength: 
   return (alpha) => charges.forEach((charge) => charge(alpha));
 }
 
-/** Moves whole planets: heavier ones attract more and give way less, all drift to the origin, and discs are held apart. */
-export function planetForce(split: ReturnType<typeof splitByPlanet>): (alpha: number) => void {
+export function arrangePlanets(nodes: ReadonlyArray<LayoutNode>, planets: ReadonlyArray<Planet>): void {
+  const all = splitByPlanet(nodes, planets).bodies.map((p) => ({ ...p, disc: discOf(p.nodes) }));
+  const hub = all.reduce<(typeof all)[number] | undefined>((best, p) => (best && best.weight >= p.weight ? best : p), undefined);
+  if (!hub) return;
+  const ring = all.filter((p) => p !== hub).sort((a, b) => (a.group ?? "").localeCompare(b.group ?? ""));
+  const reach = (p: (typeof all)[number]) => hub.disc.r + p.disc.r + GAP;
+  const beside = ring.map((p, i) => {
+    const prev = ring[i - 1];
+    return prev && p.group !== undefined && prev.group === p.group ? (2 * (prev.disc.r + p.disc.r + GROUP_GAP)) / (reach(prev) + reach(p)) : undefined;
+  });
+  const fixed = beside.reduce<number>((sum, a) => sum + (a ?? 0), 0);
+  const step = (2 * Math.PI - fixed) / Math.max(1, beside.filter((a) => a === undefined).length);
+  const placed: Disc[] = [hub.disc];
+  let angle = 0;
+  ring.forEach((p, i) => {
+    if (i > 0) angle += beside[i] ?? step;
+    let dist = reach(p);
+    const at = () => ({ x: hub.disc.x + dist * Math.cos(angle), y: hub.disc.y + dist * Math.sin(angle), r: p.disc.r });
+    while (placed.some((d) => overlaps(d, at()))) dist += GAP / 2;
+    const to = at();
+    placed.push(to);
+    for (const n of p.nodes) {
+      n.x = (n.x ?? 0) + to.x - p.disc.x;
+      n.y = (n.y ?? 0) + to.y - p.disc.y;
+    }
+  });
+}
+
+/** Holds each planet together and moves whole planets. A dragged node counts towards no disc until it is back. */
+export function planetForce(split: ReturnType<typeof splitByPlanet>, pull: number): (alpha: number) => void {
   const { bodies, loose } = split;
   const heaviest = Math.max(1, ...bodies.map((p) => p.weight));
+  const hub = bodies.findIndex((p) => p.weight === heaviest);
+  const away = new Set<LayoutNode>();
   return (alpha) => {
-    const start = bodies.map((p) => discOf(p.nodes));
-    const discs = start.map((d) => ({ ...d }));
-    discs.forEach((d, i) => {
-      const pull = CENTRE * alpha * (0.2 + bodies[i]!.weight / heaviest);
-      d.x -= d.x * pull;
-      d.y -= d.y * pull;
+    const start = bodies.map((p) => {
+      for (const n of p.nodes) if (n.fx != null) away.add(n);
+      const home = p.nodes.filter((n) => !away.has(n));
+      const disc = discOf(home.length ? home : p.nodes);
+      for (const n of p.nodes) {
+        if (n.fx == null && (alpha < REJOIN_ALPHA || Math.hypot((n.x ?? 0) - disc.x, (n.y ?? 0) - disc.y) <= disc.r)) away.delete(n);
+        n.vx = (n.vx ?? 0) + (disc.x - (n.x ?? 0)) * pull * alpha;
+        n.vy = (n.vy ?? 0) + (disc.y - (n.y ?? 0)) * pull * alpha;
+      }
+      // Approximated charge would let an untouched planet creep: only the rules below may move it.
+      if (home.length === p.nodes.length) {
+        const vx = home.reduce((sum, n) => sum + (n.vx ?? 0), 0) / home.length;
+        const vy = home.reduce((sum, n) => sum + (n.vy ?? 0), 0) / home.length;
+        for (const n of home) {
+          n.vx = (n.vx ?? 0) - vx;
+          n.vy = (n.vy ?? 0) - vy;
+        }
+      }
+      return disc;
     });
+    const discs = start.map((d) => ({ ...d }));
+    const centre = discs[hub];
+    if (centre) {
+      centre.x -= centre.x * HOME;
+      centre.y -= centre.y * HOME;
+    }
     for (let i = 0; i < discs.length; i++) {
       for (let j = i + 1; j < discs.length; j++) {
         const a = discs[i]!;
@@ -133,9 +181,11 @@ export function planetForce(split: ReturnType<typeof splitByPlanet>): (alpha: nu
           dist = 1;
         }
         const slack = dist - a.r - b.r - (together ? GROUP_GAP : GAP);
-        const pull = ATTRACT * alpha * (together ? GROUP_ATTRACT : 1) * (0.25 + Math.sqrt(p.weight * q.weight) / heaviest);
-        const step = slack < 0 ? slack * APART : slack * Math.min(APART, pull);
-        const share = q.weight / (p.weight + q.weight);
+        // Light planets do not attract each other, or they would all gather on one side of the heaviest.
+        const attract = together || i === hub || j === hub;
+        const rate = ATTRACT * (together ? GROUP_ATTRACT : 1) * (0.25 + Math.sqrt(p.weight * q.weight) / heaviest);
+        const step = slack < 0 ? slack * APART : attract ? slack * Math.min(APART, rate) : 0;
+        const share = slack > 0 && (i === hub || j === hub) ? (i === hub ? 0 : 1) : q.weight / (p.weight + q.weight);
         a.x += (dx / dist) * step * share;
         a.y += (dy / dist) * step * share;
         b.x -= (dx / dist) * step * (1 - share);

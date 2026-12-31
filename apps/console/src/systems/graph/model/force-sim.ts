@@ -93,7 +93,6 @@ export interface SimOptions {
   clusterPull?: { clusters: Members; strength: number };
   /** Domain groupings drawn together by a softer second centroid attraction; undefined or zero strength disables it. */
   groupPull?: { groups: Members; strength: number };
-  /** One gravity circle per domain: replaces the origin pull, cluster and group pulls and depth anchoring. */
   planets?: ReadonlyArray<Planet> | undefined;
   /** Keeps nodes at their hierarchy level; disabled unless given. */
   depthAnchor?: DepthAnchor;
@@ -199,12 +198,6 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
 
   const grav = options.gravity;
   if (grav && split) {
-    const own = split.bodies.map((p) => ({ members: p.nodes.map((n) => n.id) }));
-    const pull = grav.strength + (options.clusterPull?.strength ?? 0);
-    sim.force(
-      "gravity",
-      centroidForce(nodes, own, pull, (n, _i, dx, dy, gain) => kick(n, dx * gain, dy * gain)),
-    );
     sim.force("loose", (alpha: number) =>
       split.loose.forEach((n) => kick(n, (grav.x - (n.x ?? 0)) * alpha * grav.strength, (grav.y - (n.y ?? 0)) * alpha * grav.strength)),
     );
@@ -334,6 +327,7 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
     });
   }
 
-  if (split) sim.force("planets", planetForce(split));
+  // No separate tether: the Factory's links are full-strength springs (see the link force), never a hard cap.
+  if (split) sim.force("planets", planetForce(split, (grav?.strength ?? 0) + (options.clusterPull?.strength ?? 0)));
   return sim;
 }

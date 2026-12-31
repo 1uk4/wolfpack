@@ -5,7 +5,6 @@ import { DEFAULT_PHYSICS_TUNING, DEFAULT_REGION_TUNING, sanitizePhysicsTuning, s
 /** What the region glow (and the cluster pull) groups nodes by. */
 export type GroupBy = "domain" | "section";
 
-/** One circle for everything, or one per domain. */
 export type LayoutMode = "circle" | "planets";
 
 /** The optional graph layers. Open work and the KB itself are always on. */

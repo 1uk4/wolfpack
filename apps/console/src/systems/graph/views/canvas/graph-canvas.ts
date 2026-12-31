@@ -81,7 +81,6 @@ const DIM_ALPHA = 0.4;
 const FAINT_EDGE_ALPHA = 0.4;
 const EMPTY_TITLES: GroupTitle[] = [];
 const SIM_FIELDS = new Set(["x", "y", "vx", "vy", "fx", "fy", "index"]); // mutated by the sim; not content
-/** A drawn edge never gets thinner than this on screen, px. */
 
 /** One batch of nodes that share a look: drawn with a single fill (disc) or stroke (ring). */
 interface NodeGroup {
@@ -608,6 +607,7 @@ class GraphCanvasRenderer {
     }
     const box = bboxOf(pts);
     if (!box) return false;
+    this.fitAtRest = false;
     const k = Math.min(fitTransform(box, w, h).k, maxK);
     const cx = (box.minX + box.maxX) / 2;
     const cy = (box.minY + box.maxY) / 2;
@@ -787,8 +787,14 @@ class GraphCanvasRenderer {
 
   // ── input (the handlers are the pointer module's; these are the listener references) ──
 
-  private onWheel = (e: WheelEvent): void => this.input.onWheel(e);
-  private onPointerDown = (e: PointerEvent): void => this.input.onPointerDown(e);
+  private onWheel = (e: WheelEvent): void => {
+    this.fitAtRest = false;
+    this.input.onWheel(e);
+  };
+  private onPointerDown = (e: PointerEvent): void => {
+    this.fitAtRest = false;
+    this.input.onPointerDown(e);
+  };
   private onPointerMove = (e: PointerEvent): void => this.input.onPointerMove(e);
   private onPointerUp = (e: PointerEvent): void => this.input.onPointerUp(e);
   private onPointerCancel = (e: PointerEvent): void => this.input.onPointerCancel(e);

@@ -19,7 +19,7 @@ import {
   toCanvasData,
   visibleNodeIds,
 } from "../model/kb-graph-model";
-import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
+import { layoutPositions, resolvePositions, storedPositions, type Camera, type PositionMap } from "../model/graph-persistence";
 import { planetsOverlap } from "../model/planets";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
@@ -83,6 +83,7 @@ export function GraphView(props: GraphViewProps) {
   const live = useRef(props);
   live.current = props;
   const known = useRef<Map<string, Position>>(new Map());
+  const applied = useRef<{ planets: boolean; key: string } | undefined>(undefined);
   const [renderer, setRenderer] = useState<GraphCanvasRenderer | null>(null);
   const [theme, setTheme] = useState(() => (typeof document === "undefined" ? null : readTheme()));
   const [query, setQuery] = useState("");
@@ -161,6 +162,12 @@ export function GraphView(props: GraphViewProps) {
     return watchTheme(() => setTheme(readTheme()));
   }, []);
 
+  const save = (positions: PositionMap, planets: boolean) => {
+    const keyed = storedPositions(positions, planets);
+    for (const [id, p] of Object.entries(keyed)) known.current.set(id, p);
+    live.current.commitPositions(keyed);
+  };
+
   // Build the renderer once the prefs are in and there is a canvas; flush the last camera when it goes.
   useEffect(() => {
     const el = canvasRef.current;
@@ -183,10 +190,7 @@ export function GraphView(props: GraphViewProps) {
           if (timer) clearTimeout(timer);
           timer = setTimeout(flush, CAMERA_SAVE_MS);
         },
-        onCommit: (positions) => {
-          for (const [id, p] of Object.entries(positions)) known.current.set(id, p);
-          live.current.commitPositions({ ...positions });
-        },
+        onCommit: (positions) => save(positions, applied.current?.planets ?? false),
       },
       last,
     );
@@ -204,13 +208,14 @@ export function GraphView(props: GraphViewProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isEmpty, ready]);
 
-  const appliedPlanets = useRef<boolean | undefined>(undefined);
-
   // Data: bodies already placed keep their spot (the renderer's, then the saved ones); only new nodes are laid out and saved.
   useEffect(() => {
     if (!renderer || !theme) return;
-    const have = renderer.positions();
-    for (const [id, p] of known.current) if (!have.has(id)) have.set(id, p);
+    const planets = !!canvas.planets;
+    const switched = !!applied.current && applied.current.planets !== planets;
+    const saved = layoutPositions(known.current, planets);
+    const have = switched ? new Map<string, Position>() : renderer.positions();
+    for (const [id, p] of saved) if (!have.has(id)) have.set(id, p);
     const { positions, added, capped } = resolvePositions(canvas.nodes, canvas.edges, have, {
       clusters: canvas.clusters,
       groups: canvas.groups,
@@ -218,23 +223,15 @@ export function GraphView(props: GraphViewProps) {
       depSprings: { edges: canvas.depSprings },
       linkLengths: canvas.linkLengths,
     });
-    if (added.length > 0 && !capped) {
-      const fresh: PositionMap = {};
-      for (const id of added) {
-        fresh[id] = positions.get(id)!;
-        known.current.set(id, fresh[id]);
-      }
-      live.current.commitPositions(fresh);
-    }
-    renderer.setSavedWorkspace(known.current);
+    if (added.length > 0 && !capped) save(Object.fromEntries(added.map((id) => [id, positions.get(id)!])), planets);
+    renderer.setSavedWorkspace(layoutPositions(known.current, planets));
     renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
+    const key = canvas.planets ? JSON.stringify(canvas.planets) : "";
+    const tangled = !!canvas.planets && key !== applied.current?.key && planetsOverlap(canvas.planets, positions);
+    applied.current = { planets, key };
     // A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
-    const planets = !!canvas.planets;
-    const tangled = !!canvas.planets && planetsOverlap(canvas.planets, positions);
-    const switched = appliedPlanets.current !== undefined && appliedPlanets.current !== planets;
-    appliedPlanets.current = planets;
-    const refit = switched && (tangled || !planets);
-    if (capped || refit || tangled) renderer.settleLayout(refit);
+    if (capped || tangled) renderer.settleLayout(switched);
+    if (switched) renderer.fit();
   }, [renderer, canvas, theme]);
 
   useEffect(() => {

@@ -6,12 +6,8 @@
  *     (server-side, behind /api/graph/positions). Keyed by the KB graph's
  *     node ids, so a layout survives refetches, layer toggles and restarts.
  *   - camera: {k, x, y} in localStorage (per-device view state).
- *
- * This module only validates, merges and seeds; reading/writing bytes is
- * src/server/kb/graph-positions.ts and graph-view.tsx.
  */
 
-// Must stay the first import: copies the pre-rename localStorage keys before any read.
 import type { Position } from "./geometry.ts";
 import { isOverlayNode } from "./force-sim.ts";
 import { incrementalLayout } from "./layout.ts";
@@ -32,7 +28,20 @@ export type PositionMap = Record<string, Position>;
  *  prefixed. Nothing in this namespace can alias a prototype key. */
 export const NODE_ID_PATTERN = /^(dom|sec|ent|work|den):.+/;
 /** Ids whose positions are remembered: the KB namespace plus Factory nodes (`fac:<domain>`, its children `facw:` and `facs:`) and floating wolves (`home:<wolf>`, `feature:<workId>`). */
-const STORABLE_ID_PATTERN = /^(dom|sec|ent|work|den|fac|facw|facs|br|home|feature):.+/;
+const STORABLE_ID_PATTERN = /^(planets\/)?(dom|sec|ent|work|den|fac|facw|facs|br|home|feature):.+/;
+const PLANETS_PREFIX = "planets/";
+
+export function layoutPositions(all: ReadonlyMap<string, Position>, planets: boolean): Map<string, Position> {
+  const out = new Map<string, Position>();
+  for (const [key, p] of all) {
+    if (key.startsWith(PLANETS_PREFIX) === planets) out.set(planets ? key.slice(PLANETS_PREFIX.length) : key, p);
+  }
+  return out;
+}
+
+export function storedPositions(positions: PositionMap, planets: boolean): PositionMap {
+  return planets ? Object.fromEntries(Object.entries(positions).map(([id, p]) => [PLANETS_PREFIX + id, p])) : { ...positions };
+}
 
 function isStorableId(id: string): boolean {
   return id.length <= MAX_ID_LENGTH && STORABLE_ID_PATTERN.test(id);

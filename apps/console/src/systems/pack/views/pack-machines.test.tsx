@@ -460,7 +460,7 @@ describe("Pack machine cards", () => {
     [
       "one item keeps one sentence",
       { state: "installing", phase: "waiting-idle", pendingIdle: true, waitingOn: [{ wolf: "wolfa", what: "build-ch…" }] },
-      ["Waiting for wolfa: build-ch…. The update starts by itself when it finishes."],
+      ["Waiting for wolfa: build-ch… The update starts by itself when it finishes."],
     ],
     [
       "several items get a line each",

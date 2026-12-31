@@ -5,7 +5,8 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCommandRunner } from "../../router/commands.js";
 import { type ServiceAdapter } from "./adapters.js";
 import { markVerified } from "./layout.js";
 import { readStatus, writeStatus } from "./status.js";
@@ -491,13 +492,49 @@ describe("updater waiting for busy wolves", () => {
 
   it("keeps waiting when a wolf is busy again just before the switch, up to the same deadline", async () => {
     publish("1.1.0");
-    const looks = [true, false, true, true, false, false];
-    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => looks.shift() ?? false } });
+    const looks = [true, false];
+    let t = 0;
+    const { u, root } = mk({
+      wolves: { names: () => ["wolfa"], busy: async () => looks.shift() ?? true },
+      now: () => t,
+      sleep: async (ms) => void (t += ms),
+      idleTimeoutMs: 15_000,
+      idlePollMs: 10_000,
+    });
     u.run();
     await u.done();
+    expect(t).toBe(20_000);
+    expect(launched).toHaveLength(0);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked: "retries" });
+  });
+
+  it("force ends the running wait at once, without a second job, but not for another channel", async () => {
+    publish("1.1.0");
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => true }, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(readStatus(root)?.state).toBe("waiting-idle"));
+    expect(u.run({ force: true, channel: "main" })).toMatchObject({ ok: false, code: "update_busy" });
+    expect(u.run({ force: true })).toMatchObject({ ok: true });
+    await u.done();
     expect(launched).toHaveLength(1);
-    expect(readStatus(root)).toMatchObject({ state: "restarting" });
-    expect(readStatus(root)!.waitingOn).toBeUndefined();
+    expect(readStatus(root)).toMatchObject({ state: "restarting", channel: "stable" });
+  });
+
+  it.each([
+    ["off", "stable", "button"],
+    ["button", "main", "channel"],
+  ] as const)("subscription.set (%s, %s) decides what a later update does with a blocked switch to main", async (mode, channel, trigger) => {
+    publish("1.1.0");
+    let busy = true;
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => busy }, idleTimeoutMs: 0 });
+    u.run({ channel: "main" });
+    await u.done();
+    const runner = createCommandRunner({ updater: u, subscription: { file: path.join(dir, "release-channel.json") } });
+    expect(await runner.handle({ t: "cmd", id: "c1", kind: "subscription.set", args: { channel, mode } })).toMatchObject({ ok: true });
+    busy = false;
+    u.run({ trigger: "button" });
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "restarting", trigger });
   });
 
   it.each([

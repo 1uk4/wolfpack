@@ -13,7 +13,7 @@ import { Notice } from "./notice";
 const line = "flex min-h-[42px] flex-wrap items-center gap-2 border-t border-border px-3.5 py-2 text-sm";
 
 function WaitingText({ one, many, on, more, tail }: { one: string; many: string; on: string[]; more?: number; tail: string }): ReactNode {
-  if (on.length === 1 && !more) return `${one} ${on[0]}. ${tail}`;
+  if (on.length === 1 && !more) return `${one} ${on[0]}${on[0]!.endsWith("…") ? "" : "."} ${tail}`;
   return (
     <>
       <p>{many}</p>

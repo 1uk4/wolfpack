@@ -665,19 +665,21 @@ describe("Supervisor.wolfRunning", { timeout: 30_000 }, () => {
     sup.start();
     await sup.whenSettled();
     const running = [{}, { title: "build-check", subagent: true }];
+    let clock: { mockRestore(): void } | undefined;
     try {
       expect(await sup.wolfRunning("wolfa")).toEqual(running);
       expect(asked).toBe("1");
       hang = true;
       expect(await sup.wolfRunning("wolfa")).toEqual(running);
       const later = Date.now() + 31 * 60_000;
-      const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+      clock = vi.spyOn(Date, "now").mockReturnValue(later);
       expect(await sup.wolfRunning("wolfa")).toBe(false);
       clock.mockRestore();
       wolfd.closeAllConnections();
       await new Promise((r) => wolfd.close(r));
       expect(await sup.wolfRunning("wolfa")).toBe(false);
     } finally {
+      clock?.mockRestore();
       wolfd.closeAllConnections();
       wolfd.close();
     }

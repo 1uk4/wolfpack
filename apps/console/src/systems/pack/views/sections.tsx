@@ -197,7 +197,9 @@ function MachineList({ machines, updatePollMs }: { machines: MachineRow[]; updat
   useEffect(() => {
     if (!focus) return;
     const page = anchor.current?.closest("[data-settings-page]") ?? document;
-    (page.querySelector(`[id="machine-update-${focus}"]`) ?? page.querySelector(`[id="machine-${focus}"]`))?.scrollIntoView?.({ block: "center" });
+    const cards = [...page.querySelectorAll('[id^="machine-"]')];
+    const card = cards.find((el) => el.id === `machine-update-${focus}`) ?? cards.find((el) => el.id === `machine-${focus}`);
+    card?.scrollIntoView?.({ block: "center" });
   }, [focus, machines]);
   if (machines.length === 0) return <StateBlock kind="empty" text="No machines in this pack yet." />;
   return (

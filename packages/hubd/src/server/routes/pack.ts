@@ -205,6 +205,8 @@ const machineCommand: Handler = async (ctx, { req, res, params, identity }) => {
   const body = parseBody(CommandRequestSchema, await readJson(req, { maxBytes: 128 * 1024, timeoutMs: ctx.bodyTimeoutMs ?? 10_000 }));
   // Wolf messages reach a machine only from the hub's own delivery: stored, and approved by the owner.
   if (body.kind.startsWith("message.")) throw new HubError("invalid_request", `${body.kind} is sent by the hub only; post to /v1/messages`);
+  // `wolf.send` submits text as the owner: only a send key may cause it.
+  if (body.kind === "wolf.send") throw new HubError("invalid_request", "wolf.send is sent by the hub only; use POST /v1/send");
   const out = await ctx.commandHub.run(params.id!, body);
   // The machine started an update: tell consoles to re-read (workerd has no event channel of its own; the hub knows when the answer comes back).
   if (out.status === 200 && (out.body as { ok?: boolean }).ok === true && body.kind === "update.run")

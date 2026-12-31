@@ -74,6 +74,9 @@ export const ROUTE_SCOPES: Record<string, ScopeKind[]> = {
   hubListMessages: OWNER, // wolf messages: the owner reads and decides them (handlers: ownerCaller)
   hubSendMessage: OWNER,
   hubDeclineMessage: OWNER,
+  hubListSendKeys: OWNER, // send keys (handlers: ownerCaller). POST /v1/send is public to dispatch and checks its own key
+  hubCreateSendKey: OWNER,
+  hubDeleteSendKey: OWNER,
   hubPutPack: OWNER,
   hubPatchPack: OWNER,
   hubPatchMachine: OWNER,
@@ -223,6 +226,9 @@ export const WOLF_VERBS: Record<string, "allow" | "owner-only"> = {
   hubRejectApproval: "owner-only",
   hubListApprovals: "owner-only",
   hubListMessages: "owner-only",
+  hubListSendKeys: "owner-only",
+  hubCreateSendKey: "owner-only",
+  hubDeleteSendKey: "owner-only",
   hubSendMessage: "owner-only",
   hubDeclineMessage: "owner-only",
   hubIssueToken: "owner-only",

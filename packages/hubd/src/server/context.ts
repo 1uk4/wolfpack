@@ -116,6 +116,8 @@ export interface HubCtx {
   readonly itemDomain: (id: string) => string | undefined;
   readonly approvals: ReturnType<typeof createApprovalStore>;
   readonly wolfMessages: WolfMessageStore;
+  readonly sendKeys: import("../services/send-keys/send-key-store.js").SendKeyStore;
+  readonly sendDelivery: import("../services/send-keys/send-delivery.js").SendDelivery;
   readonly announceMessageDecided: (out: any) => Promise<void>;
   readonly workObservations: ReturnType<typeof createWorkObservationStore>;
   readonly flushObservations: (itemId: string) => Promise<any>;

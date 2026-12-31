@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,6 +37,7 @@ import { REBUILD_ROUTE_NAMES } from "./server/routes/rebuild.js";
 import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
 import { CONTRIBUTIONS_ROUTE_NAMES } from "./server/routes/contributions.js";
 import { KB_ROUTE_NAMES } from "./server/routes/kb.js";
+import { SEND_KEY_ROUTE_NAMES } from "./server/routes/send-keys.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -68,6 +70,7 @@ describe("route table (static)", () => {
       ...WORK_ROUTE_NAMES,
       ...APPROVALS_ROUTE_NAMES,
       ...MESSAGE_ROUTE_NAMES,
+      ...SEND_KEY_ROUTE_NAMES,
       ...GRADUATION_ROUTE_NAMES,
       ...WORK_OBSERVATIONS_ROUTE_NAMES,
       ...LOOP_RUN_ROUTE_NAMES,
@@ -155,8 +158,19 @@ async function probe(base: string, r: { method: string; path: string }, headers:
   }
 }
 
+/** The status the machine link upgrade is answered with. */
+function upgradeStatus(url: string, headers: Record<string, string>): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { headers: { ...headers, Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" } });
+    req.on("response", (res) => (res.resume(), resolve(res.statusCode!)));
+    req.on("upgrade", (_res, socket) => (socket.destroy(), resolve(101)));
+    req.on("error", reject);
+    req.end();
+  });
+}
+
 describe("route table (behaviour)", () => {
-  it("answers every V1_ROUTES entry the pinned way for no token, owner, browser, worker and a wolf-scoped token", async () => {
+  it("answers every V1_ROUTES entry the pinned way for no token, owner, browser, worker and a wolf-scoped token, and a send key", async () => {
     dir = mkdtempSync(join(tmpdir(), "hubd-routes-"));
     seedFixture(dir);
     await writePack(dir, pack(), { expectRevision: 0 });
@@ -180,8 +194,15 @@ describe("route table (behaviour)", () => {
       body: JSON.stringify({ scope: "wolf:alpha@demo-mac", label: "t" }),
     });
     const scoped = ((await issued.json()) as { signedToken: string }).signedToken;
+    const made = await fetch(hub.url + "/v1/send-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...OP },
+      body: JSON.stringify({ wolf: "alpha", label: "t" }),
+    });
+    const sendKey = { Authorization: `Bearer ${((await made.json()) as { key: string }).key}` };
     const kinds: Record<string, Record<string, string>> = {
       none: {},
+      sendKey,
       browser: { Authorization: "Bearer test-browser-token" },
       worker: workerHeaders("demo-mac"),
       wolfScoped: { Authorization: `Bearer ${scoped}` },
@@ -193,6 +214,12 @@ describe("route table (behaviour)", () => {
       for (const [k, h] of Object.entries(kinds)) row[k] = await probe(hub.url, r, h);
       table[key(r)] = row;
     }
+    // A send key is a login nowhere: not on a route, not on a path no route owns, not on the machine link.
+    const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send"]);
+    expect(Object.keys(table).filter((k) => !open.has(k) && !table[k]!.sendKey!.startsWith("401"))).toEqual([]);
+    expect(table["POST /v1/send"]!.sendKey).toBe("handler"); // past the key check: `{}` is a bad body
+    for (const path of ["/", "/v1/nope", "/v1/send/", "/v1/send-keys/x/y"]) expect(await probe(hub.url, { method: "GET", path }, sendKey)).toBe("401 unauthenticated");
+    expect(await upgradeStatus(hub.url + "/v1/link", sendKey)).toBe(401);
     if (process.env.UPDATE_ROUTE_TABLE) writeFileSync(SNAPSHOT, JSON.stringify(table, null, 2) + "\n");
     expect(table).toEqual(JSON.parse(readFileSync(SNAPSHOT, "utf8")));
   }, 60_000);

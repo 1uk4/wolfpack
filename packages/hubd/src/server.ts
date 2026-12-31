@@ -70,6 +70,9 @@ import { createHubApprovalsRoutes } from "./server/routes/approvals.js";
 import { createHubMessageRoutes } from "./server/routes/messages.js";
 import { createWolfMessageStore } from "./services/messages/wolf-messages.js";
 import { createMessageDelivery, type MessageDelivery } from "./services/messages/delivery.js";
+import { createHubSendKeyRoutes } from "./server/routes/send-keys.js";
+import { createSendKeyStore } from "./services/send-keys/send-key-store.js";
+import { createSendDelivery } from "./services/send-keys/send-delivery.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubContributionsRoutes } from "./server/routes/contributions.js";
@@ -394,6 +397,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let commandHub!: CommandHub;
   let pendingPromotes: PendingPromotes | undefined;
   let messageDelivery: MessageDelivery | undefined;
+  const sendKeys = createSendKeyStore(opts.dataDir, opts.now);
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
   try {
@@ -493,6 +497,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const m = wolfMessages.get(id);
       for (const h of new Set([hostOf(m.to), hostOf(m.from)])) if (h) void delivery.deliver(h, { force: true });
     };
+    const sendDelivery = createSendDelivery({ hostOf, run: (h, r) => commandHub.run(h, r) });
     const loopAttention = createLoopAttentionStore(join(opts.dataDir, "loops"));
     const {
       announceGraduated,
@@ -554,6 +559,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     };
     if (await registry.readPack().catch(() => undefined)) pruneConnections();
     registry.onChange(pruneConnections);
+    // A send key follows its wolf out of the pack, so a later wolf of the same name does not inherit it.
+    const pruneSendKeys = () => {
+      try {
+        const wolves = registry.list("wolves") as { name: string; status?: string }[];
+        const here = new Set(wolves.filter((w) => w.status !== "retired").map((w) => w.name));
+        sendKeys.removeWhere((k) => !here.has(k.wolf));
+      } catch {
+        console.error("hubd: switching off a gone wolf's send keys failed");
+      }
+    };
+    if (await registry.readPack().catch(() => undefined)) pruneSendKeys();
+    registry.onChange(pruneSendKeys);
     registry.onChange(() => {
       void registry
         .readPack()
@@ -580,6 +597,8 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       itemDomain,
       approvals,
       wolfMessages,
+      sendKeys,
+      sendDelivery,
       announceMessageDecided,
       workObservations,
       flushObservations,
@@ -683,6 +702,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
     router.register(createHubWorkRoutes());
     router.register(createHubApprovalsRoutes());
     router.register(createHubMessageRoutes());
+    router.register(createHubSendKeyRoutes());
     router.register(createHubGraduationRoutes());
     router.register(createHubWorkObservationsRoutes());
     router.register(createHubLoopRunRoutes());
@@ -799,6 +819,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           )
           .then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         void tried("curator", () => at("curator", drained));
+        void tried("sendKeys", () => sendKeys.flush());
         void tried("watcher", () => at("watcher", stopWatcher()));
         void tried("tokens", () => at("tokens", tokensFlush()));
         void tried("bus", () => at("bus", bus.closeAll()));

@@ -15,6 +15,7 @@ let url = "";
 const operator: Record<string, string> = {};
 const wolf: Record<string, string> = {};
 const wolf2: Record<string, string> = {};
+const sender: Record<string, string> = {};
 // Real ids for the `:param` routes, so a 404 means a missing route rather than a missing item. Wolf w1 and host h1 come from standardCast; the fixture domain is seeded.
 const thread = "w1%2Fhome";
 const fixtures: Record<string, string> = {};
@@ -191,6 +192,12 @@ beforeAll(async () => {
   Object.assign(operator, cast.operator);
   Object.assign(wolf, cast.wolf);
   Object.assign(wolf2, cast.wolf2);
+  const made = await fetch(`${url}/v1/send-keys`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...operator },
+    body: JSON.stringify({ wolf: "w1", label: "fixture" }),
+  });
+  Object.assign(sender, bearer(((await made.json()) as { key: string }).key));
   // A pending approval request, for the reject route's fixture id.
   const filed = await fetch(`${url}/v1/work/${seeded.tasks[1]}/requests`, {
     method: "POST",
@@ -216,6 +223,7 @@ const WOLFD_ONLY = new Set([
   "DELETE /v1/keys/:slot",
   "POST /v1/wolves/:name/messages/inbound",
   "POST /v1/wolves/:name/messages/decided",
+  "POST /v1/wolves/:name/send",
 ]);
 const OWN_WOLF_ONLY = new Set([
   "PUT /v1/wolves/:name/connection-key",
@@ -232,12 +240,15 @@ const OWN_WOLF_ONLY = new Set([
 for (const r of OWN_WOLF_ONLY) fixtures[r] = "w1";
 const probed = V1_ROUTES.filter((r) => !WOLFD_ONLY.has(`${r.method} ${r.path}`));
 const MACHINE_ONLY = new Set(["POST /v1/limits"]);
+// Takes a send key and no login, so it is probed with one.
+const SEND_KEY_ONLY = new Set(["POST /v1/send"]);
 runConformanceSuite(() => url, {
   headers: operator,
   mode: "strict",
   fixtures,
-  routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`)),
+  routes: probed.filter((r) => !OWN_WOLF_ONLY.has(`${r.method} ${r.path}`) && !MACHINE_ONLY.has(`${r.method} ${r.path}`) && !SEND_KEY_ONLY.has(`${r.method} ${r.path}`)),
 });
+runConformanceSuite(() => url, { headers: sender, mode: "strict", fixtures, undeclaredProbes: [], routes: probed.filter((r) => SEND_KEY_ONLY.has(`${r.method} ${r.path}`)) });
 runConformanceSuite(() => url, {
   headers: bearer(workerTokenFor("h1")),
   mode: "strict",

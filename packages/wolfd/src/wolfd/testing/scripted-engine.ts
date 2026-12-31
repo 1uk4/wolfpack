@@ -110,6 +110,10 @@ export class ScriptedEngine implements EngineConversation {
     this.configured.push(opts);
   }
 
+  async hasRequest(): Promise<boolean> {
+    return false; // requestIds are not kept here: use a real engine to test them
+  }
+
   async submit({ input: raw, whenBusy, cardAnswers }: SubmitOptions): Promise<SubmitResult> {
     if (cardAnswers) throw new Error("ScriptedEngine does not support card answers (use a real engine with a scripted model)");
     // The scripted engine drops image parts (text only).

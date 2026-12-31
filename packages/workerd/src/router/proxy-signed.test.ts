@@ -118,11 +118,17 @@ describe("direct path with signed tokens and the KB mirror", () => {
       expect(await post("handoff-work-wolfpack-abc1234-1", "answer", headers)).toBe(200);
   });
 
-  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither deliver a wolf message nor decide one", async (scope) => {
+  it.each(["machine:howler", "wolf:alpha@howler"])("lets a %s token neither deliver a wolf message nor decide one nor send", async (scope) => {
     const r = await rig();
     const post = async (verb: string, headers: Record<string, string>) =>
       (await fetch(`${r.url}/direct/v1/wolves/alpha/messages/${verb}`, { method: "POST", headers, body: "{}" })).status;
     for (const verb of ["inbound", "decided"]) expect(await post(verb, { authorization: `Bearer ${mint(r.hub, { scope })}` }), verb).toBe(403);
+    const send = await fetch(`${r.url}/direct/v1/wolves/alpha/send`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${mint(r.hub, { scope })}` },
+      body: "{}",
+    });
+    expect(send.status).toBe(403);
     expect(r.seen).toEqual([]); // nothing reached the wolf
   });
 

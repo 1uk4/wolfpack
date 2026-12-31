@@ -1,7 +1,7 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7836,
+    "apps/console": 7840,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
@@ -9,9 +9,9 @@
     "packages/cli": 612,
     "packages/client": 551,
     "packages/devtools": 1543,
-    "packages/engine": 2030,
+    "packages/engine": 2031,
     "packages/gateway": 33,
-    "packages/hubd": 3961,
+    "packages/hubd": 3980,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
     "packages/kb-read": 200,
@@ -22,13 +22,38 @@
     "packages/prompts": 46,
     "packages/protocol": 303,
     "packages/usage": 331,
-    "packages/wolfd": 3471,
+    "packages/wolfd": 3479,
     "packages/work": 238,
-    "packages/workerd": 1483,
+    "packages/workerd": 1486,
     "packages/workspaces": 368,
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "packages/workerd",
+      "lines": 3,
+      "reason": "work-wolfpack-ojSjYN3: send keys: no error or log may carry the message text, and only the router's 404 means an old wolfd"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 8,
+      "reason": "work-wolfpack-ojSjYN3: send keys: never log the text, the documented double-delivery gap, one delivery per requestId so a repeat does not supersede a card, and test doubles that cannot prove dedup"
+    },
+    {
+      "package": "packages/engine",
+      "lines": 1,
+      "reason": "work-wolfpack-ojSjYN3: requestId is saved with the submission, so a repeat adds nothing"
+    },
+    {
+      "package": "apps/console",
+      "lines": 4,
+      "reason": "work-wolfpack-ojSjYN3: the new key's secret is kept nowhere else (not in the query cache either), demo rows must not share a cache entry with real ones, and why focus moves to the new key"
+    },
+    {
+      "package": "packages/hubd",
+      "lines": 19,
+      "reason": "work-wolfpack-ojSjYN3: send keys are security code; the notes say why the route is public to dispatch, what may not be logged, delivery and retry order, and what switching off cannot recall"
+    },
     {
       "package": "packages/hubd",
       "lines": 12,

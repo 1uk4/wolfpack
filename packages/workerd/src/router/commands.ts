@@ -25,6 +25,8 @@ import {
   type RestartedWolf,
   type LoopDraftResponse,
   type LoopRunReply,
+  type WolfSendArgs,
+  type WolfSendResult,
 } from "@wolfpack/protocol";
 
 /** Where a service's log lines come from: a systemd unit (Linux) or a log file (a supervised wolf's wolfd log, on any platform). */
@@ -141,6 +143,7 @@ export interface CommandRunnerOptions {
     deliver(wolf: string, m: { id: string; from: string; text: string }): Promise<{ status: string }>;
     decided(wolf: string, m: { id: string; decision: "sent" | "declined"; reason?: string }): Promise<{ status: string }>;
   };
+  send?(a: WolfSendArgs): Promise<WolfSendResult>;
   /** Enables loop.run (work-wolfpack-uQZeXFE): ask the named wolf's wolfd to start one loop run in its own thread. Rejects when the wolf cannot answer. */
   loops?: {
     run(wolf: string, a: { workId: string; runId: string; whenBusy: "parallel" | "wait" }): Promise<LoopRunReply>;
@@ -357,6 +360,7 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
       ...(o.graduation ? (["graduation.busy"] as const) : []),
       ...(o.graduation?.promote ? (["graduation.promote"] as const) : []),
       ...(o.messages ? (["message.deliver", "message.decided"] as const) : []),
+      ...(o.send ? (["wolf.send"] as const) : []),
       ...(o.loops ? (["loop.run", ...(o.loops.draft ? (["loop.draft"] as const) : [])] as const) : []),
       ...(o.subscription ? (["subscription.get", "subscription.set"] as const) : []),
       ...(o.keyUses ? (["key.uses"] as const) : []),
@@ -434,6 +438,14 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
           } catch (e) {
             log(`message.decided ${decision.id} for ${from} failed: ${(e as Error).message.split("\n")[0]}`);
             return fail(cmd.id, "internal", "the wolf could not take the decision");
+          }
+        }
+        if (cmd.kind === "wolf.send" && o.send) {
+          // Nothing here logs: the args hold the text. A failure is an outcome the hub retries, not an error.
+          try {
+            return ok(cmd.id, await o.send(cmd.args as WolfSendArgs));
+          } catch {
+            return ok(cmd.id, { outcome: "unavailable" } satisfies WolfSendResult);
           }
         }
         if (cmd.kind === "loop.run" && o.loops) {

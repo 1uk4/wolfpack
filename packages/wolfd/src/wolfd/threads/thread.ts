@@ -45,7 +45,7 @@ import {
 import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
-import { OwnerQueue, type SubmitOrigin } from "./queue/owner-queue.js";
+import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
@@ -81,16 +81,6 @@ const SYSTEM: Actor = { id: "wolfd", kind: "system" };
 
 /** Tools whose args are kept from start to end for the host's toolEnded hook (the graph hand-off and review events, and kb_search hits). */
 const TOOL_END_TOOLS = new Set(["thread_open", "thread_review", "kb_search"]);
-
-export interface SubmitOpts {
-  origin: SubmitOrigin;
-  internal?: boolean;
-  resubmit?: boolean;
-  viaManager?: boolean;
-  /** What the owner typed, per message, where `text` holds more than that (folder notice, merged re-send, a child's waiting messages): /<skill> is judged on it. Default: `[text]` for "owner", else none. */
-  typed?: readonly string[];
-  unless?: () => boolean;
-}
 
 export class ThreadRuntime {
   readonly cards: CardTracker;
@@ -833,6 +823,11 @@ export class ThreadRuntime {
     return fromOwner ? this.runChat.arrive(() => this.deliver(text, whenBusy, refs, opts)) : this.deliver(text, whenBusy, refs, opts);
   }
 
+  /** Was a message with this requestId already taken? Ask before submit, which supersedes the open cards. */
+  hasRequest(requestId: string): Promise<boolean> {
+    return this.conv.hasRequest(requestId);
+  }
+
   private async deliver(text: string, whenBusy: "steer" | "followUp" | "reject", refs: readonly AttachmentRef[], opts: SubmitOpts): Promise<SubmitAck> {
     const fromOwner = opts.origin === "owner";
     await this.configuring;
@@ -886,7 +881,9 @@ export class ThreadRuntime {
     if (opts.unless?.()) return { messageId: "", disposition: "held" }; // the owner pressed Stop: nothing is sent
     let r;
     try {
-      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) => this.submitTurn({ input, whenBusy, ...cut }, fromOwner));
+      r = await this.cutFlag.around(ownerSteer(whenBusy, opts), (cut) =>
+        this.submitTurn({ input, whenBusy, ...cut, ...(opts.requestId ? { requestId: opts.requestId } : {}) }, fromOwner),
+      );
     } catch (e) {
       if (e instanceof HttpError) throw e; // use_off from the chat gate in submitTurn
       if (e instanceof EngineBusyError) throw new HttpError("busy", `thread ${this.summary.id} is busy`);
@@ -900,7 +897,7 @@ export class ThreadRuntime {
     // Only once the engine accepted it: a rejected submit must leave the cards answerable.
     if (fromOwner && !opts.resubmit && (r.disposition === "steered" || r.disposition === "queued")) this.cardOps.supersedePending();
     if (refs.length > 0 && this.host.den) recordSubmissionQuietly(this.host.den, this.summary.id, r.messageId, refs);
-    if (r.disposition === "started") await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
+    if (r.disposition === "started" && !opts.ackOnAccept) await this.waitFor(() => this.turnStarts > before, "the submitted turn to start");
     this.runChat.sayNotSent(); // once the turn is under way: the stream drops what was said before it
     return { messageId: r.messageId, disposition: r.disposition };
   }

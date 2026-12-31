@@ -21,6 +21,7 @@ export default defineSystem({
     { id: "pack-wolves", label: "Wolves", order: 11, view: SectionTabs.wolves },
     { id: "pack-devices", label: "Devices", order: 12, view: SectionTabs.devices },
     { id: "pack-keys", label: "Keys", order: 13, view: SectionTabs.keys },
+    { id: "pack-send-keys", label: "Send keys", order: 13.5, view: SectionTabs.sendKeys },
     { id: "pack-this-device", label: "This device", order: 14, view: SectionTabs.thisDevice },
     { id: "pack-health", label: "Health", order: 15, view: SectionTabs.health },
     { id: "pack-update-all", label: "Update everything", order: 90, view: UpdateEverything },

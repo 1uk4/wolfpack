@@ -88,6 +88,11 @@ const EXPECTED = [
   "POST /v1/messages/:id/promote",
   "POST /v1/wolves/:name/messages/inbound",
   "POST /v1/wolves/:name/messages/decided",
+  "POST /v1/send",
+  "GET /v1/send-keys",
+  "POST /v1/send-keys",
+  "DELETE /v1/send-keys/:id",
+  "POST /v1/wolves/:name/send",
   // Work
   "GET /v1/work",
   "POST /v1/work",

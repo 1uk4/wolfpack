@@ -9,6 +9,7 @@
  */
 import { z } from "zod";
 import type { ThreadModelRef } from "../commands/commands.js";
+import { WolfSendArgsSchema } from "../work/send-keys.js";
 
 export const COMMAND_KINDS = [
   "key.set",
@@ -29,6 +30,7 @@ export const COMMAND_KINDS = [
   "loop.draft",
   "message.deliver",
   "message.decided",
+  "wolf.send",
 ] as const;
 // Decision 0033: the F3 command table names are canonical (`update.rollback`, `rotate`); `key.set`, `key.remove` and `update.run` are accepted too.
 /** The components of a machine: update.run may name one (older workerds act on it; the bundle updater updates them all) and the subscription sets a mode per component. */
@@ -90,6 +92,7 @@ export const COMMAND_TIMEOUT_MS: Record<CommandKind, number> = {
   /** Wolf messages: the wolfd stores it and answers at once; delivery to the thread waits for the turn to end. */
   "message.deliver": 15_000,
   "message.decided": 15_000,
+  "wolf.send": 15_000,
 };
 
 export const COMMAND_LOGS_DEFAULT_LINES = 200;
@@ -163,6 +166,7 @@ export const CommandArgsSchemas = {
       reason: z.string().max(500).optional(),
     })
     .strict(),
+  "wolf.send": WolfSendArgsSchema,
   "key.set": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
   "key.remove": z.object({ slot: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/) }).strict(),
 } as const;
@@ -184,6 +188,7 @@ const AnyArgs = z.union([
   CommandArgsSchemas["loop.draft"],
   CommandArgsSchemas["message.deliver"],
   CommandArgsSchemas["message.decided"],
+  CommandArgsSchemas["wolf.send"],
 ]);
 
 const CmdBase = z.object({

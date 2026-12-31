@@ -1,7 +1,8 @@
 // A real wolfd with a scripted model, spawned by workerd in place of the wolfd bin: `node scripted-wolfd.mjs --config <wolf.yaml> --port 0`.
 // The model obeys a line in the latest user message: `!call {json}` calls message_wolf with those arguments; `!hold <file>` keeps the turn
 // running until <file> exists, then makes a tool call, so a steered message would land before the turn's last reply.
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
+import { ServerResponse } from "node:http";
 import { basename, dirname, join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "../../../wolfd/dist/wolfd/testing/scripted-model.js";
 import { startTestWolf } from "../../../wolfd/dist/wolfd/testing/test-wolf.js";
@@ -24,6 +25,18 @@ async function respond(context, options) {
   while (!existsSync(hold[1]) && !options?.signal?.aborted) await new Promise((r) => setTimeout(r, 20));
   return callMessageWolf({});
 }
+
+const end = ServerResponse.prototype.end;
+const dieOnSend = join(root, "die-on-send");
+ServerResponse.prototype.end = function (...args) {
+  if (this.req.url?.endsWith("/send") && existsSync(dieOnSend)) {
+    rmSync(dieOnSend);
+    process.kill(process.pid, "SIGKILL");
+  }
+  return end.apply(this, args);
+};
+
+while (existsSync(join(root, "down")) && process.ppid !== 1) await new Promise((r) => setTimeout(r, 20));
 
 const wolf = await startTestWolf({
   root,

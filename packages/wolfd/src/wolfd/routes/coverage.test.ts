@@ -101,6 +101,7 @@ const SERVED = [
   "POST /v1/wolves/:name/loops/draft",
   "POST /v1/wolves/:name/messages/inbound",
   "POST /v1/wolves/:name/messages/decided",
+  "POST /v1/wolves/:name/send",
 ];
 
 describe("wolfd route coverage", () => {

@@ -11,6 +11,7 @@ import { WolfPage } from "./wolves";
 import { DomainsSection, ThisDeviceSection, HealthSection, MachinesSection, WolvesSection } from "./sections";
 import { DevicesSection } from "./devices";
 import { KeysSection } from "./keys";
+import { SendKeysSection } from "./send-keys";
 
 /** The Pack page: `#/pack?section=machines|wolves|devices|keys|health` (`&machine=<id>` picks the machine on Keys). Each section loads its own data and shows its own "as of" line. */
 export function PackPage({ embedded = false, section: forced }: { embedded?: boolean; section?: string } = {}): ReactNode {
@@ -34,11 +35,13 @@ export function PackPage({ embedded = false, section: forced }: { embedded?: boo
     if (section === "wolves") return <WolvesSection embedded={embedded} />;
     if (forced === "devices") return <DevicesSection />;
     if (forced === "keys") return <KeysSection />;
+    if (forced === "send-keys") return <SendKeysSection />;
     if (section === "keys")
       return (
         <>
           <KeysSection />
           <DevicesSection />
+          <SendKeysSection />
         </>
       );
     if (section === "domains") return <DomainsSection />;
@@ -75,6 +78,7 @@ export const SectionTabs = {
   wolves: (): ReactNode => <PackPage embedded section="wolves" />,
   devices: (): ReactNode => <PackPage embedded section="devices" />,
   keys: (): ReactNode => <PackPage embedded section="keys" />,
+  sendKeys: (): ReactNode => <PackPage embedded section="send-keys" />,
   thisDevice: (): ReactNode => <PackPage embedded section="this-device" />,
   health: (): ReactNode => <PackPage embedded section="health" />,
 };

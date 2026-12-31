@@ -11,7 +11,7 @@
     "packages/devtools": 1543,
     "packages/engine": 2030,
     "packages/gateway": 33,
-    "packages/hubd": 3961,
+    "packages/hubd": 4001,
     "packages/kb-core": 753,
     "packages/kb-curate": 2905,
     "packages/kb-read": 200,
@@ -29,6 +29,11 @@
     "scripts": 380
   },
   "raises": [
+    {
+      "package": "packages/hubd",
+      "lines": 40,
+      "reason": "work-wolfpack-ojSjYN3: send keys are security code; the notes say why the route is public to dispatch, what the key may reach, the write order and what switching off cannot recall"
+    },
     {
       "package": "packages/hubd",
       "lines": 12,

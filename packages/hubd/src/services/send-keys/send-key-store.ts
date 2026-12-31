@@ -63,7 +63,6 @@ export function createSendKeyStore(dataDir: string, now: () => number = Date.now
       save([...keys(), record]);
       return { record, key };
     },
-    /** The live key this bearer value is. */
     verify(key: string): StoredSendKey | undefined {
       if (!key.startsWith(SEND_KEY_PREFIX)) return undefined;
       const hash = sha256(key); // a lookup by hash: timing tells nothing about the key itself
@@ -71,7 +70,6 @@ export function createSendKeyStore(dataDir: string, now: () => number = Date.now
     },
     has: (id: string): boolean => keys().some((k) => k.id === id),
     list: (): (StoredSendKey & { lastUsedAt: string | null })[] => keys().map((k) => ({ ...k, lastUsedAt: lastUsed().get(k.id) ?? null })),
-    /** Switch off every key `pred` matches; returns how many. */
     removeWhere(pred: (k: StoredSendKey) => boolean): number {
       const next = keys().filter((k) => !pred(k));
       const gone = keys().length - next.length;

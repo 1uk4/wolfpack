@@ -201,6 +201,17 @@ describe("hubd export / import", () => {
     expect(after).toEqual(s.before);
   });
 
+  it("leaves send keys and their waiting messages out", async () => {
+    const s = await seed();
+    mkdirSync(join(s.dir, "send-keys", "outbox"), { recursive: true });
+    writeFileSync(join(s.dir, "send-keys", "keys.json"), '{"keys":[]}\n');
+    writeFileSync(join(s.dir, "send-keys", "outbox", "m1.json"), "{}");
+    const out = join(mk(), "hub.tar");
+    const { skipped } = exportHub({ dataDir: s.dir, out });
+    expect(skipped).toContain("send-keys");
+    expect(readTar(readFileSync(out)).some((e) => e.path.startsWith("send-keys"))).toBe(false);
+  });
+
   it("carries pack-wide skills with their revisions, a deleted skill's record included", async () => {
     const dir = mk();
     const md = (d: string) => `---\ndescription: ${d}\n---\nBody\n`;

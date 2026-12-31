@@ -72,7 +72,8 @@ import { createWolfMessageStore } from "./services/messages/wolf-messages.js";
 import { createMessageDelivery, type MessageDelivery } from "./services/messages/delivery.js";
 import { createHubSendKeyRoutes } from "./server/routes/send-keys.js";
 import { createSendKeyStore } from "./services/send-keys/send-key-store.js";
-import { createSendDelivery } from "./services/send-keys/send-delivery.js";
+import { createSendDelivery, type SendDelivery } from "./services/send-keys/send-delivery.js";
+import { createSendOutbox } from "./services/send-keys/send-outbox.js";
 import { createHubGraduationRoutes } from "./server/routes/graduation.js";
 import { createHubKbRoutes } from "./server/routes/kb.js";
 import { createHubContributionsRoutes } from "./server/routes/contributions.js";
@@ -191,6 +192,8 @@ export interface HubOptions {
   pendingPromoteRetryMs?: number;
   /** @internal TEST-ONLY: the gap after a failed wolf message command. */
   messageRetryMs?: number;
+  /** How often waiting send-key messages are retried (tests). */
+  sendRetryMs?: number;
   /** @internal TEST-ONLY: shrink the worker-link heartbeat / dead / hello timers. */
   linkTimers?: Partial<LinkTimers>;
   /** Thread relay settings (ring size, ping, stall, attachment limit, head timeout); each defaults to THREAD_RELAY_DEFAULTS in @wolfpack/protocol. */
@@ -398,6 +401,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   let pendingPromotes: PendingPromotes | undefined;
   let messageDelivery: MessageDelivery | undefined;
   const sendKeys = createSendKeyStore(opts.dataDir, opts.now);
+  let sendDelivery: SendDelivery | undefined;
   let onRevokeFn!: (l: (tokenId: string) => void) => () => void;
   const host = opts.host ?? "127.0.0.1";
   try {
@@ -452,7 +456,10 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       onPackSummary: (p) => {
         packSummary = p;
       },
-      onReport: (h) => void messageDelivery?.deliver(h),
+      onReport: (h) => {
+        void messageDelivery?.deliver(h);
+        sendDelivery?.kick(h); // a wolf restarting on a connected machine gives no presence event
+      },
     });
     const { hostOf } = wiredPack;
     kbUsageRef = wiredPack.kbUsage;
@@ -497,7 +504,18 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       const m = wolfMessages.get(id);
       for (const h of new Set([hostOf(m.to), hostOf(m.from)])) if (h) void delivery.deliver(h, { force: true });
     };
-    const sendDelivery = createSendDelivery({ hostOf, run: (h, r) => commandHub.run(h, r) });
+    const outgoing = createSendDelivery({
+      outbox: createSendOutbox(opts.dataDir),
+      hostOf,
+      run: (h, r) => commandHub.run(h, r),
+      keyIsOn: sendKeys.has,
+      now: () => (opts.now ?? Date.now)(),
+      ...(opts.sendRetryMs !== undefined ? { retryMs: opts.sendRetryMs } : {}),
+    });
+    sendDelivery = outgoing;
+    link.onPresence((h, p) => {
+      if (p === "online") outgoing.kick(h, true);
+    });
     const loopAttention = createLoopAttentionStore(join(opts.dataDir, "loops"));
     const {
       announceGraduated,
@@ -564,7 +582,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       try {
         const wolves = registry.list("wolves") as { name: string; status?: string }[];
         const here = new Set(wolves.filter((w) => w.status !== "retired").map((w) => w.name));
-        sendKeys.removeWhere((k) => !here.has(k.wolf));
+        if (sendKeys.removeWhere((k) => !here.has(k.wolf))) outgoing.prune();
       } catch {
         console.error("hubd: switching off a gone wolf's send keys failed");
       }
@@ -598,7 +616,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       approvals,
       wolfMessages,
       sendKeys,
-      sendDelivery,
+      sendDelivery: outgoing,
       announceMessageDecided,
       workObservations,
       flushObservations,
@@ -819,6 +837,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
           )
           .then(() => undefined); // drain: announceGraduated fires a record nobody awaits
         void tried("curator", () => at("curator", drained));
+        void tried("sendDelivery", () => sendDelivery?.stop());
         void tried("sendKeys", () => sendKeys.flush());
         void tried("watcher", () => at("watcher", stopWatcher()));
         void tried("tokens", () => at("tokens", tokensFlush()));

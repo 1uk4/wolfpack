@@ -76,7 +76,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
       const all = ctx.sendKeys.list();
       const from = cursor === undefined ? 0 : all.findIndex((k) => k.id === cursor) + 1;
       const page = all.slice(from, from + limit);
-      const items: SendKey[] = page.map(({ hash: _hash, ...k }) => ({ ...k, waiting: 0 }));
+      const items: SendKey[] = page.map(({ hash: _hash, ...k }) => ({ ...k, waiting: ctx.sendDelivery.waiting(k.id) }));
       return send(res, 200, { items, next: from + limit < all.length ? page.at(-1)!.id : null });
     },
     hubCreateSendKey: async (ctx, { req, res, identity }) => {
@@ -92,6 +92,7 @@ export function createHubSendKeyRoutes(): Record<Name, Handler> {
     hubDeleteSendKey: async (ctx, { res, params, identity }) => {
       ctx.gates.ownerCaller(identity);
       if (!ctx.sendKeys.removeWhere((k) => k.id === params.id)) throw new HubError("not_found", "no such send key");
+      ctx.sendDelivery.prune(); // its waiting messages go with it
       return send(res, 200, { ok: true });
     },
   };

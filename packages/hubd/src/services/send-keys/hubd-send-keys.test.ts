@@ -247,3 +247,96 @@ describe("logs", () => {
     expect(out).not.toContain(a.key);
   });
 });
+
+const HELD = { accepted: true, waiting: true };
+const texts = (m: { got: Sent[] }) => m.got.map((g) => g.text);
+
+describe("waiting messages", () => {
+  it("keeps one copy while the machine is away and delivers it when it connects, also after a hub restart", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    expect((await t.send(a.key, "1", "for later")).body).toEqual(HELD);
+    expect((await t.send(a.key, "1", "for later")).body).toEqual(HELD);
+    expect((await t.list())[0].waiting).toBe(1);
+    await t.restart();
+    const alpha = await t.machine("alpha");
+    await eventually(async () => (await t.list())[0].waiting === 0, "delivered");
+    expect(texts(alpha)).toEqual(["for later"]);
+  });
+
+  it("retries after a timeout under the same id, and new messages queue behind in order", async () => {
+    const t = await setup({ commandTimeoutMs: 100, sendRetryMs: 60 });
+    const a = await t.createKey();
+    const alpha = await t.machine("alpha", { answer: "silent" });
+    expect((await t.send(a.key, "1", "first")).body).toEqual(HELD);
+    expect((await t.send(a.key, "2", "second")).body).toEqual(HELD);
+    expect(texts(alpha)).not.toContain("second");
+    alpha.answer = "accepted";
+    await eventually(async () => (await t.list())[0].waiting === 0, "delivered");
+    const last = alpha.got.slice(-2);
+    expect(last.map((g) => g.text)).toEqual(["first", "second"]);
+    expect(last[0]!.requestId).toBe(alpha.got[0]!.requestId);
+  });
+
+  it("retries when the connected machine reports, as after a wolf restart", async () => {
+    let now = Date.parse("2026-01-02T00:00:00Z");
+    const t = await setup({ now: () => now });
+    const a = await t.createKey();
+    const alpha = await t.machine("alpha", { answer: "unavailable" });
+    expect((await t.send(a.key, "1")).body).toEqual(HELD);
+    alpha.answer = "accepted";
+    now += 30_000;
+    alpha.ws.send(JSON.stringify({ t: "report", entries: [] }));
+    await eventually(async () => (await t.list())[0].waiting === 0, "delivered");
+    expect(alpha.got).toHaveLength(2);
+  });
+
+  it("delivers two copies sent at once only once, and answers both", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    const alpha = await t.machine("alpha");
+    const both = await Promise.all([t.send(a.key, "1"), t.send(a.key, "1")]);
+    expect(both.map((r) => r.body.accepted)).toEqual([true, true]);
+    expect(new Set(alpha.got.map((g) => g.requestId)).size).toBe(1);
+  });
+
+  it("drops a message 24 hours after it arrived, also when the hub was off", async () => {
+    let now = Date.parse("2026-01-02T00:00:00Z");
+    const t = await setup({ now: () => now });
+    const a = await t.createKey();
+    await t.send(a.key, "1", "stale words");
+    now += 24 * 3_600_000 - 1;
+    expect((await t.list())[0].waiting).toBe(1);
+    now += 1;
+    await t.restart();
+    expect(disk(t.dir)).not.toContain("stale words");
+    const alpha = await t.machine("alpha");
+    await sleep(100);
+    expect([alpha.got, (await t.list())[0].waiting]).toEqual([[], 0]);
+  });
+
+  it("holds at most 20 messages for a key", async () => {
+    const t = await setup();
+    const a = await t.createKey();
+    for (let i = 0; i < 20; i++) expect((await t.send(a.key, `${i}`)).body).toEqual(HELD);
+    expect((await t.send(a.key, "20")).body).toEqual(NO);
+    expect((await t.send(a.key, "0")).body).toEqual(HELD);
+  });
+
+  it("deletes a key's waiting messages when it is switched off, during a delivery too", async () => {
+    const t = await setup({ sendRetryMs: 60, commandTimeoutMs: 400 });
+    const [a, b] = [await t.createKey(), await t.createKey()];
+    const alpha = await t.machine("alpha", { answer: "silent" });
+    const inFlight = t.send(a.key, "1", "handed over");
+    await eventually(() => alpha.got.length === 1, "handed to the machine");
+    const queued = t.send(a.key, "2", "still queued");
+    await eventually(async () => (await t.list())[0].waiting === 2, "queued");
+    await t.req(t.cast.operator, "DELETE", `/v1/send-keys/${a.id}`);
+    expect([(await inFlight).body, (await queued).body]).toEqual([NO, NO]);
+    expect(disk(t.dir)).not.toContain("still queued");
+    alpha.answer = "accepted";
+    await t.send(b.key, "1", "other key");
+    await eventually(() => texts(alpha).includes("other key"), "the queue moves on");
+    expect(texts(alpha)).not.toContain("still queued");
+  });
+});

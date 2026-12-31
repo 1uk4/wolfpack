@@ -6,6 +6,7 @@ import { tokenCount } from "../../systems/settings/model/context-stack";
 import type { PromptView } from "@wolfpack/protocol";
 import { Copy, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useWritesEnabled } from "../app/app";
 import { lineDiff } from "./line-diff";
 import { Button } from "./page";
@@ -22,7 +23,7 @@ export function PromptSheet({ title, label, onClose, children }: { title: string
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-45 grid place-items-center bg-black/40 md:p-4" data-safe-backdrop="" role="dialog" aria-modal="true" aria-label={label}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default" />
       <div className="relative flex h-full w-full flex-col overflow-hidden bg-card pb-safe shadow-xl md:h-auto md:max-h-[85vh] md:w-[min(900px,92vw)] md:rounded-xl md:border md:border-border">
@@ -34,7 +35,8 @@ export function PromptSheet({ title, label, onClose, children }: { title: string
         </header>
         <div className="flex min-h-0 flex-1 flex-col overflow-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

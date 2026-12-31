@@ -69,12 +69,14 @@ export function SectionLink({
   icon: Icon,
   current,
   go,
+  children,
 }: {
   path: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
   current: "page" | undefined;
   go: (route: string, e: MouseEvent) => void;
+  children?: ReactNode;
 }): ReactNode {
   const drag = useRouteDrag(path);
   return (
@@ -87,6 +89,7 @@ export function SectionLink({
     >
       <Icon className="size-3" />
       {label}
+      {children}
     </a>
   );
 }

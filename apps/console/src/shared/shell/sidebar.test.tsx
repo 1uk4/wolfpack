@@ -908,6 +908,17 @@ describe("sidebar nav groups and Needs you", () => {
     assert.ok(m.host.querySelector("[data-testid=needs-you-section]") === null);
   });
 
+  it("lets the Settings link be dragged to a side, carrying its page", async () => {
+    const m = await mountView(view, { hash: "#/work", api });
+    const sent: Record<string, string> = {};
+    const drag = new window.Event("dragstart", { bubbles: true });
+    Object.defineProperty(drag, "dataTransfer", { value: { setData: (k: string, v: string) => (sent[k] = v), effectAllowed: "uninitialized" } });
+    const link = m.host.querySelector('a[href="#/settings"]')!;
+    assert.equal(link.getAttribute("draggable"), "true");
+    await act(async () => void link.dispatchEvent(drag));
+    assert.deepEqual(Object.values(sent), ["/settings"]);
+  });
+
   it("lights Knowledge on /kb/entry and Settings on a settings tab", async () => {
     const k = await mountView(view, { hash: "#/kb/entry?id=x", api });
     assert.deepEqual(current(k.host), ["Knowledge"]);

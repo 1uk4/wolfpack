@@ -339,6 +339,22 @@ describe("wolfpack test runner: a change during the run", () => {
   const put = (rel: string, text: string) => () => writeFileSync(join(repo, rel), text);
   const drop = (rel: string) => () => rmSync(join(repo, rel), { recursive: true });
 
+  it.each([
+    ["a source file", "src/leaf.ts", "export const leaf = 2;\n"],
+    ["the test file", "src/t.test.ts", 'import "./leaf.js";\nimport "./dir.js";\nimport "@a/x";\nimport "@x/lib";\nconst d = "data";\n// changed\n'],
+    ["pnpm-lock.yaml", "pnpm-lock.yaml", "a: 2\n"],
+    ["the vitest config", "vitest.config.ts", "export default { test: { globals: true } };\n"],
+    ["a new untracked file in a folder the test reads", "data/two.txt", "2"],
+  ])("serves a stored pass while nothing changed, and starts vitest again after a change to %s", async (_, file, text) => {
+    const run = () => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore" });
+    expect(await run()).toBe(0);
+    expect(await run()).toBe(0);
+    expect(calls()).toHaveLength(1);
+    w(file, text);
+    expect(await run()).toBe(0);
+    expect(calls()).toHaveLength(2);
+  });
+
   it("says what it is doing when working out the key takes long, before and after the run, and not otherwise", async () => {
     const run = (cache: string, now: () => number) =>
       runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore", cacheDir: join(tmp, cache), now });

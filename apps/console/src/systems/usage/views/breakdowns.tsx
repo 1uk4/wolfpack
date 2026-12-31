@@ -11,7 +11,10 @@ export function Wolves({ groups, colors, measure }: { groups: Groups; colors: { 
   if (groups.length === 0) return <Empty />;
   const wolves = wolfRows(groups, measure.of);
   const own = wolves.filter((w) => !w.others).map((w) => effectiveWolfColor(colors.find((c) => c.name === w.key) ?? { name: w.key }));
-  const picked = distinctColors(own);
+  const picked = distinctColors(
+    own,
+    wolves.map((w) => w.costRank),
+  );
   // Others is always last, so a wolf's index is its colour's.
   const rows = wolves.map((w, i) => ({
     ...w,

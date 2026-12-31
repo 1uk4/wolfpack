@@ -87,13 +87,13 @@ function days() {
 }
 
 const measures = (value: number, lean = 1) => {
-  const calls = Math.round(value * 25);
+  const units = value * 25 * lean;
   return {
-    calls,
-    input: calls * 900 * lean,
-    output: calls * 300 * lean,
-    cacheRead: calls * 40_000 * lean,
-    cacheWrite: calls * 2000 * lean,
+    calls: Math.round(value * 25),
+    input: units * 900,
+    output: units * 300,
+    cacheRead: units * 40_000,
+    cacheWrite: units * 2000,
     apiUsd: value * 0.05,
     notionalUsd: value * 0.95,
     otherUsd: 0,
@@ -104,10 +104,14 @@ const measures = (value: number, lean = 1) => {
 function stats(by: string, since?: string) {
   const inRange = days().filter((d) => !since || d.key >= since);
   const total = inRange.reduce((a, d) => a + d.value, 0);
-  const share = (list: [string, number][]) => list.map(([key, pc], i) => ({ key, ...measures((total * pc) / 100, 1 + (i % 2) * 3) }));
+  const share = (list: [string, number][]) => {
+    const lean = (i: number) => 1 + (i % 2) * 3;
+    const mean = list.reduce((a, [, pc], i) => a + pc * lean(i), 0) / 100;
+    return list.map(([key, pc], i) => ({ key, ...measures((total * pc) / 100, lean(i) / mean) }));
+  };
   const groups =
     by === "day"
-      ? inRange.map((d, i) => ({ key: d.key, ...measures(d.value, 1 + (i % 3)) }))
+      ? inRange.map((d) => ({ key: d.key, ...measures(d.value) }))
       : by === "project"
         ? share(PROJECTS).map((g, i) => ({ ...g, key: g.key === "(none)" ? g.key : `project-${i}`, title: g.key || null }))
         : share(by === "wolf" ? WOLVES : by === "step" ? STEPS : MODELS);

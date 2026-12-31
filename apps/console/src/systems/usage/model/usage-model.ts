@@ -140,22 +140,26 @@ const nameOf = (key: string) => (key === "(none)" ? "Unknown" : key);
 export function wolfRows(wolves: readonly Group[], of: Of = valueOf) {
   const sorted = biggest(wolves, of);
   const shown = sorted.length > 5 ? sorted.slice(0, 4) : sorted;
-  const rows = shown.map((w) => ({ key: w.key, name: nameOf(w.key), value: of(w), others: false }));
-  if (sorted.length > shown.length) rows.push({ key: "", name: "Others", value: sum(sorted.slice(4), of), others: true });
+  const byCost = biggest(shown, valueOf);
+  const rows = shown.map((w) => ({ key: w.key, name: nameOf(w.key), value: of(w), costRank: byCost.indexOf(w), others: false }));
+  if (sorted.length > shown.length) rows.push({ key: "", name: "Others", value: sum(sorted.slice(4), of), costRank: shown.length, others: true });
   return rows;
 }
 
 const SPARE_COLORS: readonly ThreadColor[] = ["green", "purple", "orange", "cyan", "pink", "red", "blue", "yellow"];
 /** One colour per wolf in a chart: a repeat takes a spare no wolf there has. */
-export function distinctColors(own: readonly ThreadColor[]): ThreadColor[] {
+export function distinctColors(own: readonly ThreadColor[], rank: readonly number[] = []): ThreadColor[] {
   const taken = new Set(own);
   const seen = new Set<ThreadColor>();
-  return own.map((key) => {
+  const picked = [...own];
+  for (const i of [...own.keys()].sort((a, b) => (rank[a] ?? a) - (rank[b] ?? b))) {
+    const key = own[i]!;
     const color = seen.has(key) ? (SPARE_COLORS.find((c) => !taken.has(c)) ?? key) : key;
     seen.add(color);
     taken.add(color);
-    return color;
-  });
+    picked[i] = color;
+  }
+  return picked;
 }
 
 /** Top five projects, the rest as Other, work outside any project as No project. `scale` is the full width of a bar. */

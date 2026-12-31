@@ -9,16 +9,16 @@ const m = { calls: 1, input: 1, output: 1, cacheRead: 0, cacheWrite: 0, apiUsd: 
 const today = new Date().toISOString().slice(0, 10);
 const KEYS: Record<string, string> = { day: today, wolf: "atlas", step: "chat", model: "model-a", project: "(none)" };
 
-const api = (limits: () => Promise<unknown>) => ({
+const api = (limits: () => Promise<unknown>, group = m) => ({
   wolves: { list: async () => ({ items: [] }) },
   usage: {
-    stats: async ({ query }: { query: { by: string } }) => ({ by: query.by, groups: [{ key: KEYS[query.by], ...m }], total: m }),
+    stats: async ({ query }: { query: { by: string } }) => ({ by: query.by, groups: [{ key: KEYS[query.by], ...group }], total: group }),
     limits,
   },
 });
-const mount = async (limits: () => Promise<unknown>) => {
+const mount = async (limits: () => Promise<unknown>, client = api(limits)) => {
   document.documentElement.dataset.motion = "off";
-  const view = await mountView(<UsageView />, { hash: "#/usage", api: api(limits) });
+  const view = await mountView(<UsageView />, { hash: "#/usage", api: client });
   await tick();
   return view.host;
 };
@@ -113,18 +113,21 @@ describe("usage unit", () => {
   const kept = new Map<string, string>();
   const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
   const use = (value: unknown) => Object.defineProperty(window, "localStorage", { value, configurable: true });
+  const original = Object.getOwnPropertyDescriptor(window, "localStorage");
   afterEach(async () => {
     await unmountView();
     kept.clear();
-    use(undefined);
+    if (original) Object.defineProperty(window, "localStorage", original);
+    else Reflect.deleteProperty(window, "localStorage");
   });
 
   const press = (host: Element, name: string) =>
     act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find((b) => b.textContent === name)!.click());
+  const spoken = (el: Element) => [el.textContent, ...[...el.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join(" ");
   const said = (host: Element) => {
     const page = host.querySelector(".us-grid-page")!.cloneNode(true) as Element;
     page.querySelector('[aria-label="Plan limits"]')?.remove();
-    return [page.textContent, ...[...page.querySelectorAll("[aria-label]")].map((e) => e.getAttribute("aria-label"))].join(" ");
+    return spoken(page);
   };
   const limits = {
     entries: [
@@ -144,22 +147,63 @@ describe("usage unit", () => {
   it("starts in cost, then shows tokens and no dollars in every period, and remembers it", async () => {
     use(storage);
     kept.set("wolfpack:usage-unit", "nonsense");
-    let host = await mount(async () => limits);
-    assert.equal(big(host), "$42");
+    const group = { ...m, input: 4_000_000, output: 3_000_000, notionalUsd: 4321 };
+    const open = () =>
+      mount(
+        async () => limits,
+        api(async () => limits, group),
+      );
+    let host = await open();
+    assert.equal(big(host), "$4,321");
     await press(host, "Tokens");
-    for (const period of ["Week", "Month", "All time"]) {
+    for (const [period, chart] of [
+      ["Week", "section:has(.us-read)"],
+      ["Month", "section:has(.us-cal)"],
+      ["All time", "section:has(.us-read)"],
+    ] as const) {
       await press(host, period);
       await tick();
-      assert.doesNotMatch(said(host), /\$|est\.|Paid|unpriced/, period);
-      assert.equal(big(host), "2");
+      assert.doesNotMatch(said(host), /\$|est\.|Paid|unpriced|4\.3k|4,321/, period);
+      assert.equal(big(host), "7.0M");
+      const sections = [chart, '[aria-label="Wolves"]', '[aria-label="Threads"]', ".us-details"];
+      if (period !== "All time") sections.push('[aria-label="Projects"]');
+      for (const s of sections) assert.match(spoken(host.querySelector(s)!), /7\.0M/, `${period} ${s}`);
     }
     assert.match(host.querySelector('[aria-label="Plan limits"]')!.textContent!, /40%/);
-    assert.match(said(host), /Input1.*Output1.*Cache read0.*Cache write0/);
+    assert.match(said(host), /Input4\.0M.*Output3\.0M.*Cache read0.*Cache write0/);
     await unmountView();
-    host = await mount(async () => limits);
-    assert.equal(big(host), "2");
+    host = await open();
+    assert.equal(big(host), "7.0M");
     await press(host, "Cost");
-    assert.equal(big(host), "$42");
+    assert.equal(big(host), "$4,321");
+  });
+
+  it("keeps each wolf's colour when tokens rank two same-coloured wolves the other way", async () => {
+    use(storage);
+    const client = api(async () => limits);
+    client.wolves.list = async () => ({
+      items: [
+        { name: "dear", color: "yellow" },
+        { name: "lean", color: "yellow" },
+      ] as never[],
+    });
+    client.usage.stats = async ({ query }) => ({
+      by: query.by,
+      groups:
+        query.by === "wolf"
+          ? [
+              { ...m, key: "dear", notionalUsd: 9 },
+              { ...m, key: "lean", input: 500, notionalUsd: 1 },
+            ]
+          : [{ ...m, key: KEYS[query.by]! }],
+      total: m,
+    });
+    const host = await mount(async () => limits, client);
+    const swatches = () => [...host.querySelectorAll(".us-list li")].map((li) => [li.textContent!.slice(0, 4), li.querySelector("i")!.getAttribute("style")]);
+    const [dear, lean] = swatches();
+    assert.notEqual(dear![1], lean![1]);
+    await press(host, "Tokens");
+    assert.deepEqual(swatches(), [lean, dear]);
   });
 
   it("keeps the selected day when the unit changes, also when storage fails", async () => {

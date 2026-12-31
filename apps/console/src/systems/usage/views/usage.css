@@ -18,7 +18,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
-.us-grid-page > :not(.us-panel, .us-switch, .us-total) {
+.us-grid-page > :not(.us-panel, .us-total) {
   grid-column: 1 / -1;
 }
 /* Inside Settings the pane pads the page, so its edges line up with the pane title. */
@@ -316,10 +316,16 @@
   color: var(--foreground);
 }
 
-/* Period and total */
+/* Period, unit and total */
+.us-switches {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
 .us-switch {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
   padding: 4px;
   border: 1px solid var(--us-line);
@@ -379,6 +385,58 @@
   border: 1px solid color-mix(in srgb, var(--us-s, var(--us-lit)) 40%, transparent);
   border-radius: 99px;
   font-size: 13px;
+}
+
+.us-split {
+  flex: 1 1 280px;
+  min-width: 0;
+  font-size: 13px;
+}
+.us-split-bar {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+.us-split-bar i {
+  flex-basis: 0;
+  min-width: 6px;
+  border-radius: 2px;
+  background: var(--us-k);
+}
+.us-split ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 16px;
+  margin-top: 8px;
+}
+.us-split li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.us-split li i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--us-k);
+}
+.us-split li span {
+  flex: 1;
+  color: var(--muted-foreground);
+}
+.us-k-input {
+  --us-k: var(--us-sub);
+}
+.us-k-output {
+  --us-k: var(--us-mem);
+}
+.us-k-cacheRead {
+  --us-k: var(--us-lit);
+}
+.us-k-cacheWrite {
+  --us-k: var(--muted-foreground);
 }
 
 /* Charts */
@@ -781,6 +839,10 @@ html[data-motion="off"] .us-root * {
   }
   .us-details {
     padding-block: 0;
+  }
+  .us-switches {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 16px;
   }
   .us-many {
     grid-template-columns: repeat(var(--us-cols), minmax(0, 1fr));

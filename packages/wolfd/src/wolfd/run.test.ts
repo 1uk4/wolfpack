@@ -33,19 +33,21 @@ describe("wolfd usage ingest", () => {
     }
   });
 
-  it("ingests this wolf's den once after finished turns, debounced", async () => {
-    const calls: Array<{ den: string; wolf: string; ledgerDir: string }> = [];
+  it("ingests this wolf's memory steps at start, then its whole den once after finished turns, debounced", async () => {
+    const calls: Array<{ den: string; wolf: string; ledgerDir: string; engineOnly?: boolean }> = [];
     tw = await startTestWolf({
       script: [fauxAssistantMessage("one"), fauxAssistantMessage("two")],
       usageIngest: async (o) => void calls.push(o),
       usageIngestDebounceMs: 60,
       usageLedgerDir: "/tmp/ledger-for-test",
     });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
     await tw.submit("a");
     await tw.submit("b");
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
     await settle(200);
-    expect(calls).toEqual([{ den: join(tw.wolf.config.den), wolf: "testwolf", ledgerDir: "/tmp/ledger-for-test" }]);
+    const call = { den: join(tw.wolf.config.den), wolf: "testwolf", ledgerDir: "/tmp/ledger-for-test" };
+    expect(calls).toEqual([{ ...call, engineOnly: true }, call]);
   });
 
   it("logs an ingest failure once and still completes the turn", async () => {

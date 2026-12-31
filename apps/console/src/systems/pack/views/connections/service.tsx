@@ -12,6 +12,7 @@ import { TrustNotice } from "./key-form";
 import { Alert, focusOnShow, HINT, LinkButton, NotProtected, PrivateWarning } from "./parts";
 import { useDemo } from "./demo";
 import { SettingsActions } from "../settings-actions";
+import type { GoogleStep } from "./google";
 import { GoogleConnect } from "./google-connect";
 import { GoogleDisconnect, GoogleSignOut, GoogleSummary, GoogleTools } from "./google-service";
 import { SignIn } from "./sign-in";
@@ -52,7 +53,7 @@ export function ServiceScreen({
   const q = useConnection(wolf, id, demo);
   const { disconnect, setRules, signOut } = useConnectionWrites(wolf, demo);
   const [asking, setAsking] = useState(false);
-  const [changingProject, setChangingProject] = useState(false);
+  const [changingProject, setChangingProject] = useState<GoogleStep | null>(null);
   const [revokeAll, setRevokeAll] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [leavingSignIn, setLeavingSignIn] = useState(false);
@@ -107,13 +108,13 @@ export function ServiceScreen({
         const signedIn = oauth && c.state !== "off" && (c.state === "connected" || capturedAt !== null);
         const choice = google ? parseGoogleUrl(c.url) : undefined;
         if (changingProject && choice) {
-          const back = () => setChangingProject(false);
+          const back = () => setChangingProject(null);
           return (
             <>
               <SettingsActions embedded={embedded}>
                 <Button onClick={back}>Cancel</Button>
               </SettingsActions>
-              <GoogleConnect wolf={wolf} backHref={listHref} done={back} existing={{ id: c.id, choice, cancel: back }} />
+              <GoogleConnect wolf={wolf} backHref={listHref} done={back} existing={{ id: c.id, choice, cancel: back, start: changingProject }} />
             </>
           );
         }
@@ -235,7 +236,14 @@ export function ServiceScreen({
               </Alert>
             ) : null}
             {oauth && !leaving ? (
-              <SignIn wolf={wolf} connection={c} trust={trust} onFinished={confirmSignIn} onDifferentProject={() => setChangingProject(true)} />
+              <SignIn
+                wolf={wolf}
+                connection={c}
+                trust={trust}
+                onFinished={confirmSignIn}
+                onDifferentProject={() => setChangingProject("project")}
+                onEnterClient={() => setChangingProject("client")}
+              />
             ) : null}
             {lastStep ? controls : null}
             {!oauth && !leaving && (c.state === "waiting" || c.keyPending) ? (

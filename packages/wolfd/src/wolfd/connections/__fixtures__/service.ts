@@ -15,6 +15,8 @@ export interface SignInState {
   codes: Map<string, string>;
   granted: string | undefined;
   holdRefresh: Promise<void> | undefined;
+  tokenAnswer?: { status: number; body: string; headers?: Record<string, string> };
+  registerStatus?: number;
 }
 
 export const signInState = (): SignInState => ({
@@ -56,6 +58,7 @@ async function authServer(s: SignInState, origin: string, path: string, body: st
       code_challenge_methods_supported: ["S256"],
       authorization_response_iss_parameter_supported: true,
     });
+  if (path === "/register" && s.registerStatus) return void res.writeHead(s.registerStatus).end();
   if (path === "/register") return reply(201, { ...JSON.parse(body), client_id: "registered-client" });
   const form = new URLSearchParams(body);
   if (path === "/revoke") {
@@ -67,6 +70,7 @@ async function authServer(s: SignInState, origin: string, path: string, body: st
   s.grants.push(grant);
   if (grant === "refresh_token") await s.holdRefresh;
   if (grant === "refresh_token" && s.refuseRefresh) return reply(400, { error: "invalid_grant" });
+  if (s.tokenAnswer) return void res.writeHead(s.tokenAnswer.status, s.tokenAnswer.headers).end(s.tokenAnswer.body);
   if (grant === "authorization_code") {
     const challenge = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
     if (s.codes.get(form.get("code") ?? "") !== challenge) return reply(400, { error: "invalid_grant" });

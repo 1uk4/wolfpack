@@ -77,7 +77,7 @@ const dataOf = (nodes: Array<{ id: string; x: number; y: number; label: string }
 const ring = (n: number, cx: number, cy: number, r: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `n${i}`, x: cx + Math.cos(i) * r, y: cy + Math.sin(i) * r, label: `n${i}` }));
 
-async function renderer(camera: { k: number; x: number; y: number }, commits: unknown[]) {
+async function renderer(camera: { k: number; x: number; y: number } | null, commits: unknown[]) {
   const { GraphCanvasRenderer } = await import("./graph-canvas.ts");
   const r: any = new GraphCanvasRenderer(
     canvas,
@@ -138,5 +138,20 @@ describe("loading a settled layout", () => {
     r.setData(dataOf(ring(12, 9000, 9000, 2000)));
     r.destroy();
     assert.equal(r.transform.k, fitted, "later growth does not yank the camera");
+  });
+
+  it("keeps Planets framed while the first load still grows, unless a camera was stored or the user took it", async () => {
+    const grown = async (camera: { k: number; x: number; y: number } | null, touch = false) => {
+      const r = await renderer(camera, []);
+      r.setData({ ...dataOf(ring(3, 0, 0, 50)), planets: [] });
+      if (touch) r.focusOn(["n0"]);
+      const before = r.transform.k;
+      r.setData({ ...dataOf(ring(12, 0, 0, 2000)), planets: [] });
+      r.destroy();
+      return r.transform.k / before;
+    };
+    assert.ok((await grown(null)) < 0.1);
+    assert.equal(await grown({ k: 1, x: 400, y: 300 }), 1);
+    assert.equal(await grown(null, true), 1);
   });
 });

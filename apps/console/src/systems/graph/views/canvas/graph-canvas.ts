@@ -118,6 +118,7 @@ class GraphCanvasRenderer {
    *  dropped once the user moves the camera or a fit replaces it. */
   private restoredCamera: { x: number; y: number; k: number } | null = null;
 
+  private fitAtRest = false;
   private readonly camera: CameraState;
   private readonly simState: SimState;
   private readonly hover: HoverState<PinNode> = createHover<PinNode>();
@@ -201,7 +202,14 @@ class GraphCanvasRenderer {
       now: () => performance.now(),
       advanceZoom: (dt) => stepZoom(this.camera, dt),
       advanceHover: (dt) => advanceHover(this.hover, dt),
-      advanceSim: () => advanceSim(this.simState),
+      advanceSim: () => {
+        const ticked = advanceSim(this.simState);
+        if (this.fitAtRest && !this.simState.active) {
+          this.fitAtRest = false;
+          this.fit();
+        }
+        return ticked;
+      },
       overlayStep: (now, dtSec) => {
         if (this.geometryReady) this.guardOverlay((o) => o.step(now, dtSec, this.overlayHost(), this.camera.transform.k), undefined);
         if (this.geometryReady && !this.overlay) this.replayOverlay?.step(now, dtSec, this.overlayHost(), this.camera.transform.k);
@@ -334,7 +342,7 @@ class GraphCanvasRenderer {
     // A rest state waiting out its debounce belongs to the OLD nodes: commit it before they are replaced.
     this.flushCommit();
     let moved = false;
-    if (!this.data) moved = this.recentreOnFirstLoad(data);
+    if (!this.data && !data.planets) moved = this.recentreOnFirstLoad(data);
     this.data = data;
     this.nodeById = new Map(data.nodes.map((n) => [n.id, n as PinNode]));
     this.hasBlocked = data.nodes.some((n) => n.blocked);
@@ -502,7 +510,8 @@ class GraphCanvasRenderer {
   }
 
   /** Warm the parked sim up so a capped first layout finishes frame by frame; the rest state goes out through onCommit. */
-  settleLayout(): void {
+  settleLayout(fitAtRest = false): void {
+    this.fitAtRest ||= fitAtRest;
     reheat(this.simState, 1);
     this.markDirty();
   }
@@ -860,6 +869,7 @@ class GraphCanvasRenderer {
       groups: data.groups,
       clusters: data.clusters,
       depths: data.depths,
+      planets: data.planets,
     });
   }
 

@@ -15,6 +15,7 @@
 import type { Position } from "./geometry.ts";
 import { isOverlayNode } from "./force-sim.ts";
 import { incrementalLayout } from "./layout.ts";
+import type { Planet } from "./planets.ts";
 
 /** Max |x| or |y| accepted: NaN, Infinity and anything beyond are DROPPED (a runaway body must never be saved or reloaded). */
 export const MAX_COORD = 1e5;
@@ -95,6 +96,7 @@ export function resolvePositions(
   opts: {
     clusters?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
     groups?: ReadonlyArray<{ members: ReadonlyArray<string> }>;
+    planets?: ReadonlyArray<Planet> | undefined;
     depSprings?: { edges: ReadonlyArray<{ from: string; to: string }> };
     linkLengths?: ReadonlyMap<string, number>;
   } = {},
@@ -113,6 +115,7 @@ export function resolvePositions(
     ticks: capped ? FIRST_SETTLE_TICKS : undefined,
     clusters: opts.clusters,
     groups: opts.groups,
+    planets: opts.planets,
     depSprings: opts.depSprings,
     linkLengths: opts.linkLengths,
   });

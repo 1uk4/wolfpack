@@ -12,6 +12,7 @@ import {
   type LayoutEdge,
   type LayoutNode,
 } from "./layout-constants.ts";
+import { planetCharge, planetForce, splitByPlanet, type Planet } from "./planets.ts";
 
 export type SimLink = SimulationLinkDatum<LayoutNode>;
 export type LayoutSimulation = Simulation<LayoutNode, SimLink>;
@@ -92,6 +93,8 @@ export interface SimOptions {
   clusterPull?: { clusters: Members; strength: number };
   /** Domain groupings drawn together by a softer second centroid attraction; undefined or zero strength disables it. */
   groupPull?: { groups: Members; strength: number };
+  /** One gravity circle per domain: replaces the origin pull, cluster and group pulls and depth anchoring. */
+  planets?: ReadonlyArray<Planet> | undefined;
   /** Keeps nodes at their hierarchy level; disabled unless given. */
   depthAnchor?: DepthAnchor;
 }
@@ -185,17 +188,27 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
   });
   sim.force("link", linkForce);
   const baseCharge = options.chargeStrength ?? CHARGE_STRENGTH;
-  const chargeForce = forceManyBody<LayoutNode>().strength(baseCharge); // the Factory repels like a first-level section
-  sim.force("charge", chargeForce);
+  const split = options.planets && splitByPlanet(nodes, options.planets);
+  sim.force("charge", split ? planetCharge(split, baseCharge) : forceManyBody<LayoutNode>().strength(baseCharge));
 
   // Depth anchoring decides which axes the ordinary pulls may touch for each node.
-  const anchor = options.depthAnchor;
+  const anchor = split ? undefined : options.depthAnchor;
   const mode: DepthAnchorMode = anchor?.depths ? anchor.mode : "off";
   const leveled = nodes.map((n) => mode !== "off" && anchor!.depths.has(n.id));
   const origin = { x: anchor?.center?.x ?? 0, y: anchor?.center?.y ?? 0 };
 
   const grav = options.gravity;
-  if (grav) {
+  if (grav && split) {
+    const own = split.bodies.map((p) => ({ members: p.nodes.map((n) => n.id) }));
+    const pull = grav.strength + (options.clusterPull?.strength ?? 0);
+    sim.force(
+      "gravity",
+      centroidForce(nodes, own, pull, (n, _i, dx, dy, gain) => kick(n, dx * gain, dy * gain)),
+    );
+    sim.force("loose", (alpha: number) =>
+      split.loose.forEach((n) => kick(n, (grav.x - (n.x ?? 0)) * alpha * grav.strength, (grav.y - (n.y ?? 0)) * alpha * grav.strength)),
+    );
+  } else if (grav) {
     sim.force("gravity", (alpha: number) => {
       const gain = alpha * grav.strength;
       nodes.forEach((n, i) => {
@@ -208,7 +221,7 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
   }
 
   const cluster = options.clusterPull;
-  if (cluster && cluster.strength > 0 && cluster.clusters.length > 0) {
+  if (!split && cluster && cluster.strength > 0 && cluster.clusters.length > 0) {
     sim.force(
       "clusterPull",
       centroidForce(nodes, cluster.clusters, cluster.strength, (n, i, dx, dy, gain) => {
@@ -255,7 +268,7 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
   }
 
   const groups = options.groupPull;
-  if (groups && groups.strength > 0 && groups.groups.length > 0) {
+  if (!split && groups && groups.strength > 0 && groups.groups.length > 0) {
     sim.force(
       "groupPull",
       centroidForce(nodes, groups.groups, groups.strength, (n, i, dx, dy, gain) => {
@@ -321,6 +334,6 @@ export function createGraphSimulation(allNodes: LayoutNode[], edges: ReadonlyArr
     });
   }
 
-  // No separate tether: the Factory's links are full-strength springs (see the link force), never a hard cap.
+  if (split) sim.force("planets", planetForce(split));
   return sim;
 }

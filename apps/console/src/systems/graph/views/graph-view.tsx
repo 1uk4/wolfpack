@@ -20,6 +20,7 @@ import {
   visibleNodeIds,
 } from "../model/kb-graph-model";
 import { resolvePositions, type Camera, type PositionMap } from "../model/graph-persistence";
+import { planetsOverlap } from "../model/planets";
 import type { GraphRenderSettings } from "../model/render-settings";
 import type { GraphGroups } from "../model/groups";
 import type { WorkspaceGroup } from "../model/workspace-groups";
@@ -118,18 +119,19 @@ export function GraphView(props: GraphViewProps) {
     () => ({
       graph,
       groupBy: settings.groupBy,
+      layoutMode: settings.layoutMode,
       groups,
       work: settings.layers.work,
       workspaces: wsOn ? workspaces : undefined,
       branches: wsOn ? branches : undefined,
     }),
-    [graph, settings.groupBy, groups, settings.layers.work, workspaces, branches, wsOn],
+    [graph, settings.groupBy, settings.layoutMode, groups, settings.layers.work, workspaces, branches, wsOn],
   );
   const deferred = useDeferredValue(adaptInput);
   const canvas = useMemo(
     () =>
       withBranchTrees(
-        toCanvasData(deferred.graph, { groupBy: deferred.groupBy, groups: deferred.groups, work: deferred.work }),
+        toCanvasData(deferred.graph, { groupBy: deferred.groupBy, layoutMode: deferred.layoutMode, groups: deferred.groups, work: deferred.work }),
         deferred.branches ?? {},
         deferred.workspaces ?? [],
       ),
@@ -202,6 +204,8 @@ export function GraphView(props: GraphViewProps) {
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [isEmpty, ready]);
 
+  const appliedPlanets = useRef<boolean | undefined>(undefined);
+
   // Data: bodies already placed keep their spot (the renderer's, then the saved ones); only new nodes are laid out and saved.
   useEffect(() => {
     if (!renderer || !theme) return;
@@ -210,6 +214,7 @@ export function GraphView(props: GraphViewProps) {
     const { positions, added, capped } = resolvePositions(canvas.nodes, canvas.edges, have, {
       clusters: canvas.clusters,
       groups: canvas.groups,
+      planets: canvas.planets,
       depSprings: { edges: canvas.depSprings },
       linkLengths: canvas.linkLengths,
     });
@@ -224,7 +229,12 @@ export function GraphView(props: GraphViewProps) {
     renderer.setSavedWorkspace(known.current);
     renderer.setData({ ...rendererFeed(canvas, positions), colors: theme.colors });
     // A capped first layout is not saved as it is: the live sim (parked after setData) is warmed up, settles it a frame at a time, and its rest state is committed.
-    if (capped) renderer.settleLayout();
+    const planets = !!canvas.planets;
+    const tangled = !!canvas.planets && planetsOverlap(canvas.planets, positions);
+    const switched = appliedPlanets.current !== undefined && appliedPlanets.current !== planets;
+    appliedPlanets.current = planets;
+    const refit = switched && (tangled || !planets);
+    if (capped || refit || tangled) renderer.settleLayout(refit);
   }, [renderer, canvas, theme]);
 
   useEffect(() => {

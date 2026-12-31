@@ -1,20 +1,5 @@
 "use client";
 
-/**
- * The up-front part of the graph settings panel (work-wolfpack-p3u1m0T), in this order:
- *   Show          Group by + Domains on one row, then the Board / Labels / Live switches.
- *   Layout        Spread and Soft regions (value on the right).
- *   Live activity Fade-out, Trails, Intensity, Memory; rendered only while Live is on.
- * The Groups editor and the Advanced section follow as `children`. All state lives in the same GraphRenderSettings the Advanced
- * section edits; the mappings are pure (src/core/graph/simple-settings.ts), so an Advanced edit moves these sliders.
- *
- * Mac-style: translucent controls, hairline borders, switch thumbs on a short spring (a CSS cubic-bezier with overshoot, switched
- * off under prefers-reduced-motion), lucide icons, theme variables only. No tooltips in the panel: they covered the labels, so
- * every control carries its name as a visible label and an aria-label. Phone (below md): rows are at least 44 px high.
- *
- * Archived work and den topics are always hidden (no switch). Open work is `layers.work`; `layers.workspaces` hides Workspace nodes and branch trees.
- */
-
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import type { MotionMode } from "../model/live/motion-mode";
 import { labelsOn, setLabels, softRegionsFromTuning, softRegionsToTuning, spreadFromPhysics, spreadToPhysics } from "../model/simple-settings";
@@ -41,6 +26,7 @@ import {
   liveSecondsToPosition,
   type GraphRenderSettings,
   type GroupBy,
+  type LayoutMode,
 } from "../model/render-settings";
 
 type Change = (update: (cur: GraphRenderSettings) => GraphRenderSettings) => void;
@@ -118,17 +104,22 @@ function SecondsSlider({ label, value, onChange }: { label: string; value: numbe
   );
 }
 
-/** 'Motion': on (default) or off; off stops all live movement and ignores the system's Reduce motion switch. */
-export function MotionControl({ value, onChange }: { value: MotionMode; onChange: (m: MotionMode) => void }) {
-  const options: { id: MotionMode; label: string }[] = [
-    { id: "on", label: "On" },
-    { id: "off", label: "Off" },
-  ];
+function TwoWay<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (next: T) => void;
+}) {
   return (
     <div className="flex flex-col gap-1 py-1">
       <div className="flex min-h-11 items-center gap-2 md:min-h-7">
-        <span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">Motion</span>
-        <div role="radiogroup" aria-label="Motion" className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
+        <span className="w-24 shrink-0 text-[11px] leading-tight text-muted-foreground">{label}</span>
+        <div role="radiogroup" aria-label={label} className="grid min-w-0 flex-1 grid-cols-2 rounded-[8px] bg-muted/70 p-0.5 ring-1 ring-border/60">
           {options.map((o) => (
             <button
               key={o.id}
@@ -148,6 +139,20 @@ export function MotionControl({ value, onChange }: { value: MotionMode; onChange
     </div>
   );
 }
+
+/** 'Motion': on (default) or off; off stops all live movement and ignores the system's Reduce motion switch. */
+export function MotionControl({ value, onChange }: { value: MotionMode; onChange: (m: MotionMode) => void }) {
+  const options: { id: MotionMode; label: string }[] = [
+    { id: "on", label: "On" },
+    { id: "off", label: "Off" },
+  ];
+  return <TwoWay label="Motion" value={value} options={options} onChange={onChange} />;
+}
+
+const LAYOUTS: { id: LayoutMode; label: string }[] = [
+  { id: "circle", label: "One circle" },
+  { id: "planets", label: "Planets" },
+];
 
 /** Animation intensity 1 (minimal) to 5 (lively), a segmented control. */
 function IntensityControl({ value, onChange }: { value: number; onChange: (n: number) => void }) {
@@ -255,6 +260,7 @@ export function SimpleControls({
   return (
     <div className="flex flex-col gap-2">
       <Section title="Show">
+        <TwoWay label="Layout" value={settings.layoutMode} options={LAYOUTS} onChange={(layoutMode) => changeSettings((cur) => ({ ...cur, layoutMode }))} />
         <div className="flex gap-2">
           <label className="flex min-w-0 flex-1 flex-col gap-0.5 text-[10px] text-muted-foreground">
             Group by

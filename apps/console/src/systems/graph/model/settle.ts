@@ -25,6 +25,7 @@ export interface IncrementalLayoutOptions {
   /** Visual domain groups, drawn together softly (see SimOptions.groupPull). */
   groups?: ReadonlyArray<{ id?: string; members: ReadonlyArray<string> }>;
   groupPullStrength?: number;
+  planets?: SimOptions["planets"];
   /** Hierarchy-depth anchoring; `center` is the origin unless given. */
   depthAnchor?: DepthAnchor;
   /** Dependency springs within a Factory (see SimOptions.depSprings). */
@@ -157,6 +158,7 @@ export function incrementalLayout(
   const levels = options.depthAnchor && { ...options.depthAnchor, center: options.depthAnchor.center ?? ORIGIN };
   const sim = createGraphSimulation(bodies, edges, {
     gravity: { ...ORIGIN, strength: options.gravityStrength ?? (hasCore ? INCREMENTAL_GRAVITY : BOOTSTRAP_GRAVITY) },
+    planets: options.planets,
     depSprings: options.depSprings,
     linkLengths: options.linkLengths,
     clusterPull: options.clusters && { clusters: options.clusters, strength: options.clusterPullStrength ?? CLUSTER_PULL_STRENGTH },

@@ -26,6 +26,7 @@ export interface CollectOptions {
    * scan). Lets a running wolf ingest its own den.
    */
   dens?: { den: string; wolf: string; host: string }[];
+  engineOnly?: boolean;
   /** Pack-level price override applied when pricing events (see loadPriceOverride). */
   priceOverride?: PriceTable;
 }
@@ -88,7 +89,7 @@ export function listSources(opts: CollectOptions): { sources: SourceFile[]; skip
   if (opts.dens) {
     for (const d of opts.dens) {
       const store = path.join(d.den, "session.sqlite");
-      if (fs.existsSync(store)) {
+      if (!opts.engineOnly && fs.existsSync(store)) {
         sources.push({ kind: "durable", wolf: d.wolf, host: d.host, file: store, watch: [store, `${store}-wal`], live: true });
       }
       engine(d.den, d.host, d.wolf);

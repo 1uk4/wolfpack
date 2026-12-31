@@ -58,7 +58,7 @@ interface WolfdRouteOptions {
   den?: string;
   onError?: (error: unknown) => void;
   threadCosts?: ThreadCostSource;
-  usageLedger?: { dir: string; priceOverride?: PriceTable };
+  usageLedger?: { dir: string; priceOverride?: PriceTable; refresh?: () => Promise<void> };
   conversations?: { setTier?: unknown };
   capabilities?: { isolate?: boolean; status?: boolean };
   workspaceId?: string;

@@ -1,4 +1,3 @@
-/** Send keys, the wolf's side (work-wolfpack-DZQ3eYM): POST /v1/wolves/:name/send over real pi-durable turns, scripted model. */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -187,6 +186,42 @@ describe("a sent message", () => {
     expect(await Promise.all([send("a", "ping"), send("a", "ping")])).toEqual([accepted, accepted]);
     await settled(1);
     expect(await userTexts()).toEqual(["ping"]);
+  });
+
+  it("supersedes open cards only once when two copies arrive together", async () => {
+    const first = gate();
+    const second = gate("hold");
+    const both = fauxAssistantMessage([plainCall({ question: "Q" }), fauxToolCall("hold", {})], { stopReason: "toolUse" });
+    await start([toolUse("gate"), both, fauxAssistantMessage("after")], [first.extension, second.extension]);
+    setSteer(false);
+    await tw!.client.submit(tw!.home, "go", { whenBusy: "reject" });
+    await first.started();
+    let raised!: () => void;
+    const later = new Promise<void>((r) => (raised = r));
+    const real = ThreadRuntime.prototype.hasRequest;
+    let lookedTwice!: () => void;
+    const secondLook = new Promise<void>((r) => (lookedTwice = r));
+    let looks = 0;
+    vi.spyOn(ThreadRuntime.prototype, "hasRequest").mockImplementation(async function (this: ThreadRuntime, id: string) {
+      const look = ++looks;
+      const seen = await real.call(this, id);
+      if (look === 1) await Promise.race([secondLook, new Promise((r) => setTimeout(r, 200))]);
+      else {
+        lookedTwice();
+        await later;
+      }
+      return seen;
+    });
+    const copies = [send("a", "extra"), send("a", "extra")];
+    await Promise.race(copies);
+    first.release();
+    await second.started();
+    await vi.waitFor(async () => expect((await thread()).pendingCards).toHaveLength(1));
+    raised();
+    expect(await Promise.all(copies)).toEqual([accepted, accepted]);
+    expect((await thread()).pendingCards).toHaveLength(1);
+    second.release();
+    await settled(3);
   });
 
   it("is taken once across a wolfd restart", async () => {

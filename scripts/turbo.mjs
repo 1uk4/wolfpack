@@ -1,11 +1,8 @@
 #!/usr/bin/env node
 /**
- * Runs turbo with ONE local cache folder for every worktree and checkout on this machine
- * (~/.cache/wolfpack/turbo), so a second worktree's cold build restores the first one's output.
- * turbo.json cannot say this: cacheDir is relative to each checkout and does not expand "~".
- * In CI nothing is set (the turbo cache is not restored there); TURBO_CACHE_DIR wins when set.
- * That shared folder is kept bounded by turbo's own eviction (14 days, 10 GB); it runs in the background of
- * each run, so a short run clears only part of a backlog. A folder set through TURBO_CACHE_DIR is left alone.
+ * Runs turbo with ONE local cache folder (~/.cache/wolfpack/turbo) for every worktree on this machine;
+ * turbo.json cannot say this. Turbo keeps it under 14 days and 10 GB, in the background of each run.
+ * In CI nothing is set; a TURBO_CACHE_DIR the user set wins and is never evicted.
  * Runs `pnpm exec turbo`; without pnpm on the PATH it falls back to `npx turbo` (npm checkouts, the release path).
  * Usage: node scripts/turbo.mjs run build ...   (root scripts call it as `node scripts/turbo.mjs ...`)
  */
@@ -27,7 +24,6 @@ export function turboCacheDir(env = process.env, home = os.homedir()) {
 export function runTurbo(args, deps = {}) {
   const { spawnSync: spawn = spawnSync, env = process.env, home = os.homedir(), platform = process.platform, log = (m) => console.error(m) } = deps;
   const dir = turboCacheDir(env, home);
-  // Limits only for the folder we chose; limits already in the environment win.
   const ours = dir && !env.TURBO_CACHE_DIR;
   const childEnv = ours ? { TURBO_CACHE_MAX_AGE: "14d", TURBO_CACHE_MAX_SIZE: "10GB", ...env, TURBO_CACHE_DIR: dir } : env;
   // pnpm and npx are .cmd shims on Windows, which spawn only runs through a shell.

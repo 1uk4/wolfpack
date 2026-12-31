@@ -1,9 +1,6 @@
 /**
- * Env isolation: tests run from inside a sandboxed wolf's shell, which exports
- * KB_*, WORK_*, WOLFPACK_*, PI_SUBAGENT_* etc. Several readers use `??` (so ""
- * would count as "set" and resolve to cwd / an empty URL), hence these are
- * DELETED, not blanked. Runs per test file before the file's imports, so
- * module-level reads and later vi.stubEnv / direct assignment still work.
+ * Env isolation: tests run inside a wolf's shell, which exports KB_*, WORK_*, WOLFPACK_* etc. Readers use `??`
+ * ("" counts as set), so these are DELETED, not blanked, per test file and before its imports.
  */
 const AMBIENT = [
   "KB_BASE",

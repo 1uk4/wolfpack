@@ -141,3 +141,22 @@ describe("hubHostId", () => {
     assert.equal(hubHostId([{ id: "alpha", roles: ["worker"] }]), null);
   });
 });
+
+describe("updateArea waiting for busy wolves", () => {
+  const waiting = st({ state: "installing", phase: "waiting-idle", pendingIdle: true });
+  it("names what each wolf runs and counts the rest; an older machine names nothing", () => {
+    const waitingOn = [{ wolf: "wolfa", what: "build-check", subagent: true }, { wolf: "wolfb" }];
+    assert.deepEqual(updateArea({ ...base, state: { ...waiting, waitingOn, waitingMore: 2 } }), {
+      kind: "waiting",
+      wolves: 0,
+      on: ["wolfa: build-check (sub-agent)", "wolfb"],
+      more: 2,
+    });
+    assert.deepEqual(updateArea({ ...base, state: waiting }), { kind: "waiting", wolves: 0 });
+  });
+  it("shows a blocked update as not started, not as waiting", () => {
+    const blocked = st({ state: "available", blocked: "stays", waitingOn: [{ wolf: "wolfa" }] });
+    assert.deepEqual(updateArea({ ...base, state: blocked }), { kind: "blocked", retries: false, on: ["wolfa"] });
+    assert.equal(updateArea({ ...base, pending: true, state: blocked }).kind, "progress");
+  });
+});

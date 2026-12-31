@@ -1,9 +1,9 @@
 // wolfpack-test: no-cache
-import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { acquireLock, idleStatus, lockFile, toUpdateState } from "./status.js";
+import { acquireLock, idleStatus, lockFile, toUpdateState, writeStatus } from "./status.js";
 
 let root = "";
 beforeEach(() => void (root = mkdtempSync(path.join(tmpdir(), "status-"))));
@@ -47,5 +47,30 @@ describe("toUpdateState", () => {
   it("carries the version a rollback would restore, or null when there is none", () => {
     expect(toUpdateState(idleStatus(0), { ...ctx, previous: "0.9.0" })?.previous).toBe("0.9.0");
     expect(toUpdateState(idleStatus(0), ctx)?.previous).toBeNull();
+  });
+});
+
+describe("toUpdateState for a blocked update", () => {
+  const ctx = { host: "h", current: "1.0.0", channel: "stable" as const, auto: false };
+  it("reads as not started, with what was busy, so an older console offers Update instead of spinning", () => {
+    const s = toUpdateState({ ...idleStatus(0), state: "waiting-idle", pendingIdle: true, blocked: "retries", waitingOn: [{ wolf: "wolfa" }] }, ctx)!;
+    expect(s).toMatchObject({ state: "available", blocked: "retries", waitingOn: [{ wolf: "wolfa" }] });
+    expect([s.phase, s.pendingIdle]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("status.json permissions", () => {
+  it("is private only while it holds thread titles, also over an existing file", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "status-mode-"));
+    const mode = () => statSync(path.join(root, "update", "status.json")).mode & 0o777;
+    try {
+      writeStatus(root, { state: "idle" });
+      writeStatus(root, { waitingOn: [{ wolf: "wolfa", what: "build-check" }] });
+      expect(mode()).toBe(0o600);
+      writeStatus(root, { waitingOn: [{ wolf: "wolfa" }] });
+      expect(mode()).toBe(0o644);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

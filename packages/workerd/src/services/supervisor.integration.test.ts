@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkerdServer } from "../router/proxy.js";
@@ -642,5 +643,45 @@ describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {
     sup.start();
     await sup.whenSettled();
     expect(readFileSync(dump, "utf8")).toBe("inherited");
+  });
+});
+
+describe("Supervisor.wolfRunning", { timeout: 30_000 }, () => {
+  it("asks for what runs and lets a slow wolf stay busy, but not for ever or once it is gone", async () => {
+    let hang = false;
+    let asked: unknown;
+    const wolfd = createServer((req, res) => {
+      asked = req.headers["x-wolfpack-running"];
+      if (hang) return;
+      res.end(JSON.stringify({ wolves: [{ name: "wolfa", status: "busy" }], running: [{}, { title: "build-check", subagent: true }] }));
+    });
+    await new Promise<void>((r) => wolfd.listen(0, "127.0.0.1", r));
+    const m = makeWolves("wolfa");
+    root = m.root;
+    const script = join(root, "announce.mjs");
+    const url = `http://127.0.0.1:${(wolfd.address() as { port: number }).port}`;
+    writeFileSync(script, `console.log("wolfd: wolfa serving ${url}"); setInterval(() => {}, 1000);`);
+    sup = new Supervisor({ wolves: m.wolves, command: [process.execPath, script], log: () => {} });
+    sup.start();
+    await sup.whenSettled();
+    const running = [{}, { title: "build-check", subagent: true }];
+    let clock: { mockRestore(): void } | undefined;
+    try {
+      expect(await sup.wolfRunning("wolfa")).toEqual(running);
+      expect(asked).toBe("1");
+      hang = true;
+      expect(await sup.wolfRunning("wolfa")).toEqual(running);
+      const later = Date.now() + 31 * 60_000;
+      clock = vi.spyOn(Date, "now").mockReturnValue(later);
+      expect(await sup.wolfRunning("wolfa")).toBe(false);
+      clock.mockRestore();
+      wolfd.closeAllConnections();
+      await new Promise((r) => wolfd.close(r));
+      expect(await sup.wolfRunning("wolfa")).toBe(false);
+    } finally {
+      clock?.mockRestore();
+      wolfd.closeAllConnections();
+      wolfd.close();
+    }
   });
 });

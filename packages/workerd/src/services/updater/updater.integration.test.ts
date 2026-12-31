@@ -5,7 +5,8 @@ import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createCommandRunner } from "../../router/commands.js";
 import { type ServiceAdapter } from "./adapters.js";
 import { markVerified } from "./layout.js";
 import { readStatus, writeStatus } from "./status.js";
@@ -434,5 +435,127 @@ describe("bundle safety", () => {
     expect(u.previous()).toBe("1.0.0");
     rmSync(path.join(root, "versions", "1.0.0"), { recursive: true });
     expect(u.previous()).toBeNull();
+  });
+});
+
+describe("updater waiting for busy wolves", () => {
+  it("lists what each busy wolf runs, follows it while it waits, and caps the count and the title", async () => {
+    publish("1.1.0");
+    const seen: unknown[] = [];
+    let look = 0;
+    const many = [1, 2, 3, 4].map((n) => ({ title: `job-${n}` }));
+    const wolves = {
+      names: () => ["wolfa", "wolfb"],
+      busy: async (n: string) => {
+        if (n === "wolfa") return look === 0 ? [{ title: "x".repeat(200), subagent: true }] : look === 1 ? many : false;
+        return look === 0 ? [] : false; // an older wolfd: busy, nothing named
+      },
+    };
+    const { u, root } = mk({
+      wolves,
+      sleep: async () => {
+        const s = readStatus(root)!;
+        seen.push([s.waitingOn, s.waitingMore]);
+        look++;
+      },
+    });
+    u.run();
+    await u.done();
+    expect(seen).toEqual([
+      [[{ wolf: "wolfa", what: `${"x".repeat(59)}…`, subagent: true }, { wolf: "wolfb" }], 0],
+      [
+        [
+          { wolf: "wolfa", what: "job-1" },
+          { wolf: "wolfa", what: "job-2" },
+          { wolf: "wolfa", what: "job-3" },
+        ],
+        1,
+      ],
+    ]);
+    expect(launched).toHaveLength(1);
+  });
+
+  it.each([
+    ["button", "retries"],
+    ["off", "stays"],
+  ] as const)("marks the update blocked at the time limit (mode %s: %s)", async (mode, blocked) => {
+    publish("1.1.0");
+    const { u, root } = mk({
+      wolves: { names: () => ["wolfa"], busy: async () => [{ title: "build-check" }] },
+      subscription: () => ({ channel: "stable", mode, runtime: "bundle" }),
+      idleTimeoutMs: 0,
+    });
+    u.run();
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked, waitingOn: [{ wolf: "wolfa", what: "build-check" }] });
+  });
+
+  it("keeps waiting when a wolf is busy again just before the switch, up to the same deadline", async () => {
+    publish("1.1.0");
+    const looks = [true, false];
+    let t = 0;
+    const { u, root } = mk({
+      wolves: { names: () => ["wolfa"], busy: async () => looks.shift() ?? true },
+      now: () => t,
+      sleep: async (ms) => void (t += ms),
+      idleTimeoutMs: 15_000,
+      idlePollMs: 10_000,
+    });
+    u.run();
+    await u.done();
+    expect(t).toBe(20_000);
+    expect(launched).toHaveLength(0);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked: "retries" });
+  });
+
+  it("force ends the running wait at once, without a second job, but not for another channel", async () => {
+    publish("1.1.0");
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => true }, sleep: () => new Promise<void>(() => {}) });
+    u.run();
+    await vi.waitFor(() => expect(readStatus(root)?.state).toBe("waiting-idle"));
+    expect(u.run({ force: true, channel: "main" })).toMatchObject({ ok: false, code: "update_busy" });
+    expect(u.run({ force: true })).toMatchObject({ ok: true });
+    await u.done();
+    expect(launched).toHaveLength(1);
+    expect(readStatus(root)).toMatchObject({ state: "restarting", channel: "stable" });
+  });
+
+  it.each([
+    ["off", "stable", "button"],
+    ["button", "main", "channel"],
+  ] as const)("subscription.set (%s, %s) decides what a later update does with a blocked switch to main", async (mode, channel, trigger) => {
+    publish("1.1.0");
+    let busy = true;
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => busy }, idleTimeoutMs: 0 });
+    u.run({ channel: "main" });
+    await u.done();
+    const runner = createCommandRunner({ updater: u, subscription: { file: path.join(dir, "release-channel.json") } });
+    expect(await runner.handle({ t: "cmd", id: "c1", kind: "subscription.set", args: { channel, mode } })).toMatchObject({ ok: true });
+    busy = false;
+    u.run({ trigger: "button" });
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "restarting", trigger });
+  });
+
+  it.each([
+    ["off", undefined, "stays"],
+    ["off", "retries", "stays"],
+    ["button", "stays", "retries"],
+  ] as const)("reads a wait nobody runs by the mode now (mode %s, saved %s: %s)", (mode, saved, blocked) => {
+    const { u, root } = mk({ subscription: () => ({ channel: "stable", mode, runtime: "bundle" }) });
+    writeStatus(root, { state: "waiting-idle", pendingIdle: true, ...(saved ? { blocked: saved } : {}) });
+    expect(u.status()).toMatchObject({ state: "waiting-idle", blocked });
+  });
+
+  it("keeps the channel of a blocked switch when it is started again without one", async () => {
+    publish("1.1.0");
+    let busy = true;
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => busy }, idleTimeoutMs: 0 });
+    u.run({ channel: "main" });
+    await u.done();
+    busy = false;
+    u.run({ trigger: "button" });
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "restarting", trigger: "channel", channel: "main" });
   });
 });

@@ -5,6 +5,7 @@ import {
   CommandRequestSchema,
   ConsolePresenceBodySchema,
   ConsolePresenceIdSchema,
+  type InventoryEntry,
   MachineKeyAckBodySchema,
   PackWolfSchema,
   PRESENCE_CONSOLE_BODY_MAX_BYTES,
@@ -143,8 +144,11 @@ const presence: Handler = async (ctx, { res, identity }) => {
   const readable = identity ? ctx.readableDomains(identity) : undefined;
   if (!readable) return send(res, 200, snap);
   const visible = (task: string): boolean => [...readable].some((d) => task.startsWith(`work-${d}-`));
+  const names = ({ updateState: u, ...e }: InventoryEntry): InventoryEntry =>
+    u ? { ...e, updateState: { ...u, ...(u.waitingOn ? { waitingOn: u.waitingOn.map((w) => ({ wolf: w.wolf })) } : {}) } } : e;
   return send(res, 200, {
     ...snap,
+    machines: snap.machines.map((m) => ({ ...m, entries: m.entries.map(names) })),
     wolves: snap.wolves.map((w) => ({ ...w, threads: w.threads.map(({ task, ...t }) => (task && visible(task) ? { ...t, task } : t)) })),
   });
 };

@@ -493,7 +493,10 @@ export function createCommandRunner(o: CommandRunnerOptions = {}): CommandRunner
         if ((cmd.kind === "subscription.get" || cmd.kind === "subscription.set") && o.subscription) {
           const r: SubscriptionResult =
             cmd.kind === "subscription.get" ? readSubscriptionFile(o.subscription.file) : writeSubscriptionFile(o.subscription.file, cmd.args);
-          if (r.ok && cmd.kind === "subscription.set") log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
+          if (r.ok && cmd.kind === "subscription.set") {
+            o.updater?.subscribed(r.data.channel);
+            log(`subscription.set: ${r.data.channel}/${r.data.mode}`);
+          }
           return r.ok ? ok(cmd.id, r.data) : fail(cmd.id, r.code, r.message);
         }
         if ((cmd.kind === "update.run" || cmd.kind === "update.rollback") && o.rootUpdate)

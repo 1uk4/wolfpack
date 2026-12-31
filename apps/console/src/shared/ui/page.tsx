@@ -56,8 +56,10 @@ export function Row({
   children,
   highlight,
   leading,
+  keepText,
 }: {
   leading?: ReactNode;
+  keepText?: boolean;
   title: ReactNode;
   detail?: ReactNode;
   status?: ReactNode;
@@ -70,7 +72,7 @@ export function Row({
       className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3${highlight ? " border-l-2 border-ring bg-accent" : ""}`}
     >
       {leading ? <span className="flex shrink-0 items-center">{leading}</span> : null}
-      <div className="min-w-0 flex-1">
+      <div className={`${keepText ? "min-w-[min(12rem,100%)]" : "min-w-0"} flex-1`}>
         <div className="flex items-center gap-2 text-sm font-medium">
           <span className="truncate">{title}</span>
           {status}

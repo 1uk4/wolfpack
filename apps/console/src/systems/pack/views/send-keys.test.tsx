@@ -19,8 +19,8 @@ const click = (el: Element) =>
 const btn = (host: Element, re: RegExp) => [...host.querySelectorAll("button")].find((b) => re.test(b.textContent ?? "")) as HTMLButtonElement;
 const row = (over: object) => ({ id: "k1", wolf: "scout", label: "Phone", createdAt: "2026-01-02T10:00:00.000Z", lastUsedAt: null, waiting: 0, ...over });
 
-async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathname?: string } = {}) {
-  Object.assign(location, { pathname: over.pathname ?? "/" });
+async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathname?: string; origin?: string; wolves?: string[] } = {}) {
+  Object.assign(location, { pathname: over.pathname ?? "/", origin: over.origin ?? "https://hub.example" });
   let rows = over.rows ?? [];
   const revoked: string[] = [];
   const api = {
@@ -40,7 +40,9 @@ async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathn
         return { ok: true as const };
       },
     },
-    wolves: { list: async () => ({ items: [{ name: "scout", machine: "laptop", state: "online", status: "active" }], next: null }) },
+    wolves: {
+      list: async () => ({ items: (over.wolves ?? ["scout"]).map((name) => ({ name, machine: "laptop", state: "online", status: "active" })), next: null }),
+    },
     machines: { list: async () => ({ machines: [], etag: "1", rev: 1 }) },
     localKeys: {
       list: async () => {
@@ -53,12 +55,22 @@ async function open(over: { rows?: ReturnType<typeof row>[]; fail?: Error; pathn
   return { ...m, revoked };
 }
 
-async function create(host: Element) {
-  const input = host.querySelector("input")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, "value")?.set?.call(input, "Shortcut");
+const type = (input: Element, value: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input) as object, "value")?.set?.call(input, value);
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await tick();
   });
+
+const pick = (select: Element, value: string) =>
+  act(async () => {
+    Object.defineProperty(select, "value", { value, configurable: true });
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    await tick();
+  });
+
+async function create(host: Element) {
+  await type(host.querySelector("input")!, "Shortcut");
   await act(async () => {
     host.querySelector("form")!.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
     await tick();
@@ -135,6 +147,39 @@ describe("Send keys", () => {
         [...m.host.querySelectorAll("code")].some((c) => c.textContent === address),
         address,
       );
+      unmountView();
+    }
+  });
+
+  it("makes no key until a wolf is chosen, when there is more than one", async () => {
+    const m = await open({ wolves: ["scout", "ranger"] });
+    const select = m.host.querySelector("select")!;
+    assert.equal(select.value, "");
+    assert.match(select.options[0]!.textContent ?? "", /Choose a wolf/);
+    await type(m.host.querySelector("input")!, "Shortcut");
+    assert.equal(btn(m.host, /Create send key/).disabled, true);
+    await pick(select, "ranger");
+    assert.equal(btn(m.host, /Create send key/).disabled, false);
+    await create(m.host);
+    assert.match(text(m.host), /can now send to ranger/);
+  });
+
+  it("preselects the only wolf", async () => {
+    const m = await open();
+    assert.equal(m.host.querySelector("select")!.value, "scout");
+  });
+
+  it("warns that a loopback send address only works on this computer, and not otherwise", async () => {
+    for (const [origin, warns] of [
+      ["http://localhost:3231", true],
+      ["http://127.0.0.1:3231", true],
+      ["http://127.8.9.10", true],
+      ["http://[::1]:3231", true],
+      ["https://hub.example", false],
+    ] as const) {
+      const m = await open({ origin });
+      await create(m.host);
+      assert.equal(/only works on this computer/.test(text(m.host)), warns, origin);
       unmountView();
     }
   });

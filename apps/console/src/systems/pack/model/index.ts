@@ -106,7 +106,8 @@ export function pairingLink(origin: string, code: string): string {
   return `${origin}/#/pair?code=${encodeURIComponent(code)}`;
 }
 
-const isLoopback = (h: string) => h === "localhost" || h === "0.0.0.0" || h === "[::1]" || h === "::1" || /^\[::ffff:(127\.|7f)/i.test(h) || /^127\./.test(h);
+export const isLoopback = (h: string) =>
+  h === "localhost" || h === "0.0.0.0" || h === "[::1]" || h === "::1" || /^\[::ffff:(127\.|7f)/i.test(h) || /^127\./.test(h);
 const isPrivate = (h: string) =>
   /^(10\.|192\.168\.|169\.254\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(h) || h.endsWith(".local");
 

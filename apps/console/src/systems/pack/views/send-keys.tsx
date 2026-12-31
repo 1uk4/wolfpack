@@ -3,6 +3,7 @@
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useWritesEnabled } from "../../../shared/app/app";
+import { formatTime } from "../../../shared/app/connection-banner";
 import { loadOf, useNoticed, type Notice } from "../../../shared/query/hooks";
 import { QueryView } from "../../../shared/query/query-view";
 import { useHashQuery } from "../../../shared/shell/route-seam";
@@ -11,7 +12,7 @@ import { Button, ConfirmButton, List, Row, StateBlock } from "../../../shared/ui
 import { SettingsGroup } from "../../../shared/ui/settings-rows";
 import { useLocalKeys, useSendKeys, useSendKeyWrites, useWolves } from "../hooks";
 import { demoScenario } from "../model/connections";
-import { sendAddress } from "../model/send-keys";
+import { onlyThisComputer, sendAddress } from "../model/send-keys";
 
 interface Made {
   label: string;
@@ -69,12 +70,13 @@ function HubSendKeys({ demo }: { demo: string | null }): ReactNode {
                   {rows.map((k) => (
                     <Row
                       key={k.id}
+                      keepText
                       title={<span className="whitespace-normal [overflow-wrap:anywhere]">{k.label}</span>}
                       detail={
                         <div className="[overflow-wrap:anywhere]">
                           <p>
                             {k.wolf} · Created {new Date(k.createdAt).toLocaleDateString()} ·{" "}
-                            {k.lastUsedAt ? `Last used ${new Date(k.lastUsedAt).toLocaleString()}` : "Never used"}
+                            {k.lastUsedAt ? `Last used ${formatTime(k.lastUsedAt)}` : "Never used"}
                           </p>
                           {k.waiting > 0 ? (
                             <p className="text-foreground">
@@ -116,7 +118,8 @@ function CreateForm({ disabled, busy, onCreate }: { disabled: boolean; busy: boo
   const [picked, setPicked] = useState("");
   const [label, setLabel] = useState("");
   const names = (wolves.data?.wolves ?? []).filter((w) => !w.retired).map((w) => w.name);
-  const wolf = names.includes(picked) ? picked : (names[0] ?? "");
+  const only = names.length === 1 ? names[0]! : "";
+  const wolf = names.includes(picked) ? picked : only;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!disabled && wolf && label.trim()) onCreate(wolf, label.trim());
@@ -127,6 +130,7 @@ function CreateForm({ disabled, busy, onCreate }: { disabled: boolean; busy: boo
     <form onSubmit={submit} className="mb-6 flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
       <Field label="Wolf">
         <Select value={wolf} onChange={(e) => setPicked(e.target.value)}>
+          {only ? null : <option value="">Choose a wolf</option>}
           {names.map((n) => (
             <option key={n} value={n}>
               {n}
@@ -181,6 +185,9 @@ function NewKey({ made, onDone }: { made: Made; onDone: () => void }): ReactNode
       {value("Key", made.key)}
       <p className="text-xs text-muted-foreground">In your sender, make a POST request with these. Your phone must be able to reach this hub.</p>
       {value("Address", sendAddress(window.location.origin, window.location.pathname))}
+      {onlyThisComputer(window.location.origin) ? (
+        <p className="text-xs text-muted-foreground">This address only works on this computer. For a phone, open Settings at the address your phone uses.</p>
+      ) : null}
       {value("Authorization header", `Bearer ${made.key}`)}
       {value("JSON body", '{"id": "different-every-time", "text": "Your message"}')}
       <p className="text-xs text-muted-foreground">Give every message a different id, such as the current date and time.</p>

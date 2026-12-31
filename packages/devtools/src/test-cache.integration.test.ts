@@ -97,6 +97,14 @@ describe("test cache key by content", () => {
     expect(key({ args })).toBe(k);
   });
 
+  it("changes when pnpm-lock.yaml changes", () => {
+    w("pnpm-lock.yaml", "a: 1\n");
+    const info = cacheKeyInfo({ root: repo, configDir: cfg, ...base, args });
+    expect(info.conservative).toBeUndefined();
+    w("pnpm-lock.yaml", "a: 2\n");
+    expect(key({ args })).not.toBe(info.key);
+  });
+
   it("marks a run uncacheable when a selected test carries the no-cache marker", () => {
     expect(cacheKeyInfo({ root: repo, args, vitestVersion: "1", env: {} }).uncacheable).toBeUndefined();
     w("src/t.test.ts", '// wolfpack-test: no-cache\nimport { mid } from "./mid.js";\nmid();\n');

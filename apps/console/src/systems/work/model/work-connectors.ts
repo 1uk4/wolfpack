@@ -5,7 +5,7 @@
  * an elbow into an arrow at the start of its row. A row with several prerequisites has several trunks whose branches
  * meet at the same arrow (diamonds). Trunks take lanes by greedy interval allocation: a lane is free again once the
  * trunk in it has ended (a trunk may start on the row where the previous one ends), so a chain needs one lane.
- * A row is WORK_ROW_H high, plus NOTE_H when it has a link line, so a row's y is the sum of the heights above it.
+ * A row is WORK_ROW_H high (WORK_ROW_H_NARROW in a narrow table, where the status sits under the name), plus NOTE_H when it has a link line, so a row's y is the sum of the heights above it.
  */
 
 import { DEP_COLORS, ROUTE_DONE_COLOR } from "./dep-palette";
@@ -13,6 +13,7 @@ import { isCompleteStage } from "./index";
 import type { TableRow } from "./work-table";
 
 export const WORK_ROW_H = 32;
+export const WORK_ROW_H_NARROW = 48;
 export const LANE_W = 5;
 export const GUTTER_PAD = 3;
 /** Space right of the last lane for the elbow's arrow. */
@@ -21,14 +22,14 @@ export const ARROW_W = 6;
 export const NOTE_H = 18;
 
 /** A row's height: the main line, plus the link line when it has dependency notes. */
-export const rowHeight = (r: Pick<TableRow, "notes">): number => WORK_ROW_H + (r.notes.length > 0 ? NOTE_H : 0);
+export const rowHeight = (r: Pick<TableRow, "notes">, line = WORK_ROW_H): number => line + (r.notes.length > 0 ? NOTE_H : 0);
 
 /** The top y of each row (cumulative row heights). */
-export function rowTops(rows: readonly Pick<TableRow, "notes">[]): number[] {
+export function rowTops(rows: readonly Pick<TableRow, "notes">[], line = WORK_ROW_H): number[] {
   let y = 0;
   return rows.map((r) => {
     const t = y;
-    y += rowHeight(r);
+    y += rowHeight(r, line);
     return t;
   });
 }
@@ -142,11 +143,11 @@ export function laneState(e: Pick<ConnectorEdge, "from" | "to" | "done">): LaneS
 export const LANE_COLOR: Record<LaneState, string> = { done: ROUTE_DONE_COLOR, plain: DEP_COLORS.faintDep };
 
 /** SVG geometry of one edge: the trunk segment, the elbow into the arrow, the arrowhead. */
-export function lanePath(e: ConnectorEdge, lanes: number, tops?: readonly number[]): { d: string; head: string } {
+export function lanePath(e: ConnectorEdge, lanes: number, tops?: readonly number[], line = WORK_ROW_H): { d: string; head: string } {
   const x = GUTTER_PAD + e.lane * LANE_W + LANE_W / 2;
   const ax = GUTTER_PAD + lanes * LANE_W + ARROW_W - 1;
-  const y1 = (tops ? tops[e.fromRow]! : e.fromRow * WORK_ROW_H) + WORK_ROW_H / 2 + 6;
-  const y2 = (tops ? tops[e.toRow]! : e.toRow * WORK_ROW_H) + WORK_ROW_H / 2;
+  const y1 = (tops ? tops[e.fromRow]! : e.fromRow * line) + line / 2 + 6;
+  const y2 = (tops ? tops[e.toRow]! : e.toRow * line) + line / 2;
   const r = 3;
   return {
     d: `M${x} ${y1}V${y2 - r}Q${x} ${y2} ${x + r} ${y2}H${ax - 4}`,

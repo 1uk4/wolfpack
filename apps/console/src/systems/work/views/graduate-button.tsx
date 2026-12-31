@@ -18,7 +18,19 @@ import { useGraduationPoll } from "./graduation-poll";
 const PILL =
   "inline-flex min-h-11 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-emerald-500/50 px-2 text-[11px] text-emerald-500 hover:bg-emerald-500/10 disabled:opacity-50 md:min-h-8";
 
-export function GraduateButton({ id, kind, testid, onDone }: { id: string; kind?: string; testid: string; onDone?: () => void }): ReactNode {
+export function GraduateButton({
+  id,
+  kind,
+  testid,
+  onDone,
+  compact,
+}: {
+  id: string;
+  kind?: string;
+  testid: string;
+  onDone?: () => void;
+  compact?: boolean;
+}): ReactNode {
   const writes = useWritesEnabled();
   const q = useGraduation(id);
   const g = loadOf(q).status === "ready" ? loadOf(q) : null;
@@ -99,10 +111,10 @@ export function GraduateButton({ id, kind, testid, onDone }: { id: string; kind?
             aria-label={failedText}
             title={failedText ?? (threadsUnknown ? "Checking running threads…" : running ? "A thread on this feature is still running" : undefined)}
             onClick={click}
-            className={PILL}
+            className={compact ? `${PILL} min-w-11` : PILL}
           >
             {state === "running" || busy ? <Hourglass aria-hidden="true" className="size-3" /> : <GraduationCap aria-hidden="true" className="size-3.5" />}
-            {label}
+            <span className={compact ? "sr-only" : undefined}>{label}</span>
           </button>
         </PopoverAnchor>
         {preview ? (

@@ -112,6 +112,32 @@ describe("Work table", () => {
   });
 });
 
+describe("Work table in a narrow pane", () => {
+  const g = globalThis as { ResizeObserver?: unknown };
+  const real = g.ResizeObserver;
+  afterEach(() => {
+    g.ResizeObserver = real;
+  });
+
+  it("uses taller rows with lanes to match, keeps Status sortable and keeps Open in Loops", async () => {
+    g.ResizeObserver = class {
+      constructor(private cb: (e: unknown[]) => void) {}
+      observe() {
+        this.cb([{ contentRect: { width: 390 } }]);
+      }
+      unobserve() {}
+      disconnect() {}
+    };
+    const loops = row({ id: "work-alpha-Loops01", title: "Loops", kind: "initiative", stage: "plan" });
+    const m = await mountView(<WorkPage />, { hash: "#/work", api: api([...items(), loops]) });
+    await press(q(m.host, `work-toggle-${INIT}`)!);
+    assert.equal(q(m.host, `work-row-${FEAT}`)!.style.height, "48px");
+    assert.equal(q(m.host, `work-lanes-${INIT}`)!.getAttribute("height"), "144");
+    assert.ok(q(m.host, "work-sort-stage"), "Status can still be sorted");
+    assert.ok(q(m.host, "work-row-work-alpha-Loops01")!.querySelector('a[href="#/loops"]'));
+  });
+});
+
 describe("Graduate button on a table row", () => {
   const DONE = "work-alpha-Done001";
   const rows = () => [

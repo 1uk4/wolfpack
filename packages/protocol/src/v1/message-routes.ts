@@ -1,7 +1,8 @@
 /**
- * The wolf-to-wolf message rows (work-wolfpack-5lTvLWP). Split out of routes.ts, which spreads them back in; `r` is the route builder passed from there.
+ * The message rows: wolf to wolf (work-wolfpack-5lTvLWP) and send keys (work-wolfpack-ojSjYN3). Split out of routes.ts, which spreads them back in; `r` is the route builder passed from there.
  */
 import { z } from "zod";
+import { CreateSendKeyBodySchema, CreatedSendKeySchema, SendBodySchema, SendKeySchema, SendResponseSchema } from "../schema/work/send-keys.js";
 import { PromoteWolfMessageResponseSchema } from "../schema/work/work-approvals.js";
 import {
   CreateWolfMessageBodySchema,
@@ -10,6 +11,7 @@ import {
   WolfMessageResponseSchema,
   WolfMessageStatusSchema,
 } from "../schema/work/wolf-messages.js";
+import { PageQuerySchema, pageSchema } from "./pagination.js";
 import type { Def, V1HttpMethod, V1Route } from "./routes.js";
 
 type RouteBuilder = (method: V1HttpMethod, path: string, d?: Def) => V1Route;
@@ -36,4 +38,14 @@ export const messageRoutes = (r: RouteBuilder): V1Route[] => [
     extra: ["conflict"],
     note: "The sender's host only: files one approval request for a pending message (idempotent).",
   }),
+  r("POST", "/v1/send", {
+    credential: "send-key",
+    body: SendBodySchema,
+    response: SendResponseSchema,
+    extra: ["too_large"],
+    note: "The send key is the only credential that opens this route, and it opens no other. No login or token scope does.",
+  }),
+  r("GET", "/v1/send-keys", { query: PageQuerySchema, response: pageSchema(SendKeySchema), note: "Owner only." }),
+  r("POST", "/v1/send-keys", { body: CreateSendKeyBodySchema, response: CreatedSendKeySchema, note: "Owner only." }),
+  r("DELETE", "/v1/send-keys/:id", { note: "Owner only. Switches the key off and drops its waiting messages." }),
 ];

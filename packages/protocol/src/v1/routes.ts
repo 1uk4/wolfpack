@@ -44,7 +44,6 @@ import { PromptViewSchema } from "../schema/thread/prompts.js";
 import { presenceRoutes } from "./presence-routes.js";
 import { usageRoutes } from "./usage-routes.js";
 import { messageRoutes } from "./message-routes.js";
-import { sendRoutes } from "./send-routes.js";
 import { WOLFD_COMMAND_ROUTES } from "./wolfd-command-routes.js";
 import { wolfFileRoutes } from "./wolf-file-routes.js";
 import { PageQuerySchema, pageSchema } from "./pagination.js";
@@ -716,7 +715,6 @@ export const V1_ROUTES: readonly V1Route[] = [
   }),
 
   ...messageRoutes(r),
-  ...sendRoutes(r),
 
   // Threads (M: the hub resolves the machine)
   r("GET", "/v1/threads", {

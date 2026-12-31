@@ -505,6 +505,13 @@ export function openResolver(rootIn: string, tick?: () => void): Resolver {
     cand: string;
     dir: boolean;
   }
+  const caseBlindNamesIn = once((dir) => {
+    try {
+      return new Set(readdirSync(join(root, dir)).map((n) => n.toLowerCase()));
+    } catch {
+      return undefined;
+    }
+  });
   const literalsOf = once((f) =>
     scanOf(f)!.data.map((lit) => ({ lit, head: normalize(lit) === lit && !lit.startsWith(".") ? lit.split("/", 1)[0]! : undefined })),
   );
@@ -517,7 +524,7 @@ export function openResolver(rootIn: string, tick?: () => void): Resolver {
     out = [];
     const under = base === "." ? "" : `${base}/`;
     for (const [n, { lit, head }] of literalsOf(f).entries()) {
-      if (head !== undefined && !statOf(under + head)) continue;
+      if (head !== undefined && /^[ -~]*$/.test(head) && caseBlindNamesIn(base)?.has(head.toLowerCase()) === false) continue;
       const cand = head !== undefined ? under + lit : join(base, lit);
       if (cand.startsWith("..")) continue;
       const st = statOf(cand);

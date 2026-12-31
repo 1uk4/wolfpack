@@ -353,6 +353,29 @@ describe("wolfpack test runner: a change during the run", () => {
     w(file, text);
     expect(await run()).toBe(0);
     expect(calls()).toHaveLength(2);
+    expect(logs.join("\n")).not.toContain("covers the whole git state");
+  });
+
+  it("on the git-state key, serves an unchanged run from the cache and starts vitest again after each change", async () => {
+    w("src/t.test.ts", "const m = './x.js';\nawait import(m);\n");
+    w("pnpm-lock.yaml", "a: 1\n");
+    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "computed import"], { cwd: repo });
+    w("a.ts", "export const changed = 1;\n");
+    const run = () => runTests({ ...base(), args: ["run", "src/t.test.ts"], env: env(), stdio: "ignore" });
+    const runs = async (n: number) => {
+      expect(await run()).toBe(0);
+      expect(calls()).toHaveLength(n);
+    };
+    await runs(1);
+    expect(logs.join("\n")).toContain("covers the whole git state");
+    await runs(1);
+    w("a.ts", "export const changed = 2;\n");
+    await runs(2);
+    w("new.txt", "1");
+    await runs(3);
+    w("pnpm-lock.yaml", "a: 2\n");
+    await runs(4);
   });
 
   it("says what it is doing when working out the key takes long, before and after the run, and not otherwise", async () => {

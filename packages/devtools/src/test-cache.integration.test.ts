@@ -68,6 +68,22 @@ describe("test cache key", () => {
     expect(key()).not.toBe(before);
   });
 
+  it.each(["é.ts", 'a "b".ts'])("sees a second edit to %s, untracked and then already edited", (name) => {
+    const edit = (text: string) => {
+      writeFileSync(join(repo, name), text);
+      return key();
+    };
+    expect(edit("1")).not.toBe(edit("2"));
+    git("add", ".");
+    git("commit", "-q", "-m", "named");
+    expect(edit("3")).not.toBe(edit("4"));
+  });
+
+  it("gives no key when a listed file is there but cannot be read", () => {
+    symlinkSync("nowhere", join(repo, "dangling"));
+    expect(() => key()).toThrow("ENOENT");
+  });
+
   it("changes with the lockfile, and a related run does not depend on the order of its files", () => {
     const k = key({ args: ["related", "a.ts", "b.ts"] });
     expect(key({ args: ["related", "b.ts", "a.ts"] })).toBe(k);

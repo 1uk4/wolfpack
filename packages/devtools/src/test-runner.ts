@@ -461,8 +461,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         /* gone */
       }
     };
-    // The console's output is piped (node then prints TAP) and passed on, so a file that hit the limit can be named.
-    // Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
+    // The console's output is piped (node then prints TAP) and passed on, so a file that hit the limit can be named. Scanned line by line (only a partial-line remainder is kept): a failing top-level `not ok N - <file>` followed by a
     // testTimeoutFailure names a file that ran out of time.
     const timedOutFiles: string[] = [];
     const tapFailures: string[] = [];
@@ -489,8 +488,7 @@ export async function runTests(o: RunOptions): Promise<number> {
         log(`wolfpack test: could not start the test runner: ${e.message}`);
         res(1);
       });
-      // Settle on the process's exit, not on its pipe closing: a grandchild that inherited the pipe would hold the run open.
-      // After a short drain the group is killed and the pipe destroyed.
+      // Settle on the process's exit, not on its pipe closing: a grandchild that inherited the pipe would hold the run open. After a short drain the group is killed and the pipe destroyed.
       child.on("exit", (c, sig) => {
         const result = c ?? (sig ? 128 + (SIGNUM[sig] ?? 1) : 1);
         const out = child.stdout;

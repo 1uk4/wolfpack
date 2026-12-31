@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type Closure, consoleTestFiles, hashFiles, listFiles, openResolver, relatedTests, type Resolver } from "./test-closure.js";
+import { type Closure, consoleTestFiles, gitNames, hashFiles, listFiles, openResolver, readIfPresent, relatedTests, type Resolver } from "./test-closure.js";
 
 const DEFAULT_CACHE_DIR = join(homedir(), ".cache", "wolfpack", "test-results");
 const MAX_AGE_MS = 14 * 86_400_000;
@@ -50,13 +50,8 @@ const gitOut = (root: string, args: string[]) =>
   execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
 
 const fileHash = (root: string, rel: string) => {
-  try {
-    return createHash("sha256")
-      .update(readFileSync(join(root, rel)))
-      .digest("hex");
-  } catch {
-    return "gone";
-  }
+  const content = readIfPresent(join(root, rel));
+  return content ? createHash("sha256").update(content).digest("hex") : "gone";
 };
 
 /**
@@ -239,8 +234,8 @@ export function cacheKeyInfo(i: KeyInput): KeyInfo {
     ENV_ALLOW_LIST.map((k) => `${k}=${env[k] ?? ""}`).join("\n"),
   ];
   if ("why" in sel) {
-    const dirty = gitOut(root, ["diff", "--name-only", "HEAD"]).split("\n").filter(Boolean);
-    const untracked = gitOut(root, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
+    const dirty = gitNames(root, ["diff", "--name-only", "HEAD"]);
+    const untracked = gitNames(root, ["ls-files", "--others", "--exclude-standard"]);
     const changed = [...new Set([...dirty, ...untracked])].sort().map((f) => `${f}=${fileHash(root, f)}`);
     const lock = ["package-lock.json", "pnpm-lock.yaml"].find((f) => existsSync(join(root, f)));
     return {

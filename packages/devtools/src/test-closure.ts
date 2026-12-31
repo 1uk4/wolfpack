@@ -15,7 +15,7 @@
  */
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { builtinModules } from "node:module";
 import { dirname, join, normalize, relative } from "node:path";
 
@@ -622,17 +622,30 @@ export function openResolver(rootIn: string, tick?: () => void): Resolver {
   };
 }
 
-/** Content hash of root-relative files (missing ones count as "gone"). */
+/** A file's content, undefined when deleted; else throws (also a dangling symlink), so no stored pass can match. */
+export function readIfPresent(path: string): Buffer | undefined {
+  try {
+    return readFileSync(path);
+  } catch (err) {
+    if (!lstatSync(path, { throwIfNoEntry: false })) return undefined;
+    throw err;
+  }
+}
+
+/** The file names a git command lists. NUL-separated (`-z`): without it git quotes unusual names. Throws on a name that is not UTF-8. */
+export function gitNames(root: string, args: string[]): string[] {
+  const out = execFileSync("git", [...args, "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] });
+  if (out.includes("\uFFFD")) throw new Error("a file name is not UTF-8");
+  return out.split("\0").filter(Boolean);
+}
+
+/** Content hash of root-relative files (deleted ones count as "gone"). */
 export function hashFiles(root: string, files: string[], tick?: () => void): string {
   const h = createHash("sha256");
   for (const f of files) {
     tick?.();
     h.update(`${f}\0`);
-    try {
-      h.update(readFileSync(join(root, f)));
-    } catch {
-      h.update("gone");
-    }
+    h.update(readIfPresent(join(root, f)) ?? "gone");
     h.update("\0");
   }
   return h.digest("hex");
@@ -640,8 +653,8 @@ export function hashFiles(root: string, files: string[], tick?: () => void): str
 
 /** Tracked and untracked (not ignored) files matching `re`, root-relative. */
 export function listFiles(root: string, re: RegExp): string[] {
-  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
-  return [...new Set(out.split("\n").filter((f) => f && re.test(f) && existsSync(join(root, f))))].sort();
+  const names = gitNames(root, ["ls-files", "--cached", "--others", "--exclude-standard"]);
+  return [...new Set(names.filter((f) => re.test(f) && existsSync(join(root, f))))].sort();
 }
 
 /** The console's test files (apps/console/src and apps/console/scripts, next to their sources; run with tsx --test). */

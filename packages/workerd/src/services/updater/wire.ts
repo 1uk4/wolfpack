@@ -85,7 +85,7 @@ export function startAutoUpdate(updater: Updater, subscription: () => Subscripti
     if (sub.mode === "off") return;
     const st = updater.status();
     if (st?.state === "waiting-idle" && st.pendingIdle) {
-      updater.run({ trigger: st.trigger === "auto" ? "auto" : "button", ...(st.trigger === "channel" && st.channel ? { channel: st.channel } : {}) });
+      updater.run({ trigger: st.trigger === "auto" ? "auto" : "button" });
       return;
     }
     if (sub.mode === "auto") updater.run({ trigger: "auto" });

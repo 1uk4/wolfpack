@@ -82,7 +82,9 @@ export function buildContext(m: ContextModules): WolfdContext {
       };
     },
     runningThreads: () =>
-      [...threads.values()].filter((t) => t.isRunning).map((t) => ({ title: t.summary.title, ...(t.isChild ? { subagent: true as const } : {}) })),
+      [...threads.values()]
+        .filter((t) => t.isRunning)
+        .map((t) => ({ ...(t.summary.kind === "home" ? {} : { title: t.summary.title }), ...(t.isChild ? { subagent: true as const } : {}) })),
     pendingCards: () => [...threads.values()].flatMap((t) => t.cards.pendingAll()),
     checkThread: (id) => registry.checkThread(id),
     assertOpen: (t) => grad.assertOpen(t),

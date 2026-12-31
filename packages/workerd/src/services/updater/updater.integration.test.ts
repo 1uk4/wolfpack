@@ -461,7 +461,7 @@ describe("updater waiting for busy wolves", () => {
     u.run();
     await u.done();
     expect(seen).toEqual([
-      [[{ wolf: "wolfa", what: "x".repeat(60), subagent: true }, { wolf: "wolfb" }], 0],
+      [[{ wolf: "wolfa", what: `${"x".repeat(59)}…`, subagent: true }, { wolf: "wolfb" }], 0],
       [
         [
           { wolf: "wolfa", what: "job-1" },
@@ -487,5 +487,38 @@ describe("updater waiting for busy wolves", () => {
     u.run();
     await u.done();
     expect(readStatus(root)).toMatchObject({ state: "waiting-idle", blocked, waitingOn: [{ wolf: "wolfa", what: "build-check" }] });
+  });
+
+  it("keeps waiting when a wolf is busy again just before the switch, up to the same deadline", async () => {
+    publish("1.1.0");
+    const looks = [true, false, true, true, false, false];
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => looks.shift() ?? false } });
+    u.run();
+    await u.done();
+    expect(launched).toHaveLength(1);
+    expect(readStatus(root)).toMatchObject({ state: "restarting" });
+    expect(readStatus(root)!.waitingOn).toBeUndefined();
+  });
+
+  it.each([
+    ["off", undefined, "stays"],
+    ["off", "retries", "stays"],
+    ["button", "stays", "retries"],
+  ] as const)("reads a wait nobody runs by the mode now (mode %s, saved %s: %s)", (mode, saved, blocked) => {
+    const { u, root } = mk({ subscription: () => ({ channel: "stable", mode, runtime: "bundle" }) });
+    writeStatus(root, { state: "waiting-idle", pendingIdle: true, ...(saved ? { blocked: saved } : {}) });
+    expect(u.status()).toMatchObject({ state: "waiting-idle", blocked });
+  });
+
+  it("keeps the channel of a blocked switch when it is started again without one", async () => {
+    publish("1.1.0");
+    let busy = true;
+    const { u, root } = mk({ wolves: { names: () => ["wolfa"], busy: async () => busy }, idleTimeoutMs: 0 });
+    u.run({ channel: "main" });
+    await u.done();
+    busy = false;
+    u.run({ trigger: "button" });
+    await u.done();
+    expect(readStatus(root)).toMatchObject({ state: "restarting", trigger: "channel", channel: "main" });
   });
 });

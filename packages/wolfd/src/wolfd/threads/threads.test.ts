@@ -459,4 +459,15 @@ describe("what a busy wolf runs", () => {
     );
     child.open();
   }, 20000);
+
+  it("sends no title for a busy home thread", async () => {
+    const home = gated("done");
+    tw = await startTestWolf({ script: [home.step] });
+    await tw.client.submit(tw.home, "work", { whenBusy: "reject" });
+    const url = tw.url;
+    await vi.waitFor(async () =>
+      expect(((await (await fetch(`${url}/v1/wolves`, { headers: { "x-wolfpack-running": "1" } })).json()) as { running: unknown }).running).toEqual([{}]),
+    );
+    home.open();
+  });
 });

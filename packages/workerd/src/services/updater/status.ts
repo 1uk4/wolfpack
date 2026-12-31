@@ -2,7 +2,7 @@
  * The updater's state on disk (docs/design/one-update-path.md, Contract): `<root>/update/status.json` and `<root>/update/lock`.
  * workerd presence carries the status through `toUpdateState`.
  */
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
+import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
@@ -84,7 +84,9 @@ export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: num
   const next: UpdateStatus = { ...(readStatus(root) ?? idleStatus(now)), ...patch, updatedAt: new Date(now).toISOString() };
   mkdirSync(updateDir(root), { recursive: true, mode: 0o755 });
   const tmp = `${statusFile(root)}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o644 });
+  const mode = next.waitingOn?.some((w) => w.what) ? 0o600 : 0o644;
+  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode });
+  chmodSync(tmp, mode);
   renameSync(tmp, statusFile(root));
   return next;
 }

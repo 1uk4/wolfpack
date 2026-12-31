@@ -117,6 +117,7 @@ class Child {
   startedAt = 0;
   saving = false;
   savedAt = 0;
+  answered?: { at: number; running: false | RunningWork[] };
   stop: { proc: ChildProcess; done: Promise<void> } | null = null;
   rearm: (() => void) | null = null;
   timer: NodeJS.Timeout | null = null;
@@ -386,6 +387,7 @@ export class Supervisor implements WolfRegistry {
     c.proc = proc;
     c.saving = false;
     c.savedAt = 0;
+    c.answered = undefined;
     this.listenForSignIn(c, proc, proc.stdio[3] as Socket);
     this.line(c, `supervisor: spawned pid ${proc.pid ?? "?"}`);
     this.pipeLines(c, proc.stdout!, "");
@@ -503,17 +505,20 @@ export class Supervisor implements WolfRegistry {
   }
 
   async wolfRunning(name: string): Promise<false | RunningWork[]> {
-    const url = this.children.get(name)?.url;
-    if (!url) return false;
+    const c = this.children.get(name);
+    if (!c?.url) return false;
     try {
-      const b = (await getJson(url, "/v1/wolves", 2000, Infinity, { "x-wolfpack-running": "1" })) as {
+      const b = (await getJson(c.url, "/v1/wolves", 2000, Infinity, { "x-wolfpack-running": "1" })) as {
         wolves?: { name?: string; status?: string }[];
         running?: RunningWork[];
       };
-      if (!(b.wolves ?? []).some((w) => w.name === name && w.status === "busy")) return false;
-      return (b.running ?? []).map((r) => ({ title: r.title, ...(r.subagent ? { subagent: true } : {}) }));
-    } catch {
-      return false;
+      const busy = (b.wolves ?? []).some((w) => w.name === name && w.status === "busy");
+      const running = busy && (b.running ?? []).map((r) => ({ ...(r.title ? { title: r.title } : {}), ...(r.subagent ? { subagent: true } : {}) }));
+      c.answered = { at: Date.now(), running };
+      return running;
+    } catch (e) {
+      const slow = /timeout|abort/i.test(`${(e as Error).name} ${(e as Error).message}`);
+      return slow && c.answered && Date.now() - c.answered.at < 30 * 60_000 ? c.answered.running : false;
     }
   }
 

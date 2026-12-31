@@ -35,7 +35,7 @@ export interface Subscription {
 }
 
 export interface RunningWork {
-  title: string;
+  title?: string;
   subagent?: boolean;
 }
 export interface Wolves {
@@ -184,6 +184,11 @@ export function createUpdater(d: UpdaterDeps): Updater {
     return currentVersion(d.root);
   }
 
+  const cut = (title: string): string => {
+    const c = Array.from(title);
+    return c.length > 60 ? `${c.slice(0, 59).join("")}…` : title;
+  };
+
   async function busyNow(): Promise<WaitingOn[]> {
     if (!d.wolves) return [];
     const each = await Promise.all(
@@ -191,7 +196,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
         const r = await d.wolves!.busy(wolf).catch(() => false as const);
         if (r === false) return [];
         if (r === true || r.length === 0) return [{ wolf }];
-        return r.map((w) => ({ wolf, what: Array.from(w.title).slice(0, 60).join(""), ...(w.subagent ? { subagent: true } : {}) }));
+        return r.map((w) => ({ wolf, ...(w.title ? { what: cut(w.title) } : {}), ...(w.subagent ? { subagent: true } : {}) }));
       }),
     );
     return each.flat();
@@ -282,6 +287,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
       rolledBack: false,
       pendingIdle: false,
       startedAt,
+      waitingOn: undefined,
+      waitingMore: undefined,
     });
     const r = await launchWatchdog(to, from, restart);
     if (!r.ok) {
@@ -291,20 +298,17 @@ export function createUpdater(d: UpdaterDeps): Updater {
     }
   }
 
-  async function waitIdle(force: boolean): Promise<{ ready: boolean; waited: boolean }> {
-    let on = force ? [] : await busyNow();
-    if (on.length === 0) return { ready: true, waited: false };
+  async function waitIdle(on: WaitingOn[], until: number): Promise<boolean> {
     waiting(on);
-    const until = now() + idleTimeout;
     while (now() < until) {
       await sleep(idlePoll);
       const next = await busyNow();
-      if (next.length === 0) return { ready: true, waited: true };
+      if (next.length === 0) return true;
       if (JSON.stringify(next) !== JSON.stringify(on)) waiting(next);
       on = next;
     }
     giveUp(on);
-    return { ready: false, waited: true };
+    return false;
   }
 
   const install = (entry: ManifestBundle): Promise<void> =>
@@ -330,6 +334,9 @@ export function createUpdater(d: UpdaterDeps): Updater {
         rolledBack: false,
         pendingIdle: false,
         startedAt,
+        blocked: null,
+        waitingOn: undefined,
+        waitingMore: undefined,
       });
       const first = await fetchBundleEntry(d.manifestUrl(channel), f);
       if (!first) {
@@ -338,7 +345,9 @@ export function createUpdater(d: UpdaterDeps): Updater {
         return;
       }
       let entry: ManifestBundle = first;
-      for (let round = 0; round < 3; round++) {
+      let until: number | undefined;
+      let late: WaitingOn[] = [];
+      for (let changes = 0; changes < 3;) {
         if (!safeVersion(entry.version)) throw new UpdateError("manifest", "the manifest names an unusable bundle version");
         const cmp = from ? compareVersions(from, entry.version) : -1;
         if (from === entry.version || cmp === 0) {
@@ -367,26 +376,24 @@ export function createUpdater(d: UpdaterDeps): Updater {
           log(`updater: dry run: ${entry.version} is unpacked and verified; the switch and the restarts were skipped`);
           return;
         }
-        const idle = await waitIdle(a.force === true);
-        if (!idle.ready) {
+        const on = a.force === true ? [] : late.length > 0 ? late : await busyNow();
+        if (on.length > 0 && !(await waitIdle(on, (until ??= now() + idleTimeout)))) {
           log("updater: wolves stayed busy; the update stays pending");
           return; // waiting-idle with pendingIdle: the next run finishes it
         }
-        if (idle.waited) {
+        if (until !== undefined) {
           const fresh = await fetchBundleEntry(d.manifestUrl(channel), f);
           // A manifest without a bundle offers nothing newer: keep the verified one.
           if (fresh && fresh.version !== entry.version) {
             log(`updater: a newer release (${fresh.version}) appeared while waiting; using it`);
             entry = fresh;
+            late = [];
+            changes++;
             continue;
           }
         }
-        const late = a.force === true ? [] : await busyNow();
-        if (late.length > 0) {
-          // Busy again at the last moment: never restart under a running wolf.
-          giveUp(late);
-          return;
-        }
+        late = a.force === true ? [] : await busyNow();
+        if (late.length > 0) continue; // never restart under a running wolf
         await switchAndRestart(entry.version, from, restart, trigger, startedAt);
         return;
       }
@@ -426,7 +433,8 @@ export function createUpdater(d: UpdaterDeps): Updater {
     const release = acquireLock(d.root, now());
     if (!release) return { ok: false, code: "update_busy", message: "an update is already running" };
     busy = true;
-    job = runJob(a, restart, release);
+    const pending = !a.channel && st?.state === "waiting-idle" && st.trigger === "channel" ? st.channel : null;
+    job = runJob(pending ? { ...a, channel: pending, trigger: "channel" } : a, restart, release);
     return { ok: true, started: true };
   }
 
@@ -460,7 +468,10 @@ export function createUpdater(d: UpdaterDeps): Updater {
     init,
     status: () => {
       applyChannelSwitch();
-      return readStatus(d.root);
+      const st = readStatus(d.root);
+      const off = d.subscription().mode === "off";
+      if (st?.state !== "waiting-idle" || !(st.blocked || (off && !busy))) return st;
+      return { ...st, blocked: off ? "stays" : "retries" };
     },
     runningVersion,
     previous: () => {

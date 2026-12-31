@@ -441,13 +441,12 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
     registrySeed: { domainsYaml: args.seedDomains, wolfYamls: args.seedWolves },
   });
   if (args.command === "dev") log("hubd dev: DEV MODE. Writes are local-only to this snapshot and are NEVER pushed back to the source host.");
-  log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
-  const notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
+  let notifier: ReturnType<typeof startSdNotify> | undefined;
   let closing = false;
   const stop = () => {
     if (closing) return;
     closing = true;
-    notifier.stop();
+    notifier?.stop();
     void hub.close().then(
       () => process.exit(0),
       () => process.exit(1),
@@ -464,6 +463,8 @@ export async function main(argv: string[], env = process.env, log: (m: string) =
       "SIGUSR2",
       makeWindowHandler(() => hub.runCuratorOnce(), windowMax, log),
     );
+  log(`hubd listening on ${hub.url} (data dir ${dataDir})`);
+  notifier = startSdNotify({ env }); // systemd READY=1 + watchdog pings (work-wolfpack-94pN3co); no-op without NOTIFY_SOCKET
   return hub;
 }
 

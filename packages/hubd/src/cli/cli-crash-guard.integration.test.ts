@@ -81,6 +81,13 @@ net.Server.prototype.close = function (done) {
 };
 process.on("SIGTERM", () => console.log("got SIGTERM"));`;
 
+const stopOnListening = `const write = process.stdout.write.bind(process.stdout);
+process.stdout.write = (chunk, ...rest) => {
+  const sent = write(chunk, ...rest);
+  if (String(chunk).includes("listening on")) process.kill(process.pid, "SIGTERM");
+  return sent;
+};`;
+
 describe("hubd crash guard (real process)", () => {
   it("stays up after a stray rejection, still answers, and counts it", async () => {
     await boot(`process.on("SIGUSR2", () => void Promise.reject(new Error("stray")));`);
@@ -104,6 +111,11 @@ net.Server.prototype.listen = function (...args) {
     expect(await exited).toBe(1);
     expect(out).toMatch(/\[hubd\] Unhandled rejection during startup[\s\S]*early/);
     expect(out).not.toContain("listening");
+  });
+
+  it("closes cleanly on a SIGTERM sent the moment it says it is listening", async () => {
+    await boot(stopOnListening);
+    expect(await exited).toBe(0);
   });
 
   it("exits 1 on SIGTERM when a close fails", async () => {

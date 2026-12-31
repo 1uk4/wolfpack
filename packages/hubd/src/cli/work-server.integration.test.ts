@@ -54,6 +54,23 @@ describe("hubd work-server", () => {
     expect(await a.exited).toBe(0);
   }, 60_000);
 
+  it("exits 0 on a SIGTERM sent the moment its ready line is written", async () => {
+    const preload = `const write = process.stdout.write.bind(process.stdout);
+process.stdout.write = (chunk, ...rest) => {
+  const sent = write(chunk, ...rest);
+  if (String(chunk).includes('"url"')) process.kill(process.pid, "SIGTERM");
+  return sent;
+};`;
+    const dir = mkdtempSync(join(tmpdir(), "ws-stop-"));
+    dirs.push(dir);
+    const child = spawn(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(preload)}`, cli, "work-server", "--ledger-dir", dir], {
+      stdio: ["pipe", "ignore", "ignore"],
+      env: { PATH: process.env.PATH },
+    });
+    kids.push(child);
+    expect(await new Promise((r) => child.once("exit", r))).toBe(0);
+  });
+
   it("exits when stdin closes (the parent died)", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hubd-ws-"));
     dirs.push(dir);

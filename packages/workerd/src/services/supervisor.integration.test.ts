@@ -575,6 +575,38 @@ describe("Supervisor.restartWolf", { timeout: 20_000 }, () => {
     expect(sup.status()[0].pid).not.toBe(pid);
     expect(sc.calls).toEqual([]);
   });
+
+  it.each(["socket", "tcp"] as const)("starts a plain child once per restart (%s), so it can be restarted again", async (transport) => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, transport, backoff: { baseMs: 100 }, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    for (const spawned of [2, 3]) {
+      await sup.restartWolf("alpha");
+      await until(() => sup!.status()[0].state === "online", 8000, "back online");
+      await new Promise((r) => setTimeout(r, 500));
+      expect(lines.filter((l) => l.includes("spawned pid"))).toHaveLength(spawned);
+      expect(sup.status()[0]).toMatchObject({ state: "online", adopted: false, restarts: 0, nextRestartInMs: null });
+    }
+  });
+
+  it("takes the place of a crash restart that is already waiting", async () => {
+    const m = makeWolves("alpha");
+    root = m.root;
+    const lines: string[] = [];
+    sup = new Supervisor({ wolves: m.wolves, command: FAKE_COMMAND, backoff: { baseMs: 1500 }, log: (l) => lines.push(l) });
+    sup.start();
+    await sup.whenSettled();
+    await crash(sup.upstream("alpha")!);
+    await until(() => sup!.status()[0].state === "restarting", 8000, "crash restart waiting");
+    await sup.restartWolf("alpha");
+    await until(() => sup!.status()[0].state === "online", 8000, "back online");
+    await new Promise((r) => setTimeout(r, 2000));
+    expect(lines.filter((l) => l.includes("spawned pid"))).toHaveLength(2);
+    expect(sup.status()[0]).toMatchObject({ state: "online", adopted: false });
+  });
 });
 
 describe("Supervisor (Pack key file)", { timeout: 20_000 }, () => {

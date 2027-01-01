@@ -2,6 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
+import { pidAlive, startOf } from "../config/host-lock.js";
 import { forgetCommand, recordEnv } from "./command-record.js";
 
 /**
@@ -63,32 +64,27 @@ export function taggedOwners(): ReadonlySet<string> {
 }
 
 let wolfdTag = "";
-/** Start time of a process as one token (`ps -o lstart=`, same on Mac and Linux), undefined when it does not exist. */
+/** Start time of a process as one token, in UTC and the C locale; undefined when it cannot be read. */
 export function processStart(pid: number): string | undefined {
-  try {
-    return (
-      execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { encoding: "utf8" })
-        .trim()
-        .replace(/\s+/g, "_") || undefined
-    );
-  } catch {
-    return undefined;
-  }
+  return startOf(pid, undefined, true)?.replace(/\s+/g, "_");
 }
 /** Called once at wolfd start: every bash command it runs is tagged `<instance>:<pid>:<start>`, so a watchdog tells its own processes from another wolfd's. → the instance id. */
 export function setWolfdIdentity(): string {
-  const id = randomBytes(4).toString("hex");
+  const id = `u${randomBytes(4).toString("hex")}`;
   wolfdTag = `${id}:${process.pid}:${processStart(process.pid) ?? "?"}`;
   return id;
 }
 /** Splits WOLFPACK_WOLFD; undefined when it is empty or malformed. */
 export function parseWolfd(v: string): { id: string; pid: number; start: string } | undefined {
-  const m = /^([0-9a-f]+):(\d+):(\S+)$/.exec(v);
-  return m ? { id: m[1]!, pid: +m[2]!, start: m[3]! } : undefined;
+  const m = /^(u?)([0-9a-f]+):(\d+):(\S+)$/.exec(v);
+  // no `u` (on the id, so that older wolfds skip ours): the start is in an unknown time zone, so it proves nothing
+  return m ? { id: m[1]! + m[2]!, pid: +m[3]!, start: m[1] ? m[4]! : "?" } : undefined;
 }
-/** Is the wolfd named by a tag still the same running process? */
+/** False only on proof that the wolfd named by a tag is gone. */
 export function wolfdAlive(w: { pid: number; start: string }): boolean {
-  return processStart(w.pid) === w.start;
+  if (!pidAlive(w.pid)) return false;
+  const start = w.start === "?" ? undefined : processStart(w.pid);
+  return start === undefined || start === w.start;
 }
 
 /** Tags a bash execution's env with its owner and a fresh command id; the id is recorded for the enclosing `reapAfterBash`. */

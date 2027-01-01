@@ -2,13 +2,15 @@ import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { RECORD_HOOK } from "./command-record.js";
-import { listTaggedAsync, parseWolfd, processStart, type TaggedProc } from "./proc-tag.js";
+import { pidAlive } from "../config/host-lock.js";
+import { RECORD_HOOK, recordHost } from "./command-record.js";
+import { listTaggedAsync, parseWolfd, type TaggedProc } from "./proc-tag.js";
 
 interface Row {
   pid: number;
   ppid: number;
   pgid: number;
+  start: string;
   startedAt: number;
 }
 type Wolfd = NonNullable<ReturnType<typeof parseWolfd>>;
@@ -22,10 +24,12 @@ interface CommandRecord {
 
 const PS_TIMEOUT_MS = 10_000;
 const GONE_WAIT_MS = 2_000;
+const RETRY_MS = 5_000;
+const RETRIES = 12;
 
 async function processTable(): Promise<Map<number, Row>> {
   const { stdout } = await promisify(execFile)("ps", ["-axww", "-o", "pid=,ppid=,pgid=,lstart="], {
-    env: { ...process.env, LC_ALL: "C" },
+    env: { ...process.env, LC_ALL: "C", TZ: "UTC" },
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: PS_TIMEOUT_MS,
@@ -34,23 +38,18 @@ async function processTable(): Promise<Map<number, Row>> {
   const rows = new Map<number, Row>();
   for (const line of stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
-    if (m) rows.set(+m[1]!, { pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, startedAt: Date.parse(m[4]!) });
+    if (m) rows.set(+m[1]!, { pid: +m[1]!, ppid: +m[2]!, pgid: +m[3]!, start: m[4]!.replace(/\s+/g, "_"), startedAt: Date.parse(`${m[4]!} UTC`) });
   }
   return rows;
 }
 
-function readRecords(dir: string, log: (line: string) => void): CommandRecord[] {
-  let names: string[];
-  try {
-    names = readdirSync(dir).filter((n) => n !== RECORD_HOOK);
-  } catch {
-    return [];
-  }
+function readRecords(dir: string, names: string[], log: (line: string) => void): CommandRecord[] {
   return names.flatMap((name) => {
     const file = join(dir, name);
     try {
-      const m = /^(\d+) (\S+) ([0-9a-f]+) (keep|-)\n$/.exec(readFileSync(file, "utf8"));
+      const m = /^(\d+) (\S+) ([0-9a-f]+) (keep|-) (\S+)\n$/.exec(readFileSync(file, "utf8"));
       const wolfd = m && parseWolfd(m[2]!);
+      if (m && m[5] !== recordHost()) return [];
       if (m && wolfd && +m[1]! > 1) return [{ pid: +m[1]!, wolfd, cmdId: m[3]!, keep: m[4] === "keep", writtenAt: statSync(file).mtimeMs }];
       log(`ignoring a damaged command record: ${name}`);
       rmSync(file, { force: true });
@@ -62,10 +61,9 @@ function readRecords(dir: string, log: (line: string) => void): CommandRecord[] 
 }
 
 function isDead(w: Wolfd, rows: Map<number, Row>): boolean {
-  if (w.start === "?") return false;
-  if (!rows.has(w.pid)) return true;
-  const start = processStart(w.pid);
-  return start !== undefined && start !== w.start;
+  if (!pidAlive(w.pid)) return true;
+  const start = rows.get(w.pid)?.start;
+  return w.start !== "?" && start !== undefined && start !== w.start;
 }
 
 function withDescendants(roots: Iterable<number>, rows: Map<number, Row>): Set<number> {
@@ -90,11 +88,11 @@ function kill(target: number): void {
   }
 }
 
-async function sweep(dir: string, records: CommandRecord[], log: (line: string) => void): Promise<void> {
+async function sweep(dir: string, records: CommandRecord[], log: (line: string) => void): Promise<boolean> {
   const tagged: TaggedProc[] = await listTaggedAsync(undefined, PS_TIMEOUT_MS);
   const rows = await processTable();
   const dead = records.filter((r) => isDead(r.wolfd, rows));
-  if (!dead.length) return;
+  if (!dead.length) return true;
 
   const ids = new Set(dead.map((r) => r.cmdId));
   const targets = new Set(tagged.filter((p) => ids.has(p.cmdId)).map((p) => p.pid));
@@ -104,12 +102,10 @@ async function sweep(dir: string, records: CommandRecord[], log: (line: string) 
   for (const r of dead) {
     const shell = rows.get(r.pid);
     const members = [...rows.values()].filter((p) => p.pgid === r.pid).map((p) => p.pid);
-    // the shell wrote the record just after it started: anything newer under its pid is another process
     const age = shell ? r.writtenAt - shell.startedAt : Number.NaN;
     if (shell?.pgid === r.pid && age > -1_000 && age < 60_000) {
       groups.push(r.pid);
       for (const pid of withDescendants(members, rows)) {
-        // macOS hides the env of system binaries, so under a command that names WOLFPACK_KEEP a child there may be the kept one
         if (r.keep && pid !== r.pid && !envKnown.has(pid)) {
           spared.add(pid);
           log(`leaving process ${pid} alone: its command names WOLFPACK_KEEP and its env cannot be read`);
@@ -138,14 +134,30 @@ async function sweep(dir: string, records: CommandRecord[], log: (line: string) 
   const left = [...targets].filter(alive);
   if (left.length) log(`processes of a killed wolfd are still running: ${left.join(", ")}`);
   if (targets.size) log(`ended ${targets.size - left.length} processes a killed wolfd left running`);
+  if (left.length) return false;
   for (const r of dead) rmSync(join(dir, r.cmdId), { force: true });
+  return true;
 }
 
-export async function endDeadCommands(dir: string, log: (line: string) => void): Promise<void> {
+function recordNames(dir: string): string[] {
   try {
-    const records = readRecords(dir, log);
-    if (records.length) await sweep(dir, records, log);
-  } catch (e) {
-    log(`could not end the commands a killed wolfd left running: ${String(e)}`);
+    return readdirSync(dir).filter((n) => n !== RECORD_HOOK);
+  } catch {
+    return [];
   }
+}
+
+export async function endDeadCommands(dir: string, log: (line: string) => void, retryMs = RETRY_MS): Promise<void> {
+  let names = recordNames(dir);
+  const attempt = async (retries: number): Promise<void> => {
+    try {
+      const records = readRecords(dir, names, log);
+      if (!records.length || (await sweep(dir, records, log))) return;
+      names = records.map((r) => r.cmdId);
+    } catch (e) {
+      log(`could not end the commands a killed wolfd left running: ${String(e)}`);
+    }
+    if (retries > 0) setTimeout(() => void attempt(retries - 1), retryMs).unref();
+  };
+  await attempt(RETRIES);
 }

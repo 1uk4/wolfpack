@@ -5,9 +5,6 @@ import { WorkingShimmer } from "../ui/working-shimmer";
 import { Bot, ChevronDown, ChevronRight, Eye, MessageSquare, Moon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
-import type { SubagentSummary } from "@wolfpack/protocol";
-import { useSubagentModal } from "../app/subagent-opener";
-import { treeIndentClass } from "../ui/layout";
 import { THREAD_COLORS } from "@wolfpack/protocol";
 import { cn } from "../ui/cn";
 import { pushEscLayer } from "../ui/dismiss";
@@ -245,9 +242,6 @@ export function WolfBadge({ wolf, counts }: { wolf: FrameWolf; counts?: WolfCoun
   );
 }
 
-/** The role line a wolf's home shows when idle. */
-export const HOME_ROLE = "orchestrator";
-
 export type WolfFold = { expanded: boolean; onToggle: () => void };
 
 /** The wolf row's content, shared by the home-thread link and the header with no thread: mark, name, subtitle, presence. While `working` the mark itself is the shimmer, so the subtitle carries text only. */
@@ -269,27 +263,44 @@ export function WolfRowBody({
           {working ? <WorkingShimmer size="inline" color={wolfHex(wolf.color) ?? "currentColor"} /> : <OrchestratorMark hex={wolfHex(wolf.color)} />}
           <span className="truncate">{wolf.name}</span>
         </span>
-        <span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">
-          {subtitle ?? HOME_ROLE}
-        </span>
+        {subtitle ? (
+          <span data-testid="session-meta" className="block truncate text-xs text-muted-foreground">
+            {subtitle}
+          </span>
+        ) : null}
       </span>
       <WolfBadge wolf={wolf} counts={counts} />
     </>
   );
 }
 
-/** The fold control at a wolf row's left edge: its own button (never navigates), 44px wide on touch. */
-export function WolfFoldButton({ wolf, fold }: { wolf: string; fold: WolfFold }): ReactNode {
+/** A row's fold control at its left edge: its own button (never navigates), 44px wide on touch. */
+export function FoldButton({
+  label,
+  fold,
+  testid,
+  wolf,
+  className,
+}: {
+  label: string;
+  fold: WolfFold;
+  testid: string;
+  wolf?: string;
+  className?: string;
+}): ReactNode {
   const Chevron = fold.expanded ? ChevronDown : ChevronRight;
   return (
     <button
       type="button"
-      data-testid="wolf-fold"
+      data-testid={testid}
       data-wolf={wolf}
       aria-expanded={fold.expanded}
-      aria-label={`${fold.expanded ? "Fold" : "Unfold"} ${wolf}`}
+      aria-label={`${fold.expanded ? "Fold" : "Unfold"} ${label}`}
       onClick={fold.onToggle}
-      className="absolute inset-y-0 left-0 z-10 flex w-8 items-center justify-center rounded-l-lg text-muted-foreground hover:text-foreground max-md:w-11"
+      className={cn(
+        "absolute inset-y-0 left-0 z-10 flex w-8 items-center justify-center rounded-l-lg text-muted-foreground hover:text-foreground max-md:w-11",
+        className,
+      )}
     >
       <Chevron className="size-3" aria-hidden="true" />
     </button>
@@ -314,13 +325,12 @@ export function WolfHeaderRow({
       data-testid="wolf-header"
       data-wolf={wolf.name}
       className={cn(
-        "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pr-3",
-        fold ? "pl-8 max-md:pl-11" : "pl-3",
+        "group/row relative mb-0.5 flex min-h-11 w-full items-center gap-2 rounded-lg py-2 pl-8 pr-3 max-md:pl-11",
         menu && "pr-9 max-md:pr-12",
         !wolf.online && "opacity-50",
       )}
     >
-      {fold ? <WolfFoldButton wolf={wolf.name} fold={fold} /> : null}
+      {fold ? <FoldButton testid="wolf-fold" wolf={wolf.name} label={wolf.name} fold={fold} /> : null}
       <div className="flex min-w-0 grow items-center gap-2" {...handle}>
         <WolfRowBody wolf={wolf} counts={counts} />
       </div>
@@ -430,97 +440,6 @@ export function NotifyToggle({ onOpen }: { onOpen?: (() => void) | undefined }):
       >
         {on ? "Notifications on" : "Notify me"}
       </button>
-    </div>
-  );
-}
-
-/** What a nested subagent row reads from a thread (a sidebar summary or the chat bar's BarThread). */
-export type SubagentRowThread = { id: string; title: string; status?: string; agent?: string; state?: string; taskId?: string; parentThreadId?: string };
-
-/** A subagent's compact, indented row: "title · agent", the shimmer while it runs. A plain click opens its pane over the current page; a modified click keeps the thread route. Shared by the sidebar and the chat bar's rows. */
-export function SubagentRow({
-  t,
-  route,
-  active,
-  selected = false,
-  offline = false,
-  dot,
-  wolf,
-  go,
-  afterOpen,
-  testid = "session-row",
-}: {
-  t: SubagentRowThread;
-  route: string;
-  active: boolean;
-  selected?: boolean;
-  offline?: boolean;
-  dot: string | undefined;
-  wolf: { color?: string | undefined } | undefined;
-  go: (route: string, e: MouseEvent) => void;
-  afterOpen?: () => void;
-  testid?: string;
-}): ReactNode {
-  const opener = useSubagentModal();
-  const running = t.state === "running" || t.status === "busy";
-  const openPane = (e: MouseEvent) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    opener.openSubagent({ ...t, kind: "subagent", parentThreadId: t.parentThreadId ?? "" } as unknown as SubagentSummary);
-    afterOpen?.();
-  };
-  const drag = useRouteDrag(route);
-  const taskRoute = t.taskId ? `/work?id=${encodeURIComponent(t.taskId)}` : null;
-  const accent = { "--thread-accent": dot ?? "transparent" } as CSSProperties;
-  return (
-    <div
-      data-testid="row-wrap"
-      className={cn(
-        treeIndentClass(2),
-        "relative mb-px flex items-center rounded-md text-xs leading-5 text-muted-foreground transition-colors hover:bg-accent",
-        offline && "opacity-50",
-        active && "bg-accent text-foreground shadow-[inset_2px_0_0_var(--thread-accent)]",
-        selected && !active && "bg-accent/60 ring-1 ring-border",
-      )}
-      style={accent}
-    >
-      <a
-        href={`#${route}`}
-        {...(drag as object)}
-        onClick={openPane}
-        aria-current={active ? "page" : undefined}
-        data-testid={testid}
-        data-thread={t.id}
-        data-selected={selected || undefined}
-        data-offline={offline || undefined}
-        title={offline ? "offline" : undefined}
-        data-compact="true"
-        className="flex min-h-11 min-w-0 grow items-center gap-1.5 pl-2 pr-2"
-      >
-        <span data-testid="subagent-glyph" className={cn("inline-flex shrink-0", t.state === "failed" && "text-destructive")}>
-          {running ? (
-            <WorkingShimmer size="inline" color={wolfHex(wolf?.color) ?? "currentColor"} />
-          ) : (
-            <WolfpackMark className={cn("size-[13px]", t.state === "failed" ? "text-destructive" : "text-muted-foreground")} />
-          )}
-        </span>
-        <span className="min-w-0 grow truncate">
-          <span className="font-prose">{t.title}</span>
-          <span> · {t.agent ?? "agent"}</span>
-        </span>
-      </a>
-      {taskRoute ? (
-        <a
-          href={`#${taskRoute}`}
-          onClick={(e) => go(taskRoute, e)}
-          data-testid="subagent-task-link"
-          aria-label={`Open task for ${t.title}`}
-          title="Open the task this serves"
-          className="flex min-h-11 shrink-0 items-center pr-2 underline-offset-2 hover:underline"
-        >
-          task
-        </a>
-      ) : null}
     </div>
   );
 }

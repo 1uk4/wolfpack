@@ -14,10 +14,18 @@ const CSS =
 export type WorkingShimmerSize = "inline" | "avatar" | "large";
 const PX: Record<WorkingShimmerSize, number> = { inline: 13, avatar: 44, large: 64 };
 
+const BOT = (
+  <>
+    <path d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2" />
+    <rect width="16" height="12" x="4" y="8" rx="2" />
+  </>
+);
+const STROKE = { fill: "none", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
 /**
  * The wolf mark with a light band sweeping across it while the wolf works (idle: solid, dimmed).
  * Avatar and large sizes sit the mark at 60% of a tinted disc; inline is the bare mark beside text.
- * `label` adds the "working…" text, shimmering with it. The sweep holds still while the window is not in use.
+ * `icon="bot"` draws a helper's bot instead of the wolf. `label` adds the "working…" text, shimmering with it. The sweep holds still while the window is not in use.
  */
 export function WorkingShimmer({
   color,
@@ -25,18 +33,38 @@ export function WorkingShimmer({
   working = true,
   label,
   className,
+  icon = "wolf",
 }: {
   color: string;
   size?: WorkingShimmerSize;
   working?: boolean;
   label?: string;
   className?: string;
+  icon?: "wolf" | "bot";
 }): ReactNode {
   const id = `ws-${useId().replace(/:/g, "")}`;
   const px = PX[size];
   const held = useHeldAnimation();
   const mark = size === "inline" ? px : Math.round(px * 0.6);
-  const svg = (
+  const sweep = <path data-ws-sweep="" d="M-10 0H8L-4 64H-22Z" style={{ fill: "var(--foreground)", ...held }} opacity="0.9" />;
+  const bot = (
+    <svg width={mark} height={mark} viewBox="0 0 24 24" aria-hidden="true" className="block">
+      <mask id={id} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+        <g {...STROKE} stroke="white">
+          {BOT}
+        </g>
+      </mask>
+      <g {...STROKE} stroke="currentColor" opacity={working ? 0.6 : undefined}>
+        {BOT}
+      </g>
+      {working ? (
+        <g mask={`url(#${id})`}>
+          <g transform="scale(0.375)">{sweep}</g>
+        </g>
+      ) : null}
+    </svg>
+  );
+  const wolf = (
     <svg width={mark} height={mark} viewBox="0 0 64 64" fill="currentColor" aria-hidden="true" className="block">
       <defs>
         <clipPath id={id}>
@@ -44,13 +72,10 @@ export function WorkingShimmer({
         </clipPath>
       </defs>
       <path d={WOLF_HEAD_PATH} fillRule="evenodd" opacity={working ? 0.6 : undefined} />
-      {working ? (
-        <g clipPath={`url(#${id})`}>
-          <path data-ws-sweep="" d="M-10 0H8L-4 64H-22Z" style={{ fill: "var(--foreground)", ...held }} opacity="0.9" />
-        </g>
-      ) : null}
+      {working ? <g clipPath={`url(#${id})`}>{sweep}</g> : null}
     </svg>
   );
+  const svg = icon === "bot" ? bot : wolf;
   const disc: CSSProperties = {
     width: px,
     height: px,

@@ -80,6 +80,7 @@ New console UI is written fresh; do not copy files from the old console.
 Counts: 23 copy, 13 rewrite (rows can group several files). Not found in the old console: standalone slider, switch, select, badge or status-dot files; they sit inside `settings/controls.tsx` and `work-badges.tsx`.
 
 UI guard: `pnpm --filter @wolfpack/console check:ui` (warn only, in CI) flags raw colours, raw range/select/switch, `max-w-*` and `z-[N]` outside `shared/ui`; new UI code must not add offenders (`apps/console/scripts/check-ui.allow.json` may only shrink).
+25. **Sidebar rows are plain and quiet** (owner, 1 Jan). A helper is one unboxed line with a bot icon; a thread has a second line only when there is something to say. An empty drop target (the Den) shows only while something is dragged to it.
 
 ## Safe areas (phone)
 - Every modal, sheet, drawer and full-screen surface respects the device safe areas. Use the shared utilities `pt-safe`, `pb-safe`, `px-safe` (or `max(<gap>, var(--safe-left))` for side gaps), never raw `env(safe-area-inset-*)`.

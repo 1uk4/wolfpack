@@ -434,26 +434,6 @@ describe("sidebar: search, instant turn state, old pins, phone list", () => {
     assert.equal(focusRoute(m.host), "/threads?id=t2");
     assert.equal(closed, 1);
   });
-
-  it("a sub-agent row links to the task it serves", async () => {
-    rows.push({
-      id: "s1",
-      wolf: "luna",
-      kind: "subagent",
-      parentThreadId: "t2",
-      title: "Check it",
-      agent: "worker",
-      status: "idle",
-      taskId: "work-wolfpack-abc1234",
-    });
-    const m = await mountView(view, { hash: "#/work", api, prefs });
-    const link = m.host.querySelector("[data-testid=subagent-task-link]") as HTMLElement;
-    await act(async () => {
-      link.click();
-      await tick();
-    });
-    assert.equal(focusRoute(m.host), "/work?id=work-wolfpack-abc1234");
-  });
 });
 
 describe("sidebar: sub-agent rows open the subagent pane", () => {
@@ -498,7 +478,8 @@ describe("sidebar: wolf groups", () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     assert.deepEqual(
       headers(m.host).map((h) => h.getAttribute("data-wolf")),
-      ["luna", "rex"],
+      ["luna"],
+      "rex has nothing under it, so no arrow",
     );
     assert.match(text(headers(m.host)[0]!.parentElement!), /luna/);
     const titles = rowTitles(m.host);
@@ -553,10 +534,11 @@ describe("sidebar: the wolf row is its home thread", () => {
     assert.equal(text(badge(m.host, "nova")), "");
     assert.equal(badge(m.host, "nova").getAttribute("aria-label"), "nova, online");
   });
-  it("one row per wolf with its name and role, and no separate Home row", async () => {
+  it("one row per wolf with its name, no role line while idle, and no separate Home row", async () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const luna = wolfRows(m.host).find((a) => /luna/.test(text(a)))!;
-    assert.match(text(luna), /luna.*orchestrator/);
+    assert.doesNotMatch(text(luna), /orchestrator/);
+    assert.ok(luna.querySelector("[data-testid=session-meta]") === null);
     assert.equal(wolfRows(m.host).length, 2);
     assert.ok(!rowTitles(m.host).some((r) => /^Home|Luna home/.test(r)));
   });
@@ -590,7 +572,8 @@ describe("sidebar: the wolf row is its home thread", () => {
     const m = await mountView(view, { hash: "#/work", api, prefs });
     const h = m.host.querySelector("[data-testid=wolf-header][data-wolf=rex]")!;
     assert.equal(h.tagName, "DIV");
-    assert.match(text(h), /orchestrator/);
+    assert.match(text(h), /rex/);
+    assert.doesNotMatch(text(h), /orchestrator/);
   });
   it("a running sub-agent shows the wolf shimmer and a settled one does not", async () => {
     rows.push({ id: "s1", wolf: "luna", kind: "subagent", parentThreadId: "t2", title: "Run it", agent: "worker", status: "busy", state: "running" });
@@ -852,5 +835,93 @@ describe("groupOfPath", () => {
   it("lights Threads on the home thread (/), and Settings for a redirected /pack/updates", () => {
     assert.equal(groupOfPath(systems, "/"), "threads");
     assert.equal(groupOfPath(systems, redirectRoute("/pack/updates").split("?")[0]!), "settings");
+  });
+});
+
+describe("sidebar: helpers under a thread", () => {
+  const helper = (id: string, title: string, state: string, parentThreadId = "t2") => ({
+    id,
+    wolf: "luna",
+    kind: "subagent",
+    parentThreadId,
+    title,
+    agent: "worker",
+    status: state === "running" ? "busy" : "idle",
+    state,
+  });
+  const fold = (host: Element) => host.querySelector("[data-testid=thread-fold]") as HTMLElement;
+  const threadRow = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].find((a) => /Fix the relay/.test(text(a)))!;
+
+  it("a thread with helpers counts the running ones, and its folded arrow is remembered", async () => {
+    rows.push(helper("s1", "Run one", "running"), helper("s2", "Run two", "running"), helper("s3", "Done one", "done"));
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    assert.equal(threadRow(m.host).querySelector('[aria-label="2 helpers running"]')!.textContent, "2");
+    assert.equal(m.host.querySelectorAll("[data-testid=thread-fold]").length, 1, "only the thread that has helpers");
+    await act(async () => {
+      fold(m.host).click();
+      await tick();
+    });
+    assert.ok(!rowTitles(m.host).some((r) => /Run one|Done one/.test(r)));
+    assert.ok(threadRow(m.host).querySelector('[aria-label="2 helpers running"]'), "the count stays while folded");
+    assert.equal(focusRoute(m.host), "/work");
+    unmountView();
+    const again = await mountView(view, { hash: "#/work", api, prefs });
+    assert.equal(fold(again.host).getAttribute("aria-expanded"), "false");
+    assert.ok(!rowTitles(again.host).some((r) => /Run one/.test(r)));
+  });
+
+  it("the arrow keys skip folded helpers", async () => {
+    rows.push(helper("s1", "Run one", "running"));
+    mem.set("wolfpack:sidebar-collapsed-threads", JSON.stringify(["t2"]));
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    const search = m.host.querySelector("[data-testid=session-search]");
+    for (const _ of [0, 1, 2]) await press(search, "ArrowDown");
+    assert.match(text(m.host.querySelector("[data-selected=true]")!), /rex/);
+  });
+
+  it("a thread whose helpers all finished keeps the arrow and shows no count; one without helpers has neither", async () => {
+    rows.push(helper("s1", "Done one", "done"));
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    assert.ok(fold(m.host));
+    assert.ok(threadRow(m.host).querySelector('[aria-label$="running"]') === null);
+    unmountView();
+    rows = rows.filter((r) => r.id !== "s1");
+    const bare = await mountView(view, { hash: "#/work", api, prefs });
+    assert.ok(fold(bare.host) === null);
+  });
+});
+
+describe("sidebar: Den", () => {
+  const den = (host: Element) => host.querySelector("[data-testid=den]");
+  const drag = async (el: Element, type: string, types: string[]) => {
+    const e = new window.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "dataTransfer", { value: { types, setData: () => {}, getData: () => "rex", effectAllowed: "uninitialized" } });
+    await act(async () => {
+      el.dispatchEvent(e);
+      await tick();
+    });
+  };
+  const rex = (host: Element) => [...host.querySelectorAll("[data-testid=session-row]")].find((a) => /rex/.test(text(a)))!;
+  const WOLF = ["application/x-wolfpack-wolf"];
+
+  it("an empty Den shows only while a wolf is dragged", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    assert.ok(den(m.host) === null);
+    await drag(rex(m.host), "dragstart", ["text/plain"]);
+    assert.ok(den(m.host) === null, "not for other drags");
+    await drag(rex(m.host), "dragstart", WOLF);
+    assert.match(text(den(m.host)!), /Drop here/);
+    await drag(rex(m.host), "dragend", WOLF);
+    assert.ok(den(m.host) === null);
+  });
+
+  it("dropping a wolf on it hides the wolf and leaves the filled Den as the list's last row", async () => {
+    const m = await mountView(view, { hash: "#/work", api, prefs });
+    await drag(rex(m.host), "dragstart", WOLF);
+    await drag(den(m.host)!, "drop", WOLF);
+    assert.match(text(den(m.host)!), /Den/);
+    assert.doesNotMatch(text(den(m.host)!), /Drop here/);
+    assert.equal(m.host.querySelector("#session-list")!.lastElementChild, den(m.host));
+    assert.ok(!rowTitles(m.host).some((r) => /rex/.test(r)));
   });
 });

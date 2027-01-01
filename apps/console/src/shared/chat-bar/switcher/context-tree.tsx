@@ -16,7 +16,8 @@ import { EyeIcon, MessageCircleQuestionIcon, RepeatIcon } from "lucide-react";
 import { useAttachedThread } from "../attached-thread";
 import { useLayoutOptional } from "../../panes/pane-context";
 import { WorkingShimmer } from "../../ui/working-shimmer";
-import { SubagentRow, wolfHex } from "../../shell/sidebar-parts";
+import { SubagentRow } from "../../shell/sidebar/helper-row";
+import { wolfHex } from "../../shell/sidebar-parts";
 import { Hint } from "../../ui/hint";
 import { useFrameBadges } from "../frame-badges";
 import { cn } from "../../ui/cn";
@@ -178,7 +179,6 @@ export function ContextTree({ wolf: attachedWolf, items, phone = false, onClose,
           active={false}
           dot={wolfHex(picked?.color)}
           wolf={picked}
-          go={(route) => openRoute(route)}
           afterOpen={onClose}
           testid="den-subagent"
         />

@@ -623,7 +623,7 @@ export const ops = {
       "POST",
       "/v1/threads/:id/cards/:callId/questions/:qid/text",
     ),
-    stream: sse<{ path: Id }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
+    stream: sse<{ path: Id; query?: { since?: string; limit?: number } }, I<typeof ThreadEventSchema>>("GET", "/v1/threads/:id/stream"),
     children: op<{ path: Id; query?: PQ & { all?: "0" | "1" } }, Page<SubagentSummary>>("GET", "/v1/threads/:id/children"),
     /** A subagent thread's ledger: hand-offs between parent, child and operator, oldest first. 404 for a thread that is not a subagent. */
     ledger: op<{ path: Id }, I<typeof LedgerResponseSchema>>("GET", "/v1/threads/:id/ledger"),

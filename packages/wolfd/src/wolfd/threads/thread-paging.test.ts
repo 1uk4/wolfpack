@@ -58,4 +58,51 @@ describe("thread transcript paging", () => {
     expect(page.messages.some((m) => m.tools?.some((t) => t.callId === page.pendingCards![0]!.callId))).toBe(true);
     expect(page.hasMore).toBe(true);
   });
+
+  it("a stale cursor with `since` or `limit` gets that part of the transcript; without it, or with an unknown one, the whole transcript", async () => {
+    const turns = 15;
+    tw = await startTestWolf({ script: Array.from({ length: turns }, (_, i) => fauxAssistantMessage(`reply ${i}`)) });
+    for (let i = 0; i < turns; i++) {
+      await tw.client.submit(tw.home, `q ${i}`, { whenBusy: "reject" });
+      for await (const _ of tw.client.watchTurn(tw.home));
+    }
+    const all = (await tw.client.getThread(tw.home)).messages.map((m) => m.id);
+    const snapshot = async (query: string) => {
+      const res = await fetch(`${tw!.url}/v1/threads/${encodeURIComponent(tw!.home)}/stream${query}`, { headers: { "last-event-id": "dead:1" } });
+      return JSON.parse(/^data: (\{.*)$/m.exec(await res.text())![1]!).thread as { messages: { id: string }[]; hasMore?: boolean; cursor?: string };
+    };
+
+    const paged = await snapshot(`?since=${all[29]}`);
+    expect(paged.messages.map((m) => m.id)).toEqual(all.slice(5));
+    expect(paged).toMatchObject({ hasMore: true, cursor: all[5] });
+    const newest = await snapshot("?limit=5");
+    expect(newest.messages.map((m) => m.id)).toEqual(all.slice(-5));
+    expect(newest).toMatchObject({ hasMore: true, cursor: all.at(-5) });
+    for (const query of ["", "?since=entry-none"]) {
+      const whole = await snapshot(query);
+      expect(whole.messages.map((m) => m.id)).toEqual(all);
+      expect(whole.hasMore).toBe(query ? false : undefined);
+    }
+  });
+
+  it("the stream's `limit` snapshot starts early enough to hold an old pinned decision; the transcript read does not", async () => {
+    const decide = fauxToolCall("show_decision", { objectId: "d1", options: [{ id: "a", label: "A" }], chosen: "a", rationale: "r" });
+    tw = await startTestWolf({
+      script: [
+        fauxAssistantMessage("before"),
+        fauxAssistantMessage([decide], { stopReason: "toolUse" }),
+        ...Array.from({ length: 4 }, (_, i) => fauxAssistantMessage(`reply ${i}`)),
+      ],
+    });
+    for (let i = 0; i < 5; i++) {
+      await tw.client.submit(tw.home, `q ${i}`, { whenBusy: "reject" });
+      for await (const _ of tw.client.watchTurn(tw.home));
+    }
+    const all = (await tw.client.getThread(tw.home)).messages;
+    const decided = all.findIndex((m) => m.objects);
+    const res = await fetch(`${tw.url}/v1/threads/${encodeURIComponent(tw.home)}/stream?limit=2`, { headers: { "last-event-id": "dead:1" } });
+    const snapshot = JSON.parse(/^data: (\{.*)$/m.exec(await res.text())![1]!).thread as { messages: { id: string }[] };
+    expect(snapshot.messages.map((m) => m.id)).toEqual(all.slice(decided).map((m) => m.id));
+    expect((await tw.client.getThread(tw.home, { limit: 2 })).messages).toHaveLength(2);
+  });
 });

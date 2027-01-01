@@ -817,7 +817,7 @@ export const V1_ROUTES: readonly V1Route[] = [
     response: null,
     stream: "sse",
     extra: machineErrs,
-    note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1).",
+    note: "Resume is the machine's job; the hub passes Last-Event-ID through (06 §1). Optional query on a snapshot: `since=<message id>` starts it there, `limit=<n>` sends the newest n messages.",
   }),
   r("GET", "/v1/threads/:id/children", {
     query: ListQ.extend({ all: z.enum(["0", "1"]).optional() }),

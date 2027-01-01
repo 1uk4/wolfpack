@@ -19,8 +19,8 @@ export function WolfDeclined({ origin }: { origin: WolfDeclinedOrigin }): ReactN
 }
 
 /** wolfd's notice of what became of a hand-off: the card for the thread it opened, else a titled notice. */
-export function HandoffNotice({ origin }: { origin: HandoffNoticeOrigin }): ReactNode {
-  if (origin.handoff) return <HandoffCard handoff={origin.handoff} />;
+export function HandoffNotice({ origin, threadId }: { origin: HandoffNoticeOrigin; threadId?: string | undefined }): ReactNode {
+  if (origin.handoff) return <HandoffCard handoff={origin.handoff} threadId={threadId} />;
   return <Notice direction={`handoff-${origin.outcome}`} title={HANDOFF_TITLE[origin.outcome]} body={origin.body} />;
 }
 

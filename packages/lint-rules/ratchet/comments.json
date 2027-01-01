@@ -1,7 +1,7 @@
 {
   "totals": {
     ".": 25,
-    "apps/console": 7840,
+    "apps/console": 7847,
     "apps/desktop": 766,
     "deploy": 18,
     "packages/agents": 98,
@@ -35,6 +35,11 @@
       "reason": "work-wolfpack-ojSjYN3: send keys: no error or log may carry the message text, and only the router's 404 means an old wolfd"
     },
     { "package": "packages/wolfd", "lines": 25, "reason": "work-wolfpack-AsBP9ea: which child may stay without a thread, the fence that must hold before it has one, and what a failed attach leaves behind, none of which the types can show" },
+    {
+      "package": "apps/console",
+      "lines": 7,
+      "reason": "work-wolfpack-9uVsZRm: why object identity must hold (projections, settled asks, the panel context, transcript rows) so a streaming reply renders only the live row; the types cannot show it"
+    },
     {
       "package": "packages/wolfd",
       "lines": 8,

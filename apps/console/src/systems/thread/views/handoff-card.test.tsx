@@ -5,6 +5,7 @@ import React from "react";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { HandoffNotice } from "./cards/thread-message.tsx";
 import { ToolRow } from "./tool-row.tsx";
 
 const draw = (result: string): string => renderToStaticMarkup(<ToolRow entry={{ callId: "c1", name: "thread_open", summary: "x", status: "done", result }} />);
@@ -17,6 +18,18 @@ describe("hand-off card", () => {
     assert.match(html, /Handed off/);
     assert.match(html, /href="#\/threads\?id=howler%2Ff9"/);
     assert.match(html, /Brief not delivered/);
+  });
+
+  it("takes the wolf of the link from the thread the card sits in, not from the address bar", () => {
+    const result = "Handed off work-wolfpack-AbCdEfG1: thread f9, branch feat/x, created, pointer accepted";
+    const row = renderToStaticMarkup(<ToolRow threadId="howler/home" entry={{ callId: "c1", name: "thread_open", summary: "x", status: "done", result }} />);
+    const notice = renderToStaticMarkup(
+      <HandoffNotice
+        threadId="howler/home"
+        origin={{ outcome: "opened", body: "", handoff: { workId: "work-wolfpack-AbCdEfG1", threadId: "f9", branch: "feat/x", created: true } as never }}
+      />,
+    );
+    for (const html of [row, notice]) assert.match(html, /href="#\/threads\?id=howler%2Ff9"/);
   });
 
   it("keeps the plain tool row for a refused hand-off", () => {

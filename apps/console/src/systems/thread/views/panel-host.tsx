@@ -132,7 +132,10 @@ export function usePanePanel(threadId: string): [PanePanel, (el: HTMLElement | n
     ro.observe(pane);
     return () => ro.disconnect();
   }, [el]);
-  return [{ narrow, open: openFor === threadId, setOpen: (open) => setOpenFor(open ? threadId : null) }, setEl];
+  const open = openFor === threadId;
+  // One object while nothing changes: a new context value makes React search the whole thread page, transcript included, for its readers.
+  const panel = useMemo(() => ({ narrow, open, setOpen: (next: boolean) => setOpenFor(next ? threadId : null) }), [narrow, open, threadId]);
+  return [panel, setEl];
 }
 
 /** Open state: a docked panel is open by default and remembered; in a narrow pane and on a phone it starts closed and opens from the header button. */

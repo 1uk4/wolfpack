@@ -207,3 +207,14 @@ describe("projectMessages: service call outcomes", () => {
     );
   });
 });
+
+describe("projectMessages: identity", () => {
+  it("gives an unchanged message the same object while a reply streams, and a revised one its new parts", () => {
+    const old = assistant({ tools: [{ callId: "c1", name: "bash", args: {} }] });
+    const live = { turnId: "t1", text: "a", thinking: "", tools: [] };
+    const first = projectMessages(view({ messages: [old], live }))[0];
+    assert.equal(projectMessages(view({ messages: [old], live: { ...live, text: "ab" } }))[0], first);
+    const late = assistant({ tools: [{ callId: "c1", name: "bash", args: {}, result: "late" }] });
+    assert.equal(projectMessages(view({ messages: [late], live }))[0]!.parts[0]!.output, "late");
+  });
+});

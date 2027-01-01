@@ -25,8 +25,33 @@ import { Transcript, type ToolRenderItem } from "./transcript";
 function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; entries: readonly LedgerEntry[] | null }): ReactNode {
   const { session, snapshot, retry } = useThreadSession(api, id, undefined, 0); // read-only: show the detail at once, a snapshot replaces it
   const [open, setOpen] = useState<Record<string, boolean>>({});
-  const setRowOpen = (key: string, o: boolean) => setOpen((s) => (s[key] === o ? s : { ...s, [key]: o }));
+  const setRowOpen = useCallback((key: string, o: boolean) => setOpen((s) => (s[key] === o ? s : { ...s, [key]: o })), []);
   const senders = useMemo(() => messageSenders(snapshot.messages, entries), [snapshot.messages, entries]);
+  const renderTool = useCallback(
+    (m: { id: string }, item: ToolRenderItem): ReactNode => {
+      const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
+        const key = `${m.id}:${t.key}`;
+        return (
+          <ToolRow
+            key={key}
+            threadId={id}
+            entry={toolEntryOf(t.part)}
+            open={runOpen(open, key)}
+            onOpenChange={(o) => setRowOpen(key, o)}
+            artifact={richArtifact(t.part)}
+          />
+        );
+      };
+      if (item.kind === "tool") return tool(item);
+      const key = `${m.id}:${item.key}`;
+      return (
+        <ToolGroup key={key} entries={item.entries} open={runOpen(open, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
+          {item.items.map(tool)}
+        </ToolGroup>
+      );
+    },
+    [open, id, setRowOpen],
+  );
   if (snapshot.thread === null) {
     return snapshot.loadError ? (
       <p role="alert" className="p-4 text-sm text-muted-foreground">
@@ -39,21 +64,6 @@ function ChildTranscript({ api, id, entries }: { api: ThreadApi; id: string; ent
       <LoadingState label="Loading…" />
     );
   }
-  const renderTool = (m: { id: string }, item: ToolRenderItem): ReactNode => {
-    const tool = (t: { key: string; part: Parameters<typeof toolEntryOf>[0] }) => {
-      const key = `${m.id}:${t.key}`;
-      return (
-        <ToolRow key={key} entry={toolEntryOf(t.part)} open={runOpen(open, key)} onOpenChange={(o) => setRowOpen(key, o)} artifact={richArtifact(t.part)} />
-      );
-    };
-    if (item.kind === "tool") return tool(item);
-    const key = `${m.id}:${item.key}`;
-    return (
-      <ToolGroup key={key} entries={item.entries} open={runOpen(open, key, `${m.id}:${item.items[0]!.key}`)} onOpenChange={(o) => setRowOpen(key, o)}>
-        {item.items.map(tool)}
-      </ToolGroup>
-    );
-  };
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="subagent-transcript">
       <Transcript

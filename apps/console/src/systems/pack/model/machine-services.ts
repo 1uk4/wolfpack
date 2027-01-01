@@ -84,10 +84,11 @@ export function serviceRows(i: ServiceInput): ServiceRow[] {
       }),
     );
   });
-  // The console is its own service only where something reports it; otherwise hubd or workerd serves it and the row is dropped.
+  // The console is its own service only where something reports it. The hub sends a row per bundled part for every machine: a worker runs no cli or hubd service.
   const consoleUpd = find("console");
   const consoleVersion = i.versions?.console ?? null;
-  if (consoleUpd || consoleVersion) rows.push(row("console", "console", consoleUpd, consoleVersion, i.online ? "ok" : "unknown"));
+  if (consoleVersion || (i.isHub && consoleUpd)) rows.push(row("console", "console", consoleUpd, consoleVersion, i.online ? "ok" : "unknown"));
+  if (!i.isHub) find("cli", "hubd");
   for (const u of i.updates) if (!used.has(u.name)) rows.push(row(`u-${u.name}`, u.name, u, null, "unknown"));
   return rows.map((r) => ({
     ...r,

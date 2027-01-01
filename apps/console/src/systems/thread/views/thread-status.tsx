@@ -44,13 +44,7 @@ export function ThreadStatus({
     return () => clearInterval(t);
   }, [since]);
   const label =
-    line?.kind === "needs-you"
-      ? `Needs you${questions > 0 ? ` · ${questions} ${questions === 1 ? "question" : "questions"}` : ""}`
-      : line?.kind === "compacting"
-        ? "Compacting…"
-        : line?.kind === "working"
-          ? (activity ?? "Working…")
-          : "Idle";
+    line?.kind === "needs-you" ? "Needs you" : line?.kind === "compacting" ? "Compacting…" : line?.kind === "working" ? (activity ?? "Working…") : "Idle";
   const time = line?.kind === "working" ? durationText(since, now) : "";
   return (
     <span data-testid="thread-status" className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
@@ -61,6 +55,9 @@ export function ThreadStatus({
         className={`max-w-[24ch] truncate ${line?.kind === "needs-you" ? "text-status-attention" : ""}`}
       >
         {label}
+        {line?.kind === "needs-you" && questions > 0 && (
+          <span className="@max-[480px]/pane:hidden">{` · ${questions} ${questions === 1 ? "question" : "questions"}`}</span>
+        )}
       </span>
       {time && (
         <span data-testid="turn-time" className="shrink-0 tabular-nums">

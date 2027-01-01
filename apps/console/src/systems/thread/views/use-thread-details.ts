@@ -98,6 +98,7 @@ export function useDetailsOpen(compacting: boolean) {
         if (!quiet.current) show();
       },
       onBlur: (e: FocusEvent) => {
+        passed.current = false;
         if (e.relatedTarget) focusMoved(e.relatedTarget);
         else if (open) leave();
       },
@@ -112,7 +113,6 @@ export function useDetailsOpen(compacting: boolean) {
       ref: panel,
       onPointerEnter: hover(stay),
       onPointerLeave: hover(leave),
-      onFocus: stay,
       onBlur: (e: FocusEvent) => {
         if (e.relatedTarget) focusMoved(e.relatedTarget);
       },

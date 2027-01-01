@@ -353,7 +353,13 @@ export function ThreadDetails({
     return (
       <div className="th-body">
         <ContextSection wolf={wolf} context={context} compaction={compaction} />
-        {!split && splitQ.error ? <Failed what="Could not load the cost." retry={splitQ.refresh} /> : <Plain wolf={wolf} costQ={costQ} own={split?.own} />}
+        {!split && splitQ.error ? (
+          <Failed what="Could not load the cost." retry={splitQ.refresh} />
+        ) : !split && splitQ.isLoading ? (
+          <Note>Loading…</Note>
+        ) : (
+          <Plain wolf={wolf} costQ={costQ} own={split?.own} />
+        )}
       </div>
     );
   }
@@ -377,9 +383,7 @@ export function ThreadDetails({
         <Plain wolf={wolf} costQ={costQ} />
       )}
       <div className="th-two">
-        <div className="th-col">
-          {split && split.total.calls > 0 && (kind === "home" ? <Days split={split} /> : <Tasks split={split} tasks={tasks} />)}
-        </div>
+        <div className="th-col">{split && split.total.calls > 0 && (kind === "home" ? <Days split={split} /> : <Tasks split={split} tasks={tasks} />)}</div>
         <div className="th-col">
           {kind === "feature" && <Branch threadId={threadId} mergeTarget={mergeTarget} />}
           <Helpers running={helpers} split={split} />

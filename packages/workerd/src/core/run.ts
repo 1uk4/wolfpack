@@ -13,7 +13,8 @@ import { HubLink, type LinkStatus } from "../adapters/link.js";
 import { createMachineUpdater, manifestUrlFor, readUpdaterSubscription, startAutoUpdate, manifestOverride } from "../services/updater/wire.js";
 import { installRoot, pickAdapter } from "../services/updater/adapters.js";
 import { currentVersion, previousVersion } from "../services/updater/layout.js";
-import { readStatus, toUpdateState } from "../services/updater/status.js";
+import { rootStatus, toUpdateState } from "../services/updater/status.js";
+import { oneshotDrains } from "../services/updater/request.js";
 import { checkedUpdateState, startChannelCheck } from "../services/updater/channel-check.js";
 import { canRestartSelf, hasRootUpdateUnits, createCommandRunner, execSystemctl, restartWolves, type WolfControl } from "../router/commands.js";
 import type { KeyHandler } from "../ports/key-handler.js";
@@ -510,7 +511,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
           return channelCheck && !updater.isSource() ? checkedUpdateState(updater.status(), channelCheck.result(), ctx) : toUpdateState(updater.status(), ctx);
         }
         return channelCheck
-          ? checkedUpdateState(readStatus(installRoot(env)), channelCheck.result(), {
+          ? checkedUpdateState(rootStatus(installRoot(env)), channelCheck.result(), {
               host,
               current: currentVersion(installRoot(env)),
               previous: previousVersion(installRoot(env)),
@@ -568,6 +569,8 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
               systemctl: execSystemctl,
               stateDir: env.WORKERD_CONFIG_DIR || "/var/lib/workerd-wolves",
               channel: () => readUpdaterSubscription(subscriptionFile(env)).channel,
+              drains: () => oneshotDrains(installRoot(env)),
+              status: () => rootStatus(installRoot(env)),
               wolvesIdle: async () =>
                 !(await Promise.all(supervisor.configs().map((c) => supervisor.wolfBusy(c.identity.name).catch(() => false)))).some(Boolean),
             },

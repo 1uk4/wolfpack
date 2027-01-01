@@ -49,6 +49,8 @@ export interface UpdaterDeps {
   fallbackVersion?: string;
   /** Supervised wolves, for the restart policy. Absent (link-only workerd) = nothing to wait for. */
   wolves?: Wolves;
+  statusReader?: number;
+  waitJob?: string;
   fetch?: Fetch;
   digest?: (url: string) => Promise<string | undefined>;
   /** Starts the restart+watchdog outside this process. Default: the adapter's launchOutside (transient systemd unit / one-shot launchd job). */
@@ -150,7 +152,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
 
   const isSource = (): boolean => d.subscription().runtime === "source" || installKind(d.root, d.ownDir) === "source";
   const runningVersion = (): string | null => ownVersionOf(d.root, d.ownDir);
-  const set = (patch: Partial<UpdateStatus>) => writeStatus(d.root, patch, now());
+  const set = (patch: Partial<UpdateStatus>) => writeStatus(d.root, patch, now(), d.statusReader);
 
   /** A channel switch that came up healthy stores its channel (once: the trigger is cleared after). A rollback or failure never reaches here, so the old channel stays. */
   function applyChannelSwitch(): void {
@@ -189,6 +191,7 @@ export function createUpdater(d: UpdaterDeps): Updater {
       pendingIdle: true,
       step: "waiting for every wolf to be idle",
       blocked,
+      waitJob: d.waitJob,
       ...listed(on),
       waitingUntil: interruptsAt === undefined ? undefined : new Date(interruptsAt).toISOString(),
     });

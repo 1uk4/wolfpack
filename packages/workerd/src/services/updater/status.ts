@@ -2,7 +2,7 @@
  * The updater's state on disk (docs/design/one-update-path.md, Contract): `<root>/update/status.json` and `<root>/update/lock`.
  * workerd presence carries the status through `toUpdateState`.
  */
-import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
+import { chmodSync, chownSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync, openSync, closeSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import type { UpdateState } from "@wolfpack/client/runtime";
@@ -43,6 +43,7 @@ export interface UpdateStatus {
   waitingOn?: WaitingOn[];
   waitingMore?: number;
   waitingUntil?: string;
+  waitJob?: string;
   blocked?: UpdateState["blocked"] | null;
   startedAt: string | null;
   updatedAt: string;
@@ -81,12 +82,14 @@ export function readStatus(root: string): UpdateStatus | undefined {
 }
 
 /** Merge `patch` over the saved status and replace the file atomically. */
-export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: number = Date.now()): UpdateStatus {
+export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: number = Date.now(), readerGid?: number): UpdateStatus {
   const next: UpdateStatus = { ...(readStatus(root) ?? idleStatus(now)), ...patch, updatedAt: new Date(now).toISOString() };
   mkdirSync(updateDir(root), { recursive: true, mode: 0o755 });
   const tmp = `${statusFile(root)}.${process.pid}.tmp`;
-  const mode = next.waitingOn?.some((w) => w.what || w.title) ? 0o600 : 0o644;
+  const named = next.waitingOn?.some((w) => w.what || w.title);
+  const mode = !named ? 0o644 : readerGid === undefined ? 0o600 : 0o640;
   writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode });
+  if (named && readerGid !== undefined) chownSync(tmp, -1, readerGid);
   chmodSync(tmp, mode);
   renameSync(tmp, statusFile(root));
   return next;
@@ -157,6 +160,20 @@ export function acquireLock(root: string, now: number = Date.now()): (() => void
     }
   }
   return undefined;
+}
+
+export function rootStatus(root: string): UpdateStatus | undefined {
+  const s = readStatus(root);
+  if (s?.state !== "waiting-idle" || s.blocked || lockHeld(root)) return s;
+  return { ...s, blocked: "stays", waitingOn: undefined, waitingMore: undefined, waitingUntil: undefined };
+}
+
+function lockHeld(root: string): boolean {
+  try {
+    return alive((JSON.parse(readFileSync(lockFile(root), "utf8")) as { pid: number }).pid);
+  } catch {
+    return false;
+  }
 }
 
 /** The status as the console's one UpdateState (presence `updateState`). `phase`/`pendingIdle` let the console say "waiting for idle", "restarting" and "checking health". */

@@ -1,6 +1,6 @@
 // wolfpack-test: no-cache
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -87,6 +87,7 @@ const opts = (root: string, stateDir: string, dryRun: boolean) => ({
   hubd: { host: "127.0.0.1", port: 2 },
   manifestUrlOverride: `${base}/manifest.json`,
   adapter,
+  runDir: dir,
   log: () => {},
 });
 
@@ -219,5 +220,91 @@ describe("root oneshot", () => {
     writeFileSync(path.join(root, "update", "lock"), JSON.stringify({ pid: process.pid, at: Date.now(), token: "other" }));
     expect(await runRootUpdate(opts(root, stateDir, false))).toBe(1);
     expect(existsSync(path.join(root, "versions", "1.1.0"))).toBe(false);
+  });
+
+  const wolves: Server[] = [];
+  afterEach(() => wolves.splice(0).forEach((w) => w.close()));
+
+  async function wolf(name: string, answer: (method: string) => { code?: number; body: unknown }): Promise<string[]> {
+    const seen: string[] = [];
+    mkdirSync(path.join(dir, `wolfd-${name}`), { recursive: true });
+    const s = createServer((req, res) => {
+      seen.push(req.method!);
+      req.resume();
+      const a = answer(req.method!);
+      res.writeHead(a.code ?? 200).end(JSON.stringify(a.body));
+    });
+    await new Promise<void>((r) => s.listen(path.join(dir, `wolfd-${name}`, "serve.sock"), r));
+    wolves.push(s);
+    return seen;
+  }
+  const working = {
+    draining: true,
+    id: "x",
+    hold: "all",
+    state: "waiting",
+    deadline: "2030-01-01T00:00:00.000Z",
+    waiting: [{ kind: "tool", title: "Tidy notes" }],
+  };
+  const drained = { ...working, state: "drained", waiting: [] };
+  const waitOpts = (root: string, stateDir: string, started: string[]) => ({
+    ...opts(root, stateDir, false),
+    adapter: multi,
+    unitWasActive: async () => true,
+    idlePollMs: 20,
+    forcePollMs: 20,
+    watchdog: async (cfg: WatchdogConfig) => (started.push(cfg.to), verdict("healthy")(cfg)),
+  });
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(ok()).toBe(true);
+  };
+
+  it("drains every wolf it will restart before restarting, and shows the wait to the workerd group only", async () => {
+    const { root, stateDir } = setup(req);
+    let done = false;
+    const alpha = await wolf("alpha", () => ({ body: done ? drained : working }));
+    const beta = await wolf("beta", () => ({ body: drained }));
+    const started: string[] = [];
+    const run = runRootUpdate(waitOpts(root, stateDir, started));
+    await until(() => readStatus(root)?.state === "waiting-idle");
+    expect(readStatus(root)?.waitingOn).toEqual([{ wolf: "alpha", kind: "tool", title: "Tidy notes" }]);
+    expect(Date.parse(readStatus(root)!.waitingUntil!)).toBeGreaterThan(Date.now() + 29 * 60_000);
+    const st = statSync(path.join(root, "update", "status.json"));
+    expect([st.mode & 0o777, st.gid]).toEqual([0o640, statSync(stateDir).gid]);
+    expect(started).toEqual([]);
+    done = true;
+    expect(await run).toBe(0);
+    expect(started).toEqual(["1.1.0"]);
+    expect(alpha).toContain("PUT");
+    expect(beta).toContain("PUT");
+  });
+
+  it("Restart now ends the wait only for the waiting job's own id, and the file never outlives a read", async () => {
+    const { root, stateDir } = setup(req);
+    const forceFile = path.join(stateDir, "force-restart");
+    writeFileSync(forceFile, "left-over");
+    const alpha = await wolf("alpha", () => ({ body: working }));
+    const started: string[] = [];
+    const run = runRootUpdate(waitOpts(root, stateDir, started));
+    await until(() => readStatus(root)?.state === "waiting-idle");
+    writeFileSync(forceFile, "another-job");
+    await until(() => !existsSync(forceFile));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(started).toEqual([]);
+    writeFileSync(forceFile, readStatus(root)!.waitJob!);
+    expect(await run).toBe(0);
+    expect(started).toEqual(["1.1.0"]);
+    expect(existsSync(forceFile)).toBe(false);
+    expect(alpha).toContain("PUT");
+  });
+
+  it("never interrupts a wolf that cannot drain: at the limit it gives up, restarts nothing and does not promise a retry", async () => {
+    const { root, stateDir } = setup(req);
+    await wolf("alpha", (method) => (method === "GET" ? { body: { wolves: [{ name: "alpha", status: "busy" }], running: [] } } : { code: 404, body: {} }));
+    const started: string[] = [];
+    expect(await runRootUpdate({ ...waitOpts(root, stateDir, started), idleTimeoutMs: 100 })).toBe(0);
+    expect(readStatus(root)).toMatchObject({ state: "waiting-idle", pendingIdle: true, blocked: "stays" });
+    expect(started).toEqual([]);
   });
 });

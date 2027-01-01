@@ -7,7 +7,8 @@ How a wolf uses an online MCP service with a key the owner gives it (work-wolfpa
 | Wire shapes | `packages/protocol/src/schema/connections/connections.ts` |
 | Network client and call rules; imports no other `@wolfpack/*` package | [`packages/gateway`](../../packages/gateway/README.md) |
 | Hub state and routes | `packages/hubd/src/services/connections/`, `packages/hubd/src/server/routes/connections.ts` |
-| Key store, sync, the wolf's two tools and Ask first | `packages/wolfd/src/wolfd/connections/` |
+| Key and sign-in stores, sync, calls to a service and the record of asks; imports no daemon | [`packages/connections`](../../packages/connections/README.md) |
+| The wolf's two tools, Ask first cards and wiring into wolfd | `packages/wolfd/src/wolfd/connections/` |
 | Screens and PostHog rows | `apps/console/src/systems/pack/` (`views/connections/`, `model/posthog-rows.ts`) |
 | The card for a waiting call | `apps/console/src/shared/tool-ask/` |
 
@@ -77,7 +78,7 @@ A renewed token can still be lost to power loss, SIGKILL or a crash, and to a se
 | Owner's browser | The readable key, or the pasted sign-in address, while it is entered | |
 | Hub | Settings, rules, sealed keys and sealed sign-in addresses; never tokens | It relays the wolf's public key, so a hostile hub could swap it; the remembered fingerprint flags a change. It also serves the rules and approvals, so a hostile hub could widen the rules or approve a filed call |
 | wolfd | The readable key or the tokens | |
-| The wolf's shell, root, other wolves under the same OS user | Can read the key file and the token files | Neither is isolated from them |
+| The wolf's shell, root, other wolves under the same OS user | Can read the key file and the token files | Neither is isolated from them. This is about keys and sign-ins the wolf keeps: a key in the [locked helper](../../packages/helper/README.md) is not in these files ([0131](decisions/0131-a-locked-helper-for-service-keys.md)) |
 | The service | The key and the call arguments | Its tool hints are its own claims. It also chooses its sign-in server, so the console shows who that is |
 | The sign-in server | The code and the tokens | |
 | Model provider | Tool descriptions, schemas, arguments and answers | |

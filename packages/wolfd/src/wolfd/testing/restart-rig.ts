@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const BIN = fileURLToPath(new URL("../../../dist/bin/wolfd.js", import.meta.url));
 
-export type Reply = { text: string } | { tool: string; input: unknown } | { hang: true };
+export type Reply = { text: string } | { tool: string; input: unknown } | { tools: { tool: string; input: unknown }[] } | { hang: true };
 
 export interface ModelCall {
   first: string;
@@ -29,11 +29,14 @@ function sse(res: http.ServerResponse, reply: Reply, n: number): void {
   if ("text" in reply) {
     send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
     send("content_block_delta", { index: 0, delta: { type: "text_delta", text: reply.text } });
+    send("content_block_stop", { index: 0 });
   } else {
-    send("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${n}`, name: reply.tool, input: {} } });
-    send("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(reply.input) } });
+    for (const [index, use] of ("tools" in reply ? reply.tools : [reply]).entries()) {
+      send("content_block_start", { index, content_block: { type: "tool_use", id: `toolu_${n}_${index}`, name: use.tool, input: {} } });
+      send("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(use.input) } });
+      send("content_block_stop", { index });
+    }
   }
-  send("content_block_stop", { index: 0 });
   send("message_delta", { delta: { stop_reason: "text" in reply ? "end_turn" : "tool_use" }, usage: { output_tokens: 1 } });
   send("message_stop", {});
   res.end();
@@ -58,7 +61,7 @@ export const alive = (pid: number): boolean => {
   }
 };
 
-export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "") {
+export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", bin = BIN) {
   const root = mkdtempSync(join(tmpdir(), "wolfd-restart-"));
   const work = join(root, "work");
   mkdirSync(work);
@@ -117,7 +120,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
 
   async function start(): Promise<void> {
     out = "";
-    const proc = spawn(process.execPath, [BIN, "--config", join(root, "wolf.yaml"), "--port", "0"], {
+    const proc = spawn(process.execPath, [bin, "--config", join(root, "wolf.yaml"), "--port", "0"], {
       env: {
         HOME: root,
         PATH: "/usr/bin:/bin",
@@ -161,6 +164,7 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
     workPosts,
     hub,
     api,
+    root,
     cwd: work,
     command: "echo $$ >> pid; echo start >> marker; i=0; while [ ! -f release ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done; echo end >> marker",
     marks: () => read(marker).split("\n").filter(Boolean),

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, existsSync, readdirSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -128,5 +128,50 @@ describe("observation archive", () => {
     expect(appendArchive(root, [{ obs: { ...obs, content: "n" }, outcome: "written", target: "w" }])).toBe(true);
     expect(readArchive(root)).toHaveLength(2);
     expect(existsSync(lock)).toBe(false);
+  });
+
+  function rotated(n: number, o: typeof obs, at: string, mtime = at, tail = ""): void {
+    mkdirSync(poolDir(root), { recursive: true });
+    const file = join(poolDir(root), `archive-${n}.jsonl`);
+    writeFileSync(file, JSON.stringify({ ...o, id: observationHash(o), outcome: "written", target: "w", at }) + "\n" + tail);
+    utimesSync(file, new Date(mtime), new Date(mtime));
+  }
+
+  async function appendAfterRestart() {
+    vi.resetModules();
+    return (await import("./work-pending.js")).appendArchive;
+  }
+
+  const copies = () => readArchive(root).filter((e) => e.content === obs.content).length;
+
+  it("does not consult a rotated file older than the observation (the duplicate is planted to show it)", async () => {
+    rotated(1, obs, "2026-10-01T00:00:00Z");
+    (await appendAfterRestart())(root, [{ obs, outcome: "written", target: "w" }]);
+    expect(copies()).toBe(2);
+  });
+
+  it.each([
+    ["rotated long after", "2026-10-27T10:05:00Z", "2026-10-27T10:05:00Z", ""],
+    ["restored with an old mtime", "2026-10-27T10:05:00Z", "2020-01-01T00:00:00Z", ""],
+    ["ending in a torn line", "2026-10-27T10:05:00Z", "2020-01-01T00:00:00Z", '{"id":"torn","conte'],
+    ["stamped by a clock set back some hours", "2026-10-27T01:00:00Z", "2026-10-27T01:00:00Z", ""],
+  ])("a rerun after a restart does not repeat an entry in a rotated file %s", async (_, at, mtime, tail) => {
+    rotated(1, obs, at, mtime, tail);
+    (await appendAfterRestart())(root, [
+      { obs: { ...obs, content: "later", recordedAt: "2026-12-30T00:00:00Z" }, outcome: "written", target: "w" },
+      { obs, outcome: "written", target: "w" },
+    ]);
+    expect(copies()).toBe(1);
+  });
+
+  it("reads further back when an older observation follows a newer one, or one has no recordedAt", async () => {
+    const unstamped = { ...obs, content: "unstamped", recordedAt: "" };
+    rotated(1, unstamped, "2020-01-01T00:00:00Z");
+    rotated(2, obs, "2026-10-27T10:05:00Z");
+    const append = await appendAfterRestart();
+    append(root, [{ obs: { ...obs, content: "later", recordedAt: "2026-12-30T00:00:00Z" }, outcome: "written", target: "w" }]);
+    append(root, [{ obs, outcome: "written", target: "w" }]);
+    append(root, [{ obs: unstamped, outcome: "written", target: "w" }]);
+    expect(readArchive(root)).toHaveLength(3);
   });
 });

@@ -1,0 +1,98 @@
+"use client";
+import type { ReactNode } from "react";
+import type { SlotProps } from "../../../shared/manifest";
+import { usePackLoadRead } from "../hooks";
+import { updateArea } from "../model/machine-update";
+import type { LoadMachine } from "../model/pack-load";
+import { PackUpdateButton, PackUpdateLine, machineErrors, machineFailed, usePackUpdate, type PackUpdate } from "./pack-update";
+
+const UPDATES_HREF = "#/settings?page=pack&sub=updates";
+
+function heldUp(m: LoadMachine): string | null {
+  if (!m.online) return null;
+  const area = updateArea({ online: true, commands: ["update.run"], state: m.updateState, bundle: true, behind: [], busyWolves: 0 });
+  if (area.kind !== "waiting" && area.kind !== "blocked") return null;
+  const on = area.on ? `${area.on.join(", ")}${area.more ? ` and ${area.more} more` : ""}` : "wolves to go idle";
+  if (area.kind === "waiting") return `${m.name}: update waiting for ${on}`;
+  return `${m.name}: not updated yet${area.on ? `, still busy: ${on}` : ""}`;
+}
+
+function MachineNotes({ m, u }: { m: LoadMachine; u: PackUpdate }): ReactNode {
+  const failed = machineFailed(u, m);
+  const errors = machineErrors(u, m);
+  const retryable = failed.filter((r) => r.machine !== null); // hub rows (hubd, console) have no machine to send a retry to
+  const held = heldUp(m);
+  return (
+    <>
+      {failed.length > 0 ? (
+        <span className="flex items-center gap-1 px-3 text-destructive">
+          {m.name}: update failed
+          {retryable.length > 0 ? (
+            <button
+              type="button"
+              disabled={retryable.every((r) => u.locked.has(r.machine!))}
+              onClick={() => retryable.forEach(u.retry)}
+              className="min-h-11 px-2 underline"
+            >
+              Retry
+            </button>
+          ) : null}
+        </span>
+      ) : null}
+      {errors.map((e) => (
+        <span key={e} className="px-3 text-destructive">
+          {e}
+        </span>
+      ))}
+      {held ? (
+        <a href={UPDATES_HREF} className="flex min-h-11 items-center px-3 underline hover:text-foreground">
+          {held}
+        </a>
+      ) : null}
+    </>
+  );
+}
+
+export function SidebarFooter({ online, total }: SlotProps["sidebar.footer"]): ReactNode {
+  const q = usePackLoadRead();
+  const u = usePackUpdate();
+  const retry = (
+    <button type="button" onClick={() => void q.refresh()} className="min-h-11 px-2 underline">
+      Retry
+    </button>
+  );
+  return (
+    <div className="flex max-h-vp-40 flex-col overflow-y-auto border-t border-border text-xs text-muted-foreground">
+      <div className="flex min-h-11 shrink-0 items-center gap-2 px-3">
+        <span className="grow">
+          {online} of {total} online
+        </span>
+        <PackUpdateButton u={u} />
+      </div>
+      {q.data === undefined ? (
+        q.error ? (
+          <div role="alert" className="flex items-center gap-2 px-3 text-destructive">
+            <span className="grow">Could not load the pack.</span>
+            {retry}
+          </div>
+        ) : (
+          <p className="px-3 pb-2">Loading…</p>
+        )
+      ) : (
+        <>
+          {q.error ? (
+            <div role="alert" className="flex items-center gap-2 px-3">
+              <span className="grow">Couldn't refresh</span>
+              {retry}
+            </div>
+          ) : null}
+          {q.data.length === 0 ? <p className="px-3 pb-2">No machines reporting.</p> : null}
+          <PackUpdateLine u={u} hosts={q.data} />
+          {q.data.map((m) => (
+            <MachineNotes key={m.id} m={m} u={u} />
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

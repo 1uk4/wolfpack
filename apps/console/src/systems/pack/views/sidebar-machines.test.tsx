@@ -1,0 +1,215 @@
+import { fakeHub, location, mountView, text, tick, unmountView } from "../../../testing/mount-view.tsx";
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { V1ClientError } from "@wolfpack/client/browser";
+import { act } from "react";
+
+const storage = () => {
+  const mem = new Map<string, string>();
+  return {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+    removeItem: (k: string) => void mem.delete(k),
+    clear: () => mem.clear(),
+  };
+};
+const session = storage();
+Object.assign(window, { localStorage: storage(), sessionStorage: session });
+const { MachinesSource, MachineMeters, WolfSlot } = await import("./sidebar-machines.tsx");
+const { useMachineHistory } = await import("../hooks.ts");
+const { resetOldHub } = await import("../service.ts");
+const { resetHistoryForTests, recordLive } = await import("../../../shared/pack/load-history.ts");
+
+beforeEach(() => resetHistoryForTests());
+afterEach(() => {
+  unmountView();
+  resetOldHub();
+  session.clear();
+});
+
+const load = (cpuPct: number, memPct: number, diskPct: number) => ({
+  cores: 8,
+  cpuPct,
+  memPct,
+  memUsedMb: 8000,
+  memTotalMb: 16_000,
+  diskPct,
+  diskUsedGb: 1,
+  diskTotalGb: 2,
+});
+const machine = (id: string, name: string, link: string, l: ReturnType<typeof load> | undefined, extra: object[] = []) => ({
+  id,
+  machine: name,
+  link,
+  at: 1000,
+  ageS: 0,
+  versions: {},
+  entries: [{ machine: name, kind: "workerd", id, ...(l ? { load: l } : {}) }, ...extra],
+});
+const presence = (second = "online") => ({
+  machines: [
+    machine("m2", "zulu", "online", load(35, 72, 91), [
+      { machine: "zulu", kind: "wolfd", id: "scout", parent: "m2", rssMb: 1600, tokens24h: { input: 1000, output: 234, usd: 0.5 } },
+    ]),
+    machine("m1", "alpha", second, load(10, 20, 40)),
+  ],
+  wolves: [
+    { machine: "m2", name: "scout", state: "online", threads: [] },
+    { machine: "m1", name: "otter", state: "online", threads: [] },
+  ],
+  consoles: [],
+  hub: { machine: "hub", entry: { machine: "hub", kind: "hubd", id: "hubd" } },
+});
+const api = (over: object = {}, p: () => unknown = () => presence()) => ({
+  presence: { get: async () => p(), watch: async () => {}, unwatch: async () => {}, ...over },
+  updates: { get: async () => ({ channel: "stable", checkedAt: null, outdated: false, components: [] }) },
+});
+const rings = (host: Element) =>
+  [...host.querySelectorAll('[role="img"], button')].map((e) => e.getAttribute("aria-label")).filter((l) => l && /\d+%|unknown/.test(l) && !/last 3/.test(l));
+const graphs = (host: Element) => [...host.querySelectorAll('[aria-label$="last 3 minutes"]')].map((e) => e.getAttribute("aria-label"));
+const press = (host: Element, name: RegExp) =>
+  act(async () => {
+    ([...host.querySelectorAll("button")].find((b) => name.test(b.getAttribute("aria-label") ?? "")) as HTMLButtonElement).click();
+  });
+const view = (ids = ["m2"], watch = true) => (
+  <>
+    <MachinesSource watch={watch} onChange={() => {}} />
+    {ids.map((id) => (
+      <MachineMeters key={id} id={id} />
+    ))}
+  </>
+);
+const recent = () => {
+  const now = Date.now();
+  return { now, machines: [{ id: "m2", points: [2000, 1000].map((ago) => ({ at: now - ago, cpuPct: 44, memPct: 55 })) }] };
+};
+
+describe("sidebar machine list", () => {
+  it("reports the machines by name, and only when the list changes", async () => {
+    const seen: unknown[] = [];
+    let second = "online";
+    const hub = fakeHub();
+    await mountView(<MachinesSource watch={false} onChange={(m) => seen.push(m)} />, { hash: "#/", hub, api: api({}, () => presence(second)) });
+    await tick();
+    const row = (id: string, name: string, wolf: string, online = true) => ({ id, name, online, updating: false, wolves: [wolf] });
+    assert.deepEqual(seen, [null, [row("m1", "alpha", "otter"), row("m2", "zulu", "scout")]]);
+    const reread = async () => {
+      await act(async () => hub.emit("pack.machines", "presence.changed", {}));
+      await tick();
+    };
+    await reread();
+    assert.equal(seen.length, 2);
+    second = "offline";
+    await reread();
+    assert.deepEqual(seen.at(-1), [row("m1", "alpha", "otter", false), row("m2", "zulu", "scout")]);
+    assert.equal(seen.length, 3);
+  });
+
+  it("holds the live watch only when asked to", async () => {
+    let puts = 0;
+    const watch = async () => void puts++;
+    await mountView(view([], false), { hash: "#/", api: api({ watch }) });
+    await tick();
+    assert.equal(puts, 0);
+    unmountView();
+    await mountView(view([], true), { hash: "#/", api: api({ watch }) });
+    await tick();
+    assert.equal(puts, 1);
+  });
+});
+
+describe("sidebar machine meters", () => {
+  it("switches the graph to memory from its ring and back from the CPU ring", async () => {
+    const { host } = await mountView(view(), { hash: "#/", api: api({ loadHistory: async () => recent() }) });
+    await tick();
+    assert.deepEqual(graphs(host), ["zulu CPU, last 3 minutes"]);
+    await press(host, /Memory/);
+    assert.deepEqual(graphs(host), ["zulu Memory, last 3 minutes"]);
+    await press(host, /CPU/);
+    assert.deepEqual(graphs(host), ["zulu CPU, last 3 minutes"]);
+  });
+
+  it("shows a newer live reading in the ring", async () => {
+    const hub = fakeHub();
+    const { host } = await mountView(view(), { hash: "#/", hub, api: api() });
+    await tick();
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 35%", "zulu Memory 72%"]);
+    const at = Date.now();
+    await act(async () => hub.emit("pack.load", "presence.load", { data: { machine: "zulu", at, load: load(50, 60, 10) } }));
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 50%", "zulu Memory 60%"]);
+  });
+
+  it("shows a disk ring only for a filling disk", async () => {
+    const { host } = await mountView(view(["m2", "m1"]), { hash: "#/", api: api() });
+    await tick();
+    assert.deepEqual(
+      rings(host).filter((l) => /disk/i.test(l!)),
+      ["zulu Disk 91%"],
+    );
+  });
+
+  it("shows no old number for an offline machine", async () => {
+    recordLive("m1", { at: Date.now(), cpuPct: 77, memPct: 66 });
+    const { host } = await mountView(view(["m1"]), { hash: "#/", api: api({}, () => presence("offline")) });
+    await tick();
+    assert.equal(text(host), "");
+    assert.deepEqual(rings(host), []);
+  });
+
+  it("draws the graph from the hub's history after a reload", async () => {
+    const { host } = await mountView(view(), { hash: "#/", api: api({ loadHistory: async () => recent() }) });
+    await tick();
+    assert.deepEqual(graphs(host), ["zulu CPU, last 3 minutes"]);
+    assert.deepEqual(rings(host).slice(0, 1), ["zulu CPU 44%"]);
+  });
+
+  it("keeps the rings and shows no graph or error on an old hub", async () => {
+    const gone = async () => {
+      throw new V1ClientError("not_found", "no such route", undefined, undefined, 404);
+    };
+    const { host } = await mountView(view(), { hash: "#/", api: api({ watch: gone, loadHistory: gone }) });
+    await tick();
+    assert.deepEqual(rings(host).slice(0, 2), ["zulu CPU 35%", "zulu Memory 72%"]);
+    assert.deepEqual(graphs(host), []);
+    assert.doesNotMatch(text(host), /no such route|Retry/);
+  });
+
+  it("is not rerendered by another machine's reading", async () => {
+    let renders = 0;
+    function Probe() {
+      useMachineHistory("m1");
+      renders++;
+      return null;
+    }
+    await mountView(<Probe />, { hash: "#/", api: api() });
+    const before = renders;
+    await act(async () => recordLive("m2", { at: Date.now(), cpuPct: 1 }));
+    assert.equal(renders, before);
+    await act(async () => recordLive("m1", { at: Date.now(), cpuPct: 1 }));
+    assert.equal(renders, before + 1);
+  });
+});
+
+describe("sidebar wolf figures", () => {
+  it("shows a wolf's memory and tokens, with the exact figures on hover", async () => {
+    const { host } = await mountView(<WolfSlot wolf="scout" show="meta" />, { hash: "#/", api: api() });
+    await tick();
+    assert.equal(text(host), "1.6G · 1.2k");
+    assert.equal(host.querySelector("[title]")!.getAttribute("title"), "scout: 1.6G memory, 10% of zulu · 1,234 tokens in the last 24 h ($0.50)");
+  });
+
+  it("rings a wolf with its machine's CPU, says unknown without a report, and nothing offline", async () => {
+    const ring = async (wolf: string, p: () => unknown) => {
+      const { host } = await mountView(<WolfSlot wolf={wolf} show="ring" />, { hash: "#/", api: api({}, p) });
+      await tick();
+      const found = rings(host);
+      unmountView();
+      return found;
+    };
+    assert.deepEqual(await ring("scout", () => presence()), ["online, zulu CPU 35%"]);
+    const silent = { ...presence(), machines: [machine("m1", "alpha", "online", undefined)] };
+    assert.deepEqual(await ring("otter", () => silent), ["online, CPU unknown"]);
+    assert.deepEqual(await ring("otter", () => presence("offline")), []);
+  });
+});

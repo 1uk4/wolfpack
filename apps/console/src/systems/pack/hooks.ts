@@ -17,7 +17,17 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { getHistory, hubNow, noteHubTime, recordHistory, recordLive, recordReadings, subscribeHistory, type LoadHistory } from "../../shared/pack/load-history";
+import {
+  getHistory,
+  hubNow,
+  noteHubTime,
+  recordHistory,
+  recordLive,
+  recordReadings,
+  subscribeHistory,
+  type LoadHistory,
+  type LoadPoint,
+} from "../../shared/pack/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -71,13 +81,29 @@ function packSampleOn(): boolean {
   }
 }
 export function usePackLoad(): QueryShape<LoadMachine[]> {
+  const q = usePackLoadRead();
+  usePackPoll(q);
+  return q;
+}
+export function usePackLoadRead(): QueryShape<LoadMachine[]> {
   const q = useServiceQuery(queries.load(useApi()));
-  useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
+}
+export function usePackPoll(q: Pick<QueryShape<unknown>, "refresh" | "error">): void {
+  useHealthRefresh(q, PACK_LOAD_POLL_MS);
 }
 /** Each machine's last 3 min of load from the shared store: filled from the hub after a reload, then by the live stream. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
   const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
+  usePackFeed(machines);
+  return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
+}
+export function useMachineHistory(id: string): LoadPoint[] | undefined {
+  const sample = useMemo(() => (packSampleOn() ? sampleHistory() : null), []);
+  const mine = () => (sample ?? getHistory())[id];
+  return useSyncExternalStore(subscribeHistory, mine, mine);
+}
+export function usePackFeed(machines: LoadMachine[] | undefined): void {
   useEffect(() => {
     if (!machines || packSampleOn()) return;
     recordHistory(machines, hubNow());
@@ -98,7 +124,6 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
     noteHubTime(d.at);
     recordLive(row.id, point);
   });
-  return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
 }
 /** Asks the hub for 1 s machine load while this tab shows the Pack panel: a lease renewed every WATCH_RENEW_MS, paused while the tab is hidden, dropped on unmount. Does nothing on an old hub. */
 export function usePackWatch(): void {
@@ -222,8 +247,6 @@ export function useAcknowledgeKey() {
   return useServiceMutation(mutations.acknowledgeKey(useApi()));
 }
 
-// --- Keys section
-
 export function useKeyMachines(): QueryShape<KeyMachine[]> {
   return useServiceQuery(keyQueries.keyMachines(useRuntime().client.api));
 }
@@ -276,8 +299,6 @@ export function useSetKeyUses(
   return { uses, set, error };
 }
 
-// --- Machine cards
-
 /** The poll the old health bar used as its fallback: every 8 s, doubling after each failed read up to 60 s, back to 8 s after a good one. */
 export const HEALTH_POLL_MS = 8000;
 export const HEALTH_POLL_MAX_MS = 60000;
@@ -318,8 +339,6 @@ export function useSubscription(machine: string | null): QueryShape<Subscription
 export function useSetSubscription() {
   return useServiceMutation(machineMutations.setSubscription(useApi()));
 }
-
-// --- Wolf page
 
 export function useWolf(name: string): QueryShape<WolfEntry> {
   return useServiceQuery(wolfQueries.wolf(useApi(), name));

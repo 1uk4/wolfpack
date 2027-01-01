@@ -1,5 +1,6 @@
 // The sidebar Pack panel's rows (work-wolfpack-5wm3L66): each machine with its load and heat, and its wolves with their share of the
 // machine's RAM and their last-24 h tokens, from GET /v1/presence. Pure; the view draws what this returns.
+import type { UpdateState } from "@wolfpack/client/runtime";
 import type { PresenceView } from "../../../shared/sdk";
 import { heatOf, type Heat } from "../../../shared/pack/load-heat";
 
@@ -39,6 +40,7 @@ export interface LoadMachine {
   /** Disk shows only when it is warm or hot (owner, 23 Dec). */
   diskHeat: Heat;
   wolves: LoadWolf[];
+  updateState?: UpdateState;
 }
 
 /** One row per reporting machine (online first, then by name), each with the wolves its last report listed (by name). */
@@ -88,6 +90,7 @@ export function packLoad(p: PresenceView): LoadMachine[] {
           heat: worst(heatOf(live?.cpuPct), heatOf(live?.memPct)),
           diskHeat: heatOf(live?.diskPct),
           wolves,
+          ...(host.updateState ? { updateState: host.updateState as UpdateState } : {}),
         },
       ];
     })

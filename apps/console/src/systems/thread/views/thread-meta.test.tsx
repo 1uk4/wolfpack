@@ -1,4 +1,4 @@
-/** Seam: ThreadStatus, the pane header's status slot: the git row and the cost come from GET /v1/threads/:id/git and /cost (F17f A3b, work-wolfpack-nN6Dwwj), fresh on thread events and at turn end. Fake SDK, real data layer, in a DOM. */
+/** Seam: ThreadStatus, the pane header's status slot: the thread's state, and the cost read again at turn end. Fake SDK, real data layer, in a DOM. */
 import { act, useState } from "react";
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
@@ -6,6 +6,7 @@ import { V1ClientError } from "@wolfpack/client/browser";
 import { mountView, fakeHub, tick, text, unmountView } from "../../../testing/mount-view.tsx";
 
 const { ThreadStatus } = await import("./thread-status.tsx");
+const { ThreadStats } = await import("./thread-stats.tsx");
 
 afterEach(() => {
   mock.timers.reset();
@@ -16,7 +17,7 @@ const GIT = { branch: "feat/alpha-lamp", base: "wolf/wolf2", ahead: 2, behind: 1
 const COST = { input: 1200, output: 340, cacheRead: 9000, cacheWrite: 50, calls: 7, usd: 0.4321, partial: false };
 
 function fakeApi(o: { git?: unknown; cost?: unknown } = {}) {
-  const calls = { git: 0, cost: 0 };
+  const calls = { git: 0, cost: 0, split: 0 };
   const answer = async (v: unknown) => {
     if (v instanceof Error) throw v;
     return v;
@@ -26,6 +27,10 @@ function fakeApi(o: { git?: unknown; cost?: unknown } = {}) {
       git: async () => {
         calls.git++;
         return answer("git" in o ? o.git : GIT);
+      },
+      costSplit: async () => {
+        calls.split++;
+        throw notFound();
       },
       cost: async () => {
         calls.cost++;
@@ -63,44 +68,33 @@ describe("ThreadStatus away", () => {
   });
 });
 
-describe("ThreadStatus turn timer", () => {
-  it("puts the turn timer right after the Working text, before the cost and the badge", async () => {
-    const { api } = fakeApi();
-    const m = await mountView(
-      <ThreadStatus threadId="alpha/t1" working={true} state={"live" as never} timer={<span data-testid="turn-timer">1m 00s</span>} />,
-      { hash: "#/", api },
-    );
-    const w = m.host.querySelector("[data-testid=thread-working]");
-    assert.equal(w?.nextElementSibling?.getAttribute("data-testid"), "turn-timer");
+describe("ThreadStatus state", () => {
+  it("says how long the turn has run, how many questions wait, or that it compacts", async () => {
+    const started = new Date(Date.now() - 12 * 60_000 - 5000).toISOString();
+    const say = async (working: boolean, facts: Record<string, unknown>) => {
+      const { api } = fakeApi();
+      const m = await mountView(<ThreadStatus threadId="alpha/t1" working={working} state={"live" as never} facts={facts} />, { hash: "#/", api });
+      const out = text(m.host.querySelector("[data-testid=thread-status]")!);
+      unmountView();
+      return out;
+    };
+    assert.match(await say(true, { turnStartedAt: started }), /Working…\s*12 min/);
+    assert.match(await say(false, { questions: 2 }), /Needs you · 2 questions/);
+    assert.match(await say(true, { compacting: true }), /Compacting…/);
   });
 });
 
 describe("ThreadStatus cost", () => {
-  it("shows the cost in dollars with counts, and no git row", async () => {
-    const { api } = fakeApi();
-    const m = await mountView(status(), { hash: "#/", api });
-    assert.ok(m.host.querySelector("[data-testid=thread-git]") === null);
-    assert.match(text(m.host), /\$0\.43/);
-    assert.match(text(m.host), /7 calls/);
-  });
-
-  it("says no cost data when usd is null, and marks a partial total with its since date", async () => {
-    const { api } = fakeApi({ cost: { ...COST, usd: null, partial: true, since: "2026-11-20T08:00:00.000Z" } });
-    const m = await mountView(status(), { hash: "#/", api });
-    assert.match(text(m.host), /no cost data/);
-    assert.match(text(m.host), /since 2026-11-20/);
-  });
-
-  it("draws no cost when the server does not know it", async () => {
-    const { api } = fakeApi({ cost: notFound() });
-    const m = await mountView(status(), { hash: "#/", api });
-    assert.ok(m.host.querySelector("[data-testid=thread-cost]") === null);
-  });
-
-  it("reads the cost when the turn ends, and the cost once more 6 s later", async () => {
+  it("reads the cost and its split when the turn ends, and once more 6 s later", async () => {
     const { api, calls } = fakeApi();
-    await mountView(<Harness start />, { hash: "#/", api });
-    assert.equal(calls.cost, 1);
+    await mountView(
+      <>
+        <Harness start />
+        <ThreadStats threadId="alpha/t1" kind="home" context={null} tasks={null} activeHelpers={0} />
+      </>,
+      { hash: "#/", api },
+    );
+    assert.deepEqual(calls, { git: 0, cost: 1, split: 1 });
     mock.timers.enable({ apis: ["setTimeout"] });
     await act(async () => {
       setWorking(false);
@@ -110,7 +104,7 @@ describe("ThreadStatus cost", () => {
     await act(async () => {
       await tick();
     });
-    assert.equal(calls.cost, 3);
+    assert.deepEqual(calls, { git: 0, cost: 3, split: 3 });
   });
 });
 

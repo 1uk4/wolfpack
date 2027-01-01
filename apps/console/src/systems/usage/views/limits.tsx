@@ -95,7 +95,7 @@ function Dial({ p, l }: { p: LimitProvider; l: Limit }) {
             </>
           )}
         </p>
-        <p className="us-lab">{l.used === null ? "Not available" : `of ${l.label.toLowerCase()} plan`}</p>
+        <p className="hud-lab us-lab">{l.used === null ? "Not available" : `of ${l.label.toLowerCase()} plan`}</p>
       </div>
     </div>
   );
@@ -110,14 +110,14 @@ function Hero({ p, now }: { p: LimitProvider; now: Date }) {
       <Dial p={p} l={top!} />
       <div className="us-reset">
         <div>
-          <p className="us-lab">
+          <p className="hud-lab us-lab">
             {p.name}
             {p.plan ? ` · ${p.plan}` : ""}
           </p>
           {reset ? (
             <>
               <p className="us-when">Resets {reset.at}</p>
-              <p className="us-lab">{reset.left} left</p>
+              <p className="hud-lab us-lab">{reset.left} left</p>
             </>
           ) : null}
         </div>
@@ -139,11 +139,11 @@ function Hero({ p, now }: { p: LimitProvider; now: Date }) {
         {rest.map((l) => (
           <div className="us-mini" key={l.id}>
             <Ring p={p} l={l} />
-            <span className="us-lab">{l.label}</span>
+            <span className="hud-lab us-lab">{l.label}</span>
             {stateOf(l.used).id === "ok" ? null : <Badge used={l.used} />}
           </div>
         ))}
-        <p className="us-lab">Read {readText(p.readAt)}</p>
+        <p className="hud-lab us-lab">Read {readText(p.readAt)}</p>
       </div>
     </div>
   );
@@ -156,7 +156,7 @@ function Card({ p, now, first }: { p: LimitProvider; now: Date; first: boolean }
     <article className={`us-prov us-${stateOf(top?.used ?? null).id}${first && top ? " us-first" : ""}`}>
       <h3>
         <span>{p.name}</span>
-        {p.plan ? <span className="us-lab">{p.plan}</span> : null}
+        {p.plan ? <span className="hud-lab us-lab">{p.plan}</span> : null}
       </h3>
       {top ? (
         <>
@@ -192,9 +192,9 @@ function Card({ p, now, first }: { p: LimitProvider; now: Date; first: boolean }
 function Frame({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="us-panel us-wide us-hero" aria-label="Plan limits">
+    <section className="hud-corners us-panel us-wide us-hero" aria-label="Plan limits">
       <header>
-        <h2 className="us-lab">Plan limits</h2>
+        <h2 className="hud-lab us-lab">Plan limits</h2>
         <button type="button" className="us-info" aria-label="About these numbers" aria-expanded={open} onClick={() => setOpen(!open)}>
           <span aria-hidden="true">i</span>
         </button>

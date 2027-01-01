@@ -105,22 +105,20 @@ export function StatusPanel({
         >
           <Chevron aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           {(() => {
-            const parts = statusParts({ context, feature, pinCount: pins.length });
+            const parts = statusParts({ feature, pinCount: pins.length });
             return (
               <span data-testid="status-summary" className="flex min-w-0 items-center gap-1.5 truncate">
-                <span className="truncate">{parts.context}</span>
                 {feature && parts.tasks && (
                   <>
-                    <span aria-hidden="true">·</span>
                     <span className="inline-flex shrink-0 items-center gap-1.5">
                       <ProgressRing done={feature.shipped} total={feature.total} size={8}>
                         <span aria-hidden="true" className="size-2" />
                       </ProgressRing>
                       {parts.tasks}
                     </span>
+                    <span aria-hidden="true">·</span>
                   </>
                 )}
-                <span aria-hidden="true">·</span>
                 <span className="shrink-0">{parts.pins}</span>
               </span>
             );

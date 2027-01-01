@@ -6,7 +6,7 @@ export interface CostMeasures {
   calls: number;
 }
 
-const usd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
+export const usd = (n: number) => `$${n.toFixed(n >= 100 ? 0 : 2)}`;
 
 /** The tagged parts, in a fixed order. `other` is spend of a provider whose billing is unknown. */
 export function costParts(m: CostMeasures): string[] {

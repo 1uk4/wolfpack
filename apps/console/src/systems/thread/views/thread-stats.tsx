@@ -1,0 +1,114 @@
+"use client";
+import type { ReactNode } from "react";
+import type { ThreadContext } from "@wolfpack/protocol";
+import { formatTokens } from "../../../shared/ui/format-tokens";
+import { useThreadCost, useThreadCostSplit } from "../hooks";
+import type { FeatureModel } from "../model/feature-progress";
+import { costFigure, ringOf, todayFigure, type Figure, type Ring } from "../model/thread-stats";
+import { costLabel } from "../model/thread-meta";
+
+function Cell({ id, label, title, children }: { id: string; label: string; title?: string | undefined; children: ReactNode }): ReactNode {
+  return (
+    <div data-cell={id} title={title} className={`th-cell th-cell-${id}`}>
+      <span className="hud-lab th-lab">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+const Money = ({ f }: { f: Figure }): ReactNode => (
+  <span className="th-val">
+    {f.text}
+    {f.est && <small className="th-small"> est.</small>}
+    {f.more && <small className="th-small"> + {f.more}</small>}
+  </span>
+);
+
+function ContextCell({ ring }: { ring: Ring | null }): ReactNode {
+  const at = ring?.mark;
+  return (
+    <div data-cell="context" className="th-cell th-cell-context">
+      {ring?.percent != null && (
+        <svg className={`th-ring${ring.amber ? " th-amber" : ""}`} viewBox="0 0 34 34" aria-hidden="true">
+          <circle className="th-rail" cx="17" cy="17" r="14" />
+          <circle className="th-arc" cx="17" cy="17" r="14" pathLength="100" strokeDasharray={`${ring.percent} 100`} transform="rotate(-90 17 17)" />
+          {at != null && <path className="th-mark" data-testid="context-mark" d="M17 0.5V6" transform={`rotate(${at * 3.6} 17 17)`} />}
+        </svg>
+      )}
+      <span className="flex min-w-0 flex-col">
+        <span className="hud-lab th-lab">Context</span>
+        <span className="th-val">
+          {ring?.percent != null && <>{ring.percent}% </>}
+          <small className="th-small th-ctx-sub">{ring?.label ?? "—"}</small>
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** The details panel (work-wolfpack-65F7Hli) makes this whole group its button: put no control inside it. */
+export function ThreadStats({
+  threadId,
+  kind,
+  context,
+  tasks,
+  activeHelpers,
+}: {
+  threadId: string;
+  kind: "home" | "feature" | "helper";
+  context: ThreadContext | null;
+  tasks: FeatureModel | null;
+  activeHelpers: number;
+}): ReactNode {
+  const helper = kind === "helper";
+  const costQ = useThreadCost(threadId);
+  const splitQ = useThreadCostSplit(helper ? null : threadId);
+  const cost = costQ.data ?? null;
+  const split = splitQ.data ?? null;
+  const pending = (!helper && splitQ.isLoading) || (!split && costQ.isLoading);
+  const figure = pending ? { text: "…", est: false } : costFigure(split, cost);
+  const out = split ? split.total.output : cost?.output;
+  return (
+    <div role="group" aria-label="Cost, tokens, helpers and context" data-testid="thread-stats" className={`th-stats th-stats-${kind} hud-corners`}>
+      <Cell id="cost" label="Cost" title={!split && cost ? costLabel(cost) : undefined}>
+        <span data-testid="thread-cost" className="flex min-w-0">
+          <Money f={figure} />
+        </span>
+      </Cell>
+      {kind === "home" && split && (
+        <Cell id="today" label="Today">
+          <Money f={todayFigure(split)} />
+        </Cell>
+      )}
+      {kind === "feature" && tasks && (
+        <Cell id="tasks" label="Tasks">
+          <span className="th-val flex items-center gap-2">
+            <span>
+              {tasks.shipped} <small className="th-small">/ {tasks.total}</small>
+            </span>
+            <span className={`th-seg${tasks.total > 8 ? " th-seg-long" : ""}`} aria-hidden="true">
+              {tasks.graph.nodes.map((n) => (
+                <i key={n.id} data-status={n.status} />
+              ))}
+            </span>
+          </span>
+        </Cell>
+      )}
+      <Cell id="tokens" label="Tokens out">
+        <span className="th-val">{pending ? "…" : out === undefined ? "—" : formatTokens(out)}</span>
+      </Cell>
+      {!helper && (
+        <Cell id="helpers" label="Helpers">
+          <span className="th-val">
+            <span className={activeHelpers > 0 ? "th-sub" : undefined}>{activeHelpers}</span>{" "}
+            <small className="th-small">
+              <span className="th-word">active</span>
+              {split ? ` / ${split.helperCount}` : ""}
+            </small>
+          </span>
+        </Cell>
+      )}
+      <ContextCell ring={ringOf(context)} />
+    </div>
+  );
+}

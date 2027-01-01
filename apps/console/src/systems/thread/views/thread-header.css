@@ -1,0 +1,163 @@
+/* The thread header's figures. Its glow is an exception of the design guide, rule 14a. Widths follow the pane (pane-header's container). */
+.th-stats {
+  position: relative;
+  --hud-mark: 9px;
+  --hud-r: 10px;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.th-cell {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  justify-content: center;
+  padding: 0 14px;
+}
+.th-cell + .th-cell {
+  border-left: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.th-lab {
+  line-height: 16px;
+  white-space: nowrap;
+}
+.th-val {
+  font-size: 18px;
+  font-weight: 300;
+  line-height: 22px;
+  color: var(--foreground);
+  white-space: nowrap;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--primary) 45%, transparent);
+}
+.th-small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  text-shadow: none;
+}
+.th-sub {
+  color: var(--hud-sub);
+}
+.th-seg {
+  display: flex;
+  gap: 2px;
+  max-width: 96px;
+}
+.th-seg i {
+  width: 12px;
+  min-width: 1px;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.th-seg i[data-status="done"] {
+  background: var(--primary);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+.th-seg i[data-status="doing"] {
+  background: color-mix(in srgb, var(--primary) 50%, transparent);
+}
+.th-cell-context {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.th-ring {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  overflow: visible;
+  color: var(--primary);
+}
+.th-ring.th-amber {
+  color: var(--status-attention);
+}
+.th-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.th-rail {
+  stroke: color-mix(in srgb, var(--primary) 18%, transparent);
+}
+.th-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.th-mark {
+  stroke: var(--foreground);
+  stroke-width: 1.6;
+}
+/*
+ * Figures are never cut: at widths where the row would not fit, cells are left out instead (Tokens, then the ring, then the
+ * long words, then Context). A feature thread's row is the longest (Tasks), so it drops first.
+ */
+/* One row (from 800px): the figures keep their width and the title gives way. */
+@container pane (800px <= width < 1120px) {
+  .th-stats:not(.th-stats-helper) .th-cell-tokens {
+    display: none;
+  }
+}
+@container pane (800px <= width < 1000px) {
+  .th-stats-feature .th-ring,
+  .th-stats-feature .th-ctx-sub,
+  .th-stats-feature .th-word {
+    display: none;
+  }
+}
+@container pane (800px <= width < 940px) {
+  .th-stats-home .th-ring,
+  .th-stats-home .th-ctx-sub,
+  .th-stats-home .th-word {
+    display: none;
+  }
+}
+@container pane (800px <= width < 860px) {
+  .th-stats-feature .th-cell-context {
+    display: none;
+  }
+}
+/* Two rows (under 800px the figures take their own): spread them. */
+@container pane (width < 800px) {
+  .th-stats {
+    flex: 1;
+    justify-content: space-between;
+  }
+  .th-cell {
+    padding: 0 8px;
+  }
+}
+@container pane (width < 760px) {
+  .th-ring,
+  .th-ctx-sub,
+  .th-word {
+    display: none;
+  }
+}
+@container pane (width < 650px) {
+  .th-stats:not(.th-stats-helper) .th-cell-tokens {
+    display: none;
+  }
+}
+@container pane (width < 440px) {
+  .th-cell {
+    padding: 0 6px;
+  }
+  .th-lab {
+    letter-spacing: 0.08em;
+  }
+  .th-seg {
+    max-width: 40px;
+  }
+  .th-seg-long {
+    display: none;
+  }
+}
+@container pane (width < 370px) {
+  .th-cell-context {
+    display: none;
+  }
+}

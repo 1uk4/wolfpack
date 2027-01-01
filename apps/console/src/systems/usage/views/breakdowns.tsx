@@ -49,7 +49,7 @@ export function Wolves({ groups, colors, measure }: { groups: Groups; colors: { 
         </svg>
         <div className="us-centre">
           <b>{measure.text(total)}</b>
-          <span className="us-lab">total</span>
+          <span className="hud-lab us-lab">total</span>
         </div>
       </div>
       <ul className="us-list">
@@ -82,7 +82,7 @@ export function Threads({ groups, measure }: { groups: Groups; measure: Measure 
             })}
           </div>
           <b>{measure.text(t.value)}</b>
-          <span className="us-lab">{t.label}</span>
+          <span className="hud-lab us-lab">{t.label}</span>
         </div>
       ))}
     </div>

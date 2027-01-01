@@ -4,7 +4,7 @@
 // folds frames into a view and resumes from a cursor, not a cached read), so those views read through the port, not through the query cache.
 import type { QueryKey } from "@tanstack/react-query";
 import { V1ClientError, type BrowserClient } from "@wolfpack/client/browser";
-import type { SubagentSummary, ThreadCost, ThreadGit, ThreadModel } from "@wolfpack/protocol";
+import type { SubagentSummary, ThreadCost, ThreadCostSplit, ThreadGit, ThreadModel } from "@wolfpack/protocol";
 import type { EventRule, ServiceEvents } from "../../shared/query/event-bridge";
 import type { MutationDef, QueryDef } from "../../shared/query/hooks";
 import type { WorkRecordResponse } from "@wolfpack/client";
@@ -27,6 +27,7 @@ export const keys = {
   children: (threadId: string): QueryKey => ["thread", "children", threadId],
   git: (id: string): QueryKey => ["thread", id, "git"],
   cost: (id: string): QueryKey => ["thread", id, "cost"],
+  costSplit: (id: string): QueryKey => ["thread", id, "cost", "split"],
   /** One bound work item's record (feature progress). */
   workRecord: (workId: string): QueryKey => ["thread", "work-record", workId],
   /** One thread's model (stored, effective, fallback). */
@@ -60,6 +61,11 @@ export const gitQuery = (api: Api, id: string): QueryDef<ThreadGit | null> => ({
 export const costQuery = (api: Api, id: string): QueryDef<ThreadCost | null> => ({
   queryKey: keys.cost(id),
   queryFn: ({ signal }) => orGone(() => api.threads.cost({ path: { id } }, { signal })),
+});
+
+export const costSplitQuery = (api: Api, id: string): QueryDef<ThreadCostSplit | null> => ({
+  queryKey: keys.costSplit(id),
+  queryFn: ({ signal }) => orGone(() => api.threads.costSplit({ path: { id } }, { signal })),
 });
 
 type Threads = Api["threads"];

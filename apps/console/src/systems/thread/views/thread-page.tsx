@@ -59,6 +59,8 @@ import { askDropState, getAskInlineSink, refuseAskDrop, useAskSheetOpen } from "
 import { dropTarget } from "../model/composer-rules";
 import { ThreadHeader } from "./thread-header";
 import { ThreadStatus } from "./thread-status";
+import { ThreadStats } from "./thread-stats";
+import { activeChildren } from "../model/children";
 import { TurnTimer } from "./header-items";
 import { StallNotice } from "./stall-notice";
 import { ThreadSkeleton } from "./thread-skeleton";
@@ -372,12 +374,30 @@ function ThreadPageBody({
     });
     if (api.remove) panelItems.push({ id: "remove", label: "Remove…", icon: Trash2, menuOnly: true, onSelect: () => setRemoving(true) });
   }
+  const head = snapshot.thread as { kind?: string; parentThreadId?: string; turnStartedAt?: string } | null;
+  const statsKind = head?.parentThreadId || head?.kind === "subagent" ? "helper" : isHome ? "home" : "feature";
+  const questions = snapshot.cards.filter((c) => !isHandoffCard(c)).reduce((n, c) => n + c.card.fields.length, 0);
   usePaneHeader(
     inPane && active
       ? {
           title: headTitle,
           leading: lead,
-          status: <ThreadStatus threadId={id} working={working} activity={snapshot.activity} state={snapshot.connection} timer={<TurnTimer ctx={ctx} />} />,
+          status: (
+            <ThreadStatus
+              threadId={id}
+              working={working}
+              activity={snapshot.activity}
+              state={snapshot.connection}
+              facts={{ turnStartedAt: head?.turnStartedAt ?? listed?.turnStartedAt, compacting: threadContext?.compacting === true, questions }}
+            />
+          ),
+          ...(loaded
+            ? {
+                stats: (
+                  <ThreadStats threadId={id} kind={statsKind} context={threadContext} tasks={taskModel ?? null} activeHelpers={activeChildren(kids).length} />
+                ),
+              }
+            : {}),
           items: panelItems,
           actions: menu,
         }

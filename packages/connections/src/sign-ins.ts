@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import {
   finishSignIn,
   GatewayError,
@@ -12,10 +10,10 @@ import {
   type ToolListing,
 } from "@wolfpack/gateway";
 import { SignInOfferSchema, type AckConnectionChangeBody, type SignInChange, type SignInOffer } from "@wolfpack/protocol";
-import type { SealPort } from "../ports/connections.js";
+import type { SealPort } from "./ports.js";
 import { MARKS_MAX, type ConnectionRecord, type createDenStore } from "./den-store.js";
 import { failureOf, signInFailureOf, signInNotOpen, type Failure } from "./failures.js";
-import { createSignInStore } from "./token-store.js";
+import type { SignInStore } from "./token-store.js";
 
 const ATTEMPT_MS = 10 * 60_000;
 const STEP_MS = 30_000;
@@ -44,7 +42,7 @@ interface SignInHost {
 }
 
 export interface SignInsOptions {
-  den: string;
+  tokens: SignInStore;
   wolf: string;
   seal: SealPort;
   oauth: OAuthPort;
@@ -76,7 +74,7 @@ function acceptable(offer: SignInOffer, privateOrigin: string | undefined): bool
   return SignInOfferSchema.safeParse(offer).success && [offer.authorizeUrl, offer.issuer, offer.tokenOrigin].every(safe);
 }
 
-export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: SignInsOptions) {
+export function createSignIns({ tokens: store, wolf, seal, oauth, now, stopping, host }: SignInsOptions) {
   const attempts = new Map<string, Attempt>();
   const renewedAfterCall = new Map<string, string>();
   let held: TokenKeeper | undefined;
@@ -85,12 +83,12 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
   function keeper(): TokenKeeper {
     host.records();
     if (held) return held;
-    held = oauth.tokenKeeper(createSignInStore(den));
+    held = oauth.tokenKeeper(store);
     if (quitting) void held.stop();
     return held;
   }
 
-  const hasTokens = (id: string) => existsSync(join(den, "connections", "tokens", `${id}.json`));
+  const hasTokens = (id: string) => store.has(id);
 
   async function revoke(signIn: Pick<StoredSignIn, "session" | "tokens"> | undefined): Promise<boolean> {
     if (!signIn) return true;
@@ -272,7 +270,7 @@ export function createSignIns({ den, wolf, seal, oauth, now, stopping, host }: S
     },
 
     async tokens(id: string): Promise<string[]> {
-      const signIn = await createSignInStore(den).read(id);
+      const signIn = await store.read(id);
       return signIn ? [signIn.tokens.accessToken, ...(signIn.tokens.refreshToken === undefined ? [] : [signIn.tokens.refreshToken])] : [];
     },
 

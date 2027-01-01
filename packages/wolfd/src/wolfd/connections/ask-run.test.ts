@@ -7,13 +7,13 @@ import { connectionsHub, seal, toolAsksHub } from "../adapters/connections.js";
 import { fakeAskHub } from "./__fixtures__/ask-hub.js";
 import { fakeService } from "./__fixtures__/service.js";
 import { testOptions } from "./__fixtures__/options.js";
-import { createConnections, type Connections } from "./connections.js";
-import { createDenStore } from "./den-store.js";
-import { createToolAsks } from "./tool-asks.js";
+import { createConnections, createDenStore, createToolAskLedger, createToolAsks, type Connections } from "@wolfpack/connections";
+import { denFolder } from "./den-folder.js";
 
 const request: ApprovalRequest = { connectionId: "cn-a", tool: "read", args: {}, summary: "Call read", emailGuests: false };
 
 let den: string;
+let corrupt: unknown;
 let hub: Awaited<ReturnType<typeof fakeAskHub>>;
 let service: Awaited<ReturnType<typeof fakeService>>;
 let connections: Connections;
@@ -24,9 +24,10 @@ beforeEach(async () => {
   den = mkdtempSync(join(tmpdir(), "ask-run-"));
   told = [];
   logs = [];
+  corrupt = undefined;
   hub = await fakeAskHub();
   service = await fakeService();
-  const store = createDenStore(den);
+  const store = createDenStore(denFolder(den));
   store.open(() => {});
   store.writeMarks({});
   store.save(
@@ -38,6 +39,8 @@ beforeEach(async () => {
       den,
       wolf: "w1",
       hub: connectionsHub({ url: hub.url, token: "t" }, "w1"),
+      // A source that does not check its own answers, as local state may not.
+      rules: { rules: async () => (corrupt ?? (await connectionsHub({ url: hub.url, token: "t" }, "w1").rules())) as never },
       seal,
       log: (l) => logs.push(l),
       connect: service.connect,
@@ -54,9 +57,10 @@ afterEach(async () => {
 
 function engineOver(overrides: Partial<Parameters<typeof createToolAsks>[0]> = {}) {
   return createToolAsks({
-    den,
+    ledger: createToolAskLedger(denFolder(den)),
     wolf: "w1",
     hub: toolAsksHub({ url: hub.url, token: "t" }, "w1"),
+    authorize: async (id, claim) => (await toolAsksHub({ url: hub.url, token: "t" }, "w1").claim(id, claim)).ask,
     withConnection: connections.withConnection,
     toolHash: connections.toolHash,
     runFor: connections.runFor,
@@ -162,6 +166,15 @@ describe("an approved call over the real connections", () => {
     expect(service.state.calls).toBe(0);
     expect(hub.states()).toEqual(["not_sent"]);
     expect(told).toEqual([expect.stringContaining("the current service rules could not be read")]);
+  });
+
+  it("sends nothing when a block in the rules is corrupt", async () => {
+    const { engine } = await approved();
+    // A block that names no service could be about this one.
+    corrupt = { ...hub.rules, blocks: [{ tool: "read" }] };
+    await sync(engine);
+    expect(service.state.calls).toBe(0);
+    expect(hub.states()).toEqual(["not_sent"]);
   });
 
   it("ends not sent when the deadline passes while the tool list hangs", async () => {

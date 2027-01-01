@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createDenStore } from "./den-store.js";
 import { createSignInStore } from "./token-store.js";
+import { testFolder } from "./__fixtures__/folder.js";
 
 const CHILD = fileURLToPath(new URL("./__fixtures__/sign-in-child.ts", import.meta.url));
 const out = mkdtempSync(join(tmpdir(), "sign-in-child-"));
@@ -42,8 +43,8 @@ async function setup() {
     server.close();
     rmSync(den, { recursive: true, force: true });
   };
-  createDenStore(den).open(expect.unreachable);
-  const store = createSignInStore(den);
+  createDenStore(testFolder(den)).open(expect.unreachable);
+  const store = createSignInStore(testFolder(den));
   await store.locked("cn-a", (entry) =>
     entry.write({
       session: { issuer: origin, tokenEndpoint: `${origin}/token`, client: { id: "c", authMethod: "none" }, approvedPrivateOrigin: origin },

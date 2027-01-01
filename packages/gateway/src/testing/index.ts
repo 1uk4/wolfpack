@@ -1,4 +1,13 @@
 import http from "node:http";
+import type { Network } from "../network.js";
+
+export const KEY = "test-key-0123456789";
+
+export const fakeNetwork = (address = "10.0.0.5"): Network => ({
+  resolve: async () => [{ address, family: address.includes(":") ? 6 : 4 }],
+  dial: () => "127.0.0.1",
+  localAddresses: () => [],
+});
 
 interface Rpc {
   method: string;

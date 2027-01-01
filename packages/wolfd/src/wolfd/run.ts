@@ -79,9 +79,11 @@ import { hub } from "./adapters/hub.js";
 import { connectionsHub, seal, toolAsksHub } from "./adapters/connections.js";
 import { createAskFirst } from "./connections/ask-first.js";
 import { createAskHost } from "./connections/ask-host.js";
-import { createConnections, type ConnectionsOptions } from "./connections/connections.js";
+import { denFolder } from "./connections/den-folder.js";
+import { createHelperAccess, helperSocketPath } from "./connections/helper-access.js";
+import { createHelperAsks } from "./connections/helper-asks.js";
+import { createConnections, systemServices, type ConnectionsOptions } from "@wolfpack/connections";
 import type { Network } from "@wolfpack/gateway";
-import { systemServices } from "./connections/system.js";
 import { createServiceToolsExtension, SERVICE_TOOL_NAMES } from "./connections/tools.js";
 import { wolfToken } from "@wolfpack/client/node";
 import { ActivityPublisher } from "./activity/activity-publisher.js";
@@ -385,9 +387,10 @@ async function startConfigured(
   const serviceHub = hubTarget && !config.sandbox ? connectionsHub(hubTarget, config.identity.name) : undefined;
   const connections = serviceHub
     ? createConnections({
-        den: config.den,
+        folder: denFolder(config.den),
         wolf: config.identity.name,
         hub: serviceHub,
+        rules: serviceHub,
         seal,
         log,
         ...systemServices(opts.serviceNetwork),
@@ -407,13 +410,19 @@ async function startConfigured(
           pollMs: opts.services?.askPollMs,
         })
       : undefined;
-  if (serviceHub && connections && asks)
+  const helper = createHelperAccess({ socketPath: helperSocketPath() });
+  const helperAsks = asks
+    ? createHelperAsks({ den: config.den, wolf: config.identity.name, helper, threads: () => opened?.threads, log, pollMs: opts.services?.askPollMs })
+    : undefined;
+  if (serviceHub && connections && asks && helperAsks)
     extensions.push(
       adaptToDurable(
         createServiceToolsExtension({
           wolf: config.identity.name,
           services: connections,
           askFirst: createAskFirst({ den: config.den, asks, connections, log }),
+          helper,
+          helperAsks,
           hub: serviceHub,
           homeConversationId: () => opened?.home,
           compactions: async (id) => {
@@ -759,6 +768,7 @@ async function startConfigured(
     const sweepTimer = sweep ? startSweepTimer(sweep, config.memory.sweepInterval ?? "1m", log) : undefined;
     connections?.start();
     asks?.start();
+    helperAsks?.start();
     const shutdown = async () => {
       const saved = connections?.stopRenewals();
       const reapBy = Date.now() + REAP_WAIT_MS;
@@ -768,6 +778,7 @@ async function startConfigured(
         ingester.stop();
         wi?.close();
         packSkills?.close();
+        await helperAsks?.stop();
         await (asks ?? connections)?.stop();
         await server.close();
         await engine.close();

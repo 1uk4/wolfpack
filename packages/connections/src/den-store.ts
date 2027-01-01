@@ -13,10 +13,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { AckConnectionChangeBodySchema, ConnectionChangeIdSchema, ConnectionIdSchema, KeyHeaderSchema, ServiceUrlSchema } from "@wolfpack/protocol";
 import type { AckConnectionChangeBody } from "@wolfpack/protocol";
-import type { SealPort } from "../ports/connections.js";
+import type { ConnectionsFolder } from "./folder.js";
+import type { SealPort } from "./ports.js";
 
 /** `attemptId`: the sign-in that made the record. Its tokens are in the sign-in store. */
 export type ConnectionRecord = { id: string; changeId: string; url: string; privateOrigin?: string } & (
@@ -43,7 +44,6 @@ export interface KeyPair {
 const KEYPAIR = "keypair.json";
 const USED = "used.json";
 const MARKS = "marks.json";
-const IGNORE = "/connections";
 
 export class StoreError extends Error {
   override name = "StoreError";
@@ -89,11 +89,8 @@ function syncDir(dir: string): void {
   }
 }
 
-/**
- * With `afterRename`, a folder sync that fails once the file is in place is reported there instead of thrown:
- * the caller must not believe the old file is still the one on disk.
- */
-function writeAtomic(
+/** With `afterRename`, a folder sync that fails after the rename is reported there, not thrown: the old file is no longer on disk. */
+export function writeAtomic(
   dir: string,
   name: string,
   text: string,
@@ -122,25 +119,6 @@ function writeAtomic(
     rmSync(tmp, { force: true });
     throw new StoreError(`${path} cannot be written (${codeOf(e)})`);
   }
-}
-
-/** The den is synced to backup machines; this folder must not be. The first matching pattern wins, so ours goes first. */
-export function ignoreInSync(den: string): void {
-  const path = join(den, ".stignore");
-  let text = "";
-  let mode: number | undefined;
-  let link = false;
-  try {
-    const stat = lstatSync(path);
-    link = stat.isSymbolicLink();
-    if (!link) mode = stat.mode & 0o777;
-    text = readFileSync(path, "utf8");
-  } catch (e) {
-    if (codeOf(e) !== "ENOENT") throw new StoreError(`${path} cannot be read (${codeOf(e)})`);
-  }
-  if (text.split(/\r?\n/)[0] === IGNORE) return;
-  if (link) throw new StoreError(`${path} is a link; add ${IGNORE} as the first line of the file it points to`);
-  writeAtomic(den, ".stignore", `${IGNORE}\n${text}`, mode === undefined ? {} : { mode });
 }
 
 function parseRecord(raw: unknown, id: string): ConnectionRecord {
@@ -193,20 +171,20 @@ function readMarks(dir: string): Marks {
   return raw as Marks;
 }
 
-export function createDenStore(den: string) {
-  const dir = join(den, "connections");
+export function createDenStore(folder: ConnectionsFolder) {
+  const dir = folder.path;
   const fileOf = (id: string) => `${ConnectionIdSchema.parse(id)}.json`;
   return {
     open(report: (message: string) => void): void {
       try {
-        ignoreInSync(den);
+        folder.keepHere();
       } catch (e) {
         // Reading and disconnecting still work; saving a key checks again and refuses.
         report((e as Error).message);
       }
       try {
         mkdirSync(dir, { mode: 0o700 });
-        syncDir(den);
+        syncDir(dirname(dir));
       } catch (e) {
         if (codeOf(e) !== "EEXIST") throw new StoreError(`${dir} cannot be created (${codeOf(e)})`);
       }
@@ -222,9 +200,10 @@ export function createDenStore(den: string) {
       if (raw === undefined) {
         // The hub takes a different key for a reinstall and drops what the owner allowed.
         if (holdsRecords(dir)) throw new StoreError(`${path} is missing while service keys are stored; disconnect those services first`);
-        ignoreInSync(den);
+        folder.keepHere();
         const made = await seal.generateMachineKeyPair();
         raw = { publicKey: made.publicKey, privateKey: Buffer.from(made.privateKeyPkcs8).toString("base64") };
+        folder.assertKeptHere();
         writeAtomic(dir, KEYPAIR, JSON.stringify(raw));
       }
       if (typeof raw?.publicKey !== "string" || typeof raw.privateKey !== "string") throw new StoreError(`${path} has an unexpected shape`);
@@ -246,7 +225,8 @@ export function createDenStore(den: string) {
     },
 
     save(record: ConnectionRecord, report: (message: string) => void): void {
-      ignoreInSync(den);
+      folder.keepHere();
+      folder.assertKeptHere();
       writeAtomic(dir, fileOf(record.id), JSON.stringify(record), { afterRename: report });
     },
 

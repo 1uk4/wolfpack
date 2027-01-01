@@ -15,7 +15,6 @@ type Args<K extends keyof Api> = NonNullable<Parameters<Api[K]>[0]>;
 export interface ConnectionsHub {
   registerKey(publicKey: string): Promise<unknown>;
   changes(): Promise<{ changes: (ConnectionChange | SignInChange)[] }>;
-  rules(): ReturnType<Api["rules"]>;
   ack(changeId: string, body: Args<"ackChange">["body"]): Promise<unknown>;
   reportStatus(connectionId: string, body: Args<"reportStatus">["body"]): Promise<unknown>;
   publishCatalogue(connectionId: string, body: Args<"publishCatalogue">["body"]): Promise<unknown>;

@@ -1,8 +1,8 @@
 import { closeSync, constants, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ConnectionIdSchema, ToolAskAttemptSchema, ToolAskDigestSchema, ToolAskIdSchema, ToolAskStateSchema, ToolNameSchema } from "@wolfpack/protocol";
 import { z } from "zod";
-import { ignoreInSync } from "./den-store.js";
+import type { ConnectionsFolder } from "./folder.js";
 
 const EntrySchema = z.strictObject({
   id: ToolAskIdSchema,
@@ -53,8 +53,11 @@ function syncDir(path: string): void {
   }
 }
 
-export function createToolAskLedger(den: string) {
-  const dir = join(den, "connections");
+export type ToolAskLedger = ReturnType<typeof createToolAskLedger>;
+
+/** One engine per ledger, one ledger per wolf or user. It is durable, and throws when corrupt rather than read as empty. */
+export function createToolAskLedger(folder: ConnectionsFolder) {
+  const dir = folder.path;
   const path = join(dir, NAME);
   const unusable = (why: string) => new ToolAskLedgerError(`${path} ${why}; no approved call can be filed or run until this is fixed`);
 
@@ -88,14 +91,15 @@ export function createToolAskLedger(den: string) {
     const asks = entries.filter((e) => !isSettled(e) || settled-- <= SETTLED_KEPT);
     const tmp = `${path}.tmp`;
     try {
-      ignoreInSync(den);
+      folder.keepHere();
       try {
         mkdirSync(dir, { mode: 0o700 });
-        syncDir(den);
+        syncDir(dirname(dir));
       } catch (e) {
         if (codeOf(e) !== "EEXIST") throw e;
       }
       rmSync(tmp, { force: true });
+      folder.assertKeptHere();
       const fd = openSync(tmp, "wx", 0o600);
       try {
         writeFileSync(fd, JSON.stringify({ asks, intents }));

@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fakeService } from "./__fixtures__/fake-service.js";
-import { connect, fakeNetwork } from "./__fixtures__/connect.js";
+import { fakeService, fakeNetwork } from "./testing/index.js";
+import { connect } from "./__fixtures__/connect.js";
 import { systemNetwork } from "./network.js";
 
 vi.mock("node:os", async (importOriginal) => {

@@ -5,6 +5,7 @@ import type { StoredSignIn } from "@wolfpack/gateway";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDenStore } from "./den-store.js";
 import { createSignInStore } from "./token-store.js";
+import { testFolder } from "./__fixtures__/folder.js";
 
 const SECRET = "secret-value-0001";
 
@@ -17,14 +18,14 @@ const signIn: StoredSignIn = {
 let den = "";
 beforeEach(() => {
   den = mkdtempSync(join(tmpdir(), "sign-ins-"));
-  createDenStore(den).open(expect.unreachable);
+  createDenStore(testFolder(den)).open(expect.unreachable);
 });
 afterEach(() => rmSync(den, { recursive: true, force: true }));
 
 const dir = () => join(den, "connections", "tokens");
 const file = () => join(dir(), "cn-a.json");
-const store = (waitMs = 2000) => createSignInStore(den, { waitMs });
-const save = () => store().locked("cn-a", (entry) => entry.write(signIn));
+const store = (waitMs = 2000, folder = testFolder(den)) => createSignInStore(folder, { waitMs });
+const save = (from = store()) => from.locked("cn-a", (entry) => entry.write(signIn));
 const failure = (p: Promise<unknown>) =>
   p.then(
     () => expect.unreachable("it succeeded"),
@@ -57,11 +58,17 @@ describe("the sign-in store", () => {
   it("refuses a connection id that is not one", async () => {
     await failure(store().read("../cn-a"));
     await failure(store().locked("../cn-a", async () => {}));
+    expect(() => store().has("../cn-a")).toThrow("not a connection id");
   });
 
-  it("saves nothing while the folder is not kept out of the den's sync", async () => {
-    rmSync(join(den, ".stignore"));
-    expect(await failure(save())).toContain("sync");
+  it("saves nothing while the host cannot keep the folder here", async () => {
+    const folder = {
+      ...testFolder(den),
+      assertKeptHere: () => {
+        throw new Error("not kept here");
+      },
+    };
+    expect(await failure(save(store(2000, folder)))).toContain("not kept here");
     expect(existsSync(file())).toBe(false);
   });
 

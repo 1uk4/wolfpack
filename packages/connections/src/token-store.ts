@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   fsyncSync,
   lstatSync,
@@ -18,6 +19,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { StoredSignIn, TokenStore } from "@wolfpack/gateway";
 import { ConnectionIdSchema } from "@wolfpack/protocol";
 import { StoreError } from "./den-store.js";
+import type { ConnectionsFolder } from "./folder.js";
 
 /** Must stay well above the gateway's time limit for one renewal (30 s). */
 const WAIT_MS = 60_000;
@@ -116,27 +118,26 @@ function parseSignIn(text: string, path: string): StoredSignIn {
   return raw;
 }
 
-/** The den store must have been opened first: it keeps `connections/` out of the den's sync. */
-export function createSignInStore(den: string, { waitMs = WAIT_MS }: { waitMs?: number } = {}): TokenStore {
-  const parent = join(den, "connections");
+export interface SignInStore extends TokenStore {
+  has(connectionId: string): boolean;
+  ids(): string[];
+}
+
+export function createSignInStore(folder: ConnectionsFolder, { waitMs = WAIT_MS }: { waitMs?: number } = {}): SignInStore {
+  const parent = folder.path;
   const dir = join(parent, "tokens");
 
-  const checked = (id: string) => {
+  const pathOf = (id: string) => {
     if (!ConnectionIdSchema.safeParse(id).success) throw new StoreError("that is not a connection id");
-    privateDir(parent);
-    privateDir(dir);
-    return { path: join(dir, `${id}.json`), lock: join(dir, `${id}.lock`), staged: `${id}.tmp-` };
+    return join(dir, `${id}.json`);
   };
 
-  function assertUnsynced(): void {
-    let first: string | undefined;
-    try {
-      first = readFileSync(join(den, ".stignore"), "utf8").split(/\r?\n/)[0];
-    } catch {
-      first = undefined;
-    }
-    if (first !== "/connections") throw new StoreError("sign-ins are not kept out of the den's sync, so none is saved");
-  }
+  const checked = (id: string) => {
+    const path = pathOf(id);
+    privateDir(parent);
+    privateDir(dir);
+    return { path, lock: join(dir, `${id}.lock`), staged: `${id}.tmp-` };
+  };
 
   const read = async (connectionId: string) => {
     const { path } = checked(connectionId);
@@ -146,6 +147,15 @@ export function createSignInStore(den: string, { waitMs = WAIT_MS }: { waitMs?: 
 
   return {
     read,
+    has: (connectionId) => existsSync(pathOf(connectionId)),
+    ids() {
+      try {
+        return readdirSync(dir).flatMap((name) => (name.endsWith(".json") ? [name.slice(0, -".json".length)] : []));
+      } catch (e) {
+        if (codeOf(e) === "ENOENT") return [];
+        throw e;
+      }
+    },
     async locked(connectionId, run) {
       const { path, lock, staged } = checked(connectionId);
       const deadline = Date.now() + waitMs;
@@ -160,7 +170,7 @@ export function createSignInStore(den: string, { waitMs = WAIT_MS }: { waitMs?: 
         return await run({
           read: () => read(connectionId),
           async write(signIn) {
-            assertUnsynced();
+            folder.assertKeptHere();
             const tmp = join(dir, `${staged}${randomBytes(8).toString("hex")}`);
             try {
               writeNew(tmp, JSON.stringify(signIn));

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { definitionHash, type ApprovalPort, type ApprovalRequest, type CallOutcome, type RunApproved } from "@wolfpack/gateway";
 import {
   canonicalArgsJson,
+  type ClaimToolAskBody,
   TOOL_ASK_ARGS_MAX_BYTES,
   TOOL_ASK_REASON_MAX,
   ToolAskActionSchema,
@@ -10,14 +11,19 @@ import {
   type ToolAsk,
   type ToolAskAction,
 } from "@wolfpack/protocol";
-import type { ToolAsksHub } from "../ports/connections.js";
+import type { ToolAsksHub } from "./ports.js";
 import { outside } from "./output.js";
-import { createToolAskLedger, isSettled, type FilingIntent, type LedgerEntry } from "./tool-ask-ledger.js";
+import { isSettled, type FilingIntent, type LedgerEntry, type ToolAskLedger } from "./tool-ask-ledger.js";
 
 export type { ToolAsksHub };
 
 /** Undefined, `fn` not run: not the current credential. Ending one: stop admitting it synchronously, abort, await every `fn`, then acknowledge. */
-export type WithConnection = <T>(connectionId: string, credentialGeneration: string, fn: (signal: AbortSignal) => Promise<T>) => Promise<T | undefined>;
+export type WithConnection = <T>(
+  connectionId: string,
+  credentialGeneration: string,
+  fn: (signal: AbortSignal) => Promise<T>,
+  askId?: string,
+) => Promise<T | undefined>;
 
 interface ToolAskThreads {
   said(thread: string | undefined, start: string, end: string): boolean;
@@ -25,16 +31,19 @@ interface ToolAskThreads {
 }
 
 export interface ToolAsksOptions {
-  den: string;
+  ledger: ToolAskLedger;
   wolf: string;
-  hub: ToolAsksHub;
+  hub: Pick<ToolAsksHub, "file" | "list" | "report">;
+  /** Answers only an approval that holds, as `sending`, else 409 or 404. The host lets one work once (again only for the same attempt) and checks expiry and digest. */
+  authorize(id: string, claim: ClaimToolAskBody): Promise<ToolAsk>;
   withConnection: WithConnection;
   /** Lists the service's tools now, never from a cache, and gives up when the signal aborts. */
   toolHash(connectionId: string, tool: string, signal: AbortSignal): Promise<string | undefined>;
   runFor(definitionHash: string): RunApproved;
   /** False while nothing may be claimed: an approval claimed then is used up without running. */
   ready: () => boolean;
-  threads: ToolAskThreads;
+  threads?: ToolAskThreads;
+  settled?: (entry: LedgerEntry) => Promise<void>;
   log: (line: string) => void;
   now?: () => number;
   sendTimeoutMs?: number;
@@ -166,7 +175,7 @@ function toldText(e: LedgerEntry): string {
 
 export function createToolAsks(o: ToolAsksOptions) {
   const { now = Date.now, sendTimeoutMs = 120_000, graceMs = 5_000, ready } = o;
-  const ledger = createToolAskLedger(o.den);
+  const { ledger } = o;
   const attempts = new Set<string>();
   const inflight = new Set<string>();
   const telling = new Set<string>();
@@ -206,7 +215,8 @@ export function createToolAsks(o: ToolAsksOptions) {
     const claimed = e.phase === "claiming";
     const perhaps = (why: string) => finish(e.id, unknown(why).outcome, { report: claimed });
     if (!ask) return perhaps("it is no longer listed on the hub");
-    if (ask.state === "sending") return perhaps("another attempt has this call");
+    // A host with `settled` is the only sender, and the ledger says `sending` before anything goes out.
+    if (ask.state === "sending") return claimed && o.settled ? notSent(e.id, "it stopped before it was sent") : perhaps("another attempt has this call");
     if (ask.state === "done") return perhaps("another attempt ran it, and its result is not here");
     if (ask.state === "unknown") return perhaps("the hub has no result for it");
     if (claimed && !UNSENT.has(ask.state)) return notSent(e.id, "the hub no longer let it run");
@@ -253,7 +263,7 @@ export function createToolAsks(o: ToolAsksOptions) {
       if (deadline.signal.aborted) log(`${id} answered after the deadline`);
       return ran;
     };
-    const call = o.withConnection(action.connectionId, action.credentialGeneration, work).then(
+    const call = o.withConnection(action.connectionId, action.credentialGeneration, work, id).then(
       (value) => ran ?? (sending ? unknown("the call ended without an answer") : (value ?? unsent(hostReason()))),
       (error) => {
         log(`${id} failed (${nameOf(error)})`);
@@ -276,7 +286,7 @@ export function createToolAsks(o: ToolAsksOptions) {
     const claiming = again ? entry : ledger.update(id, { phase: "claiming", attempt });
     let ask: ToolAsk;
     try {
-      ({ ask } = await o.hub.claim(id, { attempt, digest }));
+      ask = await o.authorize(id, { attempt, digest });
     } catch (e) {
       const status = statusOf(e);
       // Anything else may be a lost answer: the same attempt claims again.
@@ -342,7 +352,7 @@ export function createToolAsks(o: ToolAsksOptions) {
         const done = new Set<string | undefined>();
         for (let due = threads(); due.length; due = threads().filter((t) => !done.has(t))) {
           for (const thread of due) {
-            if (!o.threads.said(thread, SAID, markerOf(id))) await o.threads.tell(thread, text);
+            if (!o.threads!.said(thread, SAID, markerOf(id))) await o.threads!.tell(thread, text);
             done.add(thread);
           }
         }
@@ -352,14 +362,29 @@ export function createToolAsks(o: ToolAsksOptions) {
     );
   }
 
+  function settle(id: string, take: () => Promise<void>): void {
+    if (telling.has(id)) return;
+    telling.add(id);
+    background(
+      `${id} not taken yet`,
+      async () => {
+        await take();
+        ledger.update(id, { told: true, result: undefined });
+      },
+      () => telling.delete(id),
+    );
+  }
+
   const askersOf = (e: LedgerEntry) => [e.thread, ...(e.also ?? []).map((t) => t || undefined)];
   const tell = (e: LedgerEntry) =>
-    say(
-      e.id,
-      () => askersOf(ledger.get(e.id) ?? e),
-      toldText(e),
-      () => ledger.update(e.id, { told: true, result: undefined }),
-    );
+    o.settled
+      ? settle(e.id, () => o.settled!(ledger.get(e.id) ?? e))
+      : say(
+          e.id,
+          () => askersOf(ledger.get(e.id) ?? e),
+          toldText(e),
+          () => ledger.update(e.id, { told: true, result: undefined }),
+        );
 
   async function deliver(id: string): Promise<void> {
     const e = ledger.get(id);
@@ -380,6 +405,8 @@ export function createToolAsks(o: ToolAsksOptions) {
   const forget = (i: FilingIntent) => ledger.forget(i.digest, i.thread);
 
   function alsoTell(known: LedgerEntry, thread: string | undefined): void {
+    // A host with `settled` tells no thread, so the names would only grow the ledger.
+    if (o.settled) return;
     const also = thread ?? "";
     if (also === (known.thread ?? "") || known.also?.includes(also)) return;
     ledger.update(known.id, { also: [...(known.also ?? []), also], ...(known.told ? { told: false } : {}) });
@@ -409,6 +436,7 @@ export function createToolAsks(o: ToolAsksOptions) {
       if (now() - intent.at >= ANSWERED_KEPT_MS) forget(intent);
       return;
     }
+    if (o.settled) return forget(intent);
     const id = `filing-${intent.digest.slice(0, 16)}-${intent.at}`;
     const text = `${nameIn(intent)} may not have reached the owner: the hub lists no request for it, so it will not run from here. Check the service before doing anything else, then make the call again if it is still wanted.\n${markerOf(id)}`;
     say(

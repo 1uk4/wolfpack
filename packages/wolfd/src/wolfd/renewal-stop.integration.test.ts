@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { createDenStore, createSignInStore } from "@wolfpack/connections";
 import { tokenKeeperOn } from "../../../gateway/dist/oauth/renewal.js";
 import { seal } from "./adapters/connections.js";
 import { fakeHub } from "./connections/__fixtures__/hub.js";
-import { createDenStore } from "./connections/den-store.js";
-import { createSignInStore } from "./connections/token-store.js";
+import { denFolder } from "./connections/den-folder.js";
 
 const BIN = fileURLToPath(new URL("../../dist/bin/wolfd.js", import.meta.url));
 let cleanUp: (() => Promise<void>)[] = [];
@@ -81,7 +81,7 @@ async function boot() {
   );
   writeFileSync(join(root, "wolf.yaml"), `name: w1\nden: ${den}\ncwd: ${join(root, "work")}\n`);
   writeFileSync(join(root, "preload.mjs"), PRELOAD);
-  const records = createDenStore(den);
+  const records = createDenStore(denFolder(den));
   records.open(expect.unreachable);
   await records.keyPair(seal);
   records.writeMarks({ "cn-a": {} });
@@ -89,7 +89,7 @@ async function boot() {
     { id: "cn-a", auth: "oauth", changeId: "ch-1", attemptId: "ch-0", url: `${service.origin}/mcp`, privateOrigin: service.origin },
     expect.unreachable,
   );
-  const store = createSignInStore(den);
+  const store = createSignInStore(denFolder(den));
   const session = {
     issuer: service.origin,
     tokenEndpoint: `${service.origin}/token`,

@@ -1,5 +1,3 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
 import { GatewayError, googleProvider, googleScopesGranted, type SignInStart } from "@wolfpack/gateway";
 import {
   GOOGLE_NO_PROJECT,
@@ -10,11 +8,11 @@ import {
   type Permissions,
   type SignInChange,
 } from "@wolfpack/protocol";
-import type { SealPort } from "../ports/connections.js";
+import type { SealPort } from "./ports.js";
 import type { ConnectionRecord, createDenStore } from "./den-store.js";
 import { stopOnChangedPermissions } from "./google-renewal.js";
 import type { OAuthPort } from "./sign-ins.js";
-import { createSignInStore } from "./token-store.js";
+import type { SignInStore } from "./token-store.js";
 
 const ISSUER = "https://accounts.google.com";
 const NAME_MAX = 200;
@@ -24,7 +22,7 @@ type Change = ConnectionChange | SignInChange;
 type Start = Extract<SignInChange, { kind: "sign_in_start" }>;
 
 interface GoogleSignInOptions {
-  den: string;
+  tokens: SignInStore;
   wolf: string;
   seal: SealPort;
   oauth: OAuthPort;
@@ -49,11 +47,8 @@ function explain({ requested, granted }: Permissions): string {
   return `Google did not give exactly the permissions asked for. Asked: ${short(requested)}. ${got}`.slice(0, 400);
 }
 
-/**
- * What a Google sign-in needs on top of any other: the owner's client, an exact check of the permissions, and no
- * revoke unless one is safe, because Google ends every sign-in of the same account and client together.
- */
-export function createGoogleSignIn({ den, wolf, seal, oauth: inner, now, store, records }: GoogleSignInOptions) {
+/** What a Google sign-in adds: the owner's client, an exact permission check, no unsafe revoke (Google ends all sign-ins of one account and client). */
+export function createGoogleSignIn({ tokens, wolf, seal, oauth: inner, now, store, records }: GoogleSignInOptions) {
   let mayRevoke = false;
   let starting: { id: string; client: { id: string; secret: string }; choice: GoogleChoice } | undefined;
   /** The attempt holding the client, which lives nowhere else until a sign-in works. */
@@ -99,21 +94,13 @@ export function createGoogleSignIn({ den, wolf, seal, oauth: inner, now, store, 
     tokenKeeper: (tokens) => inner.tokenKeeper(stopOnChangedPermissions(tokens, ISSUER)),
   };
 
-  const tokens = createSignInStore(den);
-
   /** Anything that cannot be read may be one, so it counts. */
   async function holdsGoogleSignIn(): Promise<boolean> {
     try {
       let unreadable = false;
       const held = store.records(() => (unreadable = true));
       if (unreadable || held.some((r) => isGoogle(r.url))) return true;
-      let files: string[] = [];
-      try {
-        files = readdirSync(join(den, "connections", "tokens"));
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      }
-      for (const name of files) if (name.endsWith(".json") && (await tokens.read(name.slice(0, -".json".length)))?.session.issuer === ISSUER) return true;
+      for (const id of tokens.ids()) if ((await tokens.read(id))?.session.issuer === ISSUER) return true;
       return false;
     } catch {
       return true;

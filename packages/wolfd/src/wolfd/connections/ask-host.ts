@@ -1,16 +1,15 @@
 import { confirmCard } from "@wolfpack/engine/turn/cards.js";
 import type { Card } from "@wolfpack/protocol";
-import type { ToolAsksHub } from "../ports/connections.js";
+import { createToolAskLedger, createToolAsks, type Connections, type ToolAskContext, type ToolAskPort, type ToolAsksHub } from "@wolfpack/connections";
 import type { ThreadRuntime } from "../threads/thread.js";
-import type { Connections } from "./connections.js";
-import { createToolAsks, type ToolAskContext, type ToolAskPort } from "./tool-asks.js";
+import { denFolder } from "./den-folder.js";
 
 const POLL_MS = 5_000;
 const CALL_PREFIX = "tool-ask-";
 
 export const isToolAskCall = (callId: string) => callId.startsWith(CALL_PREFIX);
 
-type AskThread = Pick<ThreadRuntime, "summary" | "hasSaid" | "submit" | "raiseClassifierCard" | "closeClassifierCard">;
+export type AskThread = Pick<ThreadRuntime, "summary" | "hasSaid" | "submit" | "raiseClassifierCard" | "closeClassifierCard">;
 
 export interface AskHostOptions {
   den: string;
@@ -22,6 +21,25 @@ export interface AskHostOptions {
   pollMs?: number | undefined;
 }
 
+export function askingThreadOf(all: ReadonlyMap<string, AskThread> | undefined, wolf: string, id: string | undefined): AskThread | undefined {
+  const asked = id ? all?.get(id) : undefined;
+  return asked && !("closed" in asked.summary && asked.summary.closed) ? asked : all?.get(`${wolf}/home`);
+}
+
+/** The chat row of one waiting call; the console draws it from the hub, and the card routes refuse an answer to it. */
+export function raiseAskRow(thread: AskThread, id: string): void {
+  // A card needs a field.
+  const question = confirmCard({
+    tool: "service_call",
+    title: "Needs your OK",
+    question: 'A service call is waiting for your OK. No "Allow once" button? Reload or update the console.',
+  });
+  const card: Card = { ...question, meta: { row: "tool-ask", askId: id } };
+  thread.raiseClassifierCard(`${CALL_PREFIX}${id}`, card);
+}
+
+export const closeAskRow = (thread: AskThread, id: string, how: "skipped" | "answered") => thread.closeClassifierCard(`${CALL_PREFIX}${id}`, how);
+
 export function createAskHost(o: AskHostOptions) {
   const raised = new Map<string, AskThread>();
   let timer: NodeJS.Timeout | undefined;
@@ -31,16 +49,13 @@ export function createAskHost(o: AskHostOptions) {
   const log = (line: string) => o.log(`tool asks: ${line}`);
   const nameOf = (e: unknown) => (e instanceof Error ? e.name : "error");
 
-  function threadOf(id: string | undefined): AskThread | undefined {
-    const all = o.threads();
-    const asked = id ? all?.get(id) : undefined;
-    return asked && !("closed" in asked.summary && asked.summary.closed) ? asked : all?.get(`${o.wolf}/home`);
-  }
+  const threadOf = (id: string | undefined) => askingThreadOf(o.threads(), o.wolf, id);
 
   const engine = createToolAsks({
-    den: o.den,
+    ledger: createToolAskLedger(denFolder(o.den)),
     wolf: o.wolf,
     hub: o.hub,
+    authorize: async (id, claim) => (await o.hub.claim(id, claim)).ask,
     withConnection: o.connections.withConnection,
     toolHash: o.connections.toolHash,
     runFor: o.connections.runFor,
@@ -63,20 +78,13 @@ export function createAskHost(o: AskHostOptions) {
         const at = threadOf(thread);
         const shown = raised.get(id);
         if (!at || at === shown) continue;
-        shown?.closeClassifierCard(`${CALL_PREFIX}${id}`, "skipped");
-        // A card needs a field. The console draws this row from the hub, and the card routes refuse an answer to it.
-        const question = confirmCard({
-          tool: "service_call",
-          title: "Needs your OK",
-          question: 'A service call is waiting for your OK. No "Allow once" button? Reload or update the console.',
-        });
-        const card: Card = { ...question, meta: { row: "tool-ask", askId: id } };
-        at.raiseClassifierCard(`${CALL_PREFIX}${id}`, card);
+        if (shown) closeAskRow(shown, id, "skipped");
+        raiseAskRow(at, id);
         raised.set(id, at);
       }
       for (const [id, at] of raised) {
         if (open.some((e) => e.id === id)) continue;
-        at.closeClassifierCard(`${CALL_PREFIX}${id}`, engine.refused(id) ? "skipped" : "answered");
+        closeAskRow(at, id, engine.refused(id) ? "skipped" : "answered");
         raised.delete(id);
       }
     } catch (e) {

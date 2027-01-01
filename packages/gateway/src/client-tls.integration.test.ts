@@ -1,6 +1,7 @@
 import https from "node:https";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { connect, fakeNetwork } from "./__fixtures__/connect.js";
+import { connect } from "./__fixtures__/connect.js";
+import { fakeNetwork } from "./testing/index.js";
 import { selfSigned } from "./__fixtures__/self-signed.js";
 
 const servers: https.Server[] = [];

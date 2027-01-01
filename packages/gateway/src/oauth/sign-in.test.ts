@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { fakeNetwork } from "../__fixtures__/connect.js";
+import { fakeNetwork } from "../testing/index.js";
 import { fakeAuth, type FakeAuthOptions } from "../__fixtures__/fake-auth.js";
 import { finishSignInOn, startSignInOn, type Provider, type SignInOptions } from "./sign-in.js";
 import { refreshTokensOn, revokeTokenOn } from "./tokens.js";

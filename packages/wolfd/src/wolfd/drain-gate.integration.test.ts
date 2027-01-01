@@ -280,6 +280,32 @@ describe("the drain route (real process)", { timeout: 60_000 }, () => {
     expect(states).toMatchObject({ extra: "queued" });
   });
 
+  it.each(["cancel", "restart"] as const)("gives the parent the result of a sub-agent that finishes during a drain exactly once, after a %s", async (end) => {
+    const r = await boot((call) => {
+      if (call.first.includes("CHILDWORK")) return { text: "CHILD-RESULT parkedresponse:kid" };
+      if (call.all.includes("CHILD-RESULT")) return { text: "GOT-IT" };
+      return call.all.includes("tool_result") ? { text: "WAITING" } : spawn("kid", "CHILDWORK");
+    });
+    const home = await r.home();
+    await r.submit(home, "GO");
+    await parked(r, "kid");
+    await finished(r, home);
+    await holdAll(r);
+    openGate(r, "kid");
+    await until("the sub-agent to finish", async () => (await childrenOf(r, home))[0]?.state === "done");
+    await heldCalls(r, 1);
+    await drained(r);
+    expect(r.calls.filter((c) => c.all.includes("CHILD-RESULT"))).toEqual([]);
+    if (end === "cancel") await drain(r, "DELETE");
+    else await r.restart("clean");
+    await until("the parent's answer", async () => (await finished(r, home)).at(-1) === "GOT-IT");
+    await r.submit(home, "AGAIN", "followUp");
+    await until("a later turn", () => r.calls.some((c) => c.last.includes("AGAIN")));
+    const messages = await finished(r, home);
+    expect(messages.filter((m) => m.includes("CHILD-RESULT"))).toHaveLength(1);
+    expect(r.calls.filter((c) => c.last.includes("CHILD-RESULT"))).toHaveLength(1);
+  });
+
   it("does not resume the sub-agent of a loop run that had ended when the restart came", async () => {
     const r = await boot((call, restarted) => {
       if (call.first.includes("CHILDWORK")) return restarted ? { text: "CHILD-RESULT" } : { hang: true };

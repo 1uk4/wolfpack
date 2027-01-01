@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadWolfConfig } from "@wolfpack/engine";
+import { applyWolfTierOverrides, loadModelTable, loadWolfConfig, resolveWolfModel } from "@wolfpack/engine";
 import { PackFileSchema, type PackFile } from "@wolfpack/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -224,6 +224,44 @@ describe("applyPack", () => {
     expect(lines.some((l) => l.includes("extension memory not available"))).toBe(true);
   });
 
+  it("a model picked for a new wolf is the one it runs on, and later changes and clearing of the pick follow", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "apply-pick-"));
+    dirs.push(dir);
+    const picked = (model?: string) =>
+      packWith((p) => {
+        (p as Record<string, unknown>).models = {
+          main: { provider: "openrouter", model: "vendor/pack-main" },
+          smart: { model: "claude-sonnet-4-5" },
+          fast: { model: "claude-haiku-4-5" },
+        };
+        const tiers = model ? { tiers: { main: { provider: "anthropic", model } } } : {};
+        (p.wolves as Record<string, unknown>) = { howler: { machine: "mac", roles: { acme: "contributor" }, ...tiers } };
+      });
+    const wolvesDir = join(dir, "wolves");
+    const file = join(wolvesDir, "howler", "wolf.yaml");
+    const host = { wolves: () => (existsSync(file) ? [{ name: "howler", file }] : []), restart: async () => {} };
+    const apply = (pack: PackFile, prev: PackFile | undefined) =>
+      applyPack({ host, stateDir: dir, pack, prev, provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    const runs = () => {
+      const { config } = loadWolfConfig(file);
+      const { table } = loadModelTable({ env: { WOLF_DEN: config.den }, wolfYaml: file });
+      return { runs: resolveWolfModel(config, "main", applyWolfTierOverrides(table, config)).piModel, table };
+    };
+
+    const first = picked("claude-sonnet-5-6");
+    await apply(first, undefined);
+    expect(runs().runs).toBe("anthropic/claude-sonnet-5-6");
+    expect(runs().table.tiers.main).toMatchObject({ model: "claude-sonnet-5-6", modelSource: "wolf" });
+    expect(runs().table.tiers.smart).toMatchObject({ model: "claude-sonnet-4-5", modelSource: "pack" });
+
+    const changed = picked("claude-opus-4-5");
+    await apply(changed, first);
+    expect(runs().table.tiers.main).toMatchObject({ model: "claude-opus-4-5", modelSource: "wolf" });
+
+    await apply(picked(), changed);
+    expect(runs().runs).toBe("openrouter/vendor/pack-main");
+  });
+
   const provisionSetup = (mutate: (p: any) => void = () => {}) => {
     const dir = mkdtempSync(join(tmpdir(), "apply-prov-"));
     dirs.push(dir);
@@ -330,5 +368,61 @@ describe("applyPack", () => {
     expect(r.restarted).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe("name: existing\n");
     expect(r.created).toContain("alpha");
+  });
+
+  const claude = (model: string) => ({ provider: "anthropic", model });
+  const pickPack = (wolf: Record<string, unknown> = {}, root: Record<string, unknown> = {}) =>
+    packWith((p: any) => {
+      p.wolves = { howler: { machine: "mac", roles: { acme: "contributor" }, tiers: { main: claude("claude-sonnet-4-5") }, ...wolf } };
+      Object.assign(p, root);
+    });
+  const opus = { tiers: { main: claude("claude-opus-4-5") } };
+
+  async function picked() {
+    const dir = mkdtempSync(join(tmpdir(), "apply-follow-"));
+    dirs.push(dir);
+    const wolvesDir = join(dir, "wolves");
+    const file = join(wolvesDir, "howler", "wolf.yaml");
+    const restarts: string[] = [];
+    const host = { wolves: () => (existsSync(file) ? [{ name: "howler", file }] : []), restart: async (n: string) => void restarts.push(n) };
+    const apply = (pack: PackFile, prev: PackFile | undefined) =>
+      applyPack({ host, stateDir: dir, pack, prev, provision: { wolvesDir, defaultMachine: "mac", add: () => {} } });
+    const first = pickPack();
+    await apply(first, undefined);
+    const edit = (patch: (text: string) => string) => writeFileSync(file, patch(readFileSync(file, "utf8")));
+    return { file, restarts, apply, first, edit, text: () => readFileSync(file, "utf8") };
+  }
+
+  it("a changed pick restarts the wolf once and keeps the file's mode", async () => {
+    const w = await picked();
+    chmodSync(w.file, 0o640);
+    await w.apply(pickPack(opus), w.first);
+    expect(w.restarts).toEqual(["howler"]);
+    expect(parseYaml(w.text()).tiers.main.model).toBe("claude-opus-4-5");
+    expect(statSync(w.file).mode & 0o777).toBe(0o640);
+  });
+
+  it.each([
+    ["the pack is unchanged", {}, (t: string) => t],
+    ["the pack edit is unrelated", { budget: { mode: "soft", perDay: 5 } }, (t: string) => t],
+    ["the file is hand-written", opus, (t: string) => t.slice(t.indexOf("\n") + 1)],
+    ["the wolf is retired", { ...opus, status: "retired" }, (t: string) => t],
+    ["the wolf is on another machine", { ...opus, machine: "other" }, (t: string) => t],
+    ["the file has its own models block", opus, (t: string) => `${t}models:\n  main:\n    provider: openrouter\n`],
+    ["the tier was edited locally", {}, (t: string) => t.replace("claude-sonnet-4-5", "claude-haiku-4-5")],
+  ])("leaves wolf.yaml and the wolf alone when %s", async (_why, change, patch) => {
+    const w = await picked();
+    w.edit(patch);
+    const before = w.text();
+    await w.apply(pickPack(change, { machines: { mac: { roles: ["worker"] }, other: { roles: ["worker"] } } }), w.first);
+    expect(w.text()).toBe(before);
+    expect(w.restarts).toEqual([]);
+  });
+
+  it("a locally edited tier survives the pack changing another one", async () => {
+    const w = await picked();
+    w.edit((t) => t.replace("claude-sonnet-4-5", "claude-haiku-4-5"));
+    await w.apply(pickPack({ tiers: { main: claude("claude-sonnet-4-5"), smart: claude("claude-opus-4-5") } }), w.first);
+    expect(parseYaml(w.text()).tiers).toMatchObject({ main: { model: "claude-haiku-4-5" }, smart: { model: "claude-opus-4-5" } });
   });
 });

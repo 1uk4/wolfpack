@@ -54,10 +54,8 @@ export async function getNewestPage(api: ThreadApi, id: string): Promise<ThreadD
 }
 
 /**
- * Follows a thread until `signal` aborts. Nothing reaches a callback once the signal is aborted.
- * SDK source: opens without a cursor and the first snapshot builds the view (the detail's numeric id shares no numbering with stream ids).
- * If no snapshot arrives within snapshotWaitMs, or the stream fails first, the detail is read once and shown; a snapshot arriving later replaces it.
- * /api source: reads the thread first, and a `resync` reloads it; a failed reload is retried and never ends the watch.
+ * Follows a thread until `signal` aborts; nothing reaches a callback after. SDK source: no cursor, and the first snapshot builds the view. The detail (its own numbering)
+ * is shown if a turn is replayed instead, or the stream is silent for snapshotWaitMs or fails first. /api source: reads first, and reloads on `resync`, with retries.
  */
 export async function runThreadWatch(run: WatchRun): Promise<void> {
   const { signal } = run;
@@ -69,6 +67,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
   let fellBack = false;
   const resumed = run.cursor !== undefined;
   let frameSeen = false;
+  let changes = 0;
   // A resume is settled by any frame; a fresh open only by its snapshot.
   const settled = (): boolean => snapshotSeen || (resumed && frameSeen);
   // The stream is silent or failed: show the detail once. Dropped when a snapshot got there first or the run ended.
@@ -78,7 +77,14 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
     fellBack = true;
     if (resumed) run.onCursor?.(undefined); // a resume that went quiet: the next attempt starts fresh
     try {
-      const detail = await getNewestPage(run.api, run.id);
+      let seen = changes;
+      let detail = await getNewestPage(run.api, run.id);
+      while (seen !== changes && !signal.aborted && !settled()) {
+        seen = changes;
+        const next = await getNewestPage(run.api, run.id).catch(() => undefined);
+        if (!next) break; // the detail in hand is shown
+        detail = next;
+      }
       if (!signal.aborted && !settled()) {
         run.onDetail(detail);
         if (report) run.onState?.("live");
@@ -130,6 +136,7 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
             snapshotSeen = true;
             clearTimeout(timer);
           } else if (resumed) clearTimeout(timer);
+          if (/^(turn-|card-|context-|message$)/.test(e.type)) changes++; // a detail read in flight may predate these: read again
           if (e.type !== "resync") run.onEvent(e);
           else if (!run.api.snapshotFirst) {
             for (let n = 0; n < RELOAD_TRIES && !signal.aborted; n++) {
@@ -140,6 +147,10 @@ export async function runThreadWatch(run: WatchRun): Promise<void> {
                 await sleep((run.retryDelayMs ?? 1000) * 2 ** n, signal);
               }
             }
+          }
+          if (e.type === "turn-start" && !resumed && run.api.snapshotFirst) {
+            clearTimeout(timer);
+            void fallBack(true);
           }
         }
       } catch (e) {

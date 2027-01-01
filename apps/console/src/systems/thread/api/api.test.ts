@@ -603,3 +603,64 @@ describe("uploadAttachment on the SDK", () => {
     assert.equal("dataBase64" in ((sent[0]!.body as object) ?? {}), false);
   });
 });
+
+describe("runThreadWatch on a fresh open answered by a replay", () => {
+  let reads = 0;
+  const replay = async (frames: Record<string, unknown>[], reread?: () => never) => {
+    reads = 0;
+    const ctl = new AbortController();
+    const seen: string[] = [];
+    let release!: () => void;
+    const answer = new Promise<void>((r) => (release = r));
+    const run = runThreadWatch({
+      api: {
+        snapshotFirst: true,
+        getThread: async () => {
+          if (reads++ && reread) reread();
+          await answer;
+          return detail as never;
+        },
+        async *watchThread() {
+          for (const [i, f] of frames.entries()) yield ev(i + 1, f) as never;
+          await new Promise<void>((r) => ctl.signal.addEventListener("abort", () => r()));
+        },
+      } as unknown as ThreadApi,
+      id: "t1",
+      snapshotWaitMs: 60_000,
+      onDetail: () => seen.push("detail"),
+      onEvent: (e) => seen.push(e.type),
+      onError: () => seen.push("error"),
+      signal: ctl.signal,
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await new Promise((r) => setTimeout(r, 10));
+    ctl.abort();
+    await run;
+    return seen;
+  };
+  const start = { type: "turn-start", turnId: "turn-1" };
+
+  it("reads the detail once the turn has opened, without waiting", async () => {
+    assert.deepEqual(await replay([{ type: "message" }, start]), ["message", "turn-start", "detail"]);
+  });
+
+  it("reads again when the turn ended while the detail was being read", async () => {
+    assert.deepEqual(await replay([start, { type: "turn-end", turnId: "turn-1" }]), ["turn-start", "turn-end", "detail"]);
+    assert.equal(reads, 2);
+  });
+
+  it("reads again when a message or a card arrived while the detail was being read", async () => {
+    await replay([start, { type: "message" }]);
+    assert.equal(reads, 2);
+    await replay([start, { type: "card-pending" }]);
+    assert.equal(reads, 2);
+  });
+
+  it("shows the detail it has when reading again fails", async () => {
+    const seen = await replay([start, { type: "message" }], () => {
+      throw new Error("503");
+    });
+    assert.deepEqual(seen, ["turn-start", "message", "detail"]);
+  });
+});

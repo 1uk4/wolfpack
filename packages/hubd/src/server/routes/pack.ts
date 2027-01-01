@@ -13,6 +13,7 @@ import {
 import { readKeyUses, writeKeyUses } from "@wolfpack/client/node";
 import { CAPABILITIES, providerForSlot, usesOf } from "@wolfpack/client/runtime";
 import { gradePackHealth } from "../../services/health/pack-health.js";
+import { packBlocks } from "./connections.js";
 import { noLocal, type PackReply } from "./pack-routes.js";
 import { ifMatchOf } from "../../services/work/work-reads.js";
 import { checkV1Body, parseBody, readJson, send, sendResult } from "../http.js";
@@ -70,8 +71,15 @@ const putOrPatchPack: Handler = async (ctx, { req, res, identity, m }) => {
   ctx.gates.packWriter(req, identity);
   const body = (await ctx.readBody(req)) as Record<string, unknown> | null;
   const ifMatch = ifMatchOf(req.headers["if-match"]);
-  if (m.name === "hubPutPack") return sendPack(req, res, await ctx.packRoutes.put(body?.pack, ifMatch));
-  return sendPack(req, res, await ctx.packRoutes.patch(body?.patch, ifMatch));
+  const put = m.name === "hubPutPack";
+  const blocks = async () => JSON.stringify(await packBlocks(ctx).catch(() => undefined));
+  const before = put ? await blocks() : undefined;
+  const out = put ? await ctx.packRoutes.put(body?.pack, ifMatch) : await ctx.packRoutes.patch(body?.patch, ifMatch);
+  const patched = body?.patch as { serviceBlocks?: unknown } | undefined;
+  // A whole pack that is saved for something else must not ask for a rejected unblock again.
+  const saved = put ? (await blocks()) !== before : patched?.serviceBlocks !== undefined;
+  if (out.status === 200 && saved) await ctx.connections.helpers.blocksSaved(() => packBlocks(ctx));
+  return sendPack(req, res, out);
 };
 
 const listMachines: Handler = async (ctx, { req, res }) => {

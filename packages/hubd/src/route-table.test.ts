@@ -39,6 +39,7 @@ import { KB_GRAPH_ROUTE_NAMES } from "./server/routes/kb-graph.js";
 import { CONTRIBUTIONS_ROUTE_NAMES } from "./server/routes/contributions.js";
 import { KB_ROUTE_NAMES } from "./server/routes/kb.js";
 import { SEND_KEY_ROUTE_NAMES } from "./server/routes/send-keys.js";
+import { HELPER_ROUTE_NAMES } from "./server/helper-routes.js";
 import { seedFixture } from "./testing/fixture.js";
 import { OP, seedTokens, workerHeaders } from "./testing/tokens.js";
 
@@ -72,6 +73,7 @@ describe("route table (static)", () => {
       ...APPROVALS_ROUTE_NAMES,
       ...MESSAGE_ROUTE_NAMES,
       ...SEND_KEY_ROUTE_NAMES,
+      ...HELPER_ROUTE_NAMES,
       ...GRADUATION_ROUTE_NAMES,
       ...WORK_OBSERVATIONS_ROUTE_NAMES,
       ...LOOP_RUN_ROUTE_NAMES,
@@ -189,7 +191,8 @@ describe("route table (behaviour)", () => {
       createdAt: new Date().toISOString(),
     });
     writeFileSync(file, JSON.stringify(store));
-    hub = await createHubServer({ dataDir: dir, packId: "demo" });
+    let later = 0;
+    hub = await createHubServer({ dataDir: dir, packId: "demo", now: () => Date.now() + later });
 
     const issued = await fetch(hub.url + "/v1/tokens", {
       method: "POST",
@@ -214,10 +217,12 @@ describe("route table (behaviour)", () => {
     const table: Record<string, Record<string, string>> = {};
     for (const r of [...V1_ROUTES].sort((a, b) => key(a).localeCompare(key(b)))) {
       const row: Record<string, string> = {};
+      // Wrong helper tokens are limited per minute; the table pins what each credential gets, not the limit.
+      if (r.path.startsWith("/v1/helper/")) later += 61_000;
       for (const [k, h] of Object.entries(kinds)) row[k] = await probe(hub.url, r, h);
       table[key(r)] = row;
     }
-    const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send"]);
+    const open = new Set(["GET /healthz", "GET /pair", "GET /v1/install", "POST /v1/pair", "POST /v1/send", "POST /v1/helper/enrol"]);
     expect(Object.keys(table).filter((k) => !open.has(k) && !table[k]!.sendKey!.startsWith("401"))).toEqual([]);
     expect(table["POST /v1/send"]!.sendKey).toBe("handler");
     for (const path of ["/", "/v1/nope", "/v1/send/", "/v1/send-keys/x/y"])

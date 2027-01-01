@@ -11,6 +11,7 @@ import {
   ConversationBusy,
   createRegistry,
   Harness,
+  LiveDoc,
   ProviderDoc,
   watchEvents,
   type AgentChange,
@@ -21,7 +22,15 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { compactionSettings, contextTokens, createCompactionHistory, startAtRange, thresholds, type CompactionConfig, type EngineContextStats } from "./compaction.js";
+import {
+  compactionSettings,
+  contextTokens,
+  createCompactionHistory,
+  startAtRange,
+  thresholds,
+  type CompactionConfig,
+  type EngineContextStats,
+} from "./compaction.js";
 import { cardAnswerEntry, type CardAnswerData } from "./cards.js";
 import { attachConversationReader } from "./conversation-reader.js";
 import { backupSessionStore, type BackupResult } from "./backup.js";
@@ -309,20 +318,13 @@ export async function openWolfEngine(storagePath: string, opts: WolfEngineOption
       async contextStats() {
         const id = String(conv.id);
         const view = await conv.context(ctx);
-        const hist = await compactionHistory(conv);
         let window: number | undefined;
         const ref = (await conv.agent(ctx)).model;
         if (ref) window = models.getModel(ref.provider, ref.modelId)?.contextWindow;
-        // Live compactions (manual or automatic) live in the conversation's snapshot.
+        // Live document, not a watch (which builds a snapshot); read before the history, so a compaction finishing between the two is counted.
         let compacting = manual.has(id);
-        if (!compacting) {
-          const stream = await watchEvents(harness, conv.id, ctx);
-          try {
-            compacting = stream.snapshot.compactions.length > 0;
-          } finally {
-            await stream.stop().catch(() => {});
-          }
-        }
+        compacting ||= ((await harness.snapshot(LiveDoc, conv.id, ctx))?.compactions?.length ?? 0) > 0;
+        const hist = await compactionHistory(conv);
         return {
           tokens: contextTokens(view),
           ...(window ? { window, ...thresholds(window, compaction), ...startAtRange(window, compaction) } : {}),

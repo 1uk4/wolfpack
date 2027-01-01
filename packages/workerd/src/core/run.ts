@@ -299,6 +299,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   let packRuntime: PackRuntime | undefined;
   let wake: { stop(): void } | undefined;
   let stopAutoUpdate: (() => void) | undefined;
+  let closeUpdater: (() => Promise<void>) | undefined;
   let stopChannelCheck: (() => void) | undefined;
   let bundleVersionNow: () => string | null = () => null;
   let serverUrl = "";
@@ -422,7 +423,16 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
       // The watchdog health-checks the port workerd really listens on (`--port` from a join unit, not only WORKERD_PORT).
       port: opts.port ?? workerdPort(env),
       ownDir: dirname(fileURLToPath(import.meta.url)),
-      ...(linkOnly ? {} : { wolves: { names: () => supervisor.configs().map((c) => c.identity.name), busy: (n: string) => supervisor.wolfRunning(n) } }),
+      ...(linkOnly
+        ? {}
+        : {
+            wolves: {
+              names: () => supervisor.configs().map((c) => c.identity.name),
+              busy: (n) => supervisor.wolfRunning(n),
+              drain: (n, request) => supervisor.wolfDrain(n, request),
+              undrain: (n, id) => supervisor.wolfUndrain(n, id),
+            },
+          }),
       log,
     });
     // Root host past the cutover: the bundle updater runs as a root oneshot, so workerd only reads its state from the install root.
@@ -431,6 +441,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
     if (rootCut()) bundleVersionNow = () => currentVersion(installRoot(env));
     if (updater) {
       updater.init();
+      closeUpdater = () => updater.close();
       bundleVersionNow = () => updater.runningVersion();
       void updater.resume().catch((e) => log(`[workerd] update resume failed: ${(e as Error).message}`));
       stopAutoUpdate = startAutoUpdate(updater, () => readUpdaterSubscription(subscriptionFile(env)));
@@ -749,6 +760,7 @@ export async function runWorkerd(opts: RunWorkerdOptions = {}): Promise<RunningW
   async function doShutdown(): Promise<void> {
     wake?.stop();
     stopAutoUpdate?.();
+    await closeUpdater?.();
     stopChannelCheck?.();
     presence?.stop();
     packRuntime?.stop();

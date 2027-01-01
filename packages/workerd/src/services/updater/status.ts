@@ -42,6 +42,7 @@ export interface UpdateStatus {
   pendingIdle: boolean;
   waitingOn?: WaitingOn[];
   waitingMore?: number;
+  waitingUntil?: string;
   blocked?: UpdateState["blocked"] | null;
   startedAt: string | null;
   updatedAt: string;
@@ -84,7 +85,7 @@ export function writeStatus(root: string, patch: Partial<UpdateStatus>, now: num
   const next: UpdateStatus = { ...(readStatus(root) ?? idleStatus(now)), ...patch, updatedAt: new Date(now).toISOString() };
   mkdirSync(updateDir(root), { recursive: true, mode: 0o755 });
   const tmp = `${statusFile(root)}.${process.pid}.tmp`;
-  const mode = next.waitingOn?.some((w) => w.what) ? 0o600 : 0o644;
+  const mode = next.waitingOn?.some((w) => w.what || w.title) ? 0o600 : 0o644;
   writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { mode });
   chmodSync(tmp, mode);
   renameSync(tmp, statusFile(root));
@@ -195,6 +196,7 @@ export function toUpdateState(
     ...(s.pendingIdle && !blocked ? { pendingIdle: true } : {}),
     ...(blocked ? { blocked } : {}),
     ...(waits && s.waitingOn?.length ? { waitingOn: s.waitingOn, ...(s.waitingMore ? { waitingMore: s.waitingMore } : {}) } : {}),
+    ...(waits && !blocked && s.waitingUntil ? { waitingUntil: s.waitingUntil } : {}),
     previous: ctx.previous ?? null,
     ...(stage === "failed"
       ? {

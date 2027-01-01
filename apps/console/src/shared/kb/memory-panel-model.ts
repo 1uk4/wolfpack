@@ -153,21 +153,20 @@ export function bindOffered(
 // ─── Banner (memory off / inert) ─────────────────────────────────────────────
 
 export interface MemoryBanner {
-  tone: "off" | "inert";
   title: string;
-  reason: string;
+  text: string;
+  howTo: string;
 }
 
 /** The state banner: only off/inert are explained; live and sandbox show none. */
-export function bannerOf(status: Pick<MemoryStatus, "state" | "reason">): MemoryBanner | null {
-  switch (status.state) {
-    case "off":
-      return { tone: "off", title: "Memory is off", reason: status.reason };
-    case "inert":
-      return { tone: "inert", title: "Memory is inert", reason: status.reason };
-    default:
-      return null;
-  }
+export function bannerOf(status: Pick<MemoryStatus, "state">): MemoryBanner | null {
+  if (status.state !== "off" && status.state !== "inert") return null;
+  const edit = status.state === "inert" ? "set memory.live: true" : "add memory to extensions, set memory.live: true, remove any memory.enabled: false";
+  return {
+    title: "Memory is off",
+    text: "This wolf does not save what it learns.",
+    howTo: `To turn it on, ${edit} in the wolf's settings file (wolf.yaml), then restart the wolf. The console cannot change this yet.`,
+  };
 }
 
 /** Consolidate/promote only make sense when memory runs. */

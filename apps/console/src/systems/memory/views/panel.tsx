@@ -138,7 +138,7 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId,
               setConsolidate={setConsolidate}
               setPromote={setPromote}
             />
-            {threadId ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
+            {threadId && !bannerOf(s) ? <ThreadItem wolf={wolf} threadId={threadId} /> : null}
             <Tabs
               variant="segmented"
               label="Memory section"
@@ -157,7 +157,9 @@ export function MemoryBody({ wolf, section, setSection, node, setNode, threadId,
                 ),
               }))}
             />
-            {section === "observations" ? (
+            {bannerOf(s) ? (
+              <StateBlock kind="empty" text="Nothing to show while memory is off." />
+            ) : section === "observations" ? (
               <Observations feature={feature} wolf={wolf} node={node} setNode={setNode} status={s} />
             ) : (
               <TopicsSection wolf={wolf} />
@@ -386,9 +388,10 @@ function Pool({
         }
       >
         {banner ? (
-          <div role="alert" className="rounded-md bg-red-500/15 px-3 py-2 text-sm text-red-700 dark:text-red-400">
+          <div role="status" className="rounded-md bg-foreground/5 px-3 py-2 text-sm">
             <strong>{banner.title}</strong>
-            {banner.reason ? `: ${banner.reason.replace(/^memory is (?:off|inert):\s*/i, "")}` : ""}
+            <p>{banner.text}</p>
+            <p className="text-muted-foreground">{banner.howTo}</p>
           </div>
         ) : null}
         {reading.fill !== null ? (
@@ -404,9 +407,11 @@ function Pool({
             <div className="h-full bg-foreground/60" style={{ width: `${reading.fill * 100}%` }} />
           </div>
         ) : null}
-        <p className="text-xs text-muted-foreground" title={pool?.observationsText}>
-          {reading.text}
-        </p>
+        {banner ? null : (
+          <p className="text-xs text-muted-foreground" title={pool?.observationsText}>
+            {reading.text}
+          </p>
+        )}
         {pline ? <p className="text-xs text-muted-foreground">{pline}</p> : null}
         {line ? <p className="text-xs text-muted-foreground">{line}</p> : null}
         {note && !note.ok ? (

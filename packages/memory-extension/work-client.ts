@@ -6,7 +6,7 @@
 
 import { type WorkItem, doneStageName, kindOfRole, roleOfWorkKind } from "@wolfpack/kb-core";
 import type { CreateWorkInput, WorkQuery } from "@wolfpack/kb-store/client";
-import { WorkConflictError, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
+import { WorkConflictError, fetchWorkItem, sharingWorkReads, turnActorHeaders, type RollupClient } from "@wolfpack/memory";
 import { createV1Client, V1ClientError } from "@wolfpack/client";
 import { randomUUID } from "node:crypto";
 import {
@@ -641,6 +641,20 @@ export class WorkClient {
   async get(id: string): Promise<WorkItem> {
     const res = await this.request<{ item: WorkItem }>("GET", `/${id}`);
     return res.item;
+  }
+
+  copied(id: string): WorkItem | undefined {
+    return (this.fromCopy(`/${id}`) as { item?: WorkItem } | undefined)?.item;
+  }
+
+  async getShared(id: string): Promise<WorkItem | undefined> {
+    if (!sharingWorkReads()) return this.get(id);
+    const hub = { endpoint: this.endpoint, token: this.token, perWolf: !this.wolf };
+    const r = await fetchWorkItem(id, hub);
+    if (r.kind === "ok") return r.item as unknown as WorkItem;
+    if (r.kind === "not_found") return undefined;
+    if (r.kind === "error" && r.timedOut) return this.copied(id);
+    return this.get(id);
   }
 
   /** Fetch an item along with its materialized body. Body is null when the

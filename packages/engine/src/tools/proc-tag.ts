@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -55,6 +55,11 @@ const live = new Set<string>();
 export function liveCmdIds(): ReadonlySet<string> {
   return live;
 }
+/** Every WOLFPACK_OWNER handed out by this process: only these can be on a process tagged with this wolfd's instance id. */
+const owners = new Set<string>();
+export function taggedOwners(): ReadonlySet<string> {
+  return owners;
+}
 
 let wolfdTag = "";
 /** Start time of a process as one token (`ps -o lstart=`, same on Mac and Linux), undefined when it does not exist. */
@@ -90,6 +95,7 @@ export function tagEnv(env: Record<string, string | undefined>, thread: string |
   const id = randomBytes(6).toString("hex");
   env[TAG_OWNER] = `${thread ?? "?"}/${agent}`.replace(/\s+/g, "_");
   env[TAG_CMD] = id;
+  owners.add(env[TAG_OWNER]);
   if (wolfdTag) env[TAG_WOLFD] = wolfdTag;
   const scope = cmdScope.getStore();
   if (scope) {
@@ -198,34 +204,106 @@ export function parseProc(pid: number, environ: string, stat: string, cmdline: s
 }
 
 const PS_COLS = "pid=,ppid=,pgid=,etime=,pcpu=,time=,command=";
-const psOut = (args: string[]) => execFileSync("ps", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+const LIST_TIMEOUT_MS = 10_000;
+/** per `ps` of the async look, which a bash result waits for; a healthy one stays under half a second at ~2,000 processes */
+const LOOK_TIMEOUT_MS = 3_000;
+/** for the watchdog and turn end, which nothing waits for and which must still see runaways on a machine they have swamped */
+const SWEEP_TIMEOUT_MS = 30_000;
+const PROC_CHUNK = 64;
+const psOpts = { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 } as const;
+const psOut = (args: string[], timeoutMs: number) => execFileSync("ps", args, { ...psOpts, timeout: timeoutMs, killSignal: "SIGKILL" });
 
-/** Every tagged process this user can read. `hintIds`: on the Mac, skip the second `ps` when none of these command ids appears anywhere in the env listing. */
-export function listTagged(hintIds?: readonly string[]): TaggedProc[] {
-  if (process.platform === "linux") {
-    const up = +readFileSync("/proc/uptime", "utf8").split(" ")[0]!;
-    const out: TaggedProc[] = [];
-    for (const d of readdirSync("/proc")) {
-      if (!/^\d+$/.test(d)) continue;
-      try {
-        const p = parseProc(
-          +d,
-          readFileSync(`/proc/${d}/environ`, "utf8"),
-          readFileSync(`/proc/${d}/stat`, "utf8"),
-          readFileSync(`/proc/${d}/cmdline`, "utf8"),
-          up,
-        );
-        if (p) out.push(p);
-      } catch {
-        /* gone, or not ours */
-      }
-    }
-    return withKeep(out);
-  }
-  const env = psOut(["-axww", "-E", "-o", PS_COLS]);
-  if (hintIds && !hintIds.some((id) => env.includes(`${TAG_CMD}=${id}`))) return [];
-  return parsePs(psOut(["-axww", "-o", PS_COLS]), env);
+function psAsync(args: string[], timeoutMs: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const child = execFile("ps", args, psOpts, (err, out) => {
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(out);
+    });
+    // not execFile's `timeout`: its callback waits for the exit, which a stuck `ps` may never reach
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      child.unref();
+      reject(new Error("ps timed out"));
+    }, timeoutMs);
+  });
 }
+
+const procUptime = (root: string) => +readFileSync(`${root}/uptime`, "utf8").split(" ")[0]!;
+const procPids = (root: string) => readdirSync(root).filter((d) => /^\d+$/.test(d));
+function readProc(root: string, pid: string, up: number): TaggedProc | undefined {
+  try {
+    const file = (name: string) => readFileSync(`${root}/${pid}/${name}`, "utf8");
+    return parseProc(+pid, file("environ"), file("stat"), file("cmdline"), up);
+  } catch {
+    return undefined; // gone, or not ours
+  }
+}
+
+export async function scanProc(root = "/proc", timeoutMs = LOOK_TIMEOUT_MS): Promise<TaggedProc[]> {
+  const deadline = Date.now() + timeoutMs;
+  const up = procUptime(root);
+  const pids = procPids(root);
+  const out: TaggedProc[] = [];
+  for (let i = 0; i < pids.length; i += PROC_CHUNK) {
+    await new Promise((r) => setImmediate(r));
+    if (Date.now() > deadline) throw new Error("/proc scan timed out");
+    for (const pid of pids.slice(i, i + PROC_CHUNK)) {
+      const p = readProc(root, pid, up);
+      if (p) out.push(p);
+    }
+  }
+  return withKeep(out);
+}
+
+const ENV_ARGS = ["-axww", "-E", "-o", PS_COLS];
+const PLAIN_ARGS = ["-axww", "-o", PS_COLS];
+const noHint = (env: string, hintIds?: readonly string[]) => hintIds !== undefined && !hintIds.some((id) => env.includes(`${TAG_CMD}=${id}`));
+
+/** Every tagged process this user can read. `hintIds`: on the Mac, skip the second `ps` when none of these command ids appears anywhere in the env listing. Blocks the event loop: for the check right before a signal; to only look, use `listTaggedShared`. */
+export function listTagged(hintIds?: readonly string[], timeoutMs = LIST_TIMEOUT_MS): TaggedProc[] {
+  if (process.platform === "linux") {
+    const up = procUptime("/proc");
+    return withKeep(procPids("/proc").flatMap((pid) => readProc("/proc", pid, up) ?? []));
+  }
+  const env = psOut(ENV_ARGS, timeoutMs);
+  if (noHint(env, hintIds)) return [];
+  return parsePs(psOut(PLAIN_ARGS, timeoutMs), env);
+}
+/** `listTagged` for the watchdog's check right before a signal. */
+export const listTaggedPatient = (hintIds?: readonly string[]) => listTagged(hintIds, SWEEP_TIMEOUT_MS);
+
+export async function listTaggedAsync(hintIds?: readonly string[], timeoutMs = LOOK_TIMEOUT_MS): Promise<TaggedProc[]> {
+  if (process.platform === "linux") return scanProc("/proc", timeoutMs);
+  const env = await psAsync(ENV_ARGS, timeoutMs);
+  if (noHint(env, hintIds)) return [];
+  return parsePs(await psAsync(PLAIN_ARGS, timeoutMs), env);
+}
+
+/** One listing at a time. It starts after every call it answers, so it holds what each caller's finished command left. */
+export function shareListing(read: (hintIds?: readonly string[]) => Promise<TaggedProc[]>): (hintIds?: readonly string[]) => Promise<TaggedProc[]> {
+  let last: Promise<unknown> = Promise.resolve();
+  let next: { hints: Set<string> | undefined; result: Promise<TaggedProc[]> } | undefined;
+  return (hintIds) => {
+    if (!next) {
+      const batch = { hints: new Set<string>() as Set<string> | undefined, result: Promise.resolve([] as TaggedProc[]) };
+      batch.result = last.then(() => {
+        next = undefined;
+        return read(batch.hints && [...batch.hints]);
+      });
+      last = batch.result.catch(() => {});
+      next = batch;
+    }
+    if (!hintIds) next.hints = undefined;
+    else for (const id of hintIds) next.hints?.add(id);
+    return next.result;
+  };
+}
+export const listTaggedShared = shareListing((hintIds) => listTaggedAsync(hintIds));
+/** The watchdog's and turn end's look: its own queue, so a bash result never waits behind its longer limit. */
+export const listTaggedSweep = shareListing((hintIds) => listTaggedAsync(hintIds, SWEEP_TIMEOUT_MS));
 
 let pgidCache: number | undefined;
 function ownPgid(): number {
@@ -240,7 +318,10 @@ function ownPgid(): number {
 /** The system boundary of the killer: swap in fakes in tests or for the watchdog. */
 export interface KillDeps {
   list: (hintIds?: readonly string[]) => TaggedProc[];
-  signal: (pid: number, sig: "SIGTERM" | "SIGKILL") => void;
+  /** first look of `reapCommands`, off the signal path; `list` when only that is swapped */
+  look?: (hintIds?: readonly string[]) => TaggedProc[] | Promise<TaggedProc[]>;
+  /** `false`: not delivered */
+  signal: (pid: number, sig: "SIGTERM" | "SIGKILL") => unknown;
   /** runs `fn` after `ms` without keeping the process alive */
   later: (ms: number, fn: () => void) => void;
   /** pids never killed */
@@ -253,9 +334,9 @@ const defaultDeps: KillDeps = {
   list: listTagged,
   signal: (pid, sig) => {
     try {
-      process.kill(pid, sig);
+      return process.kill(pid, sig);
     } catch {
-      /* gone */
+      return false; // gone, or not ours to signal
     }
   },
   later: (ms, fn) => {
@@ -266,35 +347,44 @@ const defaultDeps: KillDeps = {
   graceMs: 2000,
 };
 
-/** SIGTERM the tagged processes the filter selects now; SIGKILL those still there (same pid, same tag) after the grace, in the background. → the pids signalled. */
-export function killTagged(filter: (p: TaggedProc) => boolean, deps: Partial<KillDeps> = {}, hintIds?: readonly string[]): number[] {
+/** SIGTERM the tagged processes the filter selects now; SIGKILL those still there (same pid, same tag, selected by `again`) after the grace, in the background. → the pids the SIGTERM reached. */
+export function killTagged(filter: (p: TaggedProc) => boolean, deps: Partial<KillDeps> = {}, hintIds?: readonly string[], again = filter): number[] {
   const d = { ...defaultDeps, ...deps };
   const safe = new Set(d.protectedPids());
   const pg = d.ownPgid();
-  const pick = (): TaggedProc[] => d.list(hintIds).filter((p) => !safe.has(p.pid) && p.pgid !== pg && filter(p));
-  const first = pick();
-  if (!first.length) return [];
-  for (const p of first) d.signal(p.pid, "SIGTERM");
-  const still = new Set(first.map((p) => `${p.pid}:${p.cmdId}`));
+  const pick = (want: typeof filter): TaggedProc[] => d.list(hintIds).filter((p) => !safe.has(p.pid) && p.pgid !== pg && want(p));
+  const first = pick(filter);
+  const sent = first.filter((p) => d.signal(p.pid, "SIGTERM") !== false);
+  if (!sent.length) return [];
+  const still = new Set(sent.map((p) => `${p.pid}:${p.cmdId}`));
   d.later(d.graceMs, () => {
     try {
-      for (const p of pick()) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL");
+      for (const p of pick(again)) if (still.has(`${p.pid}:${p.cmdId}`)) d.signal(p.pid, "SIGKILL");
     } catch {
       /* the sweep retries */
     } // re-listed: a reused pid has another tag
   });
-  return first.map((p) => p.pid);
+  return sent.map((p) => p.pid);
 }
 
-/** Kills what a finished command left behind, except keep-marked processes. */
-export function reapCommands(cmdIds: readonly string[], deps?: Partial<KillDeps>): number[] {
+/** Kills a finished command's leftovers, except keep-marked ones. `killTagged` lists again before signalling: no reused pid. */
+export async function reapCommands(cmdIds: readonly string[], deps: Partial<KillDeps> = {}): Promise<number[]> {
   const ids = new Set(cmdIds);
-  return killTagged((p) => ids.has(p.cmdId) && !p.keep, deps, cmdIds);
+  const left = (p: TaggedProc) => ids.has(p.cmdId) && !p.keep;
+  const look = deps.look ?? deps.list ?? listTaggedShared;
+  if (!(await look(cmdIds)).some(left)) return [];
+  return killTagged(left, deps, cmdIds);
 }
 
 /** Kills what an owner (`<thread>/<agent>`) still has running, except keep-marked processes. */
 export function reapOwner(owner: string, deps?: Partial<KillDeps>): number[] {
   return killTagged((p) => p.owner === owner && !p.keep, deps);
+}
+
+const reaping = new Set<Promise<unknown>>();
+/** Settles once the reaps that finished bash calls have started are done; shutdown waits for it. */
+export function reapsSettled(): Promise<unknown> {
+  return Promise.all(reaping);
 }
 
 /** Wraps a bash tool: once a call settles, the processes of the commands it ran (see `tagEnv`) are reaped. */
@@ -307,13 +397,16 @@ export function reapAfterBash<T extends { execute: (...a: any[]) => any }>(tool:
       try {
         return await cmdScope.run(ids, () => inner(...a));
       } finally {
-        for (const i of ids) live.delete(i);
-        if (ids.length)
-          try {
-            reapCommands(ids, deps);
-          } catch {
+        if (ids.length) {
+          const reap = reapCommands(ids, deps).catch(() => {
             /* the sweep retries */
-          }
+          });
+          reaping.add(reap);
+          await reap;
+          reaping.delete(reap);
+        }
+        // live until reaped, so a turn end or tick in between does not kill (and report) them a second time
+        for (const i of ids) live.delete(i);
       }
     },
   } as T;

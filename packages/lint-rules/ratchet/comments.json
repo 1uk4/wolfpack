@@ -9,7 +9,7 @@
     "packages/cli": 612,
     "packages/client": 551,
     "packages/devtools": 1543,
-    "packages/engine": 2031,
+    "packages/engine": 2050,
     "packages/gateway": 33,
     "packages/hubd": 3980,
     "packages/kb-core": 753,
@@ -63,6 +63,16 @@
     { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-X6uf7VH: shutdown order, claim readiness, per-thread filing records and no-decision-through-the-wolf warnings in the ask-first wiring that the types cannot show" },
     { "package": "packages/wolfd", "lines": 44, "reason": "work-wolfpack-xN2uAyf: crash-order, key-safety and hub-reset warnings in the new service-key code that the types cannot show, then the replay, clock and retired-key rules. work-wolfpack-uOrAN77: the sign-in lock's safety rule and its limits. work-wolfpack-AQ37F4h: the never-resend, crash-order and redelivery rules of browser sign-in" },
     { "package": "packages/wolfd", "lines": 10, "reason": "work-wolfpack-62lzSaL: why Google sign-ins are not revoked, and why each request of a disconnected connection is refused" },
+    {
+      "package": "packages/engine",
+      "lines": 19,
+      "reason": "work-wolfpack-54OISDB: process listing off the event loop; the notes say why no reused pid or still-running command can be signalled, the time limits, what shutdown waits for and which platform the tests list on"
+    },
+    {
+      "package": "packages/wolfd",
+      "lines": 13,
+      "reason": "work-wolfpack-54OISDB: process listing off the event loop; the notes say why no reused pid or still-running command can be signalled, which `keep` counts before SIGTERM and SIGKILL, and what a close drops or waits for"
+    },
     {
       "package": "packages/engine",
       "lines": 2,

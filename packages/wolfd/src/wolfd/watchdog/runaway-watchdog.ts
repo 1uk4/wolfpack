@@ -1,4 +1,4 @@
-import { listTagged, killTagged, parseWolfd, wolfdAlive, type TaggedProc } from "@wolfpack/engine/tools/proc-tag.js";
+import { killTagged, listTaggedPatient, parseWolfd, type KillDeps, type TaggedProc } from "@wolfpack/engine/tools/proc-tag.js";
 
 export interface WatchdogConfig {
   intervalS: number;
@@ -33,9 +33,11 @@ export interface WatchdogState {
 
 /** The system boundary: tests swap all of it. */
 export interface WatchdogDeps {
-  list: () => TaggedProc[];
-  /** SIGTERM (then a background SIGKILL) the given processes; `snapshot` is the list they were chosen from. */
-  kill: (procs: TaggedProc[], snapshot: TaggedProc[]) => void;
+  list: () => TaggedProc[] | Promise<TaggedProc[]>;
+  /** SIGTERM (then a background SIGKILL) the given processes. → the pids signalled. */
+  kill: (procs: TaggedProc[]) => number[];
+  /** Every owner this wolfd has tagged a command with; without it every turn end lists. */
+  owners?: () => Iterable<string>;
   now: () => number;
   /** Is the thread (or subagent) with this id still served and not finished? */
   threadAlive: (thread: string) => boolean;
@@ -48,6 +50,7 @@ export interface WatchdogDeps {
   wolfdAlive: (w: { pid: number; start: string }) => boolean;
   /** Called once per tick or turn-end with every kill of that batch (never with an empty batch). */
   onKills?: (batch: KillRecord[]) => void;
+  log?: (line: string) => void;
 }
 
 const MAX_LOG = 200;
@@ -60,18 +63,17 @@ function ancestors(pid: number, procs: TaggedProc[]): Set<number> {
   return out;
 }
 
-export function realKill(procs: TaggedProc[], snapshot: TaggedProc[]): void {
-  const pids = new Set(procs.map((p) => p.pid));
-  let first = true;
-  killTagged((p) => pids.has(p.pid), {
-    list: () => {
-      if (first) {
-        first = false;
-        return snapshot;
-      }
-      return listTagged();
-    },
-  });
+/** `procs` were chosen from an earlier listing: they are listed again right before the signal, so a reused pid is not hit. → the pids signalled. */
+export function realKill(procs: TaggedProc[], deps?: Partial<KillDeps>): number[] {
+  const identity = (p: TaggedProc) => `${p.pid}:${p.cmdId}:${p.keep}`;
+  const chosen = new Set(procs.map(identity));
+  // SIGKILL goes by pid and tag alone: `keep` can drop once a tree's root has exited
+  return killTagged(
+    (p) => chosen.has(identity(p)),
+    { list: listTaggedPatient, ...deps },
+    undefined,
+    () => true,
+  );
 }
 
 export class RunawayWatchdog {
@@ -81,6 +83,11 @@ export class RunawayWatchdog {
   private readonly orphanSince = new Map<string, number>();
   private readonly hot = new Map<string, number>();
   private readonly cpuSeen = new Map<string, { t: number; at: number }>();
+  /** ticks and turn ends run one at a time, so none chooses from a list taken before another's signals */
+  private queue: Promise<unknown> = Promise.resolve();
+  private stopped = false;
+  private ticking: Promise<KillRecord[]> | undefined;
+  private failing = false;
 
   constructor(
     private readonly d: WatchdogDeps,
@@ -92,9 +99,33 @@ export class RunawayWatchdog {
   }
 
   /** One scan: kills orphans past their grace and CPU runaways. */
-  tick(): KillRecord[] {
+  tick(): Promise<KillRecord[]> {
+    return (this.ticking ??= this.serial(() => this.scan()).finally(() => (this.ticking = undefined)));
+  }
+
+  /** Shutdown: a tick still listing is dropped (closing threads would look dead); turn ends still reap. → settles once the queue has drained. */
+  stop(): Promise<unknown> {
+    this.stopped = true;
+    return this.queue;
+  }
+
+  private serial<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(run);
+    this.queue = result.then(
+      () => (this.failing = false),
+      (e: unknown) => {
+        if (!this.failing) (this.d.log ?? console.warn)(`[wolfd] watchdog could not check for leftover processes: ${String(e)}`);
+        this.failing = true;
+      },
+    );
+    return result;
+  }
+
+  private async scan(): Promise<KillRecord[]> {
+    if (this.stopped) return [];
+    const procs = await this.d.list();
+    if (this.stopped) return [];
     const now = this.d.now();
-    const procs = this.d.list();
     this.load = this.d.loadavg();
     this.lastTickAt = now;
     const safe = this.safeSet(procs);
@@ -143,21 +174,26 @@ export class RunawayWatchdog {
     return this.kill(
       procs.filter((p) => picked.has(p.pid)),
       (p) => picked.get(p.pid)!,
-      procs,
       now,
     );
   }
 
   /** A thread's turn ended: kill what its finished commands left behind (not still-running commands, not keep-marked). */
-  turnEnd(thread: string): KillRecord[] {
+  turnEnd(thread: string): Promise<KillRecord[]> {
+    // a thread this wolfd never tagged a command for has nothing to find
+    if (this.d.owners && ![...this.d.owners()].some((o) => splitOwner(o).thread === thread)) return Promise.resolve([]);
+    return this.serial(() => this.reapTurn(thread));
+  }
+
+  private async reapTurn(thread: string): Promise<KillRecord[]> {
+    const procs = await this.d.list();
     const now = this.d.now();
-    const procs = this.d.list();
     const safe = this.safeSet(procs);
     const live = this.d.liveCmds();
     const hit = procs.filter(
       (p) => !safe.has(p.pid) && !p.keep && parseWolfd(p.wolfd)?.id === this.d.ownWolfd && splitOwner(p.owner).thread === thread && !live.has(p.cmdId ?? ""),
     );
-    return this.kill(hit, () => "turn-end", procs, now);
+    return this.kill(hit, () => "turn-end", now);
   }
 
   private safeSet(procs: TaggedProc[]): Set<number> {
@@ -166,10 +202,12 @@ export class RunawayWatchdog {
     return safe;
   }
 
-  private kill(hit: TaggedProc[], reason: (p: TaggedProc) => KillReason, snapshot: TaggedProc[], at: number): KillRecord[] {
+  private kill(hit: TaggedProc[], reason: (p: TaggedProc) => KillReason, at: number): KillRecord[] {
     if (!hit.length) return [];
-    this.d.kill(hit, snapshot);
-    const batch = hit.map((p): KillRecord => {
+    const sent = new Set(this.d.kill(hit));
+    const signalled = hit.filter((p) => sent.has(p.pid));
+    if (!signalled.length) return [];
+    const batch = signalled.map((p): KillRecord => {
       const o = splitOwner(p.owner);
       return {
         at,

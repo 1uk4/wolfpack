@@ -171,6 +171,9 @@ export interface RunningWolf {
   renewalsSaved?(): Promise<void>;
 }
 
+/** Longest a close waits, counted from its start, for leftover reaps still listing; the forced exit in bin/wolfd.ts comes at 10 s. */
+const REAP_WAIT_MS = 4_000;
+
 /** Set by the supervisor that starts wolfd again after an exit (workerd's supervisor sets it; systemd's INVOCATION_ID also counts). */
 export function isSupervised(env: NodeJS.ProcessEnv = process.env): boolean {
   return !!env.WOLFPACK_SUPERVISED || !!env.INVOCATION_ID;
@@ -766,6 +769,7 @@ async function startConfigured(
     asks?.start();
     const shutdown = async () => {
       const saved = connections?.stopRenewals();
+      const reapBy = Date.now() + REAP_WAIT_MS;
       try {
         if (sweepTimer) clearInterval(sweepTimer);
         watchdog?.stop();
@@ -776,6 +780,9 @@ async function startConfigured(
         wolfModels.dispose();
         await sandbox?.close();
         restoreEnv();
+        // asked again: turns that ended during the close have queued reaps too
+        const late = new Promise((r) => setTimeout(r, Math.max(0, reapBy - Date.now())).unref());
+        await Promise.race([watchdog?.stop(), late]);
       } finally {
         await saved;
       }

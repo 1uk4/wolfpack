@@ -62,7 +62,7 @@ async function start() {
   const prompts: string[] = [];
   tw = await startTestWolf({
     script: Array.from({ length: 30 }, (): FauxResponseStep => (context) => {
-      const answered = context.messages.findLastIndex((m) => m.role === "assistant");
+      const answered = context.messages.map((m) => m.role).lastIndexOf("assistant");
       prompts.push(JSON.stringify(context.messages.slice(answered + 1)));
       hub.readsAtModelCall = hub.itemReads;
       hub.taskReadsAtModelCall = hub.taskReads;

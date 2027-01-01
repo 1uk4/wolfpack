@@ -53,7 +53,8 @@ export async function machineAdd(d: SdkDeps, io: Io, name: string, opts: { roles
   const given = opts.hubUrl ?? process.env.WOLFPACK_PUBLIC_HUB_URL;
   const hubUrl = installHubUrl(given ?? d.hub.baseUrl, given !== undefined); // before any write: a refused URL changes nothing
   const q = (s: string) => `'${s}'`;
-  const oneLiner = (code: string) => `curl -fsSL ${q(`${hubUrl}/v1/install`)} | sh -s -- --hub ${q(hubUrl)} --code ${q(code)}`;
+  const oneLiner = (code: string) =>
+    `curl -fsSL ${q(`${hubUrl}/v1/install`)} | sh -s -- --hub ${q(hubUrl)} --code ${q(code)}${opts.channel ? ` --channel ${channel}` : ""}`;
   const channel = opts.channel ?? MACHINE_DEFAULTS.channel;
   if (channel !== "stable" && channel !== "main") throw new UsageError(`--channel is stable or main, got "${channel}"`);
   const roles = opts.roles?.length ? opts.roles : [...MACHINE_DEFAULTS.roles];

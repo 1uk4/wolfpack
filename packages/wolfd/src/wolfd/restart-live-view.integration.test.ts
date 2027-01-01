@@ -82,6 +82,31 @@ describe.each(["clean", "kill"] as const)("what a console shows after a %s resta
     replacedCleanly(view, "partial", "DONE");
   });
 
+  it("connected on a page of the newest messages: stays paged, keeps the older ones and loses the cut text", async () => {
+    const next = gate();
+    const r = await boot((call, restarted) => {
+      if (!call.all.includes("GO")) return { text: "OLD" };
+      return restarted ? { text: "DONE", after: next.passed } : { hang: true };
+    });
+    const home = await r.home();
+    for (const n of [1, 2, 3]) {
+      await r.submit(home, `Q${n}`);
+      await saved(r, home, "OLD");
+    }
+    await r.submit(home, "GO");
+    await r.streamed(home, "partial");
+    await r.restart(how);
+    await until("the model to be asked again", () => r.calls.some((c) => c.restarted));
+    const view = r.follow(home, "?limit=3");
+    await until("the first page", () => view.pages.length);
+    await view.older();
+    next.open();
+    await matches(view, await saved(r, home, "DONE"));
+    expect(view.pages.length).toBeGreaterThan(1);
+    expect(Math.max(...view.pages)).toBeLessThanOrEqual(3);
+    replacedCleanly(view, "partial", "DONE");
+  });
+
   it("sub-agent's thread: the cut-off text gives way to the new reply", async () => {
     const next = gate();
     const r = await boot((call, restarted) => {

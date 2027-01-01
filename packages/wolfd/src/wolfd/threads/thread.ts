@@ -42,14 +42,16 @@ import {
   type SubmitOptions,
   type ThreadEventDraft,
 } from "@wolfpack/engine/turn";
-import { applyEntry, messagesFromEntries, newestActivity, replacesCut, turnText, withoutCut } from "./messages.js";
+import { applyEntry, messagesFromEntries, newestActivity } from "./messages.js";
+import { replacesCut, turnText, withoutCut } from "./transcript/cut-reply.js";
+import { presented } from "./transcript/presented.js";
 import { invokedSkills } from "../context/skill-command.js";
 import { escapeSkillHeaders } from "@wolfpack/engine/notices/skill-block.js";
 import { OwnerQueue, type SubmitOpts } from "./queue/owner-queue.js";
 import { OwnerCutFlag, ownerSteer } from "./thread-interrupt.js";
 import { OwnerStops, StallWatchdog } from "./stall-watchdog.js";
 import { textOf } from "./thread-text.js";
-import { AttachmentError, attachmentsInText, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
+import { AttachmentError, inlineAttachments, recordSubmissionQuietly } from "./attachments.js";
 import { fetchNotice, withTaskNotice, type PendingNotice } from "./task-notice.js";
 import {
   ATTACHMENT_MAX_PER_SUBMIT,
@@ -520,7 +522,7 @@ export class ThreadRuntime {
       at: new Date().toISOString(),
       actor: { id: this.host.name, kind: "wolf" },
     });
-    this.replay.broadcast(this.replay.snapshot());
+    this.replay.resnapshot();
   }
 
   /** Re-base thread state on an engine snapshot. `initial`: synthesize the in-flight turn into the buffer. */
@@ -607,7 +609,7 @@ export class ThreadRuntime {
       if (ev.type === "resync") {
         if (ev.snapshot) this.rebase(ev.snapshot, false);
         if (ev.correction) this.replay.correct(ev.correction, (d) => this.emit(d));
-        this.replay.broadcast(this.replay.snapshot());
+        this.replay.resnapshot();
         this.notify();
       } else this.emit(ev);
     }
@@ -735,11 +737,6 @@ export class ThreadRuntime {
 
   /** `opts.limit` absent = the whole transcript; see `pageRange` for the paging rules. Only the page is copied/serialised. */
   detail(opts: { limit?: number; before?: string; since?: string; strip?: boolean } = {}): ThreadDetail {
-    const den = this.host.den;
-    const attachmentsOf = (m: ThreadMessage) => {
-      const list = den && m.role === "user" ? attachmentsInText(den, this.summary.id, m.text) : [];
-      return list.length ? { attachments: list } : {};
-    };
     const ownCards = this.cards.pending();
     const pendingCards = [...this.cards.pendingAll(), ...this.descendantCards()]
       .map((c, i) => ({ c, i }))
@@ -747,21 +744,7 @@ export class ThreadRuntime {
       .map((x) => x.c);
     const all = this.running ? withoutCut(this.messages) : this.messages;
     const page = pageRange(all, { ...opts, requiredCallIds: ownCards.map((c) => c.callId) });
-    const messages = all.slice(page.start, page.end).map((m) => ({
-      ...m,
-      // The `{...c}` copy drops messages.ts's per-call WeakMap entries (uncapped args); fine, the copy is output-only.
-      ...(m.tools
-        ? {
-            tools: m.tools.map((c) => {
-              if (c.answer && this.cardOps.superseded().delete(c.callId)) this.cardOps.persistSuperseded();
-              const pr = c.answer ? undefined : this.cardOps.superseded().get(c.callId);
-              return { ...c, ...(pr?.pageAnswers ? { pageAnswers: pr.pageAnswers } : {}), ...(pr ? { pagesDone: pr.pagesDone } : {}) };
-            }),
-          }
-        : {}),
-      ...(m.objects ? { objects: m.objects.map((o) => ({ ...o })) } : {}),
-      ...attachmentsOf(m),
-    }));
+    const messages = presented(all.slice(page.start, page.end), { den: this.host.den, threadId: this.summary.id, cards: this.cardOps });
     const paged = opts.limit !== undefined || opts.since !== undefined ? { hasMore: page.hasMore, ...(page.cursor ? { cursor: page.cursor } : {}) } : {};
     return {
       ...this.threadSummary(),

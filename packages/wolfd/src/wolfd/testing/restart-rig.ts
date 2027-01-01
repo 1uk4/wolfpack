@@ -75,23 +75,29 @@ export const alive = (pid: number): boolean => {
 export interface Follower {
   texts(): string[];
   shown: string[][];
+  pages: number[];
+  older(): Promise<void>;
   stop(): void;
 }
 
-function follow(urlOf: () => string, id: string): Follower {
+function follow(urlOf: () => string, id: string, query = ""): Follower {
   const control = new AbortController();
   const shown: string[][] = [];
+  const pages: number[] = [];
   let messages: { id: string; role: string; text: string }[] = [];
   let live: { turnId: string; text: string } | undefined;
   let seen = 0;
-  let cursor: string | undefined;
+  let cursor: string | undefined = query ? "dead:1" : undefined;
   const texts = () => [...messages.map((m) => m.text), ...(live?.text ? [live.text] : [])].map((t) => t.replaceAll("\n", ""));
   const fold = (e: any) => {
     if (e.type === "snapshot") {
       const tail = e.thread.messages.at(-1);
       const started = e.thread.turnStartedAt;
       const ofTurn = tail?.role === "assistant" && (tail.tools?.length || (started && Date.parse(tail.at) >= Date.parse(started)));
-      messages = e.inFlight && e.thread.busy && ofTurn ? e.thread.messages.slice(0, -1) : e.thread.messages;
+      const page = e.inFlight && e.thread.busy && ofTurn ? e.thread.messages.slice(0, -1) : e.thread.messages;
+      const at = messages.findIndex((m) => m.id === page[0]?.id);
+      pages.push(e.thread.messages.length);
+      messages = e.thread.hasMore && at > 0 ? [...messages.slice(0, at), ...page] : page;
       live = e.inFlight && { turnId: e.inFlight.turnId, text: e.inFlight.text };
       seen = e.upToId;
     } else if (e.id > seen) {
@@ -109,7 +115,7 @@ function follow(urlOf: () => string, id: string): Follower {
   void (async () => {
     while (!control.signal.aborted) {
       try {
-        const res = await fetch(`${urlOf()}/v1/threads/${encodeURIComponent(id)}/stream`, {
+        const res = await fetch(`${urlOf()}/v1/threads/${encodeURIComponent(id)}/stream${query}`, {
           signal: control.signal,
           headers: cursor ? { "last-event-id": cursor } : {},
         });
@@ -128,7 +134,18 @@ function follow(urlOf: () => string, id: string): Follower {
       await new Promise((r) => setTimeout(r, 25));
     }
   })();
-  return { texts, shown, stop: () => control.abort() };
+  const older = async () => {
+    const res = await fetch(`${urlOf()}/v1/threads/${encodeURIComponent(id)}`);
+    const all = ((await res.json()) as { messages: typeof messages }).messages;
+    messages = [
+      ...all.slice(
+        0,
+        all.findIndex((m) => m.id === messages[0]?.id),
+      ),
+      ...messages,
+    ];
+  };
+  return { texts, shown, pages, older, stop: () => control.abort() };
 }
 
 export async function restartRig(script: (call: ModelCall, restarted: boolean) => Reply, yaml = "", bin = BIN, extraEnv: Record<string, string> = {}) {
@@ -234,8 +251,8 @@ export async function restartRig(script: (call: ModelCall, restarted: boolean) =
   const followers: Follower[] = [];
   await start();
   return {
-    follow(id: string) {
-      const f = follow(() => url, id);
+    follow(id: string, query?: string) {
+      const f = follow(() => url, id, query);
       followers.push(f);
       return f;
     },

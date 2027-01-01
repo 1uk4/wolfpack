@@ -28,7 +28,7 @@ const THREAD_STREAM_KEEPALIVE_MS = 15_000;
 export class ThreadReplay {
   private seq = 0;
   private buffer: ThreadEvent[] = [];
-  private readonly subs = new Set<Sub>();
+  private readonly subs = new Map<Sub, SnapshotPage>();
   /** Ends one served stream (sends [DONE], stops its keepalive); one per live subscriber. */
   private readonly enders = new Map<Sub, () => void>();
   /** Id of the last turn-end event: messages after it belong to the next turn. */
@@ -75,7 +75,11 @@ export class ThreadReplay {
 
   /** Hand an event (or a snapshot) to every live subscriber. */
   broadcast(ev: ThreadEvent): void {
-    for (const s of [...this.subs]) s(ev);
+    for (const s of [...this.subs.keys()]) s(ev);
+  }
+
+  resnapshot(): void {
+    for (const [s, page] of [...this.subs]) s(this.snapshot(page));
   }
 
   /**
@@ -199,7 +203,7 @@ export class ThreadReplay {
         done();
       }
     };
-    this.subs.add(sub);
+    this.subs.set(sub, page);
     this.enders.set(sub, () => {
       if (!res.destroyed && !res.writableEnded) done();
       else stopKa();

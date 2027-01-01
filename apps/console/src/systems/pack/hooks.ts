@@ -17,7 +17,7 @@ import type { ActivityHistoryRowWire, ModelRow } from "@wolfpack/protocol";
 import { queries as frameQueries, type WorkspaceRow } from "../../shared/query/frame-service";
 import type { DeviceRow, HealthView, MachinesData, WolvesData } from "./model";
 import type { LoadMachine } from "./model/pack-load";
-import { getHistory, recordHistory, recordLive, subscribeHistory, type LoadHistory } from "./model/load-history";
+import { getHistory, hubNow, noteHubTime, recordHistory, recordLive, recordReadings, subscribeHistory, type LoadHistory } from "../../shared/pack/load-history";
 import { PACK_SAMPLE, PACK_SAMPLE_KEY, sampleHistory } from "./model/pack-sample";
 import {
   keyMutations,
@@ -42,6 +42,7 @@ import {
   type PromptRow,
   type SubscriptionView,
   type WolfEntry,
+  readLoadHistory,
   unwatchPack,
   watchPack,
   updateMutations,
@@ -74,12 +75,12 @@ export function usePackLoad(): QueryShape<LoadMachine[]> {
   useHealthRefresh(q, PACK_LOAD_POLL_MS);
   return packSampleOn() ? { ...q, data: PACK_SAMPLE, error: null } : q;
 }
-/** Each machine's load over the last 5 min, kept per hub in a shared store and sessionStorage: it survives folding the panel, navigating and a reload. Sample mode supplies a made-up one. */
+/** Each machine's last 3 min of load from the shared store: filled from the hub after a reload, then by the live stream. Sample mode supplies a made-up one. */
 export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory {
   const history = useSyncExternalStore(subscribeHistory, getHistory, getHistory);
   useEffect(() => {
     if (!machines || packSampleOn()) return;
-    recordHistory(machines, Date.now());
+    recordHistory(machines, hubNow());
   }, [machines]);
   // presence.load: about one point a second per machine while a console watches; the event's `machine` is the machine name, mapped to the row id.
   const rows = useRef(machines);
@@ -93,7 +94,9 @@ export function usePackHistory(machines: LoadMachine[] | undefined): LoadHistory
     const point = { at: d.at, cpuPct: load.cpuPct, memPct: load.memPct };
     // The event names the machine (presence `machine`); the history is keyed by the row id. No matching row: drop it.
     const row = rows.current?.find((m) => m.machine === d.machine);
-    if (row) recordLive(row.id, point);
+    if (!row) return;
+    noteHubTime(d.at);
+    recordLive(row.id, point);
   });
   return useMemo(() => (packSampleOn() ? sampleHistory() : history), [history]);
 }
@@ -109,7 +112,13 @@ export function usePackWatch(): void {
     };
     const start = () => {
       if (timer !== undefined) return;
-      void watchPack(api, id);
+      void watchPack(api, id).then(async (watching) => {
+        if (!watching) return;
+        const past = await readLoadHistory(api);
+        if (!past) return;
+        noteHubTime(past.now);
+        for (const m of past.machines) recordReadings(m.id, m.points);
+      });
       timer = setInterval(() => void watchPack(api, id), WATCH_RENEW_MS);
     };
     const onVis = () => {

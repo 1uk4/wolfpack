@@ -1,19 +1,8 @@
-/** Seam: appendHistory, the browser-only 30-minute load history. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { appendHistory, appendLive, newerPoint } from "./load-history.ts";
-import type { LoadMachine } from "./pack-load.ts";
+import { appendHistory, appendLive, mergeReadings, newerPoint, type PolledMachine } from "./load-history.ts";
 
-const m = (id: string, at: number, loadPct: number, online = true): LoadMachine => ({
-  id,
-  name: id,
-  online,
-  at,
-  loadPct,
-  heat: "ok",
-  diskHeat: "ok",
-  wolves: [],
-});
+const m = (id: string, at: number, loadPct: number, online = true): PolledMachine => ({ id, online, at, loadPct });
 
 describe("appendHistory", () => {
   it("adds one point per new report and ignores a repeat of the same report", () => {
@@ -27,22 +16,23 @@ describe("appendHistory", () => {
       ],
     });
   });
-  it("never doubles or reorders a polled point that lands among live points", () => {
-    let h = appendLive({}, "a", { at: 100, cpuPct: 10, memPct: 1, live: true });
-    h = appendLive(h, "a", { at: 101, cpuPct: 11, memPct: 1, live: true });
-    h = appendHistory(h, [m("a", 101, 11)]); // same report time as a live point: no duplicate
-    h = appendHistory(h, [m("a", 100.5, 50)]); // older than the last live point: placed in order
+  it("adds no 30 s average beside live points, and places an older report in order", () => {
+    let h = appendLive({}, "a", { at: 100_000, cpuPct: 10, memPct: 1, live: true });
+    h = appendLive(h, "a", { at: 101_000, cpuPct: 11, memPct: 1, live: true });
+    h = appendHistory(h, [m("a", 101_000, 11)]);
+    h = appendHistory(h, [m("a", 100_500, 50)]);
+    h = appendHistory(h, [m("a", 40_000, 50)]);
     assert.deepEqual(
       h.a!.map((p) => p.at),
-      [100, 100.5, 101],
+      [40_000, 100_000, 101_000],
     );
   });
-  it("keeps the last 5 minutes", () => {
+  it("keeps the last 3 minutes", () => {
     let h = {};
     for (let i = 0; i < 65; i++) h = appendHistory(h, [m("a", i * 30_000, i)]);
     const a = (h as Record<string, { at: number }[]>).a!;
-    assert.equal(a.length, 11);
-    assert.equal(a[0]!.at, 54 * 30_000);
+    assert.equal(a.length, 7);
+    assert.equal(a[0]!.at, 58 * 30_000);
   });
   it("drops a machine that disappears and adds nothing for an offline one", () => {
     const h = appendHistory({}, [m("a", 1, 10), m("b", 1, 20)]);
@@ -52,7 +42,7 @@ describe("appendHistory", () => {
 });
 
 describe("appendLive", () => {
-  it("adds a live point, keeps the 300-point cap and skips a point that is not newer", () => {
+  it("adds a live point, keeps the 180-point cap and skips a point that is not newer", () => {
     let h = appendHistory({}, [m("a", 30_000, 10)]);
     h = appendLive(h, "a", { at: 31_000, cpuPct: 55, memPct: 70 });
     assert.deepEqual(h["a"], [
@@ -61,9 +51,9 @@ describe("appendLive", () => {
     ]);
     assert.equal(appendLive(h, "a", { at: 31_000, cpuPct: 99, memPct: 1 }), h);
     assert.equal(appendLive(h, "a", { at: 20_000, cpuPct: 99, memPct: 1 }), h);
-    for (let i = 0; i < 305; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, cpuPct: i, memPct: 1 });
-    assert.equal(h["a"]!.length, 300);
-    assert.equal(h["a"]![299]!.cpuPct, 304);
+    for (let i = 0; i < 185; i++) h = appendLive(h, "a", { at: 40_000 + i * 1000, cpuPct: i, memPct: 1 });
+    assert.equal(h["a"]!.length, 180);
+    assert.equal(h["a"]![179]!.cpuPct, 184);
   });
 });
 
@@ -79,9 +69,9 @@ describe("live points and sessionStorage", () => {
     const { recordHistory, recordLive, resetHistoryForTests } = await import("./load-history.ts");
     resetHistoryForTests();
     recordLive("a", { at: 1000, cpuPct: 5, memPct: 6 });
-    recordHistory([m("a", 2000, 40)], 2000);
+    recordHistory([m("a", 60_000, 40)], 60_000);
     const saved = JSON.parse([...store.values()][0]!);
-    assert.deepEqual(saved, { a: [{ at: 2000, cpuPct: 40 }] });
+    assert.deepEqual(saved, { a: [{ at: 60_000, cpuPct: 40 }] });
     resetHistoryForTests();
     delete (globalThis as { window?: unknown }).window;
   });
@@ -94,5 +84,32 @@ describe("newerPoint", () => {
     assert.equal(newerPoint(pts, undefined)?.memPct, 2);
     assert.equal(newerPoint(undefined, 1), undefined);
     assert.deepEqual(newerPoint([{ at: 6, cpuPct: 1, memPct: 2 }], 5), { at: 6, cpuPct: 1, memPct: 2 });
+  });
+});
+
+describe("mergeReadings", () => {
+  it("replaces the same span with the hub's readings, keeps newer ones and gaps, and a later poll adds no average", () => {
+    const h = mergeReadings(
+      {
+        a: [
+          { at: 100_000, cpuPct: 1, live: true },
+          { at: 110_000, cpuPct: 2, live: true },
+        ],
+      },
+      "a",
+      [
+        { at: 60_000, cpuPct: 3 },
+        { at: 99_900, cpuPct: 4, memPct: 5 },
+      ],
+    );
+    assert.deepEqual(
+      h["a"]!.map((p) => [p.at, p.cpuPct]),
+      [
+        [60_000, 3],
+        [99_900, 4],
+        [110_000, 2],
+      ],
+    );
+    assert.equal(appendHistory(h, [m("a", 120_000, 40)])["a"]!.length, 3);
   });
 });

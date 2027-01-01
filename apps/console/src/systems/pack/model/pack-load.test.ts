@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PresenceView } from "../../../shared/sdk";
-import { compactMb, heatOf, maxTokens, packLoad } from "./pack-load.ts";
+import { heatOf } from "../../../shared/pack/load-heat.ts";
+import { compactMb, maxTokens, packLoad } from "./pack-load.ts";
 
 const load = (cpuPct: number, memPct: number, diskPct?: number) => ({
   cores: 8,

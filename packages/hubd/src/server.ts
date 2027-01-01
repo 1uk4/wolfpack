@@ -92,6 +92,7 @@ import { createLiveState } from "./services/registry/live-state.js";
 import { type LinkContributions } from "./services/contributions/link-contributions.js";
 import { type Link, type LinkTimers } from "./services/registry/link.js";
 import { recordLimitsOf } from "./services/workspaces/workspace-shapes.js";
+import { createLoadHistory } from "./services/registry/load-history.js";
 import { createWatchLeases } from "./services/registry/watch-leases.js";
 import { createMachinePresence, type MachinePresence } from "./services/registry/machine-presence.js";
 import { type CommandHub } from "./services/commands/commands.js";
@@ -317,6 +318,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
   const writerActor = new AsyncLocalStorage<{ actor?: EventActor }>(); // one holder per request (run), filled once the token is verified
   const watchHook = { fn: (_on: boolean): void => {} }; // set by wirePack: asks the workers to send / stop live load
   const watchLeases = createWatchLeases({ now: opts.now ?? Date.now, onActive: (on) => watchHook.fn(on) });
+  const loadHistory = createLoadHistory(opts.now ?? Date.now);
   const presenceTimer = setInterval(() => {
     machinePresence.sweep();
     watchLeases.sweep();
@@ -443,6 +445,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       machineKeys,
       machinePresence,
       watchLeases,
+      loadHistory,
       watchHook,
       actorPresence,
       activityStats,
@@ -650,6 +653,7 @@ export async function createHubServer(opts: HubOptions): Promise<HubServer> {
       readableDomains,
       machinePresence,
       watchLeases,
+      loadHistory,
       loopScheduler,
       loopRuns,
       loopTimezone,

@@ -25,7 +25,7 @@ Object.assign(window, {
 const { PackPanel } = await import("./pack-panel.tsx");
 import { typeSupported } from "../../../shared/events/capabilities.ts";
 const { resetOldHub } = await import("../service.ts");
-const { resetHistoryForTests } = await import("../model/load-history.ts");
+const { resetHistoryForTests } = await import("../../../shared/pack/load-history.ts");
 
 beforeEach(() => {
   resetHistoryForTests();

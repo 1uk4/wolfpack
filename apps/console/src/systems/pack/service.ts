@@ -498,6 +498,13 @@ async function watchCall(api: Api, on: boolean, watchId: string): Promise<boolea
 }
 export const watchPack = (api: Api, watchId: string) => watchCall(api, true, watchId);
 export const unwatchPack = (api: Api, watchId: string) => watchCall(api, false, watchId);
+export const readLoadHistory = async (api: Api) => {
+  try {
+    return await api.presence.loadHistory();
+  } catch {
+    return undefined;
+  }
+};
 /** For tests: forget that the hub is old. */
 export const resetOldHub = (): void => {
   resetWatchState();

@@ -23,6 +23,8 @@ export interface LoadSampler {
   sample(roots: { name: string; pid: number }[]): Promise<LoadSample>;
   /** Machine figures only: no per-wolf `ps` scan (the live 1 s loop). */
   sampleMachine(): Promise<MachineLoad | undefined>;
+  /** CPU from the tick counters, memory only when asked. undefined until there is a previous reading to compare with. */
+  sampleLight(readMemory: boolean): Promise<{ cpuPct: number; memPct?: number } | undefined>;
 }
 
 export interface LoadDeps {
@@ -198,6 +200,15 @@ export function createLoadSampler(over: Partial<LoadDeps> = {}): LoadSampler {
   let inFlight: Promise<LoadSample> | undefined;
   let machineFlight: Promise<MachineLoad | undefined> | undefined;
   return {
+    async sampleLight(readMemory) {
+      const first = !lastCpu;
+      const ticks = d.cpuTicks();
+      if (!ticks.length) return undefined;
+      const cpuPct = machineCpu(d.now(), ticks);
+      const mem = readMemory ? await memory() : undefined;
+      if (first) return undefined;
+      return { cpuPct, ...(mem && mem.total > 0 ? { memPct: pct((mem.used / mem.total) * 100) } : {}) };
+    },
     sampleMachine() {
       machineFlight ??= machine(d.now())
         .catch(() => undefined)

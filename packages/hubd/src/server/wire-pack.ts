@@ -1,4 +1,5 @@
 /** Pack wiring: host lookup, KB usage, activity ingest, the worker link with its contributions, pack summary, scope checks, command hub and pending promotes (moved verbatim out of createHubServer). */
+import type { LoadHistory } from "../services/registry/load-history.js";
 import { join } from "node:path";
 import { INVENTORY_MAX_ENTRIES, WATCH_RENEW_MS, parseTokenScope, type ParsedTokenScope } from "@wolfpack/protocol";
 import { readKeyUses } from "@wolfpack/client/node";
@@ -38,6 +39,7 @@ export interface WirePackDeps {
   machineKeys: MachineKeys;
   machinePresence: MachinePresence;
   watchLeases: WatchLeases;
+  loadHistory: LoadHistory;
   /** Set here: the lease table calls it when the first watcher arrives / the last leaves. */
   watchHook: { fn: (on: boolean) => void };
   actorPresence: ReturnType<typeof createActorPresence>;
@@ -137,9 +139,12 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
   const sendWatch = (on: boolean) => {
     for (const h of link.liveLoadHosts()) link.sendToHost(h, { t: "watch", on });
   };
+  const expectHistory = (h: string) => link.loadHistory(h) && d.loadHistory.expect(h);
   d.watchHook.fn = (on) => {
     clearInterval(renewTimer);
     renewTimer = undefined;
+    if (on) for (const h of link.liveLoadHosts()) expectHistory(h);
+    else d.loadHistory.clear();
     sendWatch(on);
     if (on) {
       renewTimer = setInterval(() => sendWatch(true), WATCH_RENEW_MS);
@@ -166,13 +171,20 @@ export async function wirePack(opts: HubOptions, d: WirePackDeps) {
       if (!d.watchLeases.active()) return; // nobody watches: a late or unasked frame is dropped
       const machine = link.machine(h);
       machinePresence.setLoad(h, load);
+      d.loadHistory.add(h, load);
       if (machine) emitLoad(machine, load);
     },
+    onLoadHistory: (h, now, points) => {
+      if (d.watchLeases.active()) d.loadHistory.fill(h, now, points);
+    },
     onHostReady: (h, liveLoad) => {
-      if (liveLoad && d.watchLeases.active()) link.sendToHost(h, { t: "watch", on: true });
+      if (!liveLoad || !d.watchLeases.active()) return;
+      expectHistory(h);
+      link.sendToHost(h, { t: "watch", on: true });
     },
     onRelayFrame: (h, e, f) => d.relay().onFrame(h, e, f),
     onDown: (h, e, dead) => {
+      d.loadHistory.forget(h);
       d.relay().onDown(h, e, dead);
       commandHub.onDown(h, e);
     },

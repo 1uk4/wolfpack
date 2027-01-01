@@ -9,8 +9,9 @@ import { formatTokens } from "../../../shared/ui/format-tokens";
 import { treeIndentClass } from "../../../shared/ui/layout";
 import { usePackHistory, usePackLoad, usePackWatch } from "../hooks";
 import { MeterRing } from "./meter-ring";
-import { newerPoint, type LoadPoint } from "../model/load-history";
-import { compactMb, heatOf, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
+import { heatOf } from "../../../shared/pack/load-heat";
+import { newerPoint, type LoadPoint } from "../../../shared/pack/load-history";
+import { compactMb, maxTokens, type LoadMachine, type LoadWolf } from "../model/pack-load";
 
 const OPEN_KEY = "wolfpack:sidebar-pack-open";
 
@@ -57,14 +58,14 @@ const SPARK = {
   hot: "var(--status-error)",
 } as const;
 
-/** The machine's CPU over the last 5 min: a thin line with a faint fill, in its heat colour. Decorative; nothing under 2 points. */
+/** The machine's CPU over the last 3 min: a thin line with a faint fill, in its heat colour. Decorative; nothing under 2 points. */
 function Spark({ points, heat }: { points: LoadPoint[] | undefined; heat: LoadMachine["heat"] }): ReactNode {
   if (!points || points.length < 2) return null;
   const x = (i: number) => ((i / (points.length - 1)) * 100).toFixed(1);
   const y = (p: number) => (16 - (Math.min(100, Math.max(0, p)) / 100) * 14).toFixed(1);
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.cpuPct)}`).join("");
   return (
-    <span title="Machine CPU over the last 5 minutes" className="block">
+    <span title="Machine CPU over the last 3 minutes" className="block">
       <svg aria-hidden="true" data-testid="pack-spark" viewBox="0 0 100 18" preserveAspectRatio="none" className="mt-1 block h-4 w-full">
         <path d={`${line}L100 18L0 18Z`} fill={SPARK[heat]} fillOpacity={0.12} />
         <path d={line} fill="none" stroke={SPARK[heat]} strokeWidth={1.2} vectorEffect="non-scaling-stroke" />

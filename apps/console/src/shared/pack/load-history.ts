@@ -1,30 +1,38 @@
-// The Pack panel's 5-minute load line (work-wolfpack-5wm3L66): kept in the browser only, one point per machine per workerd report.
-import type { LoadMachine } from "./pack-load";
+// Each machine's last 3 minutes of CPU and memory. `at` is the hub's clock; `hubNow` places it on this viewer's time axis. Gaps stay gaps.
+export interface PolledMachine {
+  id: string;
+  online: boolean;
+  at?: number;
+  cpuPct?: number;
+  memPct?: number;
+  loadPct?: number;
+}
 
 export interface LoadPoint {
   at: number;
   cpuPct: number;
   /** Absent when the machine reported no memory figure: the rings then keep the poll value. */
   memPct?: number;
-  /** A 1 s stream point: kept in memory only, never written to sessionStorage. */
+  /** A 1 s reading (stream or hub history): kept in memory only, never written to sessionStorage. */
   live?: true;
 }
 export type LoadHistory = Record<string, LoadPoint[]>;
-/** The line shows the last 5 min (`at` in ms); live points (about 1 s apart) are capped at 300 so a long-open tab stays small. */
-export const HISTORY_MS = 5 * 60_000;
-export const HISTORY_MAX = 300;
+const HISTORY_MS = 3 * 60_000;
+const HISTORY_MAX = 180;
+/** A 30 s average adds nothing this close to 1 s readings. */
+const POLL_COVERED_MS = 35_000;
 const trim = (pts: LoadPoint[]): LoadPoint[] => {
   const from = pts[pts.length - 1]!.at - HISTORY_MS;
   return pts.filter((p) => p.at >= from).slice(-HISTORY_MAX);
 };
 
 /** Add each online machine's load (CPU and RAM kept apart) once per report (same `at` = same report); drop machines no longer listed. Returns a new object. */
-export function appendHistory(prev: LoadHistory, machines: LoadMachine[]): LoadHistory {
+export function appendHistory(prev: LoadHistory, machines: PolledMachine[]): LoadHistory {
   const next: LoadHistory = {};
   for (const m of machines) {
     const old = prev[m.id] ?? [];
     // Same `at` as any point (polled or live) = same report. Live points can sit last, so compare with all of them and keep the order by `at`.
-    if (!m.online || m.loadPct === undefined || m.at === undefined || old.some((p) => p.at === m.at)) {
+    if (!m.online || m.loadPct === undefined || m.at === undefined || old.some((p) => p.at === m.at || (p.live && Math.abs(p.at - m.at!) < POLL_COVERED_MS))) {
       next[m.id] = old;
       continue;
     }
@@ -42,10 +50,19 @@ export function appendLive(prev: LoadHistory, machineId: string, point: LoadPoin
   return { ...prev, [machineId]: trim([...old, point]) };
 }
 
-/** The newest stream point when it is newer than the poll report `m.at`; otherwise undefined (old hub, no stream: the rings keep the poll values). */
+export function mergeReadings(prev: LoadHistory, machineId: string, points: LoadPoint[]): LoadHistory {
+  if (!points.length) return prev;
+  const mine = points.map((p): LoadPoint => ({ ...p, live: true })).sort((a, b) => a.at - b.at);
+  const from = mine[0]!.at - 500;
+  const to = mine[mine.length - 1]!.at + 500;
+  const rest = (prev[machineId] ?? []).filter((p) => p.at <= from || p.at >= to);
+  return { ...prev, [machineId]: trim([...rest, ...mine].sort((a, b) => a.at - b.at)) };
+}
+
+/** The newest reading, for the rings, unless the poll report `m.at` is clearly newer; otherwise undefined (old hub, no stream: the rings keep the poll values). */
 export function newerPoint(pts: LoadPoint[] | undefined, pollAt: number | undefined): LoadPoint | undefined {
   const last = pts?.[pts.length - 1];
-  return last && last.at > (pollAt ?? 0) ? last : undefined;
+  return last && last.at > (pollAt ?? 0) - (last.live ? 2000 : 0) ? last : undefined;
 }
 
 export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
@@ -55,6 +72,13 @@ export function pruneHistory(h: LoadHistory, now: number): LoadHistory {
 }
 
 // One external store for every mount (useSyncExternalStore), keyed by hub origin: the line survives folding the panel and navigating; sessionStorage carries it over a reload.
+let skewMs = 0;
+/** Call with a hub timestamp that has just arrived. */
+export function noteHubTime(hubAt: number): void {
+  skewMs = Date.now() - hubAt;
+}
+/** The hub's clock now: a point's age on this viewer's screen is `hubNow() - at`. */
+export const hubNow = (): number => Date.now() - skewMs;
 const storageKey = (hub: string) => `wolfpack:pack-load-history:${hub}`;
 const hubOrigin = (): string => (typeof window === "undefined" ? "" : (window.location?.origin ?? ""));
 let cache: { key: string; data: LoadHistory } | undefined;
@@ -97,10 +121,11 @@ export function subscribeHistory(cb: () => void): () => void {
   return () => void listeners.delete(cb);
 }
 /** Add one poll result. Several mounts may pass the same result: the sample time dedupes it, and nothing is written or announced when no point was added. */
-export function recordHistory(machines: LoadMachine[], now: number): void {
+export function recordHistory(machines: PolledMachine[], now: number): void {
   const prev = getHistory();
   const appended = appendHistory(prev, machines);
-  const changed = Object.keys(appended).some((id) => appended[id] !== prev[id] && appended[id]!.length !== prev[id]?.length);
+  // a full window keeps its length, so compare the arrays, not the counts
+  const changed = Object.keys(appended).some((id) => appended[id] !== prev[id] && appended[id]!.length > 0);
   if (!changed) return;
   const data = pruneHistory(appended, now);
   cache = { key: hubOrigin(), data };
@@ -125,8 +150,16 @@ export function recordLive(machineId: string, point: LoadPoint): void {
   cache = { key: hubOrigin(), data: next };
   for (const l of listeners) l();
 }
+export function recordReadings(machineId: string, points: LoadPoint[]): void {
+  const prev = getHistory();
+  const next = mergeReadings(prev, machineId, points);
+  if (next === prev) return;
+  cache = { key: hubOrigin(), data: next };
+  for (const l of listeners) l();
+}
 /** Test only: forget the in-memory copy, as a page reload does. */
 export function resetHistoryForTests(): void {
   cache = undefined;
+  skewMs = 0;
   listeners.clear();
 }

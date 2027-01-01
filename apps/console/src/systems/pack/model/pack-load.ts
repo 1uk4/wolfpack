@@ -1,10 +1,8 @@
 // The sidebar Pack panel's rows (work-wolfpack-5wm3L66): each machine with its load and heat, and its wolves with their share of the
 // machine's RAM and their last-24 h tokens, from GET /v1/presence. Pure; the view draws what this returns.
 import type { PresenceView } from "../../../shared/sdk";
+import { heatOf, type Heat } from "../../../shared/pack/load-heat";
 
-/** Owner thresholds (23 Dec): amber at 70%, red at 90%. */
-export type Heat = "ok" | "warm" | "hot";
-export const heatOf = (pct: number | undefined): Heat => (pct === undefined ? "ok" : pct >= 90 ? "hot" : pct >= 70 ? "warm" : "ok");
 const worst = (...hs: Heat[]): Heat => (hs.includes("hot") ? "hot" : hs.includes("warm") ? "warm" : "ok");
 
 export interface LoadWolf {

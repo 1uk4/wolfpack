@@ -1,11 +1,12 @@
 /**
  * Front for a static-shell slot: one port that serves the console UI from `next dev static-shell` (internal port, HMR websocket included)
  * and sends the hub's API paths (/v1, /healthz) to the hub, adding the slot's token only when the browser sent no Authorization of its own.
- * Node builtins only. The token is read from the argument and goes nowhere but the upstream header.
+ * Node builtins only. The token is read from the argument and goes nowhere but the upstream header. An https hub is asked under its own Host: TLS takes the certificate name from it.
  * The port is bound on loopback: a request (upgrades too) under another Host name, or from a page that is not on loopback, gets 403 first.
  */
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 
 const API = /^\/(v1|healthz)(\/|\?|$)/;
@@ -55,7 +56,9 @@ function serveStatic(dir, req, res) {
 /** → http.Server (not listening). `ui` = {host, port} of next dev, or `staticDir` = a built export served from disk; `hub` = {url, token?}. */
 export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
   const hubUrl = new URL(hub.url);
-  const target = (url) => (isApiPath(url) ? { host: hubUrl.hostname, port: Number(hubUrl.port) || (hubUrl.protocol === "https:" ? 443 : 80) } : ui);
+  const secure = hubUrl.protocol === "https:";
+  const target = (url) => (isApiPath(url) ? { host: hubUrl.hostname, port: Number(hubUrl.port) || (secure ? 443 : 80) } : ui);
+  const client = (url) => (secure && isApiPath(url) ? https : http);
   const server = http.createServer((req, res) => {
     if (!isLocal(req)) {
       res.writeHead(403, { "content-type": "application/json" });
@@ -77,7 +80,7 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
       if (hub.token && !headers.authorization) headers.authorization = `Bearer ${hub.token}`;
     }
     // No upstream keep-alive reuse: wolfd answered reused sockets with a bare 400 (connection: close).
-    const up = http.request({ ...target(req.url ?? "/"), path: req.url, method: req.method, headers, agent: false }, (r) => {
+    const up = client(req.url ?? "/").request({ ...target(req.url ?? "/"), path: req.url, method: req.method, headers, agent: false }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
       r.pipe(res);
     });
@@ -95,8 +98,9 @@ export function createSlotProxy({ ui, staticDir, hub, onRequest }) {
       return;
     }
     onRequest?.();
-    const t = target(req.url ?? "/");
-    const up = http.request({ ...t, path: req.url, method: req.method, headers: req.headers });
+    const url = req.url ?? "/";
+    const headers = secure && isApiPath(url) ? { ...req.headers, host: hubUrl.host } : req.headers;
+    const up = client(url).request({ ...target(url), path: url, method: req.method, headers });
     up.on("upgrade", (r, s, h) => {
       socket.write(
         `HTTP/1.1 101 Switching Protocols\r\n${Object.entries(r.headers)

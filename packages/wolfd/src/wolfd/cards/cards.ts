@@ -94,6 +94,9 @@ export function sourceOf(card: Card, thread: { kind: string; agent?: string; tit
  */
 export const survivesMessage = (card: { tool: string; meta?: Card["meta"] }): boolean => card.tool === "thread_open" || card.meta?.row !== undefined;
 
+/** The cards a non-owner message has to wait for: delivering it would close them. */
+export const holdingBack = (pending: readonly PendingCard[]): PendingCard[] => pending.filter((p) => !survivesMessage(p.card));
+
 export class CardTracker {
   /** Raised, unanswered cards in raise order. */
   private readonly raised = new Map<string, { card: Card; raisedAt: string }>();
